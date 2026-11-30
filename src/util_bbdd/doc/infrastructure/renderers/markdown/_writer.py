@@ -23,6 +23,8 @@ from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Any
 
+from util_bbdd._core.exceptions import InvalidArgumentError
+
 MANIFEST_NAME = "manifest.json"
 MANIFEST_FORMAT = "util_bbdd.doc.markdown"
 #: 2 desde 5.4.0: añade ``pages`` (aditivo; un manifiesto 1 se sigue leyendo para limpiar huérfanos)
@@ -175,7 +177,11 @@ class StagedWriter:
     def _inside(root: Path, relative: str) -> Path:
         target = (root / relative).resolve()
         if not target.is_relative_to(root.resolve()):
-            raise ValueError(f"Ruta fuera de la carpeta de salida: {relative}")
+            raise InvalidArgumentError(
+                f"Ruta fuera de la carpeta de salida: {relative}",
+                code="DOC_PATH_OUTSIDE_OUTPUT",
+                params={"path": str(relative)},
+            )
         return target
 
     def _previous_files(self) -> dict[str, str]:

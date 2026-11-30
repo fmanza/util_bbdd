@@ -80,6 +80,26 @@ def ejecutar_con_retry(manager, sql, max_reintentos=3, delay=1.0):
 transitorios, decide por el error del driver (`e.__cause__`). Las cargas de `ParallelBulkLoader` ya lo hacen con
 `RetryOptions.max_retries` (desconexiones, deadlocks, timeouts).
 
+### Componer el mensaje en otro idioma (6.0.0)
+
+`str(exc)` está en español. Para mostrar el error en otro idioma, usa `exc.code` (identificador estable) y
+`exc.params` (datos del error): todas las excepciones de util_bbdd los llevan, y los `ValueError`/`TypeError` de
+validación son `InvalidArgumentError`/`InvalidArgumentTypeError` (siguen siendo `ValueError`/`TypeError`).
+
+```python
+from util_bbdd.exceptions import DatabaseException
+
+MENSAJES_EN = {"MIGRATE_TYPE_OVERRIDE_INVALID": "{target_type} is not a valid target for {source_type}"}
+
+try:
+    planner = MigrationPlanner("mariadb", "oracle", type_overrides={"DATETIME": "VARCHAR2(30)"})
+except DatabaseException as exc:
+    plantilla = MENSAJES_EN.get(exc.code)
+    print(plantilla.format(**exc.params) if plantilla else str(exc))
+```
+
+Catálogo completo de códigos y de sus `params`: [Códigos de error](../api/error_codes.md).
+
 ## 4. Verificación
 
 ```python

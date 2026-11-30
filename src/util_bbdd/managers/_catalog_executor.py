@@ -15,6 +15,8 @@ import time
 from collections.abc import Awaitable, Callable, Mapping
 from typing import Any
 
+from util_bbdd._core.exceptions import InvalidArgumentError
+
 from .._core.exceptions import DatabaseException, MetadataError
 from ..async_utils import maybe_await
 from ..metadata._adaptive_executor import AdaptiveCatalogExecutor, inject_convert, select_strategy
@@ -75,7 +77,11 @@ def register_driver_paramstyle(root_module: str, style: ParamStyle) -> None:
     """
     valid_styles = ("named", "pyformat", "format", "qmark", "numeric")
     if style not in valid_styles:
-        raise ValueError(f"Estilo '{style}' no válido. Debe ser uno de: {valid_styles}")
+        raise InvalidArgumentError(
+            f"Estilo '{style}' no válido. Debe ser uno de: {valid_styles}",
+            code="CATALOG_PARAMSTYLE_INVALID",
+            params={"style": style},
+        )
     _KNOWN_STYLES[root_module] = style
 
 

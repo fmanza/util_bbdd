@@ -16,6 +16,8 @@ import re
 
 from typing import Any, ClassVar
 
+from util_bbdd._core.exceptions import InvalidArgumentTypeError
+
 from ...metadata.model import ColumnMeta, IndexMeta, Kind, RoutineMeta, SchemaSnapshot, ViewMeta
 from ..ir.models import (
     CanonicalColumn,
@@ -44,8 +46,10 @@ def metadata_source(source: Any) -> Any:
         return inner
     if callable(getattr(source, "snapshot", None)):
         return source
-    raise TypeError(
-        f"{type(source).__name__} no ofrece metadatos por lotes: pasa un manager de util_bbdd o una MetadataSource"
+    raise InvalidArgumentTypeError(
+        f"{type(source).__name__} no ofrece metadatos por lotes: pasa un manager de util_bbdd o una MetadataSource",
+        code="MIGRATE_SOURCE_WITHOUT_METADATA",
+        params={"type": type(source).__name__},
     )
 
 

@@ -13,6 +13,8 @@ import pandas as pd
 
 from sqlalchemy import Column, Engine, Table
 
+from util_bbdd._core.exceptions import InvalidArgumentError
+
 from ..._core.validation import StrPath, validate_path
 
 
@@ -28,7 +30,7 @@ class UpdatePlan:
 def validate_engine(engine: Engine | None) -> Engine:
     """Valida que exista un engine SQLAlchemy inicializado."""
     if engine is None:
-        raise ValueError("❌ 'engine' no puede ser None")
+        raise InvalidArgumentError("❌ 'engine' no puede ser None", code="BULK_ENGINE_REQUIRED", params={})
     return engine
 
 
@@ -41,7 +43,9 @@ def resolve_sql_output_path(
 ) -> Path:
     """Valida el directorio de salida y le añade el nombre SQL generado."""
     if path_sql is None:
-        raise ValueError("❌ path_sql es obligatorio cuando generar_sql=True")
+        raise InvalidArgumentError(
+            "❌ path_sql es obligatorio cuando generar_sql=True", code="BULK_PATH_SQL_REQUIRED", params={}
+        )
     # v1.1.0: acepta str además de Path; otro tipo sigue siendo ValueError.
     return validate_path(path_sql, "path_sql") / generate_name(table_name, operation)
 
@@ -103,9 +107,11 @@ def get_insert_columns(df_columns: Sequence[str], table: Table, *, exclude_autoi
         ai_pk_names: set[str] = {col.name for col in table.primary_key.columns if is_identity_pk(col)}
         columns = [col for col in columns if col not in ai_pk_names]
     if not columns:
-        raise ValueError(
+        raise InvalidArgumentError(
             f"❌ No hay columnas válidas para INSERT en la tabla '{table.name}'. "
-            "Verifica que el DataFrame tenga columnas que coincidan con la tabla."
+            "Verifica que el DataFrame tenga columnas que coincidan con la tabla.",
+            code="BULK_NO_INSERT_COLUMNS",
+            params={"table": table.name},
         )
     return columns
 
@@ -124,7 +130,11 @@ def get_pk_columns(table: Table, df_columns: Sequence[str]) -> list[str]:
     """Devuelve las claves primarias presentes en el DataFrame."""
     pk_cols: list[str] = [column.name for column in table.primary_key.columns if column.name in df_columns]
     if not pk_cols:
-        raise ValueError("❌ La tabla no tiene claves primarias presentes en el DataFrame.")
+        raise InvalidArgumentError(
+            "❌ La tabla no tiene claves primarias presentes en el DataFrame.",
+            code="BULK_NO_PRIMARY_KEY_COLUMNS",
+            params={"table": ""},
+        )
     return pk_cols
 
 
@@ -133,11 +143,17 @@ def build_update_plan(table: Table, df_columns: Sequence[str], table_name: str) 
     table_columns: set[str] = {column.name for column in table.columns}
     pk_cols: list[str] = [column.name for column in table.primary_key.columns if column.name in df_columns]
     if not pk_cols:
-        raise ValueError(f"❌ La tabla '{table_name}' no tiene claves primarias presentes en el DataFrame.")
+        raise InvalidArgumentError(
+            f"❌ La tabla '{table_name}' no tiene claves primarias presentes en el DataFrame.",
+            code="BULK_NO_PRIMARY_KEY_COLUMNS",
+            params={"table": table_name},
+        )
 
     update_cols: list[str] = [column for column in df_columns if column in table_columns and column not in pk_cols]
     if not update_cols:
-        raise ValueError("❌ No hay columnas actualizables válidas.")
+        raise InvalidArgumentError(
+            "❌ No hay columnas actualizables válidas.", code="BULK_NO_UPDATE_COLUMNS", params={}
+        )
 
     return UpdatePlan(
         pk_cols=pk_cols,

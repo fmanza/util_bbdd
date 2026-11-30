@@ -5,6 +5,8 @@ import dataclasses
 from collections.abc import Callable
 from typing import Any
 
+from util_bbdd._core.exceptions import InvalidArgumentError
+
 from .._drivers import get_database_validator
 from .config import (
     HSQLDBConnectionConfig,
@@ -59,7 +61,11 @@ def build_conn_params(db_type: str, **kwargs: Any) -> dict[str, Any]:
     builder = builders.get(normalized_type)
 
     if not builder:
-        raise ValueError(f"Tipo de base de datos no soportado para build_conn_params: {db_type}")
+        raise InvalidArgumentError(
+            f"Tipo de base de datos no soportado para build_conn_params: {db_type}",
+            code="CONNECTION_DB_TYPE_UNSUPPORTED",
+            params={"db_type": db_type},
+        )
 
     conn_params = builder(kwargs, normalized_type)
     return _with_declared_optionals(normalized_type, conn_params, kwargs)
@@ -92,7 +98,11 @@ def _validate_required(required: list[str], kwargs: dict[str, Any], db_type: str
     """Valida presencia de parámetros requeridos."""
     missing: list[str] = [key for key in required if key not in kwargs or kwargs[key] in (None, "")]
     if missing:
-        raise ValueError(f"Faltan parámetros requeridos para {db_type}: {', '.join(missing)}")
+        raise InvalidArgumentError(
+            f"Faltan parámetros requeridos para {db_type}: {', '.join(missing)}",
+            code="CONNECTION_PARAMS_MISSING",
+            params={"db_type": db_type, "missing": list(missing)},
+        )
 
 
 def _build_mariadb_params(kwargs: dict[str, Any], db_type: str) -> dict[str, Any]:
@@ -126,7 +136,11 @@ def _build_oracle_params(kwargs: dict[str, Any], db_type: str) -> dict[str, Any]
     has_database: bool = bool(kwargs.get("database"))
 
     if not (has_dsn or has_service or has_sid or has_database):
-        raise ValueError("Para oracle debe informar 'dsn' o 'service_name' o 'sid' o 'database'")
+        raise InvalidArgumentError(
+            "Para oracle debe informar 'dsn' o 'service_name' o 'sid' o 'database'",
+            code="CONNECTION_ORACLE_SERVICE_MISSING",
+            params={},
+        )
 
     conn_params: dict[str, Any] = {
         "user": kwargs["user"],

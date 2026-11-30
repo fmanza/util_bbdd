@@ -9,6 +9,8 @@ import threading
 from collections.abc import Sequence
 from pathlib import Path
 
+from util_bbdd._core.exceptions import InvalidArgumentError
+
 from .events import AuditEvent
 from .files import AuditFiles
 from .locks import path_lock
@@ -34,7 +36,9 @@ class _ClosableSink:
 
     def _check_open(self) -> None:
         if self._closed:
-            raise ValueError(f"{type(self).__name__} está cerrado")
+            raise InvalidArgumentError(
+                f"{type(self).__name__} está cerrado", code="AUDIT_SINK_CLOSED", params={"sink": type(self).__name__}
+            )
 
 
 class NullAuditSink(_ClosableSink):

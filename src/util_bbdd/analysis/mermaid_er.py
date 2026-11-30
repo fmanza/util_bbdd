@@ -13,6 +13,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import ClassVar, Literal
 
+from util_bbdd._core.exceptions import InvalidArgumentError
+
 from .._core.i18n import Translator
 from .._core.mermaid import escape_mermaid_er_text, normalize_er_name, normalize_er_type
 from ..metadata.model import ColumnMeta, Kind, SchemaSnapshot
@@ -125,13 +127,21 @@ class MermaidRelationshipGraph(DatabaseRelationshipGraphBase):
         try:
             self.column_mode = ColumnVisualizationMode(str(column_mode).strip().lower())
         except ValueError as exc:
-            raise ValueError(f"Modo de columnas no soportado: {column_mode}") from exc
+            raise InvalidArgumentError(
+                f"Modo de columnas no soportado: {column_mode}",
+                code="GRAPH_COLUMN_MODE_INVALID",
+                params={"mode": str(column_mode), "supported": [m.value for m in ColumnVisualizationMode]},
+            ) from exc
         self.max_columns: int = max(1, int(max_columns))
         self.show_constraint_name: bool = bool(show_constraint_name)
         self.max_entities: int = max(2, int(max_entities))
         self.max_chars: int = max(1, int(max_chars))
         if attribute_order not in _ATTRIBUTE_ORDERS:
-            raise ValueError(f"Orden de atributos no soportado: {attribute_order} (name_type o type_name)")
+            raise InvalidArgumentError(
+                f"Orden de atributos no soportado: {attribute_order} (name_type o type_name)",
+                code="GRAPH_ATTRIBUTE_ORDER_INVALID",
+                params={"order": str(attribute_order), "supported": ["name_type", "type_name"]},
+            )
         self.attribute_order: AttributeOrder = attribute_order
 
     def render_er(

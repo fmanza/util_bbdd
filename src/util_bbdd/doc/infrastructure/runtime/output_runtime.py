@@ -9,6 +9,8 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+from util_bbdd._core.exceptions import InvalidArgumentError, InvalidArgumentTypeError
+
 from ...application.ports import ConnectionParams, OutputCache, OutputNamingContextPort, OutputPolicyPort
 from ...domain.services import DocumentationContextDomainService
 
@@ -177,7 +179,9 @@ class DocumentationOutputRuntime(OutputPolicyPort):
             return ["word"]
 
         if not isinstance(formatos, list):
-            raise TypeError("formatos debe ser una lista de strings")
+            raise InvalidArgumentTypeError(
+                "formatos debe ser una lista de strings", code="DOC_FORMATS_NOT_A_LIST", params={}
+            )
 
         normalized: list[str] = []
         seen: set[str] = set()
@@ -187,14 +191,20 @@ class DocumentationOutputRuntime(OutputPolicyPort):
             if not normalized_format:
                 continue
             if normalized_format not in self._supported_output_formats:
-                raise ValueError(f"Formato no soportado: {raw_format}. Use 'word', 'excel', 'html' o 'markdown'")
+                raise InvalidArgumentError(
+                    f"Formato no soportado: {raw_format}. Use 'word', 'excel', 'html' o 'markdown'",
+                    code="DOC_FORMAT_UNSUPPORTED",
+                    params={"format": str(raw_format), "supported": ["word", "excel", "html", "markdown"]},
+                )
             if normalized_format in seen:
                 continue
             seen.add(normalized_format)
             normalized.append(normalized_format)
 
         if not normalized:
-            raise ValueError("No se informaron formatos validos en 'formatos'")
+            raise InvalidArgumentError(
+                "No se informaron formatos validos en 'formatos'", code="DOC_FORMATS_EMPTY", params={}
+            )
 
         return normalized
 
@@ -221,7 +231,11 @@ class DocumentationOutputRuntime(OutputPolicyPort):
         execution_root: Path = self.ensure_execution_root(directorio_salida, fichero_salida)
         normalized: str = str(formato or "").strip().lower()
         if normalized not in self._format_folder_map:
-            raise ValueError(f"Formato no soportado para salida: {formato}")
+            raise InvalidArgumentError(
+                f"Formato no soportado para salida: {formato}",
+                code="DOC_FORMAT_UNSUPPORTED",
+                params={"format": str(formato), "supported": ["word", "excel", "html", "markdown"]},
+            )
 
         output_dir: Path = execution_root / self._format_folder_map[normalized]
         output_dir.mkdir(parents=True, exist_ok=True)

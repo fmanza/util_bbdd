@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from util_bbdd._core.exceptions import InvalidArgumentError
+
 __all__: list[str] = ["build_oracle_dsn"]
 
 
@@ -31,9 +33,11 @@ def build_oracle_dsn(oracledb_module: Any, conn_params: dict[str, Any]) -> str:
     elif service_name:
         descriptor = oracledb_module.makedsn(host=host, port=port, service_name=service_name)
     else:
-        raise ValueError(
+        raise InvalidArgumentError(
             "Para Oracle debe proporcionar 'dsn' o bien 'service_name'/'sid' "
-            "(también se acepta 'database' como alias de service_name)."
+            "(también se acepta 'database' como alias de service_name).",
+            code="CONNECTION_ORACLE_SERVICE_MISSING",
+            params={},
         )
     protocol: str = str(conn_params.get("protocol") or "tcp").upper()
     if protocol != "TCP":

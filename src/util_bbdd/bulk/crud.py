@@ -46,6 +46,8 @@ from sqlalchemy import (
 )
 from sqlalchemy.exc import SQLAlchemyError
 
+from util_bbdd._core.exceptions import InvalidArgumentError
+
 from .._core.exceptions import ParallelLoadError
 from .._core.timing import medir_tiempo
 from .._core.validation import StrPath
@@ -174,8 +176,10 @@ def _resolve_generar_sql(method: str, generar_sql: bool | None, dry_run: bool | 
     if dry_run is None:
         return bool(generar_sql)
     if generar_sql is not None and generar_sql != dry_run:
-        raise ValueError(
-            f"BulkCrud.{method}: generar_sql={generar_sql} y dry_run={dry_run} se contradicen; pasa solo uno de los dos."
+        raise InvalidArgumentError(
+            f"BulkCrud.{method}: generar_sql={generar_sql} y dry_run={dry_run} se contradicen; pasa solo uno de los dos.",
+            code="BULK_GENERAR_SQL_AND_DRY_RUN",
+            params={"method": method},
         )
     return dry_run
 
@@ -923,9 +927,11 @@ class BulkCrud:
         always_identity_cols: list[str] = detect_always_identity_columns(insert_cols, tabla) if is_postgres else []
 
         if always_identity_cols and not override_identity:
-            raise ValueError(
+            raise InvalidArgumentError(
                 f"❌ Las columnas {always_identity_cols} son GENERATED ALWAYS AS IDENTITY en PostgreSQL. "
-                "Usa override_identity=True para insertar valores manuales."
+                "Usa override_identity=True para insertar valores manuales.",
+                code="BULK_IDENTITY_ALWAYS_NEEDS_OVERRIDE",
+                params={"columns": list(always_identity_cols)},
             )
         return insert_cols, bool(override_identity and always_identity_cols)
 
@@ -1058,7 +1064,11 @@ class BulkCrud:
         column: str | None = None if options is None else options.partition_column
         if column is not None:
             if column not in df.columns:
-                raise ValueError(f"ParallelOptions.partition_column '{column}' no es una columna del DataFrame.")
+                raise InvalidArgumentError(
+                    f"ParallelOptions.partition_column '{column}' no es una columna del DataFrame.",
+                    code="BULK_PARTITION_COLUMN_MISSING",
+                    params={"column": str(column)},
+                )
             return [column]
         by_name: dict[str, str] = {str(name).lower(): str(name) for name in df.columns}
         pk: list[str | None] = [by_name.get(col.name.lower()) for col in self.reflect_table(tabla_destino).primary_key]
@@ -1840,10 +1850,16 @@ class BulkCrud:
             # D1 y F2 del AUDIT_PLAN (sesión 2026-10-18b): sin desactivar las FK no se puede quitar una PK referenciada,
             # y sin unicidad "isolate" no tendría duplicados que apartar.
             if not disable_constraints:
-                raise ValueError("disable_indexes='all' exige disable_constraints=True.")
+                raise InvalidArgumentError(
+                    "disable_indexes='all' exige disable_constraints=True.",
+                    code="BULK_DISABLE_INDEXES_ALL_NEEDS_CONSTRAINTS",
+                    params={},
+                )
             if self._options.rejects.on_error == "isolate":
-                raise ValueError(
-                    "disable_indexes='all' no admite RejectOptions(on_error='isolate'): los duplicados no darían error."
+                raise InvalidArgumentError(
+                    "disable_indexes='all' no admite RejectOptions(on_error='isolate'): los duplicados no darían error.",
+                    code="BULK_DISABLE_INDEXES_ALL_WITH_ISOLATE",
+                    params={},
                 )
         tabla = self.reflect_table(tabla_destino)
         # A5 (v1.1.0): la desactivación y restauración por motor viven en TableMaintenance (_execution/maintenance.py).

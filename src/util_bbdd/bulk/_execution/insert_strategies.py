@@ -13,6 +13,8 @@ from sqlalchemy import (
     text,
 )
 
+from util_bbdd._core.exceptions import InvalidArgumentError
+
 from .._support.dialect import MYSQL_FAMILY
 from .._support.sql_helpers import SqlColumns
 from ._driver_quirks import _MYSQL_MAX_STATEMENT_PARAMS, _begin_if_needed, _wrap_driver_error
@@ -232,7 +234,11 @@ class MySQLMultiRowInsertStrategy(_RawInsertStrategy):
 
     def __init__(self, *, max_rows_per_statement: int = 1000) -> None:
         if max_rows_per_statement < 1:
-            raise ValueError(f"max_rows_per_statement debe ser ≥ 1, recibido: {max_rows_per_statement}")
+            raise InvalidArgumentError(
+                f"max_rows_per_statement debe ser ≥ 1, recibido: {max_rows_per_statement}",
+                code="OPTION_NOT_POSITIVE_INT",
+                params={"option": "max_rows_per_statement", "value": repr(max_rows_per_statement)},
+            )
         self._max_rows: int = max_rows_per_statement
         # Caché: (num_rows, quoted_table, cols_tuple) → (template_sql_string, placeholder_pattern). La tabla forma parte
         # de la clave (P-22): sin ella, dos tablas con las mismas columnas compartían plantilla y las filas de la segunda

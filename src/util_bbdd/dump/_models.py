@@ -12,6 +12,7 @@ from typing import Literal
 
 from sqlalchemy import Engine
 
+from util_bbdd._core.exceptions import InvalidArgumentError
 from util_bbdd._core.i18n import Locale, validate_locale
 from util_bbdd._core.validation import OptionalPathField, PathField, validate_batch_config
 from util_bbdd.audit.contracts import AuditSink
@@ -206,11 +207,17 @@ class DumpConfig:
         validate_locale(self.locale)
         if self.table_filter is not None:
             if not isinstance(self.table_filter, TableFilter):
-                raise ValueError(
-                    f"table_filter debe ser un TableFilter (TableFilter.from_patterns), recibido: {self.table_filter!r}"
+                raise InvalidArgumentError(
+                    f"table_filter debe ser un TableFilter (TableFilter.from_patterns), recibido: {self.table_filter!r}",
+                    code="DUMP_TABLE_FILTER_INVALID",
+                    params={"value": repr(self.table_filter)},
                 )
             if self.tables is not None:
-                raise ValueError("Indica tables o table_filter, no los dos: tables es la lista exacta de tablas.")
+                raise InvalidArgumentError(
+                    "Indica tables o table_filter, no los dos: tables es la lista exacta de tablas.",
+                    code="DUMP_TABLES_AND_TABLE_FILTER",
+                    params={},
+                )
         # Validar aquí y no en la primera BulkCrud: run() la crea después de vaciar el destino (truncate_target), así que
         # un chunk_size o commit_every_n_chunks inválido vaciaba las tablas y luego fallaba; con chunk_size=0 y
         # write_batch_size no se leía nada y la tabla quedaba vacía con estado "success".
@@ -224,12 +231,24 @@ class DumpConfig:
             # AUDIT_PLAN F2/F3 (sesión 2026-10-18b): sin unicidad durante la carga, los duplicados contra filas ya
             # existentes o los que "isolate" debería apartar solo aparecerían al reconstruir.
             if not self.truncate_target:
-                raise ValueError("manage_indexes='all' exige truncate_target=True (el destino debe empezar vacío).")
+                raise InvalidArgumentError(
+                    "manage_indexes='all' exige truncate_target=True (el destino debe empezar vacío).",
+                    code="DUMP_MANAGE_INDEXES_ALL_NEEDS_TRUNCATE",
+                    params={},
+                )
             if self.on_error == "isolate":
-                raise ValueError("manage_indexes='all' no admite on_error='isolate': los duplicados no darían error.")
+                raise InvalidArgumentError(
+                    "manage_indexes='all' no admite on_error='isolate': los duplicados no darían error.",
+                    code="DUMP_MANAGE_INDEXES_ALL_WITH_ISOLATE",
+                    params={},
+                )
         ranges = self.parallel_pk_ranges
         if ranges != "auto" and (isinstance(ranges, bool) or not isinstance(ranges, int)):
-            raise ValueError(f"parallel_pk_ranges debe ser un entero o 'auto', recibido: {ranges!r}")
+            raise InvalidArgumentError(
+                f"parallel_pk_ranges debe ser un entero o 'auto', recibido: {ranges!r}",
+                code="DUMP_PARALLEL_PK_RANGES_INVALID",
+                params={"value": repr(ranges)},
+            )
 
 
 @dataclass

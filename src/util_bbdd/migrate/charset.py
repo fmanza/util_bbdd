@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import re
 
+from util_bbdd._core.exceptions import InvalidArgumentError
+
 DEFAULT_CHARSET: str = "utf8mb4"
 DEFAULT_COLLATION: str = "utf8mb4_uca1400_ai_ci"
 #: Collation por defecto con destino MySQL (MySQL 8): ``utf8mb4_uca1400_ai_ci`` solo existe en MariaDB ≥ 10.10.
@@ -124,7 +126,11 @@ def validate_storage_engine(engine: str) -> str:
     """
     normalized = engine.strip()
     if not _STORAGE_ENGINE_RE.match(normalized):
-        raise ValueError(f"engine '{engine}' no es un nombre de motor de almacenamiento válido (p. ej. InnoDB, Aria)")
+        raise InvalidArgumentError(
+            f"engine '{engine}' no es un nombre de motor de almacenamiento válido (p. ej. InnoDB, Aria)",
+            code="MIGRATE_STORAGE_ENGINE_INVALID",
+            params={"engine": engine},
+        )
     return normalized
 
 
@@ -143,7 +149,11 @@ def validate_charset(charset: str) -> str:
     normalized = charset.strip().lower()
     if normalized not in VALID_CHARSETS:
         valid = ", ".join(sorted(VALID_CHARSETS))
-        raise ValueError(f"Charset '{charset}' no soportado. Opciones: {valid}")
+        raise InvalidArgumentError(
+            f"Charset '{charset}' no soportado. Opciones: {valid}",
+            code="MIGRATE_CHARSET_UNSUPPORTED",
+            params={"charset": charset, "supported": sorted(VALID_CHARSETS)},
+        )
     return normalized
 
 
@@ -162,7 +172,11 @@ def validate_collation(collation: str) -> str:
     normalized = collation.strip().lower()
     if normalized not in VALID_COLLATIONS:
         valid = ", ".join(sorted(VALID_COLLATIONS))
-        raise ValueError(f"Collation '{collation}' no soportada. Opciones: {valid}")
+        raise InvalidArgumentError(
+            f"Collation '{collation}' no soportada. Opciones: {valid}",
+            code="MIGRATE_COLLATION_UNSUPPORTED",
+            params={"collation": collation, "supported": sorted(VALID_COLLATIONS)},
+        )
     return normalized
 
 
@@ -182,8 +196,10 @@ def validate_mysql_collation(collation: str) -> str:
     """
     normalized = validate_collation(collation)
     if normalized in MYSQL_UNSUPPORTED_COLLATIONS:
-        raise ValueError(
-            f"Collation '{collation}' no existe en MySQL (solo en MariaDB). Use p. ej. '{DEFAULT_COLLATION_MYSQL}'"
+        raise InvalidArgumentError(
+            f"Collation '{collation}' no existe en MySQL (solo en MariaDB). Use p. ej. '{DEFAULT_COLLATION_MYSQL}'",
+            code="MIGRATE_COLLATION_NOT_IN_MYSQL",
+            params={"collation": collation, "suggested": DEFAULT_COLLATION_MYSQL},
         )
     return normalized
 
@@ -207,16 +223,20 @@ def validate_charset_collation_pair(charset: str, collation: str) -> None:
     if valid_for_charset is not None:
         if collation not in valid_for_charset:
             valid = ", ".join(sorted(valid_for_charset))
-            raise ValueError(
-                f"Collation '{collation}' no es compatible con charset '{charset}'. Opciones válidas: {valid}"
+            raise InvalidArgumentError(
+                f"Collation '{collation}' no es compatible con charset '{charset}'. Opciones válidas: {valid}",
+                code="MIGRATE_COLLATION_CHARSET_MISMATCH",
+                params={"collation": collation, "charset": charset, "supported": sorted(valid_for_charset)},
             )
         return
     # Charsets sin mapa explícito: la collation debe tener el charset como prefijo
     # (ej. latin2 + latin2_general_ci es válido; latin2 + utf8mb4_unicode_ci no lo es)
     if not collation.startswith(charset + "_") and collation != charset:
-        raise ValueError(
+        raise InvalidArgumentError(
             f"Collation '{collation}' no es compatible con charset '{charset}'. "
-            f"Las collations de '{charset}' deben empezar por '{charset}_'."
+            f"Las collations de '{charset}' deben empezar por '{charset}_'.",
+            code="MIGRATE_COLLATION_CHARSET_MISMATCH",
+            params={"collation": collation, "charset": charset, "supported": []},
         )
 
 

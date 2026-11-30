@@ -144,6 +144,7 @@ nav = [
       { "Sistema de Queries" = "api/query_autodoc.md" },
       { "Análisis de Relaciones" = "api/analysis_autodoc.md" },
       { "Excepciones" = "api/exceptions.md" },
+      { "Códigos de error" = "api/error_codes.md" },
     ] },
   ] },
   # ── Guías de uso y operación ────────────────────────────────────────────────────────────────────

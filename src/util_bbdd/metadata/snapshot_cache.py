@@ -20,6 +20,8 @@ from collections import OrderedDict
 from collections.abc import Awaitable, Callable, Collection
 from typing import Any
 
+from util_bbdd._core.exceptions import InvalidArgumentError
+
 from .model import Kind
 
 CacheKey = tuple[str, str, Kind, frozenset[str] | None]
@@ -40,7 +42,11 @@ class SnapshotCache:
 
     def __init__(self, max_schemas: int = 8) -> None:
         if max_schemas < 1:
-            raise ValueError("max_schemas debe ser >= 1")
+            raise InvalidArgumentError(
+                "max_schemas debe ser >= 1",
+                code="OPTION_NOT_POSITIVE_INT",
+                params={"option": "max_schemas", "value": repr(max_schemas)},
+            )
         self.max_schemas = max_schemas
         self._groups: OrderedDict[tuple[str, str], dict[CacheKey, Value]] = OrderedDict()
         self._lock = threading.RLock()

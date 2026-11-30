@@ -7,6 +7,8 @@ import sys
 
 from typing import TYPE_CHECKING, Any
 
+from util_bbdd._core.exceptions import InvalidArgumentError
+
 try:
     import oracledb
 
@@ -110,9 +112,11 @@ class PoolConnection(SyncPoolCloseMixin):
             # _thick_mode, igual que OracleConnection.connect y el engine de SQLAlchemy.
             oracle_path: str | None = self.conn_params.get("oracle_client_path")
             if self.conn_params.get("oracle_thick_mode") and not oracle_path:
-                raise ValueError(
+                raise InvalidArgumentError(
                     "Para usar oracle_thick_mode=True es obligatorio especificar oracle_client_path "
-                    "(ruta del Oracle Instant Client 19+)"
+                    "(ruta del Oracle Instant Client 19+)",
+                    code="CONNECTION_ORACLE_CLIENT_PATH_MISSING",
+                    params={},
                 )
             if oracle_path:
                 init_oracle_thick_mode(oracle_path)

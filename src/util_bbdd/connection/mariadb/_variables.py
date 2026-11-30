@@ -13,6 +13,8 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
+from util_bbdd._core.exceptions import InvalidArgumentError
+
 logger: logging.Logger = logging.getLogger(__name__)
 
 
@@ -48,7 +50,7 @@ class MySQLVariableValidator:
             ValueError: Si connection es None.
         """
         if connection is None:
-            raise ValueError("connection no puede ser None")
+            raise InvalidArgumentError("connection no puede ser None", code="CONNECTION_REQUIRED", params={})
         self._connection: Any = connection
 
     def read_variables(self) -> dict[str, int]:

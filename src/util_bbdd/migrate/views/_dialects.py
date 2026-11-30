@@ -6,6 +6,8 @@ import importlib.util
 
 from typing import Literal
 
+from util_bbdd._core.exceptions import InvalidArgumentError
+
 ViewStrategy = Literal["auto", "transpile", "passthrough"]
 VALID_VIEW_STRATEGIES: frozenset[str] = frozenset({"auto", "transpile", "passthrough"})
 
@@ -33,7 +35,11 @@ def resolve_view_strategy(strategy: str) -> Literal["transpile", "passthrough"]:
     """
     normalized: str = strategy.strip().lower()
     if normalized not in VALID_VIEW_STRATEGIES:
-        raise ValueError(f"view_strategy '{strategy}' no es válida. Valores aceptados: {sorted(VALID_VIEW_STRATEGIES)}")
+        raise InvalidArgumentError(
+            f"view_strategy '{strategy}' no es válida. Valores aceptados: {sorted(VALID_VIEW_STRATEGIES)}",
+            code="MIGRATE_VIEW_STRATEGY_INVALID",
+            params={"strategy": strategy, "supported": sorted(VALID_VIEW_STRATEGIES)},
+        )
     if normalized == "passthrough":
         return "passthrough"
     if sqlglot_available():

@@ -20,6 +20,8 @@ from dataclasses import dataclass
 from fnmatch import fnmatchcase
 from typing import Any, ClassVar
 
+from util_bbdd._core.exceptions import InvalidArgumentError
+
 #: Clave de ``imprimir`` de la documentación y sus subclaves
 FILTER_KEY = "filtro"
 
@@ -86,7 +88,11 @@ class TableFilter:
         if value is None:
             return None
         if not isinstance(value, dict):
-            raise ValueError(f"{FILTER_KEY} debe ser un diccionario con incluir/excluir")
+            raise InvalidArgumentError(
+                f"{FILTER_KEY} debe ser un diccionario con incluir/excluir",
+                code="TABLE_FILTER_NOT_A_DICT",
+                params={"key": FILTER_KEY},
+            )
         include = cls._patterns(value.get("incluir"), "incluir")
         exclude = cls._patterns(value.get("excluir"), "excluir")
         if not include and not exclude:
@@ -99,18 +105,32 @@ class TableFilter:
             return ()
         items = [value] if isinstance(value, str) else value
         if not isinstance(items, (list, tuple)):
-            raise ValueError(f"{FILTER_KEY}.{key} debe ser una lista de patrones")
+            raise InvalidArgumentError(
+                f"{FILTER_KEY}.{key} debe ser una lista de patrones",
+                code="TABLE_FILTER_NOT_A_LIST",
+                params={"key": f"{FILTER_KEY}.{key}"},
+            )
         if len(items) > cls.MAX_PATTERNS:
-            raise ValueError(f"{FILTER_KEY}.{key}: como máximo {cls.MAX_PATTERNS} patrones")
+            raise InvalidArgumentError(
+                f"{FILTER_KEY}.{key}: como máximo {cls.MAX_PATTERNS} patrones",
+                code="TABLE_FILTER_TOO_MANY_PATTERNS",
+                params={"key": f"{FILTER_KEY}.{key}", "max": cls.MAX_PATTERNS},
+            )
         patterns: list[str] = []
         for item in items:
             if not isinstance(item, str):
-                raise ValueError(f"{FILTER_KEY}.{key}: cada patrón debe ser una cadena, recibido {item!r}")
+                raise InvalidArgumentError(
+                    f"{FILTER_KEY}.{key}: cada patrón debe ser una cadena, recibido {item!r}",
+                    code="TABLE_FILTER_PATTERN_NOT_TEXT",
+                    params={"key": f"{FILTER_KEY}.{key}", "value": repr(item)},
+                )
             pattern = item.strip()
             if not pattern or len(pattern) > cls.MAX_PATTERN_LENGTH or not pattern.isprintable():
-                raise ValueError(
+                raise InvalidArgumentError(
                     f"{FILTER_KEY}.{key}: patrón vacío, con caracteres de control o de más de "
-                    f"{cls.MAX_PATTERN_LENGTH} caracteres: {item!r}"
+                    f"{cls.MAX_PATTERN_LENGTH} caracteres: {item!r}",
+                    code="TABLE_FILTER_PATTERN_INVALID",
+                    params={"key": f"{FILTER_KEY}.{key}", "value": repr(item), "max_length": cls.MAX_PATTERN_LENGTH},
                 )
             if pattern not in patterns:
                 patterns.append(pattern)

@@ -14,6 +14,8 @@ import re
 
 from pathlib import Path
 
+from util_bbdd._core.exceptions import InvalidArgumentError
+
 from .._core.exceptions import QueryNotFoundError
 from ..models import QueryDefinition
 
@@ -76,11 +78,19 @@ class QueryRegistry:
 
             # Validación básica
             if not isinstance(queries, dict):
-                raise ValueError(f"Expected dict at root level, got {type(queries).__name__}")
+                raise InvalidArgumentError(
+                    f"Expected dict at root level, got {type(queries).__name__}",
+                    code="QUERY_FILE_INVALID",
+                    params={"error": f"root: {type(queries).__name__}"},
+                )
 
             for db_type, queries_by_name in queries.items():
                 if not isinstance(queries_by_name, dict):
-                    raise ValueError(f"Expected dict for db_type '{db_type}', got {type(queries_by_name).__name__}")
+                    raise InvalidArgumentError(
+                        f"Expected dict for db_type '{db_type}', got {type(queries_by_name).__name__}",
+                        code="QUERY_FILE_INVALID",
+                        params={"error": f"{db_type}: {type(queries_by_name).__name__}"},
+                    )
 
             return queries
 
@@ -92,7 +102,7 @@ class QueryRegistry:
         except json.JSONDecodeError as e:
             msg = f"Invalid JSON in queries file {self.queries_file}: {e}"
             self.logger.error(f"❌ {msg}")
-            raise ValueError(msg) from e
+            raise InvalidArgumentError(msg, code="QUERY_FILE_INVALID", params={"error": str(e)}) from e
 
     def get_query_definition(self, db_type: str, query_name: str) -> QueryDefinition:
         """Obtiene QueryDefinition para un db_type + query_name.

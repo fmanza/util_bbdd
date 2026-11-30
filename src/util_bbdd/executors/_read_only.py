@@ -14,6 +14,8 @@ import math
 
 from typing import Final
 
+from util_bbdd._core.exceptions import InvalidArgumentError
+
 #: Sentencias antes de la consulta. MySQL/MariaDB y Oracle necesitan empezar una transacción nueva: ``SET``/``START
 #: TRANSACTION`` solo valen como primera sentencia (el ``rollback()`` previo cierra la que hubiera abierta).
 READ_ONLY_PRELUDE: Final[dict[str, tuple[str, ...]]] = {
@@ -41,14 +43,22 @@ def read_only_statements(db_type: str | None) -> tuple[tuple[str, ...], tuple[st
     """
     key = (db_type or "").lower().strip()
     if key not in READ_ONLY_PRELUDE:
-        raise ValueError(f"read_only=True necesita el db_type del motor (soportados: {', '.join(READ_ONLY_PRELUDE)})")
+        raise InvalidArgumentError(
+            f"read_only=True necesita el db_type del motor (soportados: {', '.join(READ_ONLY_PRELUDE)})",
+            code="READ_ONLY_DB_TYPE_REQUIRED",
+            params={"supported": sorted(READ_ONLY_PRELUDE)},
+        )
     return READ_ONLY_PRELUDE[key], READ_ONLY_EPILOGUE.get(key, ())
 
 
 def validate_max_rows(max_rows: int | None) -> None:
     """``ValueError`` si ``max_rows`` no es ``None`` ni un entero ≥ 1 (``bool`` no cuenta como entero)."""
     if max_rows is not None and (isinstance(max_rows, bool) or not isinstance(max_rows, int) or max_rows < 1):
-        raise ValueError(f"max_rows debe ser un entero >= 1 o None, recibido: {max_rows!r}")
+        raise InvalidArgumentError(
+            f"max_rows debe ser un entero >= 1 o None, recibido: {max_rows!r}",
+            code="OPTION_NOT_POSITIVE_INT_OR_NONE",
+            params={"option": "max_rows", "value": repr(max_rows)},
+        )
 
 
 #: SQLSTATE de PostgreSQL para una sentencia cancelada (``statement_timeout`` o ``pg_cancel_backend``).

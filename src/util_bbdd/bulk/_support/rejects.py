@@ -23,6 +23,8 @@ from typing import Any
 from sqlalchemy import Table
 from sqlalchemy.exc import DataError, IntegrityError
 
+from util_bbdd._core.exceptions import InvalidArgumentError
+
 from ...audit.rejects import REJECT_COLUMNS, RejectsWriter
 from . import oracle_batch_errors
 
@@ -42,13 +44,25 @@ def optional_non_negative_int(value: Any, name: str) -> int | None:
     if value is None:
         return None
     if isinstance(value, bool):
-        raise ValueError(f"{name} debe ser None o un entero ≥ 0, recibido: {value!r}")
+        raise InvalidArgumentError(
+            f"{name} debe ser None o un entero ≥ 0, recibido: {value!r}",
+            code="OPTION_NOT_NON_NEGATIVE_INT_OR_NONE",
+            params={"option": name, "value": repr(value)},
+        )
     try:
         number = operator.index(value)
     except TypeError:
-        raise ValueError(f"{name} debe ser None o un entero ≥ 0, recibido: {value!r}") from None
+        raise InvalidArgumentError(
+            f"{name} debe ser None o un entero ≥ 0, recibido: {value!r}",
+            code="OPTION_NOT_NON_NEGATIVE_INT_OR_NONE",
+            params={"option": name, "value": repr(value)},
+        ) from None
     if number < 0:
-        raise ValueError(f"{name} debe ser None o un entero ≥ 0, recibido: {value!r}")
+        raise InvalidArgumentError(
+            f"{name} debe ser None o un entero ≥ 0, recibido: {value!r}",
+            code="OPTION_NOT_NON_NEGATIVE_INT_OR_NONE",
+            params={"option": name, "value": repr(value)},
+        )
     return number
 
 
@@ -58,13 +72,25 @@ def validate_isolation(on_error: str, rejects_csv_path: Path | None, max_rejects
     Común a ``BulkCrud`` y ``ParallelBulkLoader`` (que valida antes de lanzar los hilos).
     """
     if on_error not in ("raise", "isolate"):
-        raise ValueError(f"on_error debe ser 'raise' o 'isolate', recibido: {on_error!r}")
+        raise InvalidArgumentError(
+            f"on_error debe ser 'raise' o 'isolate', recibido: {on_error!r}",
+            code="OPTION_VALUE_INVALID",
+            params={"option": "on_error", "value": repr(on_error), "supported": ["raise", "isolate"]},
+        )
     if on_error == "raise":
         if rejects_csv_path is not None or max_rejects is not None:
-            raise ValueError("rejects_csv_path y max_rejects solo se usan con on_error='isolate'")
+            raise InvalidArgumentError(
+                "rejects_csv_path y max_rejects solo se usan con on_error='isolate'",
+                code="BULK_REJECTS_OPTIONS_WITHOUT_ISOLATE",
+                params={},
+            )
         return
     if rejects_csv_path is None:
-        raise ValueError("on_error='isolate' necesita rejects_csv_path: las filas rechazadas se escriben ahí")
+        raise InvalidArgumentError(
+            "on_error='isolate' necesita rejects_csv_path: las filas rechazadas se escriben ahí",
+            code="BULK_ISOLATE_NEEDS_REJECTS_PATH",
+            params={},
+        )
     optional_non_negative_int(max_rejects, "max_rejects")
 
 
@@ -86,9 +112,11 @@ def _savepoint(connection: Any) -> Any:
         driver = connection.connection.driver_connection
         mode = getattr(driver, "autocommit", sqlite3.LEGACY_TRANSACTION_CONTROL)
         if mode is True:
-            raise ValueError(
+            raise InvalidArgumentError(
                 "on_error='isolate' necesita una transacción y sqlite3 con autocommit=True no la tiene: crea el engine "
-                "sin connect_args={'autocommit': True} (o con isolation_level='AUTOCOMMIT' de SQLAlchemy)"
+                "sin connect_args={'autocommit': True} (o con isolation_level='AUTOCOMMIT' de SQLAlchemy)",
+                code="BULK_ISOLATE_NEEDS_TRANSACTION",
+                params={},
             )
         if (
             mode == sqlite3.LEGACY_TRANSACTION_CONTROL
@@ -382,7 +410,11 @@ class RejectsCoordinator:
         checked_partition = optional_non_negative_int(partition, "partition")
         checked_offset = optional_non_negative_int(row_offset, "row_offset")
         if checked_offset is None:
-            raise ValueError(f"row_offset debe ser un entero ≥ 0, recibido: {row_offset!r}")
+            raise InvalidArgumentError(
+                f"row_offset debe ser un entero ≥ 0, recibido: {row_offset!r}",
+                code="OPTION_NOT_NON_NEGATIVE_INT",
+                params={"option": "row_offset", "value": repr(row_offset)},
+            )
         if self._sequence is not None:
             raise RuntimeError("rejects_scope ya está abierto en esta instancia de BulkCrud")
         self._sequence = RejectsSequence(partition=checked_partition, row_offset=checked_offset)

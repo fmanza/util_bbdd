@@ -36,6 +36,8 @@ import pandas as pd
 from sqlalchemy import Engine, Table, text
 from sqlalchemy.exc import SQLAlchemyError
 
+from util_bbdd._core.exceptions import InvalidArgumentError
+
 from ..._core.exceptions import OperationCancelledError
 from ...metadata import facts
 from .._audit.counters import AuditCounters
@@ -281,9 +283,11 @@ class ParallelBulkLoader:
             ValueError: Si ``parallel.require_atomic`` es ``True``: cada partición es una transacción (G36).
         """
         if parallel is not None and parallel.require_atomic:
-            raise ValueError(
+            raise InvalidArgumentError(
                 "ParallelBulkLoader carga cada partición en su transacción: ParallelOptions(require_atomic=True) solo "
-                "aplica a BulkCrud."
+                "aplica a BulkCrud.",
+                code="BULK_REQUIRE_ATOMIC_NOT_SUPPORTED",
+                params={},
             )
         options = BulkOptions.of(
             batch=batch, audit=audit, rejects=rejects, execution=execution, parallel=parallel or ParallelOptions()

@@ -36,6 +36,8 @@ import re
 
 from typing import Literal
 
+from util_bbdd._core.exceptions import InvalidArgumentError
+
 from .._compat.identifier_rules import MAX_ORACLE_IDENTIFIER_LENGTH, truncate_identifier
 from ..ir.models import CanonicalColumn, CanonicalFK, CanonicalRoutine, CanonicalTable, CanonicalView, MigrationWarning
 from ._comment_limits import ORACLE_COMMENT, fit_comment
@@ -130,9 +132,11 @@ class OracleDDLEmitter:
         oracle_identity_mode: OracleIdentityMode = "sequence_trigger",
     ) -> None:
         if oracle_identity_mode not in _VALID_ORACLE_IDENTITY_MODES:
-            raise ValueError(
+            raise InvalidArgumentError(
                 f"oracle_identity_mode '{oracle_identity_mode}' no es válido. "
-                f"Valores aceptados: {sorted(_VALID_ORACLE_IDENTITY_MODES)}"
+                f"Valores aceptados: {sorted(_VALID_ORACLE_IDENTITY_MODES)}",
+                code="MIGRATE_ORACLE_IDENTITY_MODE_INVALID",
+                params={"mode": oracle_identity_mode, "supported": sorted(_VALID_ORACLE_IDENTITY_MODES)},
             )
         self._identity_mode: OracleIdentityMode = oracle_identity_mode
 

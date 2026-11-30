@@ -9,6 +9,8 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Any, ClassVar, cast
 
+from util_bbdd._core.exceptions import InvalidArgumentError
+
 from ...._core.i18n import Locale
 from ...application._internal_ports import HeadersRuntimePort
 from ...application.ports import HeadersConfig
@@ -32,7 +34,11 @@ class DocumentationHeadersRuntime(HeadersRuntimePort):
         except FileNotFoundError as error:
             raise FileNotFoundError(f"Fichero de headers no encontrado: {headers_file}") from error
         except json.JSONDecodeError as error:
-            raise ValueError(f"Error al leer fichero JSON de headers: {error}") from error
+            raise InvalidArgumentError(
+                f"Error al leer fichero JSON de headers: {error}",
+                code="DOC_HEADERS_FILE_INVALID",
+                params={"error": str(error)},
+            ) from error
 
     def build_headers(self, headers_config: HeadersConfig) -> dict[str, list[str]]:
         """Cabeceras de cada sección (``headers.<SECCIÓN>.base``): iguales en todos los motores desde D1 (ADR-003)."""

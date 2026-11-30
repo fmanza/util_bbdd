@@ -7,6 +7,8 @@ import json
 from pathlib import Path
 from typing import Any, cast
 
+from util_bbdd._core.exceptions import InvalidArgumentError
+
 JsonDict = dict[str, Any]
 JsonObjectMap = dict[str, JsonDict]
 OptionalParamsConfig = list[JsonDict]
@@ -119,7 +121,9 @@ def load_database_type_config(config_file: Path) -> JsonDict:
     except FileNotFoundError as error:
         raise FileNotFoundError(f"Archivo de configuración no encontrado: {config_file}") from error
     except json.JSONDecodeError as error:
-        raise ValueError(f"Error al leer archivo JSON: {error}") from error
+        raise InvalidArgumentError(
+            f"Error al leer archivo JSON: {error}", code="DRIVER_CONFIG_FILE_INVALID", params={"error": str(error)}
+        ) from error
 
 
 __all__: list[str] = [

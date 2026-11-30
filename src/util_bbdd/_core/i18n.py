@@ -21,6 +21,8 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Final, Literal, cast, get_args
 
+from util_bbdd._core.exceptions import InvalidArgumentError
+
 Locale = Literal["es", "en"]
 """Idiomas de salida soportados."""
 
@@ -49,7 +51,11 @@ def validate_locale(value: object) -> Locale:
         'en'
     """
     if not isinstance(value, str) or value not in SUPPORTED_LOCALES:
-        raise ValueError(f"Idioma no soportado: {value!r}. Valores válidos: {', '.join(SUPPORTED_LOCALES)}")
+        raise InvalidArgumentError(
+            f"Idioma no soportado: {value!r}. Valores válidos: {', '.join(SUPPORTED_LOCALES)}",
+            code="LOCALE_UNSUPPORTED",
+            params={"locale": repr(value), "supported": list(SUPPORTED_LOCALES)},
+        )
     return value
 
 

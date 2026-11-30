@@ -7,6 +7,8 @@ from typing import Any
 from sqlalchemy import Column, Engine, Table, func, select
 from sqlalchemy.orm import Session
 
+from util_bbdd._core.exceptions import InvalidArgumentError
+
 
 def get_column_case_insensitive(table: Table, column_name: str) -> Column[Any] | None:
     """Devuelve la columna de una tabla ignorando el casing del nombre."""
@@ -22,7 +24,11 @@ def get_max_column_value(engine: Engine, table: Table, column_name: str) -> int:
     """
     col: Column[Any] | None = next((c for c in table.columns if c.name.lower() == column_name.lower()), None)
     if col is None:
-        raise ValueError(f"Columna '{column_name}' no encontrada en la tabla '{table.name}'")
+        raise InvalidArgumentError(
+            f"Columna '{column_name}' no encontrada en la tabla '{table.name}'",
+            code="BULK_COLUMN_NOT_IN_TABLE",
+            params={"column": column_name, "table": table.name},
+        )
 
     with Session(engine) as session:
         max_val: int | None = session.execute(select(func.max(col))).scalar_one_or_none()

@@ -27,6 +27,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import ClassVar, Literal
 
+from util_bbdd._core.exceptions import InvalidArgumentError
+
 #: Módulo que emite el evento.
 AuditSource = Literal["bulk", "dump", "migrate"]
 
@@ -114,16 +116,32 @@ class AuditEvent:
 
     def __post_init__(self) -> None:
         if self.timestamp.tzinfo is None or self.timestamp.utcoffset() is None:
-            raise ValueError(f"AuditEvent.timestamp necesita zona horaria, recibido: {self.timestamp!r}")
+            raise InvalidArgumentError(
+                f"AuditEvent.timestamp necesita zona horaria, recibido: {self.timestamp!r}",
+                code="AUDIT_EVENT_TIMESTAMP_NAIVE",
+                params={"value": repr(self.timestamp)},
+            )
         if self.rows is not None and self.rows < 0:
-            raise ValueError(f"AuditEvent.rows debe ser ≥ 0, recibido: {self.rows}")
+            raise InvalidArgumentError(
+                f"AuditEvent.rows debe ser ≥ 0, recibido: {self.rows}",
+                code="AUDIT_EVENT_NEGATIVE",
+                params={"field": "rows", "value": self.rows},
+            )
         if self.elapsed_s is not None and self.elapsed_s < 0:
-            raise ValueError(f"AuditEvent.elapsed_s debe ser ≥ 0, recibido: {self.elapsed_s}")
+            raise InvalidArgumentError(
+                f"AuditEvent.elapsed_s debe ser ≥ 0, recibido: {self.elapsed_s}",
+                code="AUDIT_EVENT_NEGATIVE",
+                params={"field": "elapsed_s", "value": self.elapsed_s},
+            )
         if self.message is not None:
             object.__setattr__(self, "message", self.one_line(self.message, self.MAX_MESSAGE))
         names = [name for name, _ in self.attributes]
         if len(set(names)) != len(names):
-            raise ValueError(f"AuditEvent.attributes tiene nombres repetidos: {names}")
+            raise InvalidArgumentError(
+                f"AuditEvent.attributes tiene nombres repetidos: {names}",
+                code="AUDIT_EVENT_DUPLICATE_ATTRIBUTES",
+                params={"names": list(names)},
+            )
         object.__setattr__(self, "attributes", tuple(sorted(self.attributes)))
 
     @classmethod

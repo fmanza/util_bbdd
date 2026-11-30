@@ -36,6 +36,8 @@ from sqlalchemy.sql.compiler import SQLCompiler
 from sqlalchemy.sql.sqltypes import _Binary
 from sqlalchemy.types import TypeDecorator, TypeEngine
 
+from util_bbdd._core.exceptions import InvalidArgumentError
+
 SqlRecord = dict[str, Any]
 
 
@@ -161,7 +163,9 @@ def generate_sql_filename(*, engine_url: str, table: str, operation: str) -> Pat
     try:
         url = make_url(engine_url)
     except Exception as error:
-        raise ValueError(f"No se pudo extraer nombre de BD de engine.url: {engine_url}") from error
+        raise InvalidArgumentError(
+            f"No se pudo extraer nombre de BD de engine.url: {engine_url}", code="BULK_DATABASE_NAME_UNKNOWN", params={}
+        ) from error
     raw_name = url.database or url.query.get("service_name") or url.query.get("sid") or url.get_backend_name()
     if isinstance(raw_name, tuple):  # parámetros de query repetidos
         raw_name = raw_name[0]

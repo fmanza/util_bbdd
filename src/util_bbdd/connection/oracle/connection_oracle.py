@@ -4,7 +4,7 @@ import logging
 
 from typing import Any
 
-from util_bbdd._core.exceptions import ConnectionError
+from util_bbdd._core.exceptions import ConnectionError, InvalidArgumentError
 
 from ..params import ConnectionParamsManager
 from ._dsn import build_oracle_dsn
@@ -47,9 +47,11 @@ class OracleConnection:
 
             if oracle_thick_mode:
                 if not oracle_client_path:
-                    raise ValueError(
+                    raise InvalidArgumentError(
                         "Para usar oracle_thick_mode=True es obligatorio especificar oracle_client_path "
-                        "(ruta del Oracle Instant Client 19+, p.ej. C:\\oracle\\instantclient_19_32)"
+                        "(ruta del Oracle Instant Client 19+, p.ej. C:\\oracle\\instantclient_19_32)",
+                        code="CONNECTION_ORACLE_CLIENT_PATH_MISSING",
+                        params={},
                     )
                 init_oracle_thick_mode(oracle_client_path)
             elif oracle_client_path and db_validator:

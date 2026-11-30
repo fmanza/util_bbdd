@@ -12,6 +12,8 @@ from logging import Logger
 from pathlib import Path
 from typing import Any
 
+from util_bbdd._core.exceptions import InvalidArgumentError
+
 from .._core.exceptions import DatabaseException
 from .._core.i18n import Translator
 from ..metadata.model import ForeignKeyMeta, Kind, SchemaSnapshot
@@ -648,7 +650,11 @@ class DatabaseRelationshipGraphBase:
         try:
             return LevelDirection(str(direction).strip().lower())
         except ValueError as exc:
-            raise ValueError(f"Dirección de grafo no soportada: {direction}") from exc
+            raise InvalidArgumentError(
+                f"Dirección de grafo no soportada: {direction}",
+                code="GRAPH_DIRECTION_INVALID",
+                params={"direction": str(direction), "supported": [d.value for d in LevelDirection]},
+            ) from exc
 
     def _split_relations_for_visualization[R](self, relations: list[R], max_subnodes: int = 10) -> list[list[R]]:
         """
@@ -878,9 +884,11 @@ class DatabaseRelationshipGraphBase:
             return table_names
         selected: list[str] = [name for name in table_names if table_filter.matches(name)]
         if raise_if_empty and table_names and not selected:
-            raise ValueError(
+            raise InvalidArgumentError(
                 "Ninguna tabla del schema casa con el filtro de tablas "
-                f"(incluir={list(table_filter.include)}, excluir={list(table_filter.exclude)})"
+                f"(incluir={list(table_filter.include)}, excluir={list(table_filter.exclude)})",
+                code="TABLE_FILTER_NO_MATCH",
+                params={"schema": "", "include": list(table_filter.include), "exclude": list(table_filter.exclude)},
             )
         self.logger.info(f"Tablas que casan con el filtro: {len(selected)}/{len(table_names)}")
         return selected

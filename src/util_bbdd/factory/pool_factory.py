@@ -12,6 +12,8 @@ import logging
 from collections.abc import Callable
 from typing import Any, ClassVar
 
+from util_bbdd._core.exceptions import InvalidArgumentError
+
 from ..connection.protocols import ConnectionPoolProtocol
 from ..core.capabilities import is_async_supported
 
@@ -199,8 +201,10 @@ class PoolFactory:
                 return pool
 
             else:
-                raise ValueError(
-                    f"Pool no soportado para {db_type}. Use: mariadb, mysql, sqlserver, oracle, postgresql, sqlite"
+                raise InvalidArgumentError(
+                    f"Pool no soportado para {db_type}. Use: mariadb, mysql, sqlserver, oracle, postgresql, sqlite",
+                    code="POOL_DB_TYPE_UNSUPPORTED",
+                    params={"db_type": db_type},
                 )
 
         except Exception as e:

@@ -9,6 +9,8 @@ import operator
 
 from typing import Any
 
+from util_bbdd._core.exceptions import InvalidArgumentError
+
 
 def validate_commit_cadence(commit_every_n_chunks: Any) -> int | None:
     """Devuelve ``commit_every_n_chunks`` como ``int`` si es válido, o ``None`` si lo es.
@@ -27,13 +29,23 @@ def validate_commit_cadence(commit_every_n_chunks: Any) -> int | None:
     if commit_every_n_chunks is None:
         return None
     if isinstance(commit_every_n_chunks, bool):
-        raise ValueError(f"commit_every_n_chunks debe ser None o un entero ≥ 1, recibido: {commit_every_n_chunks!r}")
+        raise InvalidArgumentError(
+            f"commit_every_n_chunks debe ser None o un entero ≥ 1, recibido: {commit_every_n_chunks!r}",
+            code="OPTION_NOT_POSITIVE_INT_OR_NONE",
+            params={"option": "commit_every_n_chunks", "value": repr(commit_every_n_chunks)},
+        )
     try:
         value = operator.index(commit_every_n_chunks)
     except TypeError:
-        raise ValueError(
-            f"commit_every_n_chunks debe ser None o un entero ≥ 1, recibido: {commit_every_n_chunks!r}"
+        raise InvalidArgumentError(
+            f"commit_every_n_chunks debe ser None o un entero ≥ 1, recibido: {commit_every_n_chunks!r}",
+            code="OPTION_NOT_POSITIVE_INT_OR_NONE",
+            params={"option": "commit_every_n_chunks", "value": repr(commit_every_n_chunks)},
         ) from None
     if value < 1:
-        raise ValueError(f"commit_every_n_chunks debe ser None o un entero ≥ 1, recibido: {commit_every_n_chunks!r}")
+        raise InvalidArgumentError(
+            f"commit_every_n_chunks debe ser None o un entero ≥ 1, recibido: {commit_every_n_chunks!r}",
+            code="OPTION_NOT_POSITIVE_INT_OR_NONE",
+            params={"option": "commit_every_n_chunks", "value": repr(commit_every_n_chunks)},
+        )
     return value

@@ -16,6 +16,8 @@ from collections.abc import Mapping
 from dataclasses import MISSING, fields, is_dataclass
 from typing import TYPE_CHECKING, Any, Literal
 
+from util_bbdd._core.exceptions import InvalidArgumentTypeError
+
 from ..._core.exceptions import MigrationPlanValidationError
 from ...metadata.table_filter import TableFilter
 from .models import CanonicalRoutine, CanonicalTable, CanonicalView, MigrationWarning
@@ -68,9 +70,11 @@ def dump_plan(plan: MigrationPlan, format_name: str, format_version: int) -> dic
     """Cuerpo de :meth:`MigrationPlan.to_dict`."""
     options = _EMITTER_OPTIONS.get(plan.target_engine)
     if options is None or type(plan.emitter) is not _emitter_class(plan.target_engine):
-        raise TypeError(
+        raise InvalidArgumentTypeError(
             f"MigrationPlan.to_dict solo serializa el emitter de util_bbdd de su destino; "
-            f"{type(plan.emitter).__name__} con target_engine={plan.target_engine!r} no lo es"
+            f"{type(plan.emitter).__name__} con target_engine={plan.target_engine!r} no lo es",
+            code="MIGRATE_PLAN_EMITTER_NOT_SERIALIZABLE",
+            params={"emitter": type(plan.emitter).__name__, "target_engine": plan.target_engine},
         )
     statements = plan.emit_statements()  # antes de leer los avisos: incluye los que descubre la emisión
     return {

@@ -14,6 +14,8 @@ from logging import Logger
 from pathlib import Path
 from typing import Any
 
+from util_bbdd._core.exceptions import InvalidArgumentError
+
 try:
     import graphviz
 
@@ -144,7 +146,11 @@ class GraphvizRelationshipGraphExt(DatabaseRelationshipGraphBase):
         try:
             return ColumnVisualizationMode(str(mode).strip().lower())
         except ValueError as exc:
-            raise ValueError(f"Modo de columnas no soportado: {mode}") from exc
+            raise InvalidArgumentError(
+                f"Modo de columnas no soportado: {mode}",
+                code="GRAPH_COLUMN_MODE_INVALID",
+                params={"mode": str(mode), "supported": [m.value for m in ColumnVisualizationMode]},
+            ) from exc
 
     def _get_table_columns_with_types(self, table_name: str) -> list[tuple[str, str]]:
         """Columnas de la tabla con su tipo declarado ``(nombre, tipo)``, del schema leído por lotes."""

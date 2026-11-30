@@ -9,6 +9,8 @@ import operator
 
 from typing import Any
 
+from util_bbdd._core.exceptions import InvalidArgumentError
+
 
 def validate_chunk_size(chunk_size: Any) -> int:
     """Devuelve ``chunk_size`` como ``int`` si es un entero ≥ 1; si no, ``ValueError``.
@@ -27,11 +29,23 @@ def validate_chunk_size(chunk_size: Any) -> int:
         ValueError: Si ``chunk_size`` no es un entero ≥ 1 o es un booleano.
     """
     if isinstance(chunk_size, bool):
-        raise ValueError(f"chunk_size debe ser un entero ≥ 1, recibido: {chunk_size!r}")
+        raise InvalidArgumentError(
+            f"chunk_size debe ser un entero ≥ 1, recibido: {chunk_size!r}",
+            code="OPTION_NOT_POSITIVE_INT",
+            params={"option": "chunk_size", "value": repr(chunk_size)},
+        )
     try:
         value = operator.index(chunk_size)
     except TypeError:
-        raise ValueError(f"chunk_size debe ser un entero ≥ 1, recibido: {chunk_size!r}") from None
+        raise InvalidArgumentError(
+            f"chunk_size debe ser un entero ≥ 1, recibido: {chunk_size!r}",
+            code="OPTION_NOT_POSITIVE_INT",
+            params={"option": "chunk_size", "value": repr(chunk_size)},
+        ) from None
     if value < 1:
-        raise ValueError(f"chunk_size debe ser un entero ≥ 1, recibido: {chunk_size!r}")
+        raise InvalidArgumentError(
+            f"chunk_size debe ser un entero ≥ 1, recibido: {chunk_size!r}",
+            code="OPTION_NOT_POSITIVE_INT",
+            params={"option": "chunk_size", "value": repr(chunk_size)},
+        )
     return value

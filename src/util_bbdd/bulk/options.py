@@ -23,6 +23,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from typing import Any, Literal
 
+from util_bbdd._core.exceptions import InvalidArgumentError
+
 from .._core.validation import OptionalPathField
 from ..audit.contracts import AuditSink
 from ._execution.batch import InsertStrategyResolver, validate_chunk_size
@@ -40,7 +42,11 @@ _PARALLEL_MODES: tuple[str, ...] = ("off", "manual", "auto")
 def _positive_int(value: Any, name: str) -> int:
     """``value`` si es un entero ≥ 1 (no ``bool``); si no, ``ValueError``."""
     if isinstance(value, bool) or not isinstance(value, int) or value < 1:
-        raise ValueError(f"{name} debe ser un entero ≥ 1, recibido: {value!r}")
+        raise InvalidArgumentError(
+            f"{name} debe ser un entero ≥ 1, recibido: {value!r}",
+            code="OPTION_NOT_POSITIVE_INT",
+            params={"option": name, "value": repr(value)},
+        )
     return int(value)
 
 
@@ -71,7 +77,11 @@ class BatchOptions:
             validate_chunk_size(self.chunk_size)
         every = self.commit_every_n_chunks
         if every is not None and (isinstance(every, bool) or not isinstance(every, int) or every < 1):
-            raise ValueError(f"commit_every_n_chunks debe ser None o un entero ≥ 1, recibido: {every}")
+            raise InvalidArgumentError(
+                f"commit_every_n_chunks debe ser None o un entero ≥ 1, recibido: {every}",
+                code="OPTION_NOT_POSITIVE_INT_OR_NONE",
+                params={"option": "commit_every_n_chunks", "value": repr(every)},
+            )
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -178,12 +188,20 @@ class RetryOptions:
 
     def __post_init__(self) -> None:
         if isinstance(self.max_retries, bool) or not isinstance(self.max_retries, int) or self.max_retries < 0:
-            raise ValueError(f"max_retries debe ser un entero ≥ 0, recibido: {self.max_retries!r}")
+            raise InvalidArgumentError(
+                f"max_retries debe ser un entero ≥ 0, recibido: {self.max_retries!r}",
+                code="OPTION_NOT_NON_NEGATIVE_INT",
+                params={"option": "max_retries", "value": repr(self.max_retries)},
+            )
         if len(self.backoff) != 2 or not all(
             isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and value >= 0
             for value in self.backoff
         ):
-            raise ValueError(f"backoff debe ser (base, máximo) con números finitos ≥ 0, recibido: {self.backoff!r}")
+            raise InvalidArgumentError(
+                f"backoff debe ser (base, máximo) con números finitos ≥ 0, recibido: {self.backoff!r}",
+                code="BULK_RETRY_BACKOFF_INVALID",
+                params={"value": repr(self.backoff)},
+            )
         object.__setattr__(self, "backoff", (float(self.backoff[0]), float(self.backoff[1])))
 
     def should_retry(self, exc: BaseException) -> bool:
@@ -244,14 +262,26 @@ class ParallelOptions:
 
     def __post_init__(self) -> None:
         if not isinstance(self.require_atomic, bool):
-            raise ValueError(f"require_atomic debe ser bool, recibido: {self.require_atomic!r}")
+            raise InvalidArgumentError(
+                f"require_atomic debe ser bool, recibido: {self.require_atomic!r}",
+                code="OPTION_NOT_BOOL",
+                params={"option": "require_atomic", "value": repr(self.require_atomic)},
+            )
         if self.mode not in _PARALLEL_MODES:
-            raise ValueError(f"mode debe ser 'off', 'manual' o 'auto', recibido: {self.mode!r}")
+            raise InvalidArgumentError(
+                f"mode debe ser 'off', 'manual' o 'auto', recibido: {self.mode!r}",
+                code="OPTION_VALUE_INVALID",
+                params={"option": "mode", "value": repr(self.mode), "supported": list(_PARALLEL_MODES)},
+            )
         _positive_int(self.max_workers, "max_workers")
         if self.min_rows is not None:
             _positive_int(self.min_rows, "min_rows")
         if resolve_index_mode(self.disable_indexes, "disable_indexes") == "all" and not self.disable_constraints:
-            raise ValueError("ParallelOptions(disable_indexes='all') exige disable_constraints=True.")
+            raise InvalidArgumentError(
+                "ParallelOptions(disable_indexes='all') exige disable_constraints=True.",
+                code="BULK_DISABLE_INDEXES_ALL_NEEDS_CONSTRAINTS",
+                params={},
+            )
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -272,10 +302,18 @@ class BulkOptions:
     def __post_init__(self) -> None:
         # F2 del AUDIT_PLAN (sesión 2026-10-18b): con disable_indexes="all" los duplicados no dan error que apartar.
         if self.parallel is not None and self.parallel.disable_indexes == "all" and self.rejects.on_error == "isolate":
-            raise ValueError("ParallelOptions(disable_indexes='all') no admite RejectOptions(on_error='isolate').")
+            raise InvalidArgumentError(
+                "ParallelOptions(disable_indexes='all') no admite RejectOptions(on_error='isolate').",
+                code="BULK_DISABLE_INDEXES_ALL_WITH_ISOLATE",
+                params={},
+            )
         if self.parallel is not None and self.parallel.require_atomic and self.batch.commit_every_n_chunks is not None:
             # G36: con commits periódicos la carga no es atómica ni en un hilo.
-            raise ValueError("ParallelOptions(require_atomic=True) no admite BatchOptions(commit_every_n_chunks=...).")
+            raise InvalidArgumentError(
+                "ParallelOptions(require_atomic=True) no admite BatchOptions(commit_every_n_chunks=...).",
+                code="BULK_REQUIRE_ATOMIC_WITH_PERIODIC_COMMIT",
+                params={},
+            )
 
     @classmethod
     def of(

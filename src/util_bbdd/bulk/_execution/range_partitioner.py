@@ -13,6 +13,8 @@ from collections.abc import Sequence
 
 import pandas as pd
 
+from util_bbdd._core.exceptions import InvalidArgumentError, InvalidArgumentTypeError
+
 
 class RangePartitioner:
     """Genera particiones disjuntas por rango de columna PK para carga paralela.
@@ -68,9 +70,17 @@ class RangePartitioner:
             TypeError: Si ``pk_col`` no es de tipo entero o datetime64.
         """
         if n_partitions < 1:
-            raise ValueError(f"n_partitions debe ser ≥ 1, recibido: {n_partitions}")
+            raise InvalidArgumentError(
+                f"n_partitions debe ser ≥ 1, recibido: {n_partitions}",
+                code="OPTION_NOT_POSITIVE_INT",
+                params={"option": "n_partitions", "value": repr(n_partitions)},
+            )
         if pk_col not in df.columns:
-            raise ValueError(f"Columna '{pk_col}' no existe en el DataFrame.")
+            raise InvalidArgumentError(
+                f"Columna '{pk_col}' no existe en el DataFrame.",
+                code="BULK_PARTITION_COLUMN_MISSING",
+                params={"column": str(pk_col)},
+            )
 
         RangePartitioner._validate_column_type(df[pk_col], pk_col)
 
@@ -113,9 +123,17 @@ class RangePartitioner:
             [(1, 4), (5, 8), (9, 10)]
         """
         if n_partitions < 1:
-            raise ValueError(f"n_partitions debe ser ≥ 1, recibido: {n_partitions}")
+            raise InvalidArgumentError(
+                f"n_partitions debe ser ≥ 1, recibido: {n_partitions}",
+                code="OPTION_NOT_POSITIVE_INT",
+                params={"option": "n_partitions", "value": repr(n_partitions)},
+            )
         if min_val > max_val:
-            raise ValueError(f"min_val ({min_val}) > max_val ({max_val})")
+            raise InvalidArgumentError(
+                f"min_val ({min_val}) > max_val ({max_val})",
+                code="BULK_PARTITION_RANGE_INVERTED",
+                params={"min": str(min_val), "max": str(max_val)},
+            )
 
         total = max_val - min_val + 1
         step = math.ceil(total / n_partitions)
@@ -146,18 +164,22 @@ class RangePartitioner:
             >>> RangePartitioner.validate_disjoint([(1, 4), (5, 8)], 2)
         """
         if len(ranges) != n_readers:
-            raise ValueError(
+            raise InvalidArgumentError(
                 f"partition_ranges ({len(ranges)} rangos) debe tener la misma longitud "
-                f"que partition_readers ({n_readers} lectores)."
+                f"que partition_readers ({n_readers} lectores).",
+                code="BULK_PARTITION_RANGES_COUNT_MISMATCH",
+                params={"ranges": len(ranges), "readers": n_readers},
             )
         sorted_r = sorted(ranges, key=lambda r: r[0])
         for i in range(len(sorted_r) - 1):
             _, hi1 = sorted_r[i]
             lo2, _ = sorted_r[i + 1]
             if hi1 >= lo2:
-                raise ValueError(
+                raise InvalidArgumentError(
                     f"Rangos solapados detectados: {sorted_r[i]} solapa con {sorted_r[i + 1]}. "
-                    "Las particiones deben ser disjuntas para evitar colisiones en INSERT."
+                    "Las particiones deben ser disjuntas para evitar colisiones en INSERT.",
+                    code="BULK_PARTITION_RANGES_OVERLAP",
+                    params={"first": str(sorted_r[i]), "second": str(sorted_r[i + 1])},
                 )
 
     @staticmethod
@@ -177,11 +199,13 @@ class RangePartitioner:
         is_int = pd.api.types.is_integer_dtype(dtype)
         is_dt = pd.api.types.is_datetime64_any_dtype(dtype)
         if not (is_int or is_dt):
-            raise TypeError(
+            raise InvalidArgumentTypeError(
                 f"RangePartitioner solo admite columnas enteras o datetime64. "
                 f"Columna '{pk_col}' tiene dtype '{dtype}'. "
                 f"Para PKs de tipo string o UUID, construye los rangos externamente "
-                f"y usa partition_ranges() con los valores enteros de los límites."
+                f"y usa partition_ranges() con los valores enteros de los límites.",
+                code="BULK_PARTITION_COLUMN_TYPE_UNSUPPORTED",
+                params={"column": str(pk_col), "dtype": str(dtype)},
             )
 
 
@@ -229,13 +253,23 @@ class HashPartitioner:
             ValueError: Si alguna columna de ``pk_col`` no existe en ``df``, ``pk_col`` está vacía o ``n_partitions < 1``.
         """
         if n_partitions < 1:
-            raise ValueError(f"n_partitions debe ser ≥ 1, recibido: {n_partitions}")
+            raise InvalidArgumentError(
+                f"n_partitions debe ser ≥ 1, recibido: {n_partitions}",
+                code="OPTION_NOT_POSITIVE_INT",
+                params={"option": "n_partitions", "value": repr(n_partitions)},
+            )
         columns: list[str] = [pk_col] if isinstance(pk_col, str) else list(pk_col)
         if not columns:
-            raise ValueError("pk_col debe tener al menos una columna.")
+            raise InvalidArgumentError(
+                "pk_col debe tener al menos una columna.", code="BULK_PARTITION_COLUMN_MISSING", params={"column": ""}
+            )
         for column in columns:
             if column not in df.columns:
-                raise ValueError(f"Columna '{column}' no existe en el DataFrame.")
+                raise InvalidArgumentError(
+                    f"Columna '{column}' no existe en el DataFrame.",
+                    code="BULK_PARTITION_COLUMN_MISSING",
+                    params={"column": str(column)},
+                )
         if df.empty:
             return [df.iloc[:0].copy()]
 

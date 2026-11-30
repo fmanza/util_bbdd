@@ -23,6 +23,8 @@ from typing import Any, ClassVar
 from sqlalchemy import Engine, event, text
 from sqlalchemy.exc import SQLAlchemyError
 
+from util_bbdd._core.exceptions import InvalidArgumentError
+
 from .._core.exceptions import DumpConstraintError
 from ..bulk._support.dialect import MYSQL_FAMILY, disable_table_integrity_sql, enable_table_integrity_sql
 from ..bulk._support.fk_orphans import orphan_check_sql
@@ -214,10 +216,18 @@ class ConstraintManager:
         try:
             data = json.loads(journal.read_text(encoding="utf-8"))
         except json.JSONDecodeError as exc:
-            raise ValueError(f"{journal} no es un diario de constraints (JSON no válido): {exc}") from exc
+            raise InvalidArgumentError(
+                f"{journal} no es un diario de constraints (JSON no válido): {exc}",
+                code="DUMP_JOURNAL_INVALID",
+                params={"journal": str(journal), "error": str(exc)},
+            ) from exc
         dialect, schema, tables, constraints = cls._parse_journal(data, journal)
         if dialect != engine.dialect.name:
-            raise ValueError(f"El diario {journal} es de {dialect} y el engine es {engine.dialect.name}")
+            raise InvalidArgumentError(
+                f"El diario {journal} es de {dialect} y el engine es {engine.dialect.name}",
+                code="DUMP_JOURNAL_ENGINE_MISMATCH",
+                params={"journal": str(journal), "journal_dialect": dialect, "engine_dialect": engine.dialect.name},
+            )
         manager = cls(engine, schema, journal_path=journal)
         manager._tables = tables
         manager._nocheck_tables = tables if dialect == "mssql" else []

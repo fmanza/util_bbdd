@@ -15,6 +15,8 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, ClassVar
 
+from util_bbdd._core.exceptions import InvalidArgumentError
+
 from .close import DEFAULT_CLOSE_TIMEOUT_SECONDS, parse_close_timeout
 from .sqlserver._odbc_driver import FALLBACK_ODBC_DRIVER, resolve_odbc_driver
 
@@ -22,7 +24,11 @@ from .sqlserver._odbc_driver import FALLBACK_ODBC_DRIVER, resolve_odbc_driver
 def _require_str(params: dict[str, Any], key: str, db_type: str) -> str:
     value: Any = params.get(key)
     if value is None or str(value).strip() == "":
-        raise ValueError(f"Parametro requerido faltante para {db_type}: {key}")
+        raise InvalidArgumentError(
+            f"Parametro requerido faltante para {db_type}: {key}",
+            code="CONNECTION_PARAM_MISSING",
+            params={"db_type": db_type, "param": key},
+        )
     return str(value).strip()
 
 
@@ -37,9 +43,17 @@ def _to_int(value: Any, key: str, db_type: str, min_value: int | None = None) ->
     try:
         parsed: int = int(value)
     except (TypeError, ValueError) as exc:
-        raise ValueError(f"Parametro invalido para {db_type}: {key} debe ser entero") from exc
+        raise InvalidArgumentError(
+            f"Parametro invalido para {db_type}: {key} debe ser entero",
+            code="CONNECTION_PARAM_NOT_INTEGER",
+            params={"db_type": db_type, "param": key},
+        ) from exc
     if min_value is not None and parsed < min_value:
-        raise ValueError(f"Parametro invalido para {db_type}: {key} debe ser >= {min_value}")
+        raise InvalidArgumentError(
+            f"Parametro invalido para {db_type}: {key} debe ser >= {min_value}",
+            code="CONNECTION_PARAM_BELOW_MINIMUM",
+            params={"db_type": db_type, "param": key, "min": min_value},
+        )
     return parsed
 
 
@@ -47,9 +61,17 @@ def _to_float(value: Any, key: str, db_type: str, min_value: float | None = None
     try:
         parsed: float = float(value)
     except (TypeError, ValueError) as exc:
-        raise ValueError(f"Parametro invalido para {db_type}: {key} debe ser numerico") from exc
+        raise InvalidArgumentError(
+            f"Parametro invalido para {db_type}: {key} debe ser numerico",
+            code="CONNECTION_PARAM_NOT_NUMERIC",
+            params={"db_type": db_type, "param": key},
+        ) from exc
     if min_value is not None and parsed < min_value:
-        raise ValueError(f"Parametro invalido para {db_type}: {key} debe ser >= {min_value}")
+        raise InvalidArgumentError(
+            f"Parametro invalido para {db_type}: {key} debe ser >= {min_value}",
+            code="CONNECTION_PARAM_BELOW_MINIMUM",
+            params={"db_type": db_type, "param": key, "min": min_value},
+        )
     return parsed
 
 
@@ -64,7 +86,11 @@ def _to_bool(value: Any, key: str, db_type: str) -> bool:
             return True
         if normalized in {"0", "false", "no", "n", "off", ""}:
             return False
-    raise ValueError(f"Parametro invalido para {db_type}: {key} debe ser booleano")
+    raise InvalidArgumentError(
+        f"Parametro invalido para {db_type}: {key} debe ser booleano",
+        code="CONNECTION_PARAM_NOT_BOOLEAN",
+        params={"db_type": db_type, "param": key},
+    )
 
 
 def _close_timeout(params: dict[str, Any]) -> float | None:
@@ -81,9 +107,16 @@ CATALOG_CHARSET_MODES: frozenset[str] = frozenset({"auto", "native", "convert"})
 def _catalog_charset_mode(params: dict[str, Any], db_type: str) -> str:
     mode: str = (_opt_str(params, "catalog_charset_mode") or "auto").lower()
     if mode not in CATALOG_CHARSET_MODES:
-        raise ValueError(
+        raise InvalidArgumentError(
             f"Parametro invalido para {db_type}: catalog_charset_mode debe ser 'auto', 'native' o 'convert'; "
-            f"recibido '{mode}'"
+            f"recibido '{mode}'",
+            code="CONNECTION_PARAM_INVALID",
+            params={
+                "db_type": db_type,
+                "param": "catalog_charset_mode",
+                "value": str(mode),
+                "supported": ["auto", "native", "convert"],
+            },
         )
     return mode
 
@@ -109,10 +142,12 @@ def _single_statement(sql: str, param: str, db_type: str) -> str:
         elif char in "'\"`":
             quote = char
         elif char == ";" and sql[i + 1 :].strip(" \t\r\n;"):
-            raise ValueError(
+            raise InvalidArgumentError(
                 f"Parametro invalido para {db_type}: {param} admite una sola sentencia; para varias variables use un "
                 f"solo SET separado por comas (p. ej. 'SET SESSION character_set_server = utf8mb4, NAMES utf8mb4'); "
-                f"recibido '{sql}'"
+                f"recibido '{sql}'",
+                code="CONNECTION_INIT_COMMAND_MULTIPLE_STATEMENTS",
+                params={"db_type": db_type, "param": param},
             )
     return sql
 
@@ -147,7 +182,11 @@ class MariaDBConnectionConfig:
         charset = _opt_str(params, "charset") or "utf8mb4"
         # El charset llega al driver y al SET NAMES por defecto: solo nombres de charset (letras, dígitos, _).
         if not re.fullmatch(r"\w+", charset, re.ASCII):  # ASCII: sin él, \w admite letras Unicode
-            raise ValueError(f"Parametro invalido para {db_type}: charset '{charset}' no es un nombre de charset")
+            raise InvalidArgumentError(
+                f"Parametro invalido para {db_type}: charset '{charset}' no es un nombre de charset",
+                code="CONNECTION_PARAM_INVALID",
+                params={"db_type": db_type, "param": "charset", "value": str(charset)},
+            )
         # MariaDB Connector/Python (sync) solo admite sesiones utf8mb4 ("Character set 'latin1' is not supported"):
         # el SET NAMES por defecto es siempre utf8mb4. ``charset`` lo usa aiomysql (async).
         init_command = _single_statement(
@@ -391,13 +430,19 @@ class PostgreSQLConnectionConfig:
         if sslmode is not None:
             valid: set[str] = {"disable", "allow", "prefer", "require", "verify-ca", "verify-full"}
             if sslmode not in valid:
-                raise ValueError(f"Parametro invalido para {db_type}: sslmode={sslmode}")
+                raise InvalidArgumentError(
+                    f"Parametro invalido para {db_type}: sslmode={sslmode}",
+                    code="CONNECTION_PARAM_INVALID",
+                    params={"db_type": db_type, "param": "sslmode", "value": str(sslmode)},
+                )
         schema: str | None = _opt_str(params, "schema") or "public"
         # schema va a ``options=-c search_path=<schema>``, que libpq separa por espacios: un valor con espacios
         # añadiría otros ``-c``. Solo nombres sin comillas (letras, dígitos, _ y $), separados por comas.
         if schema is not None and not re.fullmatch(r"[A-Za-z0-9_$]+(,[A-Za-z0-9_$]+)*", schema):
-            raise ValueError(
-                f"Parametro invalido para {db_type}: schema '{schema}' (solo letras, dígitos, _ y $, separados por comas)"
+            raise InvalidArgumentError(
+                f"Parametro invalido para {db_type}: schema '{schema}' (solo letras, dígitos, _ y $, separados por comas)",
+                code="CONNECTION_PARAM_INVALID",
+                params={"db_type": db_type, "param": "schema", "value": str(schema)},
             )
         return cls(
             host=_require_str(params, "host", db_type),
@@ -534,17 +579,25 @@ class OracleConnectionConfig:
         sid: str | None = _opt_str(params, "sid")
         database: str | None = _opt_str(params, "database")
         if not (dsn or service_name or sid or database):
-            raise ValueError("Para oracle debe informar 'dsn' o 'service_name' o 'sid' o 'database'")
+            raise InvalidArgumentError(
+                "Para oracle debe informar 'dsn' o 'service_name' o 'sid' o 'database'",
+                code="CONNECTION_ORACLE_SERVICE_MISSING",
+                params={},
+            )
         protocol: str = (_opt_str(params, "protocol") or "tcp").lower()
         if protocol not in {"tcp", "tcps"}:
-            raise ValueError(
-                f"Parametro invalido para {db_type}: protocol debe ser 'tcp' o 'tcps'; recibido '{protocol}'"
+            raise InvalidArgumentError(
+                f"Parametro invalido para {db_type}: protocol debe ser 'tcp' o 'tcps'; recibido '{protocol}'",
+                code="CONNECTION_PARAM_INVALID",
+                params={"db_type": db_type, "param": "protocol", "value": protocol, "supported": ["tcp", "tcps"]},
             )
         schema: str | None = _opt_str(params, "schema")
         if schema is not None and not cls._SCHEMA_PATTERN.fullmatch(schema):
-            raise ValueError(
+            raise InvalidArgumentError(
                 f"Parametro invalido para {db_type}: schema '{schema}' (identificador de Oracle: letra inicial y "
-                "letras, dígitos, _, $ o #, hasta 128; o entre comillas dobles)"
+                "letras, dígitos, _, $ o #, hasta 128; o entre comillas dobles)",
+                code="CONNECTION_PARAM_INVALID",
+                params={"db_type": db_type, "param": "schema", "value": str(schema)},
             )
         return cls(
             user=_require_str(params, "user", db_type),
@@ -634,10 +687,23 @@ class SQLServerConnectionConfig:
         db_type: str = "sqlserver"
         selected_driver: str = str(driver or params.get("sql_server_driver", "pymssql")).lower()
         if selected_driver not in {"pymssql", "pyodbc"}:
-            raise ValueError(f"Driver invalido para SQL Server: {selected_driver}")
+            raise InvalidArgumentError(
+                f"Driver invalido para SQL Server: {selected_driver}",
+                code="CONNECTION_PARAM_INVALID",
+                params={"db_type": "sqlserver", "param": "driver_name", "value": str(selected_driver)},
+            )
         encryption: str = str(params.get("encryption", "optional")).lower()
         if encryption not in {"mandatory", "optional", "off"}:
-            raise ValueError(f"Parametro invalido para {db_type}: encryption={encryption}")
+            raise InvalidArgumentError(
+                f"Parametro invalido para {db_type}: encryption={encryption}",
+                code="CONNECTION_PARAM_INVALID",
+                params={
+                    "db_type": db_type,
+                    "param": "encryption",
+                    "value": encryption,
+                    "supported": ["mandatory", "optional", "off"],
+                },
+            )
         return cls(
             host=_require_str(params, "host", db_type),
             user=_require_str(params, "user", db_type),
@@ -728,7 +794,11 @@ class SQLiteConnectionConfig:
         db_type: str = "sqlite"
         isolation_level: str = str(params.get("isolation_level", "") or "").upper()
         if isolation_level not in {"", "DEFERRED", "IMMEDIATE", "EXCLUSIVE"}:
-            raise ValueError(f"Parametro invalido para {db_type}: isolation_level={isolation_level}")
+            raise InvalidArgumentError(
+                f"Parametro invalido para {db_type}: isolation_level={isolation_level}",
+                code="CONNECTION_PARAM_INVALID",
+                params={"db_type": db_type, "param": "isolation_level", "value": str(isolation_level)},
+            )
         return cls(
             database=_require_str(params, "database", db_type),
             timeout=_to_float(params.get("timeout", 5), "timeout", db_type, min_value=0),
@@ -784,11 +854,19 @@ class HSQLDBConnectionConfig:
         raw_connection_properties: Any = params.get("connection_properties")
         if raw_connection_properties is not None:
             if not isinstance(raw_connection_properties, dict):
-                raise ValueError(f"Parametro invalido para {db_type}: connection_properties debe ser dict")
+                raise InvalidArgumentError(
+                    f"Parametro invalido para {db_type}: connection_properties debe ser dict",
+                    code="CONNECTION_PARAM_INVALID",
+                    params={"db_type": db_type, "param": "connection_properties"},
+                )
             normalized_properties: dict[str, Any] = {}
             for key, value in raw_connection_properties.items():
                 if not isinstance(key, str):
-                    raise ValueError(f"Parametro invalido para {db_type}: connection_properties debe usar claves str")
+                    raise InvalidArgumentError(
+                        f"Parametro invalido para {db_type}: connection_properties debe usar claves str",
+                        code="CONNECTION_PARAM_INVALID",
+                        params={"db_type": db_type, "param": "connection_properties"},
+                    )
                 normalized_properties[key] = value
             connection_properties = normalized_properties
         return cls(

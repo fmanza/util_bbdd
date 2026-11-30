@@ -22,6 +22,14 @@ Release prevista: **6.0.0** (plan `.ai/sessions/2026-11-30-huecos-g59-g61/PLAN_A
   alternativas, `code` estable y motivo; exportado en `util_bbdd.migrate`). Catálogo: 11 tipos de fecha y hora en 8 pares
   y, tras unificar los mapas (F3), 12 tipos nativos más (`JSON`, `XMLTYPE`, `MONEY`, `TINYINT UNSIGNED`…) (tabla en `docs/guides/ddl_migration_guide.md` §3.2). Las alternativas con fracciones de segundo llevan la
   `(n)` de cada columna; aviso `TYPE_OVERRIDDEN` (`INFO`); `MigrationPlan.type_overrides`, en `to_dict`/`from_dict`.
+- **exceptions** (util_bbdd_web G58): `code` y `params` en toda excepción de util_bbdd. `code` es un identificador
+  estable; sin código explícito, el de la clase (`default_code`: `DumpConstraintError` → `DUMP_CONSTRAINT_ERROR`).
+  `params` lleva los datos para componer el mensaje en otro idioma (`str(exc)` sigue en español). Nuevas
+  `InvalidArgumentError(ValidationError, ValueError)` e `InvalidArgumentTypeError(ValidationError, TypeError)`: los
+  ~170 `ValueError`/`TypeError` de validación de la librería pasan a ser estas (un `except ValueError` existente sigue
+  funcionando), cada uno con su código; quedan 10 `ValueError`/`TypeError` de errores de programación internos (lista
+  en `tests/unit/test_error_codes.py`). Catálogo generado: `docs/api/error_codes.md` (`scripts/gen_error_codes.py`,
+  comprobado por los tests).
 - **migrate**: `CanonicalColumn.fractional_precision` (decimales de segundo de las columnas de fecha y hora del
   origen, leídos de `ColumnMeta.data_type` en los cinco motores; opcional en `to_dict`, sin subir `format_version`).
 

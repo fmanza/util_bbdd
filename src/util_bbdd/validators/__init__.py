@@ -10,6 +10,8 @@ import logging
 from collections.abc import Callable
 from functools import cache
 
+from util_bbdd._core.exceptions import InvalidArgumentError
+
 from .base_validator import QueryParameterValidator
 from .hsqldb_validator import HSQLDBValidator
 from .mariadb_validator import MariaDBValidator
@@ -69,7 +71,11 @@ def get_type_validator(db_type: str) -> QueryParameterValidator:
 
     if db_type_lower not in _VALIDATOR_REGISTRY:
         supported: str = ", ".join(sorted(_VALIDATOR_REGISTRY.keys()))
-        raise ValueError(f"Unsupported database type '{db_type}'. Supported types: {supported}")
+        raise InvalidArgumentError(
+            f"Unsupported database type '{db_type}'. Supported types: {supported}",
+            code="VALIDATOR_DB_TYPE_UNSUPPORTED",
+            params={"db_type": db_type},
+        )
 
     return _get_cached_validator(db_type_lower)
 

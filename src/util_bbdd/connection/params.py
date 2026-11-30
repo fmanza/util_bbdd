@@ -7,6 +7,8 @@ import logging
 
 from typing import Any, Literal, cast
 
+from util_bbdd._core.exceptions import InvalidArgumentError
+
 from .._core.exceptions import InvalidDatabaseType
 from .._drivers import DatabaseTypeValidator, get_database_validator
 from ..connection.builder import build_conn_params
@@ -147,7 +149,11 @@ class ConnectionParamsManager:
         """
         kinds = ConnectionParamsManager.param_kinds(db_type)
         if name not in kinds:
-            raise ValueError(f"'{name}' no es un parámetro de conexión de {db_type}")
+            raise InvalidArgumentError(
+                f"'{name}' no es un parámetro de conexión de {db_type}",
+                code="CONNECTION_PARAM_UNKNOWN",
+                params={"db_type": db_type, "params": [name]},
+            )
         return kinds[name]
 
     @staticmethod
@@ -156,9 +162,11 @@ class ConnectionParamsManager:
         valid_params: frozenset[str] = ConnectionParamsManager.allowed_keys(db_type)
         extra_params: list[str] = [p for p in conn_params if p not in valid_params]
         if extra_params:
-            raise ValueError(
+            raise InvalidArgumentError(
                 f"Parámetros no válidos para {db_type}: {', '.join(extra_params)}. "
-                f"Parámetros válidos: {', '.join(sorted(valid_params))}"
+                f"Parámetros válidos: {', '.join(sorted(valid_params))}",
+                code="CONNECTION_PARAM_UNKNOWN",
+                params={"db_type": db_type, "params": list(extra_params), "valid": sorted(valid_params)},
             )
 
     _BUILD_SUPPORTED_TYPES: set[str] = {

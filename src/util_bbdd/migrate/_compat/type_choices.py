@@ -15,6 +15,8 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 
+from util_bbdd._core.exceptions import InvalidArgumentError, InvalidArgumentTypeError
+
 #: Precisión fraccionaria máxima de cada destino (familias).
 _MAX_FSP: dict[str, int] = {"oracle": 9, "mariadb": 6, "postgresql": 6, "sqlserver": 7}
 
@@ -252,19 +254,38 @@ def resolve_overrides(source_engine: str, target_engine: str, overrides: Mapping
     resolved: dict[str, str] = {}
     for raw_source, raw_target in overrides.items():
         if not isinstance(raw_source, str) or not isinstance(raw_target, str):
-            raise ValueError(f"type_overrides: se esperan textos, no {raw_source!r}: {raw_target!r}")
+            raise InvalidArgumentTypeError(
+                f"type_overrides: se esperan textos, no {raw_source!r}: {raw_target!r}",
+                code="MIGRATE_TYPE_OVERRIDE_NOT_TEXT",
+                params={"source_type": repr(raw_source), "target_type": repr(raw_target)},
+            )
         source = normalize_type(raw_source)
         choice = choices.get(source)
         if choice is None:
             available = sorted(choices) or ["(ninguno)"]
-            raise ValueError(
+            raise InvalidArgumentError(
                 f"type_overrides: el tipo origen {raw_source!r} no tiene alternativas de {source_engine} a "
-                f"{target_engine}. Tipos con alternativas: {', '.join(available)}"
+                f"{target_engine}. Tipos con alternativas: {', '.join(available)}",
+                code="MIGRATE_TYPE_OVERRIDE_NO_CHOICES",
+                params={
+                    "source_type": raw_source,
+                    "source_engine": source_engine,
+                    "target_engine": target_engine,
+                    "available": sorted(choices),
+                },
             )
         if not choice.accepts(raw_target):
-            raise ValueError(
+            raise InvalidArgumentError(
                 f"type_overrides: {raw_target!r} no es un tipo destino válido para {source} de {source_engine} a "
-                f"{target_engine}. Válidos: {', '.join((choice.default, *choice.alternatives))}"
+                f"{target_engine}. Válidos: {', '.join((choice.default, *choice.alternatives))}",
+                code="MIGRATE_TYPE_OVERRIDE_INVALID",
+                params={
+                    "source_type": source,
+                    "target_type": raw_target,
+                    "source_engine": source_engine,
+                    "target_engine": target_engine,
+                    "valid": [choice.default, *choice.alternatives],
+                },
             )
         resolved[source] = raw_target
     return resolved

@@ -11,6 +11,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal
 
+from util_bbdd._core.exceptions import InvalidArgumentError
+
 from ._dialects import SQLGLOT_DIALECT, sqlglot_available
 
 if TYPE_CHECKING:
@@ -138,7 +140,11 @@ def validate_plan_views(
     """
     if plan.target_engine in TRANSACTIONAL_DDL_ENGINES:
         if target is None:
-            raise ValueError(f"validate_views con destino {plan.target_engine} necesita la conexión del destino")
+            raise InvalidArgumentError(
+                f"validate_views con destino {plan.target_engine} necesita la conexión del destino",
+                code="MIGRATE_VALIDATE_VIEWS_NEEDS_TARGET",
+                params={"target_engine": plan.target_engine},
+            )
         return _validate_in_transaction(plan, target, include_tables)
     return _validate_syntax(plan)
 

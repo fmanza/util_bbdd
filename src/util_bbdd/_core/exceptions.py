@@ -6,16 +6,51 @@ Proporciona excepciones organizadas por categoría de error:
 - MetadataError: Errores en operaciones de metadatos
 - ValidationError: Errores de validación
 - DriverError: Errores de drivers
+
+Desde 6.0.0 toda excepción de util_bbdd lleva ``code`` (identificador estable en mayúsculas) y ``params`` (datos del
+error), para que quien la recibe componga el mensaje en su idioma: el texto de ``str(exc)`` sigue en español. Sin
+``code`` explícito vale el de su clase (``default_code``: ``DumpConstraintError`` → ``DUMP_CONSTRAINT_ERROR``).
+Catálogo: ``docs/api/error_codes.md``.
 """
 
 from __future__ import annotations
 
+import re
+
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
+
+_CAMEL = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
+
+
+def _class_code(name: str) -> str:
+    """``DumpConstraintError`` → ``DUMP_CONSTRAINT_ERROR``."""
+    return _CAMEL.sub("_", name).upper()
 
 
 class DatabaseException(Exception):
-    """Excepción base para todas las excepciones de util_bbdd."""
+    """Excepción base para todas las excepciones de util_bbdd.
+
+    Attributes:
+        code: Identificador estable del error (6.0.0); por defecto, el de la clase (:attr:`default_code`).
+        params: Datos del error para componer el mensaje en otro idioma (6.0.0; copia propia, puede estar vacío).
+
+    Example:
+        >>> try:
+        ...     MigrationPlanner("db2", "oracle")  # doctest: +SKIP
+        ... except InvalidArgumentError as exc:
+        ...     print(exc.code, dict(exc.params))  # doctest: +SKIP
+        MIGRATE_SOURCE_ENGINE_UNSUPPORTED {'engine': 'db2', 'supported': [...]}
+    """
+
+    #: Código de las instancias sin ``code`` explícito: el nombre de la clase en mayúsculas con guiones bajos.
+    default_code: ClassVar[str] = "DATABASE_EXCEPTION"
+
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        super().__init_subclass__(**kwargs)
+        if "default_code" not in cls.__dict__:
+            cls.default_code = _class_code(cls.__name__)
 
     def __init__(
         self,
@@ -23,6 +58,9 @@ class DatabaseException(Exception):
         operation: str | None = None,
         db_type: str | None = None,
         details: str | None = None,
+        *,
+        code: str | None = None,
+        params: Mapping[str, object] | None = None,
     ) -> None:
         """Inicializa excepción con contexto de operación.
 
@@ -31,7 +69,11 @@ class DatabaseException(Exception):
             operation: Tipo de operación (SELECT, INSERT, CONNECT, etc.)
             db_type: Tipo de base de datos (mariadb, oracle, etc.)
             details: Detalles adicionales del error
+            code: Código estable (6.0.0); ``None`` = :attr:`default_code` de la clase.
+            params: Datos del error (6.0.0).
         """
+        self.code: str = code or type(self).default_code
+        self.params: dict[str, object] = dict(params or {})  # copia: se puede serializar con pickle
         self.message: str = message
         self.operation: str = operation or "UNKNOWN"
         self.db_type: str = db_type or "UNKNOWN"
@@ -74,9 +116,12 @@ class PoolTimeoutError(ConnectionError):
         timeout_seconds: float | None = None,
         operation: str | None = None,
         db_type: str | None = None,
+        *,
+        code: str | None = None,
+        params: Mapping[str, object] | None = None,
     ) -> None:
         details = f"Timeout: {timeout_seconds}s" if timeout_seconds is not None else None
-        super().__init__(message, operation=operation, db_type=db_type, details=details)
+        super().__init__(message, operation=operation, db_type=db_type, details=details, code=code, params=params)
         self.timeout_seconds = timeout_seconds
 
 
@@ -179,6 +224,23 @@ class InvalidQueryParameters(ValidationError):
     pass
 
 
+class InvalidArgumentError(ValidationError, ValueError):
+    """Un argumento o una opción de configuración no es válido (6.0.0).
+
+    Sustituye a los ``ValueError`` que lanzaban las validaciones de la librería: también es ``ValueError``, así que
+    ``except ValueError`` sigue funcionando. Cada ``raise`` lleva su ``code`` y sus ``params``
+    (``docs/api/error_codes.md``).
+    """
+
+    pass
+
+
+class InvalidArgumentTypeError(ValidationError, TypeError):
+    """Un argumento no es del tipo esperado (6.0.0). También es ``TypeError``; ver :class:`InvalidArgumentError`."""
+
+    pass
+
+
 class MigrationPlanValidationError(ValidationError, ValueError):
     """``MigrationPlan.from_dict`` no acepta los datos (v4.3.0).
 
@@ -205,6 +267,9 @@ class DriverError(DatabaseException):
         db_type: str | None = None,
         operation: str | None = None,
         details: str | None = None,
+        *,
+        code: str | None = None,
+        params: Mapping[str, object] | None = None,
     ) -> None:
         self.driver_name = driver_name
         self.install_command = install_command
@@ -214,7 +279,9 @@ class DriverError(DatabaseException):
         if install_command:
             extra.append(f"Instalar con: {install_command}")
         combined_details = " | ".join(extra) if extra else details
-        super().__init__(message, operation=operation, db_type=db_type, details=combined_details)
+        super().__init__(
+            message, operation=operation, db_type=db_type, details=combined_details, code=code, params=params
+        )
 
 
 class DriverNotFoundError(DriverError):
@@ -370,8 +437,15 @@ class DumpReportError(DumpError):
         ...     result = exc.result  # la carga se completó; solo falta el Excel
     """
 
-    def __init__(self, message: str, *, output_path: Path | None = None) -> None:
-        super().__init__(message)
+    def __init__(
+        self,
+        message: str,
+        *,
+        output_path: Path | None = None,
+        code: str | None = None,
+        params: Mapping[str, object] | None = None,
+    ) -> None:
+        super().__init__(message, code=code, params=params)
         self.output_path: Path | None = output_path
         self.result: Any = None
 
@@ -439,8 +513,10 @@ class ParallelLoadError(DatabaseOperationError):
         ...     fallidas = [pr.index for pr in exc.result.partition_results if pr.error]
     """
 
-    def __init__(self, message: str, *, result: Any = None) -> None:
-        super().__init__(message)
+    def __init__(
+        self, message: str, *, result: Any = None, code: str | None = None, params: Mapping[str, object] | None = None
+    ) -> None:
+        super().__init__(message, code=code, params=params)
         self.result: Any = result
 
 
@@ -474,8 +550,10 @@ class MigrationStatementError(DatabaseOperationError):
         total: int = 0,
         statement: str = "",
         result: Any = None,
+        code: str | None = None,
+        params: Mapping[str, object] | None = None,
     ) -> None:
-        super().__init__(message, operation, db_type)
+        super().__init__(message, operation, db_type, code=code, params=params)
         self.position: int = position
         self.total: int = total
         self.statement: str = statement
@@ -512,8 +590,10 @@ class IndexRebuildError(DatabaseOperationError):
         results: Any = None,
         duplicates: dict[str, list[str]] | None = None,
         recovery_ddl: dict[str, str] | None = None,
+        code: str | None = None,
+        params: Mapping[str, object] | None = None,
     ) -> None:
-        super().__init__(message)
+        super().__init__(message, code=code, params=params)
         self.results: Any = results
         self.duplicates: dict[str, list[str]] = duplicates or {}
         self.recovery_ddl: dict[str, str] = recovery_ddl or {}
@@ -546,8 +626,16 @@ class OperationCancelledError(DatabaseException):
         dump tables
     """
 
-    def __init__(self, message: str, *, phase: str = "", cancelled_operation: str = "") -> None:
-        super().__init__(message)
+    def __init__(
+        self,
+        message: str,
+        *,
+        phase: str = "",
+        cancelled_operation: str = "",
+        code: str | None = None,
+        params: Mapping[str, object] | None = None,
+    ) -> None:
+        super().__init__(message, code=code, params=params)
         self.phase: str = phase
         self.cancelled_operation: str = cancelled_operation
 
@@ -591,6 +679,8 @@ __all__ = [
     "InvalidDatabaseType",
     "InvalidConnectionConfig",
     "InvalidQueryParameters",
+    "InvalidArgumentError",
+    "InvalidArgumentTypeError",
     "MigrationPlanValidationError",
     "MigrationStatementError",
     # Drivers

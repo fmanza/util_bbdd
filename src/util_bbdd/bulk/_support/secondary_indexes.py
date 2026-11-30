@@ -40,6 +40,8 @@ from typing import Any, Literal
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
+from util_bbdd._core.exceptions import InvalidArgumentError
+
 from ...metadata import facts
 from .._models import IndexActionResult
 from .dialect import MYSQL_FAMILY
@@ -69,7 +71,11 @@ def resolve_index_mode(value: bool | str | None, field: str) -> IndexMode | None
         return "secondary"
     if value == "all":
         return "all"
-    raise ValueError(f"{field} debe ser bool, 'secondary' o 'all', recibido: {value!r}")
+    raise InvalidArgumentError(
+        f"{field} debe ser bool, 'secondary' o 'all', recibido: {value!r}",
+        code="OPTION_VALUE_INVALID",
+        params={"option": field, "value": repr(value), "supported": ["True", "False", "secondary", "all"]},
+    )
 
 
 @dataclass(frozen=True)

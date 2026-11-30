@@ -20,6 +20,8 @@ from typing import TYPE_CHECKING
 from sqlalchemy import column, func, select, table
 from sqlalchemy.exc import SQLAlchemyError
 
+from util_bbdd._core.exceptions import InvalidArgumentTypeError
+
 from ..._core.exceptions import DatabaseOperationError, InvalidDatabaseType
 from ...metadata.catalog_registry import get_catalog_dialect
 from ...metadata.model import ColumnMeta, Kind, SchemaSnapshot
@@ -72,9 +74,11 @@ class UpdateAutoIncrement:
 
     def __init__(self, engine: Engine, schema: str | None = None) -> None:
         if isinstance(engine, dict):
-            raise TypeError(
+            raise InvalidArgumentTypeError(
                 "UpdateAutoIncrement ya no recibe un dict de configuración: pasa un Engine de SQLAlchemy "
-                "(p. ej. SQLAlchemyEngineFactory.create_engine(...) o SyncDatabaseManager.get_sqlalchemy_engine())."
+                "(p. ej. SQLAlchemyEngineFactory.create_engine(...) o SyncDatabaseManager.get_sqlalchemy_engine()).",
+                code="BULK_AUTO_INCREMENT_NEEDS_ENGINE",
+                params={},
             )
         dialect_name: str = engine.dialect.name
         if dialect_name not in _SUPPORTED_DIALECTS:

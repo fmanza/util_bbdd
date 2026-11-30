@@ -14,6 +14,8 @@ import threading
 from collections.abc import Awaitable, Callable
 from typing import Any
 
+from util_bbdd._core.exceptions import InvalidArgumentError
+
 from .._core.exceptions import PoolConnectionError, PoolTimeoutError
 from .protocols import AsyncCloseMode
 
@@ -73,7 +75,11 @@ def normalize_close_mode(mode: str) -> AsyncCloseMode:
         return "immediate"
     if normalized == "graceful":
         return "graceful"
-    raise ValueError("Modo de cierre async inválido. Use 'immediate' o 'graceful'.")
+    raise InvalidArgumentError(
+        "Modo de cierre async inválido. Use 'immediate' o 'graceful'.",
+        code="CONNECTION_CLOSE_MODE_INVALID",
+        params={"mode": str(mode), "supported": ["immediate", "graceful"]},
+    )
 
 
 # ============================================================================

@@ -12,6 +12,8 @@ import os
 from pathlib import Path
 from typing import Any, overload
 
+from util_bbdd._core.exceptions import InvalidArgumentError
+
 #: Ruta aceptada por la API pública: ``str`` o cualquier ``os.PathLike[str]`` (``pathlib.Path`` incluido).
 type StrPath = str | os.PathLike[str]
 
@@ -39,7 +41,11 @@ def validate_path(value: Any, name: str) -> Path:
         return value
     if isinstance(value, str) or (isinstance(value, os.PathLike) and isinstance(os.fspath(value), str)):
         return Path(value)
-    raise ValueError(f"{name} debe ser una ruta (str o Path), recibido: {type(value).__name__}")
+    raise InvalidArgumentError(
+        f"{name} debe ser una ruta (str o Path), recibido: {type(value).__name__}",
+        code="OPTION_NOT_A_PATH",
+        params={"option": name, "type": type(value).__name__},
+    )
 
 
 def validate_optional_path(value: Any, name: str) -> Path | None:

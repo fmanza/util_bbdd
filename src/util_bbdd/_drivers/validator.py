@@ -9,6 +9,8 @@ import json
 from pathlib import Path
 from typing import Any
 
+from util_bbdd._core.exceptions import InvalidArgumentError
+
 from .._core import InvalidDatabaseType
 from ._config_loader import (
     ConfigTypeCoercer,
@@ -256,15 +258,21 @@ class DatabaseTypeValidator:
         # Verificar parámetros faltantes
         missing_params: list[str] = [p for p in required_params if p not in conn_params]
         if missing_params:
-            raise ValueError(f"Faltan parámetros requeridos para {db_type}: {', '.join(missing_params)}")
+            raise InvalidArgumentError(
+                f"Faltan parámetros requeridos para {db_type}: {', '.join(missing_params)}",
+                code="CONNECTION_PARAMS_MISSING",
+                params={"db_type": db_type, "missing": list(missing_params)},
+            )
 
         # Verificar parámetros sobrantes (no válidos)
         provided_params: list[str] = list(conn_params.keys())
         extra_params: list[str] = [p for p in provided_params if p not in valid_params]
         if extra_params:
-            raise ValueError(
+            raise InvalidArgumentError(
                 f"Parámetros no válidos para {db_type}: {', '.join(extra_params)}. "
-                f"Parámetros válidos: {', '.join(sorted(valid_params))}"
+                f"Parámetros válidos: {', '.join(sorted(valid_params))}",
+                code="CONNECTION_PARAM_UNKNOWN",
+                params={"db_type": db_type, "params": list(extra_params), "valid": sorted(valid_params)},
             )
 
         return True

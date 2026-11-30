@@ -5,6 +5,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from util_bbdd._core.exceptions import InvalidArgumentTypeError
+
 from ....domain.table_filter import FILTER_KEY, TableFilter
 
 
@@ -112,7 +114,9 @@ class PrintConfigManager:
             return PrintConfigManager._build_default_normalized_config()
 
         if not isinstance(imprimir, dict):
-            raise TypeError("imprimir/print_config debe ser de tipo dict")
+            raise InvalidArgumentTypeError(
+                "imprimir/print_config debe ser de tipo dict", code="DOC_PRINT_CONFIG_NOT_A_DICT", params={}
+            )
 
         # Acepta la estructura documentada con bloque contenedor `imprimir`.
         normalized_input: dict[str, Any] = imprimir

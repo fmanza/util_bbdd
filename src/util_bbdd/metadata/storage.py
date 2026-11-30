@@ -19,6 +19,8 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from typing import Any
 
+from util_bbdd._core.exceptions import InvalidArgumentError
+
 from ._paramstyle import placeholders
 
 FetchAll = Callable[[str, Mapping[str, Any]], Sequence[Sequence[Any]]]
@@ -146,9 +148,17 @@ def storage_query_params(engine: str, name: str) -> tuple[str, ...]:
 
 def _plan(engine: str, schema: str, tablespace: str | None) -> list[tuple[str, str, dict[str, Any]]]:
     if engine not in _INVENTORY:
-        raise ValueError(f"Inventario de almacenamiento no soportado para '{engine}'")
+        raise InvalidArgumentError(
+            f"Inventario de almacenamiento no soportado para '{engine}'",
+            code="STORAGE_INVENTORY_UNSUPPORTED",
+            params={"db_type": engine},
+        )
     if engine in _NEEDS_TABLESPACE and not tablespace:
-        raise ValueError(f"Para {_NEEDS_TABLESPACE[engine]} debe proporcionar 'tablespace'")
+        raise InvalidArgumentError(
+            f"Para {_NEEDS_TABLESPACE[engine]} debe proporcionar 'tablespace'",
+            code="STORAGE_TABLESPACE_REQUIRED",
+            params={"db_type": engine},
+        )
     params = {"schema": schema, "tablespace": tablespace}
     return [(key, _STORAGE_SQL[engine][name], params) for key, name in _INVENTORY[engine]]
 

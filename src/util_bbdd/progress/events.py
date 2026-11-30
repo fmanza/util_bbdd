@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from util_bbdd._core.exceptions import InvalidArgumentError
+
 
 @dataclass(frozen=True, slots=True)
 class ProgressEvent:
@@ -35,9 +37,17 @@ class ProgressEvent:
 
     def __post_init__(self) -> None:
         if self.current < 0:
-            raise ValueError(f"current no puede ser negativo: {self.current}")
+            raise InvalidArgumentError(
+                f"current no puede ser negativo: {self.current}",
+                code="PROGRESS_NEGATIVE",
+                params={"field": "current", "value": self.current},
+            )
         if self.total is not None and self.total < 0:
-            raise ValueError(f"total no puede ser negativo: {self.total}")
+            raise InvalidArgumentError(
+                f"total no puede ser negativo: {self.total}",
+                code="PROGRESS_NEGATIVE",
+                params={"field": "total", "value": self.total},
+            )
 
     @property
     def fraction(self) -> float | None:

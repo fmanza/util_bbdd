@@ -9,6 +9,8 @@ import operator
 
 from typing import Any
 
+from util_bbdd._core.exceptions import InvalidArgumentError
+
 from .chunk_size import validate_chunk_size
 from .commit_cadence import validate_commit_cadence
 
@@ -42,15 +44,25 @@ def validate_batch_config(
     validated_write_batch_size: int | None = None
     if write_batch_size is not None:
         if isinstance(write_batch_size, bool):
-            raise ValueError(f"write_batch_size debe ser None o un entero ≥ 1, recibido: {write_batch_size!r}")
+            raise InvalidArgumentError(
+                f"write_batch_size debe ser None o un entero ≥ 1, recibido: {write_batch_size!r}",
+                code="OPTION_NOT_POSITIVE_INT_OR_NONE",
+                params={"option": "write_batch_size", "value": repr(write_batch_size)},
+            )
         try:
             value = operator.index(write_batch_size)
         except TypeError:
-            raise ValueError(
-                f"write_batch_size debe ser None o un entero ≥ 1, recibido: {write_batch_size!r}"
+            raise InvalidArgumentError(
+                f"write_batch_size debe ser None o un entero ≥ 1, recibido: {write_batch_size!r}",
+                code="OPTION_NOT_POSITIVE_INT_OR_NONE",
+                params={"option": "write_batch_size", "value": repr(write_batch_size)},
             ) from None
         if value < 1:
-            raise ValueError(f"write_batch_size debe ser None o un entero ≥ 1, recibido: {write_batch_size!r}")
+            raise InvalidArgumentError(
+                f"write_batch_size debe ser None o un entero ≥ 1, recibido: {write_batch_size!r}",
+                code="OPTION_NOT_POSITIVE_INT_OR_NONE",
+                params={"option": "write_batch_size", "value": repr(write_batch_size)},
+            )
         validated_write_batch_size = value
 
     return validated_chunk_size, validated_commit_cadence, validated_write_batch_size

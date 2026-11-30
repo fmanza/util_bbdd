@@ -10,6 +10,7 @@ import logging
 from pathlib import Path
 from typing import Any, cast
 
+from util_bbdd._core.exceptions import InvalidArgumentError
 from util_bbdd.models import QueryDefinition, ResolvedQuery
 
 from .._drivers.validator import DatabaseTypeValidator
@@ -84,7 +85,11 @@ class DatabaseQueries:
             "sqlite",
         ]
         if db_type.lower() not in supported_types:
-            raise ValueError(f"Tipo de base de datos no soportado. Use: {', '.join(supported_types)}")
+            raise InvalidArgumentError(
+                f"Tipo de base de datos no soportado. Use: {', '.join(supported_types)}",
+                code="QUERY_DB_TYPE_UNSUPPORTED",
+                params={"db_type": str(db_type), "supported": list(supported_types)},
+            )
 
         self.db_type: str = db_type.lower()
         self.logger.debug(f"✅ Inicializando DatabaseQueries para {self.db_type}")

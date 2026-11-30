@@ -10,6 +10,8 @@ import logging
 from collections.abc import Callable
 from typing import Any
 
+from util_bbdd._core.exceptions import InvalidArgumentError
+
 from .._core.exceptions import InvalidDatabaseType
 from ..core.capabilities import is_async_supported
 
@@ -73,7 +75,11 @@ class ConnectionFactory:
             raise NotImplementedError(f"Conexión async no soportada para '{normalized_type}'.")
 
         if builder is None:
-            raise ValueError(f"Builder async no disponible para '{db_type}'. Registre con register_async_connection().")
+            raise InvalidArgumentError(
+                f"Builder async no disponible para '{db_type}'. Registre con register_async_connection().",
+                code="CONNECTION_ASYNC_BUILDER_MISSING",
+                params={"db_type": db_type},
+            )
 
         # Ejecutar builder (puede ser corrutina)
         result = builder(conn_params, **kwargs)

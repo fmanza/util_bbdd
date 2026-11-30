@@ -9,6 +9,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any, Literal
 
+from util_bbdd._core.exceptions import InvalidArgumentError
+
 from ..metadata.table_filter import TableFilter
 from ._compat.default_normalizer import normalize_default
 from ._compat.identifier_rules import check_identifier, find_case_insensitive_collisions
@@ -123,15 +125,29 @@ class MigrationPlanner:
         tgt = target_engine.strip().lower()
 
         if src not in _SUPPORTED_SOURCE:
-            raise ValueError(f"Motor origen '{source_engine}' no soportado. Soportados: {sorted(_SUPPORTED_SOURCE)}")
+            raise InvalidArgumentError(
+                f"Motor origen '{source_engine}' no soportado. Soportados: {sorted(_SUPPORTED_SOURCE)}",
+                code="MIGRATE_SOURCE_ENGINE_UNSUPPORTED",
+                params={"engine": source_engine, "supported": sorted(_SUPPORTED_SOURCE)},
+            )
         if tgt not in _SUPPORTED_TARGET:
-            raise ValueError(f"Motor destino '{target_engine}' no soportado. Soportados: {sorted(_SUPPORTED_TARGET)}")
+            raise InvalidArgumentError(
+                f"Motor destino '{target_engine}' no soportado. Soportados: {sorted(_SUPPORTED_TARGET)}",
+                code="MIGRATE_TARGET_ENGINE_UNSUPPORTED",
+                params={"engine": target_engine, "supported": sorted(_SUPPORTED_TARGET)},
+            )
         if src == tgt:
-            raise ValueError(f"Motor origen y destino son el mismo ('{src}'). La migración requiere motores distintos.")
+            raise InvalidArgumentError(
+                f"Motor origen y destino son el mismo ('{src}'). La migración requiere motores distintos.",
+                code="MIGRATE_SAME_ENGINE",
+                params={"engine": src},
+            )
         if oracle_identity_mode not in _VALID_ORACLE_IDENTITY_MODES:
-            raise ValueError(
+            raise InvalidArgumentError(
                 f"oracle_identity_mode '{oracle_identity_mode}' no es válido. "
-                f"Valores aceptados: {sorted(_VALID_ORACLE_IDENTITY_MODES)}"
+                f"Valores aceptados: {sorted(_VALID_ORACLE_IDENTITY_MODES)}",
+                code="MIGRATE_ORACLE_IDENTITY_MODE_INVALID",
+                params={"mode": oracle_identity_mode, "supported": sorted(_VALID_ORACLE_IDENTITY_MODES)},
             )
 
         self._source_engine = src
@@ -213,9 +229,11 @@ class MigrationPlanner:
         """
         src, tgt = source_engine.strip().lower(), target_engine.strip().lower()
         if src not in _SUPPORTED_SOURCE or tgt not in _SUPPORTED_TARGET or src == tgt:
-            raise ValueError(
+            raise InvalidArgumentError(
                 f"Par de motores no soportado: {source_engine!r} → {target_engine!r}. "
-                f"Origen: {sorted(_SUPPORTED_SOURCE)}; destino: {sorted(_SUPPORTED_TARGET)}; distintos entre sí"
+                f"Origen: {sorted(_SUPPORTED_SOURCE)}; destino: {sorted(_SUPPORTED_TARGET)}; distintos entre sí",
+                code="MIGRATE_ENGINE_PAIR_UNSUPPORTED",
+                params={"source_engine": source_engine, "target_engine": target_engine},
             )
         return _type_choices(src, tgt)
 
@@ -598,9 +616,11 @@ class _FilterSelection:
         kept_tables = {table.name.casefold() for table in raw_tables if table_filter.matches(table.name)}
         kept_views = [table_filter.matches(view.name) for view in raw_views]
         if not kept_tables and not any(kept_views):
-            raise ValueError(
+            raise InvalidArgumentError(
                 f"Ninguna tabla ni vista del schema {schema!r} casa con el filtro de tablas "
-                f"(incluir={list(table_filter.include)}, excluir={list(table_filter.exclude)})"
+                f"(incluir={list(table_filter.include)}, excluir={list(table_filter.exclude)})",
+                code="TABLE_FILTER_NO_MATCH",
+                params={"schema": schema, "include": list(table_filter.include), "exclude": list(table_filter.exclude)},
             )
         edges: list[tuple[str, str]] = []
         for table in raw_tables:
