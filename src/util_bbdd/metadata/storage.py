@@ -75,7 +75,7 @@ _STORAGE_SQL: dict[str, dict[str, str]] = {
             "current_setting('data_directory') WHEN spcname = 'pg_global' THEN current_setting('data_directory') "
             "|| '/global' ELSE COALESCE(NULLIF(pg_tablespace_location(oid), ''), "
             "current_setting('data_directory') || '/pg_tblspc/' || oid::text) END AS filesystem_path, "
-            "pg_size_pretty(pg_tablespace_size(oid)) AS total_size FROM pg_tablespace WHERE spcname = :tablespace"
+            "ROUND(pg_tablespace_size(oid) / 1048576.0, 2) AS total_size_mb FROM pg_tablespace WHERE spcname = :tablespace"
         ),
         "temp_tablespaces": (
             "SELECT CASE WHEN COALESCE(BTRIM(current_setting('temp_tablespaces', true)), '') <> '' THEN "

@@ -7,6 +7,28 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+Release prevista: **6.0.0** (plan `.ai/sessions/2026-11-30-huecos-g59-g61/PLAN_AUDIT_PLAN.md`, fases F1–F7).
+
+### Added
+
+- **analysis** (util_bbdd_web G60): `table_filter` en `GraphvizRelationshipGraphExt.generate_all_tables_graphs_ext` y
+  `MatplotlibRelationshipGraph.generate_all_tables_graphs` (`TableFilter`, los patrones de la documentación, el plan
+  y el volcado). Elige las tablas centrales; sus vecinas por FK se siguen dibujando. Sin coincidencias, `ValueError`.
+- **analysis**: `count_graph_tables(table_filter=None, ...)` en la base de los grafos: cuántas tablas tendrían grafo,
+  sin renderizar.
+
+### Changed
+
+- **analysis** (util_bbdd_web G61, `perf`): `generate_all_tables_graphs_ext` renderiza por tandas con `prefetch`
+  (`render_workers` procesos `dot -O` a la vez) en lugar de un proceso por imagen: 300 tablas en PNG, de 169,4 s a
+  21,1 s con 4 procesos (8×) y 16,0 s con 8. Mismos ficheros (en SVG, `dot` antepone `pageN,M_` a los `id` internos
+  de los grafos que comparten proceso). El progreso sigue siendo tabla a tabla; la cancelación se comprueba también
+  antes de cada tanda, y una tanda ya enviada a `dot` termina antes de que se note. Descarta una precarga previa de
+  `prefetch`.
+- **doc** (inventario de almacenamiento de PostgreSQL): el tamaño del tablespace es un número en MB
+  (`ROUND(pg_tablespace_size(oid) / 1048576.0, 2)`) con la cabecera «Tamaño total (MB)» / «Total size (MB)». Antes,
+  `pg_size_pretty` («12 MB») llegaba como texto al Excel y no se podía sumar ni ordenar.
+
 ## [5.10.0] - 2026-11-25
 
 SemVer: MINOR, API pública nueva sin cambios incompatibles (sesión `2026-11-25-i18n-resultados`): parámetro

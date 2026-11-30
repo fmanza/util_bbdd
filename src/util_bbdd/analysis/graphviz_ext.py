@@ -26,6 +26,7 @@ from .._core.exceptions import DatabaseException
 from .._core.filenames import safe_file_stem
 from .._core.i18n import Translator
 from ..metadata.model import Kind
+from ..metadata.table_filter import TableFilter
 from ..progress import CancellationToken, ProgressCallback, ProgressReporter
 from .base import (
     CardinalityEndMarker,
@@ -43,6 +44,8 @@ GRAPHVIZ_MISSING_MSG: str = "Graphviz no disponible. Instale: pip install graphv
 _MAX_DEFAULT_RENDER_WORKERS: int = 8
 # Grafos por proceso ``dot -O`` (acota la línea de comandos; arrancar dot cuesta ~0,25 s y renderizar ~0,01 s)
 _MAX_GRAPHS_PER_DOT_PROCESS: int = 200
+# Tablas por tanda y proceso dot en generate_all_tables_graphs_ext: acota lo que esperan la cancelación y el progreso
+_TABLES_PER_CHUNK_PER_WORKER: int = 25
 
 # (formato, motor, fuente DOT): identifica un render; dos llamadas con la misma clave producen los mismos bytes
 _PipeKey = tuple[str, str, str]
@@ -92,8 +95,9 @@ class GraphvizRelationshipGraphExt(DatabaseRelationshipGraphBase):
         """Configura el generador.
 
         Args:
-            render_workers: Procesos ``dot`` simultáneos de :meth:`prefetch` (por defecto, los núcleos hasta 8;
-                con ``1`` los lotes se renderizan de uno en uno).
+            render_workers: Procesos ``dot`` simultáneos de :meth:`prefetch` y de
+                :meth:`generate_all_tables_graphs_ext` (6.0.0) (por defecto, los núcleos hasta 8; con ``1`` los lotes
+                se renderizan de uno en uno).
             schema: Schema que se dibuja (owner en Oracle, base de datos en MySQL/MariaDB); por defecto, el contexto
                 de metadatos de ``db_manager``. Desde 4.1.0.
             translator: Idioma del pie, de los mensajes de los nodos y de los títulos por nivel (``"title"``); por
@@ -1156,9 +1160,14 @@ class GraphvizRelationshipGraphExt(DatabaseRelationshipGraphBase):
         direction: LevelDirection | str | None = None,
         on_progress: ProgressCallback | None = None,
         cancel_token: CancellationToken | None = None,
+        table_filter: TableFilter | None = None,
     ) -> dict[str, dict[str, Any]]:
         """
         Genera grafos Graphviz extendidos para todas las tablas de la base de datos
+
+        Desde 6.0.0 los grafos se renderizan por tandas con :meth:`prefetch`: pocos procesos ``dot -O``,
+        ``render_workers`` a la vez, en lugar de un proceso por imagen. Los ficheros son los mismos que antes. Una
+        precarga previa hecha con :meth:`prefetch` se descarta.
 
         Args:
             output_dir: Directorio de salida (default: ./grafos_graphviz_ext)
@@ -1168,14 +1177,24 @@ class GraphvizRelationshipGraphExt(DatabaseRelationshipGraphBase):
             show_columns: Si mostrar columnas en los nodos
             on_progress: Recibe un ``ProgressEvent`` (operación ``"graph"``, fase ``"tables"``) al empezar y al terminar
                 cada tabla (4.1.0).
-            cancel_token: Se comprueba antes de cada tabla; si está cancelado, lanza ``OperationCancelledError``. Los
-                grafos ya escritos quedan (4.1.0).
+            cancel_token: Se comprueba antes de cada tanda y de cada tabla; si está cancelado, lanza
+                ``OperationCancelledError``. Los grafos ya escritos quedan (4.1.0); una tanda que ya está en ``dot``
+                termina antes de que se note la cancelación (6.0.0).
+            table_filter: Patrones de las tablas que tienen grafo (``TableFilter.from_patterns``; 6.0.0). Elige las
+                tablas centrales: sus vecinas por FK se dibujan aunque no casen. ``TableFilter.frontier`` no se usa.
 
         Returns:
             Diccionario con los resultados {tabla: {status, files, error}}
 
         Raises:
             OperationCancelledError: Si se cancela ``cancel_token``.
+            ValueError: Ninguna tabla del schema casa con ``table_filter``.
+
+        Example:
+            >>> gen = GraphvizRelationshipGraphExt(manager, render_workers=4)  # doctest: +SKIP
+            >>> gen.generate_all_tables_graphs_ext(  # doctest: +SKIP
+            ...     "grafos", format="svg", table_filter=TableFilter.from_patterns(include="MVG_*")
+            ... )
         """
         include_columns: bool = self.include_columns if show_columns is None else bool(show_columns)
         output_dir = self._resolve_graph_output_dir(output_dir)
@@ -1196,15 +1215,32 @@ class GraphvizRelationshipGraphExt(DatabaseRelationshipGraphBase):
                 direction=direction,
             )
 
-        return self._generate_all_tables_batch(
-            table_names=table_names,
-            skip_tables_without_relations=skip_tables_without_relations,
-            max_depth=max_depth,
-            direction=direction,
-            generate_for_table=_generate_for_table,
-            error_prefix="Error generando gráfico extendido para tabla",
-            progress=ProgressReporter("graph", on_progress, cancel_token, self.logger),
-        )
+        def _render_for_table(table_name: str) -> object:
+            # Misma llamada (y mismo DOT) que hace generate_graphviz_graph_paginated_ext: recoge lo precargado
+            return self.pipe_paginated_graph_ext(
+                table_name=table_name,
+                format=format,
+                max_subnodes=max_subnodes,
+                show_columns=include_columns,
+                max_depth=max_depth,
+                direction=direction,
+            )
+
+        try:
+            return self._generate_all_tables_batch(
+                table_names=table_names,
+                skip_tables_without_relations=skip_tables_without_relations,
+                max_depth=max_depth,
+                direction=direction,
+                generate_for_table=_generate_for_table,
+                error_prefix="Error generando gráfico extendido para tabla",
+                progress=ProgressReporter("graph", on_progress, cancel_token, self.logger),
+                table_filter=table_filter,
+                prepare_chunk=lambda chunk: self.prefetch(_render_for_table, chunk),
+                chunk_size=self.render_workers * _TABLES_PER_CHUNK_PER_WORKER,
+            )
+        finally:
+            self._prefetched.clear()  # libera los bytes de la última tanda
 
     def _resolve_graph_output_dir(self, output_dir: Path | None) -> Path:
         """Normaliza y crea el directorio de salida para grafos Graphviz."""

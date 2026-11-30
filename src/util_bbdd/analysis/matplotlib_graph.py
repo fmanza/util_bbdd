@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Any
 
 from .._core.filenames import safe_file_stem
 from .._core.i18n import Translator
+from ..metadata.table_filter import TableFilter
 from .base import DatabaseRelationshipGraphBase, GraphDocument, LevelDirection, TableRelation
 from .contracts import RelationshipGraphSource
 
@@ -312,6 +313,7 @@ class MatplotlibRelationshipGraph(DatabaseRelationshipGraphBase):
         max_subnodes: int = 10,
         max_depth: int | None = None,
         direction: LevelDirection | str | None = None,
+        table_filter: TableFilter | None = None,
     ) -> dict[str, dict[str, Any]]:
         """
         Genera grafos Matplotlib para todas las tablas de la base de datos
@@ -321,9 +323,14 @@ class MatplotlibRelationshipGraph(DatabaseRelationshipGraphBase):
             format: Formato de salida (png, svg, pdf, etc.)
             skip_tables_without_relations: Si True, omite tablas sin relaciones
             max_subnodes: Máximo de sub-nodos por imagen
+            table_filter: Patrones de las tablas que tienen grafo (``TableFilter.from_patterns``; 6.0.0); sus
+                vecinas por FK se dibujan aunque no casen.
 
         Returns:
             Diccionario con los resultados {tabla: {status, files, error}}
+
+        Raises:
+            ValueError: Ninguna tabla del schema casa con ``table_filter``.
         """
         output_dir = self._resolve_matplotlib_output_dir(output_dir)
         table_names = self._get_all_table_names()
@@ -349,6 +356,7 @@ class MatplotlibRelationshipGraph(DatabaseRelationshipGraphBase):
             direction=direction,
             generate_for_table=_generate_for_table,
             error_prefix="Error generando gráfico para tabla",
+            table_filter=table_filter,
         )
 
     def _resolve_matplotlib_output_dir(self, output_dir: Path | None) -> Path:

@@ -34,6 +34,7 @@ flowchart TD
 | `analyze_table_relations` | `(table_name: str)` | Relaciones FK directas del primer nivel | `list[TableRelation]` |
 | `build_graph_document` | `(table_name, max_depth, direction)` | Modelo de grafo multinivel agnóstico al renderer | `GraphDocument` |
 | `generate_relationship_report` | `(table_name: str)` | Informe detallado de relaciones | `dict[str, Any]` |
+| `count_graph_tables` | `(table_filter=None, skip_tables_without_relations=True, max_depth=None, direction=None)` | Desde 6.0.0. Tablas que tendrían grafo en la generación de todas las tablas, sin renderizar (para estimar antes de lanzarla); 0 si ninguna casa con el filtro | `int` |
 
 Desde 5.3.0, el recorrido por niveles sigue un orden estable: las aristas de `GraphDocument` salen igual en cualquier
 proceso (antes dependían de `PYTHONHASHSEED`). La cardinalidad, común a todos los renderers, considera **todas** las
@@ -50,7 +51,7 @@ Antes, una FK identificante (por ejemplo, cabecera-detalle) salía `M:N`.
 | Método | Firma simplificada | Descripción | Retorna |
 |---|---|---|---|
 | `generate_single_table_graph_ext` | `(table_name, output_file, format, ...)` | Grafo de una tabla → archivo en disco | `Path` |
-| `generate_all_tables_graphs_ext` | `(output_dir=None, format="png", skip_tables_without_relations=True, max_subnodes=10, ...)` | Grafos de todas las tablas → batch | `dict[str, dict]` |
+| `generate_all_tables_graphs_ext` | `(output_dir=None, format="png", skip_tables_without_relations=True, max_subnodes=10, ..., table_filter=None)` | Grafos de todas las tablas (o de las que casan con `table_filter`) → batch, renderizados por tandas en paralelo | `dict[str, dict]` |
 | `pipe_single_table_graph_ext` | `(table_name, format, ...)` | Grafo en memoria → bytes (sin I/O) | `bytes` |
 | `generate_graphviz_graph_paginated_ext` | `(table_name, output_dir, max_subnodes, ...)` | Grafos paginados → archivos | `list[Path]` |
 | `pipe_level_graphs_ext` / `pipe_paginated_graph_ext` | `(table_name, format, ...)` | Grafos por nivel (`summary`, `outgoing`, `incoming`) / paginados en memoria | `dict[str, Any]` / `list[bytes]` |
@@ -68,6 +69,29 @@ defecto, el contexto de metadatos del manager.
 (operación `"graph"`, fase `"tables"`) y se puede parar entre tablas con `OperationCancelledError`: ver
 [Progreso y cancelación](progress_autodoc.md).
 
+Desde 6.0.0, `generate_all_tables_graphs_ext`:
+
+- **Filtra tablas** con `table_filter` (`TableFilter.from_patterns(include=..., exclude=...)`, los mismos patrones que
+  la documentación, `MigrationPlanner.plan` y `DumpConfig`). El filtro elige las tablas **centrales**, las que tienen
+  grafo; sus vecinas por FK se dibujan aunque no casen. `TableFilter.frontier` no se usa. Si ninguna tabla casa, lanza
+  `ValueError`. `MatplotlibRelationshipGraph.generate_all_tables_graphs` acepta el mismo parámetro.
+- **Renderiza por tandas** con `prefetch`: `render_workers` procesos `dot -O` a la vez, en lugar de un proceso por
+  imagen. Con 300 tablas (PNG, SQLite sintético, 32 núcleos) pasó de 169,4 s a 81,2 s con `render_workers=1`, 21,1 s
+  con 4 y 16,0 s con 8 (`build/logs/graph_parallel_bench.txt`). Los ficheros son los mismos; en SVG, `dot` antepone
+  `pageN,M_` a los `id` internos de los grafos que comparten proceso (el dibujo no cambia; ya pasaba en la
+  documentación). El progreso sigue siendo tabla a tabla y la cancelación se comprueba antes de cada tanda y de cada
+  tabla: una tanda ya enviada a `dot` termina antes de que se note. Una precarga previa hecha con `prefetch` se
+  descarta.
+
+```python
+from util_bbdd.metadata import TableFilter
+
+gen = GraphvizRelationshipGraphExt(manager, render_workers=4)
+modulo = TableFilter.from_patterns(include="MVG_*", exclude="*_COPIA")
+print(gen.count_graph_tables(modulo))  # estimación previa, sin renderizar
+resultados = gen.generate_all_tables_graphs_ext("grafos", format="svg", table_filter=modulo)
+```
+
 ```python
 gen = GraphvizRelationshipGraphExt(manager, max_depth=2, render_workers=4)
 render = lambda tabla: gen.pipe_level_graphs_ext(table_name=tabla, format="svg")
@@ -80,7 +104,7 @@ grafos = gen.pipe_level_graphs_ext(table_name="pedidos", format="svg")  # ya ren
 | Método | Firma simplificada | Descripción | Retorna |
 |---|---|---|---|
 | `generate_matplotlib_graph_paginated` | `(table_name, output_dir, format, max_subnodes, ...)` | Grafos paginados → archivos | `list[Path]` |
-| `generate_all_tables_graphs` | `(output_dir=None, format="png", skip_tables_without_relations=True, max_subnodes=10, ...)` | Grafos de todas las tablas | `dict[str, dict]` |
+| `generate_all_tables_graphs` | `(output_dir=None, format="png", skip_tables_without_relations=True, max_subnodes=10, ..., table_filter=None)` | Grafos de todas las tablas (o de las que casan con `table_filter`, 6.0.0) | `dict[str, dict]` |
 
 #### Clase `MermaidRelationshipGraph`
 
@@ -159,6 +183,7 @@ Lo que `analysis/` exige de `db_manager`; se importa de `util_bbdd.analysis`. `a
 |---|---|
 | `ImportError` | Al crear `GraphvizRelationshipGraphExt` sin el paquete `graphviz`, o al usar `MatplotlibRelationshipGraph` sin `matplotlib`/`networkx` |
 | `graphviz.ExecutableNotFound` (`RuntimeError`) | Al renderizar sin el binario `dot` en el PATH |
+| `ValueError` | `generate_all_tables_graphs_ext` / `generate_all_tables_graphs` con un `table_filter` con el que no casa ninguna tabla (6.0.0) |
 
 ## 3. Componentes y Clases
 

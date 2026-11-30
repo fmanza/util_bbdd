@@ -15,6 +15,7 @@ from typing import Any
 from .._core.exceptions import DatabaseException
 from .._core.i18n import Translator
 from ..metadata.model import ForeignKeyMeta, Kind, SchemaSnapshot
+from ..metadata.table_filter import TableFilter
 from ..progress import ProgressReporter
 from .contracts import RelationshipGraphSource
 
@@ -815,37 +816,102 @@ class DatabaseRelationshipGraphBase:
         generate_for_table: Callable[[str], list[Path]],
         error_prefix: str,
         progress: ProgressReporter | None = None,
+        table_filter: TableFilter | None = None,
+        prepare_chunk: Callable[[list[str]], object] | None = None,
+        chunk_size: int | None = None,
     ) -> dict[str, dict[str, Any]]:
         """Ejecuta la generación batch compartida de artefactos por tabla.
 
         Con ``progress`` (4.1.0), un evento ``"tables"`` al empezar y otro por tabla, y la cancelación se comprueba
         antes de cada tabla (fuera del ``try``: ``OperationCancelledError`` no se guarda como error de la tabla).
+
+        Con ``table_filter`` (6.0.0) solo se procesan las tablas que casan con sus patrones. Con ``prepare_chunk``
+        (6.0.0) las tablas se recorren en tandas de ``chunk_size``: antes de cada tanda se llama a
+        ``prepare_chunk(tanda)`` (p. ej. la precarga en paralelo de Graphviz) y la cancelación se comprueba también
+        antes de cada tanda.
+
+        Raises:
+            ValueError: Ninguna tabla del schema casa con ``table_filter``.
         """
         reporter: ProgressReporter = progress or ProgressReporter("graph")
         results: dict[str, dict[str, Any]] = {}
         reporter.check("tables")
         tables_to_process: list[str] = self._select_tables_to_process(
-            table_names=table_names,
+            table_names=self._filter_table_names(table_names, table_filter, raise_if_empty=True),
             skip_tables_without_relations=skip_tables_without_relations,
             max_depth=max_depth,
             direction=direction,
         )
 
-        reporter.emit("tables", 0, len(tables_to_process), "")
-        for idx, table_name in enumerate(tables_to_process, 1):
+        total: int = len(tables_to_process)
+        step: int = max(1, chunk_size or total or 1) if prepare_chunk is not None else max(total, 1)
+        reporter.emit("tables", 0, total, "")
+        for start in range(0, total, step):
+            chunk: list[str] = tables_to_process[start : start + step]
             reporter.check("tables")
-            try:
-                self.logger.info(f"Progress {idx}/{len(tables_to_process)}: {table_name}")
-                generated_files: list[Path] = generate_for_table(table_name)
-                self._store_generation_success(results, table_name, generated_files)
-                self.logger.debug(f"Success: {table_name} - {len(generated_files)} files generated")
-            except (DatabaseException, OSError, RuntimeError, TypeError, ValueError) as error:
-                self._store_generation_error(results, table_name, error, error_prefix=error_prefix)
-            reporter.emit("tables", idx, len(tables_to_process), table_name)
+            if prepare_chunk is not None:
+                prepare_chunk(chunk)
+            for idx, table_name in enumerate(chunk, start + 1):
+                reporter.check("tables")
+                try:
+                    self.logger.info(f"Progress {idx}/{total}: {table_name}")
+                    generated_files: list[Path] = generate_for_table(table_name)
+                    self._store_generation_success(results, table_name, generated_files)
+                    self.logger.debug(f"Success: {table_name} - {len(generated_files)} files generated")
+                except (DatabaseException, OSError, RuntimeError, TypeError, ValueError) as error:
+                    self._store_generation_error(results, table_name, error, error_prefix=error_prefix)
+                reporter.emit("tables", idx, total, table_name)
 
         successful: int = sum(1 for result in results.values() if result["status"] == "success")
-        self.logger.info(f"Completed: {successful}/{len(tables_to_process)} successful")
+        self.logger.info(f"Completed: {successful}/{total} successful")
         return results
+
+    def _filter_table_names(
+        self, table_names: list[str], table_filter: TableFilter | None, *, raise_if_empty: bool
+    ) -> list[str]:
+        """Las tablas de ``table_names`` que casan con ``table_filter`` (todas si es ``None``).
+
+        Raises:
+            ValueError: Con ``raise_if_empty``, si el schema tiene tablas y ninguna casa con el filtro.
+        """
+        if table_filter is None:
+            return table_names
+        selected: list[str] = [name for name in table_names if table_filter.matches(name)]
+        if raise_if_empty and table_names and not selected:
+            raise ValueError(
+                "Ninguna tabla del schema casa con el filtro de tablas "
+                f"(incluir={list(table_filter.include)}, excluir={list(table_filter.exclude)})"
+            )
+        self.logger.info(f"Tablas que casan con el filtro: {len(selected)}/{len(table_names)}")
+        return selected
+
+    def count_graph_tables(
+        self,
+        table_filter: TableFilter | None = None,
+        skip_tables_without_relations: bool = True,
+        max_depth: int | None = None,
+        direction: LevelDirection | str | None = None,
+    ) -> int:
+        """Número de tablas que tendrían grafo en la generación de todas las tablas, sin renderizar nada (6.0.0).
+
+        Aplica el mismo filtro y la misma omisión de tablas sin relaciones que ``generate_all_tables_graphs_ext``
+        (Graphviz) y ``generate_all_tables_graphs`` (Matplotlib), para estimar la operación antes de lanzarla.
+
+        Args:
+            table_filter: Patrones de las tablas (``TableFilter.from_patterns``); ``None`` = todas.
+            skip_tables_without_relations: Si True, no cuenta las tablas sin relaciones.
+            max_depth: Profundidad del recorrido (por defecto, la de la instancia).
+            direction: Dirección del recorrido (por defecto, la de la instancia).
+
+        Returns:
+            Tablas que se procesarían; 0 si ninguna casa con el filtro.
+
+        Example:
+            >>> gen.count_graph_tables(TableFilter.from_patterns(include="MVG_*"))  # doctest: +SKIP
+            42
+        """
+        selected: list[str] = self._filter_table_names(self._get_all_table_names(), table_filter, raise_if_empty=False)
+        return len(self._select_tables_to_process(selected, skip_tables_without_relations, max_depth, direction))
 
     def generate_relationship_report(self, table_name: str) -> dict[str, Any]:
         """

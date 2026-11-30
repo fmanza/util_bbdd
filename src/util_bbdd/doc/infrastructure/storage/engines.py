@@ -272,7 +272,9 @@ ENGINE_SPECS: dict[str, StorageEngineSpec] = {
     "mariadb": _MYSQL_FAMILY,
     "postgresql": StorageEngineSpec(
         queries=(
-            StorageQuerySpec("ficheros_fisicos", FICHEROS_FISICOS, ("Tablespace", "Ruta filesystem", "Tamaño total")),
+            StorageQuerySpec(
+                "ficheros_fisicos", FICHEROS_FISICOS, ("Tablespace", "Ruta filesystem", "Tamaño total (MB)")
+            ),
             StorageQuerySpec("temp_tablespaces", TEMP_TABLESPACES, (TEMP_TABLESPACES,)),
         ),
         default_tablespace=lambda _runtime: "pg_default",
@@ -341,7 +343,7 @@ _LABEL_KEYS: dict[str, str] = {
     "Crecimiento en porcentaje": "doc.storage.header.growth_percent",
     "Configuracion crecimiento": "doc.storage.header.growth_settings",
     "Ruta filesystem": "doc.storage.header.filesystem_path",
-    "Tamaño total": "doc.storage.header.total_size",
+    "Tamaño total (MB)": "doc.storage.header.total_size",
     "Nombre": "doc.storage.header.name",
 }
 

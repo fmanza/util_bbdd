@@ -134,7 +134,7 @@
   "storage.header.growth_percent": "Crecimiento en porcentaje",
   "storage.header.growth_settings": "Configuracion crecimiento",
   "storage.header.filesystem_path": "Ruta filesystem",
-  "storage.header.total_size": "Tamaño total",
+  "storage.header.total_size": "Tamaño total (MB)",
   "storage.header.name": "Nombre",
   "storage.value.yes": "Si",
   "storage.message.ok": "OK",

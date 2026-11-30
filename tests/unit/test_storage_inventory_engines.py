@@ -84,3 +84,26 @@ def test_oracle_reports_partial_errors_and_missing_tablespaces() -> None:
 
     sections = _runtime("oracle", _NoTablespaces()).get_storage_inventory_report()["sections"]
     assert [s["status"] for s in sections] == ["missing_params", "missing_params"]
+
+
+def test_postgresql_total_size_is_numeric_megabytes() -> None:
+    """I-2 (6.0.0): el tamaño del tablespace es un número en MB (antes, ``pg_size_pretty``: texto «12 MB»)."""
+    from decimal import Decimal
+
+    from util_bbdd.metadata.storage import _STORAGE_SQL
+
+    assert "pg_size_pretty" not in _STORAGE_SQL["postgresql"]["ficheros_fisicos"]
+
+    class _Manager:
+        conn_params: dict[str, Any] = {}
+
+        def get_storage_rows(self, query_name: str, **_: Any) -> list[tuple[Any, ...]]:
+            if query_name == "ficheros_fisicos":
+                return [("pg_default", "/var/lib/postgresql/data", Decimal("12.25"))]
+            return [("pg_default",)]
+
+    files = _runtime("postgresql", _Manager()).get_storage_inventory_report()["sections"][0]
+
+    assert files["headers"] == ["Tablespace", "Ruta filesystem", "Tamaño total (MB)"]
+    assert files["numeric_columns"] == [2]
+    assert files["rows"][0][2] == "12,25"
