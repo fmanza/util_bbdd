@@ -105,7 +105,7 @@ class PostgreSQLToMariaDBTransformer(BaseTransformer):
             )
             return new_col
 
-        target_type = self._resolve_mariadb_type(pg_base, mapping.mariadb_type, col)
+        target_type = self._resolve_mariadb_type(pg_base, mapping.target_type, col)
         new_col.target_type = target_type
 
         if pg_base == "CHARACTER VARYING" and col.char_length is not None and col.char_length > _MARIADB_VARCHAR_MAX:

@@ -106,7 +106,7 @@ class PostgreSQLToSQLServerTransformer(BaseTransformer):
             )
             return new_col
 
-        target_type = self._resolve_ss_type(table_name, new_col, pg_base, mapping.ss_type)
+        target_type = self._resolve_ss_type(table_name, new_col, pg_base, mapping.target_type)
         new_col.target_type = target_type
 
         if mapping.requires_ddl_comment and mapping.ddl_comment:

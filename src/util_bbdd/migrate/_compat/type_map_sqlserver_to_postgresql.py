@@ -15,22 +15,9 @@ PostgreSQL es Unicode-native; NCHAR/NVARCHAR se mapean directamente a CHAR/VARCH
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from ._type_mapping import TypeMapping
 
-from ..ir.models import WarningSeverity
-
-
-@dataclass(frozen=True, slots=True)
-class TypeMappingSQLServerToPostgreSQL:
-    """Definición de mapeo para un tipo SQL Server a PostgreSQL."""
-
-    source_base: str
-    pg_type: str
-    warning_msg: str | None = None
-    proposals: tuple[str, ...] = ()
-    requires_ddl_comment: bool = False
-    ddl_comment: str | None = None
-    severity: WarningSeverity = "INFO"
+TypeMappingSQLServerToPostgreSQL = TypeMapping  # alias (6.0.0): la dataclass común de _type_mapping.py
 
 
 # Mapeo canónico SQL Server → PostgreSQL.

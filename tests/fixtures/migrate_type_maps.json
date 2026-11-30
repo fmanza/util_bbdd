@@ -1,0 +1,4007 @@
+{
+ "type_map_mariadb_to_oracle.MARIADB_TO_ORACLE": {
+  "BIGINT": [
+   "BIGINT",
+   "NUMBER(19,0)",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "BINARY": [
+   "BINARY",
+   "RAW",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "BIT": [
+   "BIT",
+   "RAW",
+   "BIT mapeado a RAW en Oracle; BIT(1) puede preferirse como NUMBER(1,0)",
+   [
+    "RAW(n_bytes)",
+    "NUMBER(1,0) para BIT(1)"
+   ],
+   true,
+   "-- AVISO: BIT → RAW; revisar si BIT(1) se prefiere como NUMBER(1,0)",
+   "WARNING"
+  ],
+  "BLOB": [
+   "BLOB",
+   "BLOB",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "BOOL": [
+   "BOOL",
+   "NUMBER(1,0)",
+   "BOOL mapeado a NUMBER(1,0); Oracle < 23c no tiene tipo BOOLEAN nativo",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "BOOLEAN": [
+   "BOOLEAN",
+   "NUMBER(1,0)",
+   "BOOLEAN mapeado a NUMBER(1,0); Oracle < 23c no tiene tipo BOOLEAN nativo",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "CHAR": [
+   "CHAR",
+   "CHAR",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "DATE": [
+   "DATE",
+   "DATE",
+   "DATE MariaDB (solo fecha) → DATE Oracle (incluye hora); hora será 00:00:00",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "DATETIME": [
+   "DATETIME",
+   "DATE",
+   "DATETIME mapeado a DATE Oracle; DATETIME(n) con fracciones de segundo, a TIMESTAMP(n) (hasta 5.10.0, DATE: las perdía)",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "DECIMAL": [
+   "DECIMAL",
+   "NUMBER",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "DOUBLE": [
+   "DOUBLE",
+   "BINARY_DOUBLE",
+   "DOUBLE mapeado a BINARY_DOUBLE (IEEE 754 double)",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "DOUBLE PRECISION": [
+   "DOUBLE PRECISION",
+   "BINARY_DOUBLE",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "ENUM": [
+   "ENUM",
+   "VARCHAR2",
+   "ENUM mapeado a VARCHAR2(255); añadir CHECK constraint manualmente para restricción de dominio",
+   [
+    "VARCHAR2(255)",
+    "CHECK (col IN ('v1','v2',...))"
+   ],
+   true,
+   "-- AVISO: ENUM → VARCHAR2(255); añadir CHECK constraint para restricción de dominio",
+   "WARNING"
+  ],
+  "FLOAT": [
+   "FLOAT",
+   "BINARY_FLOAT",
+   "FLOAT mapeado a BINARY_FLOAT (IEEE 754 single ~7 dígitos); posible diferencia de precisión",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "GEOMETRY": [
+   "GEOMETRY",
+   "CLOB",
+   "GEOMETRY sin equivalente directo; mapeado a CLOB. Oracle usa SDO_GEOMETRY (Oracle Spatial)",
+   [
+    "CLOB",
+    "SDO_GEOMETRY -- Oracle Spatial"
+   ],
+   true,
+   "-- AVISO: GEOMETRY → CLOB [A] | SDO_GEOMETRY Oracle Spatial [B]; requiere revisión",
+   "ERROR"
+  ],
+  "INT": [
+   "INT",
+   "NUMBER(10,0)",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "INTEGER": [
+   "INTEGER",
+   "NUMBER(10,0)",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "JSON": [
+   "JSON",
+   "CLOB",
+   "JSON mapeado a CLOB; Oracle 21c+ soporta tipo JSON nativo (propuesta B)",
+   [
+    "CLOB",
+    "JSON -- Oracle 21c+"
+   ],
+   true,
+   "-- AVISO: JSON → CLOB [A] | JSON Oracle 21c+ [B]",
+   "WARNING"
+  ],
+  "LINESTRING": [
+   "LINESTRING",
+   "CLOB",
+   "LINESTRING sin equivalente directo; mapeado a CLOB",
+   [],
+   true,
+   "-- AVISO: LINESTRING → CLOB; requiere revisión manual",
+   "ERROR"
+  ],
+  "LONGBLOB": [
+   "LONGBLOB",
+   "BLOB",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "LONGTEXT": [
+   "LONGTEXT",
+   "CLOB",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "MEDIUMBLOB": [
+   "MEDIUMBLOB",
+   "BLOB",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "MEDIUMINT": [
+   "MEDIUMINT",
+   "NUMBER(7,0)",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "MEDIUMTEXT": [
+   "MEDIUMTEXT",
+   "CLOB",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "NUMERIC": [
+   "NUMERIC",
+   "NUMBER",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "POINT": [
+   "POINT",
+   "CLOB",
+   "POINT sin equivalente directo; mapeado a CLOB",
+   [],
+   true,
+   "-- AVISO: POINT → CLOB; requiere revisión manual",
+   "ERROR"
+  ],
+  "POLYGON": [
+   "POLYGON",
+   "CLOB",
+   "POLYGON sin equivalente directo; mapeado a CLOB",
+   [],
+   true,
+   "-- AVISO: POLYGON → CLOB; requiere revisión manual",
+   "ERROR"
+  ],
+  "REAL": [
+   "REAL",
+   "BINARY_FLOAT",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "SET": [
+   "SET",
+   "VARCHAR2",
+   "SET (múltiples valores) mapeado a VARCHAR2(255); semántica de conjunto no preservada",
+   [
+    "VARCHAR2(255)",
+    "CLOB -- si valores muy largos"
+   ],
+   true,
+   "-- AVISO: SET → VARCHAR2(255); semántica de conjunto no preservada",
+   "WARNING"
+  ],
+  "SMALLINT": [
+   "SMALLINT",
+   "NUMBER(5,0)",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "TEXT": [
+   "TEXT",
+   "CLOB",
+   "TEXT mapeado a CLOB en Oracle",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "TIME": [
+   "TIME",
+   "VARCHAR2(15)",
+   "TIME sin equivalente directo en Oracle; mapeado a VARCHAR2(15) (propuesta A)",
+   [
+    "VARCHAR2(15)",
+    "INTERVAL DAY TO SECOND"
+   ],
+   true,
+   "-- AVISO: TIME → VARCHAR2(15) [A] | INTERVAL DAY TO SECOND [B]",
+   "WARNING"
+  ],
+  "TIMESTAMP": [
+   "TIMESTAMP",
+   "TIMESTAMP",
+   "TIMESTAMP MariaDB (UTC internamente) → TIMESTAMP Oracle (sin zona); revisar comportamiento TZ",
+   [],
+   true,
+   "-- AVISO: TIMESTAMP MariaDB → TIMESTAMP Oracle; zona horaria no preservada",
+   "WARNING"
+  ],
+  "TINYBLOB": [
+   "TINYBLOB",
+   "BLOB",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "TINYINT": [
+   "TINYINT",
+   "NUMBER(3,0)",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "TINYTEXT": [
+   "TINYTEXT",
+   "VARCHAR2",
+   "TINYTEXT mapeado a VARCHAR2(255)",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "UUID": [
+   "UUID",
+   "CHAR(36)",
+   "UUID mapeado a CHAR(36) (formato string estándar 8-4-4-4-12)",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "VARBINARY": [
+   "VARBINARY",
+   "RAW",
+   "VARBINARY mapeado a RAW; Oracle RAW tiene límite de 2000 bytes — usar BLOB si n>2000",
+   [
+    "RAW(n) si n<=2000",
+    "BLOB si n>2000"
+   ],
+   true,
+   "-- AVISO: VARBINARY → RAW (máx 2000 bytes Oracle); usar BLOB si n>2000",
+   "WARNING"
+  ],
+  "VARCHAR": [
+   "VARCHAR",
+   "VARCHAR2",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "YEAR": [
+   "YEAR",
+   "NUMBER(4,0)",
+   "YEAR MariaDB (1901-2155) mapeado a NUMBER(4,0)",
+   [],
+   false,
+   null,
+   "INFO"
+  ]
+ },
+ "type_map_mariadb_to_postgresql.MARIADB_TO_POSTGRESQL": {
+  "BIGINT": [
+   "BIGINT",
+   "BIGINT",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "BINARY": [
+   "BINARY",
+   "BYTEA",
+   "BINARY mapeado a BYTEA; longitud fija no preservada (BYTEA es variable)",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "BIT": [
+   "BIT",
+   "BIT",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "BLOB": [
+   "BLOB",
+   "BYTEA",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "BOOL": [
+   "BOOL",
+   "BOOLEAN",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "BOOLEAN": [
+   "BOOLEAN",
+   "BOOLEAN",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "CHAR": [
+   "CHAR",
+   "CHAR",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "DATE": [
+   "DATE",
+   "DATE",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "DATETIME": [
+   "DATETIME",
+   "TIMESTAMP",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "DECIMAL": [
+   "DECIMAL",
+   "NUMERIC",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "DOUBLE": [
+   "DOUBLE",
+   "DOUBLE PRECISION",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "DOUBLE PRECISION": [
+   "DOUBLE PRECISION",
+   "DOUBLE PRECISION",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "ENUM": [
+   "ENUM",
+   "TEXT",
+   "ENUM mapeado a TEXT; considerar CREATE TYPE ... AS ENUM (...) para restricción de dominio",
+   [
+    "TEXT",
+    "CREATE TYPE name AS ENUM (...)"
+   ],
+   true,
+   "-- AVISO: ENUM → TEXT; considerar CREATE TYPE AS ENUM para restricción de dominio",
+   "WARNING"
+  ],
+  "FLOAT": [
+   "FLOAT",
+   "REAL",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "GEOMETRY": [
+   "GEOMETRY",
+   "GEOMETRY",
+   "GEOMETRY mapeado a GEOMETRY; requiere extensión PostGIS (CREATE EXTENSION postgis)",
+   [],
+   true,
+   "-- AVISO: GEOMETRY → GEOMETRY PostGIS; requiere CREATE EXTENSION postgis",
+   "WARNING"
+  ],
+  "INT": [
+   "INT",
+   "INTEGER",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "INTEGER": [
+   "INTEGER",
+   "INTEGER",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "JSON": [
+   "JSON",
+   "JSONB",
+   "JSON mapeado a JSONB (indexable, binario); usar JSON si se requiere preservar orden de claves",
+   [
+    "JSONB",
+    "JSON"
+   ],
+   false,
+   null,
+   "INFO"
+  ],
+  "LINESTRING": [
+   "LINESTRING",
+   "GEOMETRY",
+   "LINESTRING mapeado a GEOMETRY PostGIS; requiere CREATE EXTENSION postgis",
+   [],
+   true,
+   "-- AVISO: LINESTRING → GEOMETRY PostGIS; requiere extensión PostGIS",
+   "WARNING"
+  ],
+  "LONGBLOB": [
+   "LONGBLOB",
+   "BYTEA",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "LONGTEXT": [
+   "LONGTEXT",
+   "TEXT",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "MEDIUMBLOB": [
+   "MEDIUMBLOB",
+   "BYTEA",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "MEDIUMINT": [
+   "MEDIUMINT",
+   "INTEGER",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "MEDIUMTEXT": [
+   "MEDIUMTEXT",
+   "TEXT",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "NUMERIC": [
+   "NUMERIC",
+   "NUMERIC",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "POINT": [
+   "POINT",
+   "POINT",
+   "POINT mapeado a POINT nativo PostgreSQL; verificar compatibilidad de datos con datos MariaDB",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "POLYGON": [
+   "POLYGON",
+   "POLYGON",
+   "POLYGON mapeado a POLYGON nativo PostgreSQL; verificar compatibilidad de datos",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "REAL": [
+   "REAL",
+   "REAL",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "SET": [
+   "SET",
+   "TEXT",
+   "SET mapeado a TEXT; considerar TEXT[] para múltiples valores en PostgreSQL",
+   [
+    "TEXT",
+    "TEXT[]"
+   ],
+   true,
+   "-- AVISO: SET → TEXT; considerar TEXT[] para semántica de múltiples valores",
+   "WARNING"
+  ],
+  "SMALLINT": [
+   "SMALLINT",
+   "SMALLINT",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "TEXT": [
+   "TEXT",
+   "TEXT",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "TIME": [
+   "TIME",
+   "TIME",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "TIMESTAMP": [
+   "TIMESTAMP",
+   "TIMESTAMPTZ",
+   "TIMESTAMP MariaDB (UTC internamente) mapeado a TIMESTAMPTZ; verificar comportamiento de zona horaria",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "TINYBLOB": [
+   "TINYBLOB",
+   "BYTEA",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "TINYINT": [
+   "TINYINT",
+   "SMALLINT",
+   "TINYINT MariaDB (-128..127) mapeado a SMALLINT PostgreSQL (-32768..32767); rango ampliado",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "TINYTEXT": [
+   "TINYTEXT",
+   "VARCHAR(255)",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "UUID": [
+   "UUID",
+   "UUID",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "VARBINARY": [
+   "VARBINARY",
+   "BYTEA",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "VARCHAR": [
+   "VARCHAR",
+   "VARCHAR",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "YEAR": [
+   "YEAR",
+   "SMALLINT",
+   "YEAR MariaDB (1901-2155) mapeado a SMALLINT",
+   [],
+   false,
+   null,
+   "INFO"
+  ]
+ },
+ "type_map_mariadb_to_sqlserver.MARIADB_TO_SQLSERVER": {
+  "BIGINT": [
+   "BIGINT",
+   "BIGINT",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "BINARY": [
+   "BINARY",
+   "BINARY",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "BIT": [
+   "BIT",
+   "BIT",
+   "BIT(n>1) MariaDB (n bits) → BIT SQL Server (1 bit solo); revisar si n>1",
+   [],
+   true,
+   "-- AVISO: BIT(n>1) MariaDB → BIT SQL Server (solo 1 bit)",
+   "WARNING"
+  ],
+  "BLOB": [
+   "BLOB",
+   "VARBINARY(MAX)",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "BOOL": [
+   "BOOL",
+   "BIT",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "BOOLEAN": [
+   "BOOLEAN",
+   "BIT",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "CHAR": [
+   "CHAR",
+   "NCHAR",
+   "CHAR mapeado a NCHAR (Unicode nativo en SQL Server)",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "DATE": [
+   "DATE",
+   "DATE",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "DATETIME": [
+   "DATETIME",
+   "DATETIME2",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "DECIMAL": [
+   "DECIMAL",
+   "DECIMAL",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "DOUBLE": [
+   "DOUBLE",
+   "FLOAT(53)",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "DOUBLE PRECISION": [
+   "DOUBLE PRECISION",
+   "FLOAT(53)",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "ENUM": [
+   "ENUM",
+   "NVARCHAR",
+   "ENUM mapeado a NVARCHAR(255); añadir CHECK constraint manualmente",
+   [],
+   true,
+   "-- AVISO: ENUM → NVARCHAR(255); añadir CHECK constraint para restricción de dominio",
+   "WARNING"
+  ],
+  "FLOAT": [
+   "FLOAT",
+   "REAL",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "GEOMETRY": [
+   "GEOMETRY",
+   "GEOMETRY",
+   "GEOMETRY mapeado a GEOMETRY SQL Server (tipo nativo); verificar compatibilidad de datos",
+   [],
+   true,
+   "-- AVISO: GEOMETRY → GEOMETRY SQL Server; verificar compatibilidad de datos",
+   "WARNING"
+  ],
+  "INT": [
+   "INT",
+   "INT",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "INTEGER": [
+   "INTEGER",
+   "INT",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "JSON": [
+   "JSON",
+   "NVARCHAR(MAX)",
+   "JSON mapeado a NVARCHAR(MAX); SQL Server 2016+ tiene funciones JSON pero no tipo nativo",
+   [],
+   true,
+   "-- AVISO: JSON → NVARCHAR(MAX); SQL Server 2016+ soporta JSON functions",
+   "WARNING"
+  ],
+  "LINESTRING": [
+   "LINESTRING",
+   "GEOMETRY",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "LONGBLOB": [
+   "LONGBLOB",
+   "VARBINARY(MAX)",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "LONGTEXT": [
+   "LONGTEXT",
+   "NVARCHAR(MAX)",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "MEDIUMBLOB": [
+   "MEDIUMBLOB",
+   "VARBINARY(MAX)",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "MEDIUMINT": [
+   "MEDIUMINT",
+   "INT",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "MEDIUMTEXT": [
+   "MEDIUMTEXT",
+   "NVARCHAR(MAX)",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "NUMERIC": [
+   "NUMERIC",
+   "NUMERIC",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "POINT": [
+   "POINT",
+   "GEOMETRY",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "POLYGON": [
+   "POLYGON",
+   "GEOMETRY",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "REAL": [
+   "REAL",
+   "REAL",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "SET": [
+   "SET",
+   "NVARCHAR(255)",
+   "SET mapeado a NVARCHAR(255); semántica de conjunto no preservada",
+   [],
+   true,
+   "-- AVISO: SET → NVARCHAR(255); semántica de conjunto no preservada",
+   "WARNING"
+  ],
+  "SMALLINT": [
+   "SMALLINT",
+   "SMALLINT",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "TEXT": [
+   "TEXT",
+   "NVARCHAR(MAX)",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "TIME": [
+   "TIME",
+   "TIME",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "TIMESTAMP": [
+   "TIMESTAMP",
+   "DATETIME2",
+   "TIMESTAMP MariaDB (UTC internamente) → DATETIME2 SQL Server (sin zona); revisar comportamiento TZ",
+   [],
+   true,
+   "-- AVISO: TIMESTAMP MariaDB → DATETIME2 SQL Server; zona horaria no preservada",
+   "WARNING"
+  ],
+  "TINYBLOB": [
+   "TINYBLOB",
+   "VARBINARY(255)",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "TINYINT": [
+   "TINYINT",
+   "TINYINT",
+   "TINYINT MariaDB signed (-128..127) vs SQL Server TINYINT unsigned (0..255); revisar valores negativos",
+   [],
+   true,
+   "-- AVISO: TINYINT rango distinto (MariaDB signed vs SS unsigned 0-255)",
+   "WARNING"
+  ],
+  "TINYTEXT": [
+   "TINYTEXT",
+   "NVARCHAR(255)",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "UUID": [
+   "UUID",
+   "UNIQUEIDENTIFIER",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "VARBINARY": [
+   "VARBINARY",
+   "VARBINARY",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "VARCHAR": [
+   "VARCHAR",
+   "NVARCHAR",
+   "VARCHAR mapeado a NVARCHAR (Unicode nativo en SQL Server)",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "YEAR": [
+   "YEAR",
+   "SMALLINT",
+   "YEAR MariaDB (1901-2155) mapeado a SMALLINT",
+   [],
+   false,
+   null,
+   "INFO"
+  ]
+ },
+ "type_map_oracle_to_mariadb.ORACLE_TO_MARIADB": {
+  "BFILE": [
+   "BFILE",
+   "VARCHAR(512)",
+   "BFILE sin equivalente en MariaDB; mapeado a VARCHAR(512) para ruta (propuesta A)",
+   [
+    "VARCHAR(512) -- ruta de archivo"
+   ],
+   true,
+   "-- AVISO: BFILE → VARCHAR(512) ruta [A]; revisar lógica de aplicación",
+   "WARNING"
+  ],
+  "BINARY_DOUBLE": [
+   "BINARY_DOUBLE",
+   "DOUBLE",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "BINARY_FLOAT": [
+   "BINARY_FLOAT",
+   "FLOAT",
+   "BINARY_FLOAT (24 bits IEEE) mapeado a FLOAT; posible diferencia de precisión extrema",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "BLOB": [
+   "BLOB",
+   "LONGBLOB",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "CHAR": [
+   "CHAR",
+   "CHAR",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "CLOB": [
+   "CLOB",
+   "LONGTEXT",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "DATE": [
+   "DATE",
+   "DATETIME",
+   "DATE Oracle incluye componente horario; mapeado a DATETIME en MariaDB",
+   [],
+   true,
+   "-- AVISO: DATE Oracle contiene hora; usar DATETIME en MariaDB",
+   "WARNING"
+  ],
+  "DECIMAL": [
+   "DECIMAL",
+   "DECIMAL",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "DOUBLE PRECISION": [
+   "DOUBLE PRECISION",
+   "DOUBLE",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "FLOAT": [
+   "FLOAT",
+   "DOUBLE",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "INT": [
+   "INT",
+   "INT",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "INTEGER": [
+   "INTEGER",
+   "INT",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "INTERVAL DAY TO SECOND": [
+   "INTERVAL DAY TO SECOND",
+   "BIGINT",
+   "INTERVAL DAY TO SECOND sin equivalente en MariaDB; mapeado a BIGINT (microsegundos, propuesta A)",
+   [
+    "BIGINT -- microsegundos",
+    "VARCHAR(30)"
+   ],
+   true,
+   "-- AVISO: INTERVAL DAY TO SECOND → BIGINT µs [A] | VARCHAR(30) [B]",
+   "WARNING"
+  ],
+  "INTERVAL YEAR TO MONTH": [
+   "INTERVAL YEAR TO MONTH",
+   "VARCHAR(30)",
+   "INTERVAL YEAR TO MONTH sin equivalente en MariaDB; mapeado a VARCHAR(30) (propuesta A)",
+   [
+    "VARCHAR(30)",
+    "INT -- meses totales"
+   ],
+   true,
+   "-- AVISO: INTERVAL YEAR TO MONTH → VARCHAR(30) [A] | INT meses [B]",
+   "WARNING"
+  ],
+  "LONG": [
+   "LONG",
+   "LONGTEXT",
+   "LONG (deprecated en Oracle) mapeado a LONGTEXT",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "LONG RAW": [
+   "LONG RAW",
+   "LONGBLOB",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "NCHAR": [
+   "NCHAR",
+   "CHAR",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "NCLOB": [
+   "NCLOB",
+   "LONGTEXT",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "NUMBER": [
+   "NUMBER",
+   "DOUBLE",
+   "NUMBER sin precisión explícita mapeado a DOUBLE",
+   [],
+   true,
+   "-- AVISO: NUMBER sin precisión → DOUBLE (pérdida de exactitud posible)",
+   "WARNING"
+  ],
+  "NUMERIC": [
+   "NUMERIC",
+   "DECIMAL",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "NVARCHAR2": [
+   "NVARCHAR2",
+   "VARCHAR",
+   "NVARCHAR2 mapeado a VARCHAR CHARACTER SET utf8mb4",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "RAW": [
+   "RAW",
+   "VARBINARY",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "REAL": [
+   "REAL",
+   "FLOAT",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "ROWID": [
+   "ROWID",
+   "",
+   "ROWID sin equivalente semántico en MariaDB; columna omitida",
+   [],
+   true,
+   "-- AVISO: ROWID omitido (sin equivalente en MariaDB)",
+   "ERROR"
+  ],
+  "SMALLINT": [
+   "SMALLINT",
+   "SMALLINT",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "TIMESTAMP": [
+   "TIMESTAMP",
+   "DATETIME",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "TIMESTAMP WITH LOCAL TIME ZONE": [
+   "TIMESTAMP WITH LOCAL TIME ZONE",
+   "DATETIME(6)",
+   "TIMESTAMP WITH LOCAL TIME ZONE convertido a DATETIME(6); zona horaria no preservada",
+   [],
+   true,
+   "-- AVISO: TIMESTAMP WITH LOCAL TIME ZONE → DATETIME(6)",
+   "WARNING"
+  ],
+  "TIMESTAMP WITH TIME ZONE": [
+   "TIMESTAMP WITH TIME ZONE",
+   "DATETIME(6)",
+   "TIMESTAMP WITH TIME ZONE: MariaDB no tiene tipo TZ nativo; información de zona perdida",
+   [
+    "DATETIME(6)",
+    "VARCHAR(35) -- guardar como ISO8601"
+   ],
+   true,
+   "-- AVISO: TIMESTAMP WITH TIME ZONE → DATETIME(6); zona horaria no preservada",
+   "WARNING"
+  ],
+  "UROWID": [
+   "UROWID",
+   "",
+   "UROWID sin equivalente semántico en MariaDB; columna omitida",
+   [],
+   true,
+   "-- AVISO: UROWID omitido (sin equivalente en MariaDB)",
+   "ERROR"
+  ],
+  "VARCHAR": [
+   "VARCHAR",
+   "VARCHAR",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "VARCHAR2": [
+   "VARCHAR2",
+   "VARCHAR",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "XMLTYPE": [
+   "XMLTYPE",
+   "LONGTEXT",
+   "XMLType sin equivalente nativo; mapeado a LONGTEXT (propuesta A)",
+   [
+    "LONGTEXT",
+    "JSON -- MariaDB 10.2+"
+   ],
+   true,
+   "-- AVISO: XMLType → LONGTEXT [A] | JSON [B] (MariaDB 10.2+)",
+   "WARNING"
+  ]
+ },
+ "type_map_oracle_to_postgresql.ORACLE_TO_POSTGRESQL": {
+  "BFILE": [
+   "BFILE",
+   "TEXT",
+   "BFILE sin equivalente en PostgreSQL; mapeado a TEXT para ruta (propuesta A)",
+   [
+    "TEXT -- ruta de archivo"
+   ],
+   true,
+   "-- AVISO: BFILE → TEXT ruta [A]; revisar lógica de aplicación",
+   "WARNING"
+  ],
+  "BINARY_DOUBLE": [
+   "BINARY_DOUBLE",
+   "DOUBLE PRECISION",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "BINARY_FLOAT": [
+   "BINARY_FLOAT",
+   "REAL",
+   "BINARY_FLOAT (24 bits IEEE) mapeado a REAL; posible diferencia de precisión extrema",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "BLOB": [
+   "BLOB",
+   "BYTEA",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "CHAR": [
+   "CHAR",
+   "CHAR",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "CLOB": [
+   "CLOB",
+   "TEXT",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "DATE": [
+   "DATE",
+   "TIMESTAMP",
+   "DATE Oracle incluye componente horario; mapeado a TIMESTAMP en PostgreSQL",
+   [],
+   true,
+   "-- AVISO: DATE Oracle contiene hora; usar TIMESTAMP",
+   "WARNING"
+  ],
+  "DECIMAL": [
+   "DECIMAL",
+   "NUMERIC",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "DOUBLE PRECISION": [
+   "DOUBLE PRECISION",
+   "DOUBLE PRECISION",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "FLOAT": [
+   "FLOAT",
+   "DOUBLE PRECISION",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "INT": [
+   "INT",
+   "INTEGER",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "INTEGER": [
+   "INTEGER",
+   "INTEGER",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "INTERVAL DAY TO SECOND": [
+   "INTERVAL DAY TO SECOND",
+   "INTERVAL",
+   "INTERVAL DAY TO SECOND mapeado a INTERVAL nativo de PostgreSQL",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "INTERVAL YEAR TO MONTH": [
+   "INTERVAL YEAR TO MONTH",
+   "INTERVAL",
+   "INTERVAL YEAR TO MONTH mapeado a INTERVAL nativo de PostgreSQL",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "LONG": [
+   "LONG",
+   "TEXT",
+   "LONG (deprecated en Oracle) mapeado a TEXT",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "LONG RAW": [
+   "LONG RAW",
+   "BYTEA",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "NCHAR": [
+   "NCHAR",
+   "CHAR",
+   "NCHAR mapeado a CHAR (PostgreSQL es Unicode-native)",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "NCLOB": [
+   "NCLOB",
+   "TEXT",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "NUMBER": [
+   "NUMBER",
+   "DOUBLE PRECISION",
+   "NUMBER sin precisión explícita mapeado a DOUBLE PRECISION",
+   [],
+   true,
+   "-- AVISO: NUMBER sin precisión → DOUBLE PRECISION (pérdida de exactitud posible)",
+   "WARNING"
+  ],
+  "NUMERIC": [
+   "NUMERIC",
+   "NUMERIC",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "NVARCHAR2": [
+   "NVARCHAR2",
+   "VARCHAR",
+   "NVARCHAR2 mapeado a VARCHAR (PostgreSQL es Unicode-native, no requiere N-prefix)",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "RAW": [
+   "RAW",
+   "BYTEA",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "REAL": [
+   "REAL",
+   "REAL",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "ROWID": [
+   "ROWID",
+   "",
+   "ROWID sin equivalente semántico en PostgreSQL; columna omitida",
+   [],
+   true,
+   "-- AVISO: ROWID omitido (sin equivalente en PostgreSQL)",
+   "ERROR"
+  ],
+  "SMALLINT": [
+   "SMALLINT",
+   "SMALLINT",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "TIMESTAMP": [
+   "TIMESTAMP",
+   "TIMESTAMP",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "TIMESTAMP WITH LOCAL TIME ZONE": [
+   "TIMESTAMP WITH LOCAL TIME ZONE",
+   "TIMESTAMP",
+   "TIMESTAMP WITH LOCAL TIME ZONE convertido a TIMESTAMP; zona horaria no preservada",
+   [],
+   true,
+   "-- AVISO: TIMESTAMP WITH LOCAL TIME ZONE → TIMESTAMP; zona horaria perdida",
+   "WARNING"
+  ],
+  "TIMESTAMP WITH TIME ZONE": [
+   "TIMESTAMP WITH TIME ZONE",
+   "TIMESTAMPTZ",
+   "TIMESTAMP WITH TIME ZONE mapeado a TIMESTAMPTZ; zona horaria preservada",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "UROWID": [
+   "UROWID",
+   "",
+   "UROWID sin equivalente semántico en PostgreSQL; columna omitida",
+   [],
+   true,
+   "-- AVISO: UROWID omitido (sin equivalente en PostgreSQL)",
+   "ERROR"
+  ],
+  "VARCHAR": [
+   "VARCHAR",
+   "VARCHAR",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "VARCHAR2": [
+   "VARCHAR2",
+   "VARCHAR",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "XMLTYPE": [
+   "XMLTYPE",
+   "XML",
+   "XMLType mapeado a XML nativo de PostgreSQL (propuesta A)",
+   [
+    "XML",
+    "TEXT"
+   ],
+   true,
+   "-- AVISO: XMLType → XML [A] | TEXT [B]",
+   "WARNING"
+  ]
+ },
+ "type_map_oracle_to_sqlserver.ORACLE_TO_SQLSERVER": {
+  "BFILE": [
+   "BFILE",
+   "VARCHAR(512)",
+   "BFILE sin equivalente en SQL Server; mapeado a VARCHAR(512) para ruta (propuesta A)",
+   [
+    "VARCHAR(512) -- ruta de archivo"
+   ],
+   true,
+   "-- AVISO: BFILE → VARCHAR(512) ruta [A]; revisar lógica de aplicación",
+   "WARNING"
+  ],
+  "BINARY_DOUBLE": [
+   "BINARY_DOUBLE",
+   "FLOAT(53)",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "BINARY_FLOAT": [
+   "BINARY_FLOAT",
+   "REAL",
+   "BINARY_FLOAT (24 bits IEEE) mapeado a REAL; posible diferencia de precisión extrema",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "BLOB": [
+   "BLOB",
+   "VARBINARY(MAX)",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "CHAR": [
+   "CHAR",
+   "NCHAR",
+   "CHAR mapeado a NCHAR (Unicode nativo en SQL Server)",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "CLOB": [
+   "CLOB",
+   "NVARCHAR(MAX)",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "DATE": [
+   "DATE",
+   "DATETIME2",
+   "DATE Oracle incluye componente horario; mapeado a DATETIME2 en SQL Server",
+   [],
+   true,
+   "-- AVISO: DATE Oracle contiene hora; usar DATETIME2",
+   "WARNING"
+  ],
+  "DECIMAL": [
+   "DECIMAL",
+   "DECIMAL",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "DOUBLE PRECISION": [
+   "DOUBLE PRECISION",
+   "FLOAT(53)",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "FLOAT": [
+   "FLOAT",
+   "FLOAT",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "INT": [
+   "INT",
+   "INT",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "INTEGER": [
+   "INTEGER",
+   "INT",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "INTERVAL DAY TO SECOND": [
+   "INTERVAL DAY TO SECOND",
+   "BIGINT",
+   "INTERVAL DAY TO SECOND sin equivalente en SQL Server; mapeado a BIGINT (microsegundos, propuesta A)",
+   [
+    "BIGINT -- microsegundos",
+    "VARCHAR(30)"
+   ],
+   true,
+   "-- AVISO: INTERVAL DAY TO SECOND → BIGINT µs [A] | VARCHAR(30) [B]",
+   "WARNING"
+  ],
+  "INTERVAL YEAR TO MONTH": [
+   "INTERVAL YEAR TO MONTH",
+   "VARCHAR(30)",
+   "INTERVAL YEAR TO MONTH sin equivalente en SQL Server; mapeado a VARCHAR(30) (propuesta A)",
+   [
+    "VARCHAR(30)",
+    "INT -- meses totales"
+   ],
+   true,
+   "-- AVISO: INTERVAL YEAR TO MONTH → VARCHAR(30) [A] | INT meses [B]",
+   "WARNING"
+  ],
+  "LONG": [
+   "LONG",
+   "NVARCHAR(MAX)",
+   "LONG (deprecated en Oracle) mapeado a NVARCHAR(MAX)",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "LONG RAW": [
+   "LONG RAW",
+   "VARBINARY(MAX)",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "NCHAR": [
+   "NCHAR",
+   "NCHAR",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "NCLOB": [
+   "NCLOB",
+   "NVARCHAR(MAX)",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "NUMBER": [
+   "NUMBER",
+   "FLOAT",
+   "NUMBER sin precisión explícita mapeado a FLOAT",
+   [],
+   true,
+   "-- AVISO: NUMBER sin precisión → FLOAT (pérdida de exactitud posible)",
+   "WARNING"
+  ],
+  "NUMERIC": [
+   "NUMERIC",
+   "NUMERIC",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "NVARCHAR2": [
+   "NVARCHAR2",
+   "NVARCHAR",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "RAW": [
+   "RAW",
+   "VARBINARY",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "REAL": [
+   "REAL",
+   "REAL",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "ROWID": [
+   "ROWID",
+   "",
+   "ROWID sin equivalente semántico en SQL Server; columna omitida",
+   [],
+   true,
+   "-- AVISO: ROWID omitido (sin equivalente en SQL Server)",
+   "ERROR"
+  ],
+  "SMALLINT": [
+   "SMALLINT",
+   "SMALLINT",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "TIMESTAMP": [
+   "TIMESTAMP",
+   "DATETIME2",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "TIMESTAMP WITH LOCAL TIME ZONE": [
+   "TIMESTAMP WITH LOCAL TIME ZONE",
+   "DATETIME2",
+   "TIMESTAMP WITH LOCAL TIME ZONE convertido a DATETIME2; zona horaria no preservada",
+   [],
+   true,
+   "-- AVISO: TIMESTAMP WITH LOCAL TIME ZONE → DATETIME2; zona horaria perdida",
+   "WARNING"
+  ],
+  "TIMESTAMP WITH TIME ZONE": [
+   "TIMESTAMP WITH TIME ZONE",
+   "DATETIMEOFFSET",
+   "TIMESTAMP WITH TIME ZONE mapeado a DATETIMEOFFSET; zona horaria preservada",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "UROWID": [
+   "UROWID",
+   "",
+   "UROWID sin equivalente semántico en SQL Server; columna omitida",
+   [],
+   true,
+   "-- AVISO: UROWID omitido (sin equivalente en SQL Server)",
+   "ERROR"
+  ],
+  "VARCHAR": [
+   "VARCHAR",
+   "NVARCHAR",
+   "VARCHAR mapeado a NVARCHAR (Unicode nativo en SQL Server)",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "VARCHAR2": [
+   "VARCHAR2",
+   "NVARCHAR",
+   "VARCHAR2 mapeado a NVARCHAR (Unicode nativo en SQL Server)",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "XMLTYPE": [
+   "XMLTYPE",
+   "XML",
+   "XMLType mapeado a XML nativo de SQL Server (propuesta A)",
+   [
+    "XML",
+    "NVARCHAR(MAX)"
+   ],
+   true,
+   "-- AVISO: XMLType → XML [A] | NVARCHAR(MAX) [B]",
+   "WARNING"
+  ]
+ },
+ "type_map_postgresql_to_mariadb.POSTGRESQL_TO_MARIADB": {
+  "ARRAY": [
+   "ARRAY",
+   "LONGTEXT",
+   "Tipo ARRAY PostgreSQL sin equivalente en MariaDB; mapeado a LONGTEXT — revisar estructura",
+   [],
+   true,
+   "-- ERROR: ARRAY → LONGTEXT; normalizar en tablas separadas (1FN)",
+   "ERROR"
+  ],
+  "BIGINT": [
+   "BIGINT",
+   "BIGINT",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "BIT": [
+   "BIT",
+   "BIT",
+   "BIT(n) PostgreSQL mapeado a BIT(n) MariaDB; verificar semántica de comparaciones",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "BIT VARYING": [
+   "BIT VARYING",
+   "VARBINARY",
+   "BIT VARYING PostgreSQL mapeado a VARBINARY(n) MariaDB; sin tipo BIT VARYING nativo",
+   [],
+   true,
+   "-- AVISO: BIT VARYING → VARBINARY(n); almacena representación binaria",
+   "WARNING"
+  ],
+  "BOOLEAN": [
+   "BOOLEAN",
+   "TINYINT(1)",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "BOX": [
+   "BOX",
+   "POLYGON",
+   "BOX PostgreSQL mapeado a POLYGON MariaDB (aproximación espacial)",
+   [],
+   true,
+   "-- AVISO: BOX → POLYGON MariaDB; verificar compatibilidad espacial",
+   "WARNING"
+  ],
+  "BYTEA": [
+   "BYTEA",
+   "LONGBLOB",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "CHARACTER": [
+   "CHARACTER",
+   "CHAR",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "CHARACTER VARYING": [
+   "CHARACTER VARYING",
+   "VARCHAR",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "CIDR": [
+   "CIDR",
+   "VARCHAR(45)",
+   "CIDR PostgreSQL sin equivalente en MariaDB; mapeado a VARCHAR(45)",
+   [],
+   true,
+   "-- AVISO: CIDR → VARCHAR(45); sin validación de rango CIDR en MariaDB",
+   "WARNING"
+  ],
+  "CIRCLE": [
+   "CIRCLE",
+   "VARCHAR(100)",
+   "CIRCLE PostgreSQL sin equivalente en MariaDB; mapeado a VARCHAR(100)",
+   [],
+   true,
+   "-- ERROR: CIRCLE → VARCHAR(100); MariaDB no tiene tipo CIRCLE",
+   "ERROR"
+  ],
+  "DATE": [
+   "DATE",
+   "DATE",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "DECIMAL": [
+   "DECIMAL",
+   "DECIMAL",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "DOUBLE PRECISION": [
+   "DOUBLE PRECISION",
+   "DOUBLE",
+   "DOUBLE PRECISION PostgreSQL mapeado a DOUBLE MariaDB",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "INET": [
+   "INET",
+   "VARCHAR(45)",
+   "INET PostgreSQL sin equivalente en MariaDB; mapeado a VARCHAR(45)",
+   [],
+   true,
+   "-- AVISO: INET → VARCHAR(45); sin validación de formato IP en MariaDB",
+   "WARNING"
+  ],
+  "INTEGER": [
+   "INTEGER",
+   "INT",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "INTERVAL": [
+   "INTERVAL",
+   "VARCHAR(30)",
+   "INTERVAL PostgreSQL sin equivalente directo en MariaDB; mapeado a VARCHAR(30)",
+   [],
+   true,
+   "-- AVISO: INTERVAL → VARCHAR(30); revisar lógica de cálculo de intervalos",
+   "WARNING"
+  ],
+  "JSON": [
+   "JSON",
+   "LONGTEXT",
+   "JSON PostgreSQL mapeado a LONGTEXT MariaDB; MariaDB 10.2+ soporta tipo JSON nativo con validación (propuesta B)",
+   [
+    "LONGTEXT",
+    "JSON -- MariaDB 10.2+"
+   ],
+   true,
+   "-- AVISO: JSON → LONGTEXT [A] | JSON nativo MariaDB 10.2+ [B]",
+   "INFO"
+  ],
+  "JSONB": [
+   "JSONB",
+   "LONGTEXT",
+   "JSONB PostgreSQL (JSON binario) mapeado a LONGTEXT MariaDB; sin validación de estructura",
+   [],
+   true,
+   "-- AVISO: JSONB → LONGTEXT; MariaDB no tiene JSONB nativo",
+   "WARNING"
+  ],
+  "LINE": [
+   "LINE",
+   "VARCHAR(100)",
+   "LINE PostgreSQL sin equivalente directo en MariaDB; mapeado a VARCHAR(100)",
+   [],
+   true,
+   "-- ERROR: LINE → VARCHAR(100); MariaDB no tiene tipo LINE",
+   "ERROR"
+  ],
+  "LSEG": [
+   "LSEG",
+   "VARCHAR(100)",
+   "LSEG PostgreSQL sin equivalente en MariaDB; mapeado a VARCHAR(100)",
+   [],
+   true,
+   "-- ERROR: LSEG → VARCHAR(100)",
+   "ERROR"
+  ],
+  "MACADDR": [
+   "MACADDR",
+   "VARCHAR(17)",
+   "MACADDR PostgreSQL sin equivalente en MariaDB; mapeado a VARCHAR(17)",
+   [],
+   true,
+   "-- AVISO: MACADDR → VARCHAR(17)",
+   "WARNING"
+  ],
+  "MACADDR8": [
+   "MACADDR8",
+   "VARCHAR(23)",
+   "MACADDR8 PostgreSQL sin equivalente en MariaDB; mapeado a VARCHAR(23)",
+   [],
+   true,
+   "-- AVISO: MACADDR8 → VARCHAR(23)",
+   "WARNING"
+  ],
+  "MONEY": [
+   "MONEY",
+   "DECIMAL(19,4)",
+   "MONEY PostgreSQL mapeado a DECIMAL(19,4) MariaDB; el símbolo de moneda se pierde",
+   [],
+   true,
+   "-- AVISO: MONEY → DECIMAL(19,4); verificar formato de salida",
+   "WARNING"
+  ],
+  "NUMERIC": [
+   "NUMERIC",
+   "DECIMAL",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "OID": [
+   "OID",
+   "INT UNSIGNED",
+   "OID PostgreSQL (object identifier interno) mapeado a INT UNSIGNED MariaDB; verificar uso",
+   [],
+   true,
+   "-- AVISO: OID → INT UNSIGNED; OID es identificador interno de PostgreSQL",
+   "WARNING"
+  ],
+  "PATH": [
+   "PATH",
+   "LINESTRING",
+   "PATH PostgreSQL mapeado a LINESTRING MariaDB (aproximación espacial)",
+   [],
+   true,
+   "-- AVISO: PATH → LINESTRING MariaDB",
+   "WARNING"
+  ],
+  "POINT": [
+   "POINT",
+   "POINT",
+   "POINT PostgreSQL mapeado a POINT MariaDB (tipo espacial nativo disponible)",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "POLYGON": [
+   "POLYGON",
+   "POLYGON",
+   "POLYGON PostgreSQL mapeado a POLYGON MariaDB (tipo espacial nativo disponible)",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "REAL": [
+   "REAL",
+   "FLOAT",
+   "REAL PostgreSQL (IEEE 754 single) mapeado a FLOAT MariaDB",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "SMALLINT": [
+   "SMALLINT",
+   "SMALLINT",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "TEXT": [
+   "TEXT",
+   "LONGTEXT",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "TIME WITH TIME ZONE": [
+   "TIME WITH TIME ZONE",
+   "VARCHAR(21)",
+   "TIME WITH TIME ZONE PostgreSQL sin equivalente en MariaDB; mapeado a VARCHAR(21)",
+   [],
+   true,
+   "-- AVISO: TIMETZ → VARCHAR(21); sin soporte de zona horaria en TIME MariaDB",
+   "WARNING"
+  ],
+  "TIME WITHOUT TIME ZONE": [
+   "TIME WITHOUT TIME ZONE",
+   "TIME(6)",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "TIMESTAMP WITH TIME ZONE": [
+   "TIMESTAMP WITH TIME ZONE",
+   "DATETIME(6)",
+   "TIMESTAMP WITH TIME ZONE PostgreSQL mapeado a DATETIME(6) MariaDB; la información de zona horaria se pierde — almacenar en UTC recomendado",
+   [],
+   true,
+   "-- AVISO: TIMESTAMPTZ → DATETIME(6); zona horaria no preservada",
+   "WARNING"
+  ],
+  "TIMESTAMP WITHOUT TIME ZONE": [
+   "TIMESTAMP WITHOUT TIME ZONE",
+   "DATETIME(6)",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "TSQUERY": [
+   "TSQUERY",
+   "LONGTEXT",
+   "TSQUERY PostgreSQL sin equivalente en MariaDB; mapeado a LONGTEXT",
+   [],
+   true,
+   "-- ERROR: TSQUERY → LONGTEXT; revisar implementación de búsqueda",
+   "ERROR"
+  ],
+  "TSVECTOR": [
+   "TSVECTOR",
+   "LONGTEXT",
+   "TSVECTOR PostgreSQL sin equivalente en MariaDB; mapeado a LONGTEXT — revisar full-text search",
+   [],
+   true,
+   "-- ERROR: TSVECTOR → LONGTEXT; implementar FULLTEXT INDEX MariaDB manualmente",
+   "ERROR"
+  ],
+  "USER-DEFINED": [
+   "USER-DEFINED",
+   "LONGTEXT",
+   "Tipo USER-DEFINED (enum/composite) PostgreSQL sin equivalente en MariaDB; mapeado a LONGTEXT",
+   [],
+   true,
+   "-- ERROR: USER-DEFINED → LONGTEXT; revisar tipo personalizado",
+   "ERROR"
+  ],
+  "UUID": [
+   "UUID",
+   "CHAR(36)",
+   "UUID PostgreSQL mapeado a CHAR(36) MariaDB (formato 8-4-4-4-12)",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "XML": [
+   "XML",
+   "LONGTEXT",
+   "XML PostgreSQL mapeado a LONGTEXT MariaDB; sin validación de estructura XML",
+   [],
+   true,
+   "-- AVISO: XML → LONGTEXT; MariaDB no tiene tipo XML nativo",
+   "WARNING"
+  ]
+ },
+ "type_map_postgresql_to_oracle.POSTGRESQL_TO_ORACLE": {
+  "ARRAY": [
+   "ARRAY",
+   "CLOB",
+   "Tipo ARRAY PostgreSQL sin equivalente en Oracle; mapeado a CLOB — revisar estructura",
+   [],
+   true,
+   "-- ERROR: ARRAY → CLOB; normalizar en tablas separadas (1FN)",
+   "ERROR"
+  ],
+  "BIGINT": [
+   "BIGINT",
+   "NUMBER(19,0)",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "BIT": [
+   "BIT",
+   "CHAR",
+   "BIT(n) PostgreSQL (cadena de bits) mapeado a CHAR(n) Oracle; almacena representación '0'/'1'",
+   [],
+   true,
+   "-- AVISO: BIT(n) → CHAR(n); almacena representación textual de bits",
+   "WARNING"
+  ],
+  "BIT VARYING": [
+   "BIT VARYING",
+   "VARCHAR2",
+   "BIT VARYING PostgreSQL mapeado a VARCHAR2(n) Oracle; almacena representación textual",
+   [],
+   true,
+   "-- AVISO: BIT VARYING → VARCHAR2(n); representación textual de bits",
+   "WARNING"
+  ],
+  "BOOLEAN": [
+   "BOOLEAN",
+   "NUMBER(1,0)",
+   "BOOLEAN PostgreSQL mapeado a NUMBER(1,0) Oracle; Oracle < 23c no tiene tipo BOOLEAN nativo",
+   [
+    "NUMBER(1,0)",
+    "CHAR(1) -- 'Y'/'N'"
+   ],
+   true,
+   "-- AVISO: BOOLEAN → NUMBER(1,0) [A] | CHAR(1) 'Y'/'N' [B]",
+   "WARNING"
+  ],
+  "BOX": [
+   "BOX",
+   "VARCHAR2(100)",
+   "BOX PostgreSQL sin equivalente en Oracle; mapeado a VARCHAR2(100)",
+   [],
+   true,
+   "-- ERROR: BOX → VARCHAR2(100)",
+   "ERROR"
+  ],
+  "BYTEA": [
+   "BYTEA",
+   "BLOB",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "CHARACTER": [
+   "CHARACTER",
+   "CHAR",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "CHARACTER VARYING": [
+   "CHARACTER VARYING",
+   "VARCHAR2",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "CIDR": [
+   "CIDR",
+   "VARCHAR2(45)",
+   "CIDR PostgreSQL sin equivalente en Oracle; mapeado a VARCHAR2(45)",
+   [],
+   true,
+   "-- AVISO: CIDR → VARCHAR2(45); sin validación de rango en Oracle",
+   "WARNING"
+  ],
+  "CIRCLE": [
+   "CIRCLE",
+   "VARCHAR2(100)",
+   "CIRCLE PostgreSQL sin equivalente en Oracle; mapeado a VARCHAR2(100)",
+   [],
+   true,
+   "-- ERROR: CIRCLE → VARCHAR2(100)",
+   "ERROR"
+  ],
+  "DATE": [
+   "DATE",
+   "DATE",
+   "DATE PostgreSQL (solo fecha) → DATE Oracle (incluye hora); hora será 00:00:00",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "DECIMAL": [
+   "DECIMAL",
+   "NUMBER",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "DOUBLE PRECISION": [
+   "DOUBLE PRECISION",
+   "BINARY_DOUBLE",
+   "DOUBLE PRECISION PostgreSQL (IEEE 754 double) mapeado a BINARY_DOUBLE Oracle",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "INET": [
+   "INET",
+   "VARCHAR2(45)",
+   "INET PostgreSQL sin equivalente en Oracle; mapeado a VARCHAR2(45) (IPv6 máx 39+prefijo)",
+   [],
+   true,
+   "-- AVISO: INET → VARCHAR2(45); sin validación de formato en Oracle",
+   "WARNING"
+  ],
+  "INTEGER": [
+   "INTEGER",
+   "NUMBER(10,0)",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "INTERVAL": [
+   "INTERVAL",
+   "INTERVAL DAY TO SECOND",
+   "INTERVAL PostgreSQL (año-mes y día-hora) mapeado a INTERVAL DAY TO SECOND Oracle; intervalos año-mes (YEAR TO MONTH) requieren revisión manual",
+   [
+    "INTERVAL DAY TO SECOND",
+    "INTERVAL YEAR TO MONTH"
+   ],
+   true,
+   "-- AVISO: INTERVAL PG → INTERVAL DAY TO SECOND [A] | YEAR TO MONTH [B]; revisar semántica",
+   "WARNING"
+  ],
+  "JSON": [
+   "JSON",
+   "CLOB",
+   "JSON PostgreSQL mapeado a CLOB Oracle; Oracle 21c soporta tipo JSON nativo (propuesta B)",
+   [
+    "CLOB",
+    "JSON -- Oracle 21c+"
+   ],
+   true,
+   "-- AVISO: JSON → CLOB [A] | JSON nativo Oracle 21c+ [B]",
+   "WARNING"
+  ],
+  "JSONB": [
+   "JSONB",
+   "CLOB",
+   "JSONB PostgreSQL (JSON binario) mapeado a CLOB Oracle; Oracle 21c soporta JSON nativo",
+   [
+    "CLOB",
+    "JSON -- Oracle 21c+"
+   ],
+   true,
+   "-- AVISO: JSONB → CLOB [A] | JSON nativo Oracle 21c+ [B]",
+   "WARNING"
+  ],
+  "LINE": [
+   "LINE",
+   "VARCHAR2(100)",
+   "LINE PostgreSQL sin equivalente en Oracle; mapeado a VARCHAR2(100)",
+   [],
+   true,
+   "-- ERROR: LINE → VARCHAR2(100); revisar con Oracle Spatial",
+   "ERROR"
+  ],
+  "LSEG": [
+   "LSEG",
+   "VARCHAR2(100)",
+   "LSEG PostgreSQL sin equivalente en Oracle; mapeado a VARCHAR2(100)",
+   [],
+   true,
+   "-- ERROR: LSEG → VARCHAR2(100)",
+   "ERROR"
+  ],
+  "MACADDR": [
+   "MACADDR",
+   "VARCHAR2(17)",
+   "MACADDR PostgreSQL sin equivalente en Oracle; mapeado a VARCHAR2(17) (AA:BB:CC:DD:EE:FF)",
+   [],
+   true,
+   "-- AVISO: MACADDR → VARCHAR2(17)",
+   "WARNING"
+  ],
+  "MACADDR8": [
+   "MACADDR8",
+   "VARCHAR2(23)",
+   "MACADDR8 PostgreSQL sin equivalente en Oracle; mapeado a VARCHAR2(23)",
+   [],
+   true,
+   "-- AVISO: MACADDR8 → VARCHAR2(23)",
+   "WARNING"
+  ],
+  "MONEY": [
+   "MONEY",
+   "NUMBER(19,4)",
+   "MONEY PostgreSQL mapeado a NUMBER(19,4); el símbolo de moneda se pierde",
+   [],
+   true,
+   "-- AVISO: MONEY PostgreSQL → NUMBER(19,4); verificar formato de salida",
+   "WARNING"
+  ],
+  "NUMERIC": [
+   "NUMERIC",
+   "NUMBER",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "OID": [
+   "OID",
+   "NUMBER(10,0)",
+   "OID PostgreSQL (object identifier interno) mapeado a NUMBER(10,0); verificar uso",
+   [],
+   true,
+   "-- AVISO: OID → NUMBER(10,0); OID es identificador interno de PostgreSQL",
+   "WARNING"
+  ],
+  "PATH": [
+   "PATH",
+   "VARCHAR2(200)",
+   "PATH PostgreSQL sin equivalente en Oracle; mapeado a VARCHAR2(200)",
+   [],
+   true,
+   "-- ERROR: PATH → VARCHAR2(200)",
+   "ERROR"
+  ],
+  "POINT": [
+   "POINT",
+   "VARCHAR2(100)",
+   "POINT PostgreSQL sin equivalente directo en Oracle; mapeado a VARCHAR2(100). Oracle usa SDO_GEOMETRY",
+   [
+    "VARCHAR2(100)",
+    "SDO_GEOMETRY -- Oracle Spatial"
+   ],
+   true,
+   "-- ERROR: POINT → VARCHAR2(100) [A] | SDO_GEOMETRY Oracle Spatial [B]",
+   "ERROR"
+  ],
+  "POLYGON": [
+   "POLYGON",
+   "VARCHAR2(200)",
+   "POLYGON PostgreSQL sin equivalente en Oracle; mapeado a VARCHAR2(200)",
+   [],
+   true,
+   "-- ERROR: POLYGON → VARCHAR2(200)",
+   "ERROR"
+  ],
+  "REAL": [
+   "REAL",
+   "BINARY_FLOAT",
+   "REAL PostgreSQL (IEEE 754 single ~7 dígitos) mapeado a BINARY_FLOAT Oracle",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "SMALLINT": [
+   "SMALLINT",
+   "NUMBER(5,0)",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "TEXT": [
+   "TEXT",
+   "CLOB",
+   "TEXT PostgreSQL (sin límite) mapeado a CLOB Oracle; considerar VARCHAR2 si datos < 4000 chars",
+   [],
+   true,
+   "-- AVISO: TEXT → CLOB Oracle; considerar VARCHAR2 si datos < 4000 chars",
+   "INFO"
+  ],
+  "TIME WITH TIME ZONE": [
+   "TIME WITH TIME ZONE",
+   "VARCHAR2(21)",
+   "TIME WITH TIME ZONE PostgreSQL sin equivalente en Oracle; mapeado a VARCHAR2(21)",
+   [],
+   true,
+   "-- AVISO: TIMETZ → VARCHAR2(21); verificar formato HH:MM:SS+HH:MM",
+   "WARNING"
+  ],
+  "TIME WITHOUT TIME ZONE": [
+   "TIME WITHOUT TIME ZONE",
+   "VARCHAR2(15)",
+   "TIME WITHOUT TIME ZONE PostgreSQL sin equivalente directo en Oracle; mapeado a VARCHAR2(15)",
+   [
+    "VARCHAR2(15)",
+    "INTERVAL DAY TO SECOND"
+   ],
+   true,
+   "-- AVISO: TIME → VARCHAR2(15) [A] | INTERVAL DAY TO SECOND [B]",
+   "WARNING"
+  ],
+  "TIMESTAMP WITH TIME ZONE": [
+   "TIMESTAMP WITH TIME ZONE",
+   "TIMESTAMP WITH TIME ZONE",
+   "TIMESTAMP WITH TIME ZONE PostgreSQL mapeado a TIMESTAMP WITH TIME ZONE Oracle; verificar comportamiento TZ",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "TIMESTAMP WITHOUT TIME ZONE": [
+   "TIMESTAMP WITHOUT TIME ZONE",
+   "TIMESTAMP",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "TSQUERY": [
+   "TSQUERY",
+   "CLOB",
+   "TSQUERY PostgreSQL sin equivalente en Oracle; mapeado a CLOB — revisar implementación de búsqueda",
+   [],
+   true,
+   "-- ERROR: TSQUERY → CLOB; revisar implementación de búsqueda",
+   "ERROR"
+  ],
+  "TSVECTOR": [
+   "TSVECTOR",
+   "CLOB",
+   "TSVECTOR PostgreSQL sin equivalente en Oracle; mapeado a CLOB — revisar implementación de búsqueda",
+   [],
+   true,
+   "-- ERROR: TSVECTOR → CLOB; implementar full-text search Oracle Text manualmente",
+   "ERROR"
+  ],
+  "USER-DEFINED": [
+   "USER-DEFINED",
+   "CLOB",
+   "Tipo USER-DEFINED (enum/composite) PostgreSQL sin equivalente en Oracle; mapeado a CLOB",
+   [],
+   true,
+   "-- ERROR: USER-DEFINED → CLOB; revisar tipo personalizado",
+   "ERROR"
+  ],
+  "UUID": [
+   "UUID",
+   "CHAR(36)",
+   "UUID PostgreSQL mapeado a CHAR(36) Oracle (formato 8-4-4-4-12); RAW(16) es alternativa compacta",
+   [
+    "CHAR(36)",
+    "RAW(16)"
+   ],
+   false,
+   null,
+   "INFO"
+  ],
+  "XML": [
+   "XML",
+   "CLOB",
+   "XML PostgreSQL mapeado a CLOB Oracle; Oracle 12c+ soporta XMLType (propuesta B)",
+   [
+    "CLOB",
+    "XMLType -- Oracle 12c+"
+   ],
+   true,
+   "-- AVISO: XML → CLOB [A] | XMLType Oracle 12c+ [B]",
+   "WARNING"
+  ]
+ },
+ "type_map_postgresql_to_sqlserver.POSTGRESQL_TO_SQLSERVER": {
+  "ARRAY": [
+   "ARRAY",
+   "NVARCHAR(MAX)",
+   "Tipo ARRAY PostgreSQL sin equivalente en SQL Server; mapeado a NVARCHAR(MAX) — revisar estructura",
+   [],
+   true,
+   "-- ERROR: ARRAY → NVARCHAR(MAX); normalizar en tablas separadas (1FN)",
+   "ERROR"
+  ],
+  "BIGINT": [
+   "BIGINT",
+   "BIGINT",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "BIT": [
+   "BIT",
+   "BIT",
+   "BIT(n) PostgreSQL (cadena de n bits) mapeado a BIT SQL Server (solo 0/1); BIT(n) con n>1 requiere VARBINARY o CHAR",
+   [
+    "BIT -- si n=1",
+    "VARBINARY(n) -- si n>1"
+   ],
+   true,
+   "-- AVISO: BIT(n) PG → BIT SS solo si n=1; usar VARBINARY para n>1",
+   "WARNING"
+  ],
+  "BIT VARYING": [
+   "BIT VARYING",
+   "VARBINARY",
+   "BIT VARYING PostgreSQL mapeado a VARBINARY(n) SQL Server",
+   [],
+   true,
+   "-- AVISO: BIT VARYING → VARBINARY(n); almacena representación binaria",
+   "WARNING"
+  ],
+  "BOOLEAN": [
+   "BOOLEAN",
+   "BIT",
+   "BOOLEAN PostgreSQL mapeado a BIT SQL Server; BIT acepta 0/1/NULL",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "BOX": [
+   "BOX",
+   "VARCHAR(100)",
+   "BOX PostgreSQL sin equivalente en SQL Server; mapeado a VARCHAR(100)",
+   [],
+   true,
+   "-- ERROR: BOX → VARCHAR(100)",
+   "ERROR"
+  ],
+  "BYTEA": [
+   "BYTEA",
+   "VARBINARY(MAX)",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "CHARACTER": [
+   "CHARACTER",
+   "NCHAR",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "CHARACTER VARYING": [
+   "CHARACTER VARYING",
+   "NVARCHAR",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "CIDR": [
+   "CIDR",
+   "VARCHAR(45)",
+   "CIDR PostgreSQL sin equivalente en SQL Server; mapeado a VARCHAR(45)",
+   [],
+   true,
+   "-- AVISO: CIDR → VARCHAR(45); sin validación de rango CIDR en SQL Server",
+   "WARNING"
+  ],
+  "CIRCLE": [
+   "CIRCLE",
+   "VARCHAR(100)",
+   "CIRCLE PostgreSQL sin equivalente en SQL Server; mapeado a VARCHAR(100)",
+   [],
+   true,
+   "-- ERROR: CIRCLE → VARCHAR(100)",
+   "ERROR"
+  ],
+  "DATE": [
+   "DATE",
+   "DATE",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "DECIMAL": [
+   "DECIMAL",
+   "DECIMAL",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "DOUBLE PRECISION": [
+   "DOUBLE PRECISION",
+   "FLOAT",
+   "DOUBLE PRECISION PostgreSQL (IEEE 754 double) mapeado a FLOAT SQL Server",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "INET": [
+   "INET",
+   "VARCHAR(45)",
+   "INET PostgreSQL sin equivalente en SQL Server; mapeado a VARCHAR(45)",
+   [],
+   true,
+   "-- AVISO: INET → VARCHAR(45); sin validación de formato IP en SQL Server",
+   "WARNING"
+  ],
+  "INTEGER": [
+   "INTEGER",
+   "INT",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "INTERVAL": [
+   "INTERVAL",
+   "VARCHAR(30)",
+   "INTERVAL PostgreSQL sin equivalente directo en SQL Server; mapeado a VARCHAR(30)",
+   [],
+   true,
+   "-- AVISO: INTERVAL → VARCHAR(30); revisar lógica de cálculo de intervalos",
+   "WARNING"
+  ],
+  "JSON": [
+   "JSON",
+   "NVARCHAR(MAX)",
+   "JSON PostgreSQL mapeado a NVARCHAR(MAX) SQL Server; SQL Server 2016+ soporta JSON vía OPENJSON/FOR JSON pero no tiene tipo nativo",
+   [],
+   true,
+   "-- AVISO: JSON → NVARCHAR(MAX); usar OPENJSON/FOR JSON en SS 2016+",
+   "WARNING"
+  ],
+  "JSONB": [
+   "JSONB",
+   "NVARCHAR(MAX)",
+   "JSONB PostgreSQL mapeado a NVARCHAR(MAX) SQL Server; sin tipo JSONB nativo",
+   [],
+   true,
+   "-- AVISO: JSONB → NVARCHAR(MAX); SQL Server no tiene JSONB nativo",
+   "WARNING"
+  ],
+  "LINE": [
+   "LINE",
+   "VARCHAR(100)",
+   "LINE PostgreSQL sin equivalente en SQL Server; mapeado a VARCHAR(100)",
+   [],
+   true,
+   "-- ERROR: LINE → VARCHAR(100); revisar con SQL Server Spatial",
+   "ERROR"
+  ],
+  "LSEG": [
+   "LSEG",
+   "VARCHAR(100)",
+   "LSEG PostgreSQL sin equivalente en SQL Server; mapeado a VARCHAR(100)",
+   [],
+   true,
+   "-- ERROR: LSEG → VARCHAR(100)",
+   "ERROR"
+  ],
+  "MACADDR": [
+   "MACADDR",
+   "VARCHAR(17)",
+   "MACADDR PostgreSQL sin equivalente en SQL Server; mapeado a VARCHAR(17)",
+   [],
+   true,
+   "-- AVISO: MACADDR → VARCHAR(17)",
+   "WARNING"
+  ],
+  "MACADDR8": [
+   "MACADDR8",
+   "VARCHAR(23)",
+   "MACADDR8 PostgreSQL sin equivalente en SQL Server; mapeado a VARCHAR(23)",
+   [],
+   true,
+   "-- AVISO: MACADDR8 → VARCHAR(23)",
+   "WARNING"
+  ],
+  "MONEY": [
+   "MONEY",
+   "MONEY",
+   "MONEY PostgreSQL mapeado a MONEY SQL Server; verificar símbolo de moneda",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "NUMERIC": [
+   "NUMERIC",
+   "NUMERIC",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "OID": [
+   "OID",
+   "INT",
+   "OID PostgreSQL (object identifier interno) mapeado a INT SQL Server; verificar uso",
+   [],
+   true,
+   "-- AVISO: OID → INT; OID es identificador interno de PostgreSQL",
+   "WARNING"
+  ],
+  "PATH": [
+   "PATH",
+   "VARCHAR(200)",
+   "PATH PostgreSQL sin equivalente en SQL Server; mapeado a VARCHAR(200)",
+   [],
+   true,
+   "-- ERROR: PATH → VARCHAR(200)",
+   "ERROR"
+  ],
+  "POINT": [
+   "POINT",
+   "VARCHAR(100)",
+   "POINT PostgreSQL sin equivalente directo en SQL Server; mapeado a VARCHAR(100). SQL Server usa geometry/geography",
+   [
+    "VARCHAR(100)",
+    "geometry -- SQL Server Spatial"
+   ],
+   true,
+   "-- ERROR: POINT → VARCHAR(100) [A] | geometry SQL Server Spatial [B]",
+   "ERROR"
+  ],
+  "POLYGON": [
+   "POLYGON",
+   "VARCHAR(200)",
+   "POLYGON PostgreSQL mapeado a VARCHAR(200) SQL Server; usar geometry para datos espaciales reales",
+   [
+    "VARCHAR(200)",
+    "geometry -- SQL Server Spatial"
+   ],
+   true,
+   "-- ERROR: POLYGON → VARCHAR(200) [A] | geometry SQL Server Spatial [B]",
+   "ERROR"
+  ],
+  "REAL": [
+   "REAL",
+   "REAL",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "SMALLINT": [
+   "SMALLINT",
+   "SMALLINT",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "TEXT": [
+   "TEXT",
+   "NVARCHAR(MAX)",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "TIME WITH TIME ZONE": [
+   "TIME WITH TIME ZONE",
+   "VARCHAR(21)",
+   "TIME WITH TIME ZONE PostgreSQL sin equivalente directo en SQL Server; mapeado a VARCHAR(21)",
+   [],
+   true,
+   "-- AVISO: TIMETZ → VARCHAR(21); SQL Server TIME no soporta zona horaria",
+   "WARNING"
+  ],
+  "TIME WITHOUT TIME ZONE": [
+   "TIME WITHOUT TIME ZONE",
+   "TIME(6)",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "TIMESTAMP WITH TIME ZONE": [
+   "TIMESTAMP WITH TIME ZONE",
+   "DATETIMEOFFSET(6)",
+   "TIMESTAMP WITH TIME ZONE PostgreSQL mapeado a DATETIMEOFFSET(6) SQL Server; verificar comportamiento TZ",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "TIMESTAMP WITHOUT TIME ZONE": [
+   "TIMESTAMP WITHOUT TIME ZONE",
+   "DATETIME2(6)",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "TSQUERY": [
+   "TSQUERY",
+   "NVARCHAR(MAX)",
+   "TSQUERY PostgreSQL sin equivalente en SQL Server; mapeado a NVARCHAR(MAX)",
+   [],
+   true,
+   "-- ERROR: TSQUERY → NVARCHAR(MAX); revisar implementación de búsqueda",
+   "ERROR"
+  ],
+  "TSVECTOR": [
+   "TSVECTOR",
+   "NVARCHAR(MAX)",
+   "TSVECTOR PostgreSQL sin equivalente en SQL Server; mapeado a NVARCHAR(MAX) — revisar full-text search",
+   [],
+   true,
+   "-- ERROR: TSVECTOR → NVARCHAR(MAX); implementar Full-Text Index SQL Server manualmente",
+   "ERROR"
+  ],
+  "USER-DEFINED": [
+   "USER-DEFINED",
+   "NVARCHAR(MAX)",
+   "Tipo USER-DEFINED (enum/composite) PostgreSQL sin equivalente en SQL Server; mapeado a NVARCHAR(MAX)",
+   [],
+   true,
+   "-- ERROR: USER-DEFINED → NVARCHAR(MAX); revisar tipo personalizado",
+   "ERROR"
+  ],
+  "UUID": [
+   "UUID",
+   "UNIQUEIDENTIFIER",
+   "UUID PostgreSQL mapeado a UNIQUEIDENTIFIER SQL Server",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "XML": [
+   "XML",
+   "XML",
+   "XML PostgreSQL mapeado a XML SQL Server (tipo nativo disponible)",
+   [],
+   false,
+   null,
+   "INFO"
+  ]
+ },
+ "type_map_sqlserver_to_mariadb.SQLSERVER_TO_MARIADB": {
+  "BIGINT": [
+   "BIGINT",
+   "BIGINT",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "BINARY": [
+   "BINARY",
+   "BINARY",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "BIT": [
+   "BIT",
+   "TINYINT(1)",
+   "BIT SQL Server (0/1/NULL) mapeado a TINYINT(1) MariaDB (equivalente a BOOL)",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "CHAR": [
+   "CHAR",
+   "CHAR",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "DATE": [
+   "DATE",
+   "DATE",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "DATETIME": [
+   "DATETIME",
+   "DATETIME",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "DATETIME2": [
+   "DATETIME2",
+   "DATETIME(6)",
+   "DATETIME2 SQL Server (hasta 7 fracciones) mapeado a DATETIME(6) MariaDB; última fracción truncada",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "DATETIMEOFFSET": [
+   "DATETIMEOFFSET",
+   "VARCHAR(35)",
+   "DATETIMEOFFSET SQL Server (con offset TZ) mapeado a VARCHAR(35) MariaDB; MariaDB no tiene tipo datetime con zona horaria nativo",
+   [
+    "VARCHAR(35)",
+    "DATETIME -- si se descarta el offset"
+   ],
+   true,
+   "-- AVISO: DATETIMEOFFSET → VARCHAR(35) MariaDB; zona horaria no preservada semánticamente",
+   "WARNING"
+  ],
+  "DECIMAL": [
+   "DECIMAL",
+   "DECIMAL",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "FLOAT": [
+   "FLOAT",
+   "DOUBLE",
+   "FLOAT SQL Server (IEEE 754 double) mapeado a DOUBLE MariaDB",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "GEOGRAPHY": [
+   "GEOGRAPHY",
+   "GEOMETRY",
+   "GEOGRAPHY SQL Server (coordenadas esféricas) mapeado a GEOMETRY MariaDB; formato de datos puede requerir conversión",
+   [],
+   true,
+   "-- AVISO: GEOGRAPHY SS → GEOMETRY MariaDB; formato de datos distinto; revisar manualmente",
+   "ERROR"
+  ],
+  "GEOMETRY": [
+   "GEOMETRY",
+   "GEOMETRY",
+   "GEOMETRY SQL Server mapeado a GEOMETRY MariaDB; verificar compatibilidad de datos espaciales",
+   [],
+   true,
+   "-- AVISO: GEOMETRY SS → GEOMETRY MariaDB; verificar compatibilidad de datos",
+   "WARNING"
+  ],
+  "IMAGE": [
+   "IMAGE",
+   "LONGBLOB",
+   "IMAGE SQL Server (obsoleto desde 2005) mapeado a LONGBLOB MariaDB",
+   [],
+   true,
+   "-- AVISO: IMAGE SQL Server obsoleto → LONGBLOB MariaDB",
+   "WARNING"
+  ],
+  "INT": [
+   "INT",
+   "INT",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "MONEY": [
+   "MONEY",
+   "DECIMAL(19,4)",
+   "MONEY SQL Server mapeado a DECIMAL(19,4) MariaDB",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "NCHAR": [
+   "NCHAR",
+   "CHAR",
+   "NCHAR SQL Server (Unicode) mapeado a CHAR MariaDB; usar charset utf8mb4 en la BD destino",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "NTEXT": [
+   "NTEXT",
+   "LONGTEXT",
+   "NTEXT SQL Server (obsoleto desde 2005) mapeado a LONGTEXT MariaDB",
+   [],
+   true,
+   "-- AVISO: NTEXT SQL Server obsoleto → LONGTEXT MariaDB",
+   "WARNING"
+  ],
+  "NUMERIC": [
+   "NUMERIC",
+   "DECIMAL",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "NVARCHAR": [
+   "NVARCHAR",
+   "VARCHAR",
+   "NVARCHAR SQL Server (Unicode) mapeado a VARCHAR MariaDB; usar charset utf8mb4 en la BD destino",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "REAL": [
+   "REAL",
+   "FLOAT",
+   "REAL SQL Server (IEEE 754 single) mapeado a FLOAT MariaDB",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "SMALLDATETIME": [
+   "SMALLDATETIME",
+   "DATETIME",
+   "SMALLDATETIME SQL Server (precisión minutos) mapeado a DATETIME MariaDB",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "SMALLINT": [
+   "SMALLINT",
+   "SMALLINT",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "SMALLMONEY": [
+   "SMALLMONEY",
+   "DECIMAL(10,4)",
+   "SMALLMONEY SQL Server mapeado a DECIMAL(10,4) MariaDB",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "TEXT": [
+   "TEXT",
+   "LONGTEXT",
+   "TEXT SQL Server (obsoleto desde 2005) mapeado a LONGTEXT MariaDB",
+   [],
+   true,
+   "-- AVISO: TEXT SQL Server obsoleto → LONGTEXT MariaDB",
+   "WARNING"
+  ],
+  "TIME": [
+   "TIME",
+   "TIME",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "TINYINT": [
+   "TINYINT",
+   "SMALLINT",
+   "TINYINT SQL Server (0..255 unsigned) mapeado a SMALLINT MariaDB; usar TINYINT UNSIGNED en MariaDB si se desea preservar el rango exacto",
+   [
+    "SMALLINT",
+    "TINYINT UNSIGNED"
+   ],
+   true,
+   "-- AVISO: TINYINT SS (0-255) → SMALLINT MariaDB; considerar TINYINT UNSIGNED",
+   "WARNING"
+  ],
+  "UNIQUEIDENTIFIER": [
+   "UNIQUEIDENTIFIER",
+   "CHAR(36)",
+   "UNIQUEIDENTIFIER SQL Server mapeado a CHAR(36) MariaDB (formato 8-4-4-4-12)",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "VARBINARY": [
+   "VARBINARY",
+   "VARBINARY",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "VARCHAR": [
+   "VARCHAR",
+   "VARCHAR",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "XML": [
+   "XML",
+   "LONGTEXT",
+   "XML SQL Server mapeado a LONGTEXT MariaDB; sin validación de esquema XML",
+   [],
+   true,
+   "-- AVISO: XML → LONGTEXT MariaDB; sin validación XSD",
+   "WARNING"
+  ]
+ },
+ "type_map_sqlserver_to_oracle.SQLSERVER_TO_ORACLE": {
+  "BIGINT": [
+   "BIGINT",
+   "NUMBER(19,0)",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "BINARY": [
+   "BINARY",
+   "RAW",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "BIT": [
+   "BIT",
+   "NUMBER(1,0)",
+   "BIT SQL Server (0/1/NULL) mapeado a NUMBER(1,0); Oracle < 23c no tiene tipo BOOLEAN nativo",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "CHAR": [
+   "CHAR",
+   "CHAR",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "DATE": [
+   "DATE",
+   "DATE",
+   "DATE SQL Server (solo fecha) → DATE Oracle (incluye hora); hora será 00:00:00",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "DATETIME": [
+   "DATETIME",
+   "TIMESTAMP(3)",
+   "DATETIME SQL Server mapeado a TIMESTAMP(3) Oracle (conserva los milisegundos; hasta 5.10.0, DATE); DATE con type_overrides",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "DATETIME2": [
+   "DATETIME2",
+   "TIMESTAMP",
+   "DATETIME2 SQL Server mapeado a TIMESTAMP Oracle; hasta 7 decimales → Oracle soporta 9",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "DATETIMEOFFSET": [
+   "DATETIMEOFFSET",
+   "TIMESTAMP WITH TIME ZONE",
+   "DATETIMEOFFSET SQL Server mapeado a TIMESTAMP WITH TIME ZONE Oracle; verificar comportamiento TZ",
+   [],
+   true,
+   "-- AVISO: DATETIMEOFFSET → TIMESTAMP WITH TIME ZONE; verificar preservación de offset",
+   "WARNING"
+  ],
+  "DECIMAL": [
+   "DECIMAL",
+   "NUMBER",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "FLOAT": [
+   "FLOAT",
+   "BINARY_DOUBLE",
+   "FLOAT SQL Server (IEEE 754 double) mapeado a BINARY_DOUBLE Oracle",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "GEOGRAPHY": [
+   "GEOGRAPHY",
+   "CLOB",
+   "GEOGRAPHY SQL Server sin equivalente directo; mapeado a CLOB. Oracle usa SDO_GEOMETRY",
+   [
+    "CLOB",
+    "SDO_GEOMETRY -- Oracle Spatial"
+   ],
+   true,
+   "-- AVISO: GEOGRAPHY → CLOB [A] | SDO_GEOMETRY Oracle Spatial [B]; requiere revisión",
+   "ERROR"
+  ],
+  "GEOMETRY": [
+   "GEOMETRY",
+   "CLOB",
+   "GEOMETRY SQL Server sin equivalente directo; mapeado a CLOB. Oracle usa SDO_GEOMETRY",
+   [
+    "CLOB",
+    "SDO_GEOMETRY -- Oracle Spatial"
+   ],
+   true,
+   "-- AVISO: GEOMETRY → CLOB [A] | SDO_GEOMETRY Oracle Spatial [B]; requiere revisión",
+   "ERROR"
+  ],
+  "IMAGE": [
+   "IMAGE",
+   "BLOB",
+   "IMAGE SQL Server (obsoleto desde 2005) mapeado a BLOB Oracle",
+   [],
+   true,
+   "-- AVISO: IMAGE SQL Server obsoleto → BLOB Oracle",
+   "WARNING"
+  ],
+  "INT": [
+   "INT",
+   "NUMBER(10,0)",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "MONEY": [
+   "MONEY",
+   "NUMBER(19,4)",
+   "MONEY SQL Server mapeado a NUMBER(19,4); precisión monetaria preservada",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "NCHAR": [
+   "NCHAR",
+   "NCHAR",
+   "NCHAR SQL Server (Unicode) mapeado a NCHAR Oracle; verificar juego de caracteres NLS",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "NTEXT": [
+   "NTEXT",
+   "CLOB",
+   "NTEXT SQL Server (obsoleto desde 2005) mapeado a CLOB Oracle",
+   [],
+   true,
+   "-- AVISO: NTEXT SQL Server obsoleto → CLOB Oracle",
+   "WARNING"
+  ],
+  "NUMERIC": [
+   "NUMERIC",
+   "NUMBER",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "NVARCHAR": [
+   "NVARCHAR",
+   "NVARCHAR2",
+   "NVARCHAR SQL Server (Unicode) mapeado a NVARCHAR2 Oracle; verificar juego de caracteres NLS",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "REAL": [
+   "REAL",
+   "BINARY_FLOAT",
+   "REAL SQL Server (IEEE 754 single ~7 dígitos) mapeado a BINARY_FLOAT Oracle",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "SMALLDATETIME": [
+   "SMALLDATETIME",
+   "DATE",
+   "SMALLDATETIME SQL Server (minutos) mapeado a DATE Oracle; segundos siempre 00",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "SMALLINT": [
+   "SMALLINT",
+   "NUMBER(5,0)",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "SMALLMONEY": [
+   "SMALLMONEY",
+   "NUMBER(10,4)",
+   "SMALLMONEY SQL Server mapeado a NUMBER(10,4)",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "TEXT": [
+   "TEXT",
+   "CLOB",
+   "TEXT SQL Server (obsoleto desde 2005) mapeado a CLOB Oracle",
+   [],
+   true,
+   "-- AVISO: TEXT SQL Server obsoleto → CLOB Oracle; considerar VARCHAR2 si datos < 4000 chars",
+   "WARNING"
+  ],
+  "TIME": [
+   "TIME",
+   "VARCHAR2(15)",
+   "TIME SQL Server sin equivalente directo en Oracle; mapeado a VARCHAR2(15)",
+   [
+    "VARCHAR2(15)",
+    "INTERVAL DAY TO SECOND"
+   ],
+   true,
+   "-- AVISO: TIME → VARCHAR2(15) [A] | INTERVAL DAY TO SECOND [B]",
+   "WARNING"
+  ],
+  "TINYINT": [
+   "TINYINT",
+   "NUMBER(3,0)",
+   "TINYINT SQL Server (0..255 unsigned) mapeado a NUMBER(3,0) Oracle; rango ampliado",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "UNIQUEIDENTIFIER": [
+   "UNIQUEIDENTIFIER",
+   "CHAR(36)",
+   "UNIQUEIDENTIFIER SQL Server mapeado a CHAR(36) (formato 8-4-4-4-12 en Oracle)",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "VARBINARY": [
+   "VARBINARY",
+   "RAW",
+   "VARBINARY mapeado a RAW; Oracle RAW tiene límite 2000 bytes — usar BLOB si n>2000 o MAX",
+   [
+    "RAW(n) si n<=2000",
+    "BLOB si n>2000 o MAX"
+   ],
+   true,
+   "-- AVISO: VARBINARY → RAW (máx 2000 bytes Oracle) | BLOB si n>2000",
+   "WARNING"
+  ],
+  "VARCHAR": [
+   "VARCHAR",
+   "VARCHAR2",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "XML": [
+   "XML",
+   "CLOB",
+   "XML SQL Server mapeado a CLOB Oracle; Oracle 12c+ soporta XMLType (propuesta B)",
+   [
+    "CLOB",
+    "XMLType -- Oracle 12c+"
+   ],
+   true,
+   "-- AVISO: XML → CLOB [A] | XMLType Oracle 12c+ [B]",
+   "WARNING"
+  ]
+ },
+ "type_map_sqlserver_to_postgresql.SQLSERVER_TO_POSTGRESQL": {
+  "BIGINT": [
+   "BIGINT",
+   "BIGINT",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "BINARY": [
+   "BINARY",
+   "BYTEA",
+   "BINARY SQL Server (longitud fija) mapeado a BYTEA PostgreSQL (variable)",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "BIT": [
+   "BIT",
+   "BOOLEAN",
+   "BIT SQL Server (0/1/NULL) mapeado a BOOLEAN PostgreSQL",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "CHAR": [
+   "CHAR",
+   "CHAR",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "DATE": [
+   "DATE",
+   "DATE",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "DATETIME": [
+   "DATETIME",
+   "TIMESTAMP",
+   "DATETIME SQL Server mapeado a TIMESTAMP PostgreSQL (sin zona horaria)",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "DATETIME2": [
+   "DATETIME2",
+   "TIMESTAMP(6)",
+   "DATETIME2 SQL Server (hasta 7 fracciones de segundo) mapeado a TIMESTAMP(6) PostgreSQL; última fracción truncada",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "DATETIMEOFFSET": [
+   "DATETIMEOFFSET",
+   "TIMESTAMPTZ",
+   "DATETIMEOFFSET SQL Server mapeado a TIMESTAMPTZ PostgreSQL; verificar comportamiento TZ",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "DECIMAL": [
+   "DECIMAL",
+   "NUMERIC",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "FLOAT": [
+   "FLOAT",
+   "DOUBLE PRECISION",
+   "FLOAT SQL Server (IEEE 754 double) mapeado a DOUBLE PRECISION PostgreSQL",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "GEOGRAPHY": [
+   "GEOGRAPHY",
+   "GEOMETRY",
+   "GEOGRAPHY SQL Server (coordenadas esféricas) mapeado a GEOMETRY PostGIS; requiere CREATE EXTENSION postgis y conversión de datos",
+   [],
+   true,
+   "-- AVISO: GEOGRAPHY SS → GEOMETRY PostGIS; requiere extensión PostGIS y conversión de datos",
+   "ERROR"
+  ],
+  "GEOMETRY": [
+   "GEOMETRY",
+   "GEOMETRY",
+   "GEOMETRY SQL Server mapeado a GEOMETRY PostGIS; requiere CREATE EXTENSION postgis; verificar compatibilidad de datos espaciales",
+   [],
+   true,
+   "-- AVISO: GEOMETRY SS → GEOMETRY PostGIS; requiere CREATE EXTENSION postgis",
+   "WARNING"
+  ],
+  "IMAGE": [
+   "IMAGE",
+   "BYTEA",
+   "IMAGE SQL Server (obsoleto desde 2005) mapeado a BYTEA PostgreSQL",
+   [],
+   true,
+   "-- AVISO: IMAGE SQL Server obsoleto → BYTEA PostgreSQL",
+   "WARNING"
+  ],
+  "INT": [
+   "INT",
+   "INTEGER",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "MONEY": [
+   "MONEY",
+   "NUMERIC(19,4)",
+   "MONEY SQL Server mapeado a NUMERIC(19,4) PostgreSQL; considerar tipo MONEY nativo de PG",
+   [
+    "NUMERIC(19,4)",
+    "MONEY -- tipo nativo PostgreSQL"
+   ],
+   false,
+   null,
+   "INFO"
+  ],
+  "NCHAR": [
+   "NCHAR",
+   "CHAR",
+   "NCHAR SQL Server (Unicode) mapeado a CHAR PostgreSQL (Unicode-native)",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "NTEXT": [
+   "NTEXT",
+   "TEXT",
+   "NTEXT SQL Server (obsoleto desde 2005) mapeado a TEXT PostgreSQL",
+   [],
+   true,
+   "-- AVISO: NTEXT SQL Server obsoleto → TEXT PostgreSQL",
+   "WARNING"
+  ],
+  "NUMERIC": [
+   "NUMERIC",
+   "NUMERIC",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "NVARCHAR": [
+   "NVARCHAR",
+   "VARCHAR",
+   "NVARCHAR SQL Server (Unicode) mapeado a VARCHAR PostgreSQL (Unicode-native)",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "REAL": [
+   "REAL",
+   "REAL",
+   "REAL SQL Server (IEEE 754 single) mapeado a REAL PostgreSQL",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "SMALLDATETIME": [
+   "SMALLDATETIME",
+   "TIMESTAMP",
+   "SMALLDATETIME SQL Server (precisión minutos) mapeado a TIMESTAMP PostgreSQL",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "SMALLINT": [
+   "SMALLINT",
+   "SMALLINT",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "SMALLMONEY": [
+   "SMALLMONEY",
+   "NUMERIC(10,4)",
+   "SMALLMONEY SQL Server mapeado a NUMERIC(10,4) PostgreSQL",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "TEXT": [
+   "TEXT",
+   "TEXT",
+   "TEXT SQL Server (obsoleto desde 2005) mapeado a TEXT PostgreSQL",
+   [],
+   true,
+   "-- AVISO: TEXT SQL Server obsoleto → TEXT PostgreSQL",
+   "WARNING"
+  ],
+  "TIME": [
+   "TIME",
+   "TIME",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "TINYINT": [
+   "TINYINT",
+   "SMALLINT",
+   "TINYINT SQL Server (0..255 unsigned) mapeado a SMALLINT PostgreSQL; rango ampliado",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "UNIQUEIDENTIFIER": [
+   "UNIQUEIDENTIFIER",
+   "UUID",
+   "UNIQUEIDENTIFIER SQL Server mapeado a UUID PostgreSQL (tipo nativo)",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "VARBINARY": [
+   "VARBINARY",
+   "BYTEA",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "VARCHAR": [
+   "VARCHAR",
+   "VARCHAR",
+   null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "XML": [
+   "XML",
+   "XML",
+   "XML SQL Server mapeado a XML PostgreSQL (tipo nativo); verificar compatibilidad de contenido",
+   [],
+   false,
+   null,
+   "INFO"
+  ]
+ }
+}

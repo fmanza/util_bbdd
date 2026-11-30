@@ -163,7 +163,7 @@ class OracleToPostgreSQLTransformer(BaseTransformer):
             return new_col
 
         # ROWID/UROWID: omitir columna
-        if mapping.pg_type == "":
+        if mapping.target_type == "":
             new_col.omit = True
             new_col.target_type = ""
             new_col.ddl_comment = mapping.ddl_comment
@@ -183,7 +183,7 @@ class OracleToPostgreSQLTransformer(BaseTransformer):
                 )
             return new_col
 
-        target_type = self._build_target_type(mapping.pg_type, oracle_base, col)
+        target_type = self._build_target_type(mapping.target_type, oracle_base, col)
         new_col.target_type = target_type
 
         if mapping.requires_ddl_comment and mapping.ddl_comment:

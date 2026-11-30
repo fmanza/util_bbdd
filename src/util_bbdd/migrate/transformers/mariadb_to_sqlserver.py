@@ -71,7 +71,7 @@ class MariaDBToSQLServerTransformer(BaseTransformer):
             )
             return new_col
 
-        target_type = self._resolve_ss_type(mariadb_base, mapping.sqlserver_type, col)
+        target_type = self._resolve_ss_type(mariadb_base, mapping.target_type, col)
         new_col.target_type = target_type
 
         if mapping.requires_ddl_comment and mapping.ddl_comment:

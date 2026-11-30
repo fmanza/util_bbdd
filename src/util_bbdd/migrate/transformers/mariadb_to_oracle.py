@@ -81,7 +81,7 @@ class MariaDBToOracleTransformer(BaseTransformer):
             return new_col
 
         # Tipos con parámetros dinámicos
-        target_type = self._resolve_oracle_type(table_name, new_col, mariadb_base, mapping.oracle_type)
+        target_type = self._resolve_oracle_type(table_name, new_col, mariadb_base, mapping.target_type)
 
         new_col.target_type = target_type
 

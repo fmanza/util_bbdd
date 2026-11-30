@@ -73,7 +73,7 @@ planner = MigrationPlanner(
 )
 ```
 
-**Elegir el tipo destino (6.0.0).** Para algunos tipos de fecha y hora no hay una única traducción correcta: por
+**Elegir el tipo destino (6.0.0).** Para algunos tipos (sobre todo de fecha y hora) no hay una única traducción correcta: por
 ejemplo, `DATETIME` de MariaDB/MySQL a Oracle puede ir a `DATE` (sin fracciones de segundo) o a `TIMESTAMP`. Con
 `type_overrides` se elige el tipo destino por tipo origen; `MigrationPlanner.type_choices(origen, destino)` lista los
 tipos con alternativas (tipo origen, destino por defecto, alternativas, `code` estable y motivo) para pintar un selector.
@@ -84,6 +84,7 @@ from util_bbdd.migrate import MigrationPlanner
 for choice in MigrationPlanner.type_choices("mariadb", "oracle"):
     print(choice.source_type, choice.default, choice.alternatives)
 # DATETIME DATE ('TIMESTAMP',)
+# JSON CLOB ('JSON',)
 # TIME VARCHAR2(15) ('INTERVAL DAY TO SECOND',)
 # TIMESTAMP TIMESTAMP ('TIMESTAMP WITH LOCAL TIME ZONE',)
 
@@ -103,6 +104,21 @@ planner = MigrationPlanner("mariadb", "oracle", type_overrides={"DATETIME": "TIM
 | MariaDB/MySQL → PostgreSQL | `TIMESTAMP` | `TIMESTAMPTZ` | `TIMESTAMP` |
 | MariaDB/MySQL → SQL Server | `TIMESTAMP` | `DATETIME2` | `DATETIMEOFFSET` |
 | SQL Server → MariaDB/MySQL | `DATETIMEOFFSET` | `VARCHAR(35)` | `DATETIME` |
+| SQL Server → MariaDB/MySQL | `TINYINT` | `SMALLINT` | `TINYINT UNSIGNED` |
+| Oracle → MariaDB/MySQL | `TIMESTAMP WITH TIME ZONE` | `DATETIME(6)` | `VARCHAR(35)` |
+| MariaDB/MySQL → Oracle | `JSON` | `CLOB` | `JSON` (Oracle 21c+) |
+| PostgreSQL → Oracle | `JSON`, `JSONB` | `CLOB` | `JSON` (Oracle 21c+) |
+| PostgreSQL → Oracle | `TIME WITHOUT TIME ZONE` | `VARCHAR2(15)` | `INTERVAL DAY TO SECOND` |
+| PostgreSQL / SQL Server → Oracle | `XML` | `CLOB` | `XMLTYPE` |
+| Oracle → PostgreSQL | `XMLTYPE` | `XML` | `TEXT` |
+| Oracle → SQL Server | `XMLTYPE` | `XML` | `NVARCHAR(MAX)` |
+| MariaDB/MySQL → PostgreSQL | `JSON` | `JSONB` | `JSON` |
+| PostgreSQL → MariaDB/MySQL | `JSON` | `LONGTEXT` | `JSON` |
+| SQL Server → PostgreSQL | `MONEY` | `NUMERIC(19,4)` | `MONEY` |
+
+Los `proposals` de los avisos que no están en la tabla piden trabajo manual (`CHECK`, `CREATE TYPE … AS ENUM`, tipos
+espaciales), ya se aplican solos según la longitud (`BIT(1)`, `VARBINARY` > 2000) o exigirían convertir los datos
+(`BOOLEAN` → `CHAR(1)`, `UUID` → `RAW(16)`): siguen siendo solo texto del aviso.
 
 - La elección es por tipo origen, para todas las columnas de ese tipo (una FK y su columna referenciada reciben el
   mismo tipo). Las claves y los valores no distinguen mayúsculas ni parámetros (`"datetime(3)"` vale como `DATETIME`).

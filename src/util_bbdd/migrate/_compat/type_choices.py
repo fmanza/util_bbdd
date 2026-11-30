@@ -80,6 +80,11 @@ _FRACTIONS = "TYPE_CHOICE_FRACTIONAL_SECONDS"
 _NO_TIME_TYPE = "TYPE_CHOICE_NO_TIME_TYPE"
 _DATE_HAS_TIME = "TYPE_CHOICE_DATE_HAS_TIME"
 _TIME_ZONE = "TYPE_CHOICE_TIME_ZONE"
+_NATIVE = "TYPE_CHOICE_NATIVE_TYPE"
+_RANGE = "TYPE_CHOICE_SAME_RANGE"
+
+_JSON_ORACLE = "Oracle 21c+ tiene tipo JSON nativo; CLOB en versiones anteriores"
+_XML_ORACLE = "Oracle tiene XMLTYPE (valida el XML); CLOB lo guarda como texto"
 
 #: (familia origen, familia destino) → tipo origen → elección.
 _CATALOG: dict[tuple[str, str], dict[str, TypeChoice]] = {
@@ -106,6 +111,7 @@ _CATALOG: dict[tuple[str, str], dict[str, TypeChoice]] = {
             _TIME_ZONE,
             "TIMESTAMP de MariaDB/MySQL se guarda en UTC; WITH LOCAL TIME ZONE conserva ese comportamiento",
         ),
+        "JSON": _choice("JSON", "CLOB", ("JSON",), _NATIVE, _JSON_ORACLE),
     },
     ("sqlserver", "oracle"): {
         "DATETIME": _choice(
@@ -122,6 +128,29 @@ _CATALOG: dict[tuple[str, str], dict[str, TypeChoice]] = {
             _NO_TIME_TYPE,
             "Oracle no tiene tipo de hora: texto o intervalo",
         ),
+        "XML": _choice("XML", "CLOB", ("XMLTYPE",), _NATIVE, _XML_ORACLE),
+    },
+    ("postgresql", "oracle"): {
+        "JSON": _choice("JSON", "CLOB", ("JSON",), _NATIVE, _JSON_ORACLE),
+        "JSONB": _choice("JSONB", "CLOB", ("JSON",), _NATIVE, _JSON_ORACLE),
+        "TIME WITHOUT TIME ZONE": _choice(
+            "TIME WITHOUT TIME ZONE",
+            "VARCHAR2(15)",
+            ("INTERVAL DAY TO SECOND{p}",),
+            _NO_TIME_TYPE,
+            "Oracle no tiene tipo de hora: texto o intervalo",
+        ),
+        "XML": _choice("XML", "CLOB", ("XMLTYPE",), _NATIVE, _XML_ORACLE),
+    },
+    ("postgresql", "mariadb"): {
+        "JSON": _choice(
+            "JSON", "LONGTEXT", ("JSON",), _NATIVE, "MariaDB 10.2+ y MySQL 5.7+ tienen JSON (con validación)"
+        ),
+    },
+    ("sqlserver", "postgresql"): {
+        "MONEY": _choice(
+            "MONEY", "NUMERIC(19,4)", ("MONEY",), _NATIVE, "PostgreSQL tiene MONEY (depende de lc_monetary)"
+        ),
     },
     ("oracle", "mariadb"): {
         "DATE": _choice(
@@ -130,6 +159,13 @@ _CATALOG: dict[tuple[str, str], dict[str, TypeChoice]] = {
             ("DATE",),
             _DATE_HAS_TIME,
             "DATE de Oracle incluye la hora; DATE de MariaDB/MySQL solo si la columna no la usa",
+        ),
+        "TIMESTAMP WITH TIME ZONE": _choice(
+            "TIMESTAMP WITH TIME ZONE",
+            "DATETIME(6)",
+            ("VARCHAR(35)",),
+            _TIME_ZONE,
+            "MariaDB/MySQL no tiene tipo con zona: DATETIME la pierde; texto ISO 8601 la conserva",
         ),
     },
     ("oracle", "postgresql"): {
@@ -140,6 +176,7 @@ _CATALOG: dict[tuple[str, str], dict[str, TypeChoice]] = {
             _DATE_HAS_TIME,
             "DATE de Oracle incluye la hora (sin fracciones); DATE de PostgreSQL solo si la columna no la usa",
         ),
+        "XMLTYPE": _choice("XMLTYPE", "XML", ("TEXT",), _NATIVE, "XML de PostgreSQL valida el documento; TEXT no"),
     },
     ("oracle", "sqlserver"): {
         "DATE": _choice(
@@ -149,8 +186,10 @@ _CATALOG: dict[tuple[str, str], dict[str, TypeChoice]] = {
             _DATE_HAS_TIME,
             "DATE de Oracle incluye la hora (sin fracciones); DATE de SQL Server solo si la columna no la usa",
         ),
+        "XMLTYPE": _choice("XMLTYPE", "XML", ("NVARCHAR(MAX)",), _NATIVE, "XML de SQL Server valida el documento"),
     },
     ("mariadb", "postgresql"): {
+        "JSON": _choice("JSON", "JSONB", ("JSON",), _NATIVE, "JSONB (binario, indexable) o JSON (conserva el texto)"),
         "TIMESTAMP": _choice(
             "TIMESTAMP",
             "TIMESTAMPTZ",
@@ -175,6 +214,13 @@ _CATALOG: dict[tuple[str, str], dict[str, TypeChoice]] = {
             ("DATETIME{p}",),
             _TIME_ZONE,
             "MariaDB/MySQL no tiene tipo con zona: texto (conserva el desfase) o DATETIME (lo pierde)",
+        ),
+        "TINYINT": _choice(
+            "TINYINT",
+            "SMALLINT",
+            ("TINYINT UNSIGNED",),
+            _RANGE,
+            "TINYINT de SQL Server es 0–255: TINYINT UNSIGNED tiene el mismo rango",
         ),
     },
 }

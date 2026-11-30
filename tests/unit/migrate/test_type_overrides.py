@@ -50,7 +50,7 @@ def _target_type(plan: MigrationPlan, column: str) -> str:
 def test_type_choices_mariadb_to_oracle() -> None:
     choices = MigrationPlanner.type_choices("mariadb", "oracle")
 
-    assert [c.source_type for c in choices] == ["DATETIME", "TIME", "TIMESTAMP"]
+    assert [c.source_type for c in choices] == ["DATETIME", "JSON", "TIME", "TIMESTAMP"]
     datetime = choices[0]
     assert isinstance(datetime, TypeChoice)
     assert (datetime.default, datetime.alternatives) == ("DATE", ("TIMESTAMP",))

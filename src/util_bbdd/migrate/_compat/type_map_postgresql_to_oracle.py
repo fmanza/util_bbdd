@@ -16,22 +16,9 @@ longitud → el transformer lo convierte a CLOB en Oracle.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from ._type_mapping import TypeMapping
 
-from ..ir.models import WarningSeverity
-
-
-@dataclass(frozen=True, slots=True)
-class TypeMappingPostgreSQLToOracle:
-    """Definición de mapeo para un tipo PostgreSQL a Oracle."""
-
-    source_base: str
-    oracle_type: str
-    warning_msg: str | None = None
-    proposals: tuple[str, ...] = ()
-    requires_ddl_comment: bool = False
-    ddl_comment: str | None = None
-    severity: WarningSeverity = "INFO"
+TypeMappingPostgreSQLToOracle = TypeMapping  # alias (6.0.0): la dataclass común de _type_mapping.py
 
 
 _INTERVAL_DAY_TO_SECOND = "INTERVAL DAY TO SECOND"

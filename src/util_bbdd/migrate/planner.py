@@ -207,7 +207,7 @@ class MigrationPlanner:
 
         Example:
             >>> tuple(c.source_type for c in MigrationPlanner.type_choices("mariadb", "oracle"))
-            ('DATETIME', 'TIME', 'TIMESTAMP')
+            ('DATETIME', 'JSON', 'TIME', 'TIMESTAMP')
             >>> MigrationPlanner.type_choices("mysql", "oracle") == MigrationPlanner.type_choices("mariadb", "oracle")
             True
         """

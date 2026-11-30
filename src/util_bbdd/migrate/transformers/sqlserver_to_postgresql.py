@@ -72,7 +72,7 @@ class SQLServerToPostgreSQLTransformer(BaseTransformer):
             )
             return new_col
 
-        target_type = self._resolve_pg_type(ss_base, mapping.pg_type, col)
+        target_type = self._resolve_pg_type(ss_base, mapping.target_type, col)
         new_col.target_type = target_type
 
         if mapping.requires_ddl_comment and mapping.ddl_comment:

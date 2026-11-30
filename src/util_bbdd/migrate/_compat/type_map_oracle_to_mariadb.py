@@ -6,22 +6,9 @@ y mensajes de aviso cuando la equivalencia no es exacta.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from ._type_mapping import TypeMapping
 
-from ..ir.models import WarningSeverity
-
-
-@dataclass(frozen=True, slots=True)
-class TypeMapping:
-    """Definición de mapeo para un tipo Oracle a MariaDB."""
-
-    oracle_base: str
-    mariadb_type: str
-    warning_msg: str | None = None
-    proposals: tuple[str, ...] = ()
-    requires_ddl_comment: bool = False
-    ddl_comment: str | None = None
-    severity: WarningSeverity = "INFO"
+# TypeMapping (6.0.0): la dataclass común de _type_mapping.py
 
 
 # Mapeo canónico Oracle → MariaDB.

@@ -15,22 +15,9 @@ Nota: ``CHARACTER VARYING`` con ``char_length=None`` indica texto sin límite
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from ._type_mapping import TypeMapping
 
-from ..ir.models import WarningSeverity
-
-
-@dataclass(frozen=True, slots=True)
-class TypeMappingPostgreSQLToMariaDB:
-    """Definición de mapeo para un tipo PostgreSQL a MariaDB."""
-
-    source_base: str
-    mariadb_type: str
-    warning_msg: str | None = None
-    proposals: tuple[str, ...] = ()
-    requires_ddl_comment: bool = False
-    ddl_comment: str | None = None
-    severity: WarningSeverity = "INFO"
+TypeMappingPostgreSQLToMariaDB = TypeMapping  # alias (6.0.0): la dataclass común de _type_mapping.py
 
 
 _VARCHAR_100 = "VARCHAR(100)"
