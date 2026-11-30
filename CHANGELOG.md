@@ -47,6 +47,10 @@ Release prevista: **6.0.0** (plan `.ai/sessions/2026-11-30-huecos-g59-g61/PLAN_A
   `TypeMapping(source_base, target_type, …)` (`_compat/_type_mapping.py`); los nombres de clase de cada mapa quedan
   como alias y los campos `oracle_type`/`pg_type`/`ss_type`/`sqlserver_type`/`mariadb_type`/`oracle_base`, como
   propiedades de solo lectura. Contenido de los mapas sin cambios (`tests/fixtures/migrate_type_maps.json`).
+- **comparar** (`refactor`, interno; G7 de util_bbdd_web): `comparar/` ya no llama al catálogo; la lista de tablas y
+  vistas pasa por `metadata.reflection.table_names`/`view_names`. Sigue reflejando con el `Inspector` y no con
+  `SchemaSnapshot`, porque compara los tipos genéricos de SQLAlchemy (lo que permite comparar motores distintos);
+  queda como excepción registrada en ADR-003. `SchemaDiff` sin cambios.
 - **analysis** (util_bbdd_web G61, `perf`): `generate_all_tables_graphs_ext` renderiza por tandas con `prefetch`
   (`render_workers` procesos `dot -O` a la vez) en lugar de un proceso por imagen: 300 tablas en PNG, de 169,4 s a
   21,1 s con 4 procesos (8×) y 16,0 s con 8. Mismos ficheros (en SVG, `dot` antepone `pageN,M_` a los `id` internos

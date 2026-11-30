@@ -634,6 +634,21 @@ def _view_definition(inspector: Inspector, view: str, schema: str | None) -> str
         return ""
 
 
+def table_names(inspector: Inspector, schema: str | None) -> list[str]:
+    """Tablas del schema según el ``Inspector`` (6.0.0: única llamada de ``comparar`` a ``get_table_names``, ADR-003).
+
+    ``comparar`` sigue reflejando con el ``Inspector`` y no con ``SchemaSnapshot``: compara los tipos con los tipos
+    genéricos de SQLAlchemy (``VARCHAR(50)``), que es lo que permite comparar motores distintos; el snapshot da el tipo
+    nativo de cada motor (``character varying(50)``). Ver ADR-003, «Excepción de comparar».
+    """
+    return list(inspector.get_table_names(schema=schema))
+
+
+def view_names(inspector: Inspector, schema: str | None) -> list[str]:
+    """Vistas del schema según el ``Inspector`` (6.0.0; ver :func:`table_names`)."""
+    return list(inspector.get_view_names(schema=schema))
+
+
 def view_definitions(
     inspector: Inspector, schema: str | None, names: Sequence[str], source: CatalogSource | None = None
 ) -> dict[str, str]:

@@ -13,7 +13,13 @@ from sqlalchemy.exc import ArgumentError
 
 from util_bbdd._core.exceptions import MetadataIntrospectionError
 
-from ..metadata.reflection import prefetch_table_metadata, schema_routines, view_definitions
+from ..metadata.reflection import (
+    prefetch_table_metadata,
+    schema_routines,
+    table_names,
+    view_definitions,
+    view_names,
+)
 from ..progress import CancellationToken, ProgressCallback, ProgressReporter
 from ._ddl import DdlNormalizer
 from .models import (
@@ -222,8 +228,8 @@ class SchemaComparator:
         progress = progress or ProgressReporter("compare")
         progress.check("metadata")
         # Índices normalizados: lower(name) → canonical_name para comparación cross-engine
-        source_tables_lower: dict[str, str] = {t.lower(): t for t in source.get_table_names(schema=source_schema)}
-        target_tables_lower: dict[str, str] = {t.lower(): t for t in target.get_table_names(schema=target_schema)}
+        source_tables_lower: dict[str, str] = {t.lower(): t for t in table_names(source, source_schema)}
+        target_tables_lower: dict[str, str] = {t.lower(): t for t in table_names(target, target_schema)}
 
         only_source = source_tables_lower.keys() - target_tables_lower.keys()
         only_target = target_tables_lower.keys() - source_tables_lower.keys()
@@ -691,10 +697,10 @@ class SchemaComparator:
         # Case-insensitive como las tablas (Oracle "V_EMP" frente a PostgreSQL "v_emp"); cada lado consulta su
         # definición con su nombre real.
         source_views: dict[str, str] = self._case_insensitive_key_map(
-            source.get_view_names(schema=source_schema), str, kind="vistas origen"
+            view_names(source, source_schema), str, kind="vistas origen"
         )
         target_views: dict[str, str] = self._case_insensitive_key_map(
-            target.get_view_names(schema=target_schema), str, kind="vistas destino"
+            view_names(target, target_schema), str, kind="vistas destino"
         )
 
         # Definiciones con una consulta por lado (ADR-003, C4); antes una por vista y lado

@@ -55,6 +55,7 @@ Fuerzas: el usuario autorizó romper la API pública; la Regla #6 impide a `conn
 | DDL de tabla fuera de MySQL/MariaDB (`metadata.ddl.native_table_ddl_sql`) | Una consulta por tabla: el snapshot no guarda la semilla de `IDENTITY`, `CLUSTERED`/`DESC` de la PK ni el criterio de `quote_ident` de PostgreSQL, y `DBMS_METADATA` (Oracle) o el `CREATE` guardado (SQLite) no se reconstruyen |
 | Reflexión de SQLAlchemy con SQLite (`comparar`, `dump`) | El dialecto refleja cada tabla con `PRAGMA` y `sqlite_master` por nombre; en proceso, sin red |
 | Reflejar cada `Table` que carga `dump` (`BulkCrud`) | Inherente a la carga: una tabla por operación |
+| `comparar` refleja columnas, PK, índices, FK y comentarios con el `Inspector` (por lotes, `metadata.reflection`), no con `SchemaSnapshot` | Compara los tipos genéricos de SQLAlchemy (`VARCHAR(50)`), que es lo que permite comparar motores distintos; el snapshot da el tipo nativo (`character varying(50)`) y cambiaría todos los diffs. Revisado en 6.0.0 (G7 de util_bbdd_web): la lista de tablas y vistas pasa por `metadata.reflection.table_names`/`view_names` y las definiciones de vistas ya salen del snapshot; `comparar/` no llama al catálogo |
 
 Las guardas viven en `tests/unit/test_architecture_metadata_rules.py` (SQL de catálogo, `Inspector` e imports de
 `metadata.<motor>` fuera de `metadata/`) y `tests/unit/metadata/test_query_counts.py` (las consultas de catálogo de
@@ -86,4 +87,4 @@ cada flujo no crecen con el número de tablas).
 
 **Estado:** ACEPTADO e implementado (sesión `2026-10-03-metadata-centralization`, grupos A–G, commits hasta E2c).
 
-Fecha de última revisión: 2026-10-04
+Fecha de última revisión: 2026-11-30 (excepción de `comparar`, sesión `2026-11-30-huecos-g59-g61`, F6)
