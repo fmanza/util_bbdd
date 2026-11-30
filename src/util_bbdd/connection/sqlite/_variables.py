@@ -7,7 +7,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
-from .._advisory import AdvisoryFinding, ConnParamReader
+from .._advisory import AdvisoryFinding, ConnParamReader, advice
 
 _IN_MEMORY: frozenset[str] = frozenset({":memory:", ""})
 
@@ -49,7 +49,7 @@ class SQLiteVariableValidator:
                     level="INFO",
                     param="database",
                     current=":memory:",
-                    recommendation="Base de datos en memoria: sin persistencia; datos se pierden al cerrar",
+                    **advice("sqlite_database_info"),
                 )
             )
         else:
@@ -62,7 +62,7 @@ class SQLiteVariableValidator:
                         level="WARNING",
                         param="timeout",
                         current=f"{timeout}s",
-                        recommendation="Riesgo de 'database is locked' bajo escritura concurrente; recomendado ≥5 s",
+                        **advice("sqlite_timeout_warning"),
                     )
                 )
             else:
@@ -95,7 +95,7 @@ class SQLiteVariableValidator:
                     level="WARNING",
                     param="journal_mode",
                     current=journal_mode,
-                    recommendation="PRAGMA journal_mode=WAL mejora escritura concurrente y rendimiento",
+                    **advice("sqlite_journal_mode_warning"),
                 )
             )
             return findings
@@ -116,7 +116,7 @@ class SQLiteVariableValidator:
                     level="INFO",
                     param="synchronous",
                     current=sync_name,
-                    recommendation="PRAGMA synchronous=NORMAL reduce fsync en carga masiva sin riesgo de corrupción",
+                    **advice("sqlite_synchronous_info"),
                 )
             )
             return findings
@@ -138,7 +138,7 @@ class SQLiteVariableValidator:
                     level="INFO",
                     param="cache_size",
                     current=f"{cache_size} ({cache_kb} KB)",
-                    recommendation="PRAGMA cache_size=-65536 establece 64 MB de caché de páginas",
+                    **advice("sqlite_cache_size_info"),
                 )
             )
         return findings
@@ -152,7 +152,7 @@ class SQLiteVariableValidator:
                     level="INFO",
                     param="temp_store",
                     current="FILE",
-                    recommendation="PRAGMA temp_store=MEMORY acelera operaciones con tablas temporales",
+                    **advice("sqlite_temp_store_info"),
                 )
             )
         return findings

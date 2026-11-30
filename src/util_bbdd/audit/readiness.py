@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import ClassVar, Protocol
+from typing import Any, ClassVar, Protocol
 
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
@@ -64,6 +64,12 @@ class ReadinessReportView(Protocol):
 ReadinessBlock = tuple[str, ReadinessReportView | None]
 
 
+def _recommendation(finding: Any, translator: Translator) -> str:
+    """La recomendación en el idioma de ``translator`` si el hallazgo la trae con código (6.0.0); si no, la de siempre."""
+    in_language = getattr(finding, "recommendation_in", None)
+    return str(in_language(translator)) if callable(in_language) else str(finding.recommendation)
+
+
 @dataclass(frozen=True, slots=True)
 class ReadinessRows:
     """Contenido de un bloque: hallazgos ordenados, resumen, verificación y avisos.
@@ -92,7 +98,7 @@ class ReadinessRows:
         rank = {level: position for position, level in enumerate(cls.LEVELS)}
         rows = tuple(
             sorted(
-                ((f.level, f.param, f.current, f.recommendation) for f in report.findings),
+                ((f.level, f.param, f.current, _recommendation(f, tr)) for f in report.findings),
                 key=lambda row: (rank.get(row[0], len(cls.LEVELS)), row[0], row[1]),
             )
         )

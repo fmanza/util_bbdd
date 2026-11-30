@@ -7,7 +7,7 @@ from typing import Any, Literal
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
-from .._advisory import AdvisoryFinding, ConnParamReader, fmt_bytes as _fmt_bytes
+from .._advisory import AdvisoryFinding, ConnParamReader, advice, fmt_bytes as _fmt_bytes
 
 # Mínimos recomendados para carga masiva
 _WARN_PGA_BYTES: int = 256 * 1_048_576  # 256 MB
@@ -37,7 +37,7 @@ class OracleVariableValidator:
                         level="WARNING",
                         param="pool_size",
                         current=str(pool_size),
-                        recommendation="Mínimo 5 para cargas concurrentes; recomendado 10–20",
+                        **advice("oracle_pool_size_warning"),
                     )
                 )
             else:
@@ -52,7 +52,7 @@ class OracleVariableValidator:
                         level="WARNING",
                         param="max_lifetime",
                         current=f"{max_lifetime}s",
-                        recommendation="Reconexiones frecuentes impactan rendimiento; recomendado ≥3600 s",
+                        **advice("oracle_max_lifetime_warning"),
                     )
                 )
             else:
@@ -71,7 +71,7 @@ class OracleVariableValidator:
                 level="INFO",
                 param="arraysize/prefetchrows",
                 current="(parámetros de cursor, no verificables en conn_params)",
-                recommendation="Ajustar arraysize≥1000 y prefetchrows≥500 en el cursor oracledb para reducir round-trips",
+                **advice("oracle_arraysize_prefetchrows_info"),
             )
         )
 
@@ -89,7 +89,7 @@ class OracleVariableValidator:
                     level="INFO",
                     param="v$parameter",
                     current="sin permiso",
-                    recommendation="Otorgar SELECT ANY DICTIONARY o SELECT_CATALOG_ROLE para checks dinámicos",
+                    **advice("oracle_v_parameter_info"),
                 )
             )
             return findings
@@ -102,7 +102,7 @@ class OracleVariableValidator:
                     pga,
                     _WARN_PGA_BYTES,
                     _fmt_bytes(pga),
-                    "Recomendado ≥256 MB para sort/hash en carga masiva",
+                    "oracle_pga_aggregate_target_warning",
                 )
             )
 
@@ -114,7 +114,7 @@ class OracleVariableValidator:
                     sga,
                     _WARN_SGA_BYTES,
                     _fmt_bytes(sga),
-                    "Recomendado ≥512 MB; buffer cache insuficiente para cargas grandes",
+                    "oracle_sga_target_warning",
                 )
             )
 
@@ -125,7 +125,7 @@ class OracleVariableValidator:
                     level="WARNING",
                     param="cursor_sharing",
                     current=cursor_sharing,
-                    recommendation="cursor_sharing=FORCE puede invalidar bind variables; recomendado EXACT",
+                    **advice("oracle_cursor_sharing_warning"),
                 )
             )
 
@@ -136,7 +136,7 @@ class OracleVariableValidator:
                     level="INFO",
                     param="db_writer_processes",
                     current="1",
-                    recommendation="En servidores con ≥4 CPUs, aumentar db_writer_processes a nCPUs/8",
+                    **advice("oracle_db_writer_processes_info"),
                 )
             )
 
@@ -148,8 +148,7 @@ class OracleVariableValidator:
                     undo_retention,
                     900,
                     f"{undo_retention}s",
-                    "Valor bajo (<900s); queries largas pueden fallar con 'snapshot too old'; "
-                    "aumentar a ≥3600s para bulk: ALTER SYSTEM SET undo_retention=3600;",
+                    "oracle_undo_retention_info",
                     below_level="INFO",
                 )
             )
@@ -162,12 +161,12 @@ class OracleVariableValidator:
         value: int,
         minimum: int,
         current: str,
-        recommendation: str,
+        code: str,
         below_level: Literal["WARNING", "INFO"] = "WARNING",
     ) -> AdvisoryFinding:
-        """``below_level`` con ``recommendation`` si ``value < minimum``; si no, OK sin recomendación."""
+        """``below_level`` con la recomendación ``code`` si ``value < minimum``; si no, OK sin recomendación."""
         if value < minimum:
-            return AdvisoryFinding(level=below_level, param=param, current=current, recommendation=recommendation)
+            return AdvisoryFinding(level=below_level, param=param, current=current, **advice(code))
         return AdvisoryFinding(level="OK", param=param, current=current, recommendation="")
 
     def _can_read_v_parameter(self, connection: Any) -> bool:

@@ -14,7 +14,7 @@ from typing import Any, ClassVar
 
 from sqlalchemy.exc import SQLAlchemyError
 
-from .._advisory import AdvisoryFinding
+from .._advisory import AdvisoryFinding, advice
 from ..config import _to_bool, _to_int
 from ._config import MySQLOptimalConfig
 from ._variables import MySQLVariableValidator
@@ -29,12 +29,12 @@ class MySQLReadinessValidator:
     (T-07, 2026-10-16; antes cortaba los checks).
     """
 
-    #: Checks estáticos con mínimo: (parámetro, mínimo, unidad, recomendación si queda por debajo).
+    #: Checks estáticos con mínimo: (parámetro, mínimo, unidad, clave de la recomendación si queda por debajo).
     MINIMUMS: ClassVar[tuple[tuple[str, int, str, str], ...]] = (
-        ("pool_size", 5, "", "Mínimo 5 para cargas concurrentes"),
+        ("pool_size", 5, "", "mysql_pool_size_min"),
         # T-03: el texto decía «≥60 s» con mínimo 30 (45 s salía OK); se ajusta el texto, no el umbral del WARNING.
-        ("write_timeout", 30, "s", "Mínimo 30 s; en cargas masivas largas, 60 s o más evita 'Lost connection'"),
-        ("read_timeout", 30, "s", "Recomendado ≥30 s"),
+        ("write_timeout", 30, "s", "mysql_write_timeout_min"),
+        ("read_timeout", 30, "s", "mysql_read_timeout_min"),
     )
 
     def check_static(self, conn_params: dict[str, Any]) -> list[AdvisoryFinding]:
@@ -53,24 +53,24 @@ class MySQLReadinessValidator:
                         level="CRITICAL",
                         param="autocommit",
                         current=str(conn_params["autocommit"]),
-                        recommendation="autocommit debe ser true/false (booleano o string: 'true', 'false', 'yes', 'no', '1', '0')",
+                        **advice("mysql_autocommit_critical"),
                     )
                 )
             else:
                 findings.extend(ac_findings)
 
-        for param, minimum, unit, recommendation in self.MINIMUMS:
+        for param, minimum, unit, code in self.MINIMUMS:
             if param in conn_params:
                 try:
                     value = _to_int(conn_params[param], param, "mysql")
-                    findings.append(self._minimum_finding(param, value, minimum, unit, recommendation))
+                    findings.append(self._minimum_finding(param, value, minimum, unit, code))
                 except ValueError:
                     findings.append(
                         AdvisoryFinding(
                             level="CRITICAL",
                             param=param,
                             current=str(conn_params[param]),
-                            recommendation=f"{param} debe ser entero",
+                            **advice("mysql_param_not_integer", param=param),
                         )
                     )
 
@@ -81,7 +81,7 @@ class MySQLReadinessValidator:
                     level="CRITICAL",
                     param="pool_timeout",
                     current=str(conn_params.get("pool_timeout")),
-                    recommendation="pool_timeout debe ser entero",
+                    **advice("mysql_pool_timeout_critical"),
                 )
             )
         else:
@@ -129,9 +129,7 @@ class MySQLReadinessValidator:
                 level="WARNING" if autocommit else "OK",
                 param="autocommit",
                 current=str(autocommit),
-                recommendation="autocommit=True confirma cada INSERT individualmente; usar transacciones para bulk"
-                if autocommit
-                else "",
+                **advice("mysql_autocommit_warning" if autocommit else ""),
             )
         ]
         return findings
@@ -150,18 +148,16 @@ class MySQLReadinessValidator:
                     level="WARNING",
                     param="pool_timeout",
                     current=f"{pool_timeout}s",
-                    recommendation="Recomendado ≥10 s para evitar timeouts en picos de carga",
+                    **advice("mysql_pool_timeout_warning"),
                 )
             )
         return findings
 
     @staticmethod
-    def _minimum_finding(param: str, value: int, minimum: int, unit: str, recommendation: str) -> AdvisoryFinding:
-        """WARNING con ``recommendation`` si ``value`` queda por debajo de ``minimum``; OK en otro caso."""
+    def _minimum_finding(param: str, value: int, minimum: int, unit: str, code: str) -> AdvisoryFinding:
+        """WARNING con la recomendación ``code`` si ``value`` queda por debajo de ``minimum``; OK en otro caso."""
         if value < minimum:
-            return AdvisoryFinding(
-                level="WARNING", param=param, current=f"{value}{unit}", recommendation=recommendation
-            )
+            return AdvisoryFinding(level="WARNING", param=param, current=f"{value}{unit}", **advice(code))
         return AdvisoryFinding(level="OK", param=param, current=f"{value}{unit}", recommendation="")
 
     @staticmethod
@@ -182,8 +178,7 @@ class MySQLReadinessValidator:
                         level="WARNING",
                         param=var,
                         current=actual_fmt,
-                        recommendation=f"Recomendado ≥{rec_fmt}; "
-                        f"SET GLOBAL {var} = {min_val}; (requiere SUPER o SYSTEM_VARIABLES_ADMIN)",
+                        **advice("mysql_threshold_warning", rec_fmt=rec_fmt, var=var, min_val=min_val),
                     )
                 )
             else:
@@ -207,16 +202,13 @@ class MySQLReadinessValidator:
                 level="INFO",
                 param="innodb_flush_log_at_trx_commit",
                 current="2",
-                recommendation="Durabilidad reducida: si cae el sistema operativo se pierde hasta ~1 s de commits "
-                "confirmados; aceptable solo durante una ventana de carga; al terminar: "
-                "SET GLOBAL innodb_flush_log_at_trx_commit = 1;",
+                **advice("mysql_innodb_flush_log_at_trx_commit_info"),
             )
         return AdvisoryFinding(
             level="WARNING",
             param="innodb_flush_log_at_trx_commit",
             current=str(value),
-            recommendation="Se pierde hasta ~1 s de commits confirmados también si solo cae mysqld; volver a 1 "
-            "(SET GLOBAL innodb_flush_log_at_trx_commit = 1;) o, solo durante una carga, 2",
+            **advice("mysql_innodb_flush_log_at_trx_commit_warning"),
         )
 
     @classmethod
@@ -236,8 +228,7 @@ class MySQLReadinessValidator:
                 level="INFO",
                 param="innodb_redo_log_capacity",
                 current=capacity_fmt,
-                recommendation=f"Para bulk en datasets >10GB: aumentar a 1–2 GB (actual: {capacity_fmt}); evita "
-                f"checkpoints frecuentes del redo log; dinámica: SET GLOBAL innodb_redo_log_capacity = 2147483648;",
+                **advice("mysql_innodb_redo_log_capacity_info", capacity_fmt=capacity_fmt),
             )
         return AdvisoryFinding(level="OK", param="innodb_redo_log_capacity", current=capacity_fmt, recommendation="")
 
@@ -253,10 +244,7 @@ class MySQLReadinessValidator:
                 level="INFO",
                 param="innodb_log_file_size",
                 current=log_file_fmt,
-                recommendation=f"Para bulk en datasets >10GB: aumentar a 1–2 GB "
-                f"(actual: {log_file_fmt}); evita rotación frecuente de redo log; "
-                f"MySQL 8.0.30+: ajustar innodb_redo_log_capacity (dinámica; innodb_log_file_size está obsoleta); "
-                f"MySQL 5.7 y MariaDB < 10.9: en my.cnf, requiere reinicio",
+                **advice("mysql_innodb_log_file_size_info", log_file_fmt=log_file_fmt),
             )
         return AdvisoryFinding(level="OK", param="innodb_log_file_size", current=log_file_fmt, recommendation="")
 
@@ -270,9 +258,7 @@ class MySQLReadinessValidator:
                 level="INFO",
                 param="innodb_write_io_threads",
                 current=str(value),
-                recommendation="En servidores SSD con ≥4 CPUs: aumentar a nCPU/2 "
-                "para paralelismo de escritura; en my.cnf (innodb_write_io_threads = <n>): en MySQL no es dinámica "
-                "y requiere reinicio",
+                **advice("mysql_innodb_write_io_threads_info"),
             )
         return AdvisoryFinding(level="OK", param="innodb_write_io_threads", current=str(value), recommendation="")
 

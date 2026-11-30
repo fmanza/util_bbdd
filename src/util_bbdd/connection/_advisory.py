@@ -5,10 +5,16 @@ from __future__ import annotations
 import logging
 import threading
 
-from collections.abc import Callable, Hashable
-from dataclasses import dataclass
+from collections.abc import Callable, Hashable, Mapping
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Literal, Protocol
+
+from .._core.i18n import Translator
+
+#: Catálogo de las recomendaciones: ``data/i18n/<idioma>/advisor.json`` (6.0.0).
+_ADVISOR_NAMESPACE = "advisor"
+_ES = Translator()
 
 #: Avisos ya emitidos por ``warn_once`` (estado de proceso, como ``EngineReadinessAdvisor.report_once``): la misma
 #: configuración se repite en cada conexión de un pool o de un Engine y el aviso solo aporta la primera vez.
@@ -33,12 +39,43 @@ def reset_warned() -> None:
 
 @dataclass(frozen=True, slots=True)
 class AdvisoryFinding:
-    """Un hallazgo del verificador de condiciones de ejecución de un motor de BD."""
+    """Un hallazgo del verificador de condiciones de ejecución de un motor de BD.
+
+    Attributes:
+        level: Severidad.
+        param: Parámetro o variable revisado.
+        current: Valor actual.
+        recommendation: Recomendación en español (vacía en los OK).
+        code: Clave estable de la recomendación en ``data/i18n/<idioma>/advisor.json`` (6.0.0); vacía si no hay.
+        params: Valores de los marcadores de la recomendación (6.0.0).
+    """
 
     level: Literal["OK", "INFO", "WARNING", "CRITICAL"]
     param: str
     current: str
     recommendation: str
+    code: str = ""
+    params: Mapping[str, object] = field(default_factory=dict, hash=False)
+
+    def recommendation_in(self, translator: Translator) -> str:
+        """La recomendación en el idioma de ``translator`` (6.0.0); sin ``code``, :attr:`recommendation` tal cual."""
+        if not self.code:
+            return self.recommendation
+        return translator.t(f"{_ADVISOR_NAMESPACE}.{self.code}", **self.params)
+
+
+def advice(code: str, /, **params: object) -> dict[str, Any]:
+    """Argumentos ``recommendation``, ``code`` y ``params`` de un :class:`AdvisoryFinding` (6.0.0).
+
+    La recomendación en español sale del catálogo (``advisor.<code>``), así que es la misma que compone
+    :meth:`AdvisoryFinding.recommendation_in` con un ``Translator`` español.
+
+    Example:
+        >>> AdvisoryFinding(level="WARNING", param="pool_size", current="2", **advice("mysql_pool_size_min"))
+    """
+    if not code:
+        return {"recommendation": "", "code": "", "params": {}}
+    return {"recommendation": _ES.t(f"{_ADVISOR_NAMESPACE}.{code}", **params), "code": code, "params": params}
 
 
 @dataclass(frozen=True, slots=True)
@@ -93,23 +130,27 @@ class ConnParamReader:
         """Entero (también ``"10"``); ``None`` si no lo es."""
         from .config import _to_int
 
-        return self._read(key, default, lambda value: _to_int(value, key, self._db_type), "entero")
+        return self._read(
+            key, default, lambda value: _to_int(value, key, self._db_type), "connection_param_not_integer"
+        )
 
     def as_float(self, key: str, default: float) -> float | None:
         """Número (también ``"2.5"``); ``None`` si no lo es."""
         from .config import _to_float
 
-        return self._read(key, default, lambda value: _to_float(value, key, self._db_type), "numérico")
+        return self._read(
+            key, default, lambda value: _to_float(value, key, self._db_type), "connection_param_not_numeric"
+        )
 
     def as_bool(self, key: str, default: bool) -> bool | None:
         """Booleano (``True``/``False``, ``1``/``0``, ``"true"``/``"false"``, ``"yes"``/``"no"``, ``"on"``/``"off"``)."""
         from .config import _to_bool
 
         return self._read(
-            key, default, lambda value: _to_bool(value, key, self._db_type), "booleano (true/false, yes/no, 1/0)"
+            key, default, lambda value: _to_bool(value, key, self._db_type), "connection_param_not_boolean"
         )
 
-    def _read[T](self, key: str, default: T, parse: Callable[[Any], T], expected: str) -> T | None:
+    def _read[T](self, key: str, default: T, parse: Callable[[Any], T], code: str) -> T | None:
         value = self._conn_params.get(key)
         if value is None:
             return default
@@ -117,9 +158,7 @@ class ConnParamReader:
             return parse(value)
         except ValueError:
             self.invalid.append(
-                AdvisoryFinding(
-                    level="CRITICAL", param=key, current=str(value), recommendation=f"{key} debe ser {expected}"
-                )
+                AdvisoryFinding(level="CRITICAL", param=key, current=str(value), **advice(code, param=key))
             )
             return None
 
@@ -154,6 +193,7 @@ __all__: list[str] = [
     "ConnParamReader",
     "EngineReadinessReport",
     "ReadinessValidator",
+    "advice",
     "fmt_bytes",
     "reset_warned",
     "warn_once",

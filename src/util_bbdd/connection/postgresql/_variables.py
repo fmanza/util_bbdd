@@ -7,7 +7,7 @@ from typing import Any, Literal
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
-from .._advisory import AdvisoryFinding, ConnParamReader, fmt_bytes as _fmt_bytes
+from .._advisory import AdvisoryFinding, ConnParamReader, advice, fmt_bytes as _fmt_bytes
 
 # Umbrales de memoria para checks dinámicos
 _WARN_WORK_MEM: int = 16 * 1_048_576  # 16 MB
@@ -74,7 +74,7 @@ class PostgreSQLVariableValidator:
                         level="WARNING",
                         param="pool_size",
                         current=str(pool_size),
-                        recommendation="Mínimo 5 para cargas concurrentes; recomendado 10–20",
+                        **advice("postgresql_pool_size_warning"),
                     )
                 )
             elif pool_size > 20:
@@ -83,7 +83,7 @@ class PostgreSQLVariableValidator:
                         level="INFO",
                         param="pool_size",
                         current=str(pool_size),
-                        recommendation=f"Verificar pool_size({pool_size})+max_overflow({max_overflow}) ≤ max_connections del servidor",
+                        **advice("postgresql_pool_size_info", pool_size=pool_size, max_overflow=max_overflow),
                     )
                 )
             else:
@@ -98,7 +98,7 @@ class PostgreSQLVariableValidator:
                         level="WARNING",
                         param="keepalives",
                         current="False",
-                        recommendation="Activar keepalives=True; las conexiones mueren silenciosamente bajo NAT/firewall",
+                        **advice("postgresql_keepalives_warning"),
                     )
                 )
             else:
@@ -110,7 +110,7 @@ class PostgreSQLVariableValidator:
                     level="INFO",
                     param="sslmode",
                     current=str(sslmode),
-                    recommendation="Sin cifrado en tránsito; considera sslmode='require' en producción",
+                    **advice("postgresql_sslmode_info"),
                 )
             )
         else:
@@ -122,7 +122,7 @@ class PostgreSQLVariableValidator:
                     level="WARNING",
                     param="pool_timeout",
                     current=f"{pool_timeout}s",
-                    recommendation="Recomendado ≥10 s para evitar timeouts en picos de carga",
+                    **advice("postgresql_pool_timeout_warning"),
                 )
             )
 
@@ -138,8 +138,8 @@ class PostgreSQLVariableValidator:
             param="work_mem",
             warn_threshold=_WARN_WORK_MEM,
             info_threshold=_INFO_WORK_MEM,
-            warn_recommendation="Recomendado ≥16 MB para bulk; SET work_mem = '64MB' en la sesión",
-            info_recommendation="Óptimo para cargas masivas: ≥64 MB (SET work_mem = '64MB')",
+            warn_code="postgresql_work_mem_warning",
+            info_code="postgresql_work_mem_info",
         )
 
         self._add_memory_finding(
@@ -148,8 +148,8 @@ class PostgreSQLVariableValidator:
             param="maintenance_work_mem",
             warn_threshold=_WARN_MAINT_MEM,
             info_threshold=_INFO_MAINT_MEM,
-            warn_recommendation="Recomendado ≥64 MB para CREATE INDEX post-carga masiva",
-            info_recommendation="Para re-indexado masivo: ≥256 MB",
+            warn_code="postgresql_maintenance_work_mem_warning",
+            info_code="postgresql_maintenance_work_mem_info",
         )
 
         sync = self._show_str(connection, "synchronous_commit")
@@ -159,7 +159,7 @@ class PostgreSQLVariableValidator:
                     level="INFO",
                     param="synchronous_commit",
                     current="off",
-                    recommendation="Máximo rendimiento pero sin durabilidad garantizada post-crash",
+                    **advice("postgresql_synchronous_commit_info"),
                 )
             )
 
@@ -171,9 +171,8 @@ class PostgreSQLVariableValidator:
             param="shared_buffers",
             warn_threshold=_WARN_SHARED_BUFFERS,
             info_threshold=_INFO_SHARED_BUFFERS,
-            warn_recommendation="Recomendado ≥256 MB para cargas masivas (actual default ~128 MB); "
-            "SET shared_buffers en postgresql.conf (requiere reinicio)",
-            info_recommendation="Óptimo: ≥1 GB (25% de RAM típica) para máximo rendimiento en bulk",
+            warn_code="postgresql_shared_buffers_warning",
+            info_code="postgresql_shared_buffers_info",
         )
 
         self._add_memory_finding(
@@ -182,9 +181,8 @@ class PostgreSQLVariableValidator:
             param="effective_cache_size",
             warn_threshold=_WARN_EFFECTIVE_CACHE,
             info_threshold=_INFO_EFFECTIVE_CACHE,
-            warn_recommendation="Recomendado ≥512 MB (hint al planner, no reserva memoria); "
-            "SET effective_cache_size = '2GB'; típicamente 50% de RAM disponible",
-            info_recommendation="Óptimo: ≥4 GB (50% RAM típica) para mejor planeamiento en bulk",
+            warn_code="postgresql_effective_cache_size_warning",
+            info_code="postgresql_effective_cache_size_info",
         )
 
         random_page_cost_str = self._show_str(connection, "random_page_cost")
@@ -192,18 +190,13 @@ class PostgreSQLVariableValidator:
             try:
                 random_page_cost = float(random_page_cost_str)
                 level: Literal["OK", "INFO", "WARNING", "CRITICAL"] = "INFO" if random_page_cost > 3.0 else "OK"
-                rec = (
-                    "Valor alto (>3.0) indica tuning para HDD; "
-                    "en SSD: reducir a 1.1 (SET random_page_cost = 1.1;) para priorizar índices"
-                    if level == "INFO"
-                    else ""
-                )
+                rec = "postgresql_random_page_cost_info" if level == "INFO" else ""
                 findings.append(
                     AdvisoryFinding(
                         level=level,
                         param="random_page_cost",
                         current=str(random_page_cost),
-                        recommendation=rec,
+                        **advice(rec),
                     )
                 )
             except (ValueError, TypeError):
@@ -219,8 +212,8 @@ class PostgreSQLVariableValidator:
         param: str,
         warn_threshold: int,
         info_threshold: int,
-        warn_recommendation: str,
-        info_recommendation: str,
+        warn_code: str,
+        info_code: str,
     ) -> None:
         value = self._show_memory(connection, param)
         if value is None:
@@ -229,17 +222,15 @@ class PostgreSQLVariableValidator:
         level: Literal["OK", "INFO", "WARNING", "CRITICAL"]
         if value < warn_threshold:
             level = "WARNING"
-            recommendation = warn_recommendation
+            code = warn_code
         elif value < info_threshold:
             level = "INFO"
-            recommendation = info_recommendation
+            code = info_code
         else:
             level = "OK"
-            recommendation = ""
+            code = ""
 
-        findings.append(
-            AdvisoryFinding(level=level, param=param, current=_fmt_bytes(value), recommendation=recommendation)
-        )
+        findings.append(AdvisoryFinding(level=level, param=param, current=_fmt_bytes(value), **advice(code)))
 
     def _add_max_connections_finding(
         self,
@@ -266,7 +257,7 @@ class PostgreSQLVariableValidator:
                     level="CRITICAL",
                     param="max_connections",
                     current=current,
-                    recommendation="Reducir pool o aumentar max_connections en postgresql.conf",
+                    **advice("postgresql_max_connections_critical"),
                 )
             )
         elif total > int(max_conn * 0.8):
@@ -275,7 +266,7 @@ class PostgreSQLVariableValidator:
                     level="WARNING",
                     param="max_connections",
                     current=current,
-                    recommendation="Usando >80% de max_connections; riesgo de rechazo en picos",
+                    **advice("postgresql_max_connections_warning"),
                 )
             )
         else:

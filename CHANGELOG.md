@@ -30,6 +30,10 @@ Release prevista: **6.0.0** (plan `.ai/sessions/2026-11-30-huecos-g59-g61/PLAN_A
   funcionando), cada uno con su código; quedan 10 `ValueError`/`TypeError` de errores de programación internos (lista
   en `tests/unit/test_error_codes.py`). Catálogo generado: `docs/api/error_codes.md` (`scripts/gen_error_codes.py`,
   comprobado por los tests).
+- **connection** (I-1): las recomendaciones de `EngineReadinessAdvisor` salen en el idioma de la salida (`locale`) en
+  «Condiciones del motor» de `doc`, `bulk` y `dump`. `AdvisoryFinding` gana `code` y `params` y
+  `recommendation_in(translator)`; `recommendation` sigue en español, con el mismo texto que antes. Catálogos
+  `data/i18n/{es,en}/advisor.json` (59 claves); el informe cacheado por `Engine` no depende del idioma.
 - **migrate**: `CanonicalColumn.fractional_precision` (decimales de segundo de las columnas de fecha y hora del
   origen, leídos de `ColumnMeta.data_type` en los cinco motores; opcional en `to_dict`, sin subir `format_version`).
 

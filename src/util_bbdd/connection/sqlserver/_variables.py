@@ -7,7 +7,7 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
-from .._advisory import AdvisoryFinding, ConnParamReader
+from .._advisory import AdvisoryFinding, ConnParamReader, advice
 
 
 class SQLServerVariableValidator:
@@ -36,7 +36,7 @@ class SQLServerVariableValidator:
                         level="WARNING",
                         param="use_mars",
                         current="False",
-                        recommendation="Activar use_mars=True (Multiple Active Result Sets) para múltiples cursores activos",
+                        **advice("sqlserver_use_mars_warning"),
                     )
                 )
             else:
@@ -49,7 +49,7 @@ class SQLServerVariableValidator:
                         level="WARNING",
                         param="pool_size",
                         current=str(pool_size),
-                        recommendation="Mínimo 5 para cargas concurrentes; recomendado 10–20",
+                        **advice("sqlserver_pool_size_warning"),
                     )
                 )
             else:
@@ -63,7 +63,7 @@ class SQLServerVariableValidator:
                     level="WARNING",
                     param="max_overflow",
                     current=str(max_overflow),
-                    recommendation="Recomendado ≥5 para absorber picos de conexión",
+                    **advice("sqlserver_max_overflow_warning"),
                 )
             )
 
@@ -73,7 +73,7 @@ class SQLServerVariableValidator:
                     level="WARNING",
                     param="pool_timeout",
                     current=f"{pool_timeout}s",
-                    recommendation="Recomendado ≥10 s para evitar timeouts en picos de carga",
+                    **advice("sqlserver_pool_timeout_warning"),
                 )
             )
 
@@ -83,8 +83,7 @@ class SQLServerVariableValidator:
                     level="INFO",
                     param="sql_server_driver",
                     current="pymssql",
-                    recommendation="pyodbc + ODBC Driver 17/18 es ~15× más rápido en INSERT/UPDATE masivo "
-                    "(ver docs/guides/benchmarks.md)",
+                    **advice("sqlserver_sql_server_driver_info"),
                 )
             )
         else:
@@ -113,16 +112,14 @@ class SQLServerVariableValidator:
                 level="INFO",
                 param="max_degree_of_parallelism",
                 current="0 (ilimitado)",
-                recommendation="Para OLTP bulk: ajustar a nCPU/2 (máximo 8) con EXEC sp_configure "
-                "'max degree of parallelism', <n>; RECONFIGURE; (o ALTER DATABASE SCOPED CONFIGURATION "
-                "SET MAXDOP = <n>;); evita overhead de paralelismo en queries pequeñas",
+                **advice("sqlserver_max_degree_of_parallelism_info"),
             )
         if maxdop > 8:
             return AdvisoryFinding(
                 level="INFO",
                 param="max_degree_of_parallelism",
                 current=str(maxdop),
-                recommendation="Valor alto; puede saturar CPU en bulk. Considerar nCPU/2 para balance OLTP/bulk",
+                **advice("sqlserver_max_degree_of_parallelism_info_2"),
             )
         return AdvisoryFinding(level="OK", param="max_degree_of_parallelism", current=str(maxdop), recommendation="")
 
@@ -137,8 +134,7 @@ class SQLServerVariableValidator:
                 level="INFO",
                 param="cost_threshold_for_parallelism",
                 current=str(cost_threshold),
-                recommendation="Valor bajo (<50; por defecto 5) puede activar paralelismo en queries pequeñas "
-                "con overhead; recomendado 50–100 para OLTP bulk",
+                **advice("sqlserver_cost_threshold_for_parallelism_info"),
             )
         return AdvisoryFinding(
             level="OK", param="cost_threshold_for_parallelism", current=str(cost_threshold), recommendation=""
@@ -153,7 +149,7 @@ class SQLServerVariableValidator:
             level="INFO",
             param="fill_factor",
             current=f"{fill_factor}%",
-            recommendation="fill factor=0 (100%) es óptimo para carga inicial masiva",
+            **advice("sqlserver_fill_factor_info"),
         )
 
     @staticmethod
@@ -167,8 +163,7 @@ class SQLServerVariableValidator:
                 level="INFO",
                 param="recovery_model",
                 current=recovery_name,
-                recommendation="Para carga masiva sin replicación: "
-                "ALTER DATABASE ... SET RECOVERY BULK_LOGGED durante la carga",
+                **advice("sqlserver_recovery_model_info"),
             )
         return AdvisoryFinding(level="OK", param="recovery_model", current=recovery_name, recommendation="")
 

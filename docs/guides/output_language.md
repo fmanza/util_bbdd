@@ -88,12 +88,12 @@ audit.exportar_resumen_html()
 
 | Cambia con el idioma | No cambia |
 |---|---|
-| Títulos, secciones, cabeceras, nombres de hoja, avisos y textos fijos | Metadatos de la base de datos: nombres, comentarios, tipos, DDL |
+| Títulos, secciones, cabeceras, nombres de hoja, avisos y textos fijos; desde 6.0.0, también las recomendaciones de `EngineReadinessAdvisor` en «Condiciones del motor» | Metadatos de la base de datos: nombres, comentarios, tipos, DDL |
 | Separadores de los números escritos como texto: `1.234.567` y `1,50` en español; `1,234,567` y `1.50` en inglés | Fechas: siempre ISO 8601 (`2026-11-25 14:30:00`), que se leen igual en los dos idiomas |
 | `lang` del HTML y la ordenación de las tablas del HTML | Números guardados como número en Excel: los muestra Excel con la configuración de quien abre el libro |
 | | Datos para máquinas: JSON de auditoría, `catalog.json`, front matter, nombres de fichero |
 | | Columnas de las hojas de auditoría (`tabla`, `operacion`…), que son las del CSV |
-| | Mensajes de excepciones y de log, y las recomendaciones de `EngineReadinessAdvisor` en la hoja «Condiciones del motor» |
+| | Mensajes de excepciones (llevan `code` y `params` para componerlos en otro idioma: [Códigos de error](../api/error_codes.md)) y de log |
 
 ## 6. Variantes y Solución de Problemas
 
@@ -101,5 +101,5 @@ audit.exportar_resumen_html()
   `"es"` y `"en"`, en minúsculas.
 - **El resumen HTML de auditoría en español muestra `1.234.567` donde antes salía `1,234,567`**: es la corrección de
   5.10.0; antes el HTML en español usaba los separadores ingleses.
-- **Siguen apareciendo frases en español en un informe en inglés**: si están en la hoja «Condiciones del motor», son
-  recomendaciones de `EngineReadinessAdvisor` y no se traducen; si son mensajes de error del motor, vienen del driver.
+- **Siguen apareciendo frases en español en un informe en inglés**: si son mensajes de error del motor, vienen del
+  driver. Hasta 5.10.0, las recomendaciones de «Condiciones del motor» también salían en español.
