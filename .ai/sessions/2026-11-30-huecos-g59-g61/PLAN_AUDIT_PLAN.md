@@ -160,7 +160,7 @@ Tipo: `feat(connection)`. Reutiliza el patrón de F4.
 **Cierre de F4 + F5** (sin tag): CHANGELOG `[Unreleased]`, `docs/api/error_codes.md`, guía para consumidores
 («componer el mensaje por `code` y `params`»).
 
-### F6 — `SchemaComparator` sobre `SchemaSnapshot` (G7)
+### F6 — `SchemaComparator` sobre `SchemaSnapshot` (G7) — **re-alcance en IMPLEMENT (ver nota)**
 
 Tipo: `refactor(comparar)` con una ampliación aditiva de entrada; se recomienda ejecutarla con `/metadata-centralization`.
 
@@ -172,6 +172,12 @@ Tipo: `refactor(comparar)` con una ampliación aditiva de entrada; se recomienda
 | 6.4 | Medición del número de consultas antes/después (debe bajar en MariaDB/MySQL/SQL Server) |
 
 **Cierre de F6** (sin tag): CHANGELOG `[Unreleased]`.
+
+> **Nota de IMPLEMENT (2026-11-30)**: 6.3 («`SchemaDiff` idéntico») no es posible. `comparar` compara `str()` de los
+> tipos genéricos de SQLAlchemy (`VARCHAR(50)`), que es lo que permite comparar motores distintos; `SchemaSnapshot` da
+> el tipo nativo (`character varying(50)`) y cambiaría todos los diffs y marcaría como distintos todos los tipos entre
+> motores. Se aplicó la parte sin riesgo: `comparar/` deja de llamar al catálogo (`metadata.reflection.table_names`/
+> `view_names`; las vistas ya salían del snapshot) y se registra la excepción en ADR-003. 6.1, 6.2 y 6.4 no se hacen.
 
 ### F7 — Retiradas de la 6.0.0 (MAJOR) y externos (F5a, F5b)
 

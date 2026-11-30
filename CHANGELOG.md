@@ -7,7 +7,12 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-Release prevista: **6.0.0** (plan `.ai/sessions/2026-11-30-huecos-g59-g61/PLAN_AUDIT_PLAN.md`, fases F1–F7).
+## [6.0.0] - 2026-11-30
+
+SemVer: MAJOR (sesión `2026-11-30-huecos-g59-g61`, fases F1–F7). Único cambio incompatible: se retira
+`markdown.mkdocs_yml` (en desuso desde 5.6.0). Cambio de comportamiento: `MigrationPlanner` hacia Oracle conserva las
+fracciones de segundo (`TIMESTAMP(n)`). Resuelve los huecos G58–G61 de util_bbdd_web. Guía de migración:
+`docs/guides/api_6_0_migration.md`.
 
 ### Removed (cambio incompatible)
 
