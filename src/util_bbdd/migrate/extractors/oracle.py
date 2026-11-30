@@ -57,6 +57,11 @@ class OracleSchemaExtractor(SnapshotSchemaExtractor):
     engine: ClassVar[str] = "oracle"
     _INCLUDE_PRIMARY_INDEX: ClassVar[bool] = True
     _ROUTINE_SOURCE: ClassVar[str] = "ALL_SOURCE"
+    _FSP_DEFAULTS: ClassVar[dict[str, int]] = {
+        "timestamp": 6,
+        "timestamp with time zone": 6,
+        "timestamp with local time zone": 6,
+    }
 
     def _column(self, col: ColumnMeta) -> CanonicalColumn:
         base = col.base_type

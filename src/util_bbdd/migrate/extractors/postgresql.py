@@ -36,6 +36,12 @@ class PostgreSQLSchemaExtractor(SnapshotSchemaExtractor):
     """
 
     engine: ClassVar[str] = "postgresql"
+    _FSP_DEFAULTS: ClassVar[dict[str, int]] = {
+        "timestamp without time zone": 6,
+        "timestamp with time zone": 6,
+        "time without time zone": 6,
+        "time with time zone": 6,
+    }
 
     def _column(self, col: ColumnMeta) -> CanonicalColumn:
         precision, scale = _NUMERIC_PS.get(col.base_type, (col.precision, col.scale))

@@ -135,8 +135,11 @@ SQLSERVER_TO_ORACLE: dict[str, TypeMappingSQLServerToOracle] = {
     ),
     "DATETIME": TypeMappingSQLServerToOracle(
         "DATETIME",
-        "DATE",
-        warning_msg="DATETIME SQL Server mapeado a DATE Oracle; fracciones de segundo (3ms precision) no preservadas",
+        "TIMESTAMP(3)",
+        warning_msg=(
+            "DATETIME SQL Server mapeado a TIMESTAMP(3) Oracle (conserva los milisegundos; hasta 5.10.0, DATE); "
+            "DATE con type_overrides"
+        ),
         severity="INFO",
     ),
     "DATETIME2": TypeMappingSQLServerToOracle(

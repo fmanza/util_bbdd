@@ -34,6 +34,7 @@ VIEW_KINDS: frozenset[Kind] = frozenset({Kind.VIEWS, Kind.COLUMNS})
 ROUTINE_KINDS: frozenset[Kind] = frozenset({Kind.ROUTINES})
 
 _QUOTED = re.compile(r'^"([^"]+)"$')
+_FSP = re.compile(r"\((\d+)\)")
 
 
 def metadata_source(source: Any) -> Any:
@@ -74,6 +75,11 @@ class SnapshotSchemaExtractor:
     _INCLUDE_PRIMARY_INDEX: ClassVar[bool] = False
     #: Dónde lee el motor el código de las routines (mensaje de ``ROUTINE_NO_BODY``).
     _ROUTINE_SOURCE: ClassVar[str] = ""
+    #: Precisión fraccionaria de los tipos de fecha y hora sin ``(n)`` en el catálogo (por ``base_type`` en
+    #: minúsculas; el resto, 0). 6.0.0.
+    _FSP_DEFAULTS: ClassVar[dict[str, int]] = {}
+    #: ``base_type`` (minúsculas) que contienen «date»/«time» pero no son de fecha y hora (``timestamp`` de SQL Server).
+    _NOT_TEMPORAL: ClassVar[frozenset[str]] = frozenset()
 
     def __init__(self, source: Any) -> None:
         self._source = metadata_source(source)
@@ -134,8 +140,8 @@ class SnapshotSchemaExtractor:
     def _column(self, col: ColumnMeta) -> CanonicalColumn:
         raise NotImplementedError
 
-    @staticmethod
-    def _canonical_column(col: ColumnMeta, source_type: str, **fields: Any) -> CanonicalColumn:
+    @classmethod
+    def _canonical_column(cls, col: ColumnMeta, source_type: str, **fields: Any) -> CanonicalColumn:
         """``CanonicalColumn`` con lo común a todos los motores; ``fields`` fija longitud, precisión, default…"""
         values: dict[str, Any] = {
             "char_length": col.length,
@@ -143,6 +149,7 @@ class SnapshotSchemaExtractor:
             "scale": col.scale,
             "default": col.default,
             "auto_increment": col.identity is not None,
+            "fractional_precision": cls._fractional_precision(col),
         }
         values.update(fields)
         return CanonicalColumn(
@@ -155,6 +162,15 @@ class SnapshotSchemaExtractor:
             ordinal=col.ordinal,
             **values,
         )
+
+    @classmethod
+    def _fractional_precision(cls, col: ColumnMeta) -> int | None:
+        """Decimales de segundo de una columna de fecha y hora (``datetime(3)`` → 3); ``None`` si no es de ese tipo."""
+        base = col.base_type.lower()
+        if base in cls._NOT_TEMPORAL or ("date" not in base and "time" not in base):
+            return None
+        match = _FSP.search(col.data_type)
+        return int(match.group(1)) if match else cls._FSP_DEFAULTS.get(base, 0)
 
     def _indexes(
         self,

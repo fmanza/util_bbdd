@@ -53,6 +53,8 @@ class SQLServerSchemaExtractor(SnapshotSchemaExtractor):
 
     engine: ClassVar[str] = "sqlserver"
     _ROUTINE_SOURCE: ClassVar[str] = "sys.sql_modules"
+    _FSP_DEFAULTS: ClassVar[dict[str, int]] = {"datetime": 3, "datetime2": 7, "time": 7, "datetimeoffset": 7}
+    _NOT_TEMPORAL: ClassVar[frozenset[str]] = frozenset({"timestamp", "rowversion"})
 
     def _column(self, col: ColumnMeta) -> CanonicalColumn:
         base = col.base_type.lower()

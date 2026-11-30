@@ -118,6 +118,7 @@ Soportado: Oracle      → MariaDB / MySQL      / SQL Server / PostgreSQL
 Consulta en código: ``MigrationPlanner.supported_sources()`` y ``MigrationPlanner.supported_targets()``.
 """
 
+from ._compat.type_choices import TypeChoice
 from .charset import (
     DEFAULT_CHARSET,
     DEFAULT_COLLATION,
@@ -174,6 +175,7 @@ from .views import ViewStrategy, ViewValidationResult
 __all__: list[str] = [
     # Orquestador
     "MigrationPlanner",
+    "TypeChoice",
     # IR
     "MigrationPlan",
     "MigrationWarning",

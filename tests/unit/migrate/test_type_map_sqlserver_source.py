@@ -64,8 +64,9 @@ class TestResolveSSTypeOracle:
         assert m.oracle_type == "CLOB"
         assert m.warning_msg is not None
 
-    def test_datetime_maps_to_date(self) -> None:
-        assert resolve_sqlserver_type_oracle("DATETIME").oracle_type == "DATE"  # type: ignore[union-attr]
+    def test_datetime_maps_to_timestamp_3(self) -> None:
+        # 6.0.0 (D3 de 2026-11-30-huecos-g59-g61): conserva los milisegundos; antes DATE los perdía
+        assert resolve_sqlserver_type_oracle("DATETIME").oracle_type == "TIMESTAMP(3)"  # type: ignore[union-attr]
 
     def test_datetime2_maps_to_timestamp(self) -> None:
         assert resolve_sqlserver_type_oracle("DATETIME2").oracle_type == "TIMESTAMP"  # type: ignore[union-attr]

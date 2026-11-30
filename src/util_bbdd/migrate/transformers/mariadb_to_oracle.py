@@ -128,6 +128,9 @@ class MariaDBToOracleTransformer(BaseTransformer):
             return self._resolve_bit_type(col)
         if mariadb_base in ("ENUM", "SET"):
             return "VARCHAR2(255)"
+        if mariadb_base == "DATETIME" and col.fractional_precision:
+            # 6.0.0: DATE de Oracle no guarda fracciones de segundo; antes se perdían en silencio (aviso INFO)
+            return f"TIMESTAMP({col.fractional_precision})"
         # Tipo fijo (oracle_base ya contiene el tipo Oracle completo, ej. "NUMBER(10,0)", "CLOB")
         return oracle_base
 

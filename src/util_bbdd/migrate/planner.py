@@ -6,11 +6,13 @@ un MigrationPlan ejecutable o exportable como script SQL.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any, Literal
 
 from ..metadata.table_filter import TableFilter
 from ._compat.default_normalizer import normalize_default
 from ._compat.identifier_rules import check_identifier, find_case_insensitive_collisions
+from ._compat.type_choices import TypeChoice, choice_for, family, resolve_overrides, type_choices as _type_choices
 from .charset import (
     DEFAULT_CHARSET,
     DEFAULT_COLLATION,
@@ -88,12 +90,17 @@ class MigrationPlanner:
             con sqlglot si está instalado (extra ``util_bbdd[migrate]``) y, si no, lo copia sin reescribir;
             ``"transpile"`` exige sqlglot; ``"passthrough"`` lo copia sin reescribir (comportamiento hasta 0.19.0).
             Una vista que no se puede reescribir de forma fiable se copia sin reescribir, con aviso.
+        type_overrides: Tipo destino elegido por tipo origen, p. ej. ``{"DATETIME": "TIMESTAMP"}`` (6.0.0). Solo los
+            tipos y alternativas de :meth:`type_choices` para el par; una alternativa con precisión fraccionaria
+            (``TIMESTAMP``, ``INTERVAL DAY TO SECOND``…) lleva la ``(n)`` de cada columna origen. Las columnas
+            cambiadas llevan un aviso ``TYPE_OVERRIDDEN`` (INFO) en lugar del aviso del mapeo.
 
     Raises:
         ValueError: Si source_engine o target_engine no están soportados,
                     si source_engine == target_engine, si charset/collation
                     no son válidos para MariaDB, si engine no es un nombre de motor de
-                    almacenamiento válido (destino MariaDB/MySQL) o si view_strategy no es válida.
+                    almacenamiento válido (destino MariaDB/MySQL), si view_strategy no es válida o si
+                    type_overrides tiene un tipo origen sin alternativas o una alternativa que no existe.
         ImportError: Si view_strategy="transpile" y sqlglot no está instalado.
     """
 
@@ -110,6 +117,7 @@ class MigrationPlanner:
         pg_schema: str | None = None,
         oracle_identity_mode: OracleIdentityMode = "sequence_trigger",
         view_strategy: ViewStrategy = "auto",
+        type_overrides: Mapping[str, str] | None = None,
     ) -> None:
         src = source_engine.strip().lower()
         tgt = target_engine.strip().lower()
@@ -135,6 +143,7 @@ class MigrationPlanner:
         self._pg_schema = pg_schema
         self._oracle_identity_mode: OracleIdentityMode = oracle_identity_mode
         self._view_strategy = resolve_view_strategy(view_strategy)
+        self._type_overrides: dict[str, str] = resolve_overrides(src, tgt, type_overrides)
 
         if tgt == "mariadb":
             self._charset = validate_charset(charset)
@@ -178,6 +187,37 @@ class MigrationPlanner:
             ('mariadb', 'mysql', 'oracle', 'postgresql', 'sqlserver')
         """
         return tuple(sorted(_SUPPORTED_TARGET))
+
+    @staticmethod
+    def type_choices(source_engine: str, target_engine: str) -> tuple[TypeChoice, ...]:
+        """Tipos origen del par con alternativas de tipo destino para ``type_overrides`` (6.0.0).
+
+        Pensado para pintar un selector por tipo: cada :class:`TypeChoice` da el tipo origen, el destino por defecto,
+        las alternativas, un código estable y el motivo.
+
+        Args:
+            source_engine: Motor origen (como en el constructor).
+            target_engine: Motor destino.
+
+        Returns:
+            Elecciones ordenadas por tipo origen; vacío si el par no tiene ninguna (p. ej. MySQL ↔ MariaDB).
+
+        Raises:
+            ValueError: Un motor no soportado o el mismo en los dos lados.
+
+        Example:
+            >>> tuple(c.source_type for c in MigrationPlanner.type_choices("mariadb", "oracle"))
+            ('DATETIME', 'TIME', 'TIMESTAMP')
+            >>> MigrationPlanner.type_choices("mysql", "oracle") == MigrationPlanner.type_choices("mariadb", "oracle")
+            True
+        """
+        src, tgt = source_engine.strip().lower(), target_engine.strip().lower()
+        if src not in _SUPPORTED_SOURCE or tgt not in _SUPPORTED_TARGET or src == tgt:
+            raise ValueError(
+                f"Par de motores no soportado: {source_engine!r} → {target_engine!r}. "
+                f"Origen: {sorted(_SUPPORTED_SOURCE)}; destino: {sorted(_SUPPORTED_TARGET)}; distintos entre sí"
+            )
+        return _type_choices(src, tgt)
 
     def plan(self, connection: Any, schema: str, *, table_filter: TableFilter | None = None) -> MigrationPlan:
         """Extrae y transforma el esquema origen, produciendo un MigrationPlan.
@@ -445,6 +485,7 @@ class MigrationPlanner:
         # Con filtro se transforman también las tablas y vistas que quedan fuera (y se descartan después): las vistas
         # del plan se reescriben con los nombres y tipos de todo el schema, como sin filtro.
         transformed = transformer.transform(raw_tables)
+        self._apply_type_overrides(raw_tables, transformed)
         # G28 (util_bbdd_web): la FK con el tipo destino de la columna referenciada, o ERROR si no se puede.
         align_fk_types(transformed)
         transformed_views = self._transform_views(transformer, raw_views, raw_tables, transformed, schema)
@@ -495,7 +536,42 @@ class MigrationPlanner:
             routines=transformed_routines,
             table_filter=table_filter,
             frontier=selection.frontier if selection is not None else [],
+            type_overrides=dict(self._type_overrides),
         )
+
+    def _apply_type_overrides(self, raw_tables: list[CanonicalTable], transformed: list[CanonicalTable]) -> None:
+        """Sustituye el tipo destino de las columnas cuyo tipo origen está en ``type_overrides`` (6.0.0).
+
+        Va antes de ``align_fk_types``: como la elección es por tipo origen, la FK y la columna referenciada (del mismo
+        tipo origen) reciben el mismo tipo. El aviso ``TYPE`` del mapeo y su comentario DDL se sustituyen por un aviso
+        ``TYPE_OVERRIDDEN``.
+        """
+        if not self._type_overrides:
+            return
+        target_family = family(self._target_engine)
+        for raw_table, table in zip(raw_tables, transformed, strict=True):
+            for raw_column, column in zip(raw_table.columns, table.columns, strict=True):
+                choice = choice_for(self._source_engine, self._target_engine, raw_column.source_type)
+                if choice is None or choice.source_type not in self._type_overrides:
+                    continue
+                chosen = self._type_overrides[choice.source_type]
+                new_type = choice.render(chosen, raw_column.fractional_precision, target_family)
+                previous = column.target_type
+                column.target_type = new_type
+                column.ddl_comment = None
+                column.warnings = [w for w in column.warnings if w.category != "TYPE"]
+                column.warnings.append(
+                    MigrationWarning(
+                        table=raw_table.name,
+                        column=raw_column.name,
+                        category="TYPE",
+                        source_type=raw_column.source_type,
+                        target_type=new_type,
+                        code="TYPE_OVERRIDDEN",
+                        message=(f"{raw_column.source_type} → {new_type} por type_overrides (por defecto, {previous})"),
+                        severity="INFO",
+                    )
+                )
 
 
 class _FilterSelection:

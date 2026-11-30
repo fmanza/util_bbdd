@@ -131,7 +131,10 @@ MARIADB_TO_ORACLE: dict[str, TypeMappingMariaToOracle] = {
     "DATETIME": TypeMappingMariaToOracle(
         "DATETIME",
         "DATE",
-        warning_msg="DATETIME mapeado a DATE Oracle; fracciones de segundo de DATETIME(fsp>0) no preservadas",
+        warning_msg=(
+            "DATETIME mapeado a DATE Oracle; DATETIME(n) con fracciones de segundo, a TIMESTAMP(n) (hasta 5.10.0, "
+            "DATE: las perdía)"
+        ),
         severity="INFO",
     ),
     "TIMESTAMP": TypeMappingMariaToOracle(

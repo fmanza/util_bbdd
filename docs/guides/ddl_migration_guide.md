@@ -73,6 +73,47 @@ planner = MigrationPlanner(
 )
 ```
 
+**Elegir el tipo destino (6.0.0).** Para algunos tipos de fecha y hora no hay una única traducción correcta: por
+ejemplo, `DATETIME` de MariaDB/MySQL a Oracle puede ir a `DATE` (sin fracciones de segundo) o a `TIMESTAMP`. Con
+`type_overrides` se elige el tipo destino por tipo origen; `MigrationPlanner.type_choices(origen, destino)` lista los
+tipos con alternativas (tipo origen, destino por defecto, alternativas, `code` estable y motivo) para pintar un selector.
+
+```python
+from util_bbdd.migrate import MigrationPlanner
+
+for choice in MigrationPlanner.type_choices("mariadb", "oracle"):
+    print(choice.source_type, choice.default, choice.alternatives)
+# DATETIME DATE ('TIMESTAMP',)
+# TIME VARCHAR2(15) ('INTERVAL DAY TO SECOND',)
+# TIMESTAMP TIMESTAMP ('TIMESTAMP WITH LOCAL TIME ZONE',)
+
+planner = MigrationPlanner("mariadb", "oracle", type_overrides={"DATETIME": "TIMESTAMP"})
+```
+
+| Par | Tipo origen | Por defecto | Alternativas |
+|---|---|---|---|
+| MariaDB/MySQL → Oracle | `DATETIME` | `DATE`; `TIMESTAMP(n)` si la columna es `DATETIME(n)` con `n > 0` | `TIMESTAMP` |
+| MariaDB/MySQL → Oracle | `TIME` | `VARCHAR2(15)` | `INTERVAL DAY TO SECOND` |
+| MariaDB/MySQL → Oracle | `TIMESTAMP` | `TIMESTAMP` | `TIMESTAMP WITH LOCAL TIME ZONE` |
+| SQL Server → Oracle | `DATETIME` | `TIMESTAMP(3)` | `DATE` |
+| SQL Server → Oracle | `TIME` | `VARCHAR2(15)` | `INTERVAL DAY TO SECOND` |
+| Oracle → MariaDB/MySQL | `DATE` | `DATETIME` | `DATE` |
+| Oracle → PostgreSQL | `DATE` | `TIMESTAMP` | `DATE`, `TIMESTAMP(0)` |
+| Oracle → SQL Server | `DATE` | `DATETIME2` | `DATE`, `DATETIME2(0)` |
+| MariaDB/MySQL → PostgreSQL | `TIMESTAMP` | `TIMESTAMPTZ` | `TIMESTAMP` |
+| MariaDB/MySQL → SQL Server | `TIMESTAMP` | `DATETIME2` | `DATETIMEOFFSET` |
+| SQL Server → MariaDB/MySQL | `DATETIMEOFFSET` | `VARCHAR(35)` | `DATETIME` |
+
+- La elección es por tipo origen, para todas las columnas de ese tipo (una FK y su columna referenciada reciben el
+  mismo tipo). Las claves y los valores no distinguen mayúsculas ni parámetros (`"datetime(3)"` vale como `DATETIME`).
+- Las alternativas con fracciones de segundo (`TIMESTAMP`, `INTERVAL DAY TO SECOND`, `DATETIMEOFFSET`, `DATETIME`)
+  llevan la precisión de cada columna origen (`DATETIME(3)` → `TIMESTAMP(3)`), acotada al máximo del destino.
+- Un tipo sin alternativas o una alternativa que no está en la tabla → `ValueError` en el constructor.
+- Cada columna cambiada lleva un aviso `TYPE_OVERRIDDEN` (`INFO`) en lugar del aviso del mapeo; `plan.type_overrides`
+  guarda la elección y viaja en `to_dict()`/`from_dict()`.
+- **Cambio de comportamiento en 6.0.0**: sin `type_overrides`, `DATETIME(n)` de MariaDB/MySQL con fracciones va a
+  `TIMESTAMP(n)` y `DATETIME` de SQL Server a `TIMESTAMP(3)` (hasta 5.10.0 iban a `DATE` y se perdían las fracciones).
+
 ### 3.3 Generar el plan
 
 ```python
@@ -224,7 +265,7 @@ Cada aviso (`MigrationWarning`) indica **qué** es con `category` y, cuando trat
 `target_type` es el tipo destino en `TYPE`, el nombre nuevo en `IDENTIFIER` y una etiqueta legible en el resto
 (`"VIEW (reescrita)"`, `"(no body)"`…), cuyo texto puede cambiar. Para filtrar esos avisos en código, usa `code`
 (desde 0.22.0): un subtipo estable dentro de la categoría. Los avisos de tipos e identificadores no llevan código
-(`None`).
+(`None`), salvo `TYPE_OVERRIDDEN`.
 
 | `code` | `category` | Qué indica |
 |---|---|---|
@@ -236,6 +277,7 @@ Cada aviso (`MigrationWarning`) indica **qué** es con `category` y, cuando trat
 | `FK_TYPE_ALIGNED` | `FOREIGN_KEY` | La columna FK toma el tipo destino de la columna que referencia (`INFO`, 4.3.0) |
 | `FK_TYPE_UNRESOLVED` | `FOREIGN_KEY` | La columna FK no puede tomar ese tipo: referenciada inexistente u omitida, o dos FK hacia tipos distintos (`ERROR`, 4.3.0) |
 | `INDEX_EXPRESSION_SKIPPED` | `INDEX` | Índice sobre expresiones que no se migra (crearlo a mano) |
+| `TYPE_OVERRIDDEN` | `TYPE` | Tipo destino elegido con `type_overrides` (`INFO`, 6.0.0); el único aviso de tipos con código |
 | `VIEW_PASSTHROUGH` | `VIEW` | Vista copiada sin reescribir por la estrategia `"passthrough"` (o sin sqlglot) |
 | `VIEW_NOT_REWRITTEN` | `VIEW` | Vista sin traducción fiable, copiada sin reescribir (motivo en `message`) |
 | `VIEW_REWRITTEN` | `VIEW` | Vista reescrita con sqlglot (`INFO`) |

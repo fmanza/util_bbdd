@@ -16,9 +16,21 @@ Release prevista: **6.0.0** (plan `.ai/sessions/2026-11-30-huecos-g59-g61/PLAN_A
   y el volcado). Elige las tablas centrales; sus vecinas por FK se siguen dibujando. Sin coincidencias, `ValueError`.
 - **analysis**: `count_graph_tables(table_filter=None, ...)` en la base de los grafos: cuántas tablas tendrían grafo,
   sin renderizar.
+- **migrate** (util_bbdd_web G59): elegir el tipo destino por tipo origen con
+  `MigrationPlanner(type_overrides={"DATETIME": "TIMESTAMP"})`, validado en el constructor contra
+  `MigrationPlanner.type_choices(origen, destino)` (tupla de `TypeChoice`: tipo origen, destino por defecto,
+  alternativas, `code` estable y motivo; exportado en `util_bbdd.migrate`). Catálogo inicial: 11 tipos de fecha y hora
+  en 8 pares (tabla en `docs/guides/ddl_migration_guide.md` §3.2). Las alternativas con fracciones de segundo llevan la
+  `(n)` de cada columna; aviso `TYPE_OVERRIDDEN` (`INFO`); `MigrationPlan.type_overrides`, en `to_dict`/`from_dict`.
+- **migrate**: `CanonicalColumn.fractional_precision` (decimales de segundo de las columnas de fecha y hora del
+  origen, leídos de `ColumnMeta.data_type` en los cinco motores; opcional en `to_dict`, sin subir `format_version`).
 
 ### Changed
 
+- **migrate — cambio de comportamiento** (el DDL generado cambia): sin `type_overrides`, `DATETIME(n)` de
+  MariaDB/MySQL con fracciones de segundo va a Oracle como `TIMESTAMP(n)` (sin fracciones, `DATE` como antes) y
+  `DATETIME` de SQL Server, como `TIMESTAMP(3)`. Hasta 5.10.0 iban a `DATE` y las fracciones se perdían (solo un
+  aviso `INFO`). Para el comportamiento anterior: `type_overrides={"DATETIME": "DATE"}`.
 - **analysis** (util_bbdd_web G61, `perf`): `generate_all_tables_graphs_ext` renderiza por tandas con `prefetch`
   (`render_workers` procesos `dot -O` a la vez) en lugar de un proceso por imagen: 300 tablas en PNG, de 169,4 s a
   21,1 s con 4 procesos (8×) y 16,0 s con 8. Mismos ficheros (en SVG, `dot` antepone `pageN,M_` a los `id` internos

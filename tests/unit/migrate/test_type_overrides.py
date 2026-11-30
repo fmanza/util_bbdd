@@ -1,0 +1,240 @@
+"""Elección del tipo destino en la migración (util_bbdd_web G59, 6.0.0): ``type_overrides`` y ``type_choices``."""
+
+from __future__ import annotations
+
+import json
+
+from typing import Any
+
+import pytest
+
+from util_bbdd.migrate import MigrationPlan, MigrationPlanner, TypeChoice
+from util_bbdd.migrate._compat.type_choices import normalize_type
+
+from ._snapshot_source import col, fake_manager, fk, pk, table
+
+ENGINES = ["oracle", "mariadb", "mysql", "sqlserver", "postgresql"]
+PAIRS = [(s, t) for s in ENGINES for t in ENGINES if s != t]
+
+
+def _type_col(engine: str, table_name: str, name: str, ordinal: int, source_type: str, **kw: Any) -> Any:
+    """Columna con el tipo origen como lo da el catálogo de cada motor (minúsculas salvo Oracle)."""
+    data_type = source_type if engine == "oracle" else source_type.lower()
+    base = data_type.split("(")[0]
+    return col(table_name, name, ordinal, data_type, base, **kw)
+
+
+def _id_col(engine: str, table_name: str) -> Any:
+    data_type = "NUMBER(10)" if engine == "oracle" else "int"
+    base = "NUMBER" if engine == "oracle" else "int"
+    extra = {"precision": 10, "scale": 0} if engine == "oracle" else {}
+    return col(table_name, "ID", 1, data_type, base, nullable=False, **extra)
+
+
+def _plan(source: str, target: str, *columns: tuple[str, str], **planner_kw: Any) -> MigrationPlan:
+    """Plan de una tabla ``T`` con ``ID`` y las columnas ``(nombre, data_type origen)``."""
+    objects: list[Any] = [table("T"), _id_col(source, "T"), pk("T", "ID")]
+    for ordinal, (name, data_type) in enumerate(columns, 2):
+        objects.append(_type_col(source, "T", name, ordinal, data_type))
+    planner = MigrationPlanner(source_engine=source, target_engine=target, view_strategy="passthrough", **planner_kw)
+    return planner.plan(fake_manager(source, *objects), "S")
+
+
+def _target_type(plan: MigrationPlan, column: str) -> str:
+    return next(c.target_type for c in plan.tables[0].columns if c.original_name == column)
+
+
+# ── type_choices ─────────────────────────────────────────────────────────────
+
+
+def test_type_choices_mariadb_to_oracle() -> None:
+    choices = MigrationPlanner.type_choices("mariadb", "oracle")
+
+    assert [c.source_type for c in choices] == ["DATETIME", "TIME", "TIMESTAMP"]
+    datetime = choices[0]
+    assert isinstance(datetime, TypeChoice)
+    assert (datetime.default, datetime.alternatives) == ("DATE", ("TIMESTAMP",))
+    assert datetime.code == "TYPE_CHOICE_FRACTIONAL_SECONDS"
+    assert datetime.reason
+
+
+def test_mysql_shares_the_mariadb_choices_and_mysql_mariadb_has_none() -> None:
+    assert MigrationPlanner.type_choices("mysql", "oracle") == MigrationPlanner.type_choices("mariadb", "oracle")
+    assert MigrationPlanner.type_choices("oracle", "mysql") == MigrationPlanner.type_choices("oracle", "mariadb")
+    assert MigrationPlanner.type_choices("mysql", "mariadb") == ()
+    assert MigrationPlanner.type_choices("mariadb", "mysql") == ()
+
+
+@pytest.mark.parametrize(("source", "target"), [("oracle", "oracle"), ("db2", "oracle"), ("oracle", "sqlite")])
+def test_type_choices_rejects_unsupported_pairs(source: str, target: str) -> None:
+    with pytest.raises(ValueError, match="no soportado"):
+        MigrationPlanner.type_choices(source, target)
+
+
+@pytest.mark.parametrize(("source", "target"), PAIRS)
+def test_catalog_default_is_what_the_planner_emits_without_overrides(source: str, target: str) -> None:
+    """El ``default`` de cada elección es el tipo que sale sin ``type_overrides`` (columna sin fracciones)."""
+    choices = MigrationPlanner.type_choices(source, target)
+    if not choices:
+        pytest.skip("par sin elecciones")
+    plan = _plan(source, target, *((f"C{i}", c.source_type) for i, c in enumerate(choices)))
+
+    for i, choice in enumerate(choices):
+        emitted = _target_type(plan, f"C{i}")
+        assert normalize_type(emitted) == normalize_type(choice.default), (choice.source_type, emitted)
+
+
+# ── Validación ───────────────────────────────────────────────────────────────
+
+
+def test_overrides_are_normalized_and_accept_the_default() -> None:
+    planner = MigrationPlanner("mariadb", "oracle", type_overrides={" datetime ": "timestamp", "TIME": "VARCHAR2(15)"})
+
+    assert planner._type_overrides == {"DATETIME": "timestamp", "TIME": "VARCHAR2(15)"}
+
+
+def test_override_of_a_type_without_choices_is_rejected() -> None:
+    with pytest.raises(ValueError, match="'VARCHAR' no tiene alternativas de mariadb a oracle"):
+        MigrationPlanner("mariadb", "oracle", type_overrides={"VARCHAR": "CLOB"})
+
+
+def test_override_with_an_unknown_alternative_is_rejected() -> None:
+    with pytest.raises(ValueError, match="Válidos: DATE, TIMESTAMP"):
+        MigrationPlanner("mariadb", "oracle", type_overrides={"DATETIME": "VARCHAR2(30)"})
+
+
+def test_override_on_a_pair_without_choices_is_rejected() -> None:
+    with pytest.raises(ValueError, match=r"Tipos con alternativas: \(ninguno\)"):
+        MigrationPlanner("mysql", "mariadb", type_overrides={"DATETIME": "DATETIME"})
+
+
+# ── DDL ──────────────────────────────────────────────────────────────────────
+
+
+def test_datetime_with_fractions_defaults_to_timestamp_n() -> None:
+    """D3: ``DATETIME(n)`` → ``TIMESTAMP(n)``; sin fracciones, ``DATE`` como antes."""
+    plan = _plan("mariadb", "oracle", ("CON", "datetime(3)"), ("SIN", "datetime"))
+
+    assert _target_type(plan, "CON") == "TIMESTAMP(3)"
+    assert _target_type(plan, "SIN") == "DATE"
+
+
+def test_sqlserver_datetime_defaults_to_timestamp_3() -> None:
+    assert _target_type(_plan("sqlserver", "oracle", ("F", "datetime")), "F") == "TIMESTAMP(3)"
+
+
+@pytest.mark.parametrize(
+    ("source", "target", "data_type", "override", "expected"),
+    [
+        ("mariadb", "oracle", "datetime", "TIMESTAMP", "TIMESTAMP(0)"),
+        ("mariadb", "oracle", "datetime(6)", "TIMESTAMP", "TIMESTAMP(6)"),
+        ("mariadb", "oracle", "datetime(6)", "DATE", "DATE"),
+        ("mysql", "oracle", "datetime(3)", "TIMESTAMP", "TIMESTAMP(3)"),
+        ("mariadb", "oracle", "time(2)", "INTERVAL DAY TO SECOND", "INTERVAL DAY TO SECOND(2)"),
+        ("mariadb", "oracle", "timestamp", "TIMESTAMP WITH LOCAL TIME ZONE", "TIMESTAMP(0) WITH LOCAL TIME ZONE"),
+        ("sqlserver", "oracle", "datetime", "DATE", "DATE"),
+        ("sqlserver", "oracle", "time(7)", "INTERVAL DAY TO SECOND", "INTERVAL DAY TO SECOND(7)"),
+        ("oracle", "mariadb", "DATE", "DATE", "DATE"),
+        ("oracle", "mysql", "DATE", "DATE", "DATE"),
+        ("oracle", "postgresql", "DATE", "TIMESTAMP(0)", "TIMESTAMP(0)"),
+        ("oracle", "sqlserver", "DATE", "DATETIME2(0)", "DATETIME2(0)"),
+        ("mariadb", "postgresql", "timestamp(3)", "TIMESTAMP", "TIMESTAMP(3)"),
+        ("mariadb", "sqlserver", "timestamp", "DATETIMEOFFSET", "DATETIMEOFFSET(0)"),
+        ("sqlserver", "mariadb", "datetimeoffset(7)", "DATETIME", "DATETIME(6)"),  # acotado al máximo de MariaDB
+    ],
+)
+def test_override_changes_the_ddl(source: str, target: str, data_type: str, override: str, expected: str) -> None:
+    source_key = normalize_type(data_type)
+    plan = _plan(source, target, ("F", data_type), type_overrides={source_key: override})
+
+    column = next(c for c in plan.tables[0].columns if c.original_name == "F")
+    assert column.target_type == expected
+    assert column.ddl_comment is None
+    assert [(w.code, w.severity) for w in column.warnings if w.category == "TYPE"] == [("TYPE_OVERRIDDEN", "INFO")]
+    assert any(expected in statement for statement in plan.emit_statements())
+    assert plan.type_overrides == {source_key: override}
+
+
+def test_fk_gets_the_same_overridden_type() -> None:
+    objects = [
+        table("PADRE"),
+        col("PADRE", "F", 1, "datetime(3)", "datetime", nullable=False),
+        pk("PADRE", "F"),
+        table("HIJO"),
+        col("HIJO", "ID", 1, "int", "int", nullable=False),
+        col("HIJO", "PADRE_F", 2, "datetime(3)", "datetime"),
+        pk("HIJO", "ID"),
+        fk("HIJO", "FK_HIJO_PADRE", ("PADRE_F",), "PADRE", ("F",), ref_schema="S"),
+    ]
+    planner = MigrationPlanner("mariadb", "oracle", view_strategy="passthrough", type_overrides={"DATETIME": "DATE"})
+    plan = planner.plan(fake_manager("mariadb", *objects), "S")
+
+    types = {(t.name, c.original_name): c.target_type for t in plan.tables for c in t.columns}
+    assert types[("PADRE", "F")] == types[("HIJO", "PADRE_F")] == "DATE"
+    assert not [w for w in plan.warnings if w.code == "FK_TYPE_UNRESOLVED"]
+
+
+def test_plan_round_trip_keeps_overrides_and_fractional_precision() -> None:
+    plan = _plan("mariadb", "oracle", ("F", "datetime(3)"), type_overrides={"DATETIME": "TIMESTAMP"})
+
+    data = json.loads(json.dumps(plan.to_dict()))
+    restored = MigrationPlan.from_dict(data)
+
+    assert data["type_overrides"] == {"DATETIME": "TIMESTAMP"}
+    assert restored.type_overrides == plan.type_overrides
+    assert restored.statements_sha256() == plan.statements_sha256()
+    assert next(c for c in restored.tables[0].columns if c.original_name == "F").fractional_precision == 3
+
+
+def test_plan_written_before_6_0_without_overrides_still_loads() -> None:
+    data = _plan("mariadb", "oracle", ("F", "datetime")).to_dict()
+    del data["type_overrides"]
+    for column in data["tables"][0]["columns"]:
+        del column["fractional_precision"]
+
+    assert MigrationPlan.from_dict(data).type_overrides == {}
+
+
+# ── Precisión fraccionaria en el IR (P3) ─────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("engine", "data_type", "base_type", "expected"),
+    [
+        ("mariadb", "datetime(3)", "datetime", 3),
+        ("mariadb", "datetime", "datetime", 0),
+        ("mysql", "timestamp(6)", "timestamp", 6),
+        ("mariadb", "varchar(30)", "varchar", None),
+        ("sqlserver", "datetime", "datetime", 3),
+        ("sqlserver", "datetime2(4)", "datetime2", 4),
+        ("sqlserver", "datetime2", "datetime2", 7),
+        ("sqlserver", "timestamp", "timestamp", None),  # rowversion, no es de fecha
+        ("postgresql", "timestamp(3) without time zone", "timestamp without time zone", 3),
+        ("postgresql", "timestamp without time zone", "timestamp without time zone", 6),
+        ("postgresql", "date", "date", 0),
+        ("oracle", "TIMESTAMP(9)", "TIMESTAMP", 9),
+        ("oracle", "TIMESTAMP(3) WITH TIME ZONE", "TIMESTAMP WITH TIME ZONE", 3),
+        ("oracle", "DATE", "DATE", 0),
+    ],
+)
+def test_extractors_read_the_fractional_precision(
+    engine: str, data_type: str, base_type: str, expected: int | None
+) -> None:
+    from util_bbdd.migrate.extractors.mariadb import MariaDBSchemaExtractor
+    from util_bbdd.migrate.extractors.mysql import MySQLSchemaExtractor
+    from util_bbdd.migrate.extractors.oracle import OracleSchemaExtractor
+    from util_bbdd.migrate.extractors.postgresql import PostgreSQLSchemaExtractor
+    from util_bbdd.migrate.extractors.sqlserver import SQLServerSchemaExtractor
+
+    extractor_cls: Any = {
+        "mariadb": MariaDBSchemaExtractor,
+        "mysql": MySQLSchemaExtractor,
+        "sqlserver": SQLServerSchemaExtractor,
+        "postgresql": PostgreSQLSchemaExtractor,
+        "oracle": OracleSchemaExtractor,
+    }[engine]
+    manager = fake_manager(engine, table("T"), col("T", "F", 1, data_type, base_type))
+
+    tables = extractor_cls(manager).extract("S")
+
+    assert tables[0].columns[0].fractional_precision == expected

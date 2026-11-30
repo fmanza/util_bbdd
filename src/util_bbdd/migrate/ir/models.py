@@ -76,6 +76,7 @@ WarningCode = Literal[
     "VIEW_COMMENT_UNSUPPORTED",
     "TABLE_NO_COLUMNS",
     "INDEX_EXPRESSION_SKIPPED",
+    "TYPE_OVERRIDDEN",
 ]
 """Subtipo estable de un aviso dentro de su categoría (0.22.0, E1).
 
@@ -129,7 +130,8 @@ class MigrationWarning:
         severity: ``INFO``, ``WARNING`` o ``ERROR`` (un ``ERROR`` impide ``MigrationPlan.execute``).
         source_type: Tipo de datos en el origen, cuando el aviso trata de uno (``TYPE``, ``DEFAULT``, ``AUTO_INCREMENT``).
         proposals: Alternativas propuestas.
-        code: Subtipo estable del aviso (:data:`WarningCode`, 0.22.0); ``None`` en los de tipos e identificadores.
+        code: Subtipo estable del aviso (:data:`WarningCode`, 0.22.0); ``None`` en los de tipos e identificadores,
+            salvo ``TYPE_OVERRIDDEN`` (tipo destino elegido con ``type_overrides``, 6.0.0).
     """
 
     table: str
@@ -166,6 +168,9 @@ class CanonicalColumn:
     warnings: list[MigrationWarning] = field(default_factory=list)
     ddl_comment: str | None = None
     omit: bool = False
+    #: Decimales de segundo de las columnas de fecha y hora del origen (``DATETIME(3)`` → 3); ``None`` en el resto.
+    #: Lo usan ``MigrationPlanner(type_overrides=...)`` y el ``TIMESTAMP(n)`` de MariaDB/MySQL → Oracle (6.0.0).
+    fractional_precision: int | None = None
 
 
 @dataclass(slots=True)
@@ -355,6 +360,8 @@ class MigrationPlan:
     table_filter: TableFilter | None = None
     #: Tablas que el filtro deja fuera unidas por FK a alguna del plan, sin excluir expresamente (5.9.0).
     frontier: list[str] = field(default_factory=list)
+    #: Tipos destino elegidos por tipo origen (``MigrationPlanner(type_overrides=...)``, 6.0.0), ya validados.
+    type_overrides: dict[str, str] = field(default_factory=dict)
 
     #: Identificador y versión del formato de :meth:`to_dict`. La versión sube solo si un lector de la anterior dejaría
     #: de entenderlo (campo renombrado o quitado, valor con otro significado); añadir un campo opcional no la sube.
