@@ -10,7 +10,6 @@ Salida en la carpeta del formato (``<directorio_salida>/<nombre>/MARKDOWN``)::
     manifest.json
     README.md                                   # markdown.readme (5.5.0): cómo verla y qué contiene
     zensical.toml                               # markdown.zensical_toml (5.6.0, por defecto)
-    mkdocs.yml                                  # markdown.mkdocs_yml (en desuso desde 5.6.0, desactivado)
     docs/index.md
     docs/tables/index.md, index-<letra>.md, <slug>.md
     docs/views/…, docs/routines/…
@@ -40,7 +39,7 @@ from ._changes import build_changes, changes_json, changes_page, load_previous
 from ._front_matter import RECORD_KINDS, ObjectRecords
 from ._pages import PageContext, routine_page, table_page, view_page
 from ._readme import ReadmeContents, readme_md
-from ._site import MERMAID_JS_PATH, mkdocs_yml, zensical_toml
+from ._site import MERMAID_JS_PATH, zensical_toml
 from ._site_pages import (
     FilterScope,
     IndexEntry,
@@ -474,16 +473,9 @@ class MarkdownGenerator:
         }
         if resolved["zensical_toml"]:
             writer.write("zensical.toml", zensical_toml(site_name, **site_args))
-        if resolved["mkdocs_yml"]:
+        if mermaid_ref is not None and not resolved["zensical_toml"]:
             self.logger.warning(
-                "⚠️ markdown.mkdocs_yml está en desuso desde 5.6.0: zensical.toml (markdown.zensical_toml) es el "
-                "formato estándar del sitio y mkdocs.yml se retirará en 6.0.0"
-            )
-            writer.write("mkdocs.yml", mkdocs_yml(site_name, **site_args))
-        if mermaid_ref is not None and not (resolved["zensical_toml"] or resolved["mkdocs_yml"]):
-            self.logger.warning(
-                "⚠️ markdown.mermaid_js_ref no tiene efecto sin configuración del sitio "
-                "(markdown.zensical_toml=False y markdown.mkdocs_yml=False)"
+                "⚠️ markdown.mermaid_js_ref no tiene efecto sin configuración del sitio (markdown.zensical_toml=False)"
             )
 
     @staticmethod
@@ -494,7 +486,6 @@ class MarkdownGenerator:
         return ReadmeContents(
             version=library_version(),
             zensical_toml=bool(resolved["zensical_toml"]),
-            mkdocs_yml=bool(resolved["mkdocs_yml"]),
             catalog_json=bool(resolved["catalog_json"]),
             llms_txt=bool(resolved["llms_txt"]),
             llms_full_txt=bool(resolved["llms_full_txt"]),

@@ -9,6 +9,12 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 Release prevista: **6.0.0** (plan `.ai/sessions/2026-11-30-huecos-g59-g61/PLAN_AUDIT_PLAN.md`, fases F1–F7).
 
+### Removed (cambio incompatible)
+
+- **doc**: `markdown.mkdocs_yml` (en desuso desde 5.6.0) y el generador de `mkdocs.yml`. `mkdocs_yml: True` lanza
+  `DocumentationConfigError` (`code="DOC_MKDOCS_YML_REMOVED"`); `False` se acepta sin efecto. Migración: quitar la
+  opción; la configuración del sitio es `zensical.toml` (`markdown.zensical_toml`, por defecto), que lee Zensical.
+
 ### Added
 
 - **analysis** (util_bbdd_web G60): `table_filter` en `GraphvizRelationshipGraphExt.generate_all_tables_graphs_ext` y

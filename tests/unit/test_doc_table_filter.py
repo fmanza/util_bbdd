@@ -216,11 +216,5 @@ def test_readme_without_site_and_disabled(sqlite_db: Path, tmp_path: Path) -> No
     readme = (root / "README.md").read_text(encoding="utf-8")
     assert "zensical" not in readme and "mkdocs.yml" not in readme
 
-    only_yml = {**IMPRIMIR, "markdown": {"zensical_toml": False, "mkdocs_yml": True}}
-    root = _generate(sqlite_db, tmp_path / "c", only_yml).outputs["markdown"]
-    readme = (root / "README.md").read_text(encoding="utf-8")
-    assert "zensical serve" in readme and "(la que tiene `mkdocs.yml`)" in readme  # Zensical lee también mkdocs.yml
-    assert "en desuso" in readme
-
     root = _generate(sqlite_db, tmp_path / "b", {**IMPRIMIR, "markdown": {"readme": False}}).outputs["markdown"]
     assert not (root / "README.md").exists()

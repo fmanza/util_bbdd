@@ -19,7 +19,6 @@ class ReadmeContents:
 
     version: str
     zensical_toml: bool
-    mkdocs_yml: bool
     catalog_json: bool
     llms_txt: bool
     llms_full_txt: bool
@@ -53,7 +52,7 @@ def readme_md(contents: ReadmeContents, translator: Translator | None = None) ->
         t("hosting"),
         "",
     ]
-    if contents.zensical_toml or contents.mkdocs_yml:
+    if contents.zensical_toml:
         lines += _site_section(contents, tr)
     file_header = f"| {tr.t('doc_md.col.file')} | {tr.t('doc_md.col.contents')} |"
     lines += [f"## {t('contents')}", "", file_header, "|---|---|"]
@@ -63,7 +62,7 @@ def readme_md(contents: ReadmeContents, translator: Translator | None = None) ->
 
 
 def _site_section(contents: ReadmeContents, tr: Translator) -> list[str]:
-    config = "zensical.toml" if contents.zensical_toml else "mkdocs.yml"
+    config = "zensical.toml"
     lines = [
         f"### {tr.t('doc_md.readme.option_site')}",
         "",
@@ -106,8 +105,6 @@ def _files(contents: ReadmeContents, tr: Translator) -> list[tuple[str, str]]:
         files.append(("`docs/llms-full.txt`", t("llms_full")))
     if contents.zensical_toml:
         files.append(("`zensical.toml`", t("zensical")))
-    if contents.mkdocs_yml:
-        files.append(("`mkdocs.yml`", t("mkdocs")))
     files.append(("`manifest.json`", t("manifest")))
     return files
 

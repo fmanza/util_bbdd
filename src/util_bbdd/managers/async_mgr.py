@@ -12,7 +12,7 @@ from typing import Any, cast
 
 from util_bbdd._drivers.validator import DatabaseTypeValidator
 
-from .._core.exceptions import DatabaseOperationError, QueryError, ValidationError
+from .._core.exceptions import DatabaseOperationError, QueryError, ValidationError, carried
 from .._drivers import get_database_validator, get_db_type_info, get_supported_db_types, validate_db_type
 from ..async_utils import maybe_await
 from ..connection.close import AsyncCloseMode, normalize_close_mode
@@ -79,7 +79,7 @@ class AsyncDatabaseManager(AsyncCatalogFacade, DatabaseManagerSharedMixin):
             raise
         except Exception as e:
             self.logger.error(f"❌ Error validando parámetros: {e}")
-            raise ValidationError(str(e), db_type=normalized_db_type) from e
+            raise ValidationError(str(e), db_type=normalized_db_type, **carried(e)) from e
         # De los conn_params validados (alias normalizados, p. ej. ``filepath`` en SQLite), como el manager sync.
         self.database: str = str(self.conn_params.get("database", "") or "").strip()
         self.use_pool: bool = use_pool

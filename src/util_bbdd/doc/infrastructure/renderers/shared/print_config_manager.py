@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from util_bbdd._core.exceptions import InvalidArgumentTypeError
+from util_bbdd._core.exceptions import DocumentationConfigError, InvalidArgumentTypeError
 
 from ....domain.table_filter import FILTER_KEY, TableFilter
 
@@ -92,9 +92,8 @@ class PrintConfigManager:
         "catalog_json": True,
         "llms_txt": True,
         "llms_full_txt": True,
-        # 5.6.0: zensical.toml (formato nativo de Zensical) por defecto; mkdocs.yml en desuso, solo si se pide
+        # zensical.toml (formato nativo de Zensical); mkdocs.yml se retiró en 6.0.0 (markdown.mkdocs_yml)
         "zensical_toml": True,
-        "mkdocs_yml": False,
         "site_name": None,
         "mermaid_js": None,
         # 5.4.0 (G50 de util_bbdd_web): Mermaid ya publicado (ruta relativa a docs/ o URL https), sin copiarlo
@@ -282,6 +281,13 @@ class PrintConfigManager:
     def _normalize_markdown(markdown_cfg: Any) -> dict[str, Any]:
         """Bloque ``markdown`` con sus valores por defecto; enteros positivos y booleanos (5.3.0)."""
         cfg: dict[str, Any] = markdown_cfg if isinstance(markdown_cfg, dict) else {}
+        if cfg.get("mkdocs_yml"):
+            raise DocumentationConfigError(
+                "markdown.mkdocs_yml se retiró en 6.0.0 (en desuso desde 5.6.0): la configuración del sitio es "
+                "zensical.toml (markdown.zensical_toml), que también lee Zensical. Quita la opción.",
+                code="DOC_MKDOCS_YML_REMOVED",
+                params={"replacement": "markdown.zensical_toml"},
+            )
         defaults: dict[str, Any] = PrintConfigManager.DEFAULT_MARKDOWN
         return {
             "max_diagram_depth": PrintConfigManager._to_positive_int(
@@ -297,7 +303,6 @@ class PrintConfigManager:
             "llms_full_txt": bool(cfg.get("llms_full_txt", defaults["llms_full_txt"])),
             "readme": bool(cfg.get("readme", defaults["readme"])),
             "zensical_toml": bool(cfg.get("zensical_toml", defaults["zensical_toml"])),
-            "mkdocs_yml": bool(cfg.get("mkdocs_yml", defaults["mkdocs_yml"])),
             "site_name": PrintConfigManager._normalize_non_empty_str(cfg.get("site_name"), fallback="") or None,
             "mermaid_js": PrintConfigManager._normalize_path_value(cfg.get("mermaid_js")),
             "mermaid_js_ref": PrintConfigManager._normalize_non_empty_str(cfg.get("mermaid_js_ref"), fallback="")
@@ -492,7 +497,6 @@ class PrintConfigManager:
             "llms_full_txt": bool(markdown_cfg["llms_full_txt"]),
             "readme": bool(markdown_cfg["readme"]),
             "zensical_toml": bool(markdown_cfg["zensical_toml"]),
-            "mkdocs_yml": bool(markdown_cfg["mkdocs_yml"]),
             "site_name": markdown_cfg["site_name"],
             "mermaid_js": markdown_cfg["mermaid_js"],
             "mermaid_js_ref": markdown_cfg["mermaid_js_ref"],

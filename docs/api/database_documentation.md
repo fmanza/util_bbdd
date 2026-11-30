@@ -202,7 +202,7 @@ Desde 5.3.0. Solo aplica con `formatos=["markdown"]`. Las rutas se aceptan como 
 | `llms_txt` | `True` | `docs/llms.txt` (formato de llmstxt.org) |
 | `llms_full_txt` | `True` | `docs/llms-full.txt`: todas las páginas en un fichero, cada una precedida de su id y su ruta |
 | `zensical_toml` | `True` | Desde 5.6.0. `zensical.toml` (formato nativo de Zensical) listo para `zensical build`, con `nav` corta: portada e índices |
-| `mkdocs_yml` | `False` | **En desuso** desde 5.6.0 (se retirará en 6.0.0; aviso en el log si se activa). `mkdocs.yml` con el mismo sitio. Hasta 5.5.0 era `True` y la única configuración generada |
+| `mkdocs_yml` | — | **Retirada en 6.0.0** (en desuso desde 5.6.0): `True` lanza `DocumentationConfigError` (`code="DOC_MKDOCS_YML_REMOVED"`); `False` se acepta y no hace nada. La configuración del sitio es `zensical.toml` |
 | `site_name` | `None` | Título del sitio; `None`: «Documentación de <base de datos>» |
 | `mermaid_js` | `None` | Ruta a un `mermaid.min.js` local. Se copia al sitio y se carga en lugar del de unpkg, así que los diagramas se dibujan **sin Internet**; además pone `font = false` en el tema. Debe existir: si no, `DocumentationConfigError` al construir |
 | `mermaid_js_ref` | `None` | Desde 5.4.0. Mermaid **ya publicado**, sin copiarlo: ruta relativa a `docs/` (`assets/javascripts/mermaid.min.js`) o URL `https://`. Se escribe en `extra_javascript`; con una ruta relativa pone también `font = false` en el tema (sitio sin Internet). Excluyente con `mermaid_js`. Solo afecta a la configuración del sitio (`zensical.toml` y, si se pide, `mkdocs.yml`); sin ninguna, aviso en el log. Ver [Mermaid referenciado](#mermaid-referenciado-mermaid_js_ref) |
@@ -360,7 +360,7 @@ generación continúa con el aviso.
   MARKDOWN/
     manifest.json            # versión de util_bbdd, motor, schema, fecha, sha256 de cada fichero e índice de páginas
     README.md                # markdown.readme (5.5.0): cómo verla y qué contiene
-    zensical.toml            # markdown.zensical_toml (5.6.0; mkdocs.yml solo con markdown.mkdocs_yml, en desuso)
+    zensical.toml            # markdown.zensical_toml (5.6.0; mkdocs.yml se retiró en 6.0.0)
     docs/
       index.md               # inventario, alcance del filtro, enlaces y leyenda de los diagramas
       tables/index.md, tables/index-<letra>.md, tables/<slug>.md

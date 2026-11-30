@@ -203,7 +203,6 @@
   "readme.file.llms": "Índice para asistentes de IA (formato llmstxt.org)",
   "readme.file.llms_full": "Todas las páginas en un solo fichero",
   "readme.file.zensical": "Configuración del sitio (Zensical)",
-  "readme.file.mkdocs": "Configuración del sitio en el formato de MkDocs (en desuso)",
   "readme.file.manifest": "Ficheros generados con su hash, índice de páginas y versión del formato",
   "llms.title": "Documentación de la base de datos {database}",
   "llms.summary": "Schema {schema} ({engine}): {tables} tablas, {views} vistas, {routines} rutinas. Un fichero Markdown por objeto, con front matter (id estable, PK y FK).",

@@ -6,7 +6,7 @@ import logging
 
 from typing import Any
 
-from .._core.exceptions import ConnectionError, ValidationError
+from .._core.exceptions import ConnectionError, ValidationError, carried
 from .._drivers import DatabaseTypeValidator
 from ..connection.factory import ConnectionFactory
 from ..connection.params import ConnectionParamsManager
@@ -66,7 +66,7 @@ class SyncLifecycleManager:
             raise
         except Exception as e:
             self.logger.error(f"❌ Error validando parámetros: {e}")
-            raise ValidationError(str(e), db_type=self.db_type) from e
+            raise ValidationError(str(e), db_type=self.db_type, **carried(e)) from e
 
     def initialize_pool(self, pool_factory_func: Any) -> ConnectionPoolProtocol | None:
         """

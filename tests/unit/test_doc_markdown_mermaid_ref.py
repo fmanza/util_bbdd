@@ -11,7 +11,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-import yaml
 
 from util_bbdd.doc.database_documentation import DatabaseDocumentation
 from util_bbdd.exceptions import DocumentationConfigError
@@ -50,10 +49,6 @@ def _config(root: Path) -> dict[str, Any]:
     return dict(tomllib.loads((root / "zensical.toml").read_text(encoding="utf-8"))["project"])
 
 
-def _mkdocs_config(root: Path) -> dict[str, Any]:
-    return dict(yaml.unsafe_load((root / "mkdocs.yml").read_text(encoding="utf-8")))  # !!python/name lo exige
-
-
 def _manifest_files(root: Path) -> dict[str, str]:
     return dict(json.loads((root / "manifest.json").read_text(encoding="utf-8"))["files"])
 
@@ -79,12 +74,11 @@ def test_https_ref_keeps_theme_fonts(sqlite_db: Path, tmp_path: Path) -> None:
 
 
 def test_ref_is_written_as_a_quoted_string(sqlite_db: Path, tmp_path: Path) -> None:
-    # Comillas y «#» no rompen el TOML ni el YAML ni añaden claves (se escribe con json.dumps; «:» ya se rechaza)
+    # Comillas y «#» no rompen el TOML ni añaden claves (se escribe con json.dumps; «:» ya se rechaza)
     ref = 'js/m"x"#y\'z.js'
-    root = _generate(sqlite_db, tmp_path / "out", {"mermaid_js_ref": ref, "mkdocs_yml": True})
+    root = _generate(sqlite_db, tmp_path / "out", {"mermaid_js_ref": ref})
 
     assert _config(root)["extra_javascript"] == [ref]
-    assert _mkdocs_config(root)["extra_javascript"] == [ref]
 
 
 @pytest.mark.parametrize(

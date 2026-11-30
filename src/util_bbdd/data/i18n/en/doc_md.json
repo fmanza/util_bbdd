@@ -203,7 +203,6 @@
   "readme.file.llms": "Index for AI assistants (llmstxt.org format)",
   "readme.file.llms_full": "All the pages in a single file",
   "readme.file.zensical": "Site configuration (Zensical)",
-  "readme.file.mkdocs": "Site configuration in MkDocs format (deprecated)",
   "readme.file.manifest": "Generated files with their hash, page index and format version",
   "llms.title": "Database documentation {database}",
   "llms.summary": "Schema {schema} ({engine}): {tables} tables, {views} views, {routines} routines. One Markdown file per object, with front matter (stable id, PK and FK).",

@@ -90,6 +90,20 @@ class DatabaseException(Exception):
         super().__init__(formatted_msg)
 
 
+def carried(error: BaseException) -> dict[str, Any]:
+    """``code`` y ``params`` de ``error`` para relanzarlo envuelto en otra excepción sin perderlos (6.0.0).
+
+    Example:
+        >>> try:
+        ...     validate(params)
+        ... except ValueError as error:
+        ...     raise DocumentationConfigError(str(error), **carried(error)) from error  # doctest: +SKIP
+    """
+    if isinstance(error, DatabaseException):
+        return {"code": error.code, "params": error.params}
+    return {}
+
+
 # ============================================================================
 # Categoría 1: Errores de Conexión y Pool
 # ============================================================================

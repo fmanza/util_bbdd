@@ -72,6 +72,7 @@ faltar en uno de ellos: compruébala con `exc.params.get(...)`).
 | `DOC_FORMATS_NOT_A_LIST` | `InvalidArgumentTypeError` | — | `util_bbdd.doc.infrastructure.runtime.output_runtime` |
 | `DOC_FORMAT_UNSUPPORTED` | `InvalidArgumentError` | `format`, `supported` | `util_bbdd.doc.infrastructure.runtime.output_runtime` |
 | `DOC_HEADERS_FILE_INVALID` | `InvalidArgumentError` | `error` | `util_bbdd.doc.infrastructure.runtime.headers_runtime` |
+| `DOC_MKDOCS_YML_REMOVED` | `DocumentationConfigError` | `replacement` | `util_bbdd.doc.infrastructure.renderers.shared.print_config_manager` |
 | `DOC_PATH_OUTSIDE_OUTPUT` | `InvalidArgumentError` | `path` | `util_bbdd.doc.infrastructure.renderers.markdown._writer` |
 | `DOC_PRINT_CONFIG_NOT_A_DICT` | `InvalidArgumentTypeError` | — | `util_bbdd.doc.infrastructure.renderers.shared.print_config_manager` |
 | `DRIVER_CONFIG_FILE_INVALID` | `InvalidArgumentError` | `error` | `util_bbdd._drivers._config_loader` |

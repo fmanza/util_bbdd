@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 if TYPE_CHECKING:
     from ....analysis.graphviz_ext import GraphvizRelationshipGraphExt
 
-from ...._core.exceptions import DatabaseException, DocumentationConfigError, DocumentationRenderError
+from ...._core.exceptions import DatabaseException, DocumentationConfigError, DocumentationRenderError, carried
 from ...._core.i18n import Translator
 from ....progress import ProgressReporter
 from ...domain.models import (
@@ -101,7 +101,7 @@ class DocumentationBootstrap:
             headers_config = self._headers_runtime.load_headers_config(self._headers_file)
             headers = self._headers_runtime.build_headers(headers_config)
         except (TypeError, ValueError, KeyError, OSError) as error:
-            raise DocumentationConfigError(str(error), operation="DOCUMENTATION") from error
+            raise DocumentationConfigError(str(error), operation="DOCUMENTATION", **carried(error)) from error
         template: Any = print_config.get("plantilla_word")
         if "word" in formatos and template is not None:
             template_path = Path(template).expanduser()

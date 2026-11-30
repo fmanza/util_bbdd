@@ -1,8 +1,7 @@
-"""Configuración mínima del sitio de la documentación Markdown: ``zensical.toml`` (estándar) o ``mkdocs.yml``.
+"""Configuración mínima del sitio de la documentación Markdown: ``zensical.toml``.
 
-``zensical.toml`` (5.6.0) es el formato nativo de Zensical y el que se genera por defecto; ``mkdocs.yml`` queda como
-opción en desuso (``markdown.mkdocs_yml``), que Zensical también lee. Los dos describen el mismo sitio
-(:class:`_SiteSpec`).
+``zensical.toml`` (5.6.0) es el formato nativo de Zensical. ``mkdocs.yml`` (``markdown.mkdocs_yml``, en desuso desde
+5.6.0) se retiró en 6.0.0.
 
 ``nav`` corta (portada e índices): con cientos de tablas, la barra lateral automática sería inmanejable. Mermaid
 con ``pymdownx.superfences`` (la configuración que documenta Zensical). Con ``mermaid_js``, el sitio carga un Mermaid
@@ -122,53 +121,4 @@ def zensical_toml(
     return "\n".join(lines) + "\n"
 
 
-def mkdocs_yml(
-    site_name: str,
-    *,
-    version: str,
-    with_mermaid_js: bool,
-    nav: list[tuple[str, str]],
-    mermaid_ref: str | None = None,
-    translator: Translator | None = None,
-) -> str:
-    """Texto de ``mkdocs.yml`` (en desuso desde 5.6.0: ``markdown.mkdocs_yml``; el estándar es :func:`zensical_toml`).
-
-    Mismos argumentos y mismo sitio que :func:`zensical_toml`, en el formato YAML de MkDocs.
-    """
-    spec = _spec(
-        site_name,
-        version=version,
-        with_mermaid_js=with_mermaid_js,
-        nav=nav,
-        mermaid_ref=mermaid_ref,
-        translator=translator,
-    )
-    lines = [
-        spec.header,
-        f"site_name: {_quote(spec.site_name)}",
-        "docs_dir: docs",
-        "theme:",
-        "  name: material",
-        *(["  font: false"] if spec.no_external_fonts else []),
-        "nav:",
-        *(f"  - {_quote(title)}: {path}" for title, path in spec.nav),
-        "markdown_extensions:",
-        "  - tables",
-        "  - admonition",
-        "  - attr_list",
-        "  - toc:",
-        "      permalink: true",
-        "  - pymdownx.superfences:",
-        "      custom_fences:",
-        "        - name: mermaid",
-        "          class: mermaid",
-        "          format: !!python/name:pymdownx.superfences.fence_code_format",
-    ]
-    if spec.scripts:
-        # La referencia de mermaid_js_ref va entre comillas; la ruta local es una constante.
-        scripts = [MERMAID_JS_PATH] if with_mermaid_js else [_quote(script) for script in spec.scripts]
-        lines += ["extra_javascript:", *(f"  - {script}" for script in scripts)]
-    return "\n".join(lines) + "\n"
-
-
-__all__: list[str] = ["MERMAID_JS_PATH", "mkdocs_yml", "zensical_toml"]
+__all__: list[str] = ["MERMAID_JS_PATH", "zensical_toml"]

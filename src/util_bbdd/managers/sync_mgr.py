@@ -14,6 +14,8 @@ from typing import TYPE_CHECKING, Any, Literal, Self, cast
 
 from sqlalchemy.engine.base import Engine
 
+from util_bbdd._core.exceptions import carried
+
 if TYPE_CHECKING:
     from sqlalchemy.engine.base import Engine
 
@@ -166,7 +168,7 @@ class SyncDatabaseManager(SyncCatalogFacade, DatabaseManagerSharedMixin):
             raise
         except ValueError as e:
             self.logger.error(f"❌ Error de validación: {e}")
-            raise ValidationError(str(e), db_type=self.db_type) from e
+            raise ValidationError(str(e), db_type=self.db_type, **carried(e)) from e
         except Exception as e:
             self.logger.error(f"❌ Error inesperado inicializando SyncDatabaseManager: {e}")
             # db_type por nombre: el segundo argumento posicional es operation (el error quedaba en db_type)

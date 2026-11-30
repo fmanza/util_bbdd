@@ -95,7 +95,6 @@ def test_markdown_config_defaults_and_effective_depth() -> None:
         "llms_full_txt": True,
         "readme": True,
         "zensical_toml": True,
-        "mkdocs_yml": False,
         "site_name": None,
         "mermaid_js": None,
         "mermaid_js_ref": None,

@@ -118,10 +118,11 @@ zensical build --strict     # o: zensical serve
   [Mermaid referenciado](../api/database_documentation.md#mermaid-referenciado-mermaid_js_ref).
 - **Configuración propia**: con `zensical_toml: False` no se genera el `zensical.toml`; usa el tuyo con
   `pymdownx.superfences` y la `custom_fence` de Mermaid.
-- **`mkdocs.yml` (en desuso)**: hasta 5.5.0 la carpeta traía `mkdocs.yml`. Desde 5.6.0 solo se genera con
-  `mkdocs_yml: True` (aviso en el log; se retirará en 6.0.0). Al regenerar sobre una carpeta anterior, el
-  `mkdocs.yml` sin tocar se borra como cualquier fichero generado que ya no se produce; si lo editaste, se
-  conserva. Zensical lee primero `zensical.toml`.
+- **`mkdocs.yml` (retirado en 6.0.0)**: hasta 5.5.0 la carpeta traía `mkdocs.yml`; de 5.6.0 a 5.10.0 solo con
+  `mkdocs_yml: True`. Desde 6.0.0 ya no se genera y `mkdocs_yml: True` lanza `DocumentationConfigError`
+  (`DOC_MKDOCS_YML_REMOVED`): quita la opción y usa `zensical.toml`, que lee Zensical. Al regenerar sobre una
+  carpeta anterior, el `mkdocs.yml` sin tocar se borra como cualquier fichero generado que ya no se produce; si lo
+  editaste, se conserva.
 
 ### 3.4 Versionar con git
 

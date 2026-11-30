@@ -9,7 +9,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any, ClassVar
 
-from .._core.exceptions import DocumentationConfigError
+from .._core.exceptions import DocumentationConfigError, carried
 from .._core.i18n import Locale, Translator, validate_locale
 from ..progress import CancellationToken, ProgressCallback, ProgressReporter
 from .application.ports import DocumentationSourcePort, OutputCache
@@ -79,8 +79,8 @@ class DatabaseDocumentation:
               ``col-…`` por columna (default ``True``)
             - markdown.catalog_json / llms_txt / llms_full_txt / zensical_toml: ``catalog.json`` (ADR-006), ficheros
               para LLM y ``zensical.toml`` con ``nav`` corta (default ``True``); markdown.site_name: título del sitio
-            - markdown.mkdocs_yml: ``mkdocs.yml`` con el mismo sitio (default ``False``; en desuso desde 5.6.0, se
-              retirará en 6.0.0: Zensical lee ``zensical.toml``)
+            - markdown.mkdocs_yml: retirada en 6.0.0 (``True`` lanza ``DocumentationConfigError``,
+              ``DOC_MKDOCS_YML_REMOVED``); la configuración del sitio es ``zensical.toml``
             - markdown.mermaid_js: ``mermaid.min.js`` local para publicar sin Internet
             - markdown.mermaid_js_ref: Mermaid ya publicado (ruta relativa a ``docs/`` o URL ``https://``), sin
               copiarlo; excluyente con ``mermaid_js``. Desde 5.4.0
@@ -154,7 +154,7 @@ class DatabaseDocumentation:
         try:
             self._translator: Translator = Translator(validate_locale(locale))
         except ValueError as error:
-            raise DocumentationConfigError(str(error), operation="DOCUMENTATION") from error
+            raise DocumentationConfigError(str(error), operation="DOCUMENTATION", **carried(error)) from error
         if headers_file is None:
             headers_file = _DEFAULT_HEADERS_FILES[self._translator.locale]
         self._progress = ProgressReporter("documentation", on_progress, cancel_token, self._logger)

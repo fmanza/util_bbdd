@@ -12,7 +12,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-import yaml
 
 from util_bbdd.doc.database_documentation import DatabaseDocumentation
 from util_bbdd.exceptions import DocumentationConfigError
@@ -171,23 +170,17 @@ def test_zensical_toml_without_local_mermaid_keeps_theme_fonts(sqlite_db: Path, 
     assert "extra_javascript" not in project
 
 
-def test_deprecated_mkdocs_yml_describes_the_same_site(
-    sqlite_db: Path, tmp_path: Path, caplog: pytest.LogCaptureFixture
-) -> None:
-    mermaid = tmp_path / "mermaid.min.js"
-    mermaid.write_text("window.mermaid = {};\n", encoding="utf-8")
-    markdown = {"site_name": HOSTILE_SITE_NAME, "mermaid_js": str(mermaid), "mkdocs_yml": True}
-    with caplog.at_level("WARNING"):
-        root = _generate(sqlite_db, tmp_path / "out", {**IMPRIMIR, "markdown": markdown})
+def test_mkdocs_yml_was_removed_in_6_0(sqlite_db: Path, tmp_path: Path) -> None:
+    """``markdown.mkdocs_yml=True`` (en desuso desde 5.6.0) se retiró en 6.0.0; ``False`` se acepta y no hace nada."""
+    from util_bbdd.exceptions import DocumentationConfigError
 
-    assert "markdown.mkdocs_yml está en desuso" in caplog.text
-    config = yaml.unsafe_load((root / "mkdocs.yml").read_text(encoding="utf-8"))  # el tag !!python/name lo exige
-    assert config["site_name"] == HOSTILE_SITE_NAME
-    assert config["docs_dir"] == "docs"
-    assert config["extra_javascript"] == ["assets/javascripts/mermaid.min.js"]
-    assert config["nav"] == SHORT_NAV
-    assert config["theme"] == {"name": "material", "font": False}
-    assert (root / "zensical.toml").is_file()  # el estándar se sigue generando
+    with pytest.raises(DocumentationConfigError) as raised:
+        _generate(sqlite_db, tmp_path / "out", {**IMPRIMIR, "markdown": {"mkdocs_yml": True}})
+    assert raised.value.code == "DOC_MKDOCS_YML_REMOVED"
+
+    root = _generate(sqlite_db, tmp_path / "ok", {**IMPRIMIR, "markdown": {"mkdocs_yml": False}})
+    assert not (root / "mkdocs.yml").exists()
+    assert (root / "zensical.toml").is_file()
 
 
 def test_no_site_config_when_both_are_disabled(sqlite_db: Path, tmp_path: Path) -> None:
