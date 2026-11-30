@@ -176,7 +176,14 @@ El equivalente en JSON (`.json`) tiene la misma estructura:
       validate_trace_map("trazas.toml")  # mismas reglas; no devuelve nada si es válido
   except DocumentationConfigError as error:
       print(error)  # todos los errores juntos
+      # 6.1.0: el código y cada error por separado, para mostrarlos en otro idioma
+      print(error.code)  # DOC_TRACE_MAP_INVALID
+      for issue in error.params["errors"]:
+          print(issue["code"], issue["params"])  # TRACE_MAP_UNKNOWN_FIELDS {'where': 'tables.X', 'fields': [...], ...}
   ```
+
+  Cada fallo lleva su `code` (`DOC_TRACE_MAP_EXTENSION`, `DOC_TRACE_MAP_TOO_LARGE`, `DOC_TRACE_MAP_UNREADABLE`,
+  `DOC_TRACE_MAP_INVALID`; los de `previous`, `DOC_PREVIOUS_*`): ver [Códigos de error](../api/error_codes.md).
 - **Referencias**: son texto y nunca se leen del disco. Las URL `http(s)` se enlazan; el resto (rutas,
   `fichero#Clase`) se muestra como código.
 - **Salida**:

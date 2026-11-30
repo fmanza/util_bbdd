@@ -7,6 +7,29 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [6.1.0] - 2026-11-30
+
+SemVer: MINOR. Termina G58 de util_bbdd_web en la documentación: los `DocumentationConfigError` de la configuración
+llevan un `code` y unos `params` propios en lugar del genérico `DOCUMENTATION_CONFIG_ERROR`.
+
+### Added
+
+- **doc**: `code` y `params` en los errores de configuración de la documentación: plantillas Word
+  (`DOC_WORD_TEMPLATE_NOT_FOUND`, `DOC_WORD_TEMPLATE_INVALID`, `DOC_WORD_TEMPLATE_MISSING_STYLES` con `styles`) y Excel
+  (`DOC_EXCEL_TEMPLATE_NOT_FOUND`, `_INVALID`, `_THEME_FILES`, `_NO_SHEETS`), mapa de trazabilidad
+  (`DOC_TRACE_MAP_EXTENSION`, `_TOO_LARGE`, `_UNREADABLE`, `_INVALID`), documentación anterior (`DOC_PREVIOUS_NOT_FOUND`,
+  `_TOO_LARGE`, `_UNREADABLE`, `_NOT_A_CATALOG`, `_VERSION_UNSUPPORTED`, `_ENGINE_MISMATCH`), Mermaid
+  (`DOC_MERMAID_JS_NOT_FOUND`, `DOC_MERMAID_JS_EXCLUSIVE`, `DOC_MERMAID_JS_REF_INVALID`), `DOC_BATCH_WINDOW_INVALID` y
+  `DOC_FORMAT_UNSUPPORTED`. `params` nombra los ficheros, nunca su ruta.
+- **doc**: `DOC_TRACE_MAP_INVALID` lleva en `params["errors"]` cada error del contenido del mapa como
+  `{"code": "TRACE_MAP_...", "params": {...}}` (siete códigos; `where` es la ruta del valor dentro del mapa).
+- `scripts/gen_error_codes.py` lista también esos códigos de detalle en `docs/api/error_codes.md`.
+
+### Changed
+
+- **doc**: `exc.code` de esos errores deja de ser `DOCUMENTATION_CONFIG_ERROR`. La clase no cambia: quien distinga
+  por `isinstance(exc, DocumentationConfigError)` no nota nada. El texto de `str(exc)` tampoco cambia.
+
 ## [6.0.0] - 2026-11-30
 
 SemVer: MAJOR (sesión `2026-11-30-huecos-g59-g61`, fases F1–F7). Único cambio incompatible: se retira

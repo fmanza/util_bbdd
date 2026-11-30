@@ -54,6 +54,18 @@ def explicit_codes() -> dict[str, CodeUse]:
     return dict(found)
 
 
+def trace_map_issues() -> dict[str, set[str]]:
+    """Códigos de detalle de ``DOC_TRACE_MAP_INVALID`` (6.1.0): cada ``errors.add("TRACE_MAP_...", texto, k=v)``."""
+    found: dict[str, set[str]] = defaultdict(set)
+    path = SRC / "doc" / "infrastructure" / "renderers" / "markdown" / "_trace.py"
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "add"):
+            continue
+        if node.args and isinstance(node.args[0], ast.Constant) and str(node.args[0].value).startswith("TRACE_MAP_"):
+            found[str(node.args[0].value)].update(kw.arg for kw in node.keywords if kw.arg)
+    return dict(found)
+
+
 def class_codes() -> list[tuple[str, str, str]]:
     """``(default_code, clase, primera línea del docstring)`` de las excepciones públicas."""
     sys.path.insert(0, str(SRC.parent))
@@ -102,6 +114,18 @@ def render() -> str:
         classes = ", ".join(f"`{c}`" for c in sorted(use.classes))
         modules = ", ".join(f"`{m}`" for m in sorted(use.modules))
         lines.append(f"| `{code}` | {classes} | {params} | {modules} |")
+    lines += [
+        "",
+        "## Detalle de `DOC_TRACE_MAP_INVALID`",
+        "",
+        '`params["errors"]` lista todos los errores del contenido del mapa de trazabilidad (6.1.0), cada uno como',
+        '`{"code": ..., "params": {...}}`. `where` es la ruta del valor dentro del mapa (`tables.PEDIDOS.columns.ID`).',
+        "",
+        "| `code` | `params` |",
+        "|---|---|",
+    ]
+    for code, keys in sorted(trace_map_issues().items()):
+        lines.append(f"| `{code}` | {', '.join(f'`{k}`' for k in sorted(keys)) or '—'} |")
     lines += [
         "",
         "## Códigos por clase",

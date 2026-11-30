@@ -487,7 +487,10 @@ class WordGenerator:
         resolved_template_path: Path = template_path.expanduser().resolve()
         if not resolved_template_path.is_file():
             raise DocumentationConfigError(
-                f"Plantilla Word no encontrada o no es un fichero: {resolved_template_path}", operation="DOCUMENTATION"
+                f"Plantilla Word no encontrada o no es un fichero: {resolved_template_path}",
+                operation="DOCUMENTATION",
+                code="DOC_WORD_TEMPLATE_NOT_FOUND",
+                params={"file": resolved_template_path.name},
             )
         self.logger.info(f"📄 Cargando plantilla Word: {resolved_template_path}")
         return load_document(str(resolved_template_path))

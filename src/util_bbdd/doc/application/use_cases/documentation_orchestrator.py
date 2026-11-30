@@ -106,7 +106,12 @@ class DocumentationBootstrap:
         if "word" in formatos and template is not None:
             template_path = Path(template).expanduser()
             if not template_path.is_file():
-                raise DocumentationConfigError(f"Plantilla Word no encontrada: {template}", operation="DOCUMENTATION")
+                raise DocumentationConfigError(
+                    f"Plantilla Word no encontrada: {template}",
+                    operation="DOCUMENTATION",
+                    code="DOC_WORD_TEMPLATE_NOT_FOUND",
+                    params={"file": template_path.name},
+                )
             if self._word_template_check is not None:
                 self._word_template_check(template_path)
         excel_template: Any = print_config.get("plantilla_excel")
@@ -114,7 +119,10 @@ class DocumentationBootstrap:
             excel_path = Path(excel_template).expanduser()
             if not excel_path.is_file():
                 raise DocumentationConfigError(
-                    f"Plantilla Excel no encontrada: {excel_template}", operation="DOCUMENTATION"
+                    f"Plantilla Excel no encontrada: {excel_template}",
+                    operation="DOCUMENTATION",
+                    code="DOC_EXCEL_TEMPLATE_NOT_FOUND",
+                    params={"file": excel_path.name},
                 )
             if self._excel_template_check is not None:
                 self._excel_template_check(excel_path)
@@ -136,7 +144,10 @@ class DocumentationBootstrap:
         mermaid_js: Any = markdown_cfg.get("mermaid_js")
         if mermaid_js is not None and not Path(mermaid_js).expanduser().is_file():
             raise DocumentationConfigError(
-                f"markdown.mermaid_js no es un fichero: {mermaid_js}", operation="DOCUMENTATION"
+                f"markdown.mermaid_js no es un fichero: {mermaid_js}",
+                operation="DOCUMENTATION",
+                code="DOC_MERMAID_JS_NOT_FOUND",
+                params={"file": Path(mermaid_js).name},
             )
         mermaid_ref: Any = markdown_cfg.get("mermaid_js_ref")
         if mermaid_ref is not None:
@@ -145,11 +156,15 @@ class DocumentationBootstrap:
                     "markdown.mermaid_js y markdown.mermaid_js_ref son excluyentes: copia un fichero o referencia uno "
                     "ya publicado",
                     operation="DOCUMENTATION",
+                    code="DOC_MERMAID_JS_EXCLUSIVE",
                 )
             reason = DocumentationBootstrap._mermaid_ref_error(str(mermaid_ref))
             if reason is not None:
                 raise DocumentationConfigError(
-                    f"markdown.mermaid_js_ref no válido ({reason}): {mermaid_ref!r}", operation="DOCUMENTATION"
+                    f"markdown.mermaid_js_ref no válido ({reason}): {mermaid_ref!r}",
+                    operation="DOCUMENTATION",
+                    code="DOC_MERMAID_JS_REF_INVALID",
+                    params={"value": str(mermaid_ref), "reason": reason},
                 )
 
     @staticmethod
@@ -454,7 +469,11 @@ class DocumentationOutputPlanner:
         for output_format in self._session.formatos:
             registration = self._renderer_registry.get(output_format)
             if registration is None:
-                raise DocumentationConfigError(f"Formato no soportado para documentación: {output_format}")
+                raise DocumentationConfigError(
+                    f"Formato no soportado para documentación: {output_format}",
+                    code="DOC_FORMAT_UNSUPPORTED",
+                    params={"format": output_format},
+                )
             plans.append(
                 DocumentationFormatPlan(
                     output_format=output_format,
@@ -528,7 +547,11 @@ class DocumentationOrchestrator:
         """Despacha la ejecución del plan de salida correspondiente."""
         registration = self._renderer_registry.get(plan.output_format)
         if registration is None:
-            raise DocumentationConfigError(f"Formato no soportado para documentación: {plan.output_format}")
+            raise DocumentationConfigError(
+                f"Formato no soportado para documentación: {plan.output_format}",
+                code="DOC_FORMAT_UNSUPPORTED",
+                params={"format": plan.output_format},
+            )
 
         renderer = registration.factory(
             database=self._session.database,

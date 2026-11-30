@@ -191,7 +191,10 @@ class DatabaseDocumentation:
             return cls._AUTO_OUTPUT_BATCH_WINDOW_SECONDS
         if isinstance(value, bool) or not isinstance(value, int) or value < 0:
             raise DocumentationConfigError(
-                f"batch_window_seconds debe ser un entero ≥ 0, recibido: {value!r}", operation="DOCUMENTATION"
+                f"batch_window_seconds debe ser un entero ≥ 0, recibido: {value!r}",
+                operation="DOCUMENTATION",
+                code="DOC_BATCH_WINDOW_INVALID",
+                params={"value": repr(value)},
             )
         return value
 

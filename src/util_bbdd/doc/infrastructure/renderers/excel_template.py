@@ -72,16 +72,26 @@ class ExcelTemplate:
             workbook = load_workbook(path)
         except (InvalidFileException, zipfile.BadZipFile, KeyError, ValueError, OSError) as error:
             raise DocumentationConfigError(
-                f"La plantilla Excel no es un libro .xlsx/.xltx válido: {path} ({error})", operation="DOCUMENTATION"
+                f"La plantilla Excel no es un libro .xlsx/.xltx válido: {path} ({error})",
+                operation="DOCUMENTATION",
+                code="DOC_EXCEL_TEMPLATE_INVALID",
+                params={"file": path.name},
             ) from error
         theme: bytes | None = workbook.loaded_theme
         if theme is not None and cls._THEME_RELS.search(theme):
             raise DocumentationConfigError(
                 f"El tema de la plantilla Excel {path.name} referencia imágenes u otros ficheros",
                 operation="DOCUMENTATION",
+                code="DOC_EXCEL_TEMPLATE_THEME_FILES",
+                params={"file": path.name},
             )
         if not workbook.worksheets:
-            raise DocumentationConfigError(f"La plantilla Excel {path.name} no tiene hojas", operation="DOCUMENTATION")
+            raise DocumentationConfigError(
+                f"La plantilla Excel {path.name} no tiene hojas",
+                operation="DOCUMENTATION",
+                code="DOC_EXCEL_TEMPLATE_NO_SHEETS",
+                params={"file": path.name},
+            )
         return cls(theme, workbook.worksheets[0])
 
     @classmethod

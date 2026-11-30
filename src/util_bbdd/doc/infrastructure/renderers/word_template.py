@@ -48,6 +48,8 @@ class WordTemplateValidator:
             raise DocumentationConfigError(
                 f"La plantilla Word no es un documento .docx válido: {template_path} ({error})",
                 operation="DOCUMENTATION",
+                code="DOC_WORD_TEMPLATE_INVALID",
+                params={"file": Path(template_path).name},
             ) from error
         present: set[str] = {
             str(style.name) for style in document.styles if style.type == WD_STYLE_TYPE.PARAGRAPH and style.name
@@ -70,4 +72,6 @@ class WordTemplateValidator:
                 f"A la plantilla Word {template_path.name} le faltan estilos que usa la documentación: "
                 f"{', '.join(missing)}. Añádalos a la plantilla (basta con aplicarlos una vez y guardar)",
                 operation="DOCUMENTATION",
+                code="DOC_WORD_TEMPLATE_MISSING_STYLES",
+                params={"file": template_path.name, "styles": list(missing)},
             )

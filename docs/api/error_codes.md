@@ -68,13 +68,34 @@ faltar en uno de ellos: compruébala con `exc.params.get(...)`).
 | `CONNECTION_PARAM_NOT_NUMERIC` | `InvalidArgumentError` | `db_type`, `param` | `util_bbdd.connection.config` |
 | `CONNECTION_PARAM_UNKNOWN` | `InvalidArgumentError` | `db_type`, `params`, `valid` | `util_bbdd._drivers.validator`, `util_bbdd.connection.params` |
 | `CONNECTION_REQUIRED` | `InvalidArgumentError` | — | `util_bbdd.connection.mariadb._variables` |
+| `DOC_BATCH_WINDOW_INVALID` | `DocumentationConfigError` | `value` | `util_bbdd.doc.database_documentation` |
+| `DOC_EXCEL_TEMPLATE_INVALID` | `DocumentationConfigError` | `file` | `util_bbdd.doc.infrastructure.renderers.excel_template` |
+| `DOC_EXCEL_TEMPLATE_NOT_FOUND` | `DocumentationConfigError` | `file` | `util_bbdd.doc.application.use_cases.documentation_orchestrator` |
+| `DOC_EXCEL_TEMPLATE_NO_SHEETS` | `DocumentationConfigError` | `file` | `util_bbdd.doc.infrastructure.renderers.excel_template` |
+| `DOC_EXCEL_TEMPLATE_THEME_FILES` | `DocumentationConfigError` | `file` | `util_bbdd.doc.infrastructure.renderers.excel_template` |
 | `DOC_FORMATS_EMPTY` | `InvalidArgumentError` | — | `util_bbdd.doc.infrastructure.runtime.output_runtime` |
 | `DOC_FORMATS_NOT_A_LIST` | `InvalidArgumentTypeError` | — | `util_bbdd.doc.infrastructure.runtime.output_runtime` |
-| `DOC_FORMAT_UNSUPPORTED` | `InvalidArgumentError` | `format`, `supported` | `util_bbdd.doc.infrastructure.runtime.output_runtime` |
+| `DOC_FORMAT_UNSUPPORTED` | `DocumentationConfigError`, `InvalidArgumentError` | `format`, `supported` | `util_bbdd.doc.application.use_cases.documentation_orchestrator`, `util_bbdd.doc.infrastructure.runtime.output_runtime` |
 | `DOC_HEADERS_FILE_INVALID` | `InvalidArgumentError` | `error` | `util_bbdd.doc.infrastructure.runtime.headers_runtime` |
+| `DOC_MERMAID_JS_EXCLUSIVE` | `DocumentationConfigError` | — | `util_bbdd.doc.application.use_cases.documentation_orchestrator` |
+| `DOC_MERMAID_JS_NOT_FOUND` | `DocumentationConfigError` | `file` | `util_bbdd.doc.application.use_cases.documentation_orchestrator` |
+| `DOC_MERMAID_JS_REF_INVALID` | `DocumentationConfigError` | `reason`, `value` | `util_bbdd.doc.application.use_cases.documentation_orchestrator` |
 | `DOC_MKDOCS_YML_REMOVED` | `DocumentationConfigError` | `replacement` | `util_bbdd.doc.infrastructure.renderers.shared.print_config_manager` |
 | `DOC_PATH_OUTSIDE_OUTPUT` | `InvalidArgumentError` | `path` | `util_bbdd.doc.infrastructure.renderers.markdown._writer` |
+| `DOC_PREVIOUS_ENGINE_MISMATCH` | `DocumentationConfigError` | `current`, `previous` | `util_bbdd.doc.infrastructure.renderers.markdown._changes` |
+| `DOC_PREVIOUS_NOT_A_CATALOG` | `DocumentationConfigError` | `file`, `format` | `util_bbdd.doc.infrastructure.renderers.markdown._changes` |
+| `DOC_PREVIOUS_NOT_FOUND` | `DocumentationConfigError` | `folder` | `util_bbdd.doc.infrastructure.renderers.markdown._changes` |
+| `DOC_PREVIOUS_TOO_LARGE` | `DocumentationConfigError` | `file`, `max_bytes` | `util_bbdd.doc.infrastructure.renderers.markdown._changes` |
+| `DOC_PREVIOUS_UNREADABLE` | `DocumentationConfigError` | `error`, `file` | `util_bbdd.doc.infrastructure.renderers.markdown._changes` |
+| `DOC_PREVIOUS_VERSION_UNSUPPORTED` | `DocumentationConfigError` | `file`, `found`, `supported` | `util_bbdd.doc.infrastructure.renderers.markdown._changes` |
 | `DOC_PRINT_CONFIG_NOT_A_DICT` | `InvalidArgumentTypeError` | — | `util_bbdd.doc.infrastructure.renderers.shared.print_config_manager` |
+| `DOC_TRACE_MAP_EXTENSION` | `DocumentationConfigError` | `file` | `util_bbdd.doc.infrastructure.renderers.markdown._trace` |
+| `DOC_TRACE_MAP_INVALID` | `DocumentationConfigError` | `errors`, `file` | `util_bbdd.doc.infrastructure.renderers.markdown._trace` |
+| `DOC_TRACE_MAP_TOO_LARGE` | `DocumentationConfigError` | `file`, `max_bytes` | `util_bbdd.doc.infrastructure.renderers.markdown._trace` |
+| `DOC_TRACE_MAP_UNREADABLE` | `DocumentationConfigError` | `error`, `file` | `util_bbdd.doc.infrastructure.renderers.markdown._trace` |
+| `DOC_WORD_TEMPLATE_INVALID` | `DocumentationConfigError` | `file` | `util_bbdd.doc.infrastructure.renderers.word_template` |
+| `DOC_WORD_TEMPLATE_MISSING_STYLES` | `DocumentationConfigError` | `file`, `styles` | `util_bbdd.doc.infrastructure.renderers.word_template` |
+| `DOC_WORD_TEMPLATE_NOT_FOUND` | `DocumentationConfigError` | `file` | `util_bbdd.doc.application.use_cases.documentation_orchestrator`, `util_bbdd.doc.infrastructure.renderers.word_generator` |
 | `DRIVER_CONFIG_FILE_INVALID` | `InvalidArgumentError` | `error` | `util_bbdd._drivers._config_loader` |
 | `DUMP_JOURNAL_ENGINE_MISMATCH` | `InvalidArgumentError` | `engine_dialect`, `journal`, `journal_dialect` | `util_bbdd.dump._constraints` |
 | `DUMP_JOURNAL_INVALID` | `InvalidArgumentError` | `error`, `journal` | `util_bbdd.dump._constraints` |
@@ -125,6 +146,21 @@ faltar en uno de ellos: compruébala con `exc.params.get(...)`).
 | `TABLE_FILTER_PATTERN_NOT_TEXT` | `InvalidArgumentError` | `key`, `value` | `util_bbdd.metadata.table_filter` |
 | `TABLE_FILTER_TOO_MANY_PATTERNS` | `InvalidArgumentError` | `key`, `max` | `util_bbdd.metadata.table_filter` |
 | `VALIDATOR_DB_TYPE_UNSUPPORTED` | `InvalidArgumentError` | `db_type` | `util_bbdd.validators` |
+
+## Detalle de `DOC_TRACE_MAP_INVALID`
+
+`params["errors"]` lista todos los errores del contenido del mapa de trazabilidad (6.1.0), cada uno como
+`{"code": ..., "params": {...}}`. `where` es la ruta del valor dentro del mapa (`tables.PEDIDOS.columns.ID`).
+
+| `code` | `params` |
+|---|---|
+| `TRACE_MAP_NOT_STRING` | `where` |
+| `TRACE_MAP_NOT_STRING_LIST` | `where` |
+| `TRACE_MAP_NOT_TABLE` | `where` |
+| `TRACE_MAP_ROOT_NOT_TABLE` | — |
+| `TRACE_MAP_UNKNOWN_FIELDS` | `allowed`, `fields`, `where` |
+| `TRACE_MAP_UNKNOWN_SECTIONS` | `allowed`, `sections` |
+| `TRACE_MAP_VERSION_UNSUPPORTED` | `version` |
 
 ## Códigos por clase
 

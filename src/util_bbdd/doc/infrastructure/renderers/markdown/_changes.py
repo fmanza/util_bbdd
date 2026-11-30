@@ -96,23 +96,46 @@ def load_previous(path: Path | str) -> PreviousCatalog:
     file = next((c for c in candidates if c.is_file()), None)
     # Los mensajes nombran la carpeta o el fichero, nunca la ruta completa (5.7.0, G49 de util_bbdd_web).
     if file is None:
-        raise _config_error(f"markdown.previous: no hay catalog.json en {given.name or given}")
+        raise DocumentationConfigError(
+            f"markdown.previous: no hay catalog.json en {given.name or given}",
+            operation="DOCUMENTATION",
+            code="DOC_PREVIOUS_NOT_FOUND",
+            params={"folder": given.name or str(given)},
+        )
     shown = f"{file.parent.name}/{file.name}"
     try:
         if file.stat().st_size > MAX_BYTES:
-            raise _config_error(f"markdown.previous: {shown} supera {MAX_BYTES} bytes")
+            raise DocumentationConfigError(
+                f"markdown.previous: {shown} supera {MAX_BYTES} bytes",
+                operation="DOCUMENTATION",
+                code="DOC_PREVIOUS_TOO_LARGE",
+                params={"file": shown, "max_bytes": MAX_BYTES},
+            )
         raw = file.read_bytes()
         catalog: Any = json.loads(raw)
     except DocumentationConfigError:
         raise
     except (OSError, ValueError) as error:
-        raise _config_error(f"markdown.previous: no se puede leer {shown}: {error_reason(error)}") from error
+        raise DocumentationConfigError(
+            f"markdown.previous: no se puede leer {shown}: {error_reason(error)}",
+            operation="DOCUMENTATION",
+            code="DOC_PREVIOUS_UNREADABLE",
+            params={"file": shown, "error": error_reason(error)},
+        ) from error
     if not isinstance(catalog, dict) or catalog.get("format") != CATALOG_FORMAT:
-        raise _config_error(f"markdown.previous: {shown} no es un catálogo de util_bbdd ({CATALOG_FORMAT})")
+        raise DocumentationConfigError(
+            f"markdown.previous: {shown} no es un catálogo de util_bbdd ({CATALOG_FORMAT})",
+            operation="DOCUMENTATION",
+            code="DOC_PREVIOUS_NOT_A_CATALOG",
+            params={"file": shown, "format": CATALOG_FORMAT},
+        )
     if catalog.get("format_version") != CATALOG_FORMAT_VERSION or not isinstance(catalog.get("objects"), list):
-        raise _config_error(
+        raise DocumentationConfigError(
             f"markdown.previous: versión {catalog.get('format_version')!r} del catálogo no soportada "
-            f"(esta versión de util_bbdd lee la {CATALOG_FORMAT_VERSION})"
+            f"(esta versión de util_bbdd lee la {CATALOG_FORMAT_VERSION})",
+            operation="DOCUMENTATION",
+            code="DOC_PREVIOUS_VERSION_UNSUPPORTED",
+            params={"file": shown, "found": repr(catalog.get("format_version")), "supported": CATALOG_FORMAT_VERSION},
         )
     manifest = _neighbour_manifest(file)
     return PreviousCatalog(
@@ -136,10 +159,6 @@ def _neighbour_manifest(catalog_file: Path) -> dict[str, Any]:
 
 def _str_or_none(value: Any) -> str | None:
     return value if isinstance(value, str) else None
-
-
-def _config_error(message: str) -> DocumentationConfigError:
-    return DocumentationConfigError(message, operation="DOCUMENTATION")
 
 
 # --- Comparación ---
@@ -182,8 +201,11 @@ def build_changes(
     tr = translator or Translator()
     old = previous.catalog
     if old.get("engine") != engine:
-        raise _config_error(
-            f"markdown.previous: la generación anterior es de otro motor ({old.get('engine')!r}, ahora {engine!r})"
+        raise DocumentationConfigError(
+            f"markdown.previous: la generación anterior es de otro motor ({old.get('engine')!r}, ahora {engine!r})",
+            operation="DOCUMENTATION",
+            code="DOC_PREVIOUS_ENGINE_MISMATCH",
+            params={"previous": str(old.get("engine")), "current": engine},
         )
     notices: list[str] = []
     if old.get("schema") != schema:

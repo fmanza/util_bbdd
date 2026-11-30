@@ -120,20 +120,40 @@ class TraceMap:
         file = Path(path).expanduser()
         suffix = file.suffix.lower()
         if suffix not in {".toml", ".json"}:
-            raise _config_error(f"markdown.trace_map debe ser .toml o .json: {file.name}")
+            raise DocumentationConfigError(
+                f"markdown.trace_map debe ser .toml o .json: {file.name}",
+                operation="DOCUMENTATION",
+                code="DOC_TRACE_MAP_EXTENSION",
+                params={"file": file.name},
+            )
         try:
             if file.stat().st_size > MAX_BYTES:
-                raise _config_error(f"markdown.trace_map ({file.name}) supera {MAX_BYTES} bytes")
+                raise DocumentationConfigError(
+                    f"markdown.trace_map ({file.name}) supera {MAX_BYTES} bytes",
+                    operation="DOCUMENTATION",
+                    code="DOC_TRACE_MAP_TOO_LARGE",
+                    params={"file": file.name, "max_bytes": MAX_BYTES},
+                )
             raw = file.read_bytes()
             data: Any = tomllib.loads(raw.decode("utf-8")) if suffix == ".toml" else json.loads(raw)
         except DocumentationConfigError:  # también es ValueError: se relanza tal cual
             raise
         except (OSError, ValueError) as error:  # incluye UnicodeDecodeError y TOMLDecodeError
-            raise _config_error(f"markdown.trace_map no se puede leer ({file.name}): {error_reason(error)}") from error
-        errors: list[str] = []
+            raise DocumentationConfigError(
+                f"markdown.trace_map no se puede leer ({file.name}): {error_reason(error)}",
+                operation="DOCUMENTATION",
+                code="DOC_TRACE_MAP_UNREADABLE",
+                params={"file": file.name, "error": error_reason(error)},
+            ) from error
+        errors = _Issues()
         sections = _parse(data, errors)
-        if errors:
-            raise _config_error(f"markdown.trace_map ({file.name}) no es válido: " + "; ".join(errors))
+        if errors.texts:
+            raise DocumentationConfigError(
+                f"markdown.trace_map ({file.name}) no es válido: " + "; ".join(errors.texts),
+                operation="DOCUMENTATION",
+                code="DOC_TRACE_MAP_INVALID",
+                params={"file": file.name, "errors": errors.details},
+            )
         return cls(sections)
 
     def match(self, section: str, names: list[str]) -> tuple[dict[str, TraceEntry], list[Unmatched]]:
@@ -190,8 +210,20 @@ def _match(
 # --- Validación ---
 
 
-def _config_error(message: str) -> DocumentationConfigError:
-    return DocumentationConfigError(message, operation="DOCUMENTATION")
+@dataclass
+class _Issues:
+    """Errores del contenido del mapa: el texto (en español) y, desde 6.1.0, su código y parámetros.
+
+    ``details`` va en ``params["errors"]`` de ``DOC_TRACE_MAP_INVALID``: una lista de ``{"code": ..., "params": ...}``
+    para que quien muestre el error lo componga en su idioma.
+    """
+
+    texts: list[str] = field(default_factory=list)
+    details: list[dict[str, Any]] = field(default_factory=list)
+
+    def add(self, code: str, text: str, **params: Any) -> None:
+        self.texts.append(text)
+        self.details.append({"code": code, "params": params})
 
 
 def error_reason(error: Exception) -> str:
@@ -201,21 +233,26 @@ def error_reason(error: Exception) -> str:
     return str(error)
 
 
-def _parse(data: Any, errors: list[str]) -> dict[str, dict[str, TraceEntry]]:
+def _parse(data: Any, errors: _Issues) -> dict[str, dict[str, TraceEntry]]:
     if not isinstance(data, dict):
-        errors.append("la raíz debe ser una tabla/objeto")
+        errors.add("TRACE_MAP_ROOT_NOT_TABLE", "la raíz debe ser una tabla/objeto")
         return {}
     version = data.get("version", 1)
     if version != 1:
-        errors.append(f"version {version!r} no soportada (solo 1)")
+        errors.add("TRACE_MAP_VERSION_UNSUPPORTED", f"version {version!r} no soportada (solo 1)", version=repr(version))
     unknown = sorted(set(data) - set(SECTIONS) - {"version"})
     if unknown:
-        errors.append(f"secciones desconocidas: {', '.join(unknown)} (admitidas: {', '.join(SECTIONS)})")
+        errors.add(
+            "TRACE_MAP_UNKNOWN_SECTIONS",
+            f"secciones desconocidas: {', '.join(unknown)} (admitidas: {', '.join(SECTIONS)})",
+            sections=unknown,
+            allowed=list(SECTIONS),
+        )
     sections: dict[str, dict[str, TraceEntry]] = {}
     for section in SECTIONS:
         content = data.get(section, {})
         if not isinstance(content, dict):
-            errors.append(f"«{section}» debe ser una tabla/objeto")
+            errors.add("TRACE_MAP_NOT_TABLE", f"«{section}» debe ser una tabla/objeto", where=section)
             continue
         sections[section] = {
             str(key): _entry(value, f"{section}.{key}", errors, allow_columns=section == "tables")
@@ -224,29 +261,37 @@ def _parse(data: Any, errors: list[str]) -> dict[str, dict[str, TraceEntry]]:
     return sections
 
 
-def _entry(value: Any, where: str, errors: list[str], *, allow_columns: bool) -> TraceEntry:
+def _entry(value: Any, where: str, errors: _Issues, *, allow_columns: bool) -> TraceEntry:
     if not isinstance(value, dict):
-        errors.append(f"{where}: debe ser una tabla/objeto")
+        errors.add("TRACE_MAP_NOT_TABLE", f"{where}: debe ser una tabla/objeto", where=where)
         return TraceEntry()
     allowed = _OBJECT_FIELDS if allow_columns else _COLUMN_FIELDS
     unknown = sorted(set(value) - allowed)
     if unknown:
-        errors.append(f"{where}: campos desconocidos {', '.join(unknown)} (admitidos: {', '.join(sorted(allowed))})")
+        errors.add(
+            "TRACE_MAP_UNKNOWN_FIELDS",
+            f"{where}: campos desconocidos {', '.join(unknown)} (admitidos: {', '.join(sorted(allowed))})",
+            where=where,
+            fields=unknown,
+            allowed=sorted(allowed),
+        )
     refs: dict[str, tuple[str, ...]] = {}
     for kind in [*(k for k, _ in REFERENCE_KINDS), "tags"]:
         items = value.get(kind, [])
         if not isinstance(items, list) or not all(isinstance(item, str) for item in items):
-            errors.append(f"{where}.{kind}: debe ser una lista de cadenas")
+            errors.add(
+                "TRACE_MAP_NOT_STRING_LIST", f"{where}.{kind}: debe ser una lista de cadenas", where=f"{where}.{kind}"
+            )
             items = []
         refs[kind] = tuple(item.strip() for item in items if item.strip())
     notes = value.get("notes", "")
     if not isinstance(notes, str):
-        errors.append(f"{where}.notes: debe ser una cadena")
+        errors.add("TRACE_MAP_NOT_STRING", f"{where}.notes: debe ser una cadena", where=f"{where}.notes")
         notes = ""
     columns: dict[str, TraceEntry] = {}
     raw_columns = value.get("columns", {}) if allow_columns else {}
     if not isinstance(raw_columns, dict):
-        errors.append(f"{where}.columns: debe ser una tabla/objeto")
+        errors.add("TRACE_MAP_NOT_TABLE", f"{where}.columns: debe ser una tabla/objeto", where=f"{where}.columns")
     else:
         columns = {
             str(name): _entry(column, f"{where}.columns.{name}", errors, allow_columns=False)
