@@ -7,12 +7,21 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [7.0.0] - 2026-12-09
+
+SemVer: MAJOR. Python 3.15 pasa a ser la única versión soportada; la API pública no cambia.
+
+**Migración**: quien use Python 3.12, 3.13 o 3.14 debe quedarse en 6.1.x (`util_bbdd==6.1.0`) hasta subir a 3.15.
+No hay otros cambios que requieran acción.
+
 ### Changed
 
 - **Incompatible**: Python 3.15 es la única versión soportada (`requires-python = ">=3.15"`). Quien use 3.12, 3.13
   o 3.14 (util_bbdd_web incluido) debe quedarse en 6.1.x hasta subir a 3.15. El CI (`tests.yml`, `integration.yml` y los
   workflows de documentación) solo prueba 3.15; ruff (`target-version`) y mypy (`python_version`) apuntan a 3.15.
-  Validado en local con 3.15.0 sin cambios de código.
+  Validado con 3.15.0 en local (Windows) y en el CI (Ubuntu y Windows) sin cambios de código.
+- **calidad**: ajustes automáticos de ruff con objetivo `py315` sin cambio funcional: `Generator[X]` sin argumentos
+  por defecto (UP043), anotaciones sin comillas (UP037) y `except A, B:` sin paréntesis (PEP 758).
 
 ## [6.1.0] - 2026-11-30
 

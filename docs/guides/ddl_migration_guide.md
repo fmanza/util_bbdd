@@ -185,7 +185,7 @@ El SQL de cada vista se reescribe al dialecto destino con [sqlglot](https://gith
 dependencia **opcional**:
 
 ```bash
-pip install "util_bbdd[migrate] @ git+https://github.com/fmanza/util_bbdd.git@v6.1.0"
+pip install "util_bbdd[migrate] @ git+https://github.com/fmanza/util_bbdd.git@v7.0.0"
 ```
 
 El parámetro `view_strategy` decide cómo se migran las vistas:

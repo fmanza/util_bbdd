@@ -53,7 +53,7 @@ que puede editar **Version Closer** (`.github/agents/version-closer.agent.md`):
       (N lo da `python scripts/gen_arquitectura_capas.py`)
 - [ ] `.ai/CURRENT_STATE.md`: fila de la versión, «Tests actuales» y «Próximos pasos»
 - [ ] `.ai/sessions/SESSIONS_DIGEST.md`: fila de las sesiones de la versión
-- [ ] `requires-python = ">=3.12"` sin modificar (no incrementar sin decisión explícita)
+- [ ] `requires-python = ">=3.15"` sin modificar (subido a 3.15 en 7.0.0) (no incrementar sin decisión explícita)
 
 `tests/unit/test_docs_version.py` comprueba que coinciden con `pyproject.toml` el CHANGELOG (última versión publicada),
 `README.md` (los dos), `docs/index.md`, `docs/roadmap.md` y el pie de figura de `docs/architecture.md`. Los dos
