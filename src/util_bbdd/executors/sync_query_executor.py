@@ -106,7 +106,7 @@ class SyncQueryExecutor:
         for codec in decoders:
             try:
                 return raw.decode(codec)
-            except (UnicodeDecodeError, LookupError):
+            except UnicodeDecodeError, LookupError:
                 continue
 
         return f"0x{raw.hex().upper()}"
@@ -362,7 +362,7 @@ class SyncQueryExecutor:
 
         except TimeoutError as err:
             raise QueryTimeoutError(timeout_msg) from err
-        except (QueryNotFoundError, QueryValidationError, QueryTimeoutError):
+        except QueryNotFoundError, QueryValidationError, QueryTimeoutError:
             raise
         except Exception as err:
             msg = f"Error executing query {query_name}: {str(err)}"

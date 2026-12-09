@@ -36,7 +36,7 @@ _COMMIT_FAILURE_NOTE: str = "bulk: falló el COMMIT periódico de commit_every_n
 @contextmanager
 def batch_failure_note(
     operation: str, table: str, index: int, first_row: int, rows: int, chunk: int | None = None
-) -> Generator[None, None, None]:
+) -> Generator[None]:
     """Si el lote falla, añade a la excepción (``add_note``) dónde: operación, tabla, lote y filas de la entrada.
 
     B-15 (performance-audit de bulk 2026-10-01): el error del driver no decía en qué lote de un millón de filas había

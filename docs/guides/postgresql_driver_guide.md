@@ -7,7 +7,7 @@ Instalar y configurar el driver de PostgreSQL (sync y async) para usarlo con `Sy
 ## 2. Requisitos Previos
 
 - `util_bbdd` instalado
-- Python 3.12+ (el mismo requisito que `util_bbdd`)
+- Python 3.15+ (el mismo requisito que `util_bbdd`)
 - Servidor PostgreSQL accesible (o usar Docker: `docker run -e POSTGRES_PASSWORD=secret -p 5432:5432 postgres:15`)
 - Drivers que usan los managers: **psycopg 3** (`psycopg` + `psycopg-pool`) en sync y **asyncpg** en async. `psycopg2` no
   lo usan los managers; solo aplica si pasas a `BulkCrud` un Engine `postgresql+psycopg2://` creado por ti

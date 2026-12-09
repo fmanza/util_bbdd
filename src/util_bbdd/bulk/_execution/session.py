@@ -152,7 +152,7 @@ class SessionScope:
         return self.connection is not None
 
     @contextmanager
-    def bind(self, connection: Any, commit_hook: Callable[[Any], None] | None = None) -> Generator[Any, None, None]:
+    def bind(self, connection: Any, commit_hook: Callable[[Any], None] | None = None) -> Generator[Any]:
         """Publica ``connection`` (y ``commit_hook``) para los ejecutores mientras dura el bloque, también si falla."""
         self.connection, self.commit_hook = connection, commit_hook
         try:

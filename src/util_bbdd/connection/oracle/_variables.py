@@ -182,7 +182,7 @@ class OracleVariableValidator:
             row = connection.execute(sql, {"n": name}).fetchone()
             if row and row[0] is not None:
                 return int(row[0])
-        except (SQLAlchemyError, ValueError, TypeError):
+        except SQLAlchemyError, ValueError, TypeError:
             pass
         return None
 
@@ -192,7 +192,7 @@ class OracleVariableValidator:
             row = connection.execute(sql, {"n": name}).fetchone()
             if row and row[0] is not None:
                 return str(row[0]).strip()
-        except (SQLAlchemyError, ValueError, TypeError):
+        except SQLAlchemyError, ValueError, TypeError:
             pass
         return None
 
@@ -201,7 +201,7 @@ class OracleVariableValidator:
         if val is not None:
             try:
                 return int(val)
-            except (ValueError, TypeError):
+            except ValueError, TypeError:
                 pass
         return None
 

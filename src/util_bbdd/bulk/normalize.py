@@ -58,7 +58,7 @@ def _detect_object_dtype(series: pd.Series) -> Any:
         try:
             if pd.isna(sample):
                 continue
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             pass
         return _detect_type_from_sample(sample)
     return String(255)
@@ -312,7 +312,7 @@ def _decode_bytes_to_string(value: bytes | bytearray | memoryview) -> str | byte
     raw: bytes = bytes(value) if not isinstance(value, bytes) else value
     try:
         return raw.decode("utf-8")
-    except (UnicodeDecodeError, AttributeError, TypeError):
+    except UnicodeDecodeError, AttributeError, TypeError:
         return raw
 
 
@@ -390,7 +390,7 @@ def normalize_sql_literal(value: Any) -> Any:
     try:
         if pd.isna(value):
             return None
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         pass
 
     # Tipos de Numpy escalares

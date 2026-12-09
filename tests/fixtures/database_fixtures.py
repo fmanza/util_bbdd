@@ -251,7 +251,7 @@ def sqlite_db_path(tmp_path: Path) -> str:
 
 
 @pytest.fixture(scope="function")
-def sqlite_engine(sqlite_db_path: str) -> Generator[Engine, None, None]:
+def sqlite_engine(sqlite_db_path: str) -> Generator[Engine]:
     engine = create_engine(
         f"sqlite:///{sqlite_db_path}",
         poolclass=StaticPool,
@@ -265,7 +265,7 @@ def sqlite_engine(sqlite_db_path: str) -> Generator[Engine, None, None]:
 
 
 @pytest.fixture(scope="function")
-def sqlite_engine_with_schema(sqlite_engine: Engine) -> Generator[Engine, None, None]:
+def sqlite_engine_with_schema(sqlite_engine: Engine) -> Generator[Engine]:
     with sqlite_engine.connect() as conn:
         for statement in SQLITE_SCHEMA_SQL.split(";"):
             if statement.strip():

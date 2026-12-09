@@ -578,7 +578,7 @@ class PrintConfigManager:
     def _to_positive_int(value: Any, fallback: int) -> int:
         try:
             parsed: int = int(value)
-        except (ValueError, TypeError):
+        except ValueError, TypeError:
             return fallback
         return parsed if parsed > 0 else fallback
 

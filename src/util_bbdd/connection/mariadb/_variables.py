@@ -86,13 +86,13 @@ class MySQLVariableValidator:
                 continue
             try:
                 _name, value_str = rows[0]
-            except (ValueError, TypeError, IndexError):
+            except ValueError, TypeError, IndexError:
                 # R-1 (2.2.1): una fila con otra forma lanzaba fuera y se perdían todas las variables.
                 logger.warning(f"Fila inesperada para la variable '{var_name}' en SHOW VARIABLES; se omite")
                 continue
             try:
                 result[var_name] = int(value_str)
-            except (ValueError, TypeError):
+            except ValueError, TypeError:
                 logger.warning(f"No se pudo parsear variable '{var_name}' como int: {value_str}")
 
         return result

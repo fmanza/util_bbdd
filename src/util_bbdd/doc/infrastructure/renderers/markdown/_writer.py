@@ -189,7 +189,7 @@ class StagedWriter:
         path = self.output_dir / MANIFEST_NAME
         try:
             previous = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+        except OSError, ValueError:
             return {}
         if not isinstance(previous, dict) or previous.get("format") != MANIFEST_FORMAT:
             return {}

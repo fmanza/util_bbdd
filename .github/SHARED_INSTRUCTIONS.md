@@ -25,7 +25,7 @@ conexiones pooled (sync/async), CRUD masivo, auditoría, introspección de esque
 entre esquemas, migración DDL entre motores, generación de documentación y visualización de relaciones.
 
 **Versión canónica**: consultar `pyproject.toml` antes de cerrar releases.
-**Python**: `>=3.12` según `pyproject.toml`.
+**Python**: `>=3.15` según `pyproject.toml`.
 
 ### Capacidades principales
 

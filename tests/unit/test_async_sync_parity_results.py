@@ -16,7 +16,7 @@ from util_bbdd.query import QueryRegistry
 
 
 @pytest.fixture
-def temp_queries_file() -> Generator[Path, None, None]:
+def temp_queries_file() -> Generator[Path]:
     import json
 
     queries_data = {

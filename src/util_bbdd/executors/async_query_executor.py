@@ -65,9 +65,7 @@ class AsyncQueryExecutor:
         return bound_resolver
 
     @asynccontextmanager
-    async def _timeout_context(
-        self, timeout_message: str, deadline_seconds: float | None
-    ) -> AsyncGenerator[None, None]:
+    async def _timeout_context(self, timeout_message: str, deadline_seconds: float | None) -> AsyncGenerator[None]:
         if deadline_seconds is None:
             yield
             return
@@ -268,7 +266,7 @@ class AsyncQueryExecutor:
             )
             return result
 
-        except (QueryNotFoundError, QueryValidationError, QueryTimeoutError):
+        except QueryNotFoundError, QueryValidationError, QueryTimeoutError:
             raise
         except Exception as err:
             msg = f"Error executing query {query_name}: {str(err)}"

@@ -12,7 +12,7 @@ Migrar código de versiones anteriores a v0.6.3 actualizando imports, nombres de
 
 - Versión previa a v0.6.3 instalada en el proyecto
 - Identificar si se usaban las rutas legacy (`util_bbdd.database_manager`, `util_bbdd.bulk_crud`, `util_bbdd.grafos`) o `DatabaseDocumentation` como wrapper de consultas de metadatos
-- Python 3.12+
+- Python 3.15+
 
 ## 3. Pasos
 

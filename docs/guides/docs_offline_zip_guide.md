@@ -18,7 +18,7 @@ que lo empaqueta (el antiguo plugin `documentation_zip` se retiró al pasar a Ze
 
 ## 2. Requisitos previos
 
-- Python 3.12+ (el del proyecto; el script usa `tomllib` de la stdlib y no requiere dependencias adicionales).
+- Python 3.15+ (el del proyecto; el script usa `tomllib` de la stdlib y no requiere dependencias adicionales).
 - Entorno virtual activado con las dependencias de documentación instaladas:
 
     ```bash

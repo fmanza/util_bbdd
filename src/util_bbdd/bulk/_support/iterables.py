@@ -22,7 +22,7 @@ def close_if_closable(iterable: Iterable[Any]) -> None:
 
 
 @contextmanager
-def closing_iterable[T: Iterable[Any]](iterable: T) -> Generator[T, None, None]:
+def closing_iterable[T: Iterable[Any]](iterable: T) -> Generator[T]:
     """Entrega ``iterable`` y, al salir (también por excepción), lo cierra con :func:`close_if_closable`."""
     try:
         yield iterable

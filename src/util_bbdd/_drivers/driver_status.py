@@ -26,7 +26,7 @@ def _installed(module: str) -> bool:
     """``True`` si ``module`` se puede importar; no lo importa (un driver con extensiones nativas no se carga)."""
     try:
         return importlib.util.find_spec(module) is not None
-    except (ImportError, ValueError):
+    except ImportError, ValueError:
         return False
 
 

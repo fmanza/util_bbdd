@@ -175,7 +175,7 @@ class SQLiteVariableValidator:
             row = connection.execute(text(f"PRAGMA {name}")).fetchone()
             if row:
                 return int(row[0])
-        except (SQLAlchemyError, ValueError, TypeError):
+        except SQLAlchemyError, ValueError, TypeError:
             pass
         return None
 

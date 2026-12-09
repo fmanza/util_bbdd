@@ -78,7 +78,7 @@ class TableMaintenance:
         index_mode: IndexMode | None,
         require_optimization: bool,
         validate_fks_after: bool = True,
-    ) -> Generator[MaintenanceScopeResult, None, None]:
+    ) -> Generator[MaintenanceScopeResult]:
         """Ver :meth:`BulkCrud.maintenance_scope` (``tabla`` ya reflejada)."""
         dialect: str = self.engine.dialect.name
         quoted_name = self.engine.dialect.identifier_preparer.format_table(tabla)

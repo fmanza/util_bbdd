@@ -404,7 +404,7 @@ class RejectsCoordinator:
         return self._sequence is not None
 
     @contextmanager
-    def scope(self, *, partition: int | None, row_offset: int) -> Generator[None, None, None]:
+    def scope(self, *, partition: int | None, row_offset: int) -> Generator[None]:
         """Cuerpo de ``BulkCrud.rejects_scope`` (validación y ámbito; la documentación pública está allí)."""
         # B-1 (audit-code 2026-10-02): partition va sin neutralizar al CSV (se abre en Excel); solo enteros.
         checked_partition = optional_non_negative_int(partition, "partition")
@@ -424,7 +424,7 @@ class RejectsCoordinator:
             self._sequence = None
 
     @contextmanager
-    def operation(self, tabla_destino: str, operation: str) -> Generator[IsolatedOperation, None, None]:
+    def operation(self, tabla_destino: str, operation: str) -> Generator[IsolatedOperation]:
         """Con ``on_error="isolate"``, aísla las filas erróneas de la operación (S-2); si no, no hace nada.
 
         Un ``*_from_chunks`` es una sola operación (``max_rejects`` cuenta toda la secuencia): dentro de él, el

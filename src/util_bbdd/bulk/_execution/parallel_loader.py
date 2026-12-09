@@ -918,7 +918,7 @@ class ParallelBulkLoader:
         return total
 
     @contextmanager
-    def _hoist_constraints_for_workers(self, tabla_destino: str) -> Generator[bool, None, None]:
+    def _hoist_constraints_for_workers(self, tabla_destino: str) -> Generator[bool]:
         """Deshabilita constraints globalmente antes del pool; devuelve si se hizo hoist.
 
         Devuelve ``True`` si los constraints fueron deshabilitados y los workers deben
@@ -1005,7 +1005,7 @@ class ParallelBulkLoader:
         workers: int,
         mode: IndexMode = "secondary",
         errors: list[Exception] | None = None,
-    ) -> Generator[None, None, None]:
+    ) -> Generator[None]:
         """``ParallelOptions.disable_indexes``: desactiva una vez, antes del pool, los índices secundarios no únicos.
 
         Misma estrategia que ``dump.IndexManager`` (``bulk/_support/secondary_indexes.py``), con una conexión propia y
@@ -1055,7 +1055,7 @@ class ParallelBulkLoader:
             errors.append(error)  # load() la lanza después de escribir la auditoría
 
     @contextmanager
-    def _hoist_oracle_constraints(self, tabla_destino: str) -> Generator[None, None, None]:
+    def _hoist_oracle_constraints(self, tabla_destino: str) -> Generator[None]:
         """Oracle: desactiva una vez, antes del pool, las FK, CHECK con nombre y UNIQUE; las reactiva al terminar.
 
         Hotfix 2026-10-19 (G0 de ``.ai/sessions/2026-10-18b-index-modes-bulk-dump``): cada worker lo hacía en su

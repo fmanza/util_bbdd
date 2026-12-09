@@ -2,7 +2,7 @@
 
 ## 1. Requisitos Previos
 
-- **Python 3.12+**
+- **Python 3.15+**
 - `pip` actualizado: `pip install --upgrade pip`
 - Acceso a GitHub: `util_bbdd` no está publicado en PyPI y se instala desde su repositorio
 - Driver Python del motor de base de datos que vayas a usar (ver [Paso 3](#3-drivers-por-motor))

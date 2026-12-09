@@ -199,7 +199,7 @@ class PostgreSQLVariableValidator:
                         **advice(rec),
                     )
                 )
-            except (ValueError, TypeError):
+            except ValueError, TypeError:
                 pass
 
         return findings
@@ -246,7 +246,7 @@ class PostgreSQLVariableValidator:
             max_conn = int(max_conn_str)
             pool_size = int(conn_params.get("pool_size", 5))
             max_overflow = int(conn_params.get("max_overflow", 10))
-        except (ValueError, TypeError):
+        except ValueError, TypeError:
             return
 
         total = pool_size + max_overflow

@@ -58,7 +58,7 @@ class SQLAlchemyEngineFactory:
         conn_params: dict[str, Any],
         database: str,
         sql_server_driver: str = "pymssql",
-    ) -> "Engine":
+    ) -> Engine:
         """
         Crea un Engine de SQLAlchemy basado en el tipo de base de datos.
 

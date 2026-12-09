@@ -143,7 +143,7 @@ class QueryResolver:
                 metadata={"elapsed_ms": elapsed_ms, "db_type": effective_db_type},
             )
 
-        except (QueryValidationError, QueryParameterError, QueryNotFoundError):
+        except QueryValidationError, QueryParameterError, QueryNotFoundError:
             # Re-raise errores conocidos sin envolver
             raise
 

@@ -173,7 +173,7 @@ class SQLServerVariableValidator:
             row = connection.execute(sql, {"n": config_name}).fetchone()
             if row:
                 return int(row[0])
-        except (SQLAlchemyError, ValueError, TypeError):
+        except SQLAlchemyError, ValueError, TypeError:
             pass
         return None
 
@@ -183,7 +183,7 @@ class SQLServerVariableValidator:
             row = connection.execute(sql, {"db": database}).fetchone()
             if row:
                 return int(row[0])
-        except (SQLAlchemyError, ValueError, TypeError):
+        except SQLAlchemyError, ValueError, TypeError:
             pass
         return None
 
