@@ -816,7 +816,7 @@ class BulkCrud:
         return offset + index * self._batch_sizes[operation]
 
     @contextmanager
-    def rejects_scope(self, *, partition: int | None = None, row_offset: int = 0) -> Generator[None, None, None]:
+    def rejects_scope(self, *, partition: int | None = None, row_offset: int = 0) -> Generator[None]:
         """Agrupa varias operaciones en una sola secuencia de entrada para los rechazos (``on_error="isolate"``).
 
         Dentro del bloque, las operaciones comparten un presupuesto de ``max_rejects`` y la columna ``fila`` del CSV de
@@ -864,7 +864,7 @@ class BulkCrud:
         total: int | None,
         on_progress: ProgressCallback | None,
         cancel_token: CancellationToken | None,
-    ) -> Generator[BatchProgress | None, None, None]:
+    ) -> Generator[BatchProgress | None]:
         """Progreso y cancelación de una operación pública (G1), enganchados a los dos ejecutores mientras dura.
 
         Comprueba la cancelación antes de empezar (cancelada, no toca nada) y emite el evento inicial. En el worker de
@@ -1314,7 +1314,7 @@ class BulkCrud:
             yield block
 
     @contextmanager
-    def __blocks_transaction(self) -> Generator[None, None, None]:
+    def __blocks_transaction(self) -> Generator[None]:
         """Una transacción para todos los bloques (P-07): la de ``bulk_session`` si ya está abierta, o una nueva.
 
         Equivale a lo anterior, cuando todos los lotes iban en una sola llamada al ejecutor: atómica, o
@@ -1662,7 +1662,7 @@ class BulkCrud:
         return self._batch_statement_executor.rows_committed
 
     @contextmanager
-    def bulk_session(self, *, atomic: bool = True) -> Generator[None, None, None]:
+    def bulk_session(self, *, atomic: bool = True) -> Generator[None]:
         """Context manager que reutiliza una única conexión de BD para múltiples operaciones bulk.
 
         Usar cuando se invoca ``bulk_insert_from_df`` repetidamente (p.ej. en un loop
@@ -1768,7 +1768,7 @@ class BulkCrud:
         disable_indexes: bool | IndexMode = False,
         require_optimization: bool = False,
         validate_fks_after: bool = True,
-    ) -> Generator[MaintenanceScopeResult, None, None]:
+    ) -> Generator[MaintenanceScopeResult]:
         """Context manager que prepara la tabla para una carga de alto volumen (>1M).
 
         Deshabilita temporalmente las comprobaciones de integridad y (opcionalmente)

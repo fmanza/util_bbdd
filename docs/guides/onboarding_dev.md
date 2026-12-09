@@ -9,9 +9,9 @@
 
 | Herramienta | Versión mínima | Verificar con | Notas |
 |---|---|---|---|
-| Python | 3.12 | `python --version` | 3.12, 3.13 o 3.14 soportados. En Windows: `py --version` |
+| Python | 3.15 | `python --version` | Única versión soportada (`requires-python >=3.15`). En Windows: `py --version` |
 | Git | 2.x | `git --version` | Necesario para clonar y gestionar ramas |
-| pip | 23.x | `pip --version` | Incluido con Python 3.12+ |
+| pip | 23.x | `pip --version` | Incluido con Python 3.15+ |
 | Acceso a GitHub | — | `git ls-remote https://github.com/fmanza/util_bbdd.git HEAD` | Para clonar el repositorio (ver §2) |
 | Graphviz (binario `dot`) | — | `dot -V` | **Opcional** — solo para `analysis/` (grafos). El paquete Python `graphviz>=0.20` va en el extra `.[analysis]` |
 
@@ -197,7 +197,7 @@ python -m ruff check src tests --fix
 python -m mypy src tests/unit/test_protocol_conformance.py
 ```
 
-Configurado en `pyproject.toml [tool.mypy]`: Python 3.12, `warn_return_any`, `check_untyped_defs`. Los drivers externos (oracledb, openpyxl, psycopg, asyncpg, etc.) tienen `ignore_missing_imports = true`; El segundo argumento verifica, con firmas incluidas, que las implementaciones reales cumplen los Protocols que sustituyen a un import de capa superior (Regla #6, `docs/architecture.md`); `mypy src` por sí solo no lo cubre.
+Configurado en `pyproject.toml [tool.mypy]`: Python 3.15, `warn_return_any`, `check_untyped_defs`. Los drivers externos (oracledb, openpyxl, psycopg, asyncpg, etc.) tienen `ignore_missing_imports = true`; El segundo argumento verifica, con firmas incluidas, que las implementaciones reales cumplen los Protocols que sustituyen a un import de capa superior (Regla #6, `docs/architecture.md`); `mypy src` por sí solo no lo cubre.
 
 ### Tests
 
@@ -318,7 +318,7 @@ Ejecuta estos comandos en orden. Si todos producen el output esperado, el entorn
 
 | Verificación | Comando | Output esperado |
 |---|---|---|
-| Python versión correcta | `python --version` | `Python 3.12.x` (o 3.13 / 3.14) |
+| Python versión correcta | `python --version` | `Python 3.15.x` |
 | Paquete instalado | `python -c "from importlib.metadata import version; print(version('util_bbdd'))"` | La versión de `pyproject.toml` (p. ej. `3.0.3`) |
 | Manager sync funciona | `python -c "from util_bbdd import SyncDatabaseManager; m = SyncDatabaseManager(db_type='sqlite', conn_params={'database': ':memory:'}); print(m.get_tables()); m.close()"` | `[]` |
 | ruff sin errores | `python -m ruff check src tests` | Sin output (sin errores) |

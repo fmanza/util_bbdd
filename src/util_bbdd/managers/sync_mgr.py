@@ -369,7 +369,7 @@ class SyncDatabaseManager(SyncCatalogFacade, DatabaseManagerSharedMixin):
         """Ejecuta operación del manager con passthrough de errores de dominio."""
         try:
             return action()
-        except (DatabaseOperationError, QueryError):
+        except DatabaseOperationError, QueryError:
             raise
         except Exception as err:
             self.logger.error(f"❌ {error_message}: {err}")
@@ -907,7 +907,7 @@ class SyncDatabaseManager(SyncCatalogFacade, DatabaseManagerSharedMixin):
 
     # ==================== MÉTODO PARA SQLALCHEMY ====================
 
-    def get_sqlalchemy_engine(self) -> "Engine":
+    def get_sqlalchemy_engine(self) -> Engine:
         """
         Obtiene el Engine de SQLAlchemy del manager (se crea en la primera llamada y se reutiliza).
 
@@ -971,7 +971,7 @@ class SyncDatabaseManager(SyncCatalogFacade, DatabaseManagerSharedMixin):
 
     # ==================== CONTEXT MANAGER ====================
 
-    def __enter__(self) -> "SyncDatabaseManager":
+    def __enter__(self) -> SyncDatabaseManager:
         """Context manager entry"""
         return self
 

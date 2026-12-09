@@ -123,7 +123,7 @@ def _missing_dev_dependencies() -> list[str]:
     try:
         with (PROJECT_ROOT / "pyproject.toml").open("rb") as fh:
             dev = tomllib.load(fh)["project"]["optional-dependencies"]["dev"]
-    except (OSError, KeyError, tomllib.TOMLDecodeError):
+    except OSError, KeyError, tomllib.TOMLDecodeError:
         return []
     missing: list[str] = []
     for spec in dev:

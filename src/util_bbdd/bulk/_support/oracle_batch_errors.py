@@ -75,7 +75,7 @@ def execute_single_row(cursor: Any, statement: str, parameters: Any, context: An
 
 
 @contextmanager
-def collect(*, single_row: bool = False) -> Generator[list[Any], None, None]:
+def collect(*, single_row: bool = False) -> Generator[list[Any]]:
     """Activa el colector en este hilo; devuelve la lista de errores de fila (objetos con ``offset`` y ``full_code``).
 
     Args:

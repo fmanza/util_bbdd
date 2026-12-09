@@ -7,6 +7,13 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- **Incompatible**: Python 3.15 es la única versión soportada (`requires-python = ">=3.15"`). Quien use 3.12, 3.13
+  o 3.14 (util_bbdd_web incluido) debe quedarse en 6.1.x hasta subir a 3.15. El CI (`tests.yml`, `integration.yml` y los
+  workflows de documentación) solo prueba 3.15; ruff (`target-version`) y mypy (`python_version`) apuntan a 3.15.
+  Validado en local con 3.15.0 sin cambios de código.
+
 ## [6.1.0] - 2026-11-30
 
 SemVer: MINOR. Termina G58 de util_bbdd_web en la documentación: los `DocumentationConfigError` de la configuración

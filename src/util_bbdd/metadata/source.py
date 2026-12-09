@@ -278,7 +278,7 @@ class CatalogSource(_SourceBase):
         version_str = str(rows[0][0]).strip()
         try:
             version_tuple = tuple(int(x) for x in version_str.split("."))
-        except (ValueError, AttributeError):
+        except ValueError, AttributeError:
             return  # Formato inesperado; usar variante por defecto
 
         # Obtener la variante correcta según la versión
@@ -449,7 +449,7 @@ class AsyncCatalogSource(_SourceBase):
         version_str = str(rows[0][0]).strip()
         try:
             version_tuple = tuple(int(x) for x in version_str.split("."))
-        except (ValueError, AttributeError):
+        except ValueError, AttributeError:
             return  # Formato inesperado; usar variante por defecto
 
         # Obtener la variante correcta según la versión

@@ -565,7 +565,7 @@ class SqlDiffReporter:
         try:
             pk: ReflectedPrimaryKeyConstraint = self._source_meta().get("pk", table_name)
             return list(pk.get("constrained_columns", []))
-        except (OperationalError, DatabaseError, NotImplementedError):
+        except OperationalError, DatabaseError, NotImplementedError:
             self.logger.warning(
                 "Inspector: no se pudo obtener PK de '%s'.",
                 table_name,
@@ -586,7 +586,7 @@ class SqlDiffReporter:
                 self._fk_cache[table_name] = list(
                     self._source_meta().get("fks", table_name),
                 )
-            except (OperationalError, DatabaseError, NotImplementedError):
+            except OperationalError, DatabaseError, NotImplementedError:
                 self.logger.warning(
                     "Inspector: no se pudieron obtener FKs de '%s'.",
                     table_name,
@@ -607,7 +607,7 @@ class SqlDiffReporter:
                 self._idx_cache[table_name] = list(
                     self._source_meta().get("indexes", table_name),
                 )
-            except (OperationalError, DatabaseError, NotImplementedError):
+            except OperationalError, DatabaseError, NotImplementedError:
                 self.logger.warning(
                     "Inspector: no se pudieron obtener índices de '%s'.",
                     table_name,

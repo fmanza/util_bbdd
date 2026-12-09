@@ -53,7 +53,7 @@ def parse_close_timeout(value: Any, default: float = DEFAULT_CLOSE_TIMEOUT_SECON
     """
     try:
         timeout = float(value)
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return default
     return timeout if timeout > 0 else None
 

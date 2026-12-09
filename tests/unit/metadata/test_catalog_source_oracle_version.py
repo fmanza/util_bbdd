@@ -276,7 +276,7 @@ class TestCatalogSourceVersionResolutionEdgeCases:
         # Should handle gracefully without crashing
         try:
             source.current_schema()
-        except (ValueError, IndexError):
+        except ValueError, IndexError:
             # It's acceptable to raise on malformed input
             pass
 

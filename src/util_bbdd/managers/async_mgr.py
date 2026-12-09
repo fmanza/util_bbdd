@@ -178,7 +178,7 @@ class AsyncDatabaseManager(AsyncCatalogFacade, DatabaseManagerSharedMixin):
         """Ejecuta operación del manager con passthrough de errores de dominio."""
         try:
             return await maybe_await(action())
-        except (DatabaseOperationError, QueryError):
+        except DatabaseOperationError, QueryError:
             raise
         except Exception as err:
             self.logger.error(f"❌ {error_message}: {err}")

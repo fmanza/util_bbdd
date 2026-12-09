@@ -830,7 +830,7 @@ class SchemaComparator:
             return None
         try:
             return make_url(str(url_raw))
-        except (ArgumentError, ValueError):
+        except ArgumentError, ValueError:
             return None
 
     @staticmethod

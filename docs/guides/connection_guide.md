@@ -12,7 +12,7 @@ HSQLDB**. HSQLDB solo dispone de modo **síncrono** (sus factorías async lanzan
 
 ## 2. Requisitos Previos
 
-- Python 3.12+ con `util_bbdd` instalado.
+- Python 3.15+ con `util_bbdd` instalado.
 - El driver del motor instalado (ver tabla en §3.1 y [Instalación §3](../installation.md)).
 - Datos de conexión del motor (host/puerto/servicio/fichero según el caso) y credenciales.
 - El `conn_params` se aporta **externamente**: la librería valida `db_type` y los parámetros, pero

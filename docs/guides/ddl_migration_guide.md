@@ -20,7 +20,7 @@ la estructura, usa la [guía de volcado de datos](dump_guide.md).
 
 ## 2. Requisitos Previos
 
-- Python 3.12+ con `util_bbdd` y el driver del motor **origen** instalado (ver [Instalación](../installation.md)).
+- Python 3.15+ con `util_bbdd` y el driver del motor **origen** instalado (ver [Instalación](../installation.md)).
 - Un `SyncDatabaseManager` **activo** del motor origen (o un `MetadataSource`) con permiso para leer su catálogo: el
   usuario debe ver los objetos del schema (en Oracle, en las vistas `ALL_*` del owner).
 - El nombre del **schema/owner** a migrar (en Oracle, en mayúsculas; en SQL Server, el schema, p. ej. `dbo`; en

@@ -16,7 +16,7 @@ La colocación de los nodos, la capa de cada paquete y las marcas numeradas (hoy
 
 ## 2. Requisitos Previos
 
-- Python 3.12 o superior. El script usa solo la biblioteca estándar.
+- Python 3.15 o superior. El script usa solo la biblioteca estándar.
 - Repositorio `util_bbdd` clonado. Las rutas son relativas a la raíz del repositorio, así que puede lanzarse desde cualquier directorio.
 - Para la verificación de la sección 4: `zensical` instalado (`pip install -e ".[docs]"`).
 

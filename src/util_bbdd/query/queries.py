@@ -203,7 +203,7 @@ class DatabaseQueries:
         raw_port: Any = self.db_metadata.get("default_port", 0)
         try:
             return int(raw_port)
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             return 0
 
     def get_installation_commands(self) -> dict[str, Any]:

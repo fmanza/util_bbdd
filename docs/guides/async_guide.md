@@ -6,7 +6,7 @@ Configurar `AsyncDatabaseManager` y usar patrones de concurrencia async/await en
 
 ## 2. Requisitos Previos
 
-- Python 3.12+
+- Python 3.15+
 - Driver async instalado para el motor objetivo:
   - PostgreSQL: `asyncpg` (extra `postgresql`)
   - MariaDB (`db_type="mariadb"`) y MySQL (`db_type="mysql"`): `aiomysql` (extras `mariadb` / `mysql`)

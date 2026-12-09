@@ -150,7 +150,7 @@ def _neighbour_manifest(catalog_file: Path) -> dict[str, Any]:
     for candidate in (catalog_file.parent.parent / "manifest.json", catalog_file.parent / "manifest.json"):
         try:
             data = json.loads(candidate.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+        except OSError, ValueError:
             continue
         if isinstance(data, dict) and data.get("format") == "util_bbdd.doc.markdown":
             return data

@@ -95,7 +95,7 @@ def sqlite_db_path(tmp_path: Path) -> str:
 
 
 @pytest.fixture(scope="function")
-def sqlite_engine(sqlite_db_path: str) -> Generator[Engine, None, None]:
+def sqlite_engine(sqlite_db_path: str) -> Generator[Engine]:
     """Engine SQLite REAL sin mocks ni pooling."""
     engine = create_engine(
         f"sqlite:///{sqlite_db_path}", poolclass=StaticPool, connect_args={"check_same_thread": False}
@@ -116,7 +116,7 @@ def sqlite_engine(sqlite_db_path: str) -> Generator[Engine, None, None]:
 
 
 @pytest.fixture(scope="function")
-def sqlite_engine_with_schema(sqlite_engine: Engine) -> Generator[Engine, None, None]:
+def sqlite_engine_with_schema(sqlite_engine: Engine) -> Generator[Engine]:
     """Engine SQLite populate con schema y datos de prueba."""
     # Crear tablas
     with sqlite_engine.connect() as conn:
@@ -154,7 +154,7 @@ def sqlite_engine_with_schema(sqlite_engine: Engine) -> Generator[Engine, None, 
 
 
 @pytest.fixture(scope="function")
-def sql_queries_json_path(sqlite_db_path: str) -> Generator[str, None, None]:
+def sql_queries_json_path(sqlite_db_path: str) -> Generator[str]:
     """Proporciona la ruta a sql_queries.json temporal."""
     json_path = str(Path(sqlite_db_path).with_name("sql_queries.json"))
 
@@ -183,7 +183,7 @@ def sqlite_connection_config(sqlite_db_path: str, sql_queries_json_path: str) ->
 @pytest_asyncio.fixture
 async def async_manager_with_schema(
     sqlite_engine_with_schema: Engine, sqlite_db_path: str, sql_queries_json_path: str
-) -> AsyncGenerator[AsyncDatabaseManager, None]:
+) -> AsyncGenerator[AsyncDatabaseManager]:
     """Proporciona un AsyncDatabaseManager configurado con schema."""
     from util_bbdd.query import QueryRegistry, QueryResolver
 
