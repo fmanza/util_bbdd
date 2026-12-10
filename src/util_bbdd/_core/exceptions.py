@@ -411,6 +411,19 @@ class DocumentationRenderError(DocumentationError):
     """
 
 
+class GraphvizRenderError(DocumentationRenderError, RuntimeError):
+    """Graphviz (``dot``) terminó con error o por una señal al dibujar un diagrama (7.1.0; util_bbdd_web G62).
+
+    Código ``DOC_GRAPHVIZ_FAILED`` y ``params`` con ``table`` (tabla del diagrama), ``returncode`` (negativo = señal)
+    y ``stderr`` (primera línea no vacía). El ``graphviz.CalledProcessError`` original queda en ``__cause__``.
+
+    Hereda también de ``RuntimeError``: hasta 7.0 se lanzaba un ``RuntimeError`` y quien lo capturaba así (los
+    renderers de Word y HTML, que siguen con el resto del documento) sigue funcionando.
+    """
+
+    default_code: ClassVar[str] = "DOC_GRAPHVIZ_FAILED"
+
+
 # ============================================================================
 # Categoría 8: Errores del módulo dump/
 # ============================================================================

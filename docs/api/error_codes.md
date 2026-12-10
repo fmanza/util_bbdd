@@ -184,6 +184,7 @@ Los `raise` sin `code` llevan el de su clase (`default_code`: el nombre en mayú
 | `DOCUMENTATION_CONFIG_ERROR` | `DocumentationConfigError` | Error en configuración del generador documental. |
 | `DOCUMENTATION_ERROR` | `DocumentationError` | Excepción base para errores del módulo de documentación (doc/). |
 | `DOCUMENTATION_RENDER_ERROR` | `DocumentationRenderError` | Error generando un documento de salida. |
+| `DOC_GRAPHVIZ_FAILED` | `GraphvizRenderError` | Graphviz (``dot``) terminó con error o por una señal al dibujar un diagrama (7.1.0; util_bbdd_web G62). |
 | `DRIVER_CONFIGURATION_ERROR` | `DriverConfigurationError` | Error configurando driver. |
 | `DRIVER_ERROR` | `DriverError` | Error relacionado con drivers. |
 | `DRIVER_NOT_FOUND_ERROR` | `DriverNotFoundError` | Driver requerido no está instalado. |

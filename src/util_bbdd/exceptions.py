@@ -32,6 +32,7 @@ from ._core.exceptions import (
     DumpConstraintError,
     DumpError,
     DumpReportError,
+    GraphvizRenderError,
     IndexRebuildError,
     InvalidArgumentError,
     InvalidArgumentTypeError,
@@ -101,6 +102,7 @@ __all__: list[str] = [
     "DocumentationError",
     "DocumentationConfigError",
     "DocumentationRenderError",
+    "GraphvizRenderError",
     # Volcado de datos
     "DumpError",
     "DumpConstraintError",
