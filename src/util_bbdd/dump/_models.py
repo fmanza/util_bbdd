@@ -6,6 +6,9 @@ Separados en un módulo propio para romper la dependencia circular entre
 
 from __future__ import annotations
 
+import hashlib
+import json
+
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -400,6 +403,34 @@ class DumpPlan:
     tables: tuple[DumpPlanTable, ...]
     warnings: tuple[DumpPlanWarning, ...]
     constraints_managed: bool
+
+    def fingerprint(self) -> str:
+        """Huella (SHA-256 hex) de lo que cargaría el volcado (7.1.0, util_bbdd_web G66).
+
+        Cubre, por tabla, origen, destino, posición de carga, ciclo, columnas omitidas, obligatorias sin valor y
+        referencias fuera del volcado; los ciclos (ordenados), las tablas sin destino y ``constraints_managed``. No
+        cubre los avisos (su texto puede cambiar) ni las filas. Sirve para comprobar, antes de escribir, que el
+        catálogo no cambió desde la vista previa: compara la huella de un ``plan()`` nuevo con la guardada.
+
+        Estable entre versiones menores: solo puede cambiar en una versión mayor.
+
+        Example:
+            >>> plan = orchestrator.plan()  # doctest: +SKIP
+            >>> orchestrator.plan().fingerprint() == plan.fingerprint()  # doctest: +SKIP
+            True
+        """
+        shape = {
+            "tables": [
+                [t.table_name, t.target_table, t.load_order_position, t.in_cycle, list(t.skipped_columns),
+                 list(t.required_target_columns), list(t.outside_references)]
+                for t in self.tables
+            ],
+            "cycles": sorted(sorted(group) for group in self.cycles),
+            "missing_target": sorted(self.missing_target),
+            "constraints_managed": self.constraints_managed,
+        }  # fmt: skip
+        payload = json.dumps(shape, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
+        return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
 @dataclass
