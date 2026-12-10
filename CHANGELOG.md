@@ -7,6 +7,39 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [7.1.0] - 2026-12-11
+
+SemVer: MINOR. Solo añadidos compatibles: responsabilidades que util_bbdd_web resolvía por su cuenta (G62-G68 de su
+registro de huecos). No hay cambios que requieran acción.
+
+### Added
+
+- **doc/analysis**: `GraphvizRenderError` (código `DOC_GRAPHVIZ_FAILED`, `params` `table`, `returncode` y `stderr`)
+  cuando `dot` termina con error o por una señal. Es `DocumentationRenderError` y también `RuntimeError`, lo que se
+  lanzaba hasta ahora; el `graphviz.CalledProcessError` sigue en `__cause__` (G62).
+- **exceptions**: `category` en `DatabaseException` y subclases (`driver`, `timeout`, `config`, `connection`,
+  `other`), alias de tipo `ErrorCategory` y columna en el [catálogo de códigos](docs/api/error_codes.md) (G63).
+- **exceptions**: `sanitize_error_message(error)`, el saneado de mensajes del motor de `dump` (4.4.0) ahora público
+  (G68).
+- **validators**: `validate_read_only(sql, db_type)`, una única sentencia de lectura según sqlglot (extra `migrate`),
+  con códigos `SQL_READ_ONLY_*`; `READ_ONLY_DIALECTS` con los motores admitidos (G65).
+- **dump/migrate**: `DumpPlan.fingerprint()` (estructura del volcado, sin avisos ni filas) y
+  `MigrationPlan.fingerprint()` (igual a `statements_sha256()`), estables entre versiones menores (G66).
+- **bulk**: `BulkCrud.preview(df, tabla, operation=..., mapping=...)` → `BulkPreview` (mapeo, problemas con código
+  `BULK_PREVIEW_*`, filas, coincidencias por PK y `fingerprint()`), sin escribir; `BulkPreviewIssue` (G67).
+
+### Changed
+
+- **bulk**: los mensajes de error de `ParallelLoadResult.partition_errors`, `PKSyncResult.error_msg`, las constraints
+  de `maintenance_scope` y los índices secundarios pasan por `sanitize_error_message`: primera línea, sin sentencia,
+  parámetros, URL ni valores de filas (G68). El texto de los errores no saneados antes era más largo.
+
+### Tests
+
+- Toda plantilla Word mala (inexistente, no ZIP, Excel renombrado, sin estilos) falla al construir
+  `DatabaseDocumentation` con su código `DOC_WORD_TEMPLATE_*`, y cada estilo que aplica `WordGenerator` está en
+  `WordTemplateValidator.REQUIRED_STYLES` (G64).
+
 ## [7.0.1] - 2026-12-10
 
 SemVer: PATCH. Solo cambian los mínimos de las dependencias; la API pública no cambia.

@@ -18,6 +18,7 @@ from .mariadb_validator import MariaDBValidator
 from .mysql_validator import MySQLValidator
 from .oracle_validator import OracleValidator
 from .postgresql_validator import PostgreSQLValidator
+from .read_only import READ_ONLY_DIALECTS, validate_read_only
 from .sqlite_validator import SQLiteValidator
 from .sqlserver_validator import SQLServerValidator
 
@@ -90,4 +91,6 @@ __all__ = [
     "SQLServerValidator",
     "SQLiteValidator",
     "get_type_validator",
+    "READ_ONLY_DIALECTS",
+    "validate_read_only",
 ]

@@ -126,6 +126,27 @@ print(crud.parallel_plan("insert", len(df)).reasons)  # por qué irá en serie o
 crud.bulk_insert_from_df(df, "ventas", generar_sql=False)
 ```
 
+### Vista previa sin escribir (7.1.0)
+
+`crud.preview(df, tabla, operation=..., mapping=None)` devuelve un `BulkPreview` sin tocar los datos: el mapeo de
+columnas (`mapping`, explícito o por nombre sin distinguir mayúsculas), las columnas ignoradas y enviadas, los
+problemas que impiden la carga (`issues`, cada uno con un código `BULK_PREVIEW_*` y `params`), las filas y, en
+UPDATE/DELETE (o INSERT con la PK), las filas distintas del destino con esas claves (`matches`). `preview.ok` dice si
+se puede cargar y `preview.fingerprint()` identifica la estructura (operación, tabla, columnas, PK y mapeo), no los
+datos: compárala con la de una vista previa nueva antes de cargar.
+
+```python
+preview = crud.preview(df, "clientes", operation="update", mapping={"codigo": "id", "poblacion": "ciudad"})
+if preview.ok:
+    crud.bulk_update_from_df(df.rename(columns=dict(preview.mapping))[list(preview.mapping.values())], "clientes")
+else:
+    print([(issue.code, dict(issue.params)) for issue in preview.issues])
+```
+
+Códigos: `BULK_PREVIEW_UNKNOWN_COLUMNS`, `BULK_PREVIEW_MAPPING_NOT_IN_FRAME`, `BULK_PREVIEW_NO_COLUMNS`,
+`BULK_PREVIEW_MISSING_REQUIRED`, `BULK_PREVIEW_NO_PRIMARY_KEY`, `BULK_PREVIEW_MISSING_PRIMARY_KEY`,
+`BULK_PREVIEW_NOTHING_TO_UPDATE`, `BULK_PREVIEW_IDENTITY_CONFLICT` y `BULK_PREVIEW_IDENTITY_ALWAYS`.
+
 ### Contrato de salida
 
 - Los métodos de escritura (`bulk_insert_from_df`, `bulk_update_from_df`, `bulk_delete_from_df`) retornan `None`.

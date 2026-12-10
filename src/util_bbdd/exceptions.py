@@ -32,6 +32,8 @@ from ._core.exceptions import (
     DumpConstraintError,
     DumpError,
     DumpReportError,
+    ErrorCategory as ErrorCategory,  # alias de tipo (7.1.0): fuera de __all__
+    GraphvizRenderError,
     IndexRebuildError,
     InvalidArgumentError,
     InvalidArgumentTypeError,
@@ -57,6 +59,7 @@ from ._core.exceptions import (
     SchemaDiffValidationError,
     ValidationError,
 )
+from ._core.sanitize import sanitize_error_message as sanitize_error_message  # función (7.1.0): fuera de __all__
 
 __all__: list[str] = [
     # Base
@@ -101,6 +104,7 @@ __all__: list[str] = [
     "DocumentationError",
     "DocumentationConfigError",
     "DocumentationRenderError",
+    "GraphvizRenderError",
     # Volcado de datos
     "DumpError",
     "DumpConstraintError",

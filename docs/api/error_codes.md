@@ -137,6 +137,12 @@ faltar en uno de ellos: compruébala con `exc.params.get(...)`).
 | `QUERY_DB_TYPE_UNSUPPORTED` | `InvalidArgumentError` | `db_type`, `supported` | `util_bbdd.query.queries` |
 | `QUERY_FILE_INVALID` | `InvalidArgumentError` | `error` | `util_bbdd.query.registry` |
 | `READ_ONLY_DB_TYPE_REQUIRED` | `InvalidArgumentError` | `supported` | `util_bbdd.executors._read_only` |
+| `SQL_READ_ONLY_ENGINE_UNSUPPORTED` | `InvalidArgumentError` | `engine` | `util_bbdd.validators.read_only` |
+| `SQL_READ_ONLY_FORBIDDEN_NODE` | `InvalidArgumentError` | `node` | `util_bbdd.validators.read_only` |
+| `SQL_READ_ONLY_NOT_A_QUERY` | `InvalidArgumentError` | `node` | `util_bbdd.validators.read_only` |
+| `SQL_READ_ONLY_PARSE_ERROR` | `InvalidArgumentError` | — | `util_bbdd.validators.read_only` |
+| `SQL_READ_ONLY_SINGLE_STATEMENT` | `InvalidArgumentError` | `count` | `util_bbdd.validators.read_only` |
+| `SQL_READ_ONLY_SQLGLOT_MISSING` | `DriverNotFoundError` | — | `util_bbdd.validators.read_only` |
 | `STORAGE_INVENTORY_UNSUPPORTED` | `InvalidArgumentError` | `db_type` | `util_bbdd.metadata.storage` |
 | `STORAGE_TABLESPACE_REQUIRED` | `InvalidArgumentError` | `db_type` | `util_bbdd.metadata.storage` |
 | `TABLE_FILTER_NOT_A_DICT` | `InvalidArgumentError` | `key` | `util_bbdd.metadata.table_filter` |
@@ -165,52 +171,54 @@ faltar en uno de ellos: compruébala con `exc.params.get(...)`).
 ## Códigos por clase
 
 Los `raise` sin `code` llevan el de su clase (`default_code`: el nombre en mayúsculas con guiones bajos) y
-`params` vacío.
+`params` vacío. `category` (7.1.0) agrupa las clases en familias estables: `driver`, `timeout`, `config`,
+`connection` y `other`; una subclase hereda la de su clase base.
 
-| `code` | Excepción | Descripción |
-|---|---|---|
-| `AUDIT_CONFIG_ERROR` | `AuditConfigError` | Error en configuración de auditoría. |
-| `AUDIT_DATA_ERROR` | `AuditDataError` | Error en datos de auditoría. |
-| `AUDIT_ERROR` | `AuditError` | Excepción base para la auditoría de ``bulk`` (CSV de ``AuditManager``). |
-| `AUDIT_EXPORT_ERROR` | `AuditExportError` | No se pudo escribir un informe de auditoría (p.ej. ``auditoria.xlsx`` abierto en Excel, disco lleno). |
-| `AUDIT_FILE_ERROR` | `AuditFileError` | Error en archivo de auditoría. |
-| `AUDIT_VALIDATION_ERROR` | `AuditValidationError` | Error en validación de parámetros. |
-| `COMPARER_ERROR` | `ComparerError` | Excepción base para errores del módulo de comparación de esquemas. |
-| `CONNECTION_ERROR` | `ConnectionError` | Error en conexión a base de datos. |
-| `DATABASE_CONFIGURATION_ERROR` | `DatabaseConfigurationError` | Error en configuración de SyncDatabaseManager. |
-| `DATABASE_EXCEPTION` | `DatabaseException` | Excepción base para todas las excepciones de util_bbdd. |
-| `DATABASE_OPERATION_ERROR` | `DatabaseOperationError` | Error genérico en operación de base de datos. |
-| `DDL_BUILD_ERROR` | `DDLBuildError` | Error constructuyendo sentencia DDL. |
-| `DOCUMENTATION_CONFIG_ERROR` | `DocumentationConfigError` | Error en configuración del generador documental. |
-| `DOCUMENTATION_ERROR` | `DocumentationError` | Excepción base para errores del módulo de documentación (doc/). |
-| `DOCUMENTATION_RENDER_ERROR` | `DocumentationRenderError` | Error generando un documento de salida. |
-| `DRIVER_CONFIGURATION_ERROR` | `DriverConfigurationError` | Error configurando driver. |
-| `DRIVER_ERROR` | `DriverError` | Error relacionado con drivers. |
-| `DRIVER_NOT_FOUND_ERROR` | `DriverNotFoundError` | Driver requerido no está instalado. |
-| `DUMP_CONSTRAINT_ERROR` | `DumpConstraintError` | Error desactivando o reactivando constraints en la BD destino. |
-| `DUMP_ERROR` | `DumpError` | Excepción base para errores del módulo de volcado de datos (dump/). |
-| `DUMP_REPORT_ERROR` | `DumpReportError` | Error generando el informe Excel de auditoría del volcado. |
-| `INDEX_REBUILD_ERROR` | `IndexRebuildError` | No se pudo reconstruir un índice único o una PK desactivados con ``disable_indexes="all"`` (v3.3.0). |
-| `INVALID_ARGUMENT_ERROR` | `InvalidArgumentError` | Un argumento o una opción de configuración no es válido (6.0.0). |
-| `INVALID_ARGUMENT_TYPE_ERROR` | `InvalidArgumentTypeError` | Un argumento no es del tipo esperado (6.0.0). También es ``TypeError``; ver :class:`InvalidArgumentError`. |
-| `INVALID_CONNECTION_CONFIG` | `InvalidConnectionConfig` | Configuración de conexión inválida. |
-| `INVALID_DATABASE_TYPE` | `InvalidDatabaseType` | Tipo de base de datos no válido o no soportado. |
-| `INVALID_QUERY_PARAMETERS` | `InvalidQueryParameters` | Parámetros de query inválidos. |
-| `METADATA_ERROR` | `MetadataError` | Error en operación de metadatos. |
-| `METADATA_FETCH_ERROR` | `MetadataFetchError` | Error obteniendo metadatos. |
-| `METADATA_INTROSPECTION_ERROR` | `MetadataIntrospectionError` | Error obteniendo metadatos via SQLAlchemy Inspector. |
-| `METADATA_NORMALIZATION_ERROR` | `MetadataNormalizationError` | Error normalizando metadatos. |
-| `MIGRATION_PLAN_VALIDATION_ERROR` | `MigrationPlanValidationError` | ``MigrationPlan.from_dict`` no acepta los datos (v4.3.0). |
-| `MIGRATION_STATEMENT_ERROR` | `MigrationStatementError` | Una sentencia de ``MigrationPlan.execute`` falló (v4.3.0; antes se lanzaba ``DatabaseOperationError``). |
-| `OPERATION_CANCELLED_ERROR` | `OperationCancelledError` | Una operación larga se ha parado porque su ``CancellationToken`` se canceló (v4.1.0). |
-| `PARALLEL_LOAD_ERROR` | `ParallelLoadError` | Alguna partición de una carga paralela de ``BulkCrud`` falló (v3.0.0, ``ParallelOptions``). |
-| `POOL_CONNECTION_ERROR` | `PoolConnectionError` | Error obteniendo/devolviendo conexión del pool. |
-| `POOL_TIMEOUT_ERROR` | `PoolTimeoutError` | Timeout esperando conexión disponible del pool. |
-| `QUERY_ERROR` | `QueryError` | Error en ejecución de query. |
-| `QUERY_EXECUTION_ERROR` | `QueryExecutionError` | Error durante ejecución de query. |
-| `QUERY_NOT_FOUND_ERROR` | `QueryNotFoundError` | Query no encontrada en el registry. |
-| `QUERY_PARAMETER_ERROR` | `QueryParameterError` | Parámetro específico de query es inválido. |
-| `QUERY_TIMEOUT_ERROR` | `QueryTimeoutError` | Query excedió timeout permitido. |
-| `QUERY_VALIDATION_ERROR` | `QueryValidationError` | Error validando parámetros de query. |
-| `SCHEMA_DIFF_VALIDATION_ERROR` | `SchemaDiffValidationError` | Error validando entrada o parámetros de comparación/reporte. |
-| `VALIDATION_ERROR` | `ValidationError` | Error de validación. |
+| `code` | Excepción | `category` | Descripción |
+|---|---|---|---|
+| `AUDIT_CONFIG_ERROR` | `AuditConfigError` | `config` | Error en configuración de auditoría. |
+| `AUDIT_DATA_ERROR` | `AuditDataError` | `other` | Error en datos de auditoría. |
+| `AUDIT_ERROR` | `AuditError` | `other` | Excepción base para la auditoría de ``bulk`` (CSV de ``AuditManager``). |
+| `AUDIT_EXPORT_ERROR` | `AuditExportError` | `other` | No se pudo escribir un informe de auditoría (p.ej. ``auditoria.xlsx`` abierto en Excel, disco lleno). |
+| `AUDIT_FILE_ERROR` | `AuditFileError` | `other` | Error en archivo de auditoría. |
+| `AUDIT_VALIDATION_ERROR` | `AuditValidationError` | `other` | Error en validación de parámetros. |
+| `COMPARER_ERROR` | `ComparerError` | `other` | Excepción base para errores del módulo de comparación de esquemas. |
+| `CONNECTION_ERROR` | `ConnectionError` | `connection` | Error en conexión a base de datos. |
+| `DATABASE_CONFIGURATION_ERROR` | `DatabaseConfigurationError` | `connection` | Error en configuración de SyncDatabaseManager. |
+| `DATABASE_EXCEPTION` | `DatabaseException` | `other` | Excepción base para todas las excepciones de util_bbdd. |
+| `DATABASE_OPERATION_ERROR` | `DatabaseOperationError` | `other` | Error genérico en operación de base de datos. |
+| `DDL_BUILD_ERROR` | `DDLBuildError` | `other` | Error constructuyendo sentencia DDL. |
+| `DOCUMENTATION_CONFIG_ERROR` | `DocumentationConfigError` | `config` | Error en configuración del generador documental. |
+| `DOCUMENTATION_ERROR` | `DocumentationError` | `other` | Excepción base para errores del módulo de documentación (doc/). |
+| `DOCUMENTATION_RENDER_ERROR` | `DocumentationRenderError` | `other` | Error generando un documento de salida. |
+| `DOC_GRAPHVIZ_FAILED` | `GraphvizRenderError` | `other` | Graphviz (``dot``) terminó con error o por una señal al dibujar un diagrama (7.1.0; util_bbdd_web G62). |
+| `DRIVER_CONFIGURATION_ERROR` | `DriverConfigurationError` | `driver` | Error configurando driver. |
+| `DRIVER_ERROR` | `DriverError` | `driver` | Error relacionado con drivers. |
+| `DRIVER_NOT_FOUND_ERROR` | `DriverNotFoundError` | `driver` | Driver requerido no está instalado. |
+| `DUMP_CONSTRAINT_ERROR` | `DumpConstraintError` | `other` | Error desactivando o reactivando constraints en la BD destino. |
+| `DUMP_ERROR` | `DumpError` | `other` | Excepción base para errores del módulo de volcado de datos (dump/). |
+| `DUMP_REPORT_ERROR` | `DumpReportError` | `other` | Error generando el informe Excel de auditoría del volcado. |
+| `INDEX_REBUILD_ERROR` | `IndexRebuildError` | `other` | No se pudo reconstruir un índice único o una PK desactivados con ``disable_indexes="all"`` (v3.3.0). |
+| `INVALID_ARGUMENT_ERROR` | `InvalidArgumentError` | `config` | Un argumento o una opción de configuración no es válido (6.0.0). |
+| `INVALID_ARGUMENT_TYPE_ERROR` | `InvalidArgumentTypeError` | `config` | Un argumento no es del tipo esperado (6.0.0). También es ``TypeError``; ver :class:`InvalidArgumentError`. |
+| `INVALID_CONNECTION_CONFIG` | `InvalidConnectionConfig` | `config` | Configuración de conexión inválida. |
+| `INVALID_DATABASE_TYPE` | `InvalidDatabaseType` | `config` | Tipo de base de datos no válido o no soportado. |
+| `INVALID_QUERY_PARAMETERS` | `InvalidQueryParameters` | `config` | Parámetros de query inválidos. |
+| `METADATA_ERROR` | `MetadataError` | `other` | Error en operación de metadatos. |
+| `METADATA_FETCH_ERROR` | `MetadataFetchError` | `other` | Error obteniendo metadatos. |
+| `METADATA_INTROSPECTION_ERROR` | `MetadataIntrospectionError` | `other` | Error obteniendo metadatos via SQLAlchemy Inspector. |
+| `METADATA_NORMALIZATION_ERROR` | `MetadataNormalizationError` | `other` | Error normalizando metadatos. |
+| `MIGRATION_PLAN_VALIDATION_ERROR` | `MigrationPlanValidationError` | `config` | ``MigrationPlan.from_dict`` no acepta los datos (v4.3.0). |
+| `MIGRATION_STATEMENT_ERROR` | `MigrationStatementError` | `other` | Una sentencia de ``MigrationPlan.execute`` falló (v4.3.0; antes se lanzaba ``DatabaseOperationError``). |
+| `OPERATION_CANCELLED_ERROR` | `OperationCancelledError` | `other` | Una operación larga se ha parado porque su ``CancellationToken`` se canceló (v4.1.0). |
+| `PARALLEL_LOAD_ERROR` | `ParallelLoadError` | `other` | Alguna partición de una carga paralela de ``BulkCrud`` falló (v3.0.0, ``ParallelOptions``). |
+| `POOL_CONNECTION_ERROR` | `PoolConnectionError` | `connection` | Error obteniendo/devolviendo conexión del pool. |
+| `POOL_TIMEOUT_ERROR` | `PoolTimeoutError` | `timeout` | Timeout esperando conexión disponible del pool. |
+| `QUERY_ERROR` | `QueryError` | `other` | Error en ejecución de query. |
+| `QUERY_EXECUTION_ERROR` | `QueryExecutionError` | `other` | Error durante ejecución de query. |
+| `QUERY_NOT_FOUND_ERROR` | `QueryNotFoundError` | `other` | Query no encontrada en el registry. |
+| `QUERY_PARAMETER_ERROR` | `QueryParameterError` | `other` | Parámetro específico de query es inválido. |
+| `QUERY_TIMEOUT_ERROR` | `QueryTimeoutError` | `timeout` | Query excedió timeout permitido. |
+| `QUERY_VALIDATION_ERROR` | `QueryValidationError` | `other` | Error validando parámetros de query. |
+| `SCHEMA_DIFF_VALIDATION_ERROR` | `SchemaDiffValidationError` | `other` | Error validando entrada o parámetros de comparación/reporte. |
+| `VALIDATION_ERROR` | `ValidationError` | `config` | Error de validación. |

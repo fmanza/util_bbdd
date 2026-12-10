@@ -33,7 +33,7 @@ PICKLE_FROM_0_43 = (
 
 def test_all_exceptions_are_found() -> None:
     assert (
-        len(ALL_EXCEPTIONS) == len(public.__all__) == 45
+        len(ALL_EXCEPTIONS) == len(public.__all__) == 46
     )  # MigrationPlanValidationError y MigrationStatementError (4.3.0); InvalidArgument(Type)Error (6.0.0)
 
 

@@ -427,6 +427,15 @@ class MigrationPlan:
 
         return statements_sha256(self.emit_statements())
 
+    def fingerprint(self) -> str:
+        """Huella del plan (7.1.0, util_bbdd_web G66): la de :meth:`statements_sha256`, el DDL que se ejecutaría.
+
+        Mismo nombre que :meth:`util_bbdd.dump.DumpPlan.fingerprint` para tratar todos los planes igual. Estable
+        entre versiones menores mientras el DDL emitido no cambie (un cambio del emitter sí la cambia, como a
+        ``statements_sha256``).
+        """
+        return self.statements_sha256()
+
     def emit_ddl(self) -> str:
         """Genera el script DDL completo para el motor destino.
 

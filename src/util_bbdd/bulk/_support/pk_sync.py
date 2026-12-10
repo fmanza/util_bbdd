@@ -19,6 +19,7 @@ from typing import Any, ClassVar, Literal
 from sqlalchemy import Column, Engine, Table, func, select, text
 from sqlalchemy.exc import SQLAlchemyError
 
+from ..._core.sanitize import sanitize_error_message
 from ...metadata import facts
 from .._models import PKSyncResult
 from .sql_quoting import quote_identifier as _qi, quote_table as _qt
@@ -112,7 +113,7 @@ class PKSequenceSyncer:
                             engine_dialect=self._dialect,
                             max_value=None,
                             status="error",
-                            error_msg=str(exc),
+                            error_msg=sanitize_error_message(exc),
                         )
                     )
                     self.logger.warning("PK sync error en %s.%s: %s", table.name, col.name, exc)

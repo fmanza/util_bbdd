@@ -116,6 +116,7 @@ from ._support.validation import (
 from .audit import AuditError, AuditManager
 from .normalize import dataframe_to_sql_columns, dataframe_to_sql_records
 from .options import AuditOptions, BatchOptions, BulkOptions, ExecutionOptions, ParallelOptions, RejectOptions
+from .preview import BulkPreview, build_preview
 
 if TYPE_CHECKING:
     from ._execution.parallel_loader import ParallelLoadResult
@@ -934,6 +935,59 @@ class BulkCrud:
                 params={"columns": list(always_identity_cols)},
             )
         return insert_cols, bool(override_identity and always_identity_cols)
+
+    def preview(
+        self,
+        df: pd.DataFrame,
+        tabla_destino: str,
+        *,
+        operation: Literal["insert", "update", "delete"],
+        mapping: Mapping[str, str] | None = None,
+        override_identity: bool = False,
+        exclude_autoincrement_pk: bool = False,
+        count_matches: bool = True,
+    ) -> BulkPreview:
+        """Vista previa de una carga sin escribir: columnas, problemas y filas del destino afectadas (7.1.0).
+
+        Resuelve qué columnas de ``df`` corresponden a la tabla (``mapping`` columna del DataFrame → columna de la
+        tabla; sin él, por nombre sin distinguir mayúsculas), comprueba lo que la operación exige (obligatorias en un
+        INSERT, clave primaria en UPDATE/DELETE, ``GENERATED ALWAYS AS IDENTITY``) y, si no hay problemas y ``df``
+        trae la clave primaria, cuenta las filas del destino con esas claves (``matches``). Para cargar después,
+        renombra las columnas con ``preview.mapping`` y compara ``preview.fingerprint()`` con la de una vista previa
+        nueva. util_bbdd_web G67.
+
+        Args:
+            df: Datos (o un primer bloque, para columnas y problemas; ``matches`` cuenta solo sus claves).
+            tabla_destino: ``tabla`` o ``schema.tabla``, como en :meth:`reflect_table`.
+            operation: ``insert``, ``update`` o ``delete``.
+            mapping: Columna de ``df`` → columna de la tabla. ``None``: por nombre.
+            override_identity: Como en :meth:`bulk_insert_from_df`.
+            exclude_autoincrement_pk: Como en :meth:`bulk_insert_from_df`.
+            count_matches: ``False`` para no consultar el destino (``matches`` queda en ``None``).
+
+        Returns:
+            :class:`~util_bbdd.bulk.BulkPreview`; ``preview.ok`` dice si se puede cargar.
+
+        Raises:
+            sqlalchemy.exc.NoSuchTableError: La tabla no existe (lo lanza :meth:`reflect_table`).
+
+        Example:
+            >>> preview = crud.preview(df, "clientes", operation="update")  # doctest: +SKIP
+            >>> preview.ok, preview.matches  # doctest: +SKIP
+            (True, 120)
+        """
+        table: Table = self.reflect_table(tabla_destino)
+        return build_preview(
+            self.engine,
+            table,
+            tabla_destino,
+            df,
+            operation,
+            mapping=mapping,
+            override_identity=override_identity,
+            exclude_autoincrement_pk=exclude_autoincrement_pk,
+            count=count_matches,
+        )
 
     def parallel_plan(self, operation: Literal["insert", "update", "delete"], rows: int) -> ParallelPlan:
         """Plan de ejecución de un ``bulk_*_from_df`` de ``rows`` filas con las ``ParallelOptions`` de la instancia.

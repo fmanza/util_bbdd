@@ -22,6 +22,7 @@ graphviz = pytest.importorskip("graphviz")
 from util_bbdd import SyncDatabaseManager  # noqa: E402
 from util_bbdd.analysis.graphviz_ext import GraphvizRelationshipGraphExt  # noqa: E402
 from util_bbdd.doc import DatabaseDocumentation  # noqa: E402
+from util_bbdd.exceptions import DocumentationRenderError, GraphvizRenderError  # noqa: E402
 
 pytestmark = pytest.mark.unit
 
@@ -61,6 +62,11 @@ def test_dot_crash_becomes_runtime_error_with_a_useful_message() -> None:
         generator._pipe_graph_bytes(_Dot(), "svg", "orders")
 
     assert isinstance(raised.value.__cause__, graphviz.CalledProcessError)
+    # 7.1.0 (util_bbdd_web G62): excepción propia con código estable, que sigue siendo RuntimeError
+    assert isinstance(raised.value, GraphvizRenderError) and isinstance(raised.value, DocumentationRenderError)
+    assert raised.value.code == "DOC_GRAPHVIZ_FAILED"
+    assert raised.value.params["table"] == "orders" and raised.value.params["returncode"] == -6
+    assert "chkSgraph" in str(raised.value.params["stderr"])
 
 
 def test_documentation_survives_a_crashing_dot(

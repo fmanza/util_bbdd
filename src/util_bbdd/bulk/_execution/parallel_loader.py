@@ -39,6 +39,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from util_bbdd._core.exceptions import InvalidArgumentError
 
 from ..._core.exceptions import OperationCancelledError
+from ..._core.sanitize import sanitize_error_message
 from ...metadata import facts
 from .._audit.counters import AuditCounters
 from .._audit.errors import AuditError
@@ -321,9 +322,10 @@ class ParallelBulkLoader:
     @staticmethod
     def _partition_error(index: int, exc: Exception) -> str:
         """Texto de ``partition_errors``: como antes para los errores habituales; con el tipo para el resto."""
+        message = sanitize_error_message(exc)  # 7.1.0 (G68): sin sentencia, parámetros, URL ni valores
         if isinstance(exc, ParallelBulkLoader.EXPECTED_ERRORS):
-            return f"partición {index}: {exc}"
-        return f"partición {index}: {type(exc).__name__}: {exc}"
+            return f"partición {index}: {message}"
+        return f"partición {index}: {type(exc).__name__}: {message}"
 
     def _resolve_max_workers(self, requested: int) -> int:
         """Devuelve el número efectivo de workers, acotado a la capacidad del pool para no agotarlo.

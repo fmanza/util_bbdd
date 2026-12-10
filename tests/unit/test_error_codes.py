@@ -6,6 +6,7 @@ import ast
 import pickle
 import subprocess
 import sys
+import typing
 
 from pathlib import Path
 
@@ -91,3 +92,38 @@ def test_a_real_validation_carries_code_and_params() -> None:
     assert exc.code == "MIGRATE_TYPE_OVERRIDE_INVALID"
     assert exc.params["source_type"] == "DATETIME"
     assert exc.params["valid"] == ["DATE", "TIMESTAMP"]
+
+
+#: Familia esperada de cada clase pública (7.1.0, util_bbdd_web G63); el resto, ``other``.
+EXPECTED_CATEGORIES: dict[str, str] = {
+    "ConnectionError": "connection",
+    "PoolConnectionError": "connection",
+    "PoolTimeoutError": "timeout",
+    "QueryTimeoutError": "timeout",
+    "DatabaseConfigurationError": "connection",
+    "DriverError": "driver",
+    "DriverNotFoundError": "driver",
+    "DriverConfigurationError": "driver",
+    "ValidationError": "config",
+    "InvalidDatabaseType": "config",
+    "InvalidConnectionConfig": "config",
+    "InvalidQueryParameters": "config",
+    "InvalidArgumentError": "config",
+    "InvalidArgumentTypeError": "config",
+    "MigrationPlanValidationError": "config",
+    "DocumentationConfigError": "config",
+    "AuditConfigError": "config",
+}
+
+
+@pytest.mark.parametrize("name", public.__all__)
+def test_every_public_exception_has_its_category(name: str) -> None:
+    cls = getattr(public, name)
+    assert cls.category == EXPECTED_CATEGORIES.get(name, "other")
+    assert cls.category in typing.get_args(public.ErrorCategory)
+
+
+def test_category_is_available_on_instances_and_survives_pickle() -> None:
+    error = public.QueryTimeoutError("lenta")
+    assert error.category == "timeout"
+    assert pickle.loads(pickle.dumps(error)).category == "timeout"

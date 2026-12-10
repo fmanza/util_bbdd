@@ -1,0 +1,247 @@
+"""Vista previa de una carga bulk sin escribir (``BulkCrud.preview``, 7.1.0, util_bbdd_web G67).
+
+Antes de ``bulk_insert_from_df``/``bulk_update_from_df``/``bulk_delete_from_df``, comprueba qué columnas del
+``DataFrame`` corresponden a la tabla, qué falta para la operación (columnas obligatorias, clave primaria, columnas
+``GENERATED ALWAYS AS IDENTITY``) y cuántas filas del destino tocaría un ``UPDATE``/``DELETE``. No escribe nada: solo
+refleja la tabla y, para contar coincidencias, hace ``SELECT count(*)`` por lotes de claves.
+
+Los problemas no se lanzan: van en :attr:`BulkPreview.issues` con un código estable, para mostrarlos todos a la vez.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from typing import Any, Final, Literal
+
+import pandas as pd
+
+from sqlalchemy import ColumnElement, Engine, Table, and_, func, or_, select
+
+from ._support.validation import is_identity_pk
+
+PreviewOperation = Literal["insert", "update", "delete"]
+
+#: Claves por consulta al contar coincidencias (``IN`` con PK simple; ``OR`` de ``AND`` con PK compuesta).
+_PK_BATCH: Final = 1000
+_COMPOSITE_BATCH: Final = 200
+
+
+@dataclass(frozen=True)
+class BulkPreviewIssue:
+    """Un problema que impide la carga (7.1.0).
+
+    Attributes:
+        code: Código estable: ``BULK_PREVIEW_UNKNOWN_COLUMNS``, ``BULK_PREVIEW_MAPPING_NOT_IN_FRAME``,
+            ``BULK_PREVIEW_NO_COLUMNS``, ``BULK_PREVIEW_MISSING_REQUIRED``, ``BULK_PREVIEW_NO_PRIMARY_KEY``,
+            ``BULK_PREVIEW_MISSING_PRIMARY_KEY``, ``BULK_PREVIEW_NOTHING_TO_UPDATE``, ``BULK_PREVIEW_IDENTITY_CONFLICT``
+            o ``BULK_PREVIEW_IDENTITY_ALWAYS``.
+        params: Datos del problema (``columns`` con los nombres, si los hay).
+    """
+
+    code: str
+    params: Mapping[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class BulkPreview:
+    """Resultado de :meth:`BulkCrud.preview <util_bbdd.bulk.BulkCrud.preview>` (7.1.0).
+
+    Attributes:
+        operation: ``insert``, ``update`` o ``delete``.
+        table: Nombre de la tabla tal como se pidió (``schema.tabla`` o ``tabla``).
+        table_columns: Columnas de la tabla, en su orden.
+        primary_key: Columnas de la clave primaria (vacío si no tiene).
+        mapping: Columna del ``DataFrame`` → columna de la tabla (nombre real), de las que se cargarán.
+        ignored_columns: Columnas del ``DataFrame`` que no se cargan.
+        sent_columns: Columnas de la tabla que se enviarían (en un borrado, la clave primaria).
+        issues: Problemas que impiden la carga; vacío si se puede cargar.
+        rows: Filas del ``DataFrame``.
+        matches: Filas **distintas** del destino con la misma clave primaria que alguna del ``DataFrame``; ``None``
+            si no se cuentan (sin clave primaria en el ``DataFrame``, con problemas o ``count_matches=False``).
+    """
+
+    operation: PreviewOperation
+    table: str
+    table_columns: tuple[str, ...]
+    primary_key: tuple[str, ...]
+    mapping: Mapping[str, str]
+    ignored_columns: tuple[str, ...]
+    sent_columns: tuple[str, ...]
+    issues: tuple[BulkPreviewIssue, ...]
+    rows: int
+    matches: int | None
+
+    @property
+    def ok(self) -> bool:
+        """``True`` si no hay problemas que impidan la carga."""
+        return not self.issues
+
+    def fingerprint(self) -> str:
+        """Huella (SHA-256 hex) de la estructura de la carga: operación, tabla, columnas, PK y mapeo (no los datos).
+
+        Compárala con la de una vista previa nueva antes de cargar para saber que ni la tabla ni el mapeo cambiaron.
+        Estable entre versiones menores (util_bbdd_web G66).
+        """
+        payload = json.dumps(
+            [
+                self.operation,
+                self.table,
+                list(self.table_columns),
+                list(self.primary_key),
+                sorted(self.mapping.items()),
+            ],
+            ensure_ascii=False,
+            separators=(",", ":"),
+        )
+        return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def resolve_mapping(
+    frame_columns: Sequence[str], table_columns: Sequence[str], mapping: Mapping[str, str] | None
+) -> tuple[dict[str, str], list[str], list[str]]:
+    """``(resuelto, desconocidas, del mapeo que faltan en el DataFrame)``; sin mapeo, por nombre sin distinguir caja."""
+    by_lower = {column.lower(): column for column in table_columns}
+    resolved: dict[str, str] = {}
+    unknown: list[str] = []
+    missing_in_frame = [source for source in (mapping or {}) if source not in frame_columns]
+    pairs = mapping.items() if mapping else ((column, column) for column in frame_columns)
+    for source, target in pairs:
+        if source not in frame_columns:
+            continue
+        real = by_lower.get(str(target).lower())
+        if real is None:
+            if mapping:
+                unknown.append(target)
+            continue
+        resolved[source] = real
+    return resolved, unknown, missing_in_frame
+
+
+def required_columns(table: Table) -> list[str]:
+    """Columnas obligatorias en un ``INSERT``: no nulas, sin valor por defecto ni autoincremento."""
+    single_pk = len(table.primary_key.columns) == 1
+    required: list[str] = []
+    for column in table.columns:
+        auto = column.autoincrement is True or (column.primary_key and column.autoincrement == "auto" and single_pk)
+        if not column.nullable and column.server_default is None and column.default is None and not auto:
+            required.append(column.name)
+    return required
+
+
+def count_matches(engine: Engine, table: Table, keys: Sequence[tuple[Any, ...]], pk: Sequence[str]) -> int:
+    """Filas distintas de ``table`` cuya clave primaria está en ``keys`` (deduplicadas; por lotes)."""
+    unique = list(dict.fromkeys(keys))
+    if not unique:
+        return 0
+    columns = [table.c[name] for name in pk]
+    batch = _PK_BATCH if len(pk) == 1 else _COMPOSITE_BATCH
+    total = 0
+    with engine.connect() as connection:
+        for start in range(0, len(unique), batch):
+            part = unique[start : start + batch]
+            if len(pk) == 1:
+                condition: ColumnElement[bool] = columns[0].in_([key[0] for key in part])
+            else:
+                condition = or_(*(and_(*(c == v for c, v in zip(columns, key, strict=True))) for key in part))
+            total += int(connection.execute(select(func.count()).select_from(table).where(condition)).scalar_one())
+    return total
+
+
+def _issues(
+    table: Table,
+    operation: PreviewOperation,
+    loaded: set[str],
+    sent: set[str],
+    *,
+    override_identity: bool,
+    exclude_autoincrement_pk: bool,
+) -> list[BulkPreviewIssue]:
+    """Problemas de la operación con las columnas cargadas (``loaded``) y enviadas (``sent``)."""
+    pk = [column.name for column in table.primary_key.columns]
+    issues: list[BulkPreviewIssue] = []
+    if operation == "insert":
+        if absent := [column for column in required_columns(table) if column not in loaded]:
+            issues.append(BulkPreviewIssue("BULK_PREVIEW_MISSING_REQUIRED", {"columns": absent}))
+        if exclude_autoincrement_pk and override_identity:
+            issues.append(BulkPreviewIssue("BULK_PREVIEW_IDENTITY_CONFLICT"))
+        always = [
+            c.name for c in table.columns if c.name in sent and getattr(getattr(c, "identity", None), "always", False)
+        ]
+        if always and not override_identity:
+            issues.append(BulkPreviewIssue("BULK_PREVIEW_IDENTITY_ALWAYS", {"columns": always}))
+        return issues
+    if not pk:
+        issues.append(BulkPreviewIssue("BULK_PREVIEW_NO_PRIMARY_KEY"))
+    elif missing_pk := [column for column in pk if column not in loaded]:
+        issues.append(BulkPreviewIssue("BULK_PREVIEW_MISSING_PRIMARY_KEY", {"columns": missing_pk}))
+    if operation == "update" and not (loaded - set(pk)):
+        issues.append(BulkPreviewIssue("BULK_PREVIEW_NOTHING_TO_UPDATE"))
+    return issues
+
+
+def build_preview(
+    engine: Engine,
+    table: Table,
+    table_name: str,
+    df: pd.DataFrame,
+    operation: PreviewOperation,
+    *,
+    mapping: Mapping[str, str] | None,
+    override_identity: bool,
+    exclude_autoincrement_pk: bool,
+    count: bool,
+) -> BulkPreview:
+    """Implementación de ``BulkCrud.preview`` (la tabla ya reflejada)."""
+    table_columns = [column.name for column in table.columns]
+    pk = [column.name for column in table.primary_key.columns]
+    frame_columns = [str(column) for column in df.columns]
+    resolved, unknown, missing_in_frame = resolve_mapping(frame_columns, table_columns, mapping)
+    issues: list[BulkPreviewIssue] = []
+    if unknown:
+        issues.append(BulkPreviewIssue("BULK_PREVIEW_UNKNOWN_COLUMNS", {"columns": unknown}))
+    if missing_in_frame:
+        issues.append(BulkPreviewIssue("BULK_PREVIEW_MAPPING_NOT_IN_FRAME", {"columns": missing_in_frame}))
+    if not resolved:
+        issues.append(BulkPreviewIssue("BULK_PREVIEW_NO_COLUMNS"))
+    loaded = set(resolved.values())
+    excluded = (
+        {c.name for c in table.primary_key.columns if is_identity_pk(c)}
+        if operation == "insert" and exclude_autoincrement_pk
+        else set()
+    )
+    sent = set(pk) & loaded if operation == "delete" else loaded - excluded
+    issues += _issues(
+        table,
+        operation,
+        loaded,
+        sent,
+        override_identity=override_identity,
+        exclude_autoincrement_pk=exclude_autoincrement_pk,
+    )
+    matches: int | None = None
+    if count and not issues and pk and set(pk) <= loaded and not set(pk) & excluded:
+        by_table = {target: source for source, target in resolved.items()}
+        keys = [
+            tuple(None if value != value else value for value in row)  # NaN != NaN
+            for row in df[[by_table[column] for column in pk]].itertuples(index=False)
+        ]
+        matches = count_matches(engine, table, keys, pk)
+    return BulkPreview(
+        operation=operation,
+        table=table_name,
+        table_columns=tuple(table_columns),
+        primary_key=tuple(pk),
+        mapping=dict(resolved),
+        ignored_columns=tuple(column for column in frame_columns if column not in resolved),
+        sent_columns=tuple(column for column in table_columns if column in sent),
+        issues=tuple(issues),
+        rows=len(df),
+        matches=matches,
+    )
+
+
+__all__: list[str] = ["BulkPreview", "BulkPreviewIssue", "PreviewOperation"]
