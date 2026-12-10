@@ -7,6 +7,14 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- **dependencias**: mínimos en versiones con wheels para Python 3.15 (con los anteriores, una instalación con las
+  versiones mínimas compilaba desde el código fuente): `pandas>=3.0.6`, `matplotlib>=3.11.2`, `pyodbc>=5.4`,
+  `psycopg2-binary>=2.9.13`, `pymssql>=2.4.1` y `mariadb>=1.1.15` (en Linux sigue compilándose con
+  `libmariadb-dev`). `certifi>=2025.1.31`: sin mínimo, la resolución mínima instalaba la 0.0.1, de Python 2.
+- **dependencias de desarrollo**: `pandas-stubs>=3.1.2,<3.2` (antes `<3.1`); `mypy src` sin cambios.
+
 ## [7.0.0] - 2026-12-09
 
 SemVer: MAJOR. Python 3.15 pasa a ser la única versión soportada; la API pública no cambia.

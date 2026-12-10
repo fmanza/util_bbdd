@@ -24,7 +24,7 @@ classifiers = [
 
 dependencies = [
     "sqlalchemy>=2.1",
-    "pandas>=3.0",
+    "pandas>=3.0.6",
     "openpyxl>=3.1.5",
     "python-docx>=1.2.0",
     "jinja2>=3.1",
@@ -36,7 +36,7 @@ oracle = [
     "oracledb>=26",  # sync y async (modo thin; thick con Oracle Instant Client)
 ]
 mariadb = [
-    "mariadb>=1.1",   # MariaDB Connector/Python (sync)
+    "mariadb>=1.1.15",   # MariaDB Connector/Python (sync)
     "aiomysql>=0.3",  # async
 ]
 mysql = [
@@ -51,10 +51,10 @@ postgresql = [
 # SQL Server: pymssql es el driver por defecto (wheels con FreeTDS incluido); sqlserver-odbc, el alternativo (requiere el
 # ODBC Driver for SQL Server del sistema). Desde 4.1.0 (util_bbdd_web G3).
 sqlserver = [
-    "pymssql>=2.4",
+    "pymssql>=2.4.1",
 ]
 sqlserver-odbc = [
-    "pyodbc>=5.2",   # sync
+    "pyodbc>=5.4",   # sync
     "aioodbc>=0.5",  # async
 ]
 # HSQLDB: JDBC desde Python; requiere Java 8+ y el JAR de HSQLDB. Sin async.
@@ -74,7 +74,7 @@ analysis = [
 ]
 # MatplotlibRelationshipGraph (analysis/matplotlib_graph.py); sin estos paquetes el resto de la librería funciona igual.
 analysis-matplotlib = [
-    "matplotlib>=3.11",
+    "matplotlib>=3.11.2",
     "networkx>=3.7",
 ]
 doc-svg = [
@@ -82,9 +82,9 @@ doc-svg = [
 ]
 # Drivers que solo usan los tests (SQL Server por ODBC y pymssql, SQLAlchemy async); no son extras de la librería.
 test-drivers = [
-    "pyodbc>=5.2",
+    "pyodbc>=5.4",
     "aioodbc>=0.5",
-    "pymssql>=2.4",
+    "pymssql>=2.4.1",
     "sqlalchemy[asyncio]>=2.1",  # greenlet
 ]
 # Entorno de referencia (CI y recuentos de tests/mypy): sin él, unos 95 tests fallan por drivers que faltan.
@@ -103,20 +103,20 @@ dev = [
     "mypy>=2.4",
     "black>=26.10",
     "isort>=9.0",
-    # Con tope: cada pandas-stubs nueva puede romper mypy en el CI sin cambios propios (3.0.5 lo hizo en 4.0.0).
+    # Con tope: cada pandas-stubs nueva puede romper mypy en el CI sin cambios propios (3.0.5 lo hizo en 4.0.0). 3.1.2 comprobada en 7.0.1.
     # Se sube a mano, comprobando `mypy src` con la versión nueva.
-    "pandas-stubs>=3.0.5,<3.1",
+    "pandas-stubs>=3.1.2,<3.2",
     "types-networkx",
     "types-PyMySQL",
     "types-openpyxl",
     "sqlglot>=30,<31",
     # Tests de la estrategia execute_values (postgresql+psycopg2): sin él se saltan 3 módulos y 20 tests.
-    "psycopg2-binary>=2.9",
+    "psycopg2-binary>=2.9.13",
     # Tests de conexión, bulk y metadata de Oracle (con mocks del driver): sin él se saltan.
     "oracledb>=26",
     # CA de test_mariadb_tls.py (test_async_ssl_ca_verifies). Llegaba de rebote con mkdocs-material (requests);
     # al dejar el extra docs solo con Zensical (5.6.0), el venv limpio fallaba.
-    "certifi",
+    "certifi>=2025.1.31",  # sin mínimo, la resolución mínima instalaba la 0.0.1 (Python 2)
 ]
 docs = [
     # Zensical es el único generador; lee zensical.toml. Con tope: está en beta (0.1.x) y su API puede cambiar entre
