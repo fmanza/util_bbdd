@@ -7,6 +7,10 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [7.0.1] - 2026-12-10
+
+SemVer: PATCH. Solo cambian los mínimos de las dependencias; la API pública no cambia.
+
 ### Changed
 
 - **dependencias**: mínimos en versiones con wheels para Python 3.15 (con los anteriores, una instalación con las
