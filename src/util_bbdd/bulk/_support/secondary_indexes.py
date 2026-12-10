@@ -42,6 +42,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from util_bbdd._core.exceptions import InvalidArgumentError
 
+from ..._core.sanitize import sanitize_error_message
 from ...metadata import facts
 from .._models import IndexActionResult
 from .dialect import MYSQL_FAMILY
@@ -582,7 +583,7 @@ class IndexDdlRunner:
     def _failure(self, conn: Any, step: IndexStep, exc: SQLAlchemyError) -> IndexActionResult:
         """Resultado ``"failed"``; si era único, sus duplicados y ``failed_unique``; si se borró, su DDL."""
         key = f"{step.table}.{step.index_name}"
-        message = str(exc)
+        message = sanitize_error_message(exc)
         if step.unique:
             self.failed_unique.append(key)
             dups = self._find_duplicates(conn, step) if step.unique_columns else []

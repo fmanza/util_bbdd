@@ -16,6 +16,7 @@ from typing import Any
 from sqlalchemy import Engine, Table, literal, select, text
 from sqlalchemy.exc import SQLAlchemyError
 
+from ..._core.sanitize import sanitize_error_message
 from ...metadata import facts
 from ...metadata.model import Kind
 from .._models import MaintenanceScopeConstraintResult, MaintenanceScopeResult
@@ -334,7 +335,9 @@ class TableMaintenance:
                 except SQLAlchemyError as exc:
                     self.logger.warning(f"⚠️ No se pudo rehabilitar constraint '{name}': {exc}")
                     results.append(
-                        MaintenanceScopeConstraintResult(constraint_name=name, status="failed", error_msg=str(exc))
+                        MaintenanceScopeConstraintResult(
+                            constraint_name=name, status="failed", error_msg=sanitize_error_message(exc)
+                        )
                     )
             return results
         return []

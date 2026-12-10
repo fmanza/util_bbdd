@@ -59,6 +59,7 @@ from ._core.exceptions import (
     SchemaDiffValidationError,
     ValidationError,
 )
+from ._core.sanitize import sanitize_error_message as sanitize_error_message  # función (7.1.0): fuera de __all__
 
 __all__: list[str] = [
     # Base
