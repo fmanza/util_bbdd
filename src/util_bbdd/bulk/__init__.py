@@ -27,11 +27,14 @@ from .options import (
     RejectOptions,
     RetryOptions,
 )
+from .preview import BulkPreview, BulkPreviewIssue
 
 __all__: list[str] = [
     "UpdateAutoIncrement",
     # Clase CRUD principal
     "BulkCrud",
+    "BulkPreview",
+    "BulkPreviewIssue",
     # Paquetes de opciones de BulkCrud y ParallelBulkLoader (v3.0.0)
     "AuditOptions",
     "BatchOptions",
