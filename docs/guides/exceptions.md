@@ -100,6 +100,31 @@ except DatabaseException as exc:
 
 Catálogo completo de códigos y de sus `params`: [Códigos de error](../api/error_codes.md).
 
+### Tratar los errores por familia (7.1.0)
+
+`exc.category` agrupa las clases en familias estables: `driver` (falta o falla el driver), `timeout`, `config`
+(argumentos o configuración no válidos), `connection` (no se pudo conectar) y `other`. Una subclase hereda la de su
+base, así que no hace falta enumerar clases:
+
+```python
+from util_bbdd.exceptions import DatabaseException, sanitize_error_message
+
+try:
+    manager.execute_custom_many(sql)
+except DatabaseException as exc:
+    if exc.category == "timeout":
+        reintentar()
+    else:
+        avisar(exc.code, sanitize_error_message(exc))  # sin sentencia, parámetros, URL ni valores de filas
+```
+
+`sanitize_error_message(exc)` deja la primera línea del error del motor sin `[SQL: …]`, parámetros, URL de conexión
+ni los valores de filas que MySQL/MariaDB, SQL Server y PostgreSQL ponen en ella. Es el saneado que aplican `dump` y,
+desde 7.1.0, los mensajes de error de `bulk` (`partition_errors`, `PKSyncResult`, constraints e índices).
+
+Un fallo de Graphviz al dibujar un diagrama llega como `GraphvizRenderError` (`DOC_GRAPHVIZ_FAILED`, con `table`,
+`returncode` y `stderr` en `params`), que es también `DocumentationRenderError` y `RuntimeError`.
+
 ## 4. Verificación
 
 ```python
