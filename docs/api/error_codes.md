@@ -137,6 +137,12 @@ faltar en uno de ellos: compruébala con `exc.params.get(...)`).
 | `QUERY_DB_TYPE_UNSUPPORTED` | `InvalidArgumentError` | `db_type`, `supported` | `util_bbdd.query.queries` |
 | `QUERY_FILE_INVALID` | `InvalidArgumentError` | `error` | `util_bbdd.query.registry` |
 | `READ_ONLY_DB_TYPE_REQUIRED` | `InvalidArgumentError` | `supported` | `util_bbdd.executors._read_only` |
+| `SQL_READ_ONLY_ENGINE_UNSUPPORTED` | `InvalidArgumentError` | `engine` | `util_bbdd.validators.read_only` |
+| `SQL_READ_ONLY_FORBIDDEN_NODE` | `InvalidArgumentError` | `node` | `util_bbdd.validators.read_only` |
+| `SQL_READ_ONLY_NOT_A_QUERY` | `InvalidArgumentError` | `node` | `util_bbdd.validators.read_only` |
+| `SQL_READ_ONLY_PARSE_ERROR` | `InvalidArgumentError` | — | `util_bbdd.validators.read_only` |
+| `SQL_READ_ONLY_SINGLE_STATEMENT` | `InvalidArgumentError` | `count` | `util_bbdd.validators.read_only` |
+| `SQL_READ_ONLY_SQLGLOT_MISSING` | `DriverNotFoundError` | — | `util_bbdd.validators.read_only` |
 | `STORAGE_INVENTORY_UNSUPPORTED` | `InvalidArgumentError` | `db_type` | `util_bbdd.metadata.storage` |
 | `STORAGE_TABLESPACE_REQUIRED` | `InvalidArgumentError` | `db_type` | `util_bbdd.metadata.storage` |
 | `TABLE_FILTER_NOT_A_DICT` | `InvalidArgumentError` | `key` | `util_bbdd.metadata.table_filter` |
