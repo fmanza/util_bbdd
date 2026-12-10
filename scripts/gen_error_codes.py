@@ -66,16 +66,16 @@ def trace_map_issues() -> dict[str, set[str]]:
     return dict(found)
 
 
-def class_codes() -> list[tuple[str, str, str]]:
-    """``(default_code, clase, primera línea del docstring)`` de las excepciones públicas."""
+def class_codes() -> list[tuple[str, str, str, str]]:
+    """``(default_code, clase, categoría, primera línea del docstring)`` de las excepciones públicas."""
     sys.path.insert(0, str(SRC.parent))
     import util_bbdd.exceptions as public
 
-    rows: list[tuple[str, str, str]] = []
+    rows: list[tuple[str, str, str, str]] = []
     for name in public.__all__:
         cls = getattr(public, name)
         doc = (cls.__doc__ or "").strip().splitlines()
-        rows.append((cls.default_code, name, doc[0] if doc else ""))
+        rows.append((cls.default_code, name, cls.category, doc[0] if doc else ""))
     return sorted(rows)
 
 
@@ -131,13 +131,14 @@ def render() -> str:
         "## Códigos por clase",
         "",
         "Los `raise` sin `code` llevan el de su clase (`default_code`: el nombre en mayúsculas con guiones bajos) y",
-        "`params` vacío.",
+        "`params` vacío. `category` (7.1.0) agrupa las clases en familias estables: `driver`, `timeout`, `config`,",
+        "`connection` y `other`; una subclase hereda la de su clase base.",
         "",
-        "| `code` | Excepción | Descripción |",
-        "|---|---|---|",
+        "| `code` | Excepción | `category` | Descripción |",
+        "|---|---|---|---|",
     ]
-    for code, name, doc in class_codes():
-        lines.append(f"| `{code}` | `{name}` | {doc.replace('|', '\\|')} |")
+    for code, name, category, doc in class_codes():
+        lines.append(f"| `{code}` | `{name}` | `{category}` | {doc.replace('|', '\\|')} |")
     return "\n".join(lines) + "\n"
 
 

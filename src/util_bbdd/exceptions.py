@@ -32,6 +32,7 @@ from ._core.exceptions import (
     DumpConstraintError,
     DumpError,
     DumpReportError,
+    ErrorCategory as ErrorCategory,  # alias de tipo (7.1.0): fuera de __all__
     GraphvizRenderError,
     IndexRebuildError,
     InvalidArgumentError,

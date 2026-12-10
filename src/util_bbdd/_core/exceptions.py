@@ -19,7 +19,7 @@ import re
 
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, ClassVar
+from typing import Any, ClassVar, Literal
 
 _CAMEL = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
 
@@ -27,6 +27,10 @@ _CAMEL = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
 def _class_code(name: str) -> str:
     """``DumpConstraintError`` → ``DUMP_CONSTRAINT_ERROR``."""
     return _CAMEL.sub("_", name).upper()
+
+
+#: Familias de :attr:`DatabaseException.category` (7.1.0).
+ErrorCategory = Literal["driver", "timeout", "config", "connection", "other"]
 
 
 class DatabaseException(Exception):
@@ -46,6 +50,10 @@ class DatabaseException(Exception):
 
     #: Código de las instancias sin ``code`` explícito: el nombre de la clase en mayúsculas con guiones bajos.
     default_code: ClassVar[str] = "DATABASE_EXCEPTION"
+    #: Familia del error (7.1.0, util_bbdd_web G63), estable entre versiones menores: ``driver`` (falta o falla el
+    #: driver), ``timeout``, ``config`` (argumentos o configuración no válidos), ``connection`` (no se pudo conectar)
+    #: u ``other``. Las subclases la heredan; permite tratar los errores por familia sin enumerar clases.
+    category: ClassVar[ErrorCategory] = "other"
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
@@ -112,7 +120,7 @@ def carried(error: BaseException) -> dict[str, Any]:
 class ConnectionError(DatabaseException):
     """Error en conexión a base de datos."""
 
-    pass
+    category: ClassVar[ErrorCategory] = "connection"
 
 
 class PoolConnectionError(ConnectionError):
@@ -123,6 +131,8 @@ class PoolConnectionError(ConnectionError):
 
 class PoolTimeoutError(ConnectionError):
     """Timeout esperando conexión disponible del pool."""
+
+    category: ClassVar[ErrorCategory] = "timeout"
 
     def __init__(
         self,
@@ -153,7 +163,7 @@ class QueryError(DatabaseException):
 class QueryTimeoutError(QueryError):
     """Query excedió timeout permitido."""
 
-    pass
+    category: ClassVar[ErrorCategory] = "timeout"
 
 
 class QueryExecutionError(QueryError):
@@ -217,7 +227,7 @@ class DDLBuildError(MetadataError):
 class ValidationError(DatabaseException):
     """Error de validación."""
 
-    pass
+    category: ClassVar[ErrorCategory] = "config"
 
 
 class InvalidDatabaseType(ValidationError):
@@ -273,6 +283,8 @@ class MigrationPlanValidationError(ValidationError, ValueError):
 class DriverError(DatabaseException):
     """Error relacionado con drivers."""
 
+    category: ClassVar[ErrorCategory] = "driver"
+
     def __init__(
         self,
         message: str,
@@ -324,7 +336,7 @@ class DatabaseOperationError(DatabaseException):
 class DatabaseConfigurationError(DatabaseException):
     """Error en configuración de SyncDatabaseManager."""
 
-    pass
+    category: ClassVar[ErrorCategory] = "connection"
 
 
 # ============================================================================
@@ -397,6 +409,8 @@ class DocumentationConfigError(DocumentationError, ValueError):
     Hereda también de ``ValueError`` (como :class:`AuditConfigError`): hasta 0.40 ``DatabaseDocumentation`` lanzaba
     ``ValueError`` por estos casos y quien lo capturaba así sigue funcionando.
     """
+
+    category: ClassVar[ErrorCategory] = "config"
 
 
 class DocumentationRenderError(DocumentationError):
@@ -497,6 +511,8 @@ class AuditConfigError(AuditError, ValueError):
     Hereda también de ``ValueError`` (H8, audit-code 2026-09-25): ``AuditCsvRepository.validar_ruta`` lanzaba
     ``ValueError`` y quien lo capturaba así sigue funcionando.
     """
+
+    category: ClassVar[ErrorCategory] = "config"
 
 
 class AuditFileError(AuditError):
