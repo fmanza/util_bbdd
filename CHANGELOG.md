@@ -7,6 +7,19 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+SemVer: MINOR. Rendimiento de la carga bulk que mide util_bbdd_web (G71-G76 de su registro de huecos); solo añadidos
+compatibles.
+
+### Changed
+
+- **bulk**: `count_matches` (y `BulkPreview.matches`) cuenta las coincidencias por PK con una consulta por bloque
+  grande: PostgreSQL `= ANY(CAST(:k AS tipo[]))` (y `unnest` para PK compuesta), SQL Server `OPENJSON`, PK compuesta
+  con `(a, b) IN ((…), …)` en MySQL/MariaDB/SQLite; el resto (Oracle incluido), como antes. Misma firma y mismo resultado; en
+  PostgreSQL además cuenta claves de texto contra una PK numérica, que antes fallaban (G73). Medido con 1M de claves (mediana de 3
+  rondas A/B frente a 7.1.0): PK simple PostgreSQL −68 % y SQL Server −62 % (pyodbc); PK compuesta entre −80 % y
+  −92 % en PostgreSQL, MySQL, MariaDB (pymysql y conector nativo) y SQLite, y −99,7 % en SQL Server (pyodbc); sin
+  cambio en Oracle ni con PK simple en MySQL/MariaDB/SQLite.
+
 ## [7.1.0] - 2026-12-11
 
 SemVer: MINOR. Solo añadidos compatibles: responsabilidades que util_bbdd_web resolvía por su cuenta (G62-G68 de su

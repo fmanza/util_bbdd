@@ -3,7 +3,8 @@
 Antes de ``bulk_insert_from_df``/``bulk_update_from_df``/``bulk_delete_from_df``, comprueba qué columnas del
 ``DataFrame`` corresponden a la tabla, qué falta para la operación (columnas obligatorias, clave primaria, columnas
 ``GENERATED ALWAYS AS IDENTITY``) y cuántas filas del destino tocaría un ``UPDATE``/``DELETE``. No escribe nada: solo
-refleja la tabla y, para contar coincidencias, hace ``SELECT count(*)`` por lotes de claves.
+refleja la tabla y, para contar coincidencias, hace ``SELECT count(*)`` por bloques de claves, con la consulta propia de
+cada motor desde 7.2.0 (``_execution/match_count.py``).
 
 Los problemas no se lanzan: van en :attr:`BulkPreview.issues` con un código estable, para mostrarlos todos a la vez.
 """
@@ -15,19 +16,16 @@ import json
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any, Final, Literal
+from typing import Any, Literal
 
 import pandas as pd
 
-from sqlalchemy import ColumnElement, Engine, Table, and_, func, or_, select
+from sqlalchemy import Engine, Table
 
+from ._execution.match_count import count_pk_matches
 from ._support.validation import is_identity_pk
 
 PreviewOperation = Literal["insert", "update", "delete"]
-
-#: Claves por consulta al contar coincidencias (``IN`` con PK simple; ``OR`` de ``AND`` con PK compuesta).
-_PK_BATCH: Final = 1000
-_COMPOSITE_BATCH: Final = 200
 
 
 @dataclass(frozen=True)
@@ -133,22 +131,22 @@ def required_columns(table: Table) -> list[str]:
 
 
 def count_matches(engine: Engine, table: Table, keys: Sequence[tuple[Any, ...]], pk: Sequence[str]) -> int:
-    """Filas distintas de ``table`` cuya clave primaria está en ``keys`` (deduplicadas; por lotes)."""
-    unique = list(dict.fromkeys(keys))
-    if not unique:
-        return 0
-    columns = [table.c[name] for name in pk]
-    batch = _PK_BATCH if len(pk) == 1 else _COMPOSITE_BATCH
-    total = 0
-    with engine.connect() as connection:
-        for start in range(0, len(unique), batch):
-            part = unique[start : start + batch]
-            if len(pk) == 1:
-                condition: ColumnElement[bool] = columns[0].in_([key[0] for key in part])
-            else:
-                condition = or_(*(and_(*(c == v for c, v in zip(columns, key, strict=True))) for key in part))
-            total += int(connection.execute(select(func.count()).select_from(table).where(condition)).scalar_one())
-    return total
+    """Filas distintas de ``table`` cuya clave primaria está en ``keys`` (deduplicadas; por bloques).
+
+    Firma estable: util_bbdd_web la usa directamente para contar por bloques un fichero grande. Desde 7.2.0 (U-13.1,
+    util_bbdd_web G73) usa una consulta por bloque según el motor: arrays en PostgreSQL, OPENJSON en SQL Server y
+    ``(a, b) IN ((…), …)`` con PK compuesta en MySQL, MariaDB y SQLite; mismo resultado que antes.
+
+    Args:
+        engine: Engine del destino (abre una conexión de lectura).
+        table: Tabla reflejada.
+        keys: Claves en el orden de ``pk``; las repetidas cuentan una vez y las que tienen algún ``None``, ninguna.
+        pk: Columnas de la clave primaria de ``table``.
+
+    Returns:
+        Número de filas de ``table`` con alguna de esas claves.
+    """
+    return count_pk_matches(engine, table, keys, pk)
 
 
 def _issues(

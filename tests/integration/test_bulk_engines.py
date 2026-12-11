@@ -1687,3 +1687,78 @@ def test_reflect_without_foreign_keys_matches_default_reflection(engine: Engine)
         assert set(without_fk.metadata.tables) == {without_fk.key}
     finally:
         md.drop_all(engine, checkfirst=True)
+
+
+# --- U-13.1 (ola 13, util_bbdd_web G73): recuento de coincidencias por PK con una consulta por motor ---------------
+
+
+def _legacy_matches(engine: Engine, table: Table, keys: list[tuple[Any, ...]], pk: list[str]) -> int:
+    from util_bbdd.bulk._execution.match_count import _legacy_count
+
+    unique = [key for key in dict.fromkeys(keys) if None not in key]
+    with engine.connect() as conn:
+        return _legacy_count(conn, table, [table.c[name] for name in pk], unique)
+
+
+@pytest.mark.parametrize("batch", [300, 20_000])
+def test_count_matches_simple_pk_same_as_legacy(
+    engine: Engine, scratch_table: Table, monkeypatch: pytest.MonkeyPatch, batch: int
+) -> None:
+    from util_bbdd.bulk._execution import match_count
+    from util_bbdd.bulk.preview import count_matches
+
+    monkeypatch.setattr(match_count, "ARRAY_BATCH", batch)
+    BulkCrud(engine).bulk_insert_from_df(_frame(engine, 1500), scratch_table.name, generar_sql=False)
+    pk = [_name("id", engine)]
+    keys: list[tuple[Any, ...]] = [(i,) for i in range(1000, 2600)] + [(1000,), (None,), (2,)]
+
+    assert count_matches(engine, scratch_table, keys, pk) == 502 == _legacy_matches(engine, scratch_table, keys, pk)
+
+
+@pytest.mark.parametrize("batch", [300, 20_000])
+def test_count_matches_composite_pk_same_as_legacy(
+    engine: Engine, composite_table: Table, monkeypatch: pytest.MonkeyPatch, batch: int
+) -> None:
+    from util_bbdd.bulk._execution import match_count
+    from util_bbdd.bulk.preview import count_matches
+
+    monkeypatch.setattr(match_count, "ARRAY_BATCH", batch)
+    monkeypatch.setattr(match_count, "ROW_IN_BATCH", min(batch, 1000))
+    k1, k2, v = (_name(c, engine) for c in ("k1", "k2", "v"))
+    df = pd.DataFrame({k1: range(1, 1501), k2: [i % 7 for i in range(1, 1501)], v: "x"})
+    BulkCrud(engine).bulk_insert_from_df(df, composite_table.name, generar_sql=False)
+    keys: list[tuple[Any, ...]] = [(i, i % 7) for i in range(1200, 1700)]  # 301 existen
+    keys += [(5, 5), (5, 6), (6, 6), (6, 6), (7, None)]  # (5, 5) y (6, 6) existen
+
+    assert count_matches(engine, composite_table, keys, [k1, k2]) == 303
+    assert _legacy_matches(engine, composite_table, keys, [k1, k2]) == 303
+
+
+def test_count_matches_text_and_string_numbers(engine: Engine) -> None:
+    """PK de texto (OPENJSON exige que quepan) y claves enteras leídas como texto de un CSV.
+
+    En PostgreSQL la vía de 7.1.0 fallaba con claves de texto en una PK entera (``integer = character varying``); el
+    array con ``CAST`` las admite.
+    """
+    from util_bbdd.bulk.preview import count_matches
+
+    n = partial(_name, engine=engine)
+    metadata = MetaData()
+    text_table = Table(
+        n(f"zz_util_bbdd_it_{uuid.uuid4().hex[:8]}"), metadata, Column(n("code"), String(8), primary_key=True)
+    )
+    int_table = Table(
+        n(f"zz_util_bbdd_it_{uuid.uuid4().hex[:8]}"),
+        metadata,
+        Column(n("id"), Integer, primary_key=True, autoincrement=False),
+    )
+    metadata.create_all(engine)
+    try:
+        with engine.begin() as conn:
+            conn.execute(text_table.insert(), [{n("code"): f"c{i}"} for i in range(50)])
+            conn.execute(int_table.insert(), [{n("id"): i} for i in range(50)])
+        text_keys = [("c1",), ("c2",), ("c99",), ("demasiado-largo",)]
+        assert count_matches(engine, text_table, text_keys, [n("code")]) == 2
+        assert count_matches(engine, int_table, [("1",), ("2",), ("99",)], [n("id")]) == 2
+    finally:
+        metadata.drop_all(engine, checkfirst=True)

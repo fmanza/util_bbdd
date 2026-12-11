@@ -147,6 +147,10 @@ Códigos: `BULK_PREVIEW_UNKNOWN_COLUMNS`, `BULK_PREVIEW_MAPPING_NOT_IN_FRAME`, `
 `BULK_PREVIEW_MISSING_REQUIRED`, `BULK_PREVIEW_NO_PRIMARY_KEY`, `BULK_PREVIEW_MISSING_PRIMARY_KEY`,
 `BULK_PREVIEW_NOTHING_TO_UPDATE`, `BULK_PREVIEW_IDENTITY_CONFLICT` y `BULK_PREVIEW_IDENTITY_ALWAYS`.
 
+`matches` usa una consulta por bloque de claves (7.2.0): PostgreSQL `= ANY(CAST(:k AS tipo[]))` (con `unnest` si la
+PK es compuesta), SQL Server `OPENJSON` y, con PK compuesta, `(a, b) IN ((…), …)` en MySQL, MariaDB y SQLite (en Oracle, la consulta de 7.1.0: ahí el `IN` de filas es más lento).
+La misma función está en `util_bbdd.bulk.preview.count_matches(engine, table, keys, pk)`.
+
 ### Contrato de salida
 
 - Los métodos de escritura (`bulk_insert_from_df`, `bulk_update_from_df`, `bulk_delete_from_df`) retornan `None`.
