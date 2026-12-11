@@ -35,6 +35,16 @@ compatibles.
   cambio en Oracle ni con PK simple en MySQL/MariaDB/SQLite.
 - **bulk**: en PostgreSQL con psycopg 3, el INSERT con `override_identity=True` va por `COPY` (que escribe la identity
   `GENERATED ALWAYS` sin `OVERRIDING SYSTEM VALUE`) en vez de `executemany` (G75).
+- **bulk**: en SQL Server, `update_via_staging` (activo por defecto) hace un `UPDATE … FROM t JOIN OPENJSON(:j) WITH
+  (…)` por lote en lugar de un UPDATE por fila (G76). Mismo resultado: solo filas existentes, PK nula sin efecto, PK
+  repetida en el lote gana la última; un lote con valores que OPENJSON no convertiría exactos (binarios, `datetime` con
+  zona, `DATETIME` como PK, tipos de numpy…) o una base de datos con nivel de compatibilidad < 130 siguen por fila.
+  `BulkPreview.update_strategy` lo refleja (`staging`, o `BULK_UPDATE_OPENJSON_UNAVAILABLE`). Con pymssql, las
+  columnas `DATETIME2` actualizadas conservan ahora los microsegundos (el `executemany` de pymssql los truncaba a
+  milisegundos); `update_via_staging=False` vuelve a la vía anterior. La regla paralela del UPDATE de SQL Server
+  (medida sin tabla temporal) no cambia. Medido (mediana de 3 rondas A/B frente a 7.1.0, PK simple y compuesta, 0 y 2
+  índices secundarios): pymssql con 200 000 filas, de 149-166 s a 5,5-7,9 s (−95 % a −96 %); pyodbc con 1M de filas,
+  de 26-36 s a 19-23 s (−27 % a −36 %).
 
 ## [7.1.0] - 2026-12-11
 

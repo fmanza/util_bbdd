@@ -68,6 +68,7 @@ from ._execution.batch import (
 )
 from ._execution.executors import batch_failure_note
 from ._execution.maintenance import TableMaintenance
+from ._execution.mssql_update import MSSQLOpenJsonUpdateStrategy
 from ._execution.parallel_planner import ParallelPlan, ParallelPlanner, PlanInput
 from ._execution.progress import BatchProgress
 from ._execution.range_partitioner import HashPartitioner, RangePartitioner
@@ -344,7 +345,9 @@ class BulkCrud:
         #: para que ``current`` sume las filas de todos los hilos (G1). ``None`` fuera de un worker.
         self._progress: BatchProgress | None = None
         #: Estrategias de UPDATE por staging reutilizadas en la instancia: PostgreSQL comprueba TEMP una sola vez.
-        self._staging_strategies: dict[tuple[int, tuple[str, ...], tuple[str, ...]], StagingUpdateStrategy] = {}
+        self._staging_strategies: dict[
+            tuple[int, tuple[str, ...], tuple[str, ...]], StagingUpdateStrategy | MSSQLOpenJsonUpdateStrategy
+        ] = {}
         # INSERT no entra en este dict porque requiere kwargs extra (override_identity,
         # exclude_autoincrement_pk) que la interfaz Callable[[df, tabla], ...] no soporta.
         self._operation_strategies: dict[Literal["update", "delete"], _BulkOperationStrategy] = {
@@ -1510,17 +1513,22 @@ class BulkCrud:
             self._rejects.isolator.batch_errors = self.__batch_errors() and not any(
                 _lob_like(tabla.c[column].type) for column in update_plan.update_cols
             )
-        staging: StagingUpdateStrategy | None = None
+        staging: StagingUpdateStrategy | MSSQLOpenJsonUpdateStrategy | None = None
         if self._update_via_staging:
             key = (id(tabla), tuple(update_plan.pk_cols), tuple(update_plan.update_cols))
             staging = self._staging_strategies.get(key)
             if staging is None:
-                staging = StagingUpdateStrategy(
-                    table=tabla,
-                    pk_cols=update_plan.pk_cols,
-                    update_cols=update_plan.update_cols,
-                    loader=executor.insert_strategy,
-                )
+                if self.engine.dialect.name == "mssql":  # U-13.6: OPENJSON, sin tabla temporal
+                    staging = MSSQLOpenJsonUpdateStrategy(
+                        table=tabla, pk_cols=update_plan.pk_cols, update_cols=update_plan.update_cols
+                    )
+                else:
+                    staging = StagingUpdateStrategy(
+                        table=tabla,
+                        pk_cols=update_plan.pk_cols,
+                        update_cols=update_plan.update_cols,
+                        loader=executor.insert_strategy,
+                    )
                 self._staging_strategies[key] = staging
         with self.__blocks_transaction(), closing_iterable(self.__prefetched(blocks)) as update_items:
             for index, block in enumerate(update_items):

@@ -107,13 +107,15 @@ class BulkUpdateStrategy:
     ``operation="update"``.
 
     Attributes:
-        kind: ``staging``: un UPDATE por lote desde una tabla temporal (``ExecutionOptions.update_via_staging``).
+        kind: ``staging``: un UPDATE por lote desde una tabla temporal (``ExecutionOptions.update_via_staging``) o, en
+            SQL Server (7.2.0), desde ``OPENJSON``.
             ``row_by_row``: el motor la admite pero el usuario no tiene el privilegio de crear la tabla temporal; irá
             fila a fila, de 2 a 12 veces más lento. ``executemany``: una sentencia por fila porque el motor no tiene esa
             vía o la instancia la desactivó.
         reason: Código estable: ``BULK_UPDATE_STAGING_AVAILABLE``, ``BULK_UPDATE_PRIVILEGE_UNVERIFIED`` (``staging``
-            sin poder comprobar el privilegio), ``BULK_UPDATE_TEMP_PRIVILEGE_MISSING``, ``BULK_UPDATE_STAGING_DISABLED``
-            o ``BULK_UPDATE_DIALECT_WITHOUT_STAGING``.
+            sin poder comprobar el privilegio), ``BULK_UPDATE_TEMP_PRIVILEGE_MISSING``, ``BULK_UPDATE_STAGING_DISABLED``,
+            ``BULK_UPDATE_OPENJSON_UNAVAILABLE`` (SQL Server con nivel de compatibilidad < 130) o
+            ``BULK_UPDATE_DIALECT_WITHOUT_STAGING``.
         verified: ``False`` si el privilegio no se pudo comprobar sin escribir (MySQL/MariaDB con un rol activo, o
             consulta fallida); la carga lo descubre al crear la tabla temporal y, si falta, sigue fila a fila.
         privilege: Privilegio que hace falta (``TEMP`` en PostgreSQL, ``CREATE TEMPORARY TABLES`` en MySQL/MariaDB);

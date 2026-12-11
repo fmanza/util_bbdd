@@ -25,7 +25,7 @@ from types import MappingProxyType
 from typing import ClassVar, Literal
 
 from ..options import ParallelOptions
-from .staging_update import STAGING_UPDATE_DIALECTS
+from .staging_update import TEMP_TABLE_UPDATE_DIALECTS
 
 #: Origen de los datos de cada partición. ``"memory"``: ya leídos (``BulkCrud``, lectores de ``ParallelBulkLoader``);
 #: ``"source"``: cada hilo lee además su rango del origen (``dump``), lo que cambia qué motores ganan.
@@ -238,7 +238,7 @@ class ParallelPlanner:
             return ParallelPlan(1, (*reasons, f"{where}: sin medición, en serie"))
         if rule.workers <= 1:
             return ParallelPlan(1, (*reasons, f"{where}: no gana en paralelo ({rule.evidence})"))
-        if facts.operation == "update" and facts.dialect in STAGING_UPDATE_DIALECTS and not facts.staging_update:
+        if facts.operation == "update" and facts.dialect in TEMP_TABLE_UPDATE_DIALECTS and not facts.staging_update:
             return ParallelPlan(1, (*reasons, f"{where}: medido con UPDATE por tabla temporal; sin ella, en serie"))
         threshold: int = facts.options.min_rows or rule.min_rows
         if facts.rows is None:

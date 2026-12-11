@@ -59,7 +59,7 @@ flowchart TD
 | `execution.fast_executemany` | `bool` | Si `True` (default) y el engine es `mssql+pyodbc`, activa `fast_executemany` en el dialecto, igual que `create_engine(..., fast_executemany=True)` (INSERT ~12× más rápido). Sin efecto en otros motores | Default `True` |
 | `execution.insert_resolver` | `InsertStrategyResolver \| None` | Estrategia INSERT personalizada | Default `None` (resolución automática por motor) |
 | `batch.commit_every_n_chunks` | `int \| None` | Commit cada N lotes en lugar de una sola transacción. La carga deja de ser atómica | Default `None` (una sola transacción) |
-| `execution.update_via_staging` | `bool` | MySQL/MariaDB y PostgreSQL: `bulk_update_from_df` carga cada lote en una tabla temporal y aplica un único `UPDATE` con join en lugar de un UPDATE por fila (1M filas: MySQL/MariaDB ~12,5×, PostgreSQL 2,35×). Mismo resultado final; requiere el privilegio `CREATE TEMPORARY TABLES` (MySQL/MariaDB) o `TEMP` (PostgreSQL, se comprueba antes de intentarlo); sin él, vuelve al UPDATE fila a fila y registra un WARNING (una vez por instancia). Ignorado en otros motores | Default `True` |
+| `execution.update_via_staging` | `bool` | MySQL/MariaDB y PostgreSQL: `bulk_update_from_df` carga cada lote en una tabla temporal y aplica un único `UPDATE` con join en lugar de un UPDATE por fila (1M filas: MySQL/MariaDB ~12,5×, PostgreSQL 2,35×). Mismo resultado final; requiere el privilegio `CREATE TEMPORARY TABLES` (MySQL/MariaDB) o `TEMP` (PostgreSQL, se comprueba antes de intentarlo); sin él, vuelve al UPDATE fila a fila y registra un WARNING (una vez por instancia). SQL Server (7.2.0): un `UPDATE … JOIN OPENJSON` por lote, sin tabla temporal; un lote con valores que OPENJSON no convertiría exactos (binarios, `datetime` con zona, `DATETIME` como PK…) va fila a fila. Ignorado en otros motores | Default `True` |
 | `batch.prefetch_blocks` | `bool` | Prepara el lote siguiente de INSERT y UPDATE en un hilo (cola de 2) mientras se envía el actual. Mismo resultado. 1M filas: SQL Server INSERT −10,6 % / UPDATE −6,2 %, MySQL y MariaDB −2 % a −6 %, Oracle/PostgreSQL/SQLite sin cambio medible | Default `False` |
 | `rejects.on_error` | `"raise" \| "isolate"` | `"raise"`: un error en un lote hace fallar la operación. `"isolate"`: cada lote va en un SAVEPOINT; si falla con `IntegrityError` o `DataError` (PK duplicada, FK, valor demasiado largo...), se reenvía por mitades hasta aislar las filas que fallan, que se omiten y se escriben en `rejects.csv_path`; el resto se aplica. Otros errores se propagan. Solo INSERT, UPDATE y DELETE ejecutados (no `generar_sql`); también en `ParallelBulkLoader` (por partición) y `dump`. Coste: sin filas malas, un SAVEPOINT por lote; cada fila mala reenvía unas 2 veces su lote (ver [benchmarks](../guides/benchmarks.md#tuning-de-carga-masiva-bulk)) | Default `"raise"` |
 | `rejects.csv_path` | `str \| Path \| None` | CSV de filas rechazadas (desde v1.1.0 también `str`) (UTF-8, tabuladores; se crea con cabecera o se añade): `timestamp`, `tabla`, `operacion`, `particion` (la de `ParallelBulkLoader`; vacía con `BulkCrud`), `fila` (posición base 0 en la entrada; en `*_from_chunks`, en la secuencia), `error` (clase y primera línea del error del driver) y `valores` (JSON con las columnas de la tabla). **Contiene datos de las filas**; las celdas que empiezan como una fórmula (`=`, `+`, `-`, `@`) llevan un `'` delante | Obligatorio con `on_error="isolate"`; `ValueError` sin él o si se pasa con `"raise"` |
@@ -156,11 +156,12 @@ Con `operation="update"`, `update_strategy` (7.2.0) dice qué vía tomará el UP
 
 | `kind` | `reason` | Cuándo |
 |---|---|---|
-| `staging` | `BULK_UPDATE_STAGING_AVAILABLE` | PostgreSQL, MySQL o MariaDB con el permiso de tablas temporales (`TEMP` / `CREATE TEMPORARY TABLES`) |
+| `staging` | `BULK_UPDATE_STAGING_AVAILABLE` | PostgreSQL, MySQL o MariaDB con el permiso de tablas temporales (`TEMP` / `CREATE TEMPORARY TABLES`); SQL Server con `OPENJSON` (7.2.0, sin permiso que comprobar) |
 | `staging` (`verified=False`) | `BULK_UPDATE_PRIVILEGE_UNVERIFIED` | No se pudo comprobar el permiso (rol activo en MySQL/MariaDB o error del catálogo): se intentará y, si falla, fila a fila |
 | `row_by_row` | `BULK_UPDATE_TEMP_PRIVILEGE_MISSING` | Falta el permiso: `executemany` fila a fila, mucho más lento con volumen |
 | `row_by_row` | `BULK_UPDATE_STAGING_DISABLED` | `ExecutionOptions(update_via_staging=False)` |
-| `executemany` | `BULK_UPDATE_DIALECT_WITHOUT_STAGING` | Resto de motores |
+| `executemany` | `BULK_UPDATE_OPENJSON_UNAVAILABLE` | SQL Server con nivel de compatibilidad < 130 (sin `OPENJSON`) |
+| `executemany` | `BULK_UPDATE_DIALECT_WITHOUT_STAGING` | Resto de motores (Oracle, SQLite…) |
 
 ### Contrato de salida
 
