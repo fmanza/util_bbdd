@@ -27,7 +27,7 @@ flowchart TD
 |---|---|---|---|
 | `BulkCrud` | `(engine, *, batch?, audit?, rejects?, execution?, parallel?)` | Crea instancia con engine SQLAlchemy y [paquetes de opciones](#paquetes-de-opciones-v300) (v3.0.0; hasta v2.x, 16 parámetros sueltos: [guía de migración](../guides/api_3_0_migration.md)) | `BulkCrud` |
 | `bulk_insert_from_df` | `(df, tabla_destino, generar_sql?, path_sql?, override_identity?, exclude_autoincrement_pk?, *, dry_run?, on_progress?, cancel_token?)` | INSERT masivo desde DataFrame | `None` |
-| `bulk_insert_from_chunks` | `(chunks, tabla_destino, *, override_identity?, exclude_autoincrement_pk?, on_progress?, cancel_token?)` | INSERT streaming de iterable de DataFrames; resuelve columnas/identidad una sola vez | `int` (filas insertadas) |
+| `bulk_insert_from_chunks` | `(chunks, tabla_destino, *, override_identity?, exclude_autoincrement_pk?, on_progress?, cancel_token?, disable_indexes?)` | INSERT streaming de iterable de DataFrames; resuelve columnas/identidad una sola vez. `disable_indexes=True` o `"secondary"` (7.2.0): índices secundarios no únicos desactivados durante toda la secuencia y reconstruidos al final, también tras un error o una cancelación, con la estrategia por motor de `maintenance_scope` y sin tocar constraints; `"all"` → `InvalidArgumentError` (`BULK_CHUNKS_DISABLE_INDEXES_ALL`). Resultado en `last_maintenance_result` | `int` (filas insertadas) |
 | `bulk_update_from_df` | `(df, tabla_destino, generar_sql?, path_sql?, *, dry_run?, on_progress?, cancel_token?)` | UPDATE masivo desde DataFrame | `None` |
 | `bulk_delete_from_df` | `(df, tabla_destino, generar_sql?, path_sql?, *, dry_run?, on_progress?, cancel_token?)` | DELETE masivo desde DataFrame | `None` |
 | `bulk_update_from_chunks` | `(chunks, tabla_destino, *, on_progress?, cancel_token?)` | UPDATE en streaming: `bulk_update_from_df` por chunk dentro de una sola sesión; lee el iterable de forma perezosa y lo cierra al terminar | `int` (filas enviadas) |
@@ -46,6 +46,7 @@ flowchart TD
 | `audit_uncommitted_records` | propiedad | Con `audit.strict=True`: registros escritos en el CSV antes de un commit que falló | `int` |
 | `options` | propiedad | Paquetes de opciones de la instancia (v3.0.0) | `BulkOptions` |
 | `parallel_plan` | `(operation, rows)` | Plan de ejecución de un `bulk_*_from_df` con las `ParallelOptions` de la instancia: hilos, motivos (`reasons`) y `atomic` (desde 4.5.0: `True` si la operación irá en una sola transacción; `False` con más de un hilo o con `commit_every_n_chunks`). Sin `parallel`, en serie | `ParallelPlan` |
+| `last_maintenance_result` | propiedad | 7.2.0: índices del último `bulk_insert_from_chunks(disable_indexes=...)` (`index_results` por índice; `constraint_results` vacío), también si falló o se canceló; `None` si no desactivó índices | `MaintenanceScopeResult \| None` |
 | `last_parallel_result` | propiedad | Resultado de la última carga paralela de un `bulk_*_from_df` (también tras `ParallelLoadError`); `None` si no hubo. Desde 4.5.0 sus `total_rows` cuentan en `rows_committed` y `last_operation_rows_committed`. Si falló alguna partición, las confirmadas no forman un prefijo: para reanudar, `partition_results` dice qué particiones fallaron | `ParallelLoadResult \| None` |
 
 ### Contrato de entrada

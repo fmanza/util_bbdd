@@ -19,6 +19,11 @@ compatibles.
   (G72).
 - **metadata**: `temp_tables_privilege(conn, schema=None)` en `metadata.facts` (`True`/`False`/`None` si no se puede
   saber) (G72).
+- **bulk**: `bulk_insert_from_chunks(disable_indexes=True | "secondary")`: desactiva los índices secundarios no únicos
+  durante toda la carga por bloques y los reconstruye al final (también tras un error o una cancelación); resultado por
+  índice en la nueva propiedad `BulkCrud.last_maintenance_result`. `"all"` se rechaza con
+  `BULK_CHUNKS_DISABLE_INDEXES_ALL` (G71).
+
 ### Changed
 
 - **bulk**: `count_matches` (y `BulkPreview.matches`) cuenta las coincidencias por PK con una consulta por bloque

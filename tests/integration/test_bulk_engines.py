@@ -1762,3 +1762,85 @@ def test_count_matches_text_and_string_numbers(engine: Engine) -> None:
         assert count_matches(engine, int_table, [("1",), ("2",), ("99",)], [n("id")]) == 2
     finally:
         metadata.drop_all(engine, checkfirst=True)
+
+
+# --- U-13.3 (ola 13, util_bbdd_web G71): índices secundarios desactivados en bulk_insert_from_chunks -----------------
+
+
+@pytest.fixture
+def indexed_table(engine: Engine) -> Iterator[Table]:
+    """PK simple + 2 índices secundarios no únicos; se elimina siempre al terminar."""
+    from sqlalchemy import Index
+
+    n = partial(_name, engine=engine)
+    suffix = uuid.uuid4().hex[:8]
+    table = Table(
+        n(f"zz_util_bbdd_it_{suffix}"),
+        MetaData(),
+        Column(n("id"), Integer, primary_key=True, autoincrement=False),
+        Column(n("a"), Integer),
+        Column(n("s"), String(50)),
+    )
+    Index(n(f"ix_zz_{suffix}_a"), table.c[n("a")])
+    Index(n(f"ix_zz_{suffix}_s"), table.c[n("s")])
+    table.create(engine)
+    try:
+        yield table
+    finally:
+        table.drop(engine, checkfirst=True)
+
+
+def _index_state(engine: Engine, table: Table) -> list[tuple[str, str]]:
+    """``[(índice, estado)]``: el estado es ``VALID`` salvo en Oracle, donde se lee de ``USER_INDEXES``."""
+    from sqlalchemy import inspect
+
+    names = sorted(str(ix["name"]).lower() for ix in inspect(engine).get_indexes(table.name))
+    if engine.dialect.name != "oracle":
+        return [(name, "VALID") for name in names]
+    with engine.connect() as conn:
+        rows = conn.execute(
+            text(
+                "SELECT LOWER(index_name), status FROM user_indexes WHERE table_name = :t AND uniqueness = 'NONUNIQUE'"
+            ),
+            {"t": table.name.upper()},
+        ).all()
+    return sorted((str(r[0]), str(r[1])) for r in rows)
+
+
+def test_chunks_disable_indexes_restores_after_success_error_and_cancel(engine: Engine, indexed_table: Table) -> None:
+    from util_bbdd.exceptions import OperationCancelledError
+    from util_bbdd.progress import CancellationToken
+
+    n = partial(_name, engine=engine)
+    before = _index_state(engine, indexed_table)
+    assert len(before) == 2 and all(status == "VALID" for _, status in before)
+    df = pd.DataFrame({n("id"): range(1, 301), n("a"): [i % 13 for i in range(300)], n("s"): "x"})
+    chunks = [df.iloc[i : i + 100] for i in range(0, 300, 100)]
+    crud = BulkCrud(engine, batch=BatchOptions(chunk_size=50))
+
+    assert crud.bulk_insert_from_chunks(iter(chunks), indexed_table.name, disable_indexes=True) == 300
+    assert _count(engine, indexed_table) == 300
+    assert _index_state(engine, indexed_table) == before
+    result = crud.last_maintenance_result
+    assert result is not None and result.constraint_results == []
+    if engine.dialect.name in ("postgresql", "mssql", "oracle"):
+        assert len(result.index_results) == 2
+        assert all(r.action in ("rebuilt", "recreated") for r in result.index_results), result.index_results
+
+    duplicate = pd.DataFrame({n("id"): [301, 1], n("a"): [0, 0], n("s"): "y"})  # el id 1 ya existe
+    with pytest.raises(SQLAlchemyError):
+        crud.bulk_insert_from_chunks(iter([df.iloc[:0], duplicate]), indexed_table.name, disable_indexes=True)
+    assert _count(engine, indexed_table) == 300
+    assert _index_state(engine, indexed_table) == before
+
+    token = CancellationToken()
+
+    def cancelled() -> Iterator[pd.DataFrame]:
+        yield pd.DataFrame({n("id"): [401], n("a"): [1], n("s"): "z"})
+        token.cancel()
+        yield pd.DataFrame({n("id"): [402], n("a"): [1], n("s"): "z"})
+
+    with pytest.raises(OperationCancelledError):
+        crud.bulk_insert_from_chunks(cancelled(), indexed_table.name, disable_indexes=True, cancel_token=token)
+    assert _count(engine, indexed_table) == 300
+    assert _index_state(engine, indexed_table) == before

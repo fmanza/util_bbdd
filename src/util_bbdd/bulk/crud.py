@@ -19,7 +19,7 @@ import math
 import uuid
 
 from collections.abc import Callable, Generator, Iterable, Iterator, Mapping, Sequence
-from contextlib import AbstractContextManager, contextmanager
+from contextlib import AbstractContextManager, contextmanager, nullcontext
 from dataclasses import dataclass, replace
 from pathlib import Path
 from time import perf_counter
@@ -298,6 +298,8 @@ class BulkCrud:
         self._parallel_rows_rejected: int = 0
         #: Privilegio TEMP de PostgreSQL para el plan del UPDATE paralelo (None: sin comprobar).
         self._temp_tables_allowed: bool | None = None
+        #: Resultado de los índices desactivados en el último ``bulk_insert_from_chunks`` (7.2.0); None si no hubo.
+        self._last_maintenance_result: MaintenanceScopeResult | None = None
 
         # Inicializar db_info
         self.db_info: str = self.engine.dialect.name.upper()
@@ -588,6 +590,7 @@ class BulkCrud:
         exclude_autoincrement_pk: bool = False,
         on_progress: ProgressCallback | None = None,
         cancel_token: CancellationToken | None = None,
+        disable_indexes: bool | Literal["secondary"] = False,
     ) -> int:
         """Inserta en streaming una secuencia de DataFrames en la tabla destino.
 
@@ -612,27 +615,50 @@ class BulkCrud:
                 filas trae; ``current`` acumula las de todos los chunks.
             cancel_token: Como en :meth:`bulk_insert_from_df` (v4.5.0): sin ``commit_every_n_chunks`` la cancelación
                 deshace la secuencia entera (va en una sola sesión).
+            disable_indexes: ``True`` o ``"secondary"`` (7.2.0, util_bbdd_web G71): desactiva los índices secundarios
+                **no únicos** de la tabla antes del primer chunk y los reconstruye al terminar, dentro de la misma sesión
+                y sin tocar constraints; la misma estrategia por motor que ``maintenance_scope(disable_indexes=...)``
+                (SQL Server ``DISABLE``→``REBUILD``; PostgreSQL ``DROP``→recreación; Oracle ``UNUSABLE``→``REBUILD``,
+                DDL que confirma; InnoDB solo con ``commit_every_n_chunks``: en la sesión atómica se omite y consta en el
+                resultado). Ante un error o una cancelación se restauran antes de deshacer la sesión. El resultado por
+                índice queda en :attr:`last_maintenance_result`. Mientras dura, PostgreSQL bloquea la tabla
+                (``ACCESS EXCLUSIVE``) y SQL Server con ``Sch-M``; si el proceso muere a mitad, en Oracle los índices
+                quedan ``UNUSABLE``. ``"all"`` no se admite (exige desactivar constraints).
 
         Returns:
             Número total de filas insertadas.
 
         Raises:
+            InvalidArgumentError: Si ``disable_indexes`` es ``"all"`` (``BULK_CHUNKS_DISABLE_INDEXES_ALL``) o no es
+                ``bool`` ni ``"secondary"``.
             OperationCancelledError: Si ``cancel_token`` se cancela (antes de empezar o entre lotes).
             ValueError: Si hay columnas GENERATED ALWAYS AS IDENTITY (PostgreSQL) y
                 ``override_identity=False``.
             SQLAlchemyError: Ante errores SQL durante la inserción.
         """
         self.__ensure_no_open_session("bulk_insert_from_chunks")
+        index_mode: IndexMode | None = resolve_index_mode(disable_indexes, "disable_indexes")
+        if index_mode == "all":
+            raise InvalidArgumentError(
+                "bulk_insert_from_chunks admite disable_indexes=True o 'secondary', no 'all' (exige desactivar "
+                "constraints): usa bulk_session() + maintenance_scope(disable_indexes='all') con bulk_insert_from_df.",
+                code="BULK_CHUNKS_DISABLE_INDEXES_ALL",
+                params={},
+            )
         tabla: Table = self.reflect_table(tabla_destino)
         total: int = 0
         resolved: tuple[Any, list[str]] | None = None
         self._session.rows.start_operation()  # B-11: last_operation_rows_committed cuenta todo el stream
+        self._last_maintenance_result = None
 
         with (
             self.__progress_scope(tabla_destino, None, on_progress, cancel_token),
             self._rejects.operation(tabla_destino, "INSERT") as isolated,
             self.bulk_session(),
+            self.__chunks_maintenance(tabla, tabla_destino, index_mode) as maintenance_result,
         ):
+            # Antes del primer chunk: el resultado de los índices está también si la carga falla.
+            self._last_maintenance_result = maintenance_result
             for chunk_index, chunk in enumerate(chunks):
                 working_df: pd.DataFrame = chunk.copy(deep=False)
                 self.__actualizar_df(working_df, tabla)
@@ -781,6 +807,32 @@ class BulkCrud:
                 total += len(chunk)
         self.logger.info(f"✅ bulk {strategy_key.upper()} (chunks) finalizado: {total} filas ({self.db_info}).")
         return total
+
+    def __chunks_maintenance(
+        self, tabla: Table, tabla_destino: str, index_mode: IndexMode | None
+    ) -> AbstractContextManager[MaintenanceScopeResult | None]:
+        """Índices secundarios desactivados durante un ``bulk_insert_from_chunks`` (U-13.3, G71); sin modo, nada.
+
+        Va dentro de la ``bulk_session`` del método: restaura (o, tras un error, deja la restauración a cargo de
+        ``TableMaintenance``) antes de que la sesión confirme o deshaga.
+        """
+        if index_mode is None:
+            return nullcontext()
+        maintenance = TableMaintenance(
+            engine=self.engine,
+            session=self._session,
+            cadence=self._batch_statement_executor.cadence,
+            table_snapshot=self._table_snapshot,
+            logger=self.logger,
+        )
+        return maintenance.scope(
+            tabla,
+            tabla_destino,
+            disable_constraints=False,
+            index_mode=index_mode,
+            require_optimization=False,
+            validate_fks_after=False,
+        )
 
     def __prefetched[T](self, blocks: Iterator[T]) -> Iterator[T]:
         """``blocks`` preparados en un hilo con ``prefetch_blocks`` (S-4); si no, tal cual.
@@ -1694,6 +1746,18 @@ class BulkCrud:
     def options(self) -> BulkOptions:
         """Paquetes de opciones de la instancia (v3.0.0), tal como se recibieron (con los valores por defecto)."""
         return self._options
+
+    @property
+    def last_maintenance_result(self) -> MaintenanceScopeResult | None:
+        """Índices del último ``bulk_insert_from_chunks(disable_indexes=...)`` (7.2.0, util_bbdd_web G71).
+
+        ``index_results`` tiene un :class:`~util_bbdd.bulk._models.IndexActionResult` por índice tocado
+        (``rebuilt``/``recreated``, ``failed``, ``skipped``…), también si la carga falló o se canceló (entonces puede
+        estar vacío si la restauración la hizo el rollback de la sesión, como en PostgreSQL y SQL Server).
+        ``constraint_results`` va vacío: no se tocan constraints. ``None`` si la última carga por bloques no desactivó
+        índices.
+        """
+        return self._last_maintenance_result
 
     @property
     def last_parallel_result(self) -> ParallelLoadResult | None:
