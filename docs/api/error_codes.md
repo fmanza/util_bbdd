@@ -30,6 +30,7 @@ faltar en uno de ellos: compruébala con `exc.params.get(...)`).
 | `AUDIT_EVENT_TIMESTAMP_NAIVE` | `InvalidArgumentError` | `value` | `util_bbdd.audit.events` |
 | `AUDIT_SINK_CLOSED` | `InvalidArgumentError` | `sink` | `util_bbdd.audit.sinks` |
 | `BULK_AUTO_INCREMENT_NEEDS_ENGINE` | `InvalidArgumentTypeError` | — | `util_bbdd.bulk._support.auto_increment` |
+| `BULK_CHUNKS_DISABLE_INDEXES_ALL` | `InvalidArgumentError` | — | `util_bbdd.bulk.crud` |
 | `BULK_COLUMN_NOT_IN_TABLE` | `InvalidArgumentError` | `column`, `table` | `util_bbdd.bulk._support.table_utils` |
 | `BULK_DATABASE_NAME_UNKNOWN` | `InvalidArgumentError` | — | `util_bbdd.bulk._support.sql_helpers` |
 | `BULK_DISABLE_INDEXES_ALL_NEEDS_CONSTRAINTS` | `InvalidArgumentError` | — | `util_bbdd.bulk.crud`, `util_bbdd.bulk.options` |

@@ -22,7 +22,12 @@ compatibles.
 - **bulk**: `bulk_insert_from_chunks(disable_indexes=True | "secondary")`: desactiva los índices secundarios no únicos
   durante toda la carga por bloques y los reconstruye al final (también tras un error o una cancelación); resultado por
   índice en la nueva propiedad `BulkCrud.last_maintenance_result`. `"all"` se rechaza con
-  `BULK_CHUNKS_DISABLE_INDEXES_ALL` (G71).
+  `BULK_CHUNKS_DISABLE_INDEXES_ALL` (G71). Medido con 1M de filas en bloques de 50 000 y 2 índices (mediana de 3
+  rondas A/B frente a 7.1.0): Oracle 132,6 s → 20,1 s (−85 %), PostgreSQL 7,8 s → 5,9 s (−25 %), SQL Server (pymssql)
+  203,3 s → 160,1 s (−21 %). En MySQL/MariaDB InnoDB, en la carga atómica (sin `commit_every_n_chunks`) no se
+  desactivan (el `DROP INDEX` haría un commit implícito) y la opción no cambia el tiempo; con
+  `commit_every_n_chunks=20` sí se borran y recrean: MySQL −19 %, MariaDB sin ganancia clara (−7 % con el conector
+  nativo, +2 % con pymysql). SQLite no los desactiva.
 
 ### Changed
 
@@ -34,7 +39,9 @@ compatibles.
   −92 % en PostgreSQL, MySQL, MariaDB (pymysql y conector nativo) y SQLite, y −99,7 % en SQL Server (pyodbc); sin
   cambio en Oracle ni con PK simple en MySQL/MariaDB/SQLite.
 - **bulk**: en PostgreSQL con psycopg 3, el INSERT con `override_identity=True` va por `COPY` (que escribe la identity
-  `GENERATED ALWAYS` sin `OVERRIDING SYSTEM VALUE`) en vez de `executemany` (G75).
+  `GENERATED ALWAYS` sin `OVERRIDING SYSTEM VALUE`) en vez de `executemany` (G75). Medido con 1M de filas e identity
+  `GENERATED ALWAYS` (mediana de 3 rondas A/B): `bulk_insert_from_df` 23,5 s → 4,4 s (−81 %) y
+  `bulk_insert_from_chunks` 22,7 s → 4,6 s (−80 %).
 - **bulk**: en SQL Server, `update_via_staging` (activo por defecto) hace un `UPDATE … FROM t JOIN OPENJSON(:j) WITH
   (…)` por lote en lugar de un UPDATE por fila (G76). Mismo resultado: solo filas existentes, PK nula sin efecto, PK
   repetida en el lote gana la última; un lote con valores que OPENJSON no convertiría exactos (binarios, `datetime` con
