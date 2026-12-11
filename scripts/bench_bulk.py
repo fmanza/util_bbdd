@@ -24,11 +24,22 @@ Variantes A/B (hallazgos de .ai/sessions/2026-09-23-performance-audit-bulk/01_PE
     mysql-update-executemany-legacy    MySQL/MariaDB con el UPDATE fila a fila anterior a P-04 (update_via_staging=False)
     p01-mssql-engine-fast-executemany  SQL Server + pyodbc con create_engine(fast_executemany=True)
 
+Forma de la tabla y de la carga (ola 13, sesión .ai/sessions/2026-12-11-ola13-carga-bulk):
+
+    --pk simple|composite      PK ``id`` o ``(id, b)``
+    --secondary-indexes N      N índices secundarios no únicos (a, c, s1, d, f1)
+    --chunks N                 mide ``bulk_*_from_chunks`` con bloques de N filas en vez de ``*_from_df``
+    --disable-indexes          ``bulk_insert_from_chunks(disable_indexes="secondary")`` (util_bbdd ≥ 7.2.0)
+    --identity always|by-default   PostgreSQL: ``id`` identity e INSERT con ``override_identity=True``
+    --ops count                ``util_bbdd.bulk.preview.count_matches`` con todas las claves (tras el INSERT)
+    --label TEXTO              etiqueta de la ejecución (A/B entre versiones: ver ``util_bbdd_path`` en environment.json)
+
 Uso:
     python scripts/bench_bulk.py                                   # todos los motores con URL, 1K..1M, 3 repeticiones
     python scripts/bench_bulk.py --engines sqlite,postgresql --sizes 1000,10000 --repeat 1
     python scripts/bench_bulk.py --variants baseline --ops insert --memory
     python scripts/bench_bulk.py --list-variants
+    python scripts/bench_bulk.py --engines postgresql --ops insert,count --pk composite --sizes 1000000 --label v7.1.0
 """
 
 from __future__ import annotations
@@ -62,6 +73,8 @@ from sqlalchemy import (
     DateTime,
     Engine,
     Float,
+    Identity,
+    Index,
     Integer,
     MetaData,
     String,
@@ -77,6 +90,7 @@ from util_bbdd.bulk import BulkCrud
 from util_bbdd.bulk._execution.batch import InsertStrategyResolver, MySQLMultiRowInsertStrategy
 from util_bbdd.bulk._support.validation import normalize_identifier
 from util_bbdd.bulk.options import AuditOptions, BatchOptions, ExecutionOptions
+from util_bbdd.bulk.preview import count_matches
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -84,7 +98,13 @@ ENGINES: tuple[str, ...] = ("sqlite", "postgresql", "mysql", "mariadb", "mariadb
 #: Motores de una ejecución sin ``--engines``: sin ``mariadb_connector``, que mediría otra vez el mismo servidor de
 #: MariaDB (I-2, audit-code 2026-10-01); se pide con ``--engines mariadb,mariadb_connector``.
 DEFAULT_ENGINES: tuple[str, ...] = tuple(engine for engine in ENGINES if engine != "mariadb_connector")
-OPS: tuple[str, ...] = ("insert", "update", "delete")
+OPS: tuple[str, ...] = ("insert", "count", "update", "delete")
+#: Operaciones de una ejecución sin ``--ops``: ``count`` (recuento de la vista previa) se pide aparte.
+DEFAULT_OPS: tuple[str, ...] = ("insert", "update", "delete")
+PK_SHAPES: tuple[str, ...] = ("simple", "composite")
+IDENTITY_MODES: tuple[str, ...] = ("always", "by-default")
+#: Columnas de los índices secundarios de ``--secondary-indexes`` (en este orden; ninguna es de la PK compuesta).
+INDEX_COLUMNS: tuple[str, ...] = ("a", "c", "s1", "d", "f1")
 DEFAULT_SIZES: tuple[int, ...] = (1_000, 10_000, 100_000, 1_000_000)
 TABLE_NAME = "zz_util_bbdd_bench"
 SEED = 42
@@ -182,14 +202,45 @@ def physical_column(logical: str, dialect_name: str) -> str:
     return physical_name(logical, dialect_name)
 
 
-def build_table(dialect_name: str) -> Table:
+@dataclass(frozen=True)
+class TableShape:
+    """Forma de la tabla de benchmark (ola 13): PK, índices secundarios e identity."""
+
+    pk: str = "simple"
+    secondary_indexes: int = 0
+    identity: str | None = None
+
+    def pk_columns(self) -> tuple[str, ...]:
+        return ("id", "b") if self.pk == "composite" else ("id",)
+
+
+def build_table(dialect_name: str, shape: TableShape | None = None) -> Table:
     """Tabla de benchmark con PK explícita (sin autoincremento) y nombres según el dialecto."""
+    shape = shape or TableShape()
+    if shape.identity is not None and dialect_name != "postgresql":
+        raise ValueError("--identity solo se mide en PostgreSQL")
+    if not 0 <= shape.secondary_indexes <= len(INDEX_COLUMNS):
+        raise ValueError(f"--secondary-indexes debe estar entre 0 y {len(INDEX_COLUMNS)}")
     metadata = MetaData()
-    columns = [
-        Column(physical_column(name, dialect_name), col_type, primary_key=(name == "id"), autoincrement=False)
-        for name, col_type in COLUMNS
-    ]
-    return Table(physical_name(TABLE_NAME, dialect_name), metadata, *columns)
+    pk = shape.pk_columns()
+    columns: list[Any] = []
+    for name, col_type in COLUMNS:
+        extra: list[Any] = []
+        if name == "id" and shape.identity is not None:
+            extra.append(Identity(always=shape.identity == "always"))
+        columns.append(
+            Column(
+                physical_column(name, dialect_name),
+                col_type,
+                *extra,
+                primary_key=name in pk,
+                autoincrement=name == "id" and shape.identity is not None,
+            )
+        )
+    table = Table(physical_name(TABLE_NAME, dialect_name), metadata, *columns)
+    for name in INDEX_COLUMNS[: shape.secondary_indexes]:
+        Index(physical_name(f"ix_zz_bench_{name}", dialect_name), table.c[physical_column(name, dialect_name)])
+    return table
 
 
 def reset_table(engine: Engine, table: Table) -> None:
@@ -324,6 +375,7 @@ class Measurement:
     ok: bool
     error: str = ""
     peak_mb: float | None = None
+    label: str = ""
 
 
 def _count(engine: Engine, table: Table) -> int:
@@ -371,33 +423,62 @@ class BenchConfig:
     chunk_size: int | None  # None = lote por motor y operación de BulkCrud (B-04)
     audit_csv: Path | None
     memory: bool = False
+    shape: TableShape = field(default_factory=TableShape)
+    chunks: int | None = None  # filas por bloque de ``*_from_chunks``; None = ``*_from_df``
+    disable_indexes: bool = False
+    label: str = ""
 
 
 Step = tuple[Callable[[], None], Callable[[], bool]]
 
 
-def _build_steps(engine: Engine, table: Table, crud: BulkCrud, df: pd.DataFrame) -> dict[str, Step]:
+def _chunked(df: pd.DataFrame, size: int) -> list[pd.DataFrame]:
+    return [df.iloc[start : start + size] for start in range(0, len(df), size)]
+
+
+def _build_steps(
+    engine: Engine, table: Table, crud: BulkCrud, df: pd.DataFrame, config: BenchConfig | None = None
+) -> dict[str, Step]:
     """Acción y verificación SQL de cada operación sobre ``df`` ya cargado en memoria."""
+    config = config or BenchConfig(sizes=(), ops=OPS, repeat=1, chunk_size=None, audit_csv=None)
     dialect = engine.dialect.name
     rows = len(df)
     col_a = physical_column("a", dialect)
-    col_id = physical_column("id", dialect)
+    pk_cols = [physical_column(name, dialect) for name in config.shape.pk_columns()]
     df_update = df.copy()
     df_update[col_a] = df_update[col_a] + 1
     expected_sum_a = int(df[col_a].sum()) + rows
+    keys = list(df[pk_cols].itertuples(index=False, name=None))
+    insert_kwargs: dict[str, Any] = {"override_identity": True} if config.shape.identity else {}
+    matched: list[int] = []
+
+    def insert() -> None:
+        if config.chunks is None:
+            crud.bulk_insert_from_df(df, table.name, generar_sql=False, **insert_kwargs)
+            return
+        kwargs = {**insert_kwargs, "disable_indexes": "secondary"} if config.disable_indexes else insert_kwargs
+        crud.bulk_insert_from_chunks(_chunked(df, config.chunks), table.name, **kwargs)
+
+    def update() -> None:
+        if config.chunks is None:
+            crud.bulk_update_from_df(df_update, table.name, generar_sql=False)
+        else:
+            crud.bulk_update_from_chunks(_chunked(df_update, config.chunks), table.name)
+
+    def delete() -> None:
+        if config.chunks is None:
+            crud.bulk_delete_from_df(df[pk_cols], table.name, generar_sql=False)
+        else:
+            crud.bulk_delete_from_chunks(_chunked(df[pk_cols], config.chunks), table.name)
+
+    def count() -> None:
+        matched.append(count_matches(engine, table, keys, pk_cols))
+
     return {
-        "insert": (
-            lambda: crud.bulk_insert_from_df(df, table.name, generar_sql=False),
-            lambda: _count(engine, table) == rows,
-        ),
-        "update": (
-            lambda: crud.bulk_update_from_df(df_update, table.name, generar_sql=False),
-            lambda: _sum_a(engine, table) == expected_sum_a,
-        ),
-        "delete": (
-            lambda: crud.bulk_delete_from_df(df[[col_id]], table.name, generar_sql=False),
-            lambda: _count(engine, table) == 0,
-        ),
+        "insert": (insert, lambda: _count(engine, table) == rows),
+        "count": (count, lambda: matched[-1] == rows),
+        "update": (update, lambda: _sum_a(engine, table) == expected_sum_a),
+        "delete": (delete, lambda: _count(engine, table) == 0),
     }
 
 
@@ -428,7 +509,7 @@ def run_cycle(
     Si no se mide INSERT pero sí UPDATE o DELETE, los datos se cargan sin cronometrar. Una operación fallida corta el
     ciclo, porque las siguientes dependerían de un estado incierto.
     """
-    table = build_table(engine.dialect.name)
+    table = build_table(engine.dialect.name, config.shape)
     reset_table(engine, table)
     crud = BulkCrud(
         engine,
@@ -437,14 +518,16 @@ def run_cycle(
         execution=ExecutionOptions(**variant.crud_kwargs()),
     )
     crud.reflect_table(table.name)  # la reflexión (1 vez por instancia) queda fuera de la medición
-    steps = _build_steps(engine, table, crud, make_dataframe(rows, engine.dialect.name))
+    steps = _build_steps(engine, table, crud, make_dataframe(rows, engine.dialect.name), config)
 
-    if "insert" not in config.ops and {"update", "delete"} & set(config.ops):
+    if "insert" not in config.ops and {"count", "update", "delete"} & set(config.ops):
         steps["insert"][0]()  # carga previa sin medir
 
     results: list[Measurement] = []
     for op in (op for op in OPS if op in config.ops):
-        base = Measurement(engine_key, engine.dialect.driver, variant.name, op, rows, repeat, None, None, False)
+        base = Measurement(
+            engine_key, engine.dialect.driver, variant.name, op, rows, repeat, None, None, False, label=config.label
+        )
         measurement = _measure_step(steps[op], base, memory=config.memory)
         results.append(measurement)
         if not measurement.ok:
@@ -477,7 +560,7 @@ def _run_variant(
                         "   %s: %s", m.op, f"{m.seconds:.3f}s" if m.ok and m.seconds is not None else f"ERROR {m.error}"
                     )
                 measurements.extend(cycle)
-        drop_table(engine, build_table(engine.dialect.name))
+        drop_table(engine, build_table(engine.dialect.name, config.shape))
     except Exception as exc:  # noqa: BLE001
         # Driver ausente, servidor caído o DDL rechazado: se registra y se pasa al siguiente motor.
         _log.error("ERROR %s · %s: no se pudo preparar el motor: %s", engine_key, variant.name, _short_error(exc))
@@ -499,11 +582,26 @@ def run_benchmark(
     out_dir: Path,
     memory: bool = False,
     environ: dict[str, str] | None = None,
+    shape: TableShape | None = None,
+    chunks: int | None = None,
+    disable_indexes: bool = False,
+    label: str = "",
 ) -> list[Measurement]:
     """Ejecuta el banco completo y escribe ``results.csv``, ``summary.md`` y ``environment.json`` en ``out_dir``."""
+    import util_bbdd  # noqa: PLC0415 - solo para anotar qué copia de la librería se mide (A/B)
+
     out_dir.mkdir(parents=True, exist_ok=True)
     config = BenchConfig(
-        sizes=sizes, ops=ops, repeat=repeat, chunk_size=chunk_size, audit_csv=out_dir / "audit.csv", memory=memory
+        sizes=sizes,
+        ops=ops,
+        repeat=repeat,
+        chunk_size=chunk_size,
+        audit_csv=out_dir / "audit.csv",
+        memory=memory,
+        shape=shape or TableShape(),
+        chunks=chunks,
+        disable_indexes=disable_indexes,
+        label=label,
     )
     measurements: list[Measurement] = []
     env_info: dict[str, Any] = {
@@ -516,6 +614,11 @@ def run_benchmark(
         "chunk_size": "auto" if chunk_size is None else chunk_size,
         "repeat": repeat,
         "memory": memory,
+        "label": label,
+        "util_bbdd_path": str(Path(util_bbdd.__file__).parent),
+        "shape": asdict(config.shape),
+        "chunks": chunks,
+        "disable_indexes": disable_indexes,
         "engines": {},
     }
 
@@ -644,7 +747,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=",".join(str(s) for s in DEFAULT_SIZES),
         type=lambda v: [int(s) for s in v.split(",") if s.strip()],
     )
-    parser.add_argument("--ops", default=",".join(OPS), type=lambda v: _csv_list(v, OPS, "operación"))
+    parser.add_argument("--ops", default=",".join(DEFAULT_OPS), type=lambda v: _csv_list(v, OPS, "operación"))
     parser.add_argument(
         "--variants", default=",".join(VARIANTS), type=lambda v: _csv_list(v, list(VARIANTS), "variante")
     )
@@ -657,6 +760,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("--out", type=Path, default=None, help="Directorio de salida (default: bench_results/<fecha>)")
     parser.add_argument("--memory", action="store_true", help="Mide el pico de memoria con tracemalloc (más lento)")
+    parser.add_argument("--pk", choices=PK_SHAPES, default="simple", help="PK id (simple) o (id, b) (composite)")
+    parser.add_argument("--secondary-indexes", type=int, default=0, help="Índices secundarios no únicos (0-5)")
+    parser.add_argument("--chunks", type=int, default=None, help="Mide *_from_chunks con bloques de N filas")
+    parser.add_argument("--disable-indexes", action="store_true", help="INSERT por bloques con disable_indexes")
+    parser.add_argument("--identity", choices=IDENTITY_MODES, default=None, help="PostgreSQL: id identity")
+    parser.add_argument("--label", default="", help="Etiqueta de la ejecución (A/B)")
     parser.add_argument("--list-variants", action="store_true", help="Lista las variantes y termina")
     parser.add_argument("-v", "--verbose", action="store_true", help="Muestra también los logs de util_bbdd")
     return parser
@@ -671,8 +780,16 @@ def main(argv: Sequence[str] | None = None) -> int:
             scope = ", ".join(sorted(variant.dialects)) if variant.dialects else "todos"
             print(f"{variant.name:36} [{variant.finding or '—'}] ({scope}) {variant.description}")
         return 0
-    if args.repeat < 1 or (args.chunk_size is not None and args.chunk_size < 1) or any(size < 1 for size in args.sizes):
-        print("--repeat, --chunk-size y --sizes deben ser ≥ 1", file=sys.stderr)
+    if (
+        args.repeat < 1
+        or (args.chunk_size is not None and args.chunk_size < 1)
+        or (args.chunks is not None and args.chunks < 1)
+        or any(size < 1 for size in args.sizes)
+    ):
+        print("--repeat, --chunk-size, --chunks y --sizes deben ser ≥ 1", file=sys.stderr)
+        return 2
+    if args.disable_indexes and args.chunks is None:
+        print("--disable-indexes exige --chunks", file=sys.stderr)
         return 2
 
     logging.basicConfig(level=logging.INFO, format="%(message)s", stream=sys.stdout)
@@ -688,6 +805,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         chunk_size=args.chunk_size,
         out_dir=out_dir,
         memory=args.memory,
+        shape=TableShape(pk=args.pk, secondary_indexes=args.secondary_indexes, identity=args.identity),
+        chunks=args.chunks,
+        disable_indexes=args.disable_indexes,
+        label=args.label,
     )
     print((out_dir / "summary.md").read_text(encoding="utf-8"))
     print(f"Resultados en {out_dir}")

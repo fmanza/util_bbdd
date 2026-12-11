@@ -180,6 +180,7 @@ class TestRunBenchmarkSqlite:
         # Solo baseline aplica a SQLite; mysql no tiene URL y se salta.
         assert [(m.engine, m.variant, m.op, m.ok) for m in measurements] == [
             ("sqlite", "baseline", "insert", True),
+            ("sqlite", "baseline", "count", True),
             ("sqlite", "baseline", "update", True),
             ("sqlite", "baseline", "delete", True),
         ]
@@ -187,7 +188,7 @@ class TestRunBenchmarkSqlite:
         assert environment["engines"]["mysql"] == {"status": "skipped"}
         assert environment["engines"]["sqlite"]["status"] == "ok"
         with (tmp_path / "out" / "results.csv").open(encoding="utf-8") as handle:
-            assert len(list(csv.DictReader(handle))) == 3
+            assert len(list(csv.DictReader(handle))) == 4
         # La auditoría integrada registra cada operación medida.
         audit_lines = (tmp_path / "out" / "audit.csv").read_text(encoding="utf-8").splitlines()
         assert len(audit_lines) == 1 + 3
@@ -223,6 +224,54 @@ class TestRunBenchmarkSqlite:
         assert measurements == []
         environment = json.loads((tmp_path / "out" / "environment.json").read_text(encoding="utf-8"))
         assert environment["engines"]["sqlite"]["status"] == "error"
+
+
+class TestTableShape:
+    """Forma de la tabla de la ola 13 (sesión 2026-12-11-ola13-carga-bulk)."""
+
+    def test_composite_pk_and_secondary_indexes(self, bench: ModuleType) -> None:
+        table = bench.build_table("postgresql", bench.TableShape(pk="composite", secondary_indexes=2))
+
+        assert [c.name for c in table.primary_key.columns] == ["id", "b"]
+        assert sorted(next(iter(ix.columns)).name for ix in table.indexes) == ["a", "c"]
+        assert not any(ix.unique for ix in table.indexes)
+
+    def test_identity_only_on_postgresql(self, bench: ModuleType) -> None:
+        table = bench.build_table("postgresql", bench.TableShape(identity="always"))
+
+        assert table.c["id"].identity is not None and table.c["id"].identity.always
+        with pytest.raises(ValueError, match="identity"):
+            bench.build_table("mysql", bench.TableShape(identity="always"))
+
+    @pytest.mark.parametrize("pk", ["simple", "composite"])
+    def test_chunks_and_count_cycle(self, bench: ModuleType, tmp_path: Path, pk: str) -> None:
+        env = {"UTIL_BBDD_BENCH_SQLITE_URL": f"sqlite:///{tmp_path / 'b.db'}"}
+        measurements = bench.run_benchmark(
+            engines=["sqlite"],
+            sizes=[45],
+            ops=list(bench.OPS),
+            variants=["baseline"],
+            repeat=1,
+            chunk_size=10,
+            out_dir=tmp_path / "out",
+            environ=env,
+            shape=bench.TableShape(pk=pk, secondary_indexes=1),
+            chunks=20,
+            label="ab",
+        )
+
+        assert [(m.op, m.ok, m.label) for m in measurements] == [
+            ("insert", True, "ab"),
+            ("count", True, "ab"),
+            ("update", True, "ab"),
+            ("delete", True, "ab"),
+        ]
+        environment = json.loads((tmp_path / "out" / "environment.json").read_text(encoding="utf-8"))
+        assert environment["label"] == "ab" and environment["chunks"] == 20
+        assert environment["util_bbdd_path"].endswith("util_bbdd")
+
+    def test_disable_indexes_needs_chunks(self, bench: ModuleType) -> None:
+        assert bench.main(["--disable-indexes"]) == 2
 
 
 class TestSummary:
