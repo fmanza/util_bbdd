@@ -23,6 +23,7 @@ import pandas as pd
 from sqlalchemy import Engine, Table
 
 from ._execution.match_count import count_pk_matches
+from ._models import BulkUpdateStrategy
 from ._support.validation import is_identity_pk
 
 PreviewOperation = Literal["insert", "update", "delete"]
@@ -60,6 +61,10 @@ class BulkPreview:
         rows: Filas del ``DataFrame``.
         matches: Filas **distintas** del destino con la misma clave primaria que alguna del ``DataFrame``; ``None``
             si no se cuentan (sin clave primaria en el ``DataFrame``, con problemas o ``count_matches=False``).
+        update_strategy: Solo en ``update`` (7.2.0, util_bbdd_web G72): si el UPDATE irá por tabla temporal o fila a
+            fila y por qué (:class:`~util_bbdd.bulk.BulkUpdateStrategy`); se calcula también con
+            ``count_matches=False`` (es una lectura del catálogo). ``None`` en ``insert`` y ``delete``. No entra en
+            :meth:`fingerprint`.
     """
 
     operation: PreviewOperation
@@ -72,6 +77,7 @@ class BulkPreview:
     issues: tuple[BulkPreviewIssue, ...]
     rows: int
     matches: int | None
+    update_strategy: BulkUpdateStrategy | None = None
 
     @property
     def ok(self) -> bool:
@@ -192,6 +198,7 @@ def build_preview(
     override_identity: bool,
     exclude_autoincrement_pk: bool,
     count: bool,
+    update_strategy: BulkUpdateStrategy | None = None,
 ) -> BulkPreview:
     """Implementación de ``BulkCrud.preview`` (la tabla ya reflejada)."""
     table_columns = [column.name for column in table.columns]
@@ -239,7 +246,8 @@ def build_preview(
         issues=tuple(issues),
         rows=len(df),
         matches=matches,
+        update_strategy=update_strategy,
     )
 
 
-__all__: list[str] = ["BulkPreview", "BulkPreviewIssue", "PreviewOperation"]
+__all__: list[str] = ["BulkPreview", "BulkPreviewIssue", "BulkUpdateStrategy", "PreviewOperation"]

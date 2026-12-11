@@ -12,7 +12,7 @@ Consolidación de:
 from ._execution.parallel_loader import ParallelBulkLoader, ParallelLoadResult, PartitionResult
 from ._execution.parallel_planner import ParallelPlan, ParallelPlanner, ParallelRule, PlanInput
 from ._execution.range_partitioner import HashPartitioner, RangePartitioner
-from ._models import MaintenanceScopeConstraintResult, MaintenanceScopeResult, PKSyncResult
+from ._models import BulkUpdateStrategy, MaintenanceScopeConstraintResult, MaintenanceScopeResult, PKSyncResult
 from ._support.auto_increment import UpdateAutoIncrement
 from .audit import AuditError, AuditManager
 from .crud import BulkCrud
@@ -35,6 +35,7 @@ __all__: list[str] = [
     "BulkCrud",
     "BulkPreview",
     "BulkPreviewIssue",
+    "BulkUpdateStrategy",
     # Paquetes de opciones de BulkCrud y ParallelBulkLoader (v3.0.0)
     "AuditOptions",
     "BatchOptions",

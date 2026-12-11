@@ -127,3 +127,34 @@ def fetch_table_storage_engine_sql() -> str:
         "SELECT ENGINE FROM information_schema.TABLES "
         "WHERE TABLE_SCHEMA = COALESCE(:schema, DATABASE()) AND TABLE_NAME = :tbl"
     )
+
+
+#: ``'usuario'@'host'`` de ``CURRENT_USER()``, como la columna ``GRANTEE`` de ``information_schema``.
+_GRANTEE_SQL = (
+    "CONCAT('''', SUBSTRING_INDEX(CURRENT_USER(), '@', 1), '''@''', SUBSTRING_INDEX(CURRENT_USER(), '@', -1), '''')"
+)
+
+
+def fetch_temp_tables_privilege_sql() -> str:
+    """SQL que dice, sin escribir, si el usuario actual tiene ``CREATE TEMPORARY TABLES`` (7.2.0, util_bbdd_web G72).
+
+    Lo usa la vista previa de ``bulk`` para saber si el UPDATE irá por tabla temporal (``update_via_staging``) o fila a
+    fila. Vale también para MySQL. ``information_schema`` solo lista los privilegios del propio usuario (globales en
+    ``USER_PRIVILEGES`` y por esquema en ``SCHEMA_PRIVILEGES``, cuyo ``TABLE_SCHEMA`` admite comodines de ``LIKE``); no
+    incluye los de un rol activo, por eso devuelve también ``CURRENT_ROLE()``.
+
+    Parámetros: ``:schema`` (``None`` = ``DATABASE()``).
+
+    Returns:
+        str: SQL con una fila: concesiones globales, concesiones del esquema y rol activo (MySQL ``NONE``, MariaDB
+        ``NULL`` si no hay).
+    """
+    return (
+        "SELECT "
+        "(SELECT COUNT(*) FROM information_schema.USER_PRIVILEGES "
+        f"WHERE GRANTEE = {_GRANTEE_SQL} AND PRIVILEGE_TYPE = 'CREATE TEMPORARY TABLES'), "
+        "(SELECT COUNT(*) FROM information_schema.SCHEMA_PRIVILEGES "
+        f"WHERE GRANTEE = {_GRANTEE_SQL} AND PRIVILEGE_TYPE = 'CREATE TEMPORARY TABLES' "
+        "AND COALESCE(:schema, DATABASE()) LIKE TABLE_SCHEMA), "
+        "CURRENT_ROLE()"
+    )

@@ -10,6 +10,15 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 SemVer: MINOR. Rendimiento de la carga bulk que mide util_bbdd_web (G71-G76 de su registro de huecos); solo añadidos
 compatibles.
 
+### Added
+
+- **bulk**: `BulkPreview.update_strategy` (`BulkUpdateStrategy`: `kind` `staging`/`row_by_row`/`executemany`,
+  `reason` con código `BULK_UPDATE_*`, `verified` y `privilege`) en `BulkCrud.preview(operation="update")`: la vía
+  del UPDATE que se usará, incluido si falta el permiso de tablas temporales (PostgreSQL `TEMP`, MySQL/MariaDB
+  `CREATE TEMPORARY TABLES`; con un rol activo en MySQL/MariaDB, `verified=False`). No forma parte de `fingerprint()`
+  (G72).
+- **metadata**: `temp_tables_privilege(conn, schema=None)` en `metadata.facts` (`True`/`False`/`None` si no se puede
+  saber) (G72).
 ### Changed
 
 - **bulk**: `count_matches` (y `BulkPreview.matches`) cuenta las coincidencias por PK con una consulta por bloque

@@ -22,9 +22,10 @@ from sqlalchemy import (
     text,
     update,
 )
-from sqlalchemy.exc import DBAPIError
+from sqlalchemy.exc import DBAPIError, SQLAlchemyError
 
 from ...metadata import facts
+from .._models import BulkUpdateStrategy
 from .._support.dialect import MYSQL_FAMILY
 from .._support.sql_helpers import json_passthrough_binds
 from .insert_strategies import InsertExecutionStrategyProtocol
@@ -35,6 +36,46 @@ _log = logging.getLogger("util_bbdd.bulk._execution.batch")
 
 #: Dialectos con UPDATE por tabla temporal (``ExecutionOptions(update_via_staging=True)``).
 STAGING_UPDATE_DIALECTS: frozenset[str] = MYSQL_FAMILY | {"postgresql"}
+
+#: Privilegio que exige la tabla temporal del UPDATE por dialecto (``None``: ninguno).
+_STAGING_PRIVILEGE: dict[str, str | None] = {
+    "postgresql": "TEMP",
+    "mysql": "CREATE TEMPORARY TABLES",
+    "mariadb": "CREATE TEMPORARY TABLES",
+}
+
+
+def resolve_update_strategy(connection: Any, *, enabled: bool, schema: str | None) -> BulkUpdateStrategy:
+    """Cómo irá el UPDATE en ``connection`` sin escribir nada (7.2.0, util_bbdd_web G72).
+
+    Misma regla que la ejecución: la vía por tabla temporal solo en ``STAGING_UPDATE_DIALECTS`` y con
+    ``update_via_staging`` (``enabled``, que ``BulkCrud`` apaga si el servidor ya la denegó); el privilegio se consulta
+    con :func:`~util_bbdd.metadata.facts.temp_tables_privilege` (lectura de catálogo).
+
+    Args:
+        connection: Conexión de lectura al destino.
+        enabled: ``update_via_staging`` vigente en la instancia.
+        schema: Esquema de la tabla (MySQL/MariaDB: privilegio por esquema); ``None`` = el de la conexión.
+    """
+    dialect: str = connection.dialect.name
+    if dialect not in STAGING_UPDATE_DIALECTS:
+        return BulkUpdateStrategy("executemany", "BULK_UPDATE_DIALECT_WITHOUT_STAGING")
+    privilege = _STAGING_PRIVILEGE.get(dialect)
+    if not enabled:
+        return BulkUpdateStrategy("executemany", "BULK_UPDATE_STAGING_DISABLED", privilege=privilege)
+    if privilege is None:
+        return BulkUpdateStrategy("staging", "BULK_UPDATE_STAGING_AVAILABLE")
+    try:
+        allowed = facts.temp_tables_privilege(connection, schema)
+    except SQLAlchemyError as exc:  # sin acceso al catálogo: la carga lo descubrirá al crear la temporal
+        _log.debug("update_strategy: no se pudo comprobar %s (%s)", privilege, exc)
+        allowed = None
+    if allowed is None:
+        return BulkUpdateStrategy("staging", "BULK_UPDATE_PRIVILEGE_UNVERIFIED", verified=False, privilege=privilege)
+    if allowed:
+        return BulkUpdateStrategy("staging", "BULK_UPDATE_STAGING_AVAILABLE", privilege=privilege)
+    return BulkUpdateStrategy("row_by_row", "BULK_UPDATE_TEMP_PRIVILEGE_MISSING", privilege=privilege)
+
 
 # Errores de MySQL/MariaDB por falta de privilegio al crear la tabla temporal del UPDATE por staging:
 # 1044 (acceso denegado a la base de datos), 1142 (comando denegado en la tabla), 1227 (privilegio necesario).
@@ -191,4 +232,9 @@ def _mysql_errno(exc: DBAPIError) -> int | None:
     return args[0] if args and isinstance(args[0], int) else None
 
 
-__all__: list[str] = ["STAGING_UPDATE_DIALECTS", "MySQLStagingUpdateStrategy", "StagingUpdateStrategy"]
+__all__: list[str] = [
+    "STAGING_UPDATE_DIALECTS",
+    "MySQLStagingUpdateStrategy",
+    "StagingUpdateStrategy",
+    "resolve_update_strategy",
+]

@@ -71,7 +71,8 @@ from ._execution.parallel_planner import ParallelPlan, ParallelPlanner, PlanInpu
 from ._execution.progress import BatchProgress
 from ._execution.range_partitioner import HashPartitioner, RangePartitioner
 from ._execution.session import SessionScope
-from ._models import MaintenanceScopeResult, PKSyncResult
+from ._execution.staging_update import resolve_update_strategy
+from ._models import BulkUpdateStrategy, MaintenanceScopeResult, PKSyncResult
 from ._support import oracle_batch_errors
 from ._support.batch_sizes import DEFAULT_CHUNK_SIZE, BulkOperation, resolve_batch_sizes
 from ._support.dialect import (
@@ -963,10 +964,12 @@ class BulkCrud:
             mapping: Columna de ``df`` → columna de la tabla. ``None``: por nombre.
             override_identity: Como en :meth:`bulk_insert_from_df`.
             exclude_autoincrement_pk: Como en :meth:`bulk_insert_from_df`.
-            count_matches: ``False`` para no consultar el destino (``matches`` queda en ``None``).
+            count_matches: ``False`` para no contar coincidencias (``matches`` queda en ``None``). En un ``update``,
+                ``update_strategy`` se calcula igual (7.2.0): lee el catálogo para el privilegio de la tabla temporal.
 
         Returns:
-            :class:`~util_bbdd.bulk.BulkPreview`; ``preview.ok`` dice si se puede cargar.
+            :class:`~util_bbdd.bulk.BulkPreview`; ``preview.ok`` dice si se puede cargar y, en un ``update``,
+            ``preview.update_strategy`` cómo irá (tabla temporal o fila a fila).
 
         Raises:
             sqlalchemy.exc.NoSuchTableError: La tabla no existe (lo lanza :meth:`reflect_table`).
@@ -977,6 +980,10 @@ class BulkCrud:
             (True, 120)
         """
         table: Table = self.reflect_table(tabla_destino)
+        update_strategy: BulkUpdateStrategy | None = None
+        if operation == "update":
+            with self.engine.connect() as conn:
+                update_strategy = resolve_update_strategy(conn, enabled=self._update_via_staging, schema=table.schema)
         return build_preview(
             self.engine,
             table,
@@ -987,6 +994,7 @@ class BulkCrud:
             override_identity=override_identity,
             exclude_autoincrement_pk=exclude_autoincrement_pk,
             count=count_matches,
+            update_strategy=update_strategy,
         )
 
     def parallel_plan(self, operation: Literal["insert", "update", "delete"], rows: int) -> ParallelPlan:

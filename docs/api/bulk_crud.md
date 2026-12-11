@@ -151,6 +151,16 @@ Códigos: `BULK_PREVIEW_UNKNOWN_COLUMNS`, `BULK_PREVIEW_MAPPING_NOT_IN_FRAME`, `
 PK es compuesta), SQL Server `OPENJSON` y, con PK compuesta, `(a, b) IN ((…), …)` en MySQL, MariaDB y SQLite (en Oracle, la consulta de 7.1.0: ahí el `IN` de filas es más lento).
 La misma función está en `util_bbdd.bulk.preview.count_matches(engine, table, keys, pk)`.
 
+Con `operation="update"`, `update_strategy` (7.2.0) dice qué vía tomará el UPDATE (`BulkUpdateStrategy`):
+
+| `kind` | `reason` | Cuándo |
+|---|---|---|
+| `staging` | `BULK_UPDATE_STAGING_AVAILABLE` | PostgreSQL, MySQL o MariaDB con el permiso de tablas temporales (`TEMP` / `CREATE TEMPORARY TABLES`) |
+| `staging` (`verified=False`) | `BULK_UPDATE_PRIVILEGE_UNVERIFIED` | No se pudo comprobar el permiso (rol activo en MySQL/MariaDB o error del catálogo): se intentará y, si falla, fila a fila |
+| `row_by_row` | `BULK_UPDATE_TEMP_PRIVILEGE_MISSING` | Falta el permiso: `executemany` fila a fila, mucho más lento con volumen |
+| `row_by_row` | `BULK_UPDATE_STAGING_DISABLED` | `ExecutionOptions(update_via_staging=False)` |
+| `executemany` | `BULK_UPDATE_DIALECT_WITHOUT_STAGING` | Resto de motores |
+
 ### Contrato de salida
 
 - Los métodos de escritura (`bulk_insert_from_df`, `bulk_update_from_df`, `bulk_delete_from_df`) retornan `None`.
