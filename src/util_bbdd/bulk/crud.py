@@ -63,6 +63,7 @@ from ._execution.batch import (
     STAGING_UPDATE_DIALECTS,
     BatchStatementExecutor,
     DeleteBatchExecutor,
+    PostgresCopyStrategy,
     StagingUpdateStrategy,
 )
 from ._execution.executors import batch_failure_note
@@ -955,11 +956,21 @@ class BulkCrud:
         insert_cols, override = self.__insert_columns(
             df, tabla, override_identity=override_identity, exclude_autoincrement_pk=exclude_autoincrement_pk
         )
-        if override:
+        if override and not self.__copy_writes_identity():
             stmt: Any = build_override_identity_text_stmt(tabla, insert_cols, self.engine.dialect)
         else:
             stmt = self.__insert_stmt(tabla, insert_cols)
         return stmt, insert_cols
+
+    def __copy_writes_identity(self) -> bool:
+        """``True`` si el INSERT va por ``COPY`` (PostgreSQL + psycopg 3), que escribe las identity como ``OVERRIDING
+        SYSTEM VALUE`` (U-13.5, util_bbdd_web G75; verificado en PostgreSQL 17 con ``GENERATED ALWAYS``).
+
+        Con ``override_identity`` se usa entonces el ``Insert`` de columnas (COPY, también por columnas) en vez del
+        ``TextClause`` con ``OVERRIDING SYSTEM VALUE``, que salía a ``executemany``. Una estrategia propia
+        (``ExecutionOptions.insert_resolver``) que no sea ``PostgresCopyStrategy`` sigue con el ``TextClause``.
+        """
+        return type(self._batch_statement_executor.insert_strategy) is PostgresCopyStrategy
 
     def __insert_columns(
         self,
@@ -1384,7 +1395,10 @@ class BulkCrud:
                     for block in sql_blocks()
                     for line in generate_insert_sql_override_identity(stmt_for_sql, block, dialect)
                 ),
-                execute=lambda: execute_blocks(text_stmt),
+                # U-13.5: con COPY, el Insert de columnas (COPY escribe la identity como OVERRIDING SYSTEM VALUE).
+                execute=lambda: execute_blocks(
+                    self.__insert_stmt(tabla, insert_cols) if self.__copy_writes_identity() else text_stmt
+                ),
             )
 
         stmt: Insert = self.__insert_stmt(tabla, insert_cols)

@@ -1844,3 +1844,58 @@ def test_chunks_disable_indexes_restores_after_success_error_and_cancel(engine: 
         crud.bulk_insert_from_chunks(cancelled(), indexed_table.name, disable_indexes=True, cancel_token=token)
     assert _count(engine, indexed_table) == 300
     assert _index_state(engine, indexed_table) == before
+
+
+# --- U-13.5 (ola 13, util_bbdd_web G75): COPY con override_identity en PostgreSQL ------------------------------------
+
+
+def _check_identity_copy(eng: Engine, *, always: bool, streaming: bool, rejects_csv: Path) -> None:
+    from sqlalchemy import Identity, event
+
+    from util_bbdd.bulk.options import RejectOptions
+
+    table = Table(
+        f"zz_util_bbdd_it_{uuid.uuid4().hex[:8]}",
+        MetaData(),
+        Column("id", Integer, Identity(always=always), primary_key=True),
+        Column("v", String(10)),
+    )
+    table.create(eng)
+    statements: list[str] = []
+
+    def capture(*args: Any) -> None:
+        statements.append(str(args[2]).upper())
+
+    event.listen(eng, "before_cursor_execute", capture)
+    try:
+        df = pd.DataFrame({"id": [100, 7, 55], "v": ["a", "b", "c"]})
+        crud = BulkCrud(eng, batch=BatchOptions(chunk_size=2))
+        if streaming:
+            crud.bulk_insert_from_chunks(iter([df.iloc[:2], df.iloc[2:]]), table.name, override_identity=True)
+        else:
+            crud.bulk_insert_from_df(df, table.name, generar_sql=False, override_identity=True)
+        with eng.connect() as conn:
+            rows = [tuple(r) for r in conn.execute(select(table).order_by(table.c.id))]
+        assert rows == [(7, "b"), (55, "c"), (100, "a")]
+        overriding = any("OVERRIDING SYSTEM VALUE" in sql for sql in statements)
+        # OVERRIDING solo hace falta con GENERATED ALWAYS, y solo fuera de COPY (psycopg2).
+        assert overriding is (always and eng.dialect.driver != "psycopg"), eng.dialect.driver
+
+        bad = pd.DataFrame({"id": [200, 7, 201], "v": ["d", "dup", "e"]})  # el 7 ya existe
+        isolating = BulkCrud(eng, rejects=RejectOptions(on_error="isolate", csv_path=rejects_csv))
+        isolating.bulk_insert_from_df(bad, table.name, generar_sql=False, override_identity=True)
+        assert isolating.rows_rejected == 1
+        assert _count(eng, table) == 5
+    finally:
+        event.remove(eng, "before_cursor_execute", capture)
+        table.drop(eng, checkfirst=True)
+
+
+@pytest.mark.parametrize("engine", _engine_params(only=frozenset({"postgresql"})), indirect=True)
+@pytest.mark.parametrize("always", [True, False])
+@pytest.mark.parametrize("streaming", [False, True])
+def test_override_identity_goes_by_copy(engine: Engine, always: bool, streaming: bool, tmp_path: Path) -> None:
+    """Con psycopg 3 el INSERT con ``override_identity`` va por COPY (sin ``OVERRIDING``) y conserva los ids; con
+    psycopg2, por el ``TextClause`` de antes. ``isolate`` aparta solo la fila mala."""
+    for index, eng in enumerate(_pg_driver_engines(engine)):
+        _check_identity_copy(eng, always=always, streaming=streaming, rejects_csv=tmp_path / f"rejects_{index}.csv")

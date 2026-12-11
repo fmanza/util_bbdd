@@ -33,6 +33,8 @@ compatibles.
   rondas A/B frente a 7.1.0): PK simple PostgreSQL −68 % y SQL Server −62 % (pyodbc); PK compuesta entre −80 % y
   −92 % en PostgreSQL, MySQL, MariaDB (pymysql y conector nativo) y SQLite, y −99,7 % en SQL Server (pyodbc); sin
   cambio en Oracle ni con PK simple en MySQL/MariaDB/SQLite.
+- **bulk**: en PostgreSQL con psycopg 3, el INSERT con `override_identity=True` va por `COPY` (que escribe la identity
+  `GENERATED ALWAYS` sin `OVERRIDING SYSTEM VALUE`) en vez de `executemany` (G75).
 
 ## [7.1.0] - 2026-12-11
 
