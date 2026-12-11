@@ -5,10 +5,11 @@ Todos los cambios notables en este proyecto se documentan en este archivo.
 El formato está basado en [Keep a Changelog](https://keepachangelog.com/),
 y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [7.2.0] - 2026-12-11
 
 SemVer: MINOR. Rendimiento de la carga bulk que mide util_bbdd_web (G71-G76 de su registro de huecos); solo añadidos
-compatibles.
+compatibles. G74 (UPDATE y DELETE de Oracle por conjuntos) no entra: ni `JSON_TABLE` ni una tabla temporal privada
+mejoraron la vía actual en el spike (200 000 filas).
 
 ### Added
 
