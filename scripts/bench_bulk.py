@@ -30,6 +30,7 @@ Forma de la tabla y de la carga (ola 13, sesión .ai/sessions/2026-12-11-ola13-c
     --secondary-indexes N      N índices secundarios no únicos (a, c, s1, d, f1)
     --chunks N                 mide ``bulk_*_from_chunks`` con bloques de N filas en vez de ``*_from_df``
     --disable-indexes          ``bulk_insert_from_chunks(disable_indexes="secondary")`` (util_bbdd ≥ 7.2.0)
+    --commit-every N           ``BatchOptions(commit_every_n_chunks=N)``: sesión no atómica (en InnoDB, índices por DROP/ADD)
     --identity always|by-default   PostgreSQL: ``id`` identity e INSERT con ``override_identity=True``
     --ops count                ``util_bbdd.bulk.preview.count_matches`` con todas las claves (tras el INSERT)
     --label TEXTO              etiqueta de la ejecución (A/B entre versiones: ver ``util_bbdd_path`` en environment.json)
@@ -426,6 +427,7 @@ class BenchConfig:
     shape: TableShape = field(default_factory=TableShape)
     chunks: int | None = None  # filas por bloque de ``*_from_chunks``; None = ``*_from_df``
     disable_indexes: bool = False
+    commit_every: int | None = None  # ``BatchOptions(commit_every_n_chunks=...)``; None = una sola transacción
     label: str = ""
 
 
@@ -513,7 +515,7 @@ def run_cycle(
     reset_table(engine, table)
     crud = BulkCrud(
         engine,
-        batch=BatchOptions(chunk_size=config.chunk_size),
+        batch=BatchOptions(chunk_size=config.chunk_size, commit_every_n_chunks=config.commit_every),
         audit=AuditOptions(csv_path=config.audit_csv),
         execution=ExecutionOptions(**variant.crud_kwargs()),
     )
@@ -585,6 +587,7 @@ def run_benchmark(
     shape: TableShape | None = None,
     chunks: int | None = None,
     disable_indexes: bool = False,
+    commit_every: int | None = None,
     label: str = "",
 ) -> list[Measurement]:
     """Ejecuta el banco completo y escribe ``results.csv``, ``summary.md`` y ``environment.json`` en ``out_dir``."""
@@ -601,6 +604,7 @@ def run_benchmark(
         shape=shape or TableShape(),
         chunks=chunks,
         disable_indexes=disable_indexes,
+        commit_every=commit_every,
         label=label,
     )
     measurements: list[Measurement] = []
@@ -619,6 +623,7 @@ def run_benchmark(
         "shape": asdict(config.shape),
         "chunks": chunks,
         "disable_indexes": disable_indexes,
+        "commit_every": commit_every,
         "engines": {},
     }
 
@@ -764,6 +769,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--secondary-indexes", type=int, default=0, help="Índices secundarios no únicos (0-5)")
     parser.add_argument("--chunks", type=int, default=None, help="Mide *_from_chunks con bloques de N filas")
     parser.add_argument("--disable-indexes", action="store_true", help="INSERT por bloques con disable_indexes")
+    parser.add_argument("--commit-every", type=int, default=None, help="BatchOptions(commit_every_n_chunks=N)")
     parser.add_argument("--identity", choices=IDENTITY_MODES, default=None, help="PostgreSQL: id identity")
     parser.add_argument("--label", default="", help="Etiqueta de la ejecución (A/B)")
     parser.add_argument("--list-variants", action="store_true", help="Lista las variantes y termina")
@@ -808,6 +814,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         shape=TableShape(pk=args.pk, secondary_indexes=args.secondary_indexes, identity=args.identity),
         chunks=args.chunks,
         disable_indexes=args.disable_indexes,
+        commit_every=args.commit_every,
         label=args.label,
     )
     print((out_dir / "summary.md").read_text(encoding="utf-8"))
