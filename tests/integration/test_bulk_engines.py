@@ -1790,7 +1790,7 @@ def indexed_table(engine: Engine) -> Iterator[Table]:
         table.drop(engine, checkfirst=True)
 
 
-def _index_state(engine: Engine, table: Table) -> list[tuple[str, str]]:
+def _chunks_index_state(engine: Engine, table: Table) -> list[tuple[str, str]]:
     """``[(índice, estado)]``: el estado es ``VALID`` salvo en Oracle, donde se lee de ``USER_INDEXES``."""
     from sqlalchemy import inspect
 
@@ -1812,7 +1812,7 @@ def test_chunks_disable_indexes_restores_after_success_error_and_cancel(engine: 
     from util_bbdd.progress import CancellationToken
 
     n = partial(_name, engine=engine)
-    before = _index_state(engine, indexed_table)
+    before = _chunks_index_state(engine, indexed_table)
     assert len(before) == 2 and all(status == "VALID" for _, status in before)
     df = pd.DataFrame({n("id"): range(1, 301), n("a"): [i % 13 for i in range(300)], n("s"): "x"})
     chunks = [df.iloc[i : i + 100] for i in range(0, 300, 100)]
@@ -1820,7 +1820,7 @@ def test_chunks_disable_indexes_restores_after_success_error_and_cancel(engine: 
 
     assert crud.bulk_insert_from_chunks(iter(chunks), indexed_table.name, disable_indexes=True) == 300
     assert _count(engine, indexed_table) == 300
-    assert _index_state(engine, indexed_table) == before
+    assert _chunks_index_state(engine, indexed_table) == before
     result = crud.last_maintenance_result
     assert result is not None and result.constraint_results == []
     if engine.dialect.name in ("postgresql", "mssql", "oracle"):
@@ -1831,7 +1831,7 @@ def test_chunks_disable_indexes_restores_after_success_error_and_cancel(engine: 
     with pytest.raises(SQLAlchemyError):
         crud.bulk_insert_from_chunks(iter([df.iloc[:0], duplicate]), indexed_table.name, disable_indexes=True)
     assert _count(engine, indexed_table) == 300
-    assert _index_state(engine, indexed_table) == before
+    assert _chunks_index_state(engine, indexed_table) == before
 
     token = CancellationToken()
 
@@ -1843,7 +1843,7 @@ def test_chunks_disable_indexes_restores_after_success_error_and_cancel(engine: 
     with pytest.raises(OperationCancelledError):
         crud.bulk_insert_from_chunks(cancelled(), indexed_table.name, disable_indexes=True, cancel_token=token)
     assert _count(engine, indexed_table) == 300
-    assert _index_state(engine, indexed_table) == before
+    assert _chunks_index_state(engine, indexed_table) == before
 
 
 # --- U-13.5 (ola 13, util_bbdd_web G75): COPY con override_identity en PostgreSQL ------------------------------------
