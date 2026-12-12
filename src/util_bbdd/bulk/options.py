@@ -154,6 +154,8 @@ class ExecutionOptions:
             guardan estado por ejecución).
         update_via_staging: MySQL/MariaDB y PostgreSQL: el UPDATE carga cada lote en una tabla temporal y aplica un único
             ``UPDATE`` con join (MySQL/MariaDB ~12,5×, PostgreSQL 2,35×). Sin el privilegio, WARNING y fila a fila.
+            SQL Server (7.2.0): un ``UPDATE … JOIN OPENJSON`` por lote, sin tabla temporal; los lotes con valores que
+            OPENJSON no convertiría exactos (binarios, zonas horarias…) o con nivel de compatibilidad < 130, por fila.
         strip_strings: Quita los espacios de los extremos de las cadenas. ``dump`` lo desactiva (copia fiel, PD-05).
         reflect_foreign_keys: La reflexión de la tabla destino lee sus FK. ``BulkCrud`` no las usa: con ``False`` la
             reflexión es más barata (``dump``, Q9).

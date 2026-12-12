@@ -4,7 +4,7 @@ Librería Python para **operaciones de base de datos** en MariaDB, MySQL, Oracle
 async) y HSQLDB (sync): conexiones con pool, carga masiva desde DataFrames, volcado entre motores, migración DDL,
 comparación de esquemas y documentación de la base de datos.
 
-**Version:** 7.1.0 | **Status:** ✅ Estable | **Python:** 3.15+
+**Version:** 7.2.0 | **Status:** ✅ Estable | **Python:** 3.15+
 
 ---
 
@@ -29,11 +29,11 @@ comparación de esquemas y documentación de la base de datos.
 `util_bbdd` no está publicado en PyPI: se instala desde el repositorio, fijando la versión con su tag.
 
 ```bash
-pip install "util_bbdd @ git+https://github.com/fmanza/util_bbdd.git@v7.1.0"
+pip install "util_bbdd @ git+https://github.com/fmanza/util_bbdd.git@v7.2.0"
 
 # Con los drivers de un motor (extras: postgresql, mariadb, mysql, oracle, sqlserver, sqlserver-odbc, hsqldb,
 # sqlite-async; se combinan con comas)
-pip install "util_bbdd[postgresql] @ git+https://github.com/fmanza/util_bbdd.git@v7.1.0"
+pip install "util_bbdd[postgresql] @ git+https://github.com/fmanza/util_bbdd.git@v7.2.0"
 ```
 
 La documentación de BD (`openpyxl`, `python-docx`, `jinja2`) y pandas van en la instalación base; los drivers de
@@ -347,7 +347,7 @@ pruebas (`scripts/bench_env.example.sh`). Flujo con asistentes de IA (Claude Cod
 [Semantic Versioning](https://semver.org/): desde 1.0.0, la API pública (la raíz y los submódulos públicos listados
 arriba) solo cambia de forma incompatible en una versión MAJOR.
 
-**Current Version: v7.1.0** (MINOR: excepciones con `category`, saneado de mensajes público, `validate_read_only`, `fingerprint()` de los planes y `BulkCrud.preview`)
+**Current Version: v7.2.0** (MINOR: rendimiento de la carga bulk: recuento de coincidencias por motor, estrategia del UPDATE en la vista previa, índices desactivados en `bulk_insert_from_chunks`, COPY con identity y UPDATE de SQL Server por OPENJSON)
 
 Historial completo: [CHANGELOG.md](CHANGELOG.md) · Hoja de ruta: [docs/roadmap.md](docs/roadmap.md).
 

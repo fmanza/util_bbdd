@@ -1687,3 +1687,215 @@ def test_reflect_without_foreign_keys_matches_default_reflection(engine: Engine)
         assert set(without_fk.metadata.tables) == {without_fk.key}
     finally:
         md.drop_all(engine, checkfirst=True)
+
+
+# --- U-13.1 (ola 13, util_bbdd_web G73): recuento de coincidencias por PK con una consulta por motor ---------------
+
+
+def _legacy_matches(engine: Engine, table: Table, keys: list[tuple[Any, ...]], pk: list[str]) -> int:
+    from util_bbdd.bulk._execution.match_count import _legacy_count
+
+    unique = [key for key in dict.fromkeys(keys) if None not in key]
+    with engine.connect() as conn:
+        return _legacy_count(conn, table, [table.c[name] for name in pk], unique)
+
+
+@pytest.mark.parametrize("batch", [300, 20_000])
+def test_count_matches_simple_pk_same_as_legacy(
+    engine: Engine, scratch_table: Table, monkeypatch: pytest.MonkeyPatch, batch: int
+) -> None:
+    from util_bbdd.bulk._execution import match_count
+    from util_bbdd.bulk.preview import count_matches
+
+    monkeypatch.setattr(match_count, "ARRAY_BATCH", batch)
+    BulkCrud(engine).bulk_insert_from_df(_frame(engine, 1500), scratch_table.name, generar_sql=False)
+    pk = [_name("id", engine)]
+    keys: list[tuple[Any, ...]] = [(i,) for i in range(1000, 2600)] + [(1000,), (None,), (2,)]
+
+    assert count_matches(engine, scratch_table, keys, pk) == 502 == _legacy_matches(engine, scratch_table, keys, pk)
+
+
+@pytest.mark.parametrize("batch", [300, 20_000])
+def test_count_matches_composite_pk_same_as_legacy(
+    engine: Engine, composite_table: Table, monkeypatch: pytest.MonkeyPatch, batch: int
+) -> None:
+    from util_bbdd.bulk._execution import match_count
+    from util_bbdd.bulk.preview import count_matches
+
+    monkeypatch.setattr(match_count, "ARRAY_BATCH", batch)
+    monkeypatch.setattr(match_count, "ROW_IN_BATCH", min(batch, 1000))
+    k1, k2, v = (_name(c, engine) for c in ("k1", "k2", "v"))
+    df = pd.DataFrame({k1: range(1, 1501), k2: [i % 7 for i in range(1, 1501)], v: "x"})
+    BulkCrud(engine).bulk_insert_from_df(df, composite_table.name, generar_sql=False)
+    keys: list[tuple[Any, ...]] = [(i, i % 7) for i in range(1200, 1700)]  # 301 existen
+    keys += [(5, 5), (5, 6), (6, 6), (6, 6), (7, None)]  # (5, 5) y (6, 6) existen
+
+    assert count_matches(engine, composite_table, keys, [k1, k2]) == 303
+    assert _legacy_matches(engine, composite_table, keys, [k1, k2]) == 303
+
+
+def test_count_matches_text_and_string_numbers(engine: Engine) -> None:
+    """PK de texto (OPENJSON exige que quepan) y claves enteras leídas como texto de un CSV.
+
+    En PostgreSQL la vía de 7.1.0 fallaba con claves de texto en una PK entera (``integer = character varying``); el
+    array con ``CAST`` las admite.
+    """
+    from util_bbdd.bulk.preview import count_matches
+
+    n = partial(_name, engine=engine)
+    metadata = MetaData()
+    text_table = Table(
+        n(f"zz_util_bbdd_it_{uuid.uuid4().hex[:8]}"), metadata, Column(n("code"), String(8), primary_key=True)
+    )
+    int_table = Table(
+        n(f"zz_util_bbdd_it_{uuid.uuid4().hex[:8]}"),
+        metadata,
+        Column(n("id"), Integer, primary_key=True, autoincrement=False),
+    )
+    metadata.create_all(engine)
+    try:
+        with engine.begin() as conn:
+            conn.execute(text_table.insert(), [{n("code"): f"c{i}"} for i in range(50)])
+            conn.execute(int_table.insert(), [{n("id"): i} for i in range(50)])
+        text_keys = [("c1",), ("c2",), ("c99",), ("demasiado-largo",)]
+        assert count_matches(engine, text_table, text_keys, [n("code")]) == 2
+        assert count_matches(engine, int_table, [("1",), ("2",), ("99",)], [n("id")]) == 2
+    finally:
+        metadata.drop_all(engine, checkfirst=True)
+
+
+# --- U-13.3 (ola 13, util_bbdd_web G71): índices secundarios desactivados en bulk_insert_from_chunks -----------------
+
+
+@pytest.fixture
+def indexed_table(engine: Engine) -> Iterator[Table]:
+    """PK simple + 2 índices secundarios no únicos; se elimina siempre al terminar."""
+    from sqlalchemy import Index
+
+    n = partial(_name, engine=engine)
+    suffix = uuid.uuid4().hex[:8]
+    table = Table(
+        n(f"zz_util_bbdd_it_{suffix}"),
+        MetaData(),
+        Column(n("id"), Integer, primary_key=True, autoincrement=False),
+        Column(n("a"), Integer),
+        Column(n("s"), String(50)),
+    )
+    Index(n(f"ix_zz_{suffix}_a"), table.c[n("a")])
+    Index(n(f"ix_zz_{suffix}_s"), table.c[n("s")])
+    table.create(engine)
+    try:
+        yield table
+    finally:
+        table.drop(engine, checkfirst=True)
+
+
+def _chunks_index_state(engine: Engine, table: Table) -> list[tuple[str, str]]:
+    """``[(índice, estado)]``: el estado es ``VALID`` salvo en Oracle, donde se lee de ``USER_INDEXES``."""
+    from sqlalchemy import inspect
+
+    names = sorted(str(ix["name"]).lower() for ix in inspect(engine).get_indexes(table.name))
+    if engine.dialect.name != "oracle":
+        return [(name, "VALID") for name in names]
+    with engine.connect() as conn:
+        rows = conn.execute(
+            text(
+                "SELECT LOWER(index_name), status FROM user_indexes WHERE table_name = :t AND uniqueness = 'NONUNIQUE'"
+            ),
+            {"t": table.name.upper()},
+        ).all()
+    return sorted((str(r[0]), str(r[1])) for r in rows)
+
+
+def test_chunks_disable_indexes_restores_after_success_error_and_cancel(engine: Engine, indexed_table: Table) -> None:
+    from util_bbdd.exceptions import OperationCancelledError
+    from util_bbdd.progress import CancellationToken
+
+    n = partial(_name, engine=engine)
+    before = _chunks_index_state(engine, indexed_table)
+    assert len(before) == 2 and all(status == "VALID" for _, status in before)
+    df = pd.DataFrame({n("id"): range(1, 301), n("a"): [i % 13 for i in range(300)], n("s"): "x"})
+    chunks = [df.iloc[i : i + 100] for i in range(0, 300, 100)]
+    crud = BulkCrud(engine, batch=BatchOptions(chunk_size=50))
+
+    assert crud.bulk_insert_from_chunks(iter(chunks), indexed_table.name, disable_indexes=True) == 300
+    assert _count(engine, indexed_table) == 300
+    assert _chunks_index_state(engine, indexed_table) == before
+    result = crud.last_maintenance_result
+    assert result is not None and result.constraint_results == []
+    if engine.dialect.name in ("postgresql", "mssql", "oracle"):
+        assert len(result.index_results) == 2
+        assert all(r.action in ("rebuilt", "recreated") for r in result.index_results), result.index_results
+
+    duplicate = pd.DataFrame({n("id"): [301, 1], n("a"): [0, 0], n("s"): "y"})  # el id 1 ya existe
+    with pytest.raises(SQLAlchemyError):
+        crud.bulk_insert_from_chunks(iter([df.iloc[:0], duplicate]), indexed_table.name, disable_indexes=True)
+    assert _count(engine, indexed_table) == 300
+    assert _chunks_index_state(engine, indexed_table) == before
+
+    token = CancellationToken()
+
+    def cancelled() -> Iterator[pd.DataFrame]:
+        yield pd.DataFrame({n("id"): [401], n("a"): [1], n("s"): "z"})
+        token.cancel()
+        yield pd.DataFrame({n("id"): [402], n("a"): [1], n("s"): "z"})
+
+    with pytest.raises(OperationCancelledError):
+        crud.bulk_insert_from_chunks(cancelled(), indexed_table.name, disable_indexes=True, cancel_token=token)
+    assert _count(engine, indexed_table) == 300
+    assert _chunks_index_state(engine, indexed_table) == before
+
+
+# --- U-13.5 (ola 13, util_bbdd_web G75): COPY con override_identity en PostgreSQL ------------------------------------
+
+
+def _check_identity_copy(eng: Engine, *, always: bool, streaming: bool, rejects_csv: Path) -> None:
+    from sqlalchemy import Identity, event
+
+    from util_bbdd.bulk.options import RejectOptions
+
+    table = Table(
+        f"zz_util_bbdd_it_{uuid.uuid4().hex[:8]}",
+        MetaData(),
+        Column("id", Integer, Identity(always=always), primary_key=True),
+        Column("v", String(10)),
+    )
+    table.create(eng)
+    statements: list[str] = []
+
+    def capture(*args: Any) -> None:
+        statements.append(str(args[2]).upper())
+
+    event.listen(eng, "before_cursor_execute", capture)
+    try:
+        df = pd.DataFrame({"id": [100, 7, 55], "v": ["a", "b", "c"]})
+        crud = BulkCrud(eng, batch=BatchOptions(chunk_size=2))
+        if streaming:
+            crud.bulk_insert_from_chunks(iter([df.iloc[:2], df.iloc[2:]]), table.name, override_identity=True)
+        else:
+            crud.bulk_insert_from_df(df, table.name, generar_sql=False, override_identity=True)
+        with eng.connect() as conn:
+            rows = [tuple(r) for r in conn.execute(select(table).order_by(table.c.id))]
+        assert rows == [(7, "b"), (55, "c"), (100, "a")]
+        overriding = any("OVERRIDING SYSTEM VALUE" in sql for sql in statements)
+        # OVERRIDING solo hace falta con GENERATED ALWAYS, y solo fuera de COPY (psycopg2).
+        assert overriding is (always and eng.dialect.driver != "psycopg"), eng.dialect.driver
+
+        bad = pd.DataFrame({"id": [200, 7, 201], "v": ["d", "dup", "e"]})  # el 7 ya existe
+        isolating = BulkCrud(eng, rejects=RejectOptions(on_error="isolate", csv_path=rejects_csv))
+        isolating.bulk_insert_from_df(bad, table.name, generar_sql=False, override_identity=True)
+        assert isolating.rows_rejected == 1
+        assert _count(eng, table) == 5
+    finally:
+        event.remove(eng, "before_cursor_execute", capture)
+        table.drop(eng, checkfirst=True)
+
+
+@pytest.mark.parametrize("engine", _engine_params(only=frozenset({"postgresql"})), indirect=True)
+@pytest.mark.parametrize("always", [True, False])
+@pytest.mark.parametrize("streaming", [False, True])
+def test_override_identity_goes_by_copy(engine: Engine, always: bool, streaming: bool, tmp_path: Path) -> None:
+    """Con psycopg 3 el INSERT con ``override_identity`` va por COPY (sin ``OVERRIDING``) y conserva los ids; con
+    psycopg2, por el ``TextClause`` de antes. ``isolate`` aparta solo la fila mala."""
+    for index, eng in enumerate(_pg_driver_engines(engine)):
+        _check_identity_copy(eng, always=always, streaming=streaming, rejects_csv=tmp_path / f"rejects_{index}.csv")

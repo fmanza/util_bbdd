@@ -319,6 +319,7 @@ Cada sesión sigue la estructura de artefactos definida en `TEMPLATE/`.
 | 2026-11-13c-mermaid-nombre-tipo | **v5.8.0**: columnas de `erDiagram` con el nombre antes que el tipo (`attribute_order`) | develop | new_feature | CLOSED | `2026-11-13c-mermaid-nombre-tipo/TRACEABILITY.md` |
 | 2026-11-16-filtro-tablas-migrate-dump | **v5.9.0**: filtro de tablas por patrones en la migración DDL y el volcado (+ util_bbdd_web 1.19.0 en local) | develop | new_feature | CLOSED | `2026-11-16-filtro-tablas-migrate-dump/TRACEABILITY.md` |
 | 2026-11-23-docs-al-dia-guias | **v5.9.1**: documentación al día con 5.5–5.9, agente Documentation Generator con guías de `docs/guides/`, `mkdocstrings>=1.0.8` | develop | documentation + version_closure | CLOSED | `2026-11-23-docs-al-dia-guias/TRACEABILITY.md` |
+| 2026-12-11-ola13-carga-bulk | **v7.2.0** (en curso): ola 13 de huecos de util_bbdd_web, rendimiento de la carga bulk (G71–G76) | feat/ola13-carga-bulk | new_feature | IN_PROGRESS | `2026-12-11-ola13-carga-bulk/PLAN_AUDIT_PLAN.md` |
 
 ## Crear nueva sesión
 

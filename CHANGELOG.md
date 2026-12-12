@@ -5,7 +5,54 @@ Todos los cambios notables en este proyecto se documentan en este archivo.
 El formato está basado en [Keep a Changelog](https://keepachangelog.com/),
 y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [7.2.0] - 2026-12-11
+
+SemVer: MINOR. Rendimiento de la carga bulk que mide util_bbdd_web (G71-G76 de su registro de huecos); solo añadidos
+compatibles. G74 (UPDATE y DELETE de Oracle por conjuntos) no entra: ni `JSON_TABLE` ni una tabla temporal privada
+mejoraron la vía actual en el spike (200 000 filas).
+
+### Added
+
+- **bulk**: `BulkPreview.update_strategy` (`BulkUpdateStrategy`: `kind` `staging`/`row_by_row`/`executemany`,
+  `reason` con código `BULK_UPDATE_*`, `verified` y `privilege`) en `BulkCrud.preview(operation="update")`: la vía
+  del UPDATE que se usará, incluido si falta el permiso de tablas temporales (PostgreSQL `TEMP`, MySQL/MariaDB
+  `CREATE TEMPORARY TABLES`; con un rol activo en MySQL/MariaDB, `verified=False`). No forma parte de `fingerprint()`
+  (G72).
+- **metadata**: `temp_tables_privilege(conn, schema=None)` en `metadata.facts` (`True`/`False`/`None` si no se puede
+  saber) (G72).
+- **bulk**: `bulk_insert_from_chunks(disable_indexes=True | "secondary")`: desactiva los índices secundarios no únicos
+  durante toda la carga por bloques y los reconstruye al final (también tras un error o una cancelación); resultado por
+  índice en la nueva propiedad `BulkCrud.last_maintenance_result`. `"all"` se rechaza con
+  `BULK_CHUNKS_DISABLE_INDEXES_ALL` (G71). Medido con 1M de filas en bloques de 50 000 y 2 índices (mediana de 3
+  rondas A/B frente a 7.1.0): Oracle 132,6 s → 20,1 s (−85 %), PostgreSQL 7,8 s → 5,9 s (−25 %), SQL Server (pymssql)
+  203,3 s → 160,1 s (−21 %). En MySQL/MariaDB InnoDB, en la carga atómica (sin `commit_every_n_chunks`) no se
+  desactivan (el `DROP INDEX` haría un commit implícito) y la opción no cambia el tiempo; con
+  `commit_every_n_chunks=20` sí se borran y recrean: MySQL −19 %, MariaDB sin ganancia clara (−7 % con el conector
+  nativo, +2 % con pymysql). SQLite no los desactiva.
+
+### Changed
+
+- **bulk**: `count_matches` (y `BulkPreview.matches`) cuenta las coincidencias por PK con una consulta por bloque
+  grande: PostgreSQL `= ANY(CAST(:k AS tipo[]))` (y `unnest` para PK compuesta), SQL Server `OPENJSON`, PK compuesta
+  con `(a, b) IN ((…), …)` en MySQL/MariaDB/SQLite; el resto (Oracle incluido), como antes. Misma firma y mismo resultado; en
+  PostgreSQL además cuenta claves de texto contra una PK numérica, que antes fallaban (G73). Medido con 1M de claves (mediana de 3
+  rondas A/B frente a 7.1.0): PK simple PostgreSQL −68 % y SQL Server −62 % (pyodbc); PK compuesta entre −80 % y
+  −92 % en PostgreSQL, MySQL, MariaDB (pymysql y conector nativo) y SQLite, y −99,7 % en SQL Server (pyodbc); sin
+  cambio en Oracle ni con PK simple en MySQL/MariaDB/SQLite.
+- **bulk**: en PostgreSQL con psycopg 3, el INSERT con `override_identity=True` va por `COPY` (que escribe la identity
+  `GENERATED ALWAYS` sin `OVERRIDING SYSTEM VALUE`) en vez de `executemany` (G75). Medido con 1M de filas e identity
+  `GENERATED ALWAYS` (mediana de 3 rondas A/B): `bulk_insert_from_df` 23,5 s → 4,4 s (−81 %) y
+  `bulk_insert_from_chunks` 22,7 s → 4,6 s (−80 %).
+- **bulk**: en SQL Server, `update_via_staging` (activo por defecto) hace un `UPDATE … FROM t JOIN OPENJSON(:j) WITH
+  (…)` por lote en lugar de un UPDATE por fila (G76). Mismo resultado: solo filas existentes, PK nula sin efecto, PK
+  repetida en el lote gana la última; un lote con valores que OPENJSON no convertiría exactos (binarios, `datetime` con
+  zona, `DATETIME` como PK, tipos de numpy…) o una base de datos con nivel de compatibilidad < 130 siguen por fila.
+  `BulkPreview.update_strategy` lo refleja (`staging`, o `BULK_UPDATE_OPENJSON_UNAVAILABLE`). Con pymssql, las
+  columnas `DATETIME2` actualizadas conservan ahora los microsegundos (el `executemany` de pymssql los truncaba a
+  milisegundos); `update_via_staging=False` vuelve a la vía anterior. La regla paralela del UPDATE de SQL Server
+  (medida sin tabla temporal) no cambia. Medido (mediana de 3 rondas A/B frente a 7.1.0, PK simple y compuesta, 0 y 2
+  índices secundarios): pymssql con 200 000 filas, de 149-166 s a 5,5-7,9 s (−95 % a −96 %); pyodbc con 1M de filas,
+  de 26-36 s a 19-23 s (−27 % a −36 %).
 
 ## [7.1.0] - 2026-12-11
 

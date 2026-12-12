@@ -21,6 +21,7 @@ from .mariadb.tables import (
     fetch_nonunique_index_columns_sql,
     fetch_table_fk_columns_sql,
     fetch_table_storage_engine_sql,
+    fetch_temp_tables_privilege_sql,
     fetch_unique_index_columns_sql,
 )
 from .oracle.indexes import (
@@ -93,6 +94,33 @@ def compatibility_level(conn: Any) -> Any:
 def can_create_temp_tables(conn: Any) -> bool:
     """PostgreSQL: si el usuario puede crear tablas temporales en la base de datos actual (privilegio ``TEMP``)."""
     return bool(conn.execute(text(fetch_can_create_temp_tables_sql())).scalar())
+
+
+def temp_tables_privilege(conn: Any, schema: str | None = None) -> bool | None:
+    """Si el usuario puede crear tablas temporales, sin escribir nada (7.2.0, util_bbdd_web G72).
+
+    - PostgreSQL: privilegio ``TEMP`` en la base de datos actual (:func:`can_create_temp_tables`).
+    - MySQL/MariaDB: ``CREATE TEMPORARY TABLES`` global o en ``schema`` (``None`` = ``DATABASE()``) según
+      ``information_schema``. Si no consta pero hay un rol activo (que ``information_schema`` no desglosa) o la consulta
+      falla (MySQL 5.7 no tiene ``CURRENT_ROLE()``), ``None``.
+    - Resto de motores: ``None``.
+
+    Returns:
+        ``True``/``False`` si se sabe; ``None`` si no se puede saber sin intentarlo.
+    """
+    dialect: str = conn.dialect.name
+    if dialect == "postgresql":
+        return can_create_temp_tables(conn)
+    if dialect not in ("mysql", "mariadb"):
+        return None
+    try:
+        row = conn.execute(text(fetch_temp_tables_privilege_sql()), {"schema": schema}).one()
+    except SQLAlchemyError:
+        return None
+    if int(row[0] or 0) or int(row[1] or 0):
+        return True
+    role = row[2]
+    return False if role is None or str(role).upper() == "NONE" else None
 
 
 def can_disable_triggers(conn: Any, schema: str | None, table: str) -> bool:
@@ -416,6 +444,7 @@ __all__: list[str] = [
     "secondary_nonunique_indexes",
     "serial_sequence",
     "storage_engine",
+    "temp_tables_privilege",
     "UniqueIndexFact",
     "unique_indexes",
 ]

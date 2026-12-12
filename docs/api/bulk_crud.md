@@ -27,7 +27,7 @@ flowchart TD
 |---|---|---|---|
 | `BulkCrud` | `(engine, *, batch?, audit?, rejects?, execution?, parallel?)` | Crea instancia con engine SQLAlchemy y [paquetes de opciones](#paquetes-de-opciones-v300) (v3.0.0; hasta v2.x, 16 parámetros sueltos: [guía de migración](../guides/api_3_0_migration.md)) | `BulkCrud` |
 | `bulk_insert_from_df` | `(df, tabla_destino, generar_sql?, path_sql?, override_identity?, exclude_autoincrement_pk?, *, dry_run?, on_progress?, cancel_token?)` | INSERT masivo desde DataFrame | `None` |
-| `bulk_insert_from_chunks` | `(chunks, tabla_destino, *, override_identity?, exclude_autoincrement_pk?, on_progress?, cancel_token?)` | INSERT streaming de iterable de DataFrames; resuelve columnas/identidad una sola vez | `int` (filas insertadas) |
+| `bulk_insert_from_chunks` | `(chunks, tabla_destino, *, override_identity?, exclude_autoincrement_pk?, on_progress?, cancel_token?, disable_indexes?)` | INSERT streaming de iterable de DataFrames; resuelve columnas/identidad una sola vez. `disable_indexes=True` o `"secondary"` (7.2.0): índices secundarios no únicos desactivados durante toda la secuencia y reconstruidos al final, también tras un error o una cancelación, con la estrategia por motor de `maintenance_scope` y sin tocar constraints; `"all"` → `InvalidArgumentError` (`BULK_CHUNKS_DISABLE_INDEXES_ALL`). Resultado en `last_maintenance_result` | `int` (filas insertadas) |
 | `bulk_update_from_df` | `(df, tabla_destino, generar_sql?, path_sql?, *, dry_run?, on_progress?, cancel_token?)` | UPDATE masivo desde DataFrame | `None` |
 | `bulk_delete_from_df` | `(df, tabla_destino, generar_sql?, path_sql?, *, dry_run?, on_progress?, cancel_token?)` | DELETE masivo desde DataFrame | `None` |
 | `bulk_update_from_chunks` | `(chunks, tabla_destino, *, on_progress?, cancel_token?)` | UPDATE en streaming: `bulk_update_from_df` por chunk dentro de una sola sesión; lee el iterable de forma perezosa y lo cierra al terminar | `int` (filas enviadas) |
@@ -46,6 +46,7 @@ flowchart TD
 | `audit_uncommitted_records` | propiedad | Con `audit.strict=True`: registros escritos en el CSV antes de un commit que falló | `int` |
 | `options` | propiedad | Paquetes de opciones de la instancia (v3.0.0) | `BulkOptions` |
 | `parallel_plan` | `(operation, rows)` | Plan de ejecución de un `bulk_*_from_df` con las `ParallelOptions` de la instancia: hilos, motivos (`reasons`) y `atomic` (desde 4.5.0: `True` si la operación irá en una sola transacción; `False` con más de un hilo o con `commit_every_n_chunks`). Sin `parallel`, en serie | `ParallelPlan` |
+| `last_maintenance_result` | propiedad | 7.2.0: índices del último `bulk_insert_from_chunks(disable_indexes=...)` (`index_results` por índice; `constraint_results` vacío), también si falló o se canceló; `None` si no desactivó índices | `MaintenanceScopeResult \| None` |
 | `last_parallel_result` | propiedad | Resultado de la última carga paralela de un `bulk_*_from_df` (también tras `ParallelLoadError`); `None` si no hubo. Desde 4.5.0 sus `total_rows` cuentan en `rows_committed` y `last_operation_rows_committed`. Si falló alguna partición, las confirmadas no forman un prefijo: para reanudar, `partition_results` dice qué particiones fallaron | `ParallelLoadResult \| None` |
 
 ### Contrato de entrada
@@ -58,7 +59,7 @@ flowchart TD
 | `execution.fast_executemany` | `bool` | Si `True` (default) y el engine es `mssql+pyodbc`, activa `fast_executemany` en el dialecto, igual que `create_engine(..., fast_executemany=True)` (INSERT ~12× más rápido). Sin efecto en otros motores | Default `True` |
 | `execution.insert_resolver` | `InsertStrategyResolver \| None` | Estrategia INSERT personalizada | Default `None` (resolución automática por motor) |
 | `batch.commit_every_n_chunks` | `int \| None` | Commit cada N lotes en lugar de una sola transacción. La carga deja de ser atómica | Default `None` (una sola transacción) |
-| `execution.update_via_staging` | `bool` | MySQL/MariaDB y PostgreSQL: `bulk_update_from_df` carga cada lote en una tabla temporal y aplica un único `UPDATE` con join en lugar de un UPDATE por fila (1M filas: MySQL/MariaDB ~12,5×, PostgreSQL 2,35×). Mismo resultado final; requiere el privilegio `CREATE TEMPORARY TABLES` (MySQL/MariaDB) o `TEMP` (PostgreSQL, se comprueba antes de intentarlo); sin él, vuelve al UPDATE fila a fila y registra un WARNING (una vez por instancia). Ignorado en otros motores | Default `True` |
+| `execution.update_via_staging` | `bool` | MySQL/MariaDB y PostgreSQL: `bulk_update_from_df` carga cada lote en una tabla temporal y aplica un único `UPDATE` con join en lugar de un UPDATE por fila (1M filas: MySQL/MariaDB ~12,5×, PostgreSQL 2,35×). Mismo resultado final; requiere el privilegio `CREATE TEMPORARY TABLES` (MySQL/MariaDB) o `TEMP` (PostgreSQL, se comprueba antes de intentarlo); sin él, vuelve al UPDATE fila a fila y registra un WARNING (una vez por instancia). SQL Server (7.2.0): un `UPDATE … JOIN OPENJSON` por lote, sin tabla temporal; un lote con valores que OPENJSON no convertiría exactos (binarios, `datetime` con zona, `DATETIME` como PK…) va fila a fila. Ignorado en otros motores | Default `True` |
 | `batch.prefetch_blocks` | `bool` | Prepara el lote siguiente de INSERT y UPDATE en un hilo (cola de 2) mientras se envía el actual. Mismo resultado. 1M filas: SQL Server INSERT −10,6 % / UPDATE −6,2 %, MySQL y MariaDB −2 % a −6 %, Oracle/PostgreSQL/SQLite sin cambio medible | Default `False` |
 | `rejects.on_error` | `"raise" \| "isolate"` | `"raise"`: un error en un lote hace fallar la operación. `"isolate"`: cada lote va en un SAVEPOINT; si falla con `IntegrityError` o `DataError` (PK duplicada, FK, valor demasiado largo...), se reenvía por mitades hasta aislar las filas que fallan, que se omiten y se escriben en `rejects.csv_path`; el resto se aplica. Otros errores se propagan. Solo INSERT, UPDATE y DELETE ejecutados (no `generar_sql`); también en `ParallelBulkLoader` (por partición) y `dump`. Coste: sin filas malas, un SAVEPOINT por lote; cada fila mala reenvía unas 2 veces su lote (ver [benchmarks](../guides/benchmarks.md#tuning-de-carga-masiva-bulk)) | Default `"raise"` |
 | `rejects.csv_path` | `str \| Path \| None` | CSV de filas rechazadas (desde v1.1.0 también `str`) (UTF-8, tabuladores; se crea con cabecera o se añade): `timestamp`, `tabla`, `operacion`, `particion` (la de `ParallelBulkLoader`; vacía con `BulkCrud`), `fila` (posición base 0 en la entrada; en `*_from_chunks`, en la secuencia), `error` (clase y primera línea del error del driver) y `valores` (JSON con las columnas de la tabla). **Contiene datos de las filas**; las celdas que empiezan como una fórmula (`=`, `+`, `-`, `@`) llevan un `'` delante | Obligatorio con `on_error="isolate"`; `ValueError` sin él o si se pasa con `"raise"` |
@@ -146,6 +147,21 @@ else:
 Códigos: `BULK_PREVIEW_UNKNOWN_COLUMNS`, `BULK_PREVIEW_MAPPING_NOT_IN_FRAME`, `BULK_PREVIEW_NO_COLUMNS`,
 `BULK_PREVIEW_MISSING_REQUIRED`, `BULK_PREVIEW_NO_PRIMARY_KEY`, `BULK_PREVIEW_MISSING_PRIMARY_KEY`,
 `BULK_PREVIEW_NOTHING_TO_UPDATE`, `BULK_PREVIEW_IDENTITY_CONFLICT` y `BULK_PREVIEW_IDENTITY_ALWAYS`.
+
+`matches` usa una consulta por bloque de claves (7.2.0): PostgreSQL `= ANY(CAST(:k AS tipo[]))` (con `unnest` si la
+PK es compuesta), SQL Server `OPENJSON` y, con PK compuesta, `(a, b) IN ((…), …)` en MySQL, MariaDB y SQLite (en Oracle, la consulta de 7.1.0: ahí el `IN` de filas es más lento).
+La misma función está en `util_bbdd.bulk.preview.count_matches(engine, table, keys, pk)`.
+
+Con `operation="update"`, `update_strategy` (7.2.0) dice qué vía tomará el UPDATE (`BulkUpdateStrategy`):
+
+| `kind` | `reason` | Cuándo |
+|---|---|---|
+| `staging` | `BULK_UPDATE_STAGING_AVAILABLE` | PostgreSQL, MySQL o MariaDB con el permiso de tablas temporales (`TEMP` / `CREATE TEMPORARY TABLES`); SQL Server con `OPENJSON` (7.2.0, sin permiso que comprobar) |
+| `staging` (`verified=False`) | `BULK_UPDATE_PRIVILEGE_UNVERIFIED` | No se pudo comprobar el permiso (rol activo en MySQL/MariaDB o error del catálogo): se intentará y, si falla, fila a fila |
+| `row_by_row` | `BULK_UPDATE_TEMP_PRIVILEGE_MISSING` | Falta el permiso: `executemany` fila a fila, mucho más lento con volumen |
+| `row_by_row` | `BULK_UPDATE_STAGING_DISABLED` | `ExecutionOptions(update_via_staging=False)` |
+| `executemany` | `BULK_UPDATE_OPENJSON_UNAVAILABLE` | SQL Server con nivel de compatibilidad < 130 (sin `OPENJSON`) |
+| `executemany` | `BULK_UPDATE_DIALECT_WITHOUT_STAGING` | Resto de motores (Oracle, SQLite…) |
 
 ### Contrato de salida
 
