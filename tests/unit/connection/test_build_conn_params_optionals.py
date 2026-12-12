@@ -1,11 +1,10 @@
-"""U-T4 (G15 de util_bbdd_web): ``build_conn_params`` conserva los opcionales declarados en ``connection_params``."""
+"""U-T4 (G15 de util_bbdd_web): ``build_conn_params`` conserva los parámetros del catálogo (``get_connection_spec``)."""
 
 from __future__ import annotations
 
 import pytest
 
-from util_bbdd import SyncDatabaseManager
-from util_bbdd.connection import ConnectionParamsManager, build_conn_params
+from util_bbdd.connection import ConnectionParamsManager, build_conn_params, get_connection_spec
 
 pytestmark = pytest.mark.unit
 
@@ -26,7 +25,7 @@ def test_postgresql_sslmode_survives() -> None:
         (
             "oracle",
             {"user": "u", "password": "p", "service_name": "S"},
-            {"protocol": "tcps", "oracle_thick_mode": True},
+            {"protocol": "tcps", "oracle_thick_mode": True, "oracle_client_path": "/ic"},
         ),
         ("hsqldb", {"user": "u", "jdbc_url": "jdbc:hsqldb:mem:x", "jdbc_jar": "/h.jar"}, {"connection_properties": {}}),
         ("sqlite", {"database": "x.db"}, {"close_timeout": 3}),
@@ -37,13 +36,20 @@ def test_declared_optionals_survive(db_type: str, base: dict, extra: dict) -> No
     assert {key: params[key] for key in extra} == extra
 
 
-def test_undeclared_and_none_values_are_dropped() -> None:
-    params = build_conn_params("postgresql", **PG, no_existe=1, sslmode=None)
-    assert "no_existe" not in params and "sslmode" not in params
+def test_none_values_are_dropped() -> None:
+    params = build_conn_params("postgresql", **PG, sslmode=None)
+    assert "sslmode" not in params
+
+
+def test_undeclared_values_are_rejected() -> None:
+    """8.0.0: un parámetro que el motor no tiene ya no se descarta en silencio."""
+    with pytest.raises(ValueError, match="no_existe") as excinfo:
+        build_conn_params("postgresql", **PG, no_existe=1)
+    assert getattr(excinfo.value, "code", None) == "CONNECTION_PARAM_UNKNOWN"
 
 
 def test_oracle_dsn_still_wins_over_the_split_destination() -> None:
-    params = build_conn_params("oracle", user="u", password="p", dsn="h:1521/S", host="otro", port=1, sid="X")
+    params = build_conn_params("oracle", user="u", password="p", dsn="h:1521/S", host="otro", port=1)
     assert params["dsn"] == "h:1521/S"
     assert not {"host", "port", "sid", "service_name", "database"} & set(params)
 
@@ -57,4 +63,4 @@ def test_prepared_params_keep_sslmode() -> None:
     """El camino del manager ya conservaba los opcionales; sigue igual."""
     prepared = ConnectionParamsManager.prepare_and_validate("postgresql", {**PG, "sslmode": "disable"})
     assert prepared["sslmode"] == "disable"
-    assert set(SyncDatabaseManager.get_db_type_info_static("postgresql")["connection_params"]["kinds"]) >= set(prepared)
+    assert get_connection_spec("postgresql").names >= set(prepared)

@@ -497,19 +497,6 @@ class TestAsyncDatabaseManagerConvenienceMethods:
 
         assert isinstance(result, dict)
 
-    def test_get_required_and_optional_params_use_validator(self):
-        manager = AsyncDatabaseManager(
-            db_type="mariadb",
-            conn_params={"host": "localhost", "user": "u", "password": "p", "database": "db"},
-            use_pool=False,
-        )
-
-        required = manager.get_required_params()
-        optional = manager.get_optional_params()
-
-        assert isinstance(required, list)
-        assert isinstance(optional, list)
-
     def test_get_database_type_examples_uses_validator(self):
         manager = AsyncDatabaseManager(
             db_type="mariadb",
@@ -554,8 +541,7 @@ class TestAsyncDatabaseManagerConvenienceMethods:
         assert isinstance(result["db_type_description"], str)
         assert result["database"] == "db"
         assert isinstance(result["default_port"], int)
-        assert isinstance(result["required_params"], list)
-        assert isinstance(result["optional_params"], list)
+        assert "required_params" not in result and "optional_params" not in result  # 8.0.0: get_connection_spec
         assert isinstance(result["supported_features"], list)
         assert isinstance(result["driver_info"], dict)
         assert result["available_queries"] == ["obtener_tablas", "database_version"]

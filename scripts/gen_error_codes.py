@@ -37,6 +37,9 @@ def explicit_codes() -> dict[str, CodeUse]:
     for path in sorted(SRC.rglob("*.py")):
         module = path.relative_to(SRC.parent).with_suffix("").as_posix().replace("/", ".")
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if _is_issue_call(node):
+                _add_issue(found, node, module)
+                continue
             if not isinstance(node, ast.Raise) or not isinstance(node.exc, ast.Call):
                 continue
             call = node.exc
@@ -52,6 +55,29 @@ def explicit_codes() -> dict[str, CodeUse]:
             if isinstance(params, ast.Dict):
                 use.params.update(k.value for k in params.keys if isinstance(k, ast.Constant))
     return dict(found)
+
+
+def _is_issue_call(node: ast.AST) -> bool:
+    """``_issue("CODE", db_type, k=v)`` de ``connection/spec.py`` (8.0.0): problemas de ``ConnectionSpec.validate``.
+
+    ``issues_error`` los lanza como ``InvalidArgumentError`` con ``db_type``, las claves del ``_issue`` e ``issues``.
+    """
+    return (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == "_issue"
+        and bool(node.args)
+        and isinstance(node.args[0], ast.Constant)
+        and isinstance(node.args[0].value, str)
+    )
+
+
+def _add_issue(found: dict[str, CodeUse], node: ast.AST, module: str) -> None:
+    assert isinstance(node, ast.Call) and isinstance(node.args[0], ast.Constant)
+    use = found[str(node.args[0].value)]
+    use.classes.add("InvalidArgumentError")
+    use.modules.add(module.removesuffix(".__init__"))
+    use.params.update({"db_type", "issues"} | {kw.arg for kw in node.keywords if kw.arg})
 
 
 def trace_map_issues() -> dict[str, set[str]]:

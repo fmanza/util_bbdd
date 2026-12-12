@@ -5,6 +5,38 @@ Todos los cambios notables en este proyecto se documentan en este archivo.
 El formato está basado en [Keep a Changelog](https://keepachangelog.com/),
 y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+SemVer: MAJOR (8.0.0). Parámetros de conexión normalizados y readiness ampliado (G77-G82 de util_bbdd_web). Guía de
+migración: `docs/guides/api_8_0_migration.md`.
+
+### Added
+
+- **connection**: `get_connection_spec(db_type, *, locale="es")` → `ConnectionSpec` (`groups`, `params` con
+  `group/level/type/required/default/options/unit/min/max/kind/label/help`, `rules` `one_of`/`requires`/
+  `applies_when`) y `ConnectionSpec.validate(conn_params)` → `tuple[ParamIssue, ...]` sin conectar. Datos en
+  `data/connection_spec.json` y textos es/en en `data/i18n/<idioma>/connection.json`; los valores por defecto salen de
+  las `*Config` (G78).
+- **connection**: códigos `CONNECTION_PARAMS_ONE_OF`, `CONNECTION_PARAM_REQUIRES`, `CONNECTION_PARAM_NOT_APPLICABLE` y
+  `CONNECTION_PARAM_ABOVE_MAXIMUM`.
+
+### Changed
+
+- **connection**: `build_conn_params` y `ConnectionParamsManager.prepare_and_validate` validan con el mismo
+  `ConnectionSpec.validate`. `build_conn_params` **rechaza** (`CONNECTION_PARAM_UNKNOWN`) los parámetros que el motor no
+  tiene, en lugar de descartarlos en silencio. Oracle exige **exactamente uno** de `dsn`, `service_name`, `sid` o
+  `database` (`CONNECTION_PARAMS_ONE_OF`) y `oracle_client_path` con `oracle_thick_mode`
+  (`CONNECTION_PARAM_REQUIRES`).
+- **connection**: `ConnectionParamsManager.param_kinds` lee el `kind` del spec.
+
+### Removed
+
+- `connection_params` de la ficha del motor (`database_types.json`, `get_db_type_info_static()`), y con él
+  `DatabaseTypeValidator.get_db_type_connection_params/get_required_params/get_optional_params/
+  validate_connection_params/get_param_info`, `SyncDatabaseManager`/`AsyncDatabaseManager.get_required_params()` y
+  `get_optional_params()` y las claves `required_params`/`optional_params` de `get_database_info()`. Sustituto:
+  `get_connection_spec(db_type)`.
+
 ## [7.2.1] - 2026-12-12
 
 SemVer: PATCH. Corrección del volcado hacia PostgreSQL; sin cambios de API.

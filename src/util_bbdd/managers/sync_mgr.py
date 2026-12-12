@@ -751,24 +751,6 @@ class SyncDatabaseManager(SyncCatalogFacade, DatabaseManagerSharedMixin):
         """
         return self.db_validator.get_db_type_driver_info(self.db_type)
 
-    def get_required_params(self) -> list[str]:
-        """
-        Obtiene los parámetros requeridos para el tipo de base de datos
-
-        Returns:
-            Lista de parámetros requeridos
-        """
-        return self.db_validator.get_required_params(self.db_type)
-
-    def get_optional_params(self) -> list[dict[str, Any]]:
-        """
-        Obtiene los parámetros opcionales para el tipo de base de datos
-
-        Returns:
-            Lista de parámetros opcionales con configuración
-        """
-        return self.db_validator.get_optional_params(self.db_type)
-
     def get_database_type_examples(self) -> dict[str, Any]:
         """
         Obtiene ejemplos de configuración para el tipo de base de datos
@@ -803,8 +785,6 @@ class SyncDatabaseManager(SyncCatalogFacade, DatabaseManagerSharedMixin):
             "database": self.database,
             "connection_params": ConnectionParamsManager.redact_secrets(self.db_type, self.conn_params),
             "default_port": self.get_default_port(),
-            "required_params": self.get_required_params(),
-            "optional_params": self.get_optional_params(),
             "supported_features": self.get_database_type_features(),
             "driver_info": self.get_database_type_driver_info(),
             "available_queries": self.get_available_queries(),

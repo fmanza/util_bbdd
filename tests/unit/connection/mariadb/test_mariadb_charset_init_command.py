@@ -20,8 +20,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from util_bbdd._drivers import get_db_type_info
-from util_bbdd.connection import build_conn_params
+from util_bbdd.connection import build_conn_params, get_connection_spec
 from util_bbdd.connection.config import MariaDBConnectionConfig
 from util_bbdd.connection.mariadb import pool_connection_mariadb
 from util_bbdd.connection.mariadb.async_connection_mariadb import AsyncMariaDBConnection
@@ -54,15 +53,13 @@ def test_encoding_errors_is_no_longer_a_parameter() -> None:
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         config = MariaDBConnectionConfig.from_params({**BASE, "encoding_errors": "strict"})
-        built = build_conn_params("mariadb", **BASE, encoding_errors="replace")
+    with pytest.raises(ValueError, match="encoding_errors"):
+        build_conn_params("mariadb", **BASE, encoding_errors="replace")
 
     assert not hasattr(config, "encoding_errors")
     assert "encoding_errors" not in config.to_driver_kwargs()
-    assert "encoding_errors" not in built
     assert "encoding_errors" not in ConnectionParamsManager.param_kinds("mariadb")
-    params = get_db_type_info("mariadb")["connection_params"]
-    declared = {param["name"] for param in params["optional"]} | set(params["kinds"])
-    assert "encoding_errors" not in declared
+    assert "encoding_errors" not in get_connection_spec("mariadb").names
 
 
 def test_sync_connect_sends_only_kwargs_the_driver_accepts(monkeypatch: pytest.MonkeyPatch) -> None:
