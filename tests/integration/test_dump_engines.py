@@ -290,6 +290,44 @@ def test_identity_is_resynced_after_dump(setup: Setup, request: pytest.FixtureRe
     assert new_id > 3
 
 
+@pytest.mark.parametrize("ranges", [1, 2], ids=["tabla_entera", "rangos"])
+@pytest.mark.parametrize("setup", _target_params(only=frozenset({"postgresql"})), indirect=True)
+def test_dump_into_generated_always_identity(setup: Setup, request: pytest.FixtureRequest, ranges: int) -> None:
+    """Destino con ``GENERATED ALWAYS AS IDENTITY``: el volcado copia los ids del origen (con huecos) y resincroniza.
+
+    Antes de 7.2.1 la tabla quedaba en error sin cargar nada (``BULK_IDENTITY_ALWAYS_NEEDS_OVERRIDE``).
+    """
+    _load_source(setup)
+    with setup.source.begin() as conn:  # hueco en los ids: deben copiarse tal cual, no regenerarse
+        conn.execute(text(f'DELETE FROM "{setup.source_schema}"."{setup.name("child")}" WHERE id = 2'))
+        conn.execute(text(f'DELETE FROM "{setup.source_schema}"."{setup.name("parent")}" WHERE id = 2'))
+    md = MetaData()
+    parent = Table(
+        setup.name("parent"),
+        md,
+        Column("id", Integer, Identity(always=True), primary_key=True),
+        Column("v", String(10)),
+    )
+    child = Table(
+        setup.name("child"),
+        md,
+        Column("id", Integer, Identity(always=True), primary_key=True),
+        Column("parent_id", Integer, ForeignKey(parent.c.id)),
+        Column("v", String(10)),
+    )
+    _create(request, setup.target, parent)
+    _create(request, setup.target, child)
+
+    result = setup.run(["parent", "child"], parallel_pk_ranges=ranges)
+
+    assert {r.status for r in result.table_results} == {"success"}, [r.error_msg for r in result.table_results]
+    with setup.target.begin() as conn:
+        assert conn.execute(select(parent.c.id).order_by(parent.c.id)).scalars().all() == [1, 3]
+        assert conn.execute(select(child.c.id, child.c.parent_id).order_by(child.c.id)).all() == [(1, 1), (3, 3)]
+        new_id = conn.execute(parent.insert().values(v="nuevo").returning(parent.c.id)).scalar_one()
+    assert new_id > 3
+
+
 @pytest.mark.parametrize("setup", _target_params(), indirect=True)
 def test_redump_with_foreign_keys(setup: Setup, request: pytest.FixtureRequest) -> None:
     _load_source(setup)

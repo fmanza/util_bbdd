@@ -984,7 +984,9 @@ class DumpOrchestrator:
                     if cfg.source_engine.dialect.name in _PREFETCH_SOURCE_DIALECTS:
                         renamed = _prefetch(renamed)
                     tracked = self._track_batches(renamed, src_table, rows_total)
-                    crud.bulk_insert_from_chunks(tracked, dest_table_logical)
+                    crud.bulk_insert_from_chunks(
+                        tracked, dest_table_logical, override_identity=self._override_identity()
+                    )
                 except (SQLAlchemyError, ValueError, AuditError, OSError) as exc:
                     # AuditError/OSError: con bulk_audit_strict un fallo al escribir la auditoría deshace la tabla;
                     # queda como error de esa tabla, como cualquier otro fallo de carga, y el volcado sigue.
@@ -1091,7 +1093,7 @@ class DumpOrchestrator:
             parallel=ParallelOptions(max_workers=n_ranges),
         )
         readers = [_make_reader(lo, hi, last) for lo, hi, last in bounds]
-        result = loader.load(dest_table_logical, readers)
+        result = loader.load(dest_table_logical, readers, override_identity=self._override_identity())
         with self._audit_lock:
             self._loader_audit = self._loader_audit + _AuditCounters.of(result)
         return [error_message(e) for e in result.partition_errors], result.rows_rejected
@@ -1133,6 +1135,15 @@ class DumpOrchestrator:
         except SQLAlchemyError:
             return None
         return None
+
+    def _override_identity(self) -> bool:
+        """``True`` con destino PostgreSQL: el volcado copia los valores de identity del origen (copia fiel, PD-05).
+
+        Sin ``override_identity``, ``bulk`` rechaza las columnas ``GENERATED ALWAYS AS IDENTITY`` y la tabla quedaba en
+        error sin cargar nada (``BULK_IDENTITY_ALWAYS_NEEDS_OVERRIDE``). Con COPY (psycopg 3, 7.2.0) no cuesta nada:
+        1M filas en 5,1 s con ``ALWAYS`` y con ``BY DEFAULT``. En el resto de motores ``bulk`` lo ignora.
+        """
+        return self._cfg.target_engine.dialect.name == "postgresql"
 
     def _pk_ranges_requested(self) -> bool:
         """``True`` si ``parallel_pk_ranges`` pide particionar por rangos de PK (``"auto"`` o un entero > 1)."""

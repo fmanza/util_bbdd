@@ -61,7 +61,7 @@ def test_read_connection_is_released_after_the_reader_thread_ends_when_writing_f
             time.sleep(0.01)  # el lector sigue produciendo mientras el hilo principal falla al escribir
             yield pd.DataFrame({"id": [i]}, dtype=object)
 
-    def failing_write(chunks: Iterator[pd.DataFrame], _table: str) -> int:
+    def failing_write(chunks: Iterator[pd.DataFrame], _table: str, **_kwargs: Any) -> int:
         next(iter(chunks))
         raise SQLAlchemyError("fallo al escribir")
 
