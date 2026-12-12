@@ -19,14 +19,36 @@ migración: `docs/guides/api_8_0_migration.md`.
   las `*Config` (G78).
 - **connection**: códigos `CONNECTION_PARAMS_ONE_OF`, `CONNECTION_PARAM_REQUIRES`, `CONNECTION_PARAM_NOT_APPLICABLE` y
   `CONNECTION_PARAM_ABOVE_MAXIMUM`.
+- **connection**: `migrate_conn_params(db_type, conn_params)` → `MigratedParams(params, renamed, dropped, notes)`:
+  traduce los parámetros de 7.x al vocabulario de 8.0.0 de forma determinista y con el mismo comportamiento efectivo
+  (mapa completo en `connection.migrate_params.RENAMED`/`REMOVED`). Las notas no llevan valores:
+  `CONNECTION_PARAM_CONFLICT`, `CONNECTION_PARAM_SUPERSEDED` y `TLS_VALIDATION_DRIVER_DEFINED` (G79).
+- **connection**: vocabulario común en los cinco motores de red: `tls_mode` (`disable`/`prefer`/`require`/`verify-ca`/
+  `verify-full`, los que admite cada driver) con `tls_ca`/`tls_cert`/`tls_key`; `connect_timeout`, `query_timeout` y
+  `lock_timeout` (segundos); `pool_size`, `max_overflow`, `pool_timeout` y `pool_recycle` también en el pool del Engine
+  de SQLAlchemy. Verificado contra el banco: `query_timeout` corta la consulta en PostgreSQL, SQL Server (pyodbc,
+  pymssql y aioodbc) y Oracle (sync y async), y `tls_mode` decide el cifrado en MariaDB, MySQL, PostgreSQL y SQL Server
+  (G77, G80).
+- **connection**: códigos `CONNECTION_PARAM_RENAMED` (con `replacement`), `CONNECTION_PARAM_REMOVED` y
+  `CONNECTION_TLS_MODE_UNSUPPORTED` (modo que el driver no cumple: `verify-full` con MariaDB sync o con pymssql).
 
 ### Changed
 
 - **connection**: `build_conn_params` y `ConnectionParamsManager.prepare_and_validate` validan con el mismo
   `ConnectionSpec.validate`. `build_conn_params` **rechaza** (`CONNECTION_PARAM_UNKNOWN`) los parámetros que el motor no
-  tiene, en lugar de descartarlos en silencio. Oracle exige **exactamente uno** de `dsn`, `service_name`, `sid` o
-  `database` (`CONNECTION_PARAMS_ONE_OF`) y `oracle_client_path` con `oracle_thick_mode`
-  (`CONNECTION_PARAM_REQUIRES`).
+  tiene, en lugar de descartarlos en silencio; un nombre de 7.x se rechaza con `CONNECTION_PARAM_RENAMED` (y su
+  sustituto) o `CONNECTION_PARAM_REMOVED`. Oracle exige **exactamente uno** de `dsn`, `service_name` o `sid`
+  (`CONNECTION_PARAMS_ONE_OF`) y `oracle_client_path` con `oracle_client_mode="thick"` (`CONNECTION_PARAM_REQUIRES`).
+- **connection** (rompe): parámetros renombrados. PostgreSQL `dbname` → `database`, `sslmode` → `tls_mode`; MySQL y
+  MariaDB `ssl_ca`/`ssl_cert`/`ssl_key` → `tls_ca`/`tls_cert`/`tls_key` y `ssl`/`ssl_verify_cert`/
+  `ssl_verify_identity` → `tls_mode`; SQL Server `login_timeout` → `connect_timeout`, `timeout` → `query_timeout`,
+  `sql_server_driver` → `driver`, `driver_name` → `odbc_driver`, `encryption`/`trust_cert` → `tls_mode`; Oracle
+  `database` → `service_name`, `protocol` → `tls_mode`, `oracle_thick_mode` → `oracle_client_mode`, `max_lifetime` →
+  `pool_recycle`; SQLite `timeout` → `lock_timeout`, `filepath` → `database`. `migrate_conn_params` hace la traducción.
+- **connection**: MySQL `tls_mode` vale `prefer` por defecto, que es lo que ya hacía PyMySQL 2.x sin opciones TLS
+  (cifra si el servidor lo ofrece, sin validar); `tls_mode="disable"` ahora sí apaga el TLS. MariaDB sync con
+  `tls_mode="verify-full"` se rechaza al conectar (Connector/Python no comprueba el nombre del host).
+- **readiness**: los checks citan los nombres nuevos (`tls_mode`, `driver`, `pool_recycle`, `lock_timeout`).
 - **connection**: `ConnectionParamsManager.param_kinds` lee el `kind` del spec.
 
 ### Removed
@@ -36,6 +58,15 @@ migración: `docs/guides/api_8_0_migration.md`.
   validate_connection_params/get_param_info`, `SyncDatabaseManager`/`AsyncDatabaseManager.get_required_params()` y
   `get_optional_params()` y las claves `required_params`/`optional_params` de `get_database_info()`. Sustituto:
   `get_connection_spec(db_type)`.
+- **connection**: parámetros sin efecto o sin equivalente: PostgreSQL `options`, `fallback_application_name`,
+  `tcp_keepalives_*` y `target_session_attrs`; MariaDB `pool_name` (el pool genera uno propio); SQL Server `as_dict`;
+  Oracle `encoding`; SQLite `check_same_thread`, `cached_statements` y `pool_size`.
+
+### Fixed
+
+- **managers**: `SyncDatabaseManager` con `use_pool=False` pasaba al módulo de conexión kwargs ya traducidos al driver y
+  se perdían los que no se llaman igual que el parámetro (`options` de PostgreSQL, el TLS de MariaDB). Ahora le pasa
+  `conn_params` (el pool de SQL Server tenía el mismo fallo al crear cada conexión).
 
 ## [7.2.1] - 2026-12-12
 

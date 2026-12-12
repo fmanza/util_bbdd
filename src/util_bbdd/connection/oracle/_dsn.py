@@ -6,36 +6,32 @@ from typing import Any
 
 from util_bbdd._core.exceptions import InvalidArgumentError
 
-__all__: list[str] = ["build_oracle_dsn"]
+__all__: list[str] = ["apply_call_timeout", "build_oracle_dsn", "oracle_session_kwargs"]
 
 
 def build_oracle_dsn(oracledb_module: Any, conn_params: dict[str, Any]) -> str:
-    """``dsn`` explícito o descriptor de ``makedsn`` con ``service_name`` / ``sid`` / ``database`` (alias de
-    ``service_name``), por ese orden.
+    """``dsn`` explícito o descriptor de ``makedsn`` con ``service_name`` o ``sid``, por ese orden.
 
-    ``protocol="tcps"`` cambia el ``PROTOCOL`` del descriptor (``makedsn`` solo genera TCP): antes se descartaba y la
-    conexión iba sin TLS.
+    ``protocol="tcps"`` (``tls_mode`` distinto de ``disable``, ver ``OracleConnectionConfig.to_driver_kwargs``) cambia
+    el ``PROTOCOL`` del descriptor (``makedsn`` solo genera TCP).
 
     Raises:
-        ValueError: Si no hay ``dsn`` ni ``service_name``/``sid``/``database``.
+        InvalidArgumentError: Si no hay ``dsn`` ni ``service_name``/``sid``.
     """
     dsn: Any = conn_params.get("dsn")
     if dsn:
         return str(dsn)
     host: str = str(conn_params.get("host") or "localhost")
     port: int = int(conn_params.get("port", 1521))
-    service_name: Any = conn_params.get("service_name") or conn_params.get("database")
+    service_name: Any = conn_params.get("service_name")
     sid: Any = conn_params.get("sid")
-    if conn_params.get("service_name"):
+    if service_name:
         descriptor: str = oracledb_module.makedsn(host=host, port=port, service_name=service_name)
     elif sid:
         descriptor = oracledb_module.makedsn(host=host, port=port, sid=sid)
-    elif service_name:
-        descriptor = oracledb_module.makedsn(host=host, port=port, service_name=service_name)
     else:
         raise InvalidArgumentError(
-            "Para Oracle debe proporcionar 'dsn' o bien 'service_name'/'sid' "
-            "(también se acepta 'database' como alias de service_name).",
+            "Para Oracle debe proporcionar 'dsn', 'service_name' o 'sid'",
             code="CONNECTION_ORACLE_SERVICE_MISSING",
             params={},
         )
@@ -43,3 +39,25 @@ def build_oracle_dsn(oracledb_module: Any, conn_params: dict[str, Any]) -> str:
     if protocol != "TCP":
         descriptor = descriptor.replace("(PROTOCOL=TCP)", f"(PROTOCOL={protocol})", 1)
     return descriptor
+
+
+def oracle_session_kwargs(conn_params: dict[str, Any]) -> dict[str, Any]:
+    """kwargs de ``oracledb.connect``/``create_pool`` además de usuario, contraseña y DSN (8.0.0).
+
+    ``tcp_connect_timeout`` (``connect_timeout``) y, con ``tls_mode="verify-ca"``, ``ssl_server_dn_match=False``
+    (TCPS validando el certificado pero no el nombre del servidor; solo modo thin).
+    """
+    kwargs: dict[str, Any] = {}
+    if conn_params.get("tcp_connect_timeout") is not None:
+        kwargs["tcp_connect_timeout"] = conn_params["tcp_connect_timeout"]
+    if conn_params.get("ssl_server_dn_match") is False:
+        kwargs["ssl_server_dn_match"] = False
+    return kwargs
+
+
+def apply_call_timeout(connection: Any, conn_params: dict[str, Any]) -> Any:
+    """Fija ``Connection.call_timeout`` (milisegundos; ``query_timeout``) si se pidió y devuelve la conexión."""
+    call_timeout: Any = conn_params.get("call_timeout")
+    if call_timeout:
+        connection.call_timeout = int(call_timeout)
+    return connection

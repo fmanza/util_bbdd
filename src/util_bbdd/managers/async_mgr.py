@@ -66,7 +66,7 @@ class AsyncDatabaseManager(AsyncCatalogFacade, DatabaseManagerSharedMixin):
 
         self.db_type: str = normalized_db_type
         # Misma validación que el manager sync (claves, requeridos y valores), sin inyectar los defaults del camino sync
-        # (``sql_server_driver="pymssql"``…): las configs los aplican al conectar. No se comprueban los drivers sync
+        # (``driver="pymssql"``…): las configs los aplican al conectar. No se comprueban los drivers sync
         # (``DriverValidator``): el async usa otros (aiomysql, asyncpg, aioodbc…) y su ausencia falla al conectar.
         try:
             self.conn_params: dict[str, Any] = ConnectionParamsManager.prepare_and_validate(
@@ -653,7 +653,7 @@ class AsyncDatabaseManager(AsyncCatalogFacade, DatabaseManagerSharedMixin):
             self.conn_params,
             self.database,
             use_pool=self.use_pool,
-            sql_server_driver=str(self.conn_params.get("sql_server_driver", "aioodbc")),
+            sql_server_driver="aioodbc",  # el camino async de SQL Server siempre usa aioodbc
         )
         self._sqlalchemy_engine = engine
         return engine

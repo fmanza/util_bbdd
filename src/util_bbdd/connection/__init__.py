@@ -99,10 +99,13 @@ __all__: list[str] = [
     "ParamOption",
     "ParamRule",
     "get_connection_spec",
+    "MigratedParams",
+    "migrate_conn_params",
 ]
 
 from .._drivers.driver_status import DriverStatus, get_driver_status
 from ..core.capabilities import EngineCapabilities, get_engine_capabilities
+from .migrate_params import MigratedParams, migrate_conn_params
 from .performance_advisor import AdvisoryFinding, EngineReadinessAdvisor, EngineReadinessReport
 from .spec import (
     ConnectionParamSpec,

@@ -31,7 +31,7 @@ def create_pool(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
 
 @pytest.mark.asyncio
 async def test_pool_dsn_uses_the_given_driver_name(create_pool: AsyncMock) -> None:
-    await AsyncSQLServerPool.create({**PARAMS, "driver_name": "ODBC Driver 18 for SQL Server", "trust_cert": True})
+    await AsyncSQLServerPool.create({**PARAMS, "odbc_driver": "ODBC Driver 18 for SQL Server", "tls_mode": "require"})
 
     dsn: str = create_pool.await_args.kwargs["dsn"]
     assert "Driver={ODBC Driver 18 for SQL Server};" in dsn

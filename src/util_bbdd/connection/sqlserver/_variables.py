@@ -26,7 +26,7 @@ class SQLServerVariableValidator:
         max_overflow = reader.as_int("max_overflow", 10)
         pool_timeout = reader.as_int("pool_timeout", 30)
         use_mars = reader.as_bool("use_mars", True)
-        driver: str = str(conn_params.get("sql_server_driver", "pymssql")).lower()
+        driver: str = str(conn_params.get("driver") or "pymssql").lower()
         findings: list[AdvisoryFinding] = reader.invalid
 
         if use_mars is not None:
@@ -81,13 +81,13 @@ class SQLServerVariableValidator:
             findings.append(
                 AdvisoryFinding(
                     level="INFO",
-                    param="sql_server_driver",
+                    param="driver",
                     current="pymssql",
                     **advice("sqlserver_sql_server_driver_info"),
                 )
             )
         else:
-            findings.append(AdvisoryFinding(level="OK", param="sql_server_driver", current=driver, recommendation=""))
+            findings.append(AdvisoryFinding(level="OK", param="driver", current=driver, recommendation=""))
 
         return findings
 

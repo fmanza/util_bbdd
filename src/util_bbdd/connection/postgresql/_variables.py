@@ -64,7 +64,7 @@ class PostgreSQLVariableValidator:
         max_overflow = reader.as_int("max_overflow", 10)  # sin check propio: se valida y se cita en el de pool_size
         pool_timeout = reader.as_int("pool_timeout", 30)
         keepalives = reader.as_bool("keepalives", True)
-        sslmode: str | None = conn_params.get("sslmode")
+        sslmode: str | None = conn_params.get("tls_mode")
         findings: list[AdvisoryFinding] = reader.invalid
 
         if pool_size is not None:
@@ -108,13 +108,13 @@ class PostgreSQLVariableValidator:
             findings.append(
                 AdvisoryFinding(
                     level="INFO",
-                    param="sslmode",
+                    param="tls_mode",
                     current=str(sslmode),
                     **advice("postgresql_sslmode_info"),
                 )
             )
         else:
-            findings.append(AdvisoryFinding(level="OK", param="sslmode", current=sslmode, recommendation=""))
+            findings.append(AdvisoryFinding(level="OK", param="tls_mode", current=sslmode, recommendation=""))
 
         if pool_timeout is not None and pool_timeout < 10:
             findings.append(

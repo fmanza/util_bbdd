@@ -18,7 +18,7 @@ THICK_PARAMS: dict[str, Any] = {
     "user": "u",
     "password": "p",
     "service_name": "ORCL",
-    "oracle_thick_mode": True,
+    "oracle_client_mode": "thick",
     "oracle_client_path": "C:/instantclient",
 }
 

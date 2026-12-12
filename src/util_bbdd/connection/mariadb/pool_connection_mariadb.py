@@ -14,6 +14,7 @@ except ImportError:
     HAS_MARIADB = False
 
 from ..._core.exceptions import PoolConnectionError, PoolTimeoutError
+from .._tls import unsupported_tls_mode
 from ..close import (
     DEFAULT_CLOSE_TIMEOUT_SECONDS,
     FORCE_CLOSE_TIMEOUT_SECONDS,
@@ -92,6 +93,9 @@ class PoolConnection(SyncPoolCloseMixin):
         if mariadb is None:
             raise ImportError(_MARIADB_MISSING_MSG)
 
+        if str(conn_params.get("tls_mode") or "").strip().lower() == "verify-full":
+            # Connector/Python no comprueba el nombre del host: verify-full solo con el driver async (aiomysql).
+            raise unsupported_tls_mode("mariadb", "mariadb", "verify-full", ("disable", "require", "verify-ca"))
         try:
             pool_config = ConnectionParamsManager.get_pool_config("mariadb", conn_params)
             self._close_timeout_seconds = pool_config.close_timeout
@@ -100,10 +104,8 @@ class PoolConnection(SyncPoolCloseMixin):
                 conn_params,
             )
 
-            pool_name: str = str(sanitized_conn_params.get("pool_name", "")).strip()
-            if not pool_name:
-                pool_name = f"pool_{uuid4().hex[:12]}"
-                sanitized_conn_params["pool_name"] = pool_name
+            pool_name: str = f"pool_{uuid4().hex[:12]}"
+            sanitized_conn_params["pool_name"] = pool_name
 
             # Preparar pool_params
             # mariadb.ConnectionPool no admite charset (comprobado en 1.1.14, la última); lo usa el pool async (aiomysql)

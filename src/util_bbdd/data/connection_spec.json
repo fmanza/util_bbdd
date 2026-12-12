@@ -95,24 +95,20 @@
           "min": 1
         },
         {
-          "name": "init_command",
-          "group": "advanced",
-          "level": "advanced",
-          "type": "str",
-          "kind": "blocked"
-        },
-        {
-          "name": "pool_name",
+          "name": "max_overflow",
           "group": "pool",
           "level": "advanced",
-          "type": "str"
+          "type": "int",
+          "unit": "count",
+          "min": 0
         },
         {
-          "name": "close_timeout",
-          "group": "advanced",
+          "name": "pool_timeout",
+          "group": "pool",
           "level": "advanced",
-          "type": "float",
-          "unit": "s"
+          "type": "int",
+          "unit": "s",
+          "min": 0
         },
         {
           "name": "pool_recycle",
@@ -121,6 +117,20 @@
           "type": "int",
           "unit": "s",
           "min": -1
+        },
+        {
+          "name": "init_command",
+          "group": "advanced",
+          "level": "advanced",
+          "type": "str",
+          "kind": "blocked"
+        },
+        {
+          "name": "close_timeout",
+          "group": "advanced",
+          "level": "advanced",
+          "type": "float",
+          "unit": "s"
         },
         {
           "name": "catalog_charset_mode",
@@ -134,35 +144,35 @@
           "type": "enum"
         },
         {
-          "name": "ssl",
+          "name": "tls_mode",
           "group": "tls",
-          "type": "bool"
+          "type": "enum",
+          "options": [
+            "disable",
+            "require",
+            "verify-ca",
+            "verify-full"
+          ]
         },
         {
-          "name": "ssl_ca",
+          "name": "tls_ca",
           "group": "tls",
           "type": "str",
           "kind": "path"
         },
         {
-          "name": "ssl_cert",
+          "name": "tls_cert",
           "group": "tls",
           "level": "advanced",
           "type": "str",
           "kind": "path"
         },
         {
-          "name": "ssl_key",
+          "name": "tls_key",
           "group": "tls",
           "level": "advanced",
           "type": "str",
           "kind": "path"
-        },
-        {
-          "name": "ssl_verify_cert",
-          "group": "tls",
-          "level": "advanced",
-          "type": "bool"
         }
       ],
       "rules": []
@@ -277,36 +287,36 @@
           "min": -1
         },
         {
-          "name": "ssl_ca",
+          "name": "tls_mode",
+          "group": "tls",
+          "type": "enum",
+          "options": [
+            "disable",
+            "prefer",
+            "require",
+            "verify-ca",
+            "verify-full"
+          ]
+        },
+        {
+          "name": "tls_ca",
           "group": "tls",
           "type": "str",
           "kind": "path"
         },
         {
-          "name": "ssl_cert",
+          "name": "tls_cert",
           "group": "tls",
           "level": "advanced",
           "type": "str",
           "kind": "path"
         },
         {
-          "name": "ssl_key",
+          "name": "tls_key",
           "group": "tls",
           "level": "advanced",
           "type": "str",
           "kind": "path"
-        },
-        {
-          "name": "ssl_verify_cert",
-          "group": "tls",
-          "level": "advanced",
-          "type": "bool"
-        },
-        {
-          "name": "ssl_verify_identity",
-          "group": "tls",
-          "level": "advanced",
-          "type": "bool"
         },
         {
           "name": "close_timeout",
@@ -327,7 +337,17 @@
           "type": "enum"
         }
       ],
-      "rules": []
+      "rules": [
+        {
+          "kind": "requires",
+          "params": [
+            "tls_ca"
+          ],
+          "when": {
+            "tls_mode": "verify-full"
+          }
+        }
+      ]
     },
     "oracle": {
       "params": [
@@ -375,19 +395,43 @@
           "type": "str"
         },
         {
-          "name": "protocol",
-          "group": "tls",
-          "options": [
-            "tcp",
-            "tcps"
-          ],
-          "type": "enum"
+          "name": "schema",
+          "group": "target",
+          "type": "str"
         },
         {
-          "name": "encoding",
-          "group": "advanced",
+          "name": "tls_mode",
+          "group": "tls",
+          "type": "enum",
+          "options": [
+            "disable",
+            "verify-ca",
+            "verify-full"
+          ]
+        },
+        {
+          "name": "connect_timeout",
+          "group": "timeouts",
+          "type": "int",
+          "unit": "s",
+          "min": 0
+        },
+        {
+          "name": "query_timeout",
+          "group": "timeouts",
           "level": "advanced",
-          "type": "str"
+          "type": "int",
+          "unit": "s",
+          "min": 0
+        },
+        {
+          "name": "oracle_client_mode",
+          "group": "driver",
+          "type": "enum",
+          "options": [
+            "thin",
+            "thick"
+          ]
         },
         {
           "name": "oracle_client_path",
@@ -403,27 +447,28 @@
           "min": 1
         },
         {
-          "name": "max_lifetime",
+          "name": "max_overflow",
+          "group": "pool",
+          "level": "advanced",
+          "type": "int",
+          "unit": "count",
+          "min": 0
+        },
+        {
+          "name": "pool_timeout",
           "group": "pool",
           "level": "advanced",
           "type": "int",
           "unit": "s",
-          "min": 1
+          "min": 0
         },
         {
-          "name": "database",
-          "group": "target",
-          "type": "str"
-        },
-        {
-          "name": "schema",
-          "group": "target",
-          "type": "str"
-        },
-        {
-          "name": "oracle_thick_mode",
-          "group": "driver",
-          "type": "bool"
+          "name": "pool_recycle",
+          "group": "pool",
+          "level": "advanced",
+          "type": "int",
+          "unit": "s",
+          "min": -1
         },
         {
           "name": "close_timeout",
@@ -439,8 +484,7 @@
           "params": [
             "dsn",
             "service_name",
-            "sid",
-            "database"
+            "sid"
           ]
         },
         {
@@ -449,7 +493,19 @@
             "oracle_client_path"
           ],
           "when": {
-            "oracle_thick_mode": true
+            "oracle_client_mode": "thick"
+          }
+        },
+        {
+          "kind": "applies_when",
+          "params": [
+            "tls_mode"
+          ],
+          "values": [
+            "verify-ca"
+          ],
+          "when": {
+            "oracle_client_mode": "thin"
           }
         }
       ]
@@ -496,27 +552,56 @@
           "max": 65535
         },
         {
-          "name": "dbname",
-          "group": "target",
-          "level": "advanced",
-          "type": "str"
-        },
-        {
-          "name": "sslmode",
+          "name": "tls_mode",
           "group": "tls",
+          "type": "enum",
           "options": [
             "disable",
-            "allow",
             "prefer",
             "require",
             "verify-ca",
             "verify-full"
-          ],
-          "type": "enum"
+          ]
+        },
+        {
+          "name": "tls_ca",
+          "group": "tls",
+          "type": "str",
+          "kind": "path"
+        },
+        {
+          "name": "tls_cert",
+          "group": "tls",
+          "level": "advanced",
+          "type": "str",
+          "kind": "path"
+        },
+        {
+          "name": "tls_key",
+          "group": "tls",
+          "level": "advanced",
+          "type": "str",
+          "kind": "path"
         },
         {
           "name": "connect_timeout",
           "group": "timeouts",
+          "type": "int",
+          "unit": "s",
+          "min": 0
+        },
+        {
+          "name": "query_timeout",
+          "group": "timeouts",
+          "level": "advanced",
+          "type": "int",
+          "unit": "s",
+          "min": 0
+        },
+        {
+          "name": "lock_timeout",
+          "group": "timeouts",
+          "level": "advanced",
           "type": "int",
           "unit": "s",
           "min": 0
@@ -528,39 +613,10 @@
           "type": "str"
         },
         {
-          "name": "fallback_application_name",
-          "group": "advanced",
-          "level": "advanced",
-          "type": "str"
-        },
-        {
           "name": "keepalives",
           "group": "advanced",
           "level": "advanced",
           "type": "bool"
-        },
-        {
-          "name": "tcp_keepalives_idle",
-          "group": "advanced",
-          "level": "advanced",
-          "type": "int",
-          "unit": "s",
-          "min": 0
-        },
-        {
-          "name": "tcp_keepalives_interval",
-          "group": "advanced",
-          "level": "advanced",
-          "type": "int",
-          "unit": "s",
-          "min": 0
-        },
-        {
-          "name": "tcp_keepalives_count",
-          "group": "advanced",
-          "level": "advanced",
-          "type": "int",
-          "min": 0
         },
         {
           "name": "pool_size",
@@ -568,6 +624,14 @@
           "type": "int",
           "unit": "connections",
           "min": 1
+        },
+        {
+          "name": "max_overflow",
+          "group": "pool",
+          "level": "advanced",
+          "type": "int",
+          "unit": "count",
+          "min": 0
         },
         {
           "name": "pool_timeout",
@@ -578,24 +642,20 @@
           "min": 0
         },
         {
+          "name": "pool_recycle",
+          "group": "pool",
+          "level": "advanced",
+          "type": "int",
+          "unit": "s",
+          "min": -1
+        },
+        {
           "name": "max_idle",
           "group": "pool",
           "level": "advanced",
           "type": "int",
           "unit": "s",
           "min": 0
-        },
-        {
-          "name": "options",
-          "group": "advanced",
-          "level": "advanced",
-          "type": "str"
-        },
-        {
-          "name": "target_session_attrs",
-          "group": "advanced",
-          "level": "advanced",
-          "type": "str"
         },
         {
           "name": "close_timeout",
@@ -704,15 +764,40 @@
           "max": 65535
         },
         {
-          "name": "timeout",
-          "group": "timeouts",
+          "name": "driver",
+          "group": "driver",
+          "type": "enum",
+          "options": [
+            "pymssql",
+            "pyodbc"
+          ]
+        },
+        {
+          "name": "odbc_driver",
+          "group": "driver",
           "level": "advanced",
+          "type": "str"
+        },
+        {
+          "name": "tls_mode",
+          "group": "tls",
+          "type": "enum",
+          "options": [
+            "disable",
+            "prefer",
+            "require",
+            "verify-full"
+          ]
+        },
+        {
+          "name": "connect_timeout",
+          "group": "timeouts",
           "type": "int",
           "unit": "s",
           "min": 0
         },
         {
-          "name": "login_timeout",
+          "name": "query_timeout",
           "group": "timeouts",
           "level": "advanced",
           "type": "int",
@@ -726,47 +811,10 @@
           "type": "str"
         },
         {
-          "name": "as_dict",
-          "group": "advanced",
-          "level": "advanced",
-          "type": "bool"
-        },
-        {
-          "name": "encryption",
-          "group": "tls",
-          "options": [
-            "mandatory",
-            "optional",
-            "off"
-          ],
-          "type": "enum"
-        },
-        {
-          "name": "trust_cert",
-          "group": "tls",
-          "level": "advanced",
-          "type": "bool"
-        },
-        {
           "name": "use_mars",
           "group": "advanced",
           "level": "advanced",
           "type": "bool"
-        },
-        {
-          "name": "sql_server_driver",
-          "group": "driver",
-          "options": [
-            "pymssql",
-            "pyodbc"
-          ],
-          "type": "enum"
-        },
-        {
-          "name": "driver_name",
-          "group": "driver",
-          "level": "advanced",
-          "type": "str"
         },
         {
           "name": "pool_size",
@@ -792,6 +840,14 @@
           "min": 0
         },
         {
+          "name": "pool_recycle",
+          "group": "pool",
+          "level": "advanced",
+          "type": "int",
+          "unit": "s",
+          "min": -1
+        },
+        {
           "name": "close_timeout",
           "group": "advanced",
           "level": "advanced",
@@ -811,18 +867,11 @@
           "kind": "path"
         },
         {
-          "name": "timeout",
+          "name": "lock_timeout",
           "group": "timeouts",
-          "level": "advanced",
           "type": "float",
           "unit": "s",
           "min": 0
-        },
-        {
-          "name": "check_same_thread",
-          "group": "advanced",
-          "level": "advanced",
-          "type": "bool"
         },
         {
           "name": "isolation_level",
@@ -835,20 +884,6 @@
             ""
           ],
           "type": "enum"
-        },
-        {
-          "name": "cached_statements",
-          "group": "advanced",
-          "level": "advanced",
-          "type": "int",
-          "min": 0
-        },
-        {
-          "name": "pool_size",
-          "group": "pool",
-          "type": "int",
-          "unit": "connections",
-          "min": 1
         },
         {
           "name": "close_timeout",

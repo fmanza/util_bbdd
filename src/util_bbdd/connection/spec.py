@@ -206,7 +206,8 @@ class ConnectionSpec:
     def validate(self, conn_params: Mapping[str, Any]) -> tuple[ParamIssue, ...]:
         """Problemas de ``conn_params`` sin conectar (vacío si es válido).
 
-        Comprueba, por este orden: nombres desconocidos, obligatorios, tipo/rango/opciones de cada valor y reglas.
+        Comprueba, por este orden: nombres desconocidos (``CONNECTION_PARAM_RENAMED``/``CONNECTION_PARAM_REMOVED`` si
+        son de util_bbdd 7.x), obligatorios, tipo/rango/opciones de cada valor y reglas.
         ``None`` y la cadena vacía cuentan como «sin valor». No abre ficheros ni resuelve nombres.
 
         Args:
@@ -215,10 +216,19 @@ class ConnectionSpec:
         Returns:
             Los problemas, en orden estable.
         """
+        from .migrate_params import is_removed, renamed_to  # migrate_params importa este módulo
+
         issues: list[ParamIssue] = []
         known = self.names
         for name in conn_params:
-            if name not in known:
+            if name in known:
+                continue
+            replacement = renamed_to(self.db_type, name)
+            if replacement is not None:
+                issues.append(_issue("CONNECTION_PARAM_RENAMED", self.db_type, param=name, replacement=replacement))
+            elif is_removed(self.db_type, name):
+                issues.append(_issue("CONNECTION_PARAM_REMOVED", self.db_type, param=name))
+            else:
                 issues.append(_issue("CONNECTION_PARAM_UNKNOWN", self.db_type, param=name))
         for param in self.params:
             if param.required and not _has_value(conn_params.get(param.name)):

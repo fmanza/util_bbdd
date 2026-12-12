@@ -6,7 +6,7 @@ from typing import Any, ClassVar
 
 from util_bbdd._core.exceptions import ConnectionError
 
-from .._advisory import warn_once
+from .._tls import unsupported_tls_mode
 from ..params import ConnectionParamsManager
 from ._odbc_driver import resolve_odbc_driver
 
@@ -42,8 +42,12 @@ class SQLServerConnection:
             Conexión a SQL Server.
 
         Raises:
+            InvalidArgumentError: ``CONNECTION_TLS_MODE_UNSUPPORTED`` con ``tls_mode="verify-full"`` y pymssql (la
+                validación del certificado la decide FreeTDS, no la conexión).
             ConnectionError: Si hay error en la conexión.
         """
+        if driver == "pymssql" and str(conn_params.get("tls_mode") or "").strip().lower() == "verify-full":
+            raise unsupported_tls_mode("sqlserver", "pymssql", "verify-full", ("disable", "prefer", "require"))
         try:
             sanitized_conn_params: dict[str, Any] = ConnectionParamsManager.sanitize_for_connection(
                 "sqlserver",
@@ -73,7 +77,7 @@ class SQLServerConnection:
         ``encryption`` se traduce al parámetro de pymssql/FreeTDS: ``mandatory`` → ``require``, ``off`` → ``off``;
         ``optional`` no se envía (manda la configuración de FreeTDS, que por defecto pide cifrado si el servidor lo
         ofrece). ``trust_cert`` no tiene equivalente en pymssql: la validación del certificado depende de FreeTDS
-        (``ca file`` en ``freetds.conf``); para controlarla por conexión use ``sql_server_driver="pyodbc"``.
+        (``ca file`` en ``freetds.conf``); para controlarla por conexión use ``driver="pyodbc"``.
 
         Args:
             conn_params: Parámetros filtrados de conexión.
@@ -90,19 +94,14 @@ class SQLServerConnection:
             params: dict[str, Any] = dict(conn_params)
             params.pop("sql_server_driver", None)
             params.pop("driver_name", None)
-            params.pop("login_timeout", None)
+            # 8.0.0: login_timeout (connect_timeout) se envía; antes se descartaba y pymssql esperaba 60 s.
             encryption: str | None = SQLServerConnection._PYMSSQL_ENCRYPTION.get(
                 str(params.pop("encryption", "optional")).lower()
             )
             if encryption is not None:
                 params["encryption"] = encryption
-            if params.pop("trust_cert", False):
-                warn_once(
-                    SQLServerConnection.logger,
-                    ("pymssql-trust-cert", params.get("host"), params.get("port")),
-                    "⚠️ trust_cert no tiene efecto con pymssql (la validación del certificado depende de FreeTDS): "
-                    "use sql_server_driver='pyodbc' para controlarla por conexión",
-                )
+            # pymssql no valida el certificado por conexión (lo decide FreeTDS): tls_mode="require" cifra sin más.
+            params.pop("trust_cert", None)
             params.pop("use_mars", None)
 
             SQLServerConnection.logger.debug(
@@ -151,7 +150,7 @@ class SQLServerConnection:
             conn.close()
             raise ConnectionError(
                 "encryption='mandatory' pero la sesión pymssql no va cifrada (el FreeTDS de pymssql no soporta TLS en "
-                "este entorno); use sql_server_driver='pyodbc' con un ODBC Driver for SQL Server",
+                "este entorno); use driver='pyodbc' con un ODBC Driver for SQL Server",
                 db_type="sqlserver",
             )
 
@@ -206,6 +205,9 @@ class SQLServerConnection:
 
             SQLServerConnection.logger.debug(f"🔗 Conectando a SQL Server (pyodbc) a {host}:{port}/{database}")
             conn: Any = pyodbc.connect(conn_str, timeout=timeout)
+            # ``timeout`` de connect es el de login; el de consulta es ``Connection.timeout`` (query_timeout, 8.0.0).
+            if conn_params.get("timeout"):
+                conn.timeout = int(conn_params["timeout"])
             SQLServerConnection.logger.info("✅ Conexión SQL Server (pyodbc) establecida")
             return conn
         except ImportError as e:

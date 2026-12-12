@@ -517,7 +517,7 @@ class EngineReadinessAdvisor:
                 conn_params[_key] = _val
 
         if engine.dialect.name == "mssql":
-            conn_params["sql_server_driver"] = "pyodbc" if "pyodbc" in str(url.drivername).lower() else "pymssql"
+            conn_params["driver"] = "pyodbc" if "pyodbc" in str(url.drivername).lower() else "pymssql"
         return conn_params
 
 

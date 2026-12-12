@@ -32,10 +32,11 @@ BASE: dict[str, dict[str, Any]] = {
 @pytest.mark.parametrize(
     ("db_type", "extra"),
     [
-        ("oracle", {"oracle_thick_mode": True, "oracle_client_path": "C:/instantclient"}),
-        ("mariadb", {"pool_name": "app_pool"}),
-        ("postgresql", {"options": "-c statement_timeout=0"}),
-        ("postgresql", {"target_session_attrs": "read-write"}),
+        ("oracle", {"oracle_client_mode": "thick", "oracle_client_path": "C:/instantclient"}),
+        ("mariadb", {"max_overflow": 4, "pool_timeout": 9}),
+        ("postgresql", {"query_timeout": 60, "lock_timeout": 5}),
+        ("postgresql", {"tls_mode": "verify-full", "tls_ca": "/ca.pem"}),
+        ("sqlserver", {"driver": "pyodbc", "odbc_driver": "ODBC Driver 18 for SQL Server", "tls_mode": "verify-full"}),
         *[(db_type, {"close_timeout": 5}) for db_type in BASE],
     ],
 )
@@ -46,10 +47,13 @@ def test_prepare_and_validate_accepts_params_supported_by_config(db_type: str, e
         assert params[key] == value
 
 
-def test_prepare_and_validate_accepts_oracle_database_as_service_name_alias() -> None:
-    params = ConnectionParamsManager.prepare_and_validate("oracle", {"user": "u", "password": "p", "database": "ORCL"})
+def test_prepare_and_validate_rejects_oracle_database_with_its_replacement() -> None:
+    """8.0.0: ``database`` ya no es alias de ``service_name`` en Oracle."""
+    with pytest.raises(ValueError) as excinfo:
+        ConnectionParamsManager.prepare_and_validate("oracle", {"user": "u", "password": "p", "database": "ORCL"})
 
-    assert params["database"] == "ORCL"
+    assert getattr(excinfo.value, "code", None) == "CONNECTION_PARAM_RENAMED"
+    assert getattr(excinfo.value, "params", {})["replacement"] == "service_name"
 
 
 CONFIGS: dict[str, tuple[type, type | None]] = {

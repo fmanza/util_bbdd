@@ -15,7 +15,7 @@ from util_bbdd.connection.params import REDACTED
 pytestmark = pytest.mark.unit
 
 SECRET = "Sup3r-Secreta"
-PG = {"host": "localhost", "user": "u", "password": SECRET, "database": "db", "sslmode": "require"}
+PG = {"host": "localhost", "user": "u", "password": SECRET, "database": "db", "tls_mode": "require"}
 
 
 def _sync_manager() -> SyncDatabaseManager:
@@ -29,14 +29,14 @@ def test_sync_info_masks_the_password() -> None:
         info = manager.get_database_info()
 
     assert info["connection_params"]["password"] == REDACTED
-    assert info["connection_params"]["user"] == "u" and info["connection_params"]["sslmode"] == "require"
+    assert info["connection_params"]["user"] == "u" and info["connection_params"]["tls_mode"] == "require"
     assert SECRET not in json.dumps(info, default=str)
     assert manager.conn_params["password"] == SECRET  # el manager sigue conectando con la real
 
 
 @pytest.mark.asyncio
 async def test_async_info_masks_the_password() -> None:
-    params = {key: value for key, value in PG.items() if key != "sslmode"}
+    params = {key: value for key, value in PG.items() if key != "tls_mode"}
     manager = AsyncDatabaseManager(db_type="mariadb", conn_params=params, use_pool=False)
     manager.query_executor = MagicMock()
     manager.query_executor.registry.get_available_queries.return_value = []

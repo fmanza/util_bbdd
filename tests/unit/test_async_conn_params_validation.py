@@ -45,10 +45,10 @@ def test_async_and_sync_reject_the_same_params() -> None:
 
 
 def test_async_manager_normalizes_aliases_without_injecting_sync_defaults() -> None:
-    """R1: el async no recibe ``sql_server_driver="pymssql"`` (su Engine exige aioodbc)."""
+    """R1: el async no recibe ``driver="pymssql"`` (su Engine exige aioodbc)."""
     manager = AsyncDatabaseManager("sqlserver", dict(NET))
-    assert "sql_server_driver" not in manager.conn_params
-    assert AsyncDatabaseManager("sqlite", {"filepath": "x.db"}).conn_params == {"database": "x.db"}
+    assert "driver" not in manager.conn_params
+    assert AsyncDatabaseManager("sqlite", {"database": "x.db"}).conn_params == {"database": "x.db"}
 
 
 def test_async_manager_does_not_check_sync_drivers() -> None:
@@ -98,8 +98,7 @@ def test_metadata_context_uses_config_default_schema_not_database(
                 **NET,
                 "port": 1433,
                 "schema": "dbo",
-                "sql_server_driver": "pymssql",
-                "driver_name": "ODBC Driver 17 for SQL Server",
+                "driver": "pymssql",
                 "pool_size": 5,
                 "max_overflow": 10,
                 "pool_timeout": 30,
@@ -112,7 +111,7 @@ def test_metadata_context_uses_config_default_schema_not_database(
                 "user": "u",
                 "password": "p",
                 "pool_size": 5,
-                "max_lifetime": 3600,
+                "pool_recycle": 3600,
                 "host": "localhost",
                 "port": 1521,
                 "service_name": "s",
@@ -123,11 +122,8 @@ def test_metadata_context_uses_config_default_schema_not_database(
             {"database": ":memory:"},
             {
                 "database": ":memory:",
-                "timeout": 5,
-                "check_same_thread": False,
+                "lock_timeout": 5,
                 "isolation_level": "",
-                "cached_statements": 100,
-                "pool_size": 1,
             },
         ),
         (
@@ -149,7 +145,7 @@ def test_build_conn_params_output_unchanged(db_type: str, params: dict[str, Any]
 
 
 def test_async_manager_database_comes_from_validated_params() -> None:
-    """Hotfix v0.39.1 (F1 de FASE 5): con el alias ``filepath``, ``database`` quedaba vacío en async."""
-    manager = AsyncDatabaseManager("sqlite", {"filepath": "x.db"})
+    """Hotfix v0.39.1 (F1 de FASE 5): ``database`` sale de los parámetros validados (8.0.0: sin alias ``filepath``)."""
+    manager = AsyncDatabaseManager("sqlite", {"database": "x.db"})
     assert manager.database == "x.db"
     assert manager._catalog_source_id().endswith("/x.db")

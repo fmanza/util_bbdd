@@ -169,7 +169,7 @@ class DriverValidator:
             DriverError: Si el driver no está disponible
         """
         # Detectar driver SQL Server a usar (por defecto pymssql)
-        sql_server_driver: str = conn_params.get("sql_server_driver", "pymssql").lower()
+        sql_server_driver: str = str(conn_params.get("driver") or "pymssql").lower()
         DriverValidator.logger.debug(f"🔍 Driver SQL Server detectado: {sql_server_driver}")
 
         # Validar que el driver especificado es válido

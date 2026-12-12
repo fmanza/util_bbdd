@@ -39,7 +39,7 @@ def test_reuses_the_report_once_result_without_a_new_connection(tmp_path: Path) 
     assert len(checkouts) == 1
     assert isinstance(report, EngineReadinessReport)
     assert (report.db_type, report.supported, report.dynamic, report.error) == ("sqlite", True, True, None)
-    assert {f.param for f in report.findings} >= {"journal_mode", "timeout"}
+    assert {f.param for f in report.findings} >= {"journal_mode", "lock_timeout"}
     assert report.checked_at.tzinfo is not None
     engine.dispose()
 

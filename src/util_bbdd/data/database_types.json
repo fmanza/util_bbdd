@@ -332,7 +332,8 @@
         "connect_timeout": 15,
         "pool_size": 10,
         "max_overflow": 5,
-        "ssl_ca": "/etc/ssl/certs/ca.pem"
+        "tls_ca": "/etc/ssl/certs/ca.pem",
+        "tls_mode": "verify-full"
       }
     },
     "oracle": {
@@ -354,7 +355,7 @@
         "host": "db.example.com",
         "port": 1521,
         "service_name": "PROD_SERVICE",
-        "encoding": "UTF-8"
+        "tls_mode": "verify-full"
       }
     },
     "postgresql": {
@@ -371,9 +372,9 @@
         "user": "app_user",
         "password": "secure_password",
         "database": "production_db",
-        "sslmode": "require",
         "application_name": "Database Manager",
-        "connect_timeout": 20
+        "connect_timeout": 20,
+        "tls_mode": "require"
       }
     },
     "hsqldb": {
@@ -405,10 +406,9 @@
         "user": "app_user",
         "password": "secure_password",
         "database": "production_db",
-        "timeout": 30,
         "charset": "UTF-8",
-        "encryption": "mandatory",
-        "trust_cert": false
+        "query_timeout": 30,
+        "tls_mode": "require"
       }
     },
     "sqlite": {
@@ -420,15 +420,12 @@
       },
       "advanced_file": {
         "database": "/var/lib/app/production.db",
-        "timeout": 10,
-        "check_same_thread": false,
-        "isolation_level": "DEFERRED"
+        "isolation_level": "DEFERRED",
+        "lock_timeout": 10
       },
       "advanced_memory": {
         "database": ":memory:",
-        "timeout": 5,
-        "check_same_thread": false,
-        "cached_statements": 200
+        "lock_timeout": 5
       }
     }
   },

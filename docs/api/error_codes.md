@@ -64,13 +64,17 @@ faltar en uno de ellos: compruébala con `exc.params.get(...)`).
 | `CONNECTION_PARAMS_ONE_OF` | `InvalidArgumentError` | `db_type`, `issues`, `params`, `present` | `util_bbdd.connection.spec` |
 | `CONNECTION_PARAM_ABOVE_MAXIMUM` | `InvalidArgumentError` | `db_type`, `issues`, `max`, `param` | `util_bbdd.connection.spec` |
 | `CONNECTION_PARAM_BELOW_MINIMUM` | `InvalidArgumentError` | `db_type`, `issues`, `min`, `param` | `util_bbdd.connection.config`, `util_bbdd.connection.spec` |
-| `CONNECTION_PARAM_INVALID` | `InvalidArgumentError` | `db_type`, `issues`, `param`, `supported`, `value` | `util_bbdd.connection.config`, `util_bbdd.connection.spec` |
+| `CONNECTION_PARAM_CONFLICT` | `InvalidArgumentError` | `db_type`, `issues`, `param`, `replacement` | `util_bbdd.connection.migrate_params` |
+| `CONNECTION_PARAM_INVALID` | `InvalidArgumentError` | `db_type`, `issues`, `param`, `supported`, `value` | `util_bbdd.connection._tls`, `util_bbdd.connection.config`, `util_bbdd.connection.spec` |
 | `CONNECTION_PARAM_MISSING` | `InvalidArgumentError` | `db_type`, `issues`, `param` | `util_bbdd.connection.config`, `util_bbdd.connection.spec` |
 | `CONNECTION_PARAM_NOT_APPLICABLE` | `InvalidArgumentError` | `db_type`, `issues`, `param`, `when` | `util_bbdd.connection.spec` |
 | `CONNECTION_PARAM_NOT_BOOLEAN` | `InvalidArgumentError` | `db_type`, `issues`, `param` | `util_bbdd.connection.config`, `util_bbdd.connection.spec` |
 | `CONNECTION_PARAM_NOT_INTEGER` | `InvalidArgumentError` | `db_type`, `param` | `util_bbdd.connection.config` |
 | `CONNECTION_PARAM_NOT_NUMERIC` | `InvalidArgumentError` | `db_type`, `param` | `util_bbdd.connection.config` |
+| `CONNECTION_PARAM_REMOVED` | `InvalidArgumentError` | `db_type`, `issues`, `param` | `util_bbdd.connection.spec` |
+| `CONNECTION_PARAM_RENAMED` | `InvalidArgumentError` | `db_type`, `issues`, `param`, `replacement` | `util_bbdd.connection.spec` |
 | `CONNECTION_PARAM_REQUIRES` | `InvalidArgumentError` | `db_type`, `issues`, `params`, `when` | `util_bbdd.connection.spec` |
+| `CONNECTION_PARAM_SUPERSEDED` | `InvalidArgumentError` | `db_type`, `issues`, `param`, `replacement` | `util_bbdd.connection.migrate_params` |
 | `CONNECTION_PARAM_UNKNOWN` | `InvalidArgumentError` | `db_type`, `issues`, `param`, `params`, `valid` | `util_bbdd.connection.params`, `util_bbdd.connection.spec` |
 | `CONNECTION_REQUIRED` | `InvalidArgumentError` | — | `util_bbdd.connection.mariadb._variables` |
 | `DOC_BATCH_WINDOW_INVALID` | `DocumentationConfigError` | `value` | `util_bbdd.doc.database_documentation` |
@@ -156,6 +160,7 @@ faltar en uno de ellos: compruébala con `exc.params.get(...)`).
 | `TABLE_FILTER_PATTERN_INVALID` | `InvalidArgumentError` | `key`, `max_length`, `value` | `util_bbdd.metadata.table_filter` |
 | `TABLE_FILTER_PATTERN_NOT_TEXT` | `InvalidArgumentError` | `key`, `value` | `util_bbdd.metadata.table_filter` |
 | `TABLE_FILTER_TOO_MANY_PATTERNS` | `InvalidArgumentError` | `key`, `max` | `util_bbdd.metadata.table_filter` |
+| `TLS_VALIDATION_DRIVER_DEFINED` | `InvalidArgumentError` | `db_type`, `issues`, `param`, `replacement` | `util_bbdd.connection.migrate_params` |
 | `VALIDATOR_DB_TYPE_UNSUPPORTED` | `InvalidArgumentError` | `db_type` | `util_bbdd.validators` |
 
 ## Detalle de `DOC_TRACE_MAP_INVALID`

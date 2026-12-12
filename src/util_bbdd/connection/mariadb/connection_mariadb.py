@@ -7,6 +7,7 @@ from typing import Any
 
 from util_bbdd._core.exceptions import ConnectionError
 
+from .._tls import unsupported_tls_mode
 from ..params import ConnectionParamsManager
 
 # Parámetros que el driver puede rechazar según versión; se eliminan uno a uno si procede.
@@ -49,6 +50,9 @@ class MariaDBConnection:
         Raises:
             ConnectionError: Si hay error en la conexión.
         """
+        if str(conn_params.get("tls_mode") or "").strip().lower() == "verify-full":
+            # Connector/Python no comprueba el nombre del host: verify-full solo con el driver async (aiomysql).
+            raise unsupported_tls_mode("mariadb", "mariadb", "verify-full", ("disable", "require", "verify-ca"))
         try:
             import mariadb
 

@@ -16,7 +16,6 @@ from .config import (
     PostgreSQLConnectionConfig,
     PostgreSQLPoolConfig,
     SQLiteConnectionConfig,
-    SQLitePoolConfig,
     SQLServerConnectionConfig,
     SQLServerPoolConfig,
 )
@@ -74,7 +73,7 @@ def build_conn_params(db_type: str, **kwargs: Any) -> dict[str, Any]:
 
 
 #: Parámetros que un builder descarta a propósito: con ``dsn``, Oracle no usa el destino por partes.
-_SUPERSEDED_BY_DSN: frozenset[str] = frozenset({"host", "port", "service_name", "sid", "database"})
+_SUPERSEDED_BY_DSN: frozenset[str] = frozenset({"host", "port"})
 
 
 def _with_declared_optionals(db_type: str, conn_params: dict[str, Any], kwargs: dict[str, Any]) -> dict[str, Any]:
@@ -92,7 +91,7 @@ def _with_declared_optionals(db_type: str, conn_params: dict[str, Any], kwargs: 
 
 def _build_mariadb_params(kwargs: dict[str, Any], db_type: str) -> dict[str, Any]:
     """Construye parámetros para MariaDB y MySQL (mismos requeridos y valores por defecto)."""
-    conn_params: dict[str, Any] = {
+    return {
         "host": kwargs["host"],
         "user": kwargs["user"],
         "password": kwargs["password"],
@@ -101,43 +100,18 @@ def _build_mariadb_params(kwargs: dict[str, Any], db_type: str) -> dict[str, Any
         "pool_size": kwargs.get("pool_size", _default(MariaDBPoolConfig, "pool_size")),
     }
 
-    if "charset" in kwargs:
-        conn_params["charset"] = kwargs["charset"]
-
-    return conn_params
-
 
 def _build_oracle_params(kwargs: dict[str, Any], db_type: str) -> dict[str, Any]:
-    """Construye parámetros para Oracle."""
-
-    has_dsn: bool = bool(kwargs.get("dsn"))
-    has_service: bool = bool(kwargs.get("service_name"))
-    has_sid: bool = bool(kwargs.get("sid"))
-    # ``database`` es alias de service_name en OracleConnectionConfig y en las conexiones (makedsn).
-    has_database: bool = bool(kwargs.get("database"))
-
+    """Construye parámetros para Oracle (``dsn`` o ``host``/``port`` con ``service_name`` o ``sid``)."""
     conn_params: dict[str, Any] = {
         "user": kwargs["user"],
         "password": kwargs["password"],
         "pool_size": kwargs.get("pool_size", _default(OraclePoolConfig, "pool_size")),
-        "max_lifetime": kwargs.get("max_lifetime", _default(OraclePoolConfig, "max_lifetime")),
+        "pool_recycle": kwargs.get("pool_recycle", _default(OraclePoolConfig, "pool_recycle")),
     }
-
-    if kwargs.get("oracle_client_path"):
-        conn_params["oracle_client_path"] = kwargs["oracle_client_path"]
-
-    if has_dsn:
-        conn_params["dsn"] = kwargs["dsn"]
-    else:
+    if not kwargs.get("dsn"):
         conn_params["host"] = kwargs.get("host", _default(OracleConnectionConfig, "host"))
         conn_params["port"] = kwargs.get("port", _default(OracleConnectionConfig, "port"))
-        if has_service:
-            conn_params["service_name"] = kwargs["service_name"]
-        if has_sid:
-            conn_params["sid"] = kwargs["sid"]
-        if has_database:
-            conn_params["database"] = kwargs["database"]
-
     return conn_params
 
 
@@ -169,34 +143,29 @@ def _build_hsqldb_params(kwargs: dict[str, Any], db_type: str) -> dict[str, Any]
 
 def _build_sqlserver_params(kwargs: dict[str, Any], db_type: str) -> dict[str, Any]:
     """Construye parámetros para SQL Server."""
-    sql_server_driver = kwargs.get("sql_server_driver", _default(SQLServerConnectionConfig, "sql_server_driver"))
-    return {
+    driver = kwargs.get("driver", _default(SQLServerConnectionConfig, "driver"))
+    conn_params: dict[str, Any] = {
         "host": kwargs["host"],
         "user": kwargs["user"],
         "password": kwargs["password"],
         "database": kwargs["database"],
         "port": kwargs.get("port", _default(SQLServerConnectionConfig, "port")),
         "schema": kwargs.get("schema", _default(SQLServerConnectionConfig, "schema")),
-        "sql_server_driver": sql_server_driver,
-        # 5.7.0: sin driver_name, con pyodbc, el ODBC Driver más reciente instalado (pymssql no lo usa)
-        "driver_name": (
-            resolve_odbc_driver(kwargs)
-            if str(sql_server_driver).lower() == "pyodbc"
-            else kwargs.get("driver_name", _default(SQLServerConnectionConfig, "driver_name"))
-        ),
+        "driver": driver,
         "pool_size": kwargs.get("pool_size", _default(SQLServerPoolConfig, "pool_size")),
         "max_overflow": kwargs.get("max_overflow", _default(SQLServerPoolConfig, "max_overflow")),
         "pool_timeout": kwargs.get("pool_timeout", _default(SQLServerPoolConfig, "pool_timeout")),
     }
+    if str(driver).lower() == "pyodbc":
+        # 5.7.0: sin odbc_driver, con pyodbc, el ODBC Driver más reciente instalado (pymssql no lo usa)
+        conn_params["odbc_driver"] = resolve_odbc_driver(kwargs)
+    return conn_params
 
 
 def _build_sqlite_params(kwargs: dict[str, Any], db_type: str) -> dict[str, Any]:
     """Construye parámetros para SQLite."""
     return {
         "database": kwargs["database"],
-        "timeout": kwargs.get("timeout", _default(SQLiteConnectionConfig, "timeout")),
-        "check_same_thread": kwargs.get("check_same_thread", _default(SQLiteConnectionConfig, "check_same_thread")),
+        "lock_timeout": kwargs.get("lock_timeout", _default(SQLiteConnectionConfig, "lock_timeout")),
         "isolation_level": kwargs.get("isolation_level", _default(SQLiteConnectionConfig, "isolation_level")),
-        "cached_statements": kwargs.get("cached_statements", _default(SQLiteConnectionConfig, "cached_statements")),
-        "pool_size": kwargs.get("pool_size", _default(SQLitePoolConfig, "pool_size")),
     }

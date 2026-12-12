@@ -48,13 +48,34 @@ class TestMySQLConnectionConfig:
         assert not {"local_infile", "client_flag", "init_command"} & set(kwargs)
 
     def test_ssl_and_optional_values(self) -> None:
-        params = {**BASE, "charset": "utf8mb4", "ssl_ca": "/ca.pem", "ssl_verify_cert": "true", "port": "3307"}
+        params = {**BASE, "charset": "utf8mb4", "tls_mode": "verify-ca", "tls_ca": "/ca.pem", "port": "3307"}
         kwargs = MySQLConnectionConfig.from_params(params).to_driver_kwargs()
         assert kwargs["charset"] == "utf8mb4"
         assert kwargs["ssl_ca"] == "/ca.pem"
         assert kwargs["ssl_verify_cert"] is True
         assert kwargs["port"] == 3307
-        assert "ssl_verify_identity" not in kwargs
+        assert kwargs["ssl_verify_identity"] is False
+
+    @pytest.mark.parametrize(
+        ("tls_mode", "verify_cert", "verify_identity"),
+        [("require", False, False), ("verify-ca", True, False), ("verify-full", True, True)],
+    )
+    def test_tls_mode_maps_to_pymysql_flags(self, tls_mode: str, verify_cert: bool, verify_identity: bool) -> None:
+        kwargs = MySQLConnectionConfig.from_params(
+            {**BASE, "tls_mode": tls_mode, "tls_ca": "/ca.pem"}
+        ).to_driver_kwargs()
+        assert (kwargs["ssl_verify_cert"], kwargs["ssl_verify_identity"]) == (verify_cert, verify_identity)
+
+    def test_prefer_is_the_default_and_leaves_pymysql_preferred_mode(self) -> None:
+        kwargs = MySQLConnectionConfig.from_params({**BASE, "tls_ca": "/ca.pem"}).to_driver_kwargs()
+        assert not any(key.startswith("ssl") for key in kwargs)
+
+    def test_disable_turns_off_pymysql_preferred_tls(self) -> None:
+        """PyMySQL 2.x negocia TLS sin opciones (PREFERRED): ``disable`` envía ``ssl_disabled``."""
+        from util_bbdd.connection.mysql.connection_mysql import build_pymysql_connect_kwargs
+
+        kwargs = MySQLConnectionConfig.from_params({**BASE, "tls_mode": "disable"}).to_driver_kwargs()
+        assert build_pymysql_connect_kwargs(kwargs)["ssl_disabled"] is True
 
     def test_pool_config_defaults_and_values(self) -> None:
         assert MySQLPoolConfig.from_params(BASE).to_driver_kwargs() == {

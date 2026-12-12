@@ -30,9 +30,29 @@ def _async_kwargs(**extra: Any) -> dict[str, Any]:
     return AsyncPostgreSQLConnection._map_connect_kwargs(sanitized)
 
 
-@pytest.mark.parametrize("sslmode", ["disable", "allow", "prefer", "require", "verify-ca", "verify-full"])
-def test_asyncpg_receives_sslmode_as_libpq_string(sslmode: str) -> None:
-    assert _async_kwargs(sslmode=sslmode)["ssl"] == sslmode
+@pytest.mark.parametrize("tls_mode", ["disable", "prefer", "require", "verify-ca", "verify-full"])
+def test_asyncpg_receives_tls_mode_as_libpq_string(tls_mode: str) -> None:
+    assert _async_kwargs(tls_mode=tls_mode)["ssl"] == tls_mode
+
+
+def test_asyncpg_default_tls_mode_is_prefer() -> None:
+    assert _async_kwargs()["ssl"] == "prefer"
+
+
+@pytest.mark.parametrize(("tls_mode", "check_hostname"), [("verify-ca", False), ("verify-full", True)])
+def test_asyncpg_with_a_ca_receives_an_ssl_context(tls_mode: str, check_hostname: bool) -> None:
+    import ssl
+
+    import certifi
+
+    ctx = _async_kwargs(tls_mode=tls_mode, tls_ca=certifi.where())["ssl"]
+    assert isinstance(ctx, ssl.SSLContext)
+    assert (ctx.verify_mode, ctx.check_hostname) == (ssl.CERT_REQUIRED, check_hostname)
+
+
+def test_asyncpg_receives_query_and_lock_timeouts_as_server_settings() -> None:
+    settings = _async_kwargs(query_timeout=30, lock_timeout=5)["server_settings"]
+    assert (settings["statement_timeout"], settings["lock_timeout"]) == ("30000", "5000")
 
 
 def test_asyncpg_receives_connect_timeout() -> None:

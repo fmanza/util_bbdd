@@ -10,9 +10,11 @@ Esta función es thread-safe y se ejecuta solo una vez por proceso.
 import logging
 import threading
 
+from typing import Any
+
 from util_bbdd._core.exceptions import ConnectionError
 
-__all__: list[str] = ["init_oracle_thick_mode", "ORACLE_THICK_MODE_INITIALIZED"]
+__all__: list[str] = ["init_oracle_thick_mode", "ORACLE_THICK_MODE_INITIALIZED", "wants_thick_mode"]
 
 logger: logging.Logger = logging.getLogger(__name__)
 
@@ -21,6 +23,11 @@ _THICK_MODE_LOCK = threading.Lock()
 
 # Bandera global: se pone a True la primera vez que se inicializa el modo thick
 ORACLE_THICK_MODE_INITIALIZED: bool = False
+
+
+def wants_thick_mode(conn_params: dict[str, Any]) -> bool:
+    """``True`` si ``conn_params`` pide el modo thick (``oracle_client_mode="thick"``, 8.0.0)."""
+    return str(conn_params.get("oracle_client_mode") or "thin").strip().lower() == "thick"
 
 
 def init_oracle_thick_mode(client_path: str) -> None:

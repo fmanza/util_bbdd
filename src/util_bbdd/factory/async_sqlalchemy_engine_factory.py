@@ -82,17 +82,19 @@ class AsyncSQLAlchemyEngineFactory:
             ``AsyncEngine`` de SQLAlchemy configurado.
 
         Raises:
-            ConnectionError: Si se pide ``oracle_thick_mode`` (Oracle async solo funciona en modo thin).
+            ConnectionError: Si se pide ``oracle_client_mode='thick'`` (Oracle async solo funciona en modo thin).
         """
         normalized_type: str = db_type.lower().strip()
         AsyncSQLAlchemyEngineFactory.logger.debug(f"🔧 Creando AsyncEngine de SQLAlchemy para {normalized_type}")
 
         # Para Oracle: validar que no se intente usar thick mode con async
-        if normalized_type == "oracle" and conn_params.get("oracle_thick_mode"):
+        from ..connection.oracle._thick_mode import wants_thick_mode
+
+        if normalized_type == "oracle" and wants_thick_mode(conn_params):
             raise ConnectionError(
                 "El modo asincrónico de Oracle no es compatible con thick mode. "
                 "Thick mode siempre usa thin, que solo conecta con Oracle 12.1+. "
-                "Para Oracle 11g, use conexiones sincrónicas con oracle_thick_mode=True.",
+                "Para Oracle 11g, use conexiones sincrónicas con oracle_client_mode='thick'.",
                 db_type="oracle",
             )
 

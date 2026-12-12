@@ -7,7 +7,7 @@ from typing import Any
 from util_bbdd._core.exceptions import ConnectionError, InvalidArgumentError
 
 from ..params import ConnectionParamsManager
-from ._dsn import build_oracle_dsn
+from ._dsn import apply_call_timeout, build_oracle_dsn, oracle_session_kwargs
 from ._thick_mode import init_oracle_thick_mode
 
 
@@ -48,25 +48,18 @@ class OracleConnection:
             if oracle_thick_mode:
                 if not oracle_client_path:
                     raise InvalidArgumentError(
-                        "Para usar oracle_thick_mode=True es obligatorio especificar oracle_client_path "
+                        "Para usar oracle_client_mode='thick' es obligatorio especificar oracle_client_path "
                         "(ruta del Oracle Instant Client 19+, p.ej. C:\\oracle\\instantclient_19_32)",
                         code="CONNECTION_ORACLE_CLIENT_PATH_MISSING",
                         params={},
                     )
                 init_oracle_thick_mode(oracle_client_path)
-            elif oracle_client_path and db_validator:
-                # Modo legacy: solo inicializar si se pasa oracle_client_path sin oracle_thick_mode=True
-                # (backwards compatibility)
-                driver_info = db_validator.get_db_type_driver_info("oracle")
-                if driver_info.get("client_path_support"):
-                    if hasattr(oracledb, "init_oracle_client"):
-                        OracleConnection.logger.debug(f"🔧 Inicializando cliente Oracle desde {oracle_client_path}")
-                        oracledb.init_oracle_client(oracle_client_path)
 
             # Construir parámetros efectivos para oracledb.connect
             connect_params: dict[str, Any] = {
                 "user": sanitized_conn_params.get("user"),
                 "password": sanitized_conn_params.get("password"),
+                **oracle_session_kwargs(sanitized_conn_params),
             }
 
             dsn_value: str = build_oracle_dsn(oracledb, sanitized_conn_params)
@@ -74,7 +67,7 @@ class OracleConnection:
             connect_params["dsn"] = dsn_value
 
             OracleConnection.logger.debug("🔗 Conectando a Oracle con DSN resuelto")
-            conn: Any = oracledb.connect(**connect_params)
+            conn: Any = apply_call_timeout(oracledb.connect(**connect_params), sanitized_conn_params)
             OracleConnection.logger.info("✅ Conexión Oracle establecida")
             return conn
         except ImportError as e:

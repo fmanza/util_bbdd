@@ -78,12 +78,12 @@ class TestPostgreSQLStaticChecks:
 
     def test_sslmode_none_info(self) -> None:
         findings = self._check({"pool_size": 10})
-        f = _find(findings, "sslmode")
+        f = _find(findings, "tls_mode")
         assert f is not None and f.level == "INFO"
 
     def test_sslmode_require_ok(self) -> None:
-        findings = self._check({"pool_size": 10, "sslmode": "require"})
-        f = _find(findings, "sslmode")
+        findings = self._check({"pool_size": 10, "tls_mode": "require"})
+        f = _find(findings, "tls_mode")
         assert f is not None and f.level == "OK"
 
     def test_pool_timeout_low_warning(self) -> None:
@@ -240,13 +240,13 @@ class TestSQLiteStaticChecks:
         assert f is not None and f.level == "OK"
 
     def test_timeout_low_warning(self) -> None:
-        findings = self._check({"database": "db.sqlite", "timeout": 2.0})
-        f = _find(findings, "timeout")
+        findings = self._check({"database": "db.sqlite", "lock_timeout": 2.0})
+        f = _find(findings, "lock_timeout")
         assert f is not None and f.level == "WARNING"
 
     def test_timeout_ok(self) -> None:
-        findings = self._check({"database": "db.sqlite", "timeout": 10.0})
-        f = _find(findings, "timeout")
+        findings = self._check({"database": "db.sqlite", "lock_timeout": 10.0})
+        f = _find(findings, "lock_timeout")
         assert f is not None and f.level == "OK"
 
 
@@ -325,13 +325,13 @@ class TestSQLServerStaticChecks:
         assert f is not None and f.level == "WARNING"
 
     def test_pymssql_info(self) -> None:
-        findings = self._check({"pool_size": 10, "sql_server_driver": "pymssql"})
-        f = _find(findings, "sql_server_driver")
+        findings = self._check({"pool_size": 10, "driver": "pymssql"})
+        f = _find(findings, "driver")
         assert f is not None and f.level == "INFO"
 
     def test_pyodbc_ok(self) -> None:
-        findings = self._check({"pool_size": 10, "sql_server_driver": "pyodbc"})
-        f = _find(findings, "sql_server_driver")
+        findings = self._check({"pool_size": 10, "driver": "pyodbc"})
+        f = _find(findings, "driver")
         assert f is not None and f.level == "OK"
 
     def test_max_overflow_low_warning(self) -> None:
@@ -361,13 +361,13 @@ class TestOracleStaticChecks:
         assert f is not None and f.level == "OK"
 
     def test_max_lifetime_low_warning(self) -> None:
-        findings = self._check({"pool_size": 10, "max_lifetime": 100})
-        f = _find(findings, "max_lifetime")
+        findings = self._check({"pool_size": 10, "pool_recycle": 100})
+        f = _find(findings, "pool_recycle")
         assert f is not None and f.level == "WARNING"
 
     def test_max_lifetime_ok(self) -> None:
-        findings = self._check({"pool_size": 10, "max_lifetime": 3600})
-        f = _find(findings, "max_lifetime")
+        findings = self._check({"pool_size": 10, "pool_recycle": 3600})
+        f = _find(findings, "pool_recycle")
         assert f is not None and f.level == "OK"
 
     def test_arraysize_info_always_present(self) -> None:

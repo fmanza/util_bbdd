@@ -9,7 +9,7 @@ from typing import Any
 from util_bbdd._core.exceptions import ConnectionError
 
 from ..params import ConnectionParamsManager
-from ._server_settings import build_server_settings
+from ._server_settings import asyncpg_ssl, build_server_settings
 
 
 class AsyncPostgreSQLConnection:
@@ -35,10 +35,9 @@ class AsyncPostgreSQLConnection:
         if "timeout" not in mapped and conn_params.get("connect_timeout") is not None:
             mapped["timeout"] = conn_params["connect_timeout"]
 
-        sslmode: Any = conn_params.get("sslmode")
-        if "ssl" not in mapped and sslmode is not None:
-            # asyncpg acepta el sslmode de libpq como cadena; un booleano perdía prefer/allow/verify-*
-            mapped["ssl"] = str(sslmode).lower()
+        ssl_arg: Any = asyncpg_ssl(conn_params)
+        if "ssl" not in mapped and ssl_arg is not None:
+            mapped["ssl"] = ssl_arg
 
         server_settings: dict[str, str] = build_server_settings(conn_params)
         if server_settings:

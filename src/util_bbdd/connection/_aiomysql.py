@@ -89,7 +89,7 @@ def build_aiomysql_connect_kwargs(
             warn_once(
                 logger,
                 ("aiomysql-tls-unverified", kwargs.get("host"), kwargs.get("port")),
-                "⚠️ TLS async sin verificar el certificado del servidor: indique ssl_ca para verificarlo",
+                "⚠️ TLS async sin verificar el certificado del servidor (tls_mode='require'): use verify-ca o verify-full",
             )
         kwargs["ssl"] = ctx
     elif ssl_options or tls_requested:

@@ -39,7 +39,7 @@ class SQLiteVariableValidator:
         # T-07: tipo validado; un timeout inválido da su CRITICAL y solo se omite su check (antes se perdía todo).
         reader = ConnParamReader(conn_params, "sqlite")
         database: str = str(conn_params.get("database", "") or "")
-        timeout = reader.as_float("timeout", 5.0)
+        timeout = reader.as_float("lock_timeout", 5.0)
         findings: list[AdvisoryFinding] = reader.invalid
         is_memory: bool = database.strip() in _IN_MEMORY
 
@@ -60,13 +60,15 @@ class SQLiteVariableValidator:
                 findings.append(
                     AdvisoryFinding(
                         level="WARNING",
-                        param="timeout",
+                        param="lock_timeout",
                         current=f"{timeout}s",
                         **advice("sqlite_timeout_warning"),
                     )
                 )
             else:
-                findings.append(AdvisoryFinding(level="OK", param="timeout", current=f"{timeout}s", recommendation=""))
+                findings.append(
+                    AdvisoryFinding(level="OK", param="lock_timeout", current=f"{timeout}s", recommendation="")
+                )
 
         return findings
 

@@ -43,12 +43,8 @@ _CONFIG_CLASSES: dict[str, tuple[type, type | None]] = {
 #: Valor que sustituye a un secreto en :meth:`ConnectionParamsManager.redact_secrets` (G11).
 REDACTED: str = "***"
 
-#: Claves aceptadas que no son campo de ninguna config: ``close_timeout`` lo usa el manager aunque no haya pool;
-#: ``encoding`` (Oracle) se acepta y se ignora (python-oracledb trabaja siempre en UTF-8).
-_EXTRA_KEYS: dict[str, frozenset[str]] = {
-    "*": frozenset({"close_timeout"}),
-    "oracle": frozenset({"encoding"}),
-}
+#: Claves aceptadas que no son campo de ninguna config: ``close_timeout`` lo usa el manager aunque no haya pool.
+_EXTRA_KEYS: dict[str, frozenset[str]] = {"*": frozenset({"close_timeout"})}
 
 
 class ConnectionParamsManager:
@@ -164,21 +160,6 @@ class ConnectionParamsManager:
     }
 
     @staticmethod
-    def _normalize_input_aliases(
-        db_type: str,
-        conn_params: dict[str, Any],
-    ) -> dict[str, Any]:
-        """Normaliza alias de parámetros de entrada por motor."""
-        normalized: dict[str, Any] = dict(conn_params)
-
-        if db_type == "sqlite" and "filepath" in normalized:
-            filepath_value: Any = normalized.pop("filepath")
-            if filepath_value is not None and str(filepath_value).strip():
-                normalized["database"] = str(filepath_value).strip()
-
-        return normalized
-
-    @staticmethod
     def prepare_and_validate(
         db_type: str,
         conn_params: dict[str, Any],
@@ -190,11 +171,11 @@ class ConnectionParamsManager:
 
         Args:
             db_type: Motor.
-            conn_params: Parámetros de entrada (se admiten alias, p. ej. ``filepath`` en SQLite).
+            conn_params: Parámetros de entrada con los nombres de :func:`~util_bbdd.connection.get_connection_spec`.
             db_validator: Validador de tipos de BD (por defecto, el singleton).
             inject_defaults: Si es ``True`` (manager sync), el resultado incluye los defaults de ``build_conn_params``.
                 El manager async usa ``False``: valida igual, pero sus ``conn_params`` no reciben defaults pensados
-                para el camino sync (p. ej. ``sql_server_driver="pymssql"``); las configs los aplican al conectar.
+                para el camino sync (p. ej. ``driver="pymssql"``); las configs los aplican al conectar.
 
         Raises:
             ValueError: Si ``conn_params`` no pasa :meth:`~util_bbdd.connection.ConnectionSpec.validate` (requeridos,
@@ -202,10 +183,7 @@ class ConnectionParamsManager:
             InvalidDatabaseType: Si el motor no está soportado.
         """
         normalized_type: str = db_type.lower().strip()
-        input_params: dict[str, Any] = ConnectionParamsManager._normalize_input_aliases(
-            normalized_type,
-            conn_params,
-        )
+        input_params: dict[str, Any] = dict(conn_params)
 
         validator: DatabaseTypeValidator = db_validator or get_database_validator()
         validator.validate_db_type(normalized_type)

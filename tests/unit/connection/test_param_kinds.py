@@ -33,13 +33,13 @@ def test_every_parameter_has_a_kind(db_type: str) -> None:
         ("oracle", "dsn", "host"),
         ("hsqldb", "jdbc_url", "host"),
         ("sqlserver", "port", "port"),
-        ("mysql", "ssl_key", "path"),
+        ("mysql", "tls_key", "path"),
         ("oracle", "oracle_client_path", "path"),
         ("hsqldb", "jdbc_jar", "path"),
         ("sqlite", "database", "path"),
         ("postgresql", "database", "plain"),
         ("mariadb", "init_command", "blocked"),
-        ("postgresql", "sslmode", "plain"),
+        ("postgresql", "tls_mode", "plain"),
     ],
 )
 def test_kind_of_known_parameters(db_type: str, name: str, kind: str) -> None:
@@ -54,7 +54,7 @@ def test_only_password_is_secret() -> None:
 
 
 def test_unknown_parameter_or_engine() -> None:
-    with pytest.raises(ValueError, match="sslmode"):
-        ConnectionParamsManager.param_kind("mysql", "sslmode")
+    with pytest.raises(ValueError, match="no_existe"):
+        ConnectionParamsManager.param_kind("mysql", "no_existe")
     with pytest.raises(InvalidDatabaseType):
         ConnectionParamsManager.param_kinds("db2")

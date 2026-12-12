@@ -82,18 +82,20 @@ async def _async_cipher(params: dict[str, Any], use_pool: bool) -> str:
 
 @pytest.mark.parametrize("use_pool", [False, True])
 def test_sync_verifies_with_own_ca(use_pool: bool) -> None:
-    assert _sync_cipher(_params(ssl_ca=str(CA)), use_pool).startswith("TLS")
+    assert _sync_cipher(_params(tls_mode="verify-ca", tls_ca=str(CA)), use_pool).startswith("TLS")
 
 
 @pytest.mark.parametrize("use_pool", [False, True])
 def test_async_verifies_with_own_ca(use_pool: bool) -> None:
-    cipher = asyncio.run(_async_cipher(_params(ssl_ca=str(CA)), use_pool), loop_factory=asyncio.SelectorEventLoop)
+    cipher = asyncio.run(
+        _async_cipher(_params(tls_mode="verify-ca", tls_ca=str(CA)), use_pool), loop_factory=asyncio.SelectorEventLoop
+    )
     assert cipher.startswith("TLS")
 
 
 def test_foreign_ca_is_rejected_sync_and_async() -> None:
     certifi = pytest.importorskip("certifi")
-    foreign = _params(ssl_ca=certifi.where())
+    foreign = _params(tls_mode="verify-ca", tls_ca=certifi.where())
     with pytest.raises(DatabaseException):
         _sync_cipher(foreign, use_pool=False)
     with pytest.raises(DatabaseException):
@@ -104,7 +106,7 @@ def test_async_rejects_hostname_not_in_certificate() -> None:
     """``localhost`` no está en el certificado (solo ``IP:127.0.0.1``): aiomysql comprueba el hostname."""
     with pytest.raises(DatabaseException):
         asyncio.run(
-            _async_cipher(_params(host="localhost", ssl_ca=str(CA)), use_pool=False),
+            _async_cipher(_params(host="localhost", tls_mode="verify-ca", tls_ca=str(CA)), use_pool=False),
             loop_factory=asyncio.SelectorEventLoop,
         )
 
@@ -112,3 +114,17 @@ def test_async_rejects_hostname_not_in_certificate() -> None:
 def test_without_tls_still_connects() -> None:
     """El certificado propio no obliga a TLS (sin ``require_secure_transport``)."""
     assert _sync_cipher(_params(), use_pool=False) == ""
+
+
+def test_async_verify_full_with_own_ca() -> None:
+    cipher = asyncio.run(
+        _async_cipher(_params(tls_mode="verify-full", tls_ca=str(CA)), use_pool=False),
+        loop_factory=asyncio.SelectorEventLoop,
+    )
+    assert cipher.startswith("TLS")
+
+
+def test_require_encrypts_with_a_foreign_ca() -> None:
+    """``require`` cifra sin validar: una CA ajena no impide conectar (8.0.0)."""
+    certifi = pytest.importorskip("certifi")
+    assert _sync_cipher(_params(tls_mode="require", tls_ca=certifi.where()), use_pool=False).startswith("TLS")

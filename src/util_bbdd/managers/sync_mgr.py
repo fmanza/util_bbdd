@@ -235,12 +235,14 @@ class SyncDatabaseManager(SyncCatalogFacade, DatabaseManagerSharedMixin):
         try:
             self.logger.info(f"🔗 Estableciendo conexión a {self.db_type}")
 
-            valid_params = self._filter_connection_params(self.db_type)
+            # Valida la config; el módulo de conexión traduce él mismo conn_params a kwargs del driver (8.0.0: pasarle
+            # kwargs ya traducidos perdía tls_mode, timeouts y options, cuyos nombres de driver no son parámetros).
+            self._filter_connection_params(self.db_type)
 
             # Crear conexión usando la factory
             self._connection = ConnectionFactory.create_connection(
                 self.db_type,
-                valid_params,
+                self.conn_params,
                 db_validator=self.db_validator,
                 sql_server_driver=self.sql_server_driver,
             )

@@ -1351,7 +1351,7 @@
   ],
   [
    "INFO",
-   "sql_server_driver",
+   "driver",
    "pymssql",
    "pyodbc + ODBC Driver 17/18 es ~15× más rápido en INSERT/UPDATE masivo (ver docs/guides/benchmarks.md)"
   ],
@@ -1407,7 +1407,7 @@
   ],
   [
    "INFO",
-   "sql_server_driver",
+   "driver",
    "pymssql",
    "pyodbc + ODBC Driver 17/18 es ~15× más rápido en INSERT/UPDATE masivo (ver docs/guides/benchmarks.md)"
   ],
@@ -1457,7 +1457,7 @@
   ],
   [
    "INFO",
-   "sql_server_driver",
+   "driver",
    "pymssql",
    "pyodbc + ODBC Driver 17/18 es ~15× más rápido en INSERT/UPDATE masivo (ver docs/guides/benchmarks.md)"
   ],
@@ -1489,7 +1489,7 @@
   ],
   [
    "INFO",
-   "sql_server_driver",
+   "driver",
    "pymssql",
    "pyodbc + ODBC Driver 17/18 es ~15× más rápido en INSERT/UPDATE masivo (ver docs/guides/benchmarks.md)"
   ],
@@ -1521,7 +1521,7 @@
   ],
   [
    "INFO",
-   "sql_server_driver",
+   "driver",
    "pymssql",
    "pyodbc + ODBC Driver 17/18 es ~15× más rápido en INSERT/UPDATE masivo (ver docs/guides/benchmarks.md)"
   ],
@@ -1583,7 +1583,7 @@
   ],
   [
    "OK",
-   "sql_server_driver",
+   "driver",
    "pyodbc",
    ""
   ],
@@ -1609,7 +1609,7 @@
   ],
   [
    "OK",
-   "sql_server_driver",
+   "driver",
    "pyodbc",
    ""
   ],
@@ -1647,7 +1647,7 @@
   ],
   [
    "OK",
-   "sql_server_driver",
+   "driver",
    "pyodbc",
    ""
   ]
@@ -1667,7 +1667,7 @@
   ],
   [
    "OK",
-   "sql_server_driver",
+   "driver",
    "pyodbc",
    ""
   ]
@@ -1705,7 +1705,7 @@
   ],
   [
    "OK",
-   "sql_server_driver",
+   "driver",
    "pyodbc",
    ""
   ]
@@ -1737,7 +1737,7 @@
   ],
   [
    "INFO",
-   "sql_server_driver",
+   "driver",
    "pymssql",
    "pyodbc + ODBC Driver 17/18 es ~15× más rápido en INSERT/UPDATE masivo (ver docs/guides/benchmarks.md)"
   ],
@@ -1793,7 +1793,7 @@
   ],
   [
    "INFO",
-   "sql_server_driver",
+   "driver",
    "pymssql",
    "pyodbc + ODBC Driver 17/18 es ~15× más rápido en INSERT/UPDATE masivo (ver docs/guides/benchmarks.md)"
   ],
@@ -1843,7 +1843,7 @@
   ],
   [
    "INFO",
-   "sql_server_driver",
+   "driver",
    "pymssql",
    "pyodbc + ODBC Driver 17/18 es ~15× más rápido en INSERT/UPDATE masivo (ver docs/guides/benchmarks.md)"
   ]
@@ -1875,7 +1875,7 @@
   ],
   [
    "INFO",
-   "sql_server_driver",
+   "driver",
    "pymssql",
    "pyodbc + ODBC Driver 17/18 es ~15× más rápido en INSERT/UPDATE masivo (ver docs/guides/benchmarks.md)"
   ]
@@ -1907,7 +1907,7 @@
   ],
   [
    "INFO",
-   "sql_server_driver",
+   "driver",
    "pymssql",
    "pyodbc + ODBC Driver 17/18 es ~15× más rápido en INSERT/UPDATE masivo (ver docs/guides/benchmarks.md)"
   ],
@@ -1939,7 +1939,7 @@
   ],
   [
    "INFO",
-   "sql_server_driver",
+   "driver",
    "pymssql",
    "pyodbc + ODBC Driver 17/18 es ~15× más rápido en INSERT/UPDATE masivo (ver docs/guides/benchmarks.md)"
   ],
@@ -1983,7 +1983,7 @@
   ],
   [
    "INFO",
-   "sql_server_driver",
+   "driver",
    "pymssql",
    "pyodbc + ODBC Driver 17/18 es ~15× más rápido en INSERT/UPDATE masivo (ver docs/guides/benchmarks.md)"
   ],
@@ -2021,7 +2021,7 @@
   ],
   [
    "INFO",
-   "sql_server_driver",
+   "driver",
    "pymssql",
    "pyodbc + ODBC Driver 17/18 es ~15× más rápido en INSERT/UPDATE masivo (ver docs/guides/benchmarks.md)"
   ],
@@ -2041,7 +2041,7 @@
   ],
   [
    "INFO",
-   "sql_server_driver",
+   "driver",
    "pymssql",
    "pyodbc + ODBC Driver 17/18 es ~15× más rápido en INSERT/UPDATE masivo (ver docs/guides/benchmarks.md)"
   ],
@@ -2061,7 +2061,7 @@
   ],
   [
    "INFO",
-   "sql_server_driver",
+   "driver",
    "pymssql",
    "pyodbc + ODBC Driver 17/18 es ~15× más rápido en INSERT/UPDATE masivo (ver docs/guides/benchmarks.md)"
   ],
@@ -2093,7 +2093,7 @@
  "mssql|vacio|bajos": [
   [
    "INFO",
-   "sql_server_driver",
+   "driver",
    "pymssql",
    "pyodbc + ODBC Driver 17/18 es ~15× más rápido en INSERT/UPDATE masivo (ver docs/guides/benchmarks.md)"
   ],
@@ -2131,7 +2131,7 @@
  "mssql|vacio|optimos": [
   [
    "INFO",
-   "sql_server_driver",
+   "driver",
    "pymssql",
    "pyodbc + ODBC Driver 17/18 es ~15× más rápido en INSERT/UPDATE masivo (ver docs/guides/benchmarks.md)"
   ],
@@ -2163,7 +2163,7 @@
  "mssql|vacio|servidor_caido": [
   [
    "INFO",
-   "sql_server_driver",
+   "driver",
    "pymssql",
    "pyodbc + ODBC Driver 17/18 es ~15× más rápido en INSERT/UPDATE masivo (ver docs/guides/benchmarks.md)"
   ],
@@ -2183,7 +2183,7 @@
  "mssql|vacio|sin_conexion": [
   [
    "INFO",
-   "sql_server_driver",
+   "driver",
    "pymssql",
    "pyodbc + ODBC Driver 17/18 es ~15× más rápido en INSERT/UPDATE masivo (ver docs/guides/benchmarks.md)"
   ],
@@ -2203,7 +2203,7 @@
  "mssql|vacio|tipicos": [
   [
    "INFO",
-   "sql_server_driver",
+   "driver",
    "pymssql",
    "pyodbc + ODBC Driver 17/18 es ~15× más rápido en INSERT/UPDATE masivo (ver docs/guides/benchmarks.md)"
   ],
@@ -3571,7 +3571,7 @@
   ],
   [
    "OK",
-   "max_lifetime",
+   "pool_recycle",
    "100000s",
    ""
   ]
@@ -3597,7 +3597,7 @@
   ],
   [
    "OK",
-   "max_lifetime",
+   "pool_recycle",
    "100000s",
    ""
   ],
@@ -3641,7 +3641,7 @@
   ],
   [
    "OK",
-   "max_lifetime",
+   "pool_recycle",
    "100000s",
    ""
   ]
@@ -3661,7 +3661,7 @@
   ],
   [
    "OK",
-   "max_lifetime",
+   "pool_recycle",
    "100000s",
    ""
   ]
@@ -3687,7 +3687,7 @@
   ],
   [
    "OK",
-   "max_lifetime",
+   "pool_recycle",
    "100000s",
    ""
   ]
@@ -3719,7 +3719,7 @@
   ],
   [
    "OK",
-   "max_lifetime",
+   "pool_recycle",
    "100000s",
    ""
   ],
@@ -3769,7 +3769,7 @@
   ],
   [
    "OK",
-   "max_lifetime",
+   "pool_recycle",
    "1800s",
    ""
   ]
@@ -3795,7 +3795,7 @@
   ],
   [
    "OK",
-   "max_lifetime",
+   "pool_recycle",
    "1800s",
    ""
   ],
@@ -3839,7 +3839,7 @@
   ],
   [
    "OK",
-   "max_lifetime",
+   "pool_recycle",
    "1800s",
    ""
   ]
@@ -3859,7 +3859,7 @@
   ],
   [
    "OK",
-   "max_lifetime",
+   "pool_recycle",
    "1800s",
    ""
   ]
@@ -3885,7 +3885,7 @@
   ],
   [
    "OK",
-   "max_lifetime",
+   "pool_recycle",
    "1800s",
    ""
   ]
@@ -3917,7 +3917,7 @@
   ],
   [
    "OK",
-   "max_lifetime",
+   "pool_recycle",
    "1800s",
    ""
   ],
@@ -3943,9 +3943,9 @@
   ],
   [
    "CRITICAL",
-   "max_lifetime",
+   "pool_recycle",
    "nunca",
-   "max_lifetime debe ser entero"
+   "pool_recycle debe ser entero"
   ],
   [
    "WARNING",
@@ -3981,9 +3981,9 @@
   ],
   [
    "CRITICAL",
-   "max_lifetime",
+   "pool_recycle",
    "nunca",
-   "max_lifetime debe ser entero"
+   "pool_recycle debe ser entero"
   ],
   [
    "WARNING",
@@ -4025,9 +4025,9 @@
   ],
   [
    "CRITICAL",
-   "max_lifetime",
+   "pool_recycle",
    "nunca",
-   "max_lifetime debe ser entero"
+   "pool_recycle debe ser entero"
   ],
   [
    "INFO",
@@ -4051,9 +4051,9 @@
   ],
   [
    "CRITICAL",
-   "max_lifetime",
+   "pool_recycle",
    "nunca",
-   "max_lifetime debe ser entero"
+   "pool_recycle debe ser entero"
   ],
   [
    "INFO",
@@ -4071,9 +4071,9 @@
   ],
   [
    "CRITICAL",
-   "max_lifetime",
+   "pool_recycle",
    "nunca",
-   "max_lifetime debe ser entero"
+   "pool_recycle debe ser entero"
   ],
   [
    "INFO",
@@ -4097,9 +4097,9 @@
   ],
   [
    "CRITICAL",
-   "max_lifetime",
+   "pool_recycle",
    "nunca",
-   "max_lifetime debe ser entero"
+   "pool_recycle debe ser entero"
   ],
   [
    "WARNING",
@@ -4165,7 +4165,7 @@
   ],
   [
    "OK",
-   "max_lifetime",
+   "pool_recycle",
    "1800s",
    ""
   ]
@@ -4191,7 +4191,7 @@
   ],
   [
    "OK",
-   "max_lifetime",
+   "pool_recycle",
    "1800s",
    ""
   ],
@@ -4235,7 +4235,7 @@
   ],
   [
    "OK",
-   "max_lifetime",
+   "pool_recycle",
    "1800s",
    ""
   ]
@@ -4255,7 +4255,7 @@
   ],
   [
    "OK",
-   "max_lifetime",
+   "pool_recycle",
    "1800s",
    ""
   ]
@@ -4281,7 +4281,7 @@
   ],
   [
    "OK",
-   "max_lifetime",
+   "pool_recycle",
    "1800s",
    ""
   ]
@@ -4313,7 +4313,7 @@
   ],
   [
    "OK",
-   "max_lifetime",
+   "pool_recycle",
    "1800s",
    ""
   ],
@@ -4363,7 +4363,7 @@
   ],
   [
    "OK",
-   "max_lifetime",
+   "pool_recycle",
    "3600s",
    ""
   ]
@@ -4389,7 +4389,7 @@
   ],
   [
    "OK",
-   "max_lifetime",
+   "pool_recycle",
    "3600s",
    ""
   ],
@@ -4433,7 +4433,7 @@
   ],
   [
    "OK",
-   "max_lifetime",
+   "pool_recycle",
    "3600s",
    ""
   ]
@@ -4453,7 +4453,7 @@
   ],
   [
    "OK",
-   "max_lifetime",
+   "pool_recycle",
    "3600s",
    ""
   ]
@@ -4479,7 +4479,7 @@
   ],
   [
    "OK",
-   "max_lifetime",
+   "pool_recycle",
    "3600s",
    ""
   ]
@@ -4511,7 +4511,7 @@
   ],
   [
    "OK",
-   "max_lifetime",
+   "pool_recycle",
    "3600s",
    ""
   ],
@@ -4573,7 +4573,7 @@
   ],
   [
    "INFO",
-   "sslmode",
+   "tls_mode",
    "disable",
    "Sin cifrado en tránsito; considera sslmode='require' en producción"
   ],
@@ -4611,7 +4611,7 @@
   ],
   [
    "INFO",
-   "sslmode",
+   "tls_mode",
    "disable",
    "Sin cifrado en tránsito; considera sslmode='require' en producción"
   ],
@@ -4679,7 +4679,7 @@
   ],
   [
    "INFO",
-   "sslmode",
+   "tls_mode",
    "disable",
    "Sin cifrado en tránsito; considera sslmode='require' en producción"
   ]
@@ -4705,7 +4705,7 @@
   ],
   [
    "INFO",
-   "sslmode",
+   "tls_mode",
    "disable",
    "Sin cifrado en tránsito; considera sslmode='require' en producción"
   ]
@@ -4743,7 +4743,7 @@
   ],
   [
    "INFO",
-   "sslmode",
+   "tls_mode",
    "disable",
    "Sin cifrado en tránsito; considera sslmode='require' en producción"
   ],
@@ -4823,7 +4823,7 @@
   ],
   [
    "OK",
-   "sslmode",
+   "tls_mode",
    "require",
    ""
   ]
@@ -4849,7 +4849,7 @@
   ],
   [
    "OK",
-   "sslmode",
+   "tls_mode",
    "require",
    ""
   ],
@@ -4905,7 +4905,7 @@
   ],
   [
    "OK",
-   "sslmode",
+   "tls_mode",
    "require",
    ""
   ]
@@ -4925,7 +4925,7 @@
   ],
   [
    "OK",
-   "sslmode",
+   "tls_mode",
    "require",
    ""
   ]
@@ -4969,7 +4969,7 @@
   ],
   [
    "OK",
-   "sslmode",
+   "tls_mode",
    "require",
    ""
   ],
@@ -5037,7 +5037,7 @@
   ],
   [
    "INFO",
-   "sslmode",
+   "tls_mode",
    "None",
    "Sin cifrado en tránsito; considera sslmode='require' en producción"
   ],
@@ -5075,7 +5075,7 @@
   ],
   [
    "INFO",
-   "sslmode",
+   "tls_mode",
    "None",
    "Sin cifrado en tránsito; considera sslmode='require' en producción"
   ],
@@ -5143,7 +5143,7 @@
   ],
   [
    "INFO",
-   "sslmode",
+   "tls_mode",
    "None",
    "Sin cifrado en tránsito; considera sslmode='require' en producción"
   ]
@@ -5175,7 +5175,7 @@
   ],
   [
    "INFO",
-   "sslmode",
+   "tls_mode",
    "None",
    "Sin cifrado en tránsito; considera sslmode='require' en producción"
   ]
@@ -5219,7 +5219,7 @@
   ],
   [
    "INFO",
-   "sslmode",
+   "tls_mode",
    "None",
    "Sin cifrado en tránsito; considera sslmode='require' en producción"
   ],
@@ -5281,7 +5281,7 @@
   ],
   [
    "INFO",
-   "sslmode",
+   "tls_mode",
    "None",
    "Sin cifrado en tránsito; considera sslmode='require' en producción"
   ],
@@ -5307,7 +5307,7 @@
   ],
   [
    "INFO",
-   "sslmode",
+   "tls_mode",
    "None",
    "Sin cifrado en tránsito; considera sslmode='require' en producción"
   ],
@@ -5369,7 +5369,7 @@
   ],
   [
    "INFO",
-   "sslmode",
+   "tls_mode",
    "None",
    "Sin cifrado en tránsito; considera sslmode='require' en producción"
   ],
@@ -5389,7 +5389,7 @@
   ],
   [
    "INFO",
-   "sslmode",
+   "tls_mode",
    "None",
    "Sin cifrado en tránsito; considera sslmode='require' en producción"
   ],
@@ -5421,7 +5421,7 @@
   ],
   [
    "INFO",
-   "sslmode",
+   "tls_mode",
    "None",
    "Sin cifrado en tránsito; considera sslmode='require' en producción"
   ],
@@ -5489,7 +5489,7 @@
   ],
   [
    "INFO",
-   "sslmode",
+   "tls_mode",
    "None",
    "Sin cifrado en tránsito; considera sslmode='require' en producción"
   ],
@@ -5515,7 +5515,7 @@
  "postgresql|vacio|optimos": [
   [
    "INFO",
-   "sslmode",
+   "tls_mode",
    "None",
    "Sin cifrado en tránsito; considera sslmode='require' en producción"
   ],
@@ -5577,7 +5577,7 @@
  "postgresql|vacio|servidor_caido": [
   [
    "INFO",
-   "sslmode",
+   "tls_mode",
    "None",
    "Sin cifrado en tránsito; considera sslmode='require' en producción"
   ],
@@ -5597,7 +5597,7 @@
  "postgresql|vacio|sin_conexion": [
   [
    "INFO",
-   "sslmode",
+   "tls_mode",
    "None",
    "Sin cifrado en tránsito; considera sslmode='require' en producción"
   ],
@@ -5629,7 +5629,7 @@
   ],
   [
    "INFO",
-   "sslmode",
+   "tls_mode",
    "None",
    "Sin cifrado en tránsito; considera sslmode='require' en producción"
   ],
@@ -5673,7 +5673,7 @@
  "sqlite|bajos|bajos": [
   [
    "WARNING",
-   "timeout",
+   "lock_timeout",
    "1.0s",
    "Riesgo de 'database is locked' bajo escritura concurrente; recomendado ≥5 s"
   ],
@@ -5711,7 +5711,7 @@
  "sqlite|bajos|optimos": [
   [
    "WARNING",
-   "timeout",
+   "lock_timeout",
    "1.0s",
    "Riesgo de 'database is locked' bajo escritura concurrente; recomendado ≥5 s"
   ],
@@ -5737,7 +5737,7 @@
  "sqlite|bajos|servidor_caido": [
   [
    "WARNING",
-   "timeout",
+   "lock_timeout",
    "1.0s",
    "Riesgo de 'database is locked' bajo escritura concurrente; recomendado ≥5 s"
   ],
@@ -5751,7 +5751,7 @@
  "sqlite|bajos|sin_conexion": [
   [
    "WARNING",
-   "timeout",
+   "lock_timeout",
    "1.0s",
    "Riesgo de 'database is locked' bajo escritura concurrente; recomendado ≥5 s"
   ],
@@ -5765,7 +5765,7 @@
  "sqlite|bajos|tipicos": [
   [
    "WARNING",
-   "timeout",
+   "lock_timeout",
    "1.0s",
    "Riesgo de 'database is locked' bajo escritura concurrente; recomendado ≥5 s"
   ],
@@ -5821,7 +5821,7 @@
   ],
   [
    "OK",
-   "timeout",
+   "lock_timeout",
    "30.0s",
    ""
   ],
@@ -5841,7 +5841,7 @@
   ],
   [
    "OK",
-   "timeout",
+   "lock_timeout",
    "30.0s",
    ""
   ],
@@ -5867,7 +5867,7 @@
   ],
   [
    "OK",
-   "timeout",
+   "lock_timeout",
    "30.0s",
    ""
   ]
@@ -5881,7 +5881,7 @@
   ],
   [
    "OK",
-   "timeout",
+   "lock_timeout",
    "30.0s",
    ""
   ]
@@ -5913,7 +5913,7 @@
   ],
   [
    "OK",
-   "timeout",
+   "lock_timeout",
    "30.0s",
    ""
   ]
@@ -5921,9 +5921,9 @@
  "sqlite|invalidos|bajos": [
   [
    "CRITICAL",
-   "timeout",
+   "lock_timeout",
    "w",
-   "timeout debe ser numérico"
+   "lock_timeout debe ser numérico"
   ],
   [
    "WARNING",
@@ -5959,9 +5959,9 @@
  "sqlite|invalidos|optimos": [
   [
    "CRITICAL",
-   "timeout",
+   "lock_timeout",
    "w",
-   "timeout debe ser numérico"
+   "lock_timeout debe ser numérico"
   ],
   [
    "OK",
@@ -5985,9 +5985,9 @@
  "sqlite|invalidos|servidor_caido": [
   [
    "CRITICAL",
-   "timeout",
+   "lock_timeout",
    "w",
-   "timeout debe ser numérico"
+   "lock_timeout debe ser numérico"
   ],
   [
    "OK",
@@ -5999,9 +5999,9 @@
  "sqlite|invalidos|sin_conexion": [
   [
    "CRITICAL",
-   "timeout",
+   "lock_timeout",
    "w",
-   "timeout debe ser numérico"
+   "lock_timeout debe ser numérico"
   ],
   [
    "OK",
@@ -6013,9 +6013,9 @@
  "sqlite|invalidos|tipicos": [
   [
    "CRITICAL",
-   "timeout",
+   "lock_timeout",
    "w",
-   "timeout debe ser numérico"
+   "lock_timeout debe ser numérico"
   ],
   [
    "WARNING",
@@ -6069,7 +6069,7 @@
   ],
   [
    "OK",
-   "timeout",
+   "lock_timeout",
    "30.0s",
    ""
   ],
@@ -6089,7 +6089,7 @@
   ],
   [
    "OK",
-   "timeout",
+   "lock_timeout",
    "30.0s",
    ""
   ],
@@ -6115,7 +6115,7 @@
   ],
   [
    "OK",
-   "timeout",
+   "lock_timeout",
    "30.0s",
    ""
   ]
@@ -6129,7 +6129,7 @@
   ],
   [
    "OK",
-   "timeout",
+   "lock_timeout",
    "30.0s",
    ""
   ]
@@ -6161,7 +6161,7 @@
   ],
   [
    "OK",
-   "timeout",
+   "lock_timeout",
    "30.0s",
    ""
   ]
@@ -6175,7 +6175,7 @@
   ],
   [
    "OK",
-   "timeout",
+   "lock_timeout",
    "5.0s",
    ""
   ]
@@ -6189,7 +6189,7 @@
   ],
   [
    "OK",
-   "timeout",
+   "lock_timeout",
    "5.0s",
    ""
   ]
@@ -6203,7 +6203,7 @@
   ],
   [
    "OK",
-   "timeout",
+   "lock_timeout",
    "5.0s",
    ""
   ]
@@ -6217,7 +6217,7 @@
   ],
   [
    "OK",
-   "timeout",
+   "lock_timeout",
    "5.0s",
    ""
   ]
@@ -6231,7 +6231,7 @@
   ],
   [
    "OK",
-   "timeout",
+   "lock_timeout",
    "5.0s",
    ""
   ]
@@ -6257,7 +6257,7 @@
   ],
   [
    "INFO",
-   "sql_server_driver",
+   "driver",
    "pymssql",
    "pyodbc + ODBC Driver 17/18 es ~15× más rápido en INSERT/UPDATE masivo (ver docs/guides/benchmarks.md)"
   ],
@@ -6313,7 +6313,7 @@
   ],
   [
    "INFO",
-   "sql_server_driver",
+   "driver",
    "pymssql",
    "pyodbc + ODBC Driver 17/18 es ~15× más rápido en INSERT/UPDATE masivo (ver docs/guides/benchmarks.md)"
   ],
@@ -6363,7 +6363,7 @@
   ],
   [
    "INFO",
-   "sql_server_driver",
+   "driver",
    "pymssql",
    "pyodbc + ODBC Driver 17/18 es ~15× más rápido en INSERT/UPDATE masivo (ver docs/guides/benchmarks.md)"
   ],
@@ -6395,7 +6395,7 @@
   ],
   [
    "INFO",
-   "sql_server_driver",
+   "driver",
    "pymssql",
    "pyodbc + ODBC Driver 17/18 es ~15× más rápido en INSERT/UPDATE masivo (ver docs/guides/benchmarks.md)"
   ],
@@ -6427,7 +6427,7 @@
   ],
   [
    "INFO",
-   "sql_server_driver",
+   "driver",
    "pymssql",
    "pyodbc + ODBC Driver 17/18 es ~15× más rápido en INSERT/UPDATE masivo (ver docs/guides/benchmarks.md)"
   ],
@@ -6489,7 +6489,7 @@
   ],
   [
    "OK",
-   "sql_server_driver",
+   "driver",
    "pyodbc",
    ""
   ],
@@ -6515,7 +6515,7 @@
   ],
   [
    "OK",
-   "sql_server_driver",
+   "driver",
    "pyodbc",
    ""
   ],
@@ -6553,7 +6553,7 @@
   ],
   [
    "OK",
-   "sql_server_driver",
+   "driver",
    "pyodbc",
    ""
   ]
@@ -6573,7 +6573,7 @@
   ],
   [
    "OK",
-   "sql_server_driver",
+   "driver",
    "pyodbc",
    ""
   ]
@@ -6611,7 +6611,7 @@
   ],
   [
    "OK",
-   "sql_server_driver",
+   "driver",
    "pyodbc",
    ""
   ]
@@ -6643,7 +6643,7 @@
   ],
   [
    "INFO",
-   "sql_server_driver",
+   "driver",
    "pymssql",
    "pyodbc + ODBC Driver 17/18 es ~15× más rápido en INSERT/UPDATE masivo (ver docs/guides/benchmarks.md)"
   ],
@@ -6699,7 +6699,7 @@
   ],
   [
    "INFO",
-   "sql_server_driver",
+   "driver",
    "pymssql",
    "pyodbc + ODBC Driver 17/18 es ~15× más rápido en INSERT/UPDATE masivo (ver docs/guides/benchmarks.md)"
   ],
@@ -6749,7 +6749,7 @@
   ],
   [
    "INFO",
-   "sql_server_driver",
+   "driver",
    "pymssql",
    "pyodbc + ODBC Driver 17/18 es ~15× más rápido en INSERT/UPDATE masivo (ver docs/guides/benchmarks.md)"
   ]
@@ -6781,7 +6781,7 @@
   ],
   [
    "INFO",
-   "sql_server_driver",
+   "driver",
    "pymssql",
    "pyodbc + ODBC Driver 17/18 es ~15× más rápido en INSERT/UPDATE masivo (ver docs/guides/benchmarks.md)"
   ]
@@ -6813,7 +6813,7 @@
   ],
   [
    "INFO",
-   "sql_server_driver",
+   "driver",
    "pymssql",
    "pyodbc + ODBC Driver 17/18 es ~15× más rápido en INSERT/UPDATE masivo (ver docs/guides/benchmarks.md)"
   ],
@@ -6845,7 +6845,7 @@
   ],
   [
    "INFO",
-   "sql_server_driver",
+   "driver",
    "pymssql",
    "pyodbc + ODBC Driver 17/18 es ~15× más rápido en INSERT/UPDATE masivo (ver docs/guides/benchmarks.md)"
   ],
@@ -6889,7 +6889,7 @@
   ],
   [
    "INFO",
-   "sql_server_driver",
+   "driver",
    "pymssql",
    "pyodbc + ODBC Driver 17/18 es ~15× más rápido en INSERT/UPDATE masivo (ver docs/guides/benchmarks.md)"
   ],
@@ -6927,7 +6927,7 @@
   ],
   [
    "INFO",
-   "sql_server_driver",
+   "driver",
    "pymssql",
    "pyodbc + ODBC Driver 17/18 es ~15× más rápido en INSERT/UPDATE masivo (ver docs/guides/benchmarks.md)"
   ],
@@ -6947,7 +6947,7 @@
   ],
   [
    "INFO",
-   "sql_server_driver",
+   "driver",
    "pymssql",
    "pyodbc + ODBC Driver 17/18 es ~15× más rápido en INSERT/UPDATE masivo (ver docs/guides/benchmarks.md)"
   ],
@@ -6967,7 +6967,7 @@
   ],
   [
    "INFO",
-   "sql_server_driver",
+   "driver",
    "pymssql",
    "pyodbc + ODBC Driver 17/18 es ~15× más rápido en INSERT/UPDATE masivo (ver docs/guides/benchmarks.md)"
   ],
@@ -6999,7 +6999,7 @@
  "sqlserver|vacio|bajos": [
   [
    "INFO",
-   "sql_server_driver",
+   "driver",
    "pymssql",
    "pyodbc + ODBC Driver 17/18 es ~15× más rápido en INSERT/UPDATE masivo (ver docs/guides/benchmarks.md)"
   ],
@@ -7037,7 +7037,7 @@
  "sqlserver|vacio|optimos": [
   [
    "INFO",
-   "sql_server_driver",
+   "driver",
    "pymssql",
    "pyodbc + ODBC Driver 17/18 es ~15× más rápido en INSERT/UPDATE masivo (ver docs/guides/benchmarks.md)"
   ],
@@ -7069,7 +7069,7 @@
  "sqlserver|vacio|servidor_caido": [
   [
    "INFO",
-   "sql_server_driver",
+   "driver",
    "pymssql",
    "pyodbc + ODBC Driver 17/18 es ~15× más rápido en INSERT/UPDATE masivo (ver docs/guides/benchmarks.md)"
   ],
@@ -7089,7 +7089,7 @@
  "sqlserver|vacio|sin_conexion": [
   [
    "INFO",
-   "sql_server_driver",
+   "driver",
    "pymssql",
    "pyodbc + ODBC Driver 17/18 es ~15× más rápido en INSERT/UPDATE masivo (ver docs/guides/benchmarks.md)"
   ],
@@ -7109,7 +7109,7 @@
  "sqlserver|vacio|tipicos": [
   [
    "INFO",
-   "sql_server_driver",
+   "driver",
    "pymssql",
    "pyodbc + ODBC Driver 17/18 es ~15× más rápido en INSERT/UPDATE masivo (ver docs/guides/benchmarks.md)"
   ],

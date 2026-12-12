@@ -101,7 +101,9 @@ def test_defaults_come_from_the_configs() -> None:
         ({**BASE["postgresql"], "port": 0}, "CONNECTION_PARAM_BELOW_MINIMUM"),
         ({**BASE["postgresql"], "port": 70000}, "CONNECTION_PARAM_ABOVE_MAXIMUM"),
         ({**BASE["postgresql"], "keepalives": "quizá"}, "CONNECTION_PARAM_NOT_BOOLEAN"),
-        ({**BASE["postgresql"], "sslmode": "always"}, "CONNECTION_PARAM_INVALID"),
+        ({**BASE["postgresql"], "tls_mode": "always"}, "CONNECTION_PARAM_INVALID"),
+        ({**BASE["postgresql"], "sslmode": "require"}, "CONNECTION_PARAM_RENAMED"),
+        ({**BASE["postgresql"], "options": "-c x=1"}, "CONNECTION_PARAM_REMOVED"),
         ({**BASE["postgresql"], "no_existe": 1}, "CONNECTION_PARAM_UNKNOWN"),
     ],
 )
@@ -110,7 +112,7 @@ def test_validate_codes(params: dict[str, Any], code: str) -> None:
 
 
 def test_none_and_empty_count_as_missing() -> None:
-    issues = get_connection_spec("postgresql").validate({**BASE["postgresql"], "host": " ", "sslmode": None})
+    issues = get_connection_spec("postgresql").validate({**BASE["postgresql"], "host": " ", "tls_mode": None})
     assert [(i.code, i.params["param"]) for i in issues] == [("CONNECTION_PARAM_MISSING", "host")]
 
 
@@ -120,8 +122,24 @@ def test_oracle_one_of_and_requires() -> None:
     assert [i.code for i in none] == ["CONNECTION_PARAMS_ONE_OF"]
     two = spec.validate({"user": "u", "password": "p", "sid": "X", "service_name": "S"})
     assert two[0].params["present"] == ["service_name", "sid"]
-    thick = spec.validate({**BASE["oracle"], "oracle_thick_mode": "yes"})
+    thick = spec.validate({**BASE["oracle"], "oracle_client_mode": "thick"})
     assert [(i.code, i.params["params"]) for i in thick] == [("CONNECTION_PARAM_REQUIRES", ["oracle_client_path"])]
+    verify_ca_thick = spec.validate(
+        {**BASE["oracle"], "oracle_client_mode": "thick", "oracle_client_path": "/ic", "tls_mode": "verify-ca"}
+    )
+    assert [(i.code, i.params["param"]) for i in verify_ca_thick] == [("CONNECTION_PARAM_NOT_APPLICABLE", "tls_mode")]
+    assert spec.validate({**BASE["oracle"], "tls_mode": "verify-ca"}) == ()  # thin por defecto
+
+
+def test_sqlserver_verify_full_and_odbc_driver_are_valid_for_any_driver() -> None:
+    """El camino async siempre usa aioodbc: la restricción de pymssql se comprueba al conectar."""
+    spec = get_connection_spec("sqlserver")
+    assert spec.validate({**BASE["sqlserver"], "tls_mode": "verify-full", "odbc_driver": "X"}) == ()
+
+
+def test_mysql_verify_full_requires_the_ca() -> None:
+    issues = get_connection_spec("mysql").validate({**BASE["mysql"], "tls_mode": "verify-full"})
+    assert [(i.code, i.params["params"]) for i in issues] == [("CONNECTION_PARAM_REQUIRES", ["tls_ca"])]
 
 
 def test_check_raises_the_grouped_codes() -> None:
@@ -133,7 +151,7 @@ def test_check_raises_the_grouped_codes() -> None:
     with pytest.raises(ValueError) as unknown:
         get_connection_spec("mysql").check({**BASE["mysql"], "a": 1, "b": 2})
     assert unknown.value.params["params"] == ["a", "b"]  # type: ignore[attr-defined]
-    assert "ssl_ca" in unknown.value.params["valid"]  # type: ignore[attr-defined]
+    assert "tls_ca" in unknown.value.params["valid"]  # type: ignore[attr-defined]
 
 
 def test_secret_values_never_reach_the_issues() -> None:

@@ -16,7 +16,7 @@ from ..close import (
     run_close_operation_async,
 )
 from ..params import ConnectionParamsManager
-from ._dsn import build_oracle_dsn
+from ._dsn import apply_call_timeout, build_oracle_dsn, oracle_session_kwargs
 
 
 class AsyncOraclePool:
@@ -24,10 +24,12 @@ class AsyncOraclePool:
 
     logger: logging.Logger = logging.getLogger(__name__)
 
-    def __init__(self, pool: Any, close_timeout_seconds: float | None):
+    def __init__(self, pool: Any, close_timeout_seconds: float | None, call_timeout: int | None = None):
         self._pool: Any = pool
         self._close_timeout_seconds: float | None = close_timeout_seconds
         self._closed: bool = False
+        #: ``Connection.call_timeout`` (ms) de cada conexión entregada (``query_timeout``); ``None`` = sin límite.
+        self._session_params: dict[str, Any] = {"call_timeout": call_timeout}
 
     @staticmethod
     def _build_pool_params(oracledb_module: Any, conn_params: dict[str, Any]) -> dict[str, Any]:
@@ -46,6 +48,7 @@ class AsyncOraclePool:
             "increment": 1,
             "getmode": getattr(oracledb_module, "POOL_GETMODE_WAIT", None),
             "max_lifetime_session": max_lifetime,
+            **oracle_session_kwargs(conn_params),
         }
 
     @classmethod
@@ -70,7 +73,11 @@ class AsyncOraclePool:
             # python-oracledb 4.0.1 (verificado): create_pool_async es una función normal que devuelve el pool (no una corrutina).
             pool: Any = await maybe_await(create_pool_async(**create_params))
             cls.logger.info("✅ Pool Oracle async creado")
-            return cls(pool, close_timeout_seconds=close_timeout_seconds)
+            return cls(
+                pool,
+                close_timeout_seconds=close_timeout_seconds,
+                call_timeout=sanitized_pool_params.get("call_timeout"),
+            )
         except ImportError as err:
             cls.logger.error("❌ Error: módulo oracledb no disponible")
             raise ConnectionError("Módulo oracledb no disponible", db_type="oracle", details=str(err)) from err
@@ -84,7 +91,7 @@ class AsyncOraclePool:
 
     async def acquire(self) -> Any:
         """Obtiene conexión del pool."""
-        return await self._pool.acquire()
+        return apply_call_timeout(await self._pool.acquire(), self._session_params)
 
     async def release(self, connection: Any) -> None:
         """Devuelve conexión al pool."""

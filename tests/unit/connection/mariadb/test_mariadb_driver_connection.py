@@ -90,14 +90,8 @@ class TestMariaDBPoolConfig:
         kwargs = MariaDBPoolConfig.from_params(params).to_driver_kwargs()
         assert kwargs["pool_size"] == 20
 
-    def test_pool_kwargs_include_pool_name_if_provided(self) -> None:
-        """Pool kwargs debe incluir pool_name si se especifica."""
-        params = {**BASE, "pool_name": "my_pool"}
-        kwargs = MariaDBPoolConfig.from_params(params).to_driver_kwargs()
-        assert kwargs.get("pool_name") == "my_pool"
-
-    def test_pool_kwargs_omit_pool_name_if_not_provided(self) -> None:
-        """Pool kwargs no debe incluir pool_name si no se especifica."""
+    def test_pool_kwargs_omit_pool_name(self) -> None:
+        """Pool kwargs no incluyen pool_name (8.0.0: el pool genera uno único; ya no es parámetro)."""
         kwargs = MariaDBPoolConfig.from_params(BASE).to_driver_kwargs()
         assert "pool_name" not in kwargs or kwargs.get("pool_name") is None
 
@@ -140,7 +134,7 @@ class TestMariaDBNativePoolFallback:
         monkeypatch.setattr(pool_connection_mariadb, "mariadb", fake_mariadb)
 
         with pytest.raises(TypeError, match="missing required positional argument"):
-            pool_connection_mariadb.PoolConnection({**BASE, "pool_name": "my_pool"})
+            pool_connection_mariadb.PoolConnection(dict(BASE))
 
     def test_pool_executes_init_command_manually_when_pool_rejects_it(
         self,

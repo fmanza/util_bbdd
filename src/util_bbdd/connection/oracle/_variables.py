@@ -27,7 +27,7 @@ class OracleVariableValidator:
         # T-07: tipo validado; un valor inválido da su CRITICAL y solo se omite su check (antes se perdía todo).
         reader = ConnParamReader(conn_params, "oracle")
         pool_size = reader.as_int("pool_size", 5)
-        max_lifetime = reader.as_int("max_lifetime", 3600)
+        max_lifetime = reader.as_int("pool_recycle", 3600)
         findings: list[AdvisoryFinding] = reader.invalid
 
         if pool_size is not None:
@@ -50,7 +50,7 @@ class OracleVariableValidator:
                 findings.append(
                     AdvisoryFinding(
                         level="WARNING",
-                        param="max_lifetime",
+                        param="pool_recycle",
                         current=f"{max_lifetime}s",
                         **advice("oracle_max_lifetime_warning"),
                     )
@@ -59,7 +59,7 @@ class OracleVariableValidator:
                 findings.append(
                     AdvisoryFinding(
                         level="OK",
-                        param="max_lifetime",
+                        param="pool_recycle",
                         current=f"{max_lifetime}s",
                         recommendation="",
                     )
