@@ -22,8 +22,8 @@ en el driver. Decisiones en [ADR-005](adr/ADR-005-conexiones-multimotor.md).
 
 | Motor | Limitación | Qué hace la librería | Alternativa |
 |---|---|---|---|
-| MariaDB | MariaDB Connector/Python no tiene `ssl_verify_identity`: con `ssl_ca` verifica la CA **y** el hostname a la vez, sin forma de verificar solo la CA (comprobado el 2026-10-09 con CA propia). | Activa `ssl_verify_cert` cuando hay `ssl_ca`. | Conectar con un nombre o IP que figure en el certificado del servidor. Ver [TLS en MariaDB](guides/connection_guide.md#tls-en-mariadb-ssl-ssl_ca-ssl_cert-ssl_key-ssl_verify_cert-desde-v0390). |
-| SQL Server | `trust_cert` no tiene efecto con pymssql: la validación del certificado depende de FreeTDS (`freetds.conf`), no de la conexión. | Desde v0.39.2 avisa una vez por servidor y proceso (WARNING en el logger). | `sql_server_driver="pyodbc"` (sync) o `aioodbc` (async), que envían `TrustServerCertificate`. Ver [TLS en SQL Server](guides/connection_guide.md#tls-en-sql-server-encryption-y-trust_cert). |
+| MariaDB (sync) | MariaDB Connector/Python no tiene `ssl_verify_identity`: con `tls_mode="verify-ca"` verifica la CA **y** el hostname a la vez, sin forma de verificar solo la CA (comprobado el 2026-10-09 con CA propia). | `verify-full` da `CONNECTION_TLS_MODE_UNSUPPORTED` (8.0.0). | Conectar con un nombre o IP que figure en el certificado del servidor, o el manager async (aiomysql). Ver [TLS](guides/connection_guide.md#tls-tls_mode). |
+| SQL Server | pymssql no valida el certificado por conexión: depende de FreeTDS (`freetds.conf`). | Con pymssql, `tls_mode` admite `disable`/`prefer`/`require`; `verify-full` da `CONNECTION_TLS_MODE_UNSUPPORTED` (8.0.0). | `driver="pyodbc"` (sync) o `aioodbc` (async), con los cuatro modos. Ver [TLS](guides/connection_guide.md#tls-tls_mode). |
 
 ## Entregado
 

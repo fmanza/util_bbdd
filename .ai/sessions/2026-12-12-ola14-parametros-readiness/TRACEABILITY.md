@@ -9,8 +9,8 @@
 | U-14.2 vocabulario + `migrate_conn_params` | Hecho | `a2cda661` |
 | U-14.3 readiness con `locale` + `error_code` | Hecho | `397e77db` |
 | U-14.4 categorías, propósitos, comprobaciones | Hecho | `4ca2b204` |
-| U-14.5 `readiness_catalog` | Hecho | ver `git log` |
-| U-14.6 documentación | Pendiente | — |
+| U-14.5 `readiness_catalog` | Hecho | `85c1911b` |
+| U-14.6 documentación | Hecho | ver `git log` |
 | VERSION 8.0.0 | Pendiente | — |
 
 ## Verificaciones hechas en PLAN (2026-12-12)

@@ -123,11 +123,11 @@ Util_bbdd detecta y se adapta automáticamente a versiones de servidor Oracle (1
 
 ```mermaid
 graph TD
-    A["ConnectionFactory / DatabaseManager<br/>(crear conexión)"] -->|"oracle_thick_mode=True"| B["init_oracle_thick_mode<br/>(thread-safe, llamada única)"]
-    B -->|"si oracle_thick_mode"| C["oracledb.init_oracle_client<br/>(lib_dir=ruta_cliente)"]
+    A["ConnectionFactory / DatabaseManager<br/>(crear conexión)"] -->|"oracle_client_mode=thick"| B["init_oracle_thick_mode<br/>(thread-safe, llamada única)"]
+    B -->|"si oracle_client_mode=thick"| C["oracledb.init_oracle_client<br/>(lib_dir=ruta_cliente)"]
     C --> D["Crear SQLAlchemy Engine<br/>(modo thin o thick)"]
     
-    A -->|"oracle_thick_mode=False"| D
+    A -->|"oracle_client_mode=thin"| D
     
     D --> E["CatalogSource.current_schema<br/>(primera llamada de metadatos)"]
     E --> F["_resolve_dialect<br/>(perezoso, una vez por conexión)"]
@@ -164,7 +164,7 @@ manager = AsyncDatabaseManager(
     conn_params={
         "user": "scott",
         "dsn": "oracle-host:1521/ORCL",
-        "oracle_thick_mode": False,  # Por defecto
+        "oracle_client_mode": "thin",  # Por defecto (oracle_thick_mode hasta 7.x)
     },
 )
 ```
@@ -176,7 +176,7 @@ manager = DatabaseManager(
     conn_params={
         "user": "scott",
         "service_name": "ORCL",
-        "oracle_thick_mode": True,
+        "oracle_client_mode": "thick",
         "oracle_client_path": "/ruta/a/instantclient_19_x",
     },
 )

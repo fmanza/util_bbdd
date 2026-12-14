@@ -32,6 +32,10 @@ documentación de la base de datos y en los informes Excel de auditoría y de vo
 | Valor no válido, aviso crítico | Un parámetro con un valor que no se puede interpretar (`pool_size="abc"`) da un aviso crítico para ese parámetro, y la revisión del resto sigue | Un error de configuración pasaría desapercibido o impediría revisar lo demás |
 | Credenciales protegidas | La contraseña nunca aparece en el registro ni en la descripción de la conexión | Las contraseñas acabarían en logs e informes |
 | «Sin avisos» no es «sin revisar» | El resultado indica si el motor tiene revisión, si se pudo conectar y, si no, por qué | Un informe vacío se leería como que todo está bien |
+| Idioma a elegir (8.0.0) | Las recomendaciones y el motivo de una revisión incompleta salen en español o en inglés; el motivo lleva además un código estable | Una aplicación en otro idioma tendría que traducir frases sueltas |
+| Cada aviso, con su comprobación (8.0.0) | Cada aviso dice qué comprobación lo dio, a qué grupo pertenece (conexión, pool, servidor, sesión, privilegios, almacenamiento) y si importa para leer, escribir o cargar en masa; la revisión puede pedirse solo para uno de esos usos | Quien solo lee vería avisos de carga que no le afectan |
+| Escritura y carga (8.0.0) | Se avisa si la base de datos o la sesión es de solo lectura (crítico), si falta el privilegio de tablas temporales, si hay límites de tiempo que pueden cortar una carga, si la codificación o el formato de fechas pueden alterar los datos, y del espacio del log (SQL Server) o de la cuota (Oracle) | La carga fallaría a mitad o cambiaría datos sin avisar |
+| Catálogo de comprobaciones (8.0.0) | Se puede consultar, sin conectar, qué se comprueba en cada motor y por qué | Una pantalla de ayuda tendría que repetir la lista a mano |
 
 ## 3. Casos de Uso
 

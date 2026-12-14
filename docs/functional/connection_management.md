@@ -30,7 +30,9 @@ Lo usan los gestores (`SyncDatabaseManager`, `AsyncDatabaseManager`) y cualquier
 | Credenciales con caracteres especiales | Usuario y contraseña con `@`, `:`, `/`, `?`, `#` o `%` se codifican al construir la URL del engine | Sin ello, parte de la contraseña se interpretaría como host o base de datos |
 | Pool de los engines | Por defecto `pool_size=5`, `max_overflow=10`, `pool_timeout=30` y `pool_recycle=3600`, ajustables en `conn_params`; SQLite no usa dimensionado de pool | Capacidad total del pool: `pool_size + max_overflow` |
 | Cierre del pool | `close_timeout` (10 s por defecto) limita la espera al cerrar; `0` o negativo lo desactiva y un valor no válido vuelve a 10 | Un cierre no se queda colgado esperando conexiones prestadas |
-| Cifrado obligatorio en SQL Server (pymssql) | Con `encryption="mandatory"`, si la sesión no está cifrada la conexión se cierra y se lanza error | Nunca se trabaja en claro cuando se pidió cifrado |
+| Cifrado obligatorio en SQL Server (pymssql) | Con `tls_mode="require"`, si la sesión no está cifrada la conexión se cierra y se lanza error | Nunca se trabaja en claro cuando se pidió cifrado |
+| Vocabulario común (8.0.0) | Los mismos nombres en todos los motores (`tls_mode`, `connect_timeout`, `query_timeout`, `pool_recycle`…); un nombre de 7.x o desconocido se rechaza con un código que dice cuál usar | Un parámetro mal escrito ya no se ignora en silencio; `migrate_conn_params` traduce los diccionarios antiguos |
+| Catálogo de parámetros (8.0.0) | `get_connection_spec(db_type, locale=...)` describe cada parámetro (tipo, valor por defecto, `kind`, opciones, textos es/en) y valida un `conn_params` sin conectar | Un formulario o un asistente puede construirse desde el catálogo |
 
 ## 3. Casos de Uso
 
@@ -57,7 +59,7 @@ ese cierre se ignoran; devolver `None` no hace nada.
 
 **Pool recogido sin cerrar:** al destruirse un pool sin `close()`, se cierra forzado con su `close_timeout`.
 
-**Oracle en modo thick:** con `oracle_thick_mode=True` (y `oracle_client_path`), la inicialización de Oracle Instant
+**Oracle en modo thick:** con `oracle_client_mode="thick"` (y `oracle_client_path`), la inicialización de Oracle Instant
 Client se hace una sola vez por proceso, también desde los pools.
 
 **Límites y exclusiones:**
@@ -80,7 +82,7 @@ Derivados de los tests de `connection` y `factory`.
 | AC-06 | `conn_params` sin parámetros de pool | Se crea un engine de PostgreSQL | Usa `pool_size=5`, `max_overflow=10`, `pool_timeout=30` y `pool_recycle=3600`; en SQLite no se dimensiona el pool |
 | AC-07 | `close_timeout` igual a `3`, `"2.5"`, `0`, `-1` o `"x"` | Se crea la configuración del pool | Queda en 3, 2,5, desactivado, desactivado y 10 segundos respectivamente |
 | AC-08 | Un pool cerrado y una conexión prestada cuyo cierre falla | Se devuelve la conexión | Se cierra directamente y el error se ignora |
-| AC-09 | SQL Server con pymssql y `encryption="mandatory"` | La sesión resulta no cifrada | La conexión se cierra y se lanza `ConnectionError` |
+| AC-09 | SQL Server con pymssql y `tls_mode="require"` | La sesión resulta no cifrada | La conexión se cierra y se lanza `ConnectionError` |
 
 ## 5. Glosario y Términos
 

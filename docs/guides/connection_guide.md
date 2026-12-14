@@ -77,16 +77,16 @@ maria = {"host": "localhost", "port": 3306, "user": "app",
 my = {"host": "localhost", "port": 3306, "user": "app",
       "password": "<reemplazar>", "database": "ventas"}
 
-# Oracle  (user + password + UNO de: service_name | sid | dsn | database)
+# Oracle  (user + password + UNO de: service_name | sid | dsn)
 ora = {"host": "ora-host", "port": 1521, "service_name": "ORCLPDB1",
        "user": "hr", "password": "<reemplazar>"}
 
-# SQL Server  (driver pymssql por defecto; con pyodbc, sin driver_name, el ODBC Driver más reciente instalado)
+# SQL Server  (driver pymssql por defecto; con pyodbc, sin odbc_driver, el ODBC Driver más reciente instalado)
 ss = {"host": "localhost", "port": 1433, "user": "sa",
       "password": "<reemplazar>", "database": "ventas",
-      "sql_server_driver": "pymssql"}
+      "driver": "pymssql"}
 
-# SQLite  (solo ruta al fichero; acepta alias "filepath")
+# SQLite  (solo ruta al fichero)
 lite = {"database": "data/app.db"}
 ```
 
@@ -131,14 +131,20 @@ abrir el manager: `DatabaseConfigurationError` si falla la creación del pool (l
 
 ### Referencia de `conn_params` por motor
 
+Desde 8.0.0 los nombres son comunes a todos los motores (`tls_mode`, `tls_ca`, `connect_timeout`, `query_timeout`,
+`lock_timeout`, `pool_recycle`…) y un nombre desconocido o de 7.x se rechaza con `InvalidArgumentError`
+(`CONNECTION_PARAM_UNKNOWN`, `CONNECTION_PARAM_RENAMED` o `CONNECTION_PARAM_REMOVED`). El catálogo completo, con tipo,
+valor por defecto, `kind` y textos en español o inglés, lo da `get_connection_spec(db_type, locale=...)`; para traducir
+un diccionario de 7.x, `migrate_conn_params` ([Migración a la API 8.0](api_8_0_migration.md)).
+
 | Motor | Claves requeridas | Opcionales habituales |
 |---|---|---|
-| `postgresql` | `host`, `user`, `password`, `database` | `port`=5432, `schema` (→ `search_path`; nombres sin comillas separados por comas), `sslmode` (también en async: asyncpg recibe el modo de libpq), `connect_timeout`, `application_name`, `pool_size` |
-| `mariadb` | `host`, `user`, `password`, `database` | `port`=3306, `charset`=utf8mb4, `init_command`=`"SET NAMES utf8mb4"`, `catalog_charset_mode`=`"auto"`, `connect_timeout`, `read_timeout`, `write_timeout`, `pool_size`, `ssl`/`ssl_ca`/`ssl_cert`/`ssl_key`, `ssl_verify_cert` (sin `ssl_verify_identity`: límite del driver, ver §6). `encoding_errors` se retiró en 5.0.0 (nunca tuvo efecto) |
-| `mysql` | `host`, `user`, `password`, `database` | `port`=3306, `charset`, `connect_timeout`, `read_timeout`, `write_timeout`, `pool_size`, `max_overflow`, `pool_timeout`, `pool_recycle`, `ssl_ca`/`ssl_cert`/`ssl_key`, `ssl_verify_cert`, `ssl_verify_identity` (sync y async: con CA se verifican certificado y hostname salvo que se desactiven) |
-| `oracle` | `user`, `password` + **uno de** `service_name` / `sid` / `dsn` / `database` | `host`=localhost, `port`=1521, `protocol` (`tcp`/`tcps`; sin `dsn`), `oracle_client_path`, `oracle_thick_mode`, `pool_size`, `schema` (owner por defecto de los metadatos; sin él, el usuario. Desde 4.1.0; no cambia `CURRENT_SCHEMA`) |
-| `sqlserver` | `host`, `user`, `password`, `database` | `port`=1433, `sql_server_driver` (`pymssql`/`pyodbc`), `driver_name` (pyodbc; sin indicarlo, desde 5.7.0, el «ODBC Driver NN for SQL Server» más reciente instalado y, si no hay ninguno, el 17), `encryption` (`mandatory`/`optional`/`off`; con pymssql se traduce a `require`/por defecto de FreeTDS/`off`), `trust_cert` y `use_mars` (solo pyodbc/aioodbc; con pymssql, `trust_cert=True` avisa una vez de que no se aplica) |
-| `sqlite` | `database` (ruta al fichero) | `timeout`, `isolation_level` (`""`/`DEFERRED`/`IMMEDIATE`/`EXCLUSIVE`), `check_same_thread`, `cached_statements` |
+| `postgresql` | `host`, `user`, `password`, `database` | `port`=5432, `schema` (→ `search_path`; nombres sin comillas separados por comas), `tls_mode`=`prefer` + `tls_ca`/`tls_cert`/`tls_key`, `connect_timeout`, `query_timeout`, `lock_timeout`, `application_name`, `keepalives`, pool (`pool_size`, `max_overflow`, `pool_timeout`, `pool_recycle`, `max_idle`) |
+| `mariadb` | `host`, `user`, `password`, `database` | `port`=3306, `unix_socket`, `charset`=utf8mb4, `init_command`=`"SET NAMES utf8mb4"`, `catalog_charset_mode`=`"auto"`, `autocommit`, `connect_timeout`, `read_timeout`, `write_timeout`, pool, `tls_mode`=`disable` + `tls_ca`/`tls_cert`/`tls_key` (ver [TLS](#tls-tls_mode)) |
+| `mysql` | `host`, `user`, `password`, `database` | `port`=3306, `unix_socket`, `charset`, `autocommit`, `connect_timeout`, `read_timeout`, `write_timeout`, pool, `tls_mode`=`prefer` + `tls_ca`/`tls_cert`/`tls_key` (`verify-full` exige `tls_ca`) |
+| `oracle` | `user`, `password` + **uno de** `service_name` / `sid` / `dsn` | `host`=localhost, `port`=1521, `tls_mode`=`disable` (TCPS; sin `dsn`), `connect_timeout`, `query_timeout`, `oracle_client_mode` (`thin`/`thick`), `oracle_client_path` (con `thick`), pool, `schema` (owner por defecto de los metadatos; sin él, el usuario; no cambia `CURRENT_SCHEMA`) |
+| `sqlserver` | `host`, `user`, `password`, `database` | `port`=1433, `schema`=`dbo`, `driver` (`pymssql`/`pyodbc`), `odbc_driver` (pyodbc; sin indicarlo, el «ODBC Driver NN for SQL Server» más reciente instalado y, si no hay ninguno, el 17), `tls_mode`=`prefer`, `connect_timeout`, `query_timeout`, `charset`, `use_mars` (pyodbc/aioodbc), pool |
+| `sqlite` | `database` (ruta al fichero) | `lock_timeout`=5, `isolation_level` (`""`/`DEFERRED`/`IMMEDIATE`/`EXCLUSIVE`) |
 | `hsqldb` | `user`, `jdbc_url`, `jdbc_jar` | `password`, `jdbc_driver`, `connection_properties` (propiedades JDBC). Sin Engine de SQLAlchemy ni pool: conexión nativa única |
 
 ### Problemas frecuentes
@@ -148,44 +154,46 @@ abrir el manager: `DatabaseConfigurationError` si falla la creación del pool (l
 | `No module named 'psycopg'` / `'mariadb'` / `'pymysql'` | Driver no instalado | Instalar el extra `postgresql` / `mariadb` / `mysql` (ver §3.1) |
 | MySQL 8 contra servidor MySQL con `db_type="mariadb"` | Funciona: el conector de MariaDB también conecta con MySQL | Para usar PyMySQL y el catálogo de MySQL, `db_type="mysql"` |
 | `pyodbc.Error: ('IM002'...)` | ODBC driver de SQL Server no instalado en el SO | Instalar el [Microsoft ODBC Driver](https://learn.microsoft.com/en-us/sql/connect/odbc/download-odbc-driver-for-sql-server); usar `pymssql` si no es posible |
-| `DPI-1047: Cannot locate a 64-bit Oracle Client library` | Modo thick (`oracle_thick_mode=True`) sin Oracle Instant Client localizable | Indicar `oracle_client_path`, o usar el modo thin (por defecto), que no necesita Instant Client |
-| MySQL async con `ssl_*` en Windows: `Can't connect to MySQL server` (`SSLWantReadError`) | aiomysql no negocia TLS con el `ProactorEventLoop` por defecto de Windows (también sin util_bbdd) | `asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())` antes de crear el loop |
-| `encryption='mandatory' pero la sesión pymssql no va cifrada` | El FreeTDS de pymssql (p. ej. el wheel de Windows) acepta `require` y no cifra | `sql_server_driver="pyodbc"` con ODBC Driver 17/18 (`Encrypt=yes`) |
-| `Para oracle debe informar 'dsn' o 'service_name' o 'sid' o 'database'` | Falta el identificador de servicio Oracle | Añadir una de esas 4 claves |
-| `Parametro invalido para sqlserver: encryption=...` | Valor fuera de `mandatory`/`optional`/`off` | Corregir `encryption` |
+| `DPI-1047: Cannot locate a 64-bit Oracle Client library` | Modo thick (`oracle_client_mode="thick"`) sin Oracle Instant Client localizable | Indicar `oracle_client_path`, o usar el modo thin (por defecto), que no necesita Instant Client |
+| MySQL async con TLS en Windows: `Can't connect to MySQL server` (`SSLWantReadError`) | aiomysql no negocia TLS con el `ProactorEventLoop` por defecto de Windows (también sin util_bbdd) | `asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())` antes de crear el loop |
+| `tls_mode='require' pero la sesión pymssql no va cifrada` | El FreeTDS de pymssql (p. ej. el wheel de Windows) acepta `require` y no cifra | `driver="pyodbc"` con ODBC Driver 17/18 (`Encrypt=yes`) |
+| `InvalidArgumentError` con `code="CONNECTION_PARAM_RENAMED"` | Nombre de parámetro de 7.x (`sslmode`, `sql_server_driver`, `encryption`…) | Usar el nombre que indica `replacement` o pasar el diccionario por `migrate_conn_params` |
+| `InvalidArgumentError` con `code="CONNECTION_PARAMS_ONE_OF"` (Oracle) | Falta el identificador de servicio | Añadir `dsn`, `service_name` o `sid` |
+| `InvalidArgumentError` con `code="CONNECTION_TLS_MODE_UNSUPPORTED"` | El driver no cumple ese `tls_mode` (p. ej. `verify-full` con MariaDB sync o pymssql) | Elegir uno de los modos de `supported` (ver [TLS](#tls-tls_mode)) |
 | Error async con HSQLDB | HSQLDB no soporta async | Usar `SyncDatabaseManager` (HSQLDB es solo síncrono) |
 | `Server has gone away` (MariaDB/MySQL) | Conexión caducada en cargas largas | Obtener el engine con `get_sqlalchemy_engine()` (incluye `pool_pre_ping`) |
 | El `schema` PostgreSQL parece ignorado | `schema` no es un parámetro libpq | La librería lo traduce a `options=-c search_path=<schema>` automáticamente |
 | `UnicodeDecodeError` en MariaDB al generar documentación | Encoding mismatch: servidor `latin1` vs. cliente `utf8mb4` | Usar `init_command` y `catalog_charset_mode="convert"` (ver §6; `encoding_errors` nunca tuvo efecto y se retiró en 5.0.0) |
 | `MetadataError: … SystemError del driver mariadb … fetchrows` con `use_pool=True` y servidor en `latin1` (hasta v0.40.2; el diagnóstico dice `utf8mb4_clean`) | El reset de sesión del pool nativo deshacía `init_command` | Actualizar a v0.40.3 o, en versiones anteriores, `use_pool=False` (ver §6) |
 | `ValidationError: … init_command admite una sola sentencia` (o, hasta v0.40.1, `You have an error in your SQL syntax … near 'SET NAMES utf8mb4'`) | `init_command` con varias sentencias separadas por `;` | Un solo `SET` con comas: `SET SESSION character_set_server = utf8mb4, NAMES utf8mb4` (ver §6) |
-| `CERT_E_CN_NO_MATCH` (MariaDB sync) o error de conexión TLS (async) con `ssl_ca` | El nombre o la IP de `host` no figura en el certificado del servidor; el conector de MariaDB no permite verificar solo la CA | Conectar con un nombre que esté en el certificado (ver [TLS en MariaDB](#tls-en-mariadb-ssl-ssl_ca-ssl_cert-ssl_key-ssl_verify_cert-desde-v0390)) |
-| WARNING `trust_cert no tiene efecto con pymssql` | pymssql no admite `trust_cert`: la validación del certificado depende de FreeTDS | `sql_server_driver="pyodbc"` (ver [TLS en SQL Server](#tls-en-sql-server-encryption-y-trust_cert)) |
+| `CERT_E_CN_NO_MATCH` (MariaDB sync) con `tls_mode="verify-ca"` | El nombre o la IP de `host` no figura en el certificado del servidor; el conector de MariaDB comprueba también el host salvo con `localhost` | Conectar con un nombre que esté en el certificado (ver [TLS](#tls-tls_mode)) |
 
-### TLS en SQL Server: `encryption` y `trust_cert`
+### TLS: `tls_mode`
 
-`encryption` (`mandatory`/`optional`/`off`, por defecto `optional`) y `trust_cert` (por defecto `False`) se traducen de
-forma distinta según el driver:
+Desde 8.0.0 el cifrado se pide igual en todos los motores: `tls_mode` (`disable`, `prefer`, `require`, `verify-ca`,
+`verify-full`) y, para validar, `tls_ca`; `tls_cert` + `tls_key` son el certificado de cliente. `require` cifra sin
+validar el certificado; `verify-ca` lo valida contra `tls_ca`; `verify-full` además comprueba el nombre del host. Si el
+TLS falla, la conexión falla: no se reintenta sin cifrar. Un modo que el driver no puede cumplir se rechaza al conectar
+con `CONNECTION_TLS_MODE_UNSUPPORTED`, que lista los admitidos en `supported`.
 
-| Driver | `encryption` | `trust_cert` |
-|---|---|---|
-| `pyodbc` (sync) y `aioodbc` (async) | `Encrypt=yes` con `mandatory`; `Encrypt=no` en el resto (ODBC Driver 18 lo trata como `Optional`) | `TrustServerCertificate=yes/no` |
-| `pymssql` (sync, por defecto) | `mandatory` → `require`, `off` → `off`; con `optional` manda la configuración de FreeTDS | **Sin efecto** (límite del driver) |
-
-pymssql no tiene ningún parámetro para confiar en el certificado del servidor: la validación depende de FreeTDS (`ca
-file` en `freetds.conf`), no de la conexión. Por eso, con pymssql y `trust_cert=True`, la librería no puede aplicar el
-parámetro y, desde v0.39.2, emite un WARNING una vez por servidor y proceso (antes se ignoraba sin avisar). Para
-controlar la validación del certificado por conexión, usa pyodbc:
+| Motor (driver) | Por defecto | Modos | Notas |
+|---|---|---|---|
+| PostgreSQL (psycopg, asyncpg) | `prefer` | los cinco | Los modos de libpq |
+| MySQL (PyMySQL, aiomysql) | `prefer` | los cinco | `verify-full` exige `tls_ca`. `prefer` es lo que hacía PyMySQL 2.x sin opciones: cifra si el servidor lo ofrece, sin validar; `disable` lo apaga |
+| MariaDB sync (Connector/Python) | `disable` | `disable`, `require`, `verify-ca` | `verify-ca` comprueba también el host (salvo conectando como `localhost`): el conector no tiene `ssl_verify_identity` |
+| MariaDB async (aiomysql) | `disable` | `disable`, `require`, `verify-ca`, `verify-full` | — |
+| SQL Server (pyodbc, aioodbc) | `prefer` | `disable`, `prefer`, `require`, `verify-full` | `require` → `Encrypt=yes;TrustServerCertificate=yes`; `verify-full` → `Encrypt=yes;TrustServerCertificate=no` |
+| SQL Server (pymssql) | `prefer` | `disable`, `prefer`, `require` | La validación del certificado la decide FreeTDS (`freetds.conf`); con `require` la librería comprueba que la sesión va cifrada (requiere `VIEW SERVER STATE`; sin él solo avisa) |
+| Oracle (python-oracledb) | `disable` | `disable`, `verify-ca` (solo thin), `verify-full` | TCPS; sin `dsn` |
 
 ```python
 conn_params = {"host": "sql.example", "user": "app", "password": "pwd", "database": "ventas",
-               "sql_server_driver": "pyodbc", "driver_name": "ODBC Driver 18 for SQL Server",
-               "encryption": "mandatory", "trust_cert": True}
+               "driver": "pyodbc", "odbc_driver": "ODBC Driver 18 for SQL Server", "tls_mode": "verify-full"}
+mariadb = {"host": "db.example", "user": "app", "password": "pwd", "database": "ventas",
+           "tls_mode": "verify-ca", "tls_ca": "/etc/ssl/mariadb-ca.pem"}
 ```
 
-Con pymssql y `encryption="mandatory"`, la librería comprueba que la sesión va cifrada (requiere `VIEW SERVER STATE`;
-sin ese permiso solo avisa) y falla si no lo está: algunos FreeTDS, como el del wheel de Windows, aceptan `require` y no
-cifran.
+Las rutas de `tls_ca`, `tls_cert` y `tls_key` pueden ser relativas al directorio de trabajo.
 
 ### 6. Parámetros especiales de MariaDB: `init_command` y `encoding_errors`
 
@@ -269,33 +277,7 @@ conn_params = {"host": "localhost", "user": "app", "password": "pwd", "database"
                "catalog_charset_mode": "native"}
 ```
 
-#### TLS en MariaDB: `ssl`, `ssl_ca`, `ssl_cert`, `ssl_key`, `ssl_verify_cert` (desde v0.39.0)
-
-Sin ninguna de estas claves la conexión no se cifra (como antes de v0.39.0). Cualquiera de ellas activa TLS en la
-conexión y el pool sync, la conexión y el pool async y los Engine de bulk/dump. Si el TLS falla, la conexión falla: no
-se reintenta sin cifrar.
-
-| Clave | Efecto |
-|---|---|
-| `ssl=True` | Cifra. En sync, MariaDB 11.4+ verifica el certificado del servidor sin CA (por huella derivada de la contraseña); en async (aiomysql) cifra **sin verificar** y avisa con un WARNING |
-| `ssl_ca` | Cifra y **verifica** el certificado del servidor contra esa CA (sync y async) |
-| `ssl_cert` + `ssl_key` | Certificado de cliente |
-| `ssl_verify_cert` | `False` desactiva la verificación (p. ej. CA de pruebas); con `ssl_ca` vale `True` por defecto |
-
-```python
-conn_params = {"host": "db.example", "user": "app", "password": "pwd", "database": "ventas",
-               "ssl_ca": "/etc/ssl/mariadb-ca.pem"}
-```
-
-Para verificar el certificado también en async, indica `ssl_ca`. Con el conector sync, `ssl_ca` sin verificación no
-exige esa CA; por eso la librería activa `ssl_verify_cert` cuando hay `ssl_ca`.
-
-Con `ssl_ca` se verifican la CA **y el hostname**: el nombre o la IP con que conectas debe figurar en el certificado
-del servidor (si no, `CERT_E_CN_NO_MATCH` en sync o error de conexión en async). No hay forma de verificar la CA sin el
-hostname: MariaDB Connector/Python no tiene equivalente a `ssl_verify_identity`. Excepción del conector sync
-(Connector/C 3.4): conectando como `localhost` no comprueba el hostname (sí la CA); aiomysql lo comprueba siempre.
-Las rutas de `ssl_ca`, `ssl_cert` y `ssl_key` pueden ser relativas al directorio de trabajo (comprobado con
-Connector/Python 1.1.14, aunque su documentación pida rutas absolutas).
+El cifrado de MariaDB se configura con `tls_mode` (ver [TLS](#tls-tls_mode)).
 
 #### **`encoding_errors`** (retirado en 5.0.0)
 

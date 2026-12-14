@@ -13,7 +13,7 @@ Esta guía cubre la selección y configuración de drivers para cada base de dat
 Oracle se conecta con `python-oracledb` (extra `oracle`, `oracledb>=26`). util_bbdd soporta sus dos modos:
 
 - **Thin Mode** (predeterminado): Python puro, sin Oracle Instant Client; managers **sync y async**; Oracle 12.1 en adelante
-- **Thick Mode** (`oracle_thick_mode=True`): requiere Oracle Instant Client; solo managers **sync**; necesario para Oracle 11g
+- **Thick Mode** (`oracle_client_mode="thick"`): requiere Oracle Instant Client; solo managers **sync**; necesario para Oracle 11g
 
 ### Thin Mode
 
@@ -31,7 +31,7 @@ manager = AsyncDatabaseManager(
         "user": "scott",
         "password": "tiger",
         "dsn": "oracle-host:1521/ORCL",
-        "oracle_thick_mode": False,  # Predeterminado; explícito para claridad
+        "oracle_client_mode": "thin",  # Predeterminado; explícito para claridad
     },
 )
 
@@ -91,7 +91,7 @@ Con `SyncDatabaseManager` es igual (sin `await`): thin es el modo por defecto ta
 
 #### Configuración
 
-Activa thick mode estableciendo `oracle_thick_mode=True` y proporcionando la ruta del cliente:
+Activa thick mode con `oracle_client_mode="thick"` y proporcionando la ruta del cliente:
 
 ```python
 from util_bbdd import SyncDatabaseManager
@@ -103,7 +103,7 @@ manager = SyncDatabaseManager(
         "user": "scott",
         "password": "tiger",
         "service_name": "ORCL",  # Usa service_name para 11g
-        "oracle_thick_mode": True,
+        "oracle_client_mode": "thick",
         "oracle_client_path": "/home/user/oracle/instantclient_19_x",
     },
 )
@@ -113,10 +113,10 @@ snapshot = manager.get_schema_metadata()
 ```
 
 **Parámetros:**
-- `oracle_thick_mode` (bool, predeterminado=False): Habilita thick mode
-- `oracle_client_path` (str): Ruta al directorio de Oracle Instant Client (requerido si oracle_thick_mode=True)
+- `oracle_client_mode` (`thin`/`thick`, predeterminado `thin`): modo del driver (`oracle_thick_mode` hasta 7.x)
+- `oracle_client_path` (str): Ruta al directorio de Oracle Instant Client (requerido con `thick`)
 
-**Identificadores de Conexión:** además de `user` y `password`, uno de `service_name`, `sid`, `dsn` o `database`
+**Identificadores de Conexión:** además de `user` y `password`, uno de `service_name`, `sid` o `dsn`
 (con `host` y `port` salvo con `dsn`):
 ```python
 conn_params = {"user": "scott", "password": "tiger", "host": "oracle-host", "service_name": "ORCL"}
@@ -143,7 +143,7 @@ def init_oracle(thread_id):
             conn_params={
                 "user": "scott",
                 "service_name": "ORCL",
-                "oracle_thick_mode": True,
+                "oracle_client_mode": "thick",
                 "oracle_client_path": "/ruta/a/instant/client",
             },
         )
@@ -168,7 +168,7 @@ for t in threads:
 |---|---|---|
 | `DPI-1047: Cannot locate a 32-bit Oracle Client` | Arquitectura incorrecta | Descarga Instant Client que coincida con tu intérprete Python (64-bit para x86_64, etc.) |
 | `ORA-00000: Oracle client library initialization failed` | Instant Client no encontrado | Verifica que `oracle_client_path` apunte al directorio de Instant Client extraído |
-| `ConnectionError: El modo asincrónico de Oracle no es compatible con thick mode en el mismo proceso` | Conexión async en un proceso que ya inicializó thick mode | Usar el manager sync, o thin mode (sin `oracle_thick_mode`) en todo el proceso |
+| `ConnectionError: El modo asincrónico de Oracle no es compatible con thick mode en el mismo proceso` | Conexión async en un proceso que ya inicializó thick mode | Usar el manager sync, o thin mode en todo el proceso |
 | `ORA-12154: TNS:could not resolve the connect identifier` | Nombre de servicio inválido | Verifica el nombre del servicio de base de datos y la configuración de red |
 
 ---
@@ -232,10 +232,10 @@ Desde v0.19.0 son dos motores distintos, con las mismas claves de `conn_params`:
 
 Instalación de un extra: `pip install "util_bbdd[mariadb] @ git+https://github.com/fmanza/util_bbdd.git@v7.2.1"`.
 
-**Limitación del driver (MariaDB):** MariaDB Connector/Python no tiene `ssl_verify_identity`. Con `ssl_ca` verifica
-la CA y el hostname a la vez, sin forma de verificar solo la CA: el nombre o la IP con que conectas debe figurar en el
-certificado del servidor. Ver [TLS en MariaDB](connection_guide.md#tls-en-mariadb-ssl-ssl_ca-ssl_cert-ssl_key-ssl_verify_cert-desde-v0390).
-Con `db_type="mysql"` (PyMySQL) sí existe `ssl_verify_identity`.
+**Limitación del driver (MariaDB sync):** MariaDB Connector/Python no tiene `ssl_verify_identity`: `tls_mode="verify-ca"`
+verifica la CA y el hostname a la vez (el nombre o la IP con que conectas debe figurar en el certificado) y
+`verify-full` se rechaza con `CONNECTION_TLS_MODE_UNSUPPORTED`. aiomysql (async) y PyMySQL (`db_type="mysql"`) admiten
+los cinco modos. Ver [TLS](connection_guide.md#tls-tls_mode).
 
 **Configuración:**
 ```python
@@ -255,7 +255,7 @@ manager = SyncDatabaseManager(
 
 ### SQL Server
 
-**Driver:** `pymssql` (sync, por defecto) o `pyodbc` (sync, con `sql_server_driver="pyodbc"`); `aioodbc` en async.
+**Driver:** `pymssql` (sync, por defecto) o `pyodbc` (sync, con `driver="pyodbc"`); `aioodbc` en async.
 pyodbc y aioodbc necesitan el [Microsoft ODBC Driver for SQL Server](https://learn.microsoft.com/en-us/sql/connect/odbc/download-odbc-driver-for-sql-server)
 del sistema operativo.
 
@@ -278,16 +278,16 @@ manager = SyncDatabaseManager(
         "host": "localhost",
         "port": 1433,
         "database": "mibd",
-        "sql_server_driver": "pyodbc",
-        "driver_name": "ODBC Driver 17 for SQL Server",  # solo pyodbc; opcional desde 5.7.0 (el más reciente)
+        "driver": "pyodbc",
+        "odbc_driver": "ODBC Driver 17 for SQL Server",  # solo pyodbc; opcional (el más reciente instalado)
     },
 )
 ```
 
-**Limitación del driver (pymssql):** `trust_cert` no tiene efecto con pymssql, porque la validación del certificado
-depende de FreeTDS (`freetds.conf`) y no de la conexión. Desde v0.39.2 la librería avisa con un WARNING una vez por
-servidor y proceso. Para controlarla por conexión, usa pyodbc o aioodbc. Ver
-[TLS en SQL Server](connection_guide.md#tls-en-sql-server-encryption-y-trust_cert).
+**Limitación del driver (pymssql):** la validación del certificado depende de FreeTDS (`freetds.conf`) y no de la
+conexión, así que pymssql admite `tls_mode` `disable`, `prefer` y `require`, y rechaza `verify-full`
+(`CONNECTION_TLS_MODE_UNSUPPORTED`). Para validar el certificado por conexión, usa pyodbc o aioodbc. Ver
+[TLS](connection_guide.md#tls-tls_mode).
 
 ### SQLite
 
