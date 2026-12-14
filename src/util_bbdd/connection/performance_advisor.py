@@ -27,7 +27,8 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, ClassVar
 
-from ._advisory import AdvisoryFinding, EngineReadinessReport, ReadinessValidator
+from .._core.i18n import validate_locale
+from ._advisory import AdvisoryFinding, EngineReadinessReport, ReadinessValidator, readiness_error
 
 if TYPE_CHECKING:
     from sqlalchemy.engine import Engine
@@ -144,6 +145,7 @@ class EngineReadinessAdvisor:
         conn_params: dict[str, Any],
         *,
         engine: Engine | None = None,
+        locale: str = "es",
     ) -> EngineReadinessReport:
         """Ejecuta :meth:`check` y devuelve los hallazgos junto con las condiciones en que se obtuvieron.
 
@@ -155,15 +157,24 @@ class EngineReadinessAdvisor:
             db_type: Motor (``postgresql``, ``mysql``, ``mariadb``, ``oracle``, ``mssql``/``sqlserver``, ``sqlite``).
             conn_params: Parámetros de conexión/pool.
             engine: Engine SQLAlchemy síncrono para los checks dinámicos (opcional).
+            locale: Idioma de las recomendaciones y de ``error`` (``es`` o ``en``; 8.0.0).
 
         Returns:
             El informe; ``supported=False`` si el motor no tiene checks.
+
+        Raises:
+            InvalidArgumentError: Si el idioma no está soportado (``LOCALE_UNSUPPORTED``).
 
         Examples:
             >>> report = EngineReadinessAdvisor().assess("mysql", {"pool_size": 2})
             >>> [(f.level, f.param) for f in report.findings]
             [('WARNING', 'pool_size')]
         """
+        validate_locale(locale)
+        return self._assess(db_type, conn_params, engine).in_locale(locale)
+
+    def _assess(self, db_type: str, conn_params: dict[str, Any], engine: Engine | None) -> EngineReadinessReport:
+        """:meth:`assess` en español (el idioma de los hallazgos al crearse)."""
         checked_at = datetime.now(UTC)
         db_type = self.report_name(db_type)
         if db_type not in self.SUPPORTED_DB_TYPES:
@@ -178,18 +189,18 @@ class EngineReadinessAdvisor:
                 checked_at=checked_at,
                 dynamic=False,
                 supported=True,
-                error="Sin engine: solo checks estáticos",
+                **readiness_error("READINESS_STATIC_ONLY"),
             )
 
         dynamic_findings: list[AdvisoryFinding] | None = None
-        error: str | None = None
+        error: dict[str, Any] = {}
         try:
             with engine.connect() as conn:
                 dynamic_findings = self.check(db_type, conn_params, connection=conn)
         except Exception as exc:
             # Si ya hay hallazgos dinámicos, falló el cierre: se conservan. El mensaje puede llevar la URL: solo el tipo.
             if dynamic_findings is None:
-                error = f"Sin conexión para los checks dinámicos ({type(exc).__name__})"
+                error = readiness_error("READINESS_NO_CONNECTION", exc)
             logger.debug(f"EngineReadinessAdvisor.assess: '{db_type}' sin conexión: {type(exc).__name__}")
         if dynamic_findings is not None:
             return EngineReadinessReport(
@@ -205,7 +216,7 @@ class EngineReadinessAdvisor:
             checked_at=checked_at,
             dynamic=False,
             supported=True,
-            error=error,
+            **error,
         )
 
     async def assess_async(
@@ -214,6 +225,7 @@ class EngineReadinessAdvisor:
         conn_params: dict[str, Any],
         *,
         engine: AsyncEngine | None = None,
+        locale: str = "es",
     ) -> EngineReadinessReport:
         """:meth:`assess` con un ``AsyncEngine``: los checks dinámicos usan su conexión vía ``run_sync``.
 
@@ -224,16 +236,27 @@ class EngineReadinessAdvisor:
             db_type: Motor (``postgresql``, ``mysql``, ``mariadb``, ``oracle``, ``mssql``/``sqlserver``, ``sqlite``).
             conn_params: Parámetros de conexión/pool.
             engine: ``AsyncEngine`` de SQLAlchemy para los checks dinámicos (opcional).
+            locale: Idioma de las recomendaciones y de ``error`` (``es`` o ``en``; 8.0.0).
 
         Returns:
             El informe; ``supported=False`` si el motor no tiene checks.
+
+        Raises:
+            InvalidArgumentError: Si el idioma no está soportado (``LOCALE_UNSUPPORTED``).
         """
+        validate_locale(locale)
         if engine is None or self.report_name(db_type) not in self.SUPPORTED_DB_TYPES:
-            return self.assess(db_type, conn_params)
+            return self.assess(db_type, conn_params, locale=locale)
+        return (await self._assess_async(db_type, conn_params, engine)).in_locale(locale)
+
+    async def _assess_async(
+        self, db_type: str, conn_params: dict[str, Any], engine: AsyncEngine
+    ) -> EngineReadinessReport:
+        """:meth:`assess_async` con engine y motor soportado, en español."""
         checked_at = datetime.now(UTC)
         name = self.report_name(db_type)
         dynamic_findings: list[AdvisoryFinding] | None = None
-        error: str | None = None
+        error: dict[str, Any] = {}
         try:
             async with engine.connect() as conn:
                 dynamic_findings = await conn.run_sync(
@@ -242,7 +265,7 @@ class EngineReadinessAdvisor:
         except Exception as exc:
             # Como en assess(): si ya hay hallazgos, falló el cierre y se conservan; del error, solo el tipo.
             if dynamic_findings is None:
-                error = f"Sin conexión para los checks dinámicos ({type(exc).__name__})"
+                error = readiness_error("READINESS_NO_CONNECTION", exc)
             logger.debug(f"EngineReadinessAdvisor.assess_async: '{name}' sin conexión: {type(exc).__name__}")
         if dynamic_findings is not None:
             return EngineReadinessReport(
@@ -254,7 +277,7 @@ class EngineReadinessAdvisor:
             checked_at=checked_at,
             dynamic=False,
             supported=True,
-            error=error,
+            **error,
         )
 
     def report(
@@ -384,7 +407,7 @@ class EngineReadinessAdvisor:
             checked_at=datetime.now(UTC),
             dynamic=False,
             supported=dialect in self.SUPPORTED_DB_TYPES,
-            error="La verificación del motor no está disponible (no terminó o falló)",
+            **readiness_error("READINESS_UNAVAILABLE"),
         )
 
     @staticmethod
@@ -418,7 +441,7 @@ class EngineReadinessAdvisor:
         dialect = self.report_name(engine.dialect.name)
         findings: list[AdvisoryFinding] | None = None
         dynamic = False
-        error: str | None = None
+        error: dict[str, Any] = {}
         try:
             conn_params = self._conn_params_from_engine(engine)
             try:
@@ -428,12 +451,12 @@ class EngineReadinessAdvisor:
             except Exception as exc:
                 # Sin conexión activa, solo checks estáticos; si ya se informó (falló el cierre), no se repite
                 if findings is None:
-                    error = f"Sin conexión para los checks dinámicos ({type(exc).__name__})"
+                    error = readiness_error("READINESS_NO_CONNECTION", exc)
                     try:
                         findings = self.report(dialect, conn_params)
                     except Exception as static_exc:
                         # T-08: report() no lanza por fallos de los checks; esto es un error interno (WARNING con traza).
-                        error = f"No se pudo verificar el motor ({type(static_exc).__name__})"
+                        error = readiness_error("READINESS_INTERNAL_ERROR", static_exc)
                         logger.warning(
                             f"EngineReadinessAdvisor: error interno al verificar '{dialect}' sin conexión "
                             f"({type(static_exc).__name__})",
@@ -445,7 +468,7 @@ class EngineReadinessAdvisor:
                 checked_at=checked_at,
                 dynamic=dynamic,
                 supported=dialect in self.SUPPORTED_DB_TYPES,
-                error=error,
+                **error,
             )
             with self._reported_lock:
                 self._reports[engine] = report

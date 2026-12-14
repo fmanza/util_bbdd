@@ -1528,7 +1528,7 @@
   [
    "INFO",
    "max_degree_of_parallelism",
-   "0 (ilimitado)",
+   "0",
    "Para OLTP bulk: ajustar a nCPU/2 (máximo 8) con EXEC sp_configure 'max degree of parallelism', <n>; RECONFIGURE; (o ALTER DATABASE SCOPED CONFIGURATION SET MAXDOP = <n>;); evita overhead de paralelismo en queries pequeñas"
   ],
   [
@@ -1682,7 +1682,7 @@
   [
    "INFO",
    "max_degree_of_parallelism",
-   "0 (ilimitado)",
+   "0",
    "Para OLTP bulk: ajustar a nCPU/2 (máximo 8) con EXEC sp_configure 'max degree of parallelism', <n>; RECONFIGURE; (o ALTER DATABASE SCOPED CONFIGURATION SET MAXDOP = <n>;); evita overhead de paralelismo en queries pequeñas"
   ],
   [
@@ -1914,7 +1914,7 @@
   [
    "INFO",
    "max_degree_of_parallelism",
-   "0 (ilimitado)",
+   "0",
    "Para OLTP bulk: ajustar a nCPU/2 (máximo 8) con EXEC sp_configure 'max degree of parallelism', <n>; RECONFIGURE; (o ALTER DATABASE SCOPED CONFIGURATION SET MAXDOP = <n>;); evita overhead de paralelismo en queries pequeñas"
   ],
   [
@@ -2068,7 +2068,7 @@
   [
    "INFO",
    "max_degree_of_parallelism",
-   "0 (ilimitado)",
+   "0",
    "Para OLTP bulk: ajustar a nCPU/2 (máximo 8) con EXEC sp_configure 'max degree of parallelism', <n>; RECONFIGURE; (o ALTER DATABASE SCOPED CONFIGURATION SET MAXDOP = <n>;); evita overhead de paralelismo en queries pequeñas"
   ],
   [
@@ -2210,7 +2210,7 @@
   [
    "INFO",
    "max_degree_of_parallelism",
-   "0 (ilimitado)",
+   "0",
    "Para OLTP bulk: ajustar a nCPU/2 (máximo 8) con EXEC sp_configure 'max degree of parallelism', <n>; RECONFIGURE; (o ALTER DATABASE SCOPED CONFIGURATION SET MAXDOP = <n>;); evita overhead de paralelismo en queries pequeñas"
   ],
   [
@@ -3560,7 +3560,7 @@
   [
    "INFO",
    "arraysize/prefetchrows",
-   "(parámetros de cursor, no verificables en conn_params)",
+   "",
    "Ajustar arraysize≥1000 y prefetchrows≥500 en el cursor oracledb para reducir round-trips"
   ],
   [
@@ -3592,7 +3592,7 @@
   [
    "INFO",
    "arraysize/prefetchrows",
-   "(parámetros de cursor, no verificables en conn_params)",
+   "",
    "Ajustar arraysize≥1000 y prefetchrows≥500 en el cursor oracledb para reducir round-trips"
   ],
   [
@@ -3630,13 +3630,13 @@
   [
    "INFO",
    "arraysize/prefetchrows",
-   "(parámetros de cursor, no verificables en conn_params)",
+   "",
    "Ajustar arraysize≥1000 y prefetchrows≥500 en el cursor oracledb para reducir round-trips"
   ],
   [
    "INFO",
    "v$parameter",
-   "sin permiso",
+   "",
    "Otorgar SELECT ANY DICTIONARY o SELECT_CATALOG_ROLE para checks dinámicos"
   ],
   [
@@ -3656,7 +3656,7 @@
   [
    "INFO",
    "arraysize/prefetchrows",
-   "(parámetros de cursor, no verificables en conn_params)",
+   "",
    "Ajustar arraysize≥1000 y prefetchrows≥500 en el cursor oracledb para reducir round-trips"
   ],
   [
@@ -3676,13 +3676,13 @@
   [
    "INFO",
    "arraysize/prefetchrows",
-   "(parámetros de cursor, no verificables en conn_params)",
+   "",
    "Ajustar arraysize≥1000 y prefetchrows≥500 en el cursor oracledb para reducir round-trips"
   ],
   [
    "INFO",
    "v$parameter",
-   "sin permiso",
+   "",
    "Otorgar SELECT ANY DICTIONARY o SELECT_CATALOG_ROLE para checks dinámicos"
   ],
   [
@@ -3708,7 +3708,7 @@
   [
    "INFO",
    "arraysize/prefetchrows",
-   "(parámetros de cursor, no verificables en conn_params)",
+   "",
    "Ajustar arraysize≥1000 y prefetchrows≥500 en el cursor oracledb para reducir round-trips"
   ],
   [
@@ -3752,7 +3752,7 @@
   [
    "INFO",
    "arraysize/prefetchrows",
-   "(parámetros de cursor, no verificables en conn_params)",
+   "",
    "Ajustar arraysize≥1000 y prefetchrows≥500 en el cursor oracledb para reducir round-trips"
   ],
   [
@@ -3784,7 +3784,7 @@
   [
    "INFO",
    "arraysize/prefetchrows",
-   "(parámetros de cursor, no verificables en conn_params)",
+   "",
    "Ajustar arraysize≥1000 y prefetchrows≥500 en el cursor oracledb para reducir round-trips"
   ],
   [
@@ -3822,13 +3822,13 @@
   [
    "INFO",
    "arraysize/prefetchrows",
-   "(parámetros de cursor, no verificables en conn_params)",
+   "",
    "Ajustar arraysize≥1000 y prefetchrows≥500 en el cursor oracledb para reducir round-trips"
   ],
   [
    "INFO",
    "v$parameter",
-   "sin permiso",
+   "",
    "Otorgar SELECT ANY DICTIONARY o SELECT_CATALOG_ROLE para checks dinámicos"
   ],
   [
@@ -3848,7 +3848,7 @@
   [
    "INFO",
    "arraysize/prefetchrows",
-   "(parámetros de cursor, no verificables en conn_params)",
+   "",
    "Ajustar arraysize≥1000 y prefetchrows≥500 en el cursor oracledb para reducir round-trips"
   ],
   [
@@ -3868,13 +3868,13 @@
   [
    "INFO",
    "arraysize/prefetchrows",
-   "(parámetros de cursor, no verificables en conn_params)",
+   "",
    "Ajustar arraysize≥1000 y prefetchrows≥500 en el cursor oracledb para reducir round-trips"
   ],
   [
    "INFO",
    "v$parameter",
-   "sin permiso",
+   "",
    "Otorgar SELECT ANY DICTIONARY o SELECT_CATALOG_ROLE para checks dinámicos"
   ],
   [
@@ -3900,7 +3900,7 @@
   [
    "INFO",
    "arraysize/prefetchrows",
-   "(parámetros de cursor, no verificables en conn_params)",
+   "",
    "Ajustar arraysize≥1000 y prefetchrows≥500 en el cursor oracledb para reducir round-trips"
   ],
   [
@@ -3962,7 +3962,7 @@
   [
    "INFO",
    "arraysize/prefetchrows",
-   "(parámetros de cursor, no verificables en conn_params)",
+   "",
    "Ajustar arraysize≥1000 y prefetchrows≥500 en el cursor oracledb para reducir round-trips"
   ],
   [
@@ -3994,7 +3994,7 @@
   [
    "INFO",
    "arraysize/prefetchrows",
-   "(parámetros de cursor, no verificables en conn_params)",
+   "",
    "Ajustar arraysize≥1000 y prefetchrows≥500 en el cursor oracledb para reducir round-trips"
   ],
   [
@@ -4032,13 +4032,13 @@
   [
    "INFO",
    "arraysize/prefetchrows",
-   "(parámetros de cursor, no verificables en conn_params)",
+   "",
    "Ajustar arraysize≥1000 y prefetchrows≥500 en el cursor oracledb para reducir round-trips"
   ],
   [
    "INFO",
    "v$parameter",
-   "sin permiso",
+   "",
    "Otorgar SELECT ANY DICTIONARY o SELECT_CATALOG_ROLE para checks dinámicos"
   ]
  ],
@@ -4058,7 +4058,7 @@
   [
    "INFO",
    "arraysize/prefetchrows",
-   "(parámetros de cursor, no verificables en conn_params)",
+   "",
    "Ajustar arraysize≥1000 y prefetchrows≥500 en el cursor oracledb para reducir round-trips"
   ]
  ],
@@ -4078,13 +4078,13 @@
   [
    "INFO",
    "arraysize/prefetchrows",
-   "(parámetros de cursor, no verificables en conn_params)",
+   "",
    "Ajustar arraysize≥1000 y prefetchrows≥500 en el cursor oracledb para reducir round-trips"
   ],
   [
    "INFO",
    "v$parameter",
-   "sin permiso",
+   "",
    "Otorgar SELECT ANY DICTIONARY o SELECT_CATALOG_ROLE para checks dinámicos"
   ]
  ],
@@ -4110,7 +4110,7 @@
   [
    "INFO",
    "arraysize/prefetchrows",
-   "(parámetros de cursor, no verificables en conn_params)",
+   "",
    "Ajustar arraysize≥1000 y prefetchrows≥500 en el cursor oracledb para reducir round-trips"
   ],
   [
@@ -4148,7 +4148,7 @@
   [
    "INFO",
    "arraysize/prefetchrows",
-   "(parámetros de cursor, no verificables en conn_params)",
+   "",
    "Ajustar arraysize≥1000 y prefetchrows≥500 en el cursor oracledb para reducir round-trips"
   ],
   [
@@ -4180,7 +4180,7 @@
   [
    "INFO",
    "arraysize/prefetchrows",
-   "(parámetros de cursor, no verificables en conn_params)",
+   "",
    "Ajustar arraysize≥1000 y prefetchrows≥500 en el cursor oracledb para reducir round-trips"
   ],
   [
@@ -4218,13 +4218,13 @@
   [
    "INFO",
    "arraysize/prefetchrows",
-   "(parámetros de cursor, no verificables en conn_params)",
+   "",
    "Ajustar arraysize≥1000 y prefetchrows≥500 en el cursor oracledb para reducir round-trips"
   ],
   [
    "INFO",
    "v$parameter",
-   "sin permiso",
+   "",
    "Otorgar SELECT ANY DICTIONARY o SELECT_CATALOG_ROLE para checks dinámicos"
   ],
   [
@@ -4244,7 +4244,7 @@
   [
    "INFO",
    "arraysize/prefetchrows",
-   "(parámetros de cursor, no verificables en conn_params)",
+   "",
    "Ajustar arraysize≥1000 y prefetchrows≥500 en el cursor oracledb para reducir round-trips"
   ],
   [
@@ -4264,13 +4264,13 @@
   [
    "INFO",
    "arraysize/prefetchrows",
-   "(parámetros de cursor, no verificables en conn_params)",
+   "",
    "Ajustar arraysize≥1000 y prefetchrows≥500 en el cursor oracledb para reducir round-trips"
   ],
   [
    "INFO",
    "v$parameter",
-   "sin permiso",
+   "",
    "Otorgar SELECT ANY DICTIONARY o SELECT_CATALOG_ROLE para checks dinámicos"
   ],
   [
@@ -4296,7 +4296,7 @@
   [
    "INFO",
    "arraysize/prefetchrows",
-   "(parámetros de cursor, no verificables en conn_params)",
+   "",
    "Ajustar arraysize≥1000 y prefetchrows≥500 en el cursor oracledb para reducir round-trips"
   ],
   [
@@ -4346,7 +4346,7 @@
   [
    "INFO",
    "arraysize/prefetchrows",
-   "(parámetros de cursor, no verificables en conn_params)",
+   "",
    "Ajustar arraysize≥1000 y prefetchrows≥500 en el cursor oracledb para reducir round-trips"
   ],
   [
@@ -4378,7 +4378,7 @@
   [
    "INFO",
    "arraysize/prefetchrows",
-   "(parámetros de cursor, no verificables en conn_params)",
+   "",
    "Ajustar arraysize≥1000 y prefetchrows≥500 en el cursor oracledb para reducir round-trips"
   ],
   [
@@ -4416,13 +4416,13 @@
   [
    "INFO",
    "arraysize/prefetchrows",
-   "(parámetros de cursor, no verificables en conn_params)",
+   "",
    "Ajustar arraysize≥1000 y prefetchrows≥500 en el cursor oracledb para reducir round-trips"
   ],
   [
    "INFO",
    "v$parameter",
-   "sin permiso",
+   "",
    "Otorgar SELECT ANY DICTIONARY o SELECT_CATALOG_ROLE para checks dinámicos"
   ],
   [
@@ -4442,7 +4442,7 @@
   [
    "INFO",
    "arraysize/prefetchrows",
-   "(parámetros de cursor, no verificables en conn_params)",
+   "",
    "Ajustar arraysize≥1000 y prefetchrows≥500 en el cursor oracledb para reducir round-trips"
   ],
   [
@@ -4462,13 +4462,13 @@
   [
    "INFO",
    "arraysize/prefetchrows",
-   "(parámetros de cursor, no verificables en conn_params)",
+   "",
    "Ajustar arraysize≥1000 y prefetchrows≥500 en el cursor oracledb para reducir round-trips"
   ],
   [
    "INFO",
    "v$parameter",
-   "sin permiso",
+   "",
    "Otorgar SELECT ANY DICTIONARY o SELECT_CATALOG_ROLE para checks dinámicos"
   ],
   [
@@ -4494,7 +4494,7 @@
   [
    "INFO",
    "arraysize/prefetchrows",
-   "(parámetros de cursor, no verificables en conn_params)",
+   "",
    "Ajustar arraysize≥1000 y prefetchrows≥500 en el cursor oracledb para reducir round-trips"
   ],
   [
@@ -6434,7 +6434,7 @@
   [
    "INFO",
    "max_degree_of_parallelism",
-   "0 (ilimitado)",
+   "0",
    "Para OLTP bulk: ajustar a nCPU/2 (máximo 8) con EXEC sp_configure 'max degree of parallelism', <n>; RECONFIGURE; (o ALTER DATABASE SCOPED CONFIGURATION SET MAXDOP = <n>;); evita overhead de paralelismo en queries pequeñas"
   ],
   [
@@ -6588,7 +6588,7 @@
   [
    "INFO",
    "max_degree_of_parallelism",
-   "0 (ilimitado)",
+   "0",
    "Para OLTP bulk: ajustar a nCPU/2 (máximo 8) con EXEC sp_configure 'max degree of parallelism', <n>; RECONFIGURE; (o ALTER DATABASE SCOPED CONFIGURATION SET MAXDOP = <n>;); evita overhead de paralelismo en queries pequeñas"
   ],
   [
@@ -6820,7 +6820,7 @@
   [
    "INFO",
    "max_degree_of_parallelism",
-   "0 (ilimitado)",
+   "0",
    "Para OLTP bulk: ajustar a nCPU/2 (máximo 8) con EXEC sp_configure 'max degree of parallelism', <n>; RECONFIGURE; (o ALTER DATABASE SCOPED CONFIGURATION SET MAXDOP = <n>;); evita overhead de paralelismo en queries pequeñas"
   ],
   [
@@ -6974,7 +6974,7 @@
   [
    "INFO",
    "max_degree_of_parallelism",
-   "0 (ilimitado)",
+   "0",
    "Para OLTP bulk: ajustar a nCPU/2 (máximo 8) con EXEC sp_configure 'max degree of parallelism', <n>; RECONFIGURE; (o ALTER DATABASE SCOPED CONFIGURATION SET MAXDOP = <n>;); evita overhead de paralelismo en queries pequeñas"
   ],
   [
@@ -7116,7 +7116,7 @@
   [
    "INFO",
    "max_degree_of_parallelism",
-   "0 (ilimitado)",
+   "0",
    "Para OLTP bulk: ajustar a nCPU/2 (máximo 8) con EXEC sp_configure 'max degree of parallelism', <n>; RECONFIGURE; (o ALTER DATABASE SCOPED CONFIGURATION SET MAXDOP = <n>;); evita overhead de paralelismo en queries pequeñas"
   ],
   [

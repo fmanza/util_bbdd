@@ -27,6 +27,7 @@ from .._core.exceptions import (
     QueryError,
     ValidationError,
 )
+from .._core.i18n import validate_locale
 from .._drivers import (
     DatabaseTypeValidator,
     get_database_validator,
@@ -924,15 +925,21 @@ class SyncDatabaseManager(SyncCatalogFacade, DatabaseManagerSharedMixin):
             self._sqlalchemy_engine = engine
         return engine
 
-    def get_engine_readiness(self) -> EngineReadinessReport:
+    def get_engine_readiness(self, *, locale: str = "es") -> EngineReadinessReport:
         """Verifica las condiciones de ejecución del motor (``EngineReadinessAdvisor.assess``).
 
         Los checks estáticos usan los ``conn_params`` del manager; los dinámicos, una conexión de
         :meth:`get_sqlalchemy_engine`. Si no se puede crear el engine o conectar, solo se hacen los estáticos y el
         motivo queda en ``error``. ``DatabaseDocumentation`` lo usa para la sección «Condiciones del motor».
 
+        Args:
+            locale: Idioma de las recomendaciones y de ``error`` (``es`` o ``en``; 8.0.0).
+
         Returns:
             Hallazgos y condiciones de la verificación.
+
+        Raises:
+            InvalidArgumentError: Si el idioma no está soportado (``LOCALE_UNSUPPORTED``).
 
         Examples:
             >>> with SyncDatabaseManager("sqlite", {"database": ":memory:"}) as manager:
@@ -940,16 +947,17 @@ class SyncDatabaseManager(SyncCatalogFacade, DatabaseManagerSharedMixin):
             >>> report.supported
             True
         """
+        validate_locale(locale)
         advisor = EngineReadinessAdvisor()
         try:
             engine = self.get_sqlalchemy_engine()
         except Exception as exc:
             self.logger.debug(f"get_engine_readiness: sin engine para '{self.db_type}': {type(exc).__name__}")
-            report = advisor.assess(self.db_type, self.conn_params)
+            report = advisor.assess(self.db_type, self.conn_params, locale=locale)
             if not report.supported:
                 return report
-            return replace(report, error=f"Sin engine para los checks dinámicos ({type(exc).__name__})")
-        return advisor.assess(self.db_type, self.conn_params, engine=engine)
+            return replace(report, error_code="READINESS_NO_ENGINE", error_params={"exception": type(exc).__name__})
+        return advisor.assess(self.db_type, self.conn_params, engine=engine, locale=locale)
 
     # ==================== CONTEXT MANAGER ====================
 

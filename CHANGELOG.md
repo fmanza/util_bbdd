@@ -31,6 +31,10 @@ migración: `docs/guides/api_8_0_migration.md`.
   (G77, G80).
 - **connection**: códigos `CONNECTION_PARAM_RENAMED` (con `replacement`), `CONNECTION_PARAM_REMOVED` y
   `CONNECTION_TLS_MODE_UNSUPPORTED` (modo que el driver no cumple: `verify-full` con MariaDB sync o con pymssql).
+- **readiness**: `locale` (`es`/`en`) en `EngineReadinessAdvisor.assess`/`assess_async` y en
+  `get_engine_readiness()` de los dos managers: las recomendaciones salen ya en ese idioma (un idioma no soportado →
+  `LOCALE_UNSUPPORTED`). `EngineReadinessReport.in_locale(locale)` traduce un informe ya hecho y `error_in(translator)`
+  da el motivo en otro idioma (G80).
 
 ### Changed
 
@@ -49,6 +53,11 @@ migración: `docs/guides/api_8_0_migration.md`.
   (cifra si el servidor lo ofrece, sin validar); `tls_mode="disable"` ahora sí apaga el TLS. MariaDB sync con
   `tls_mode="verify-full"` se rechaza al conectar (Connector/Python no comprueba el nombre del host).
 - **readiness**: los checks citan los nombres nuevos (`tls_mode`, `driver`, `pool_recycle`, `lock_timeout`).
+- **readiness** (rompe): `EngineReadinessReport.error` pasa a ser una propiedad derivada de los campos nuevos
+  `error_code` (`READINESS_STATIC_ONLY`, `READINESS_NO_ENGINE`, `READINESS_NO_CONNECTION`, `READINESS_UNAVAILABLE`,
+  `READINESS_INTERNAL_ERROR`) y `error_params` (solo `exception`, el tipo), en el idioma del campo `locale`; ya no se
+  pasa `error=` al construirlo. `AdvisoryFinding.current` ya no lleva frases: «sin permiso» y «(parámetros de cursor…)»
+  pasan a `""` y «0 (ilimitado)» a `"0"` (la recomendación lo explica).
 - **connection**: `ConnectionParamsManager.param_kinds` lee el `kind` del spec.
 
 ### Removed

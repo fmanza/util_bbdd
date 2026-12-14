@@ -23,14 +23,14 @@ IMPRIMIR = {"tablas": {"imprimir_tablas": True}, "condiciones_motor": {"imprimir
 SECRET = "s3creto-centinela"
 
 
-def _report(*findings: AdvisoryFinding, dynamic: bool = True, supported: bool = True, error: str | None = None):
+def _report(*findings: AdvisoryFinding, dynamic: bool = True, supported: bool = True, error_code: str | None = None):
     return EngineReadinessReport(
         db_type="mysql",
         findings=findings,
         checked_at=datetime(2026, 10, 15, 14, 0, 0, tzinfo=UTC),
         dynamic=dynamic,
         supported=supported,
-        error=error,
+        error_code=error_code,
     )
 
 
@@ -143,7 +143,7 @@ def test_builder_converts_the_verification_time_to_utc() -> None:
         ),
         (_report(), [EngineConditionsSectionBuilder.NOTICE_NO_FINDINGS]),
         (
-            _report(AdvisoryFinding("OK", "a", "1", ""), dynamic=False, error="Sin engine: solo checks estáticos"),
+            _report(AdvisoryFinding("OK", "a", "1", ""), dynamic=False, error_code="READINESS_STATIC_ONLY"),
             [
                 "Solo checks estáticos (configuración de conexión), sin variables del servidor: Sin engine: solo checks estáticos."
             ],

@@ -111,7 +111,7 @@ class SQLServerVariableValidator:
             return AdvisoryFinding(
                 level="INFO",
                 param="max_degree_of_parallelism",
-                current="0 (ilimitado)",
+                current="0",
                 **advice("sqlserver_max_degree_of_parallelism_info"),
             )
         if maxdop > 8:

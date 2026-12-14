@@ -13,6 +13,7 @@ from typing import Any, cast
 from util_bbdd._drivers.validator import DatabaseTypeValidator
 
 from .._core.exceptions import DatabaseOperationError, QueryError, ValidationError, carried
+from .._core.i18n import validate_locale
 from .._drivers import get_database_validator, get_db_type_info, get_supported_db_types, validate_db_type
 from ..async_utils import maybe_await
 from ..connection.close import AsyncCloseMode, normalize_close_mode
@@ -658,7 +659,7 @@ class AsyncDatabaseManager(AsyncCatalogFacade, DatabaseManagerSharedMixin):
         self._sqlalchemy_engine = engine
         return engine
 
-    async def get_engine_readiness(self) -> EngineReadinessReport:
+    async def get_engine_readiness(self, *, locale: str = "es") -> EngineReadinessReport:
         """Verifica las condiciones de ejecución del motor (``EngineReadinessAdvisor.assess_async``).
 
         Equivalente async de ``SyncDatabaseManager.get_engine_readiness`` (T-10, 2026-10-16): los checks estáticos usan
@@ -666,8 +667,14 @@ class AsyncDatabaseManager(AsyncCatalogFacade, DatabaseManagerSharedMixin):
         ``AsyncEngine``, vía ``run_sync``). Si no se puede crear el engine o conectar, solo se hacen los estáticos y el
         motivo queda en ``error``.
 
+        Args:
+            locale: Idioma de las recomendaciones y de ``error`` (``es`` o ``en``; 8.0.0).
+
         Returns:
             Hallazgos y condiciones de la verificación.
+
+        Raises:
+            InvalidArgumentError: Si el idioma no está soportado (``LOCALE_UNSUPPORTED``).
 
         Examples:
             >>> async with AsyncDatabaseManager("sqlite", {"database": ":memory:"}) as manager:
@@ -675,16 +682,17 @@ class AsyncDatabaseManager(AsyncCatalogFacade, DatabaseManagerSharedMixin):
             >>> report.supported
             True
         """
+        validate_locale(locale)
         advisor = EngineReadinessAdvisor()
         try:
             engine = await self.get_sqlalchemy_engine()
         except Exception as exc:
             self.logger.debug(f"get_engine_readiness: sin engine para '{self.db_type}': {type(exc).__name__}")
-            report = advisor.assess(self.db_type, self.conn_params)
+            report = advisor.assess(self.db_type, self.conn_params, locale=locale)
             if not report.supported:
                 return report
-            return replace(report, error=f"Sin engine para los checks dinámicos ({type(exc).__name__})")
-        return await advisor.assess_async(self.db_type, self.conn_params, engine=engine)
+            return replace(report, error_code="READINESS_NO_ENGINE", error_params={"exception": type(exc).__name__})
+        return await advisor.assess_async(self.db_type, self.conn_params, engine=engine, locale=locale)
 
     @staticmethod
     def get_supported_db_types() -> list[str]:

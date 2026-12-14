@@ -70,7 +70,7 @@ class OracleVariableValidator:
             AdvisoryFinding(
                 level="INFO",
                 param="arraysize/prefetchrows",
-                current="(parámetros de cursor, no verificables en conn_params)",
+                current="",
                 **advice("oracle_arraysize_prefetchrows_info"),
             )
         )
@@ -88,7 +88,7 @@ class OracleVariableValidator:
                 AdvisoryFinding(
                     level="INFO",
                     param="v$parameter",
-                    current="sin permiso",
+                    current="",
                     **advice("oracle_v_parameter_info"),
                 )
             )

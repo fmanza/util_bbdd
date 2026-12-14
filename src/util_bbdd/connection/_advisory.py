@@ -6,11 +6,11 @@ import logging
 import threading
 
 from collections.abc import Callable, Hashable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Any, Literal, Protocol
 
-from .._core.i18n import Translator
+from .._core.i18n import DEFAULT_LOCALE, Locale, Translator, validate_locale
 
 #: Catálogo de las recomendaciones: ``data/i18n/<idioma>/advisor.json`` (6.0.0).
 _ADVISOR_NAMESPACE = "advisor"
@@ -45,7 +45,7 @@ class AdvisoryFinding:
         level: Severidad.
         param: Parámetro o variable revisado.
         current: Valor actual.
-        recommendation: Recomendación en español (vacía en los OK).
+        recommendation: Recomendación en el idioma del informe (``EngineReadinessReport.locale``; vacía en los OK).
         code: Clave estable de la recomendación en ``data/i18n/<idioma>/advisor.json`` (6.0.0); vacía si no hay.
         params: Valores de los marcadores de la recomendación (6.0.0).
     """
@@ -78,12 +78,22 @@ def advice(code: str, /, **params: object) -> dict[str, Any]:
     return {"recommendation": _ES.t(f"{_ADVISOR_NAMESPACE}.{code}", **params), "code": code, "params": params}
 
 
+ReadinessErrorCode = Literal[
+    "READINESS_STATIC_ONLY",
+    "READINESS_NO_ENGINE",
+    "READINESS_NO_CONNECTION",
+    "READINESS_UNAVAILABLE",
+    "READINESS_INTERNAL_ERROR",
+]
+"""Por qué un informe no tiene checks dinámicos (8.0.0). El texto está en ``advisor.<código en minúsculas>``."""
+
+
 @dataclass(frozen=True, slots=True)
 class EngineReadinessReport:
     """Resultado de :meth:`EngineReadinessAdvisor.assess`: los hallazgos y en qué condiciones se obtuvieron.
 
     Distingue «sin hallazgos» de «no auditado»: un motor sin checks tiene ``supported=False`` y una verificación sin
-    conexión, ``dynamic=False`` con el motivo en ``error``.
+    conexión, ``dynamic=False`` con el motivo en ``error_code`` (8.0.0; ``error`` es su texto en ``locale``).
 
     Attributes:
         db_type: Motor verificado, tal como se pidió.
@@ -91,12 +101,16 @@ class EngineReadinessReport:
         checked_at: Momento de la verificación (UTC, con zona horaria).
         dynamic: True si hubo conexión y se intentaron los checks dinámicos (variables del servidor).
         supported: False si el motor no tiene checks (``findings`` vacío).
-        error: Por qué no hubo checks dinámicos; solo el tipo de la excepción, nunca su mensaje (puede llevar la URL).
+        error_code: Por qué no hubo checks dinámicos (:data:`ReadinessErrorCode`); ``None`` si los hubo o el motor no
+            tiene checks.
+        error_params: Valores del texto de ``error_code``: solo ``exception``, el tipo de la excepción, nunca su
+            mensaje (puede llevar la URL).
+        locale: Idioma de las recomendaciones y de :attr:`error`.
 
     Examples:
-        >>> report = EngineReadinessAdvisor().assess("postgresql", {"pool_size": 2})
-        >>> report.dynamic, report.supported
-        (False, True)
+        >>> report = EngineReadinessAdvisor().assess("postgresql", {"pool_size": 2}, locale="en")
+        >>> report.dynamic, report.supported, report.error_code
+        (False, True, 'READINESS_STATIC_ONLY')
     """
 
     db_type: str
@@ -104,7 +118,42 @@ class EngineReadinessReport:
     checked_at: datetime
     dynamic: bool
     supported: bool
-    error: str | None = None
+    error_code: ReadinessErrorCode | None = None
+    error_params: Mapping[str, str] = field(default_factory=dict, hash=False)
+    locale: Locale = DEFAULT_LOCALE
+
+    @property
+    def error(self) -> str | None:
+        """El motivo de :attr:`error_code` en :attr:`locale`, para logs y para quien no traduzca."""
+        return self.error_in(Translator(self.locale))
+
+    def error_in(self, translator: Translator) -> str | None:
+        """El motivo de :attr:`error_code` en el idioma de ``translator``; ``None`` sin ``error_code``."""
+        if self.error_code is None:
+            return None
+        return translator.t(f"{_ADVISOR_NAMESPACE}.{self.error_code.lower()}", **self.error_params)
+
+    def in_locale(self, locale: str) -> EngineReadinessReport:
+        """El mismo informe con las recomendaciones en ``locale`` (8.0.0).
+
+        Raises:
+            InvalidArgumentError: Si el idioma no está soportado (``LOCALE_UNSUPPORTED``).
+        """
+        target: Locale = validate_locale(locale)
+        if target == self.locale:
+            return self
+        translator = Translator(target)
+        findings = tuple(replace(f, recommendation=f.recommendation_in(translator)) for f in self.findings)
+        return replace(self, findings=findings, locale=target)
+
+
+def readiness_error(code: ReadinessErrorCode, exc: BaseException | None = None) -> dict[str, Any]:
+    """Argumentos ``error_code`` y ``error_params`` de un :class:`EngineReadinessReport` (8.0.0).
+
+    Del error solo se guarda el tipo: su mensaje puede llevar la URL de conexión.
+    """
+    params: dict[str, str] = {} if exc is None else {"exception": type(exc).__name__}
+    return {"error_code": code, "error_params": params}
 
 
 class ConnParamReader:

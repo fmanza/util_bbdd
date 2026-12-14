@@ -64,6 +64,13 @@ class ReadinessReportView(Protocol):
 ReadinessBlock = tuple[str, ReadinessReportView | None]
 
 
+def _error(report: Any, translator: Translator) -> str | None:
+    """El motivo de no tener checks dinámicos en el idioma de ``translator`` si el informe trae ``error_in`` (8.0.0)."""
+    in_language = getattr(report, "error_in", None)
+    error: str | None = in_language(translator) if callable(in_language) else report.error
+    return error
+
+
 def _recommendation(finding: Any, translator: Translator) -> str:
     """La recomendación en el idioma de ``translator`` si el hallazgo la trae con código (6.0.0); si no, la de siempre."""
     in_language = getattr(finding, "recommendation_in", None)
@@ -114,7 +121,8 @@ class ReadinessRows:
             notices.append(tr.t("audit.readiness.notice.unsupported", db_type=report.db_type))
         else:
             if not report.dynamic:
-                reason = f": {report.error}" if report.error else ""
+                error = _error(report, tr)
+                reason = f": {error}" if error else ""
                 notices.append(tr.t("audit.readiness.notice.static_only", reason=reason))
             if not rows:
                 notices.append(tr.t("audit.readiness.notice.no_findings"))
