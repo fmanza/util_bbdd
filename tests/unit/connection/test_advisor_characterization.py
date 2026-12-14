@@ -219,6 +219,20 @@ class FakeServerConnection:
             return self._one(match.group(1))
         if match := re.match(r"pragma ([a-z_]+)$", lower):
             return self._one(match.group(1))
+        # 8.0.0 (U-14.4): comprobaciones de escritura y carga; la caracterización no les da valores (sin filas).
+        if any(
+            marker in lower
+            for marker in (
+                "variable_name in (",
+                "pg_is_in_recovery",
+                "databasepropertyex",
+                "is_read_committed_snapshot_on",
+                "nls_session_parameters",
+                "nls_database_parameters",
+                "v$database",
+            )
+        ):
+            return _Result([])
         if "sys.configurations" in lower:
             return self._one((params or {}).get("n", ""))
         if "sys.databases" in lower:

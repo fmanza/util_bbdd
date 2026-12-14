@@ -8,6 +8,7 @@ import time
 
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import patch
 
 import pytest
@@ -73,10 +74,10 @@ def test_waits_for_a_verification_in_progress_in_another_thread(tmp_path: Path) 
     started, release = threading.Event(), threading.Event()
     original = EngineReadinessAdvisor._verify_and_store
 
-    def _slow(self: EngineReadinessAdvisor, target: Engine) -> None:
+    def _slow(self: EngineReadinessAdvisor, target: Engine, facts: Any = None) -> None:
         started.set()
         release.wait(5)
-        original(self, target)
+        original(self, target, facts)
 
     with patch.object(EngineReadinessAdvisor, "_verify_and_store", _slow):
         worker = threading.Thread(target=EngineReadinessAdvisor().report_once, args=(engine,))
@@ -95,7 +96,7 @@ def test_timeout_returns_a_report_with_the_reason(tmp_path: Path) -> None:
     engine = _engine(tmp_path)
     release = threading.Event()
 
-    def _blocked(self: EngineReadinessAdvisor, target: Engine) -> None:
+    def _blocked(self: EngineReadinessAdvisor, target: Engine, facts: Any = None) -> None:
         release.wait(5)
 
     with patch.object(EngineReadinessAdvisor, "_verify_and_store", _blocked):

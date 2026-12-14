@@ -6,9 +6,9 @@
 |---|---|---|
 | PLAN + AUDIT_PLAN | Aprobado («Aprobar y empezar», D14-1…D14-8 con las recomendaciones) | — (sin commit) |
 | U-14.1 catálogo tipado | Hecho | `3a58cc3c` |
-| U-14.2 vocabulario + `migrate_conn_params` | Hecho | ver `git log` |
-| U-14.3 readiness con `locale` + `error_code` | Pendiente | — |
-| U-14.4 categorías, propósitos, comprobaciones | Pendiente | — |
+| U-14.2 vocabulario + `migrate_conn_params` | Hecho | `a2cda661` |
+| U-14.3 readiness con `locale` + `error_code` | Hecho | `397e77db` |
+| U-14.4 categorías, propósitos, comprobaciones | Hecho | ver `git log` |
 | U-14.5 `readiness_catalog` | Pendiente | — |
 | U-14.6 documentación | Pendiente | — |
 | VERSION 8.0.0 | Pendiente | — |
@@ -38,6 +38,26 @@
 - Hallazgo: `SyncDatabaseManager(use_pool=False)` traducía dos veces los parámetros y perdía `options` y el TLS de
   MariaDB; también el pool de SQL Server. Corregido.
 - Sin verificar: TCPS de Oracle (el banco no lo expone): `tls_ca` de Oracle queda fuera (D14-8).
+
+## Decisiones de IMPLEMENT U-14.3/U-14.4
+
+- `EngineReadinessReport.error` es una propiedad derivada de `error_code`/`error_params`/`locale` (no un campo): no
+  puede desincronizarse del código. Los informes se crean en español y `in_locale()` los traduce al final.
+- Clasificación: en lugar de un `finding(check_id, …)` en cada uno de los ~80 hallazgos, `EngineReadinessAdvisor.check`
+  aplica `classify()` a todos con el registro `connection/_readiness_checks.py` (clave `(familia, param)`). Mismo
+  resultado (una sola fuente de `category`/`purposes`) con menos cambios; un hallazgo sin comprobación registrada lanza
+  `KeyError`, y la caracterización (216 casos) lo ejercita.
+- Hechos del catálogo: los evalúa `connection/_readiness_facts_checks.py`; `LogSpace`/`TablespaceQuota` son Protocols
+  en `connection` y dataclasses en `metadata/readiness_facts.py` para no crear el import `metadata → connection`
+  (`gen_arquitectura_capas.py` lo detectó).
+
+## Verificado en IMPLEMENT U-14.4 (banco local, 2026-12-15; `build/logs/ola14_u144_bench.txt`)
+
+- `get_engine_readiness()` con hechos del catálogo en los cinco motores: 0,01–0,04 s por informe con el engine ya
+  creado (objetivo < 1 s). Valores reales: MySQL `log_bin=ON` (INFO), PostgreSQL `max_wal_size=1GB` (INFO), SQL Server
+  RCSI OFF y log con crecimiento en % (INFO), compatibilidad 160, Oracle `NLS_DATE_FORMAT=DD-MON-RR` (WARNING),
+  `MAX_STRING_SIZE=STANDARD` (INFO), cuota ilimitada.
+- Oracle: el usuario `bench` lee `v$parameter` pero no `v$database`: `open_mode` no sale (sin hallazgo, no INFO).
 
 ## Pendiente de verificar (en IMPLEMENT)
 - Umbrales de SQL Server y Oracle (log, `NLS_*`, `MAX_STRING_SIZE`, cuota) con el banco levantado (U-14.4).

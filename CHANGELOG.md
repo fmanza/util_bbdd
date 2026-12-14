@@ -35,6 +35,21 @@ migración: `docs/guides/api_8_0_migration.md`.
   `get_engine_readiness()` de los dos managers: las recomendaciones salen ya en ese idioma (un idioma no soportado →
   `LOCALE_UNSUPPORTED`). `EngineReadinessReport.in_locale(locale)` traduce un informe ya hecho y `error_in(translator)`
   da el motivo en otro idioma (G80).
+- **readiness**: cada `AdvisoryFinding` lleva `check` (identificador estable de la comprobación), `category`
+  (`connection`/`pool`/`server`/`session`/`privileges`/`storage`) y `purposes` (`read`/`write`/`bulk`), copiados de un
+  registro único; `purpose=` en `assess`/`assess_async`/`get_engine_readiness` deja solo los hallazgos que importan para
+  ese uso (`READINESS_PURPOSE_INVALID` si no es válido) (G81).
+- **readiness**: comprobaciones de escritura y carga: solo lectura (PostgreSQL `transaction_read_only`/recuperación,
+  MySQL/MariaDB `read_only`/`super_read_only`, SQL Server `Updateability`, Oracle `open_mode`, SQLite `query_only`);
+  privilegio de tablas temporales (PostgreSQL, MySQL, MariaDB); `max_wal_size`, límites de sesión
+  (`statement_timeout`, `lock_timeout`, `idle_in_transaction_session_timeout`), `server_encoding` y `DateStyle` en
+  PostgreSQL; `sql_mode`, `character_set_server`, `net_*_timeout`, `wait_timeout`, `innodb_lock_wait_timeout` y
+  `log_bin` en MySQL/MariaDB; nivel de compatibilidad, uso y crecimiento del log y `READ_COMMITTED_SNAPSHOT` en SQL
+  Server; formatos NLS de la sesión, `NLS_CHARACTERSET`, `MAX_STRING_SIZE` y cuota del tablespace por defecto en
+  Oracle; `foreign_keys` en SQLite (G81).
+- **metadata**: `metadata.readiness_facts.CatalogReadinessFacts`, los hechos del catálogo (privilegios, log, cuota)
+  que usan esas comprobaciones; los managers y `BulkCrud` los pasan solos. Con `EngineReadinessAdvisor` directo, sin
+  `facts=`, esas comprobaciones salen como INFO `readiness_check_skipped`.
 
 ### Changed
 
@@ -52,7 +67,12 @@ migración: `docs/guides/api_8_0_migration.md`.
 - **connection**: MySQL `tls_mode` vale `prefer` por defecto, que es lo que ya hacía PyMySQL 2.x sin opciones TLS
   (cifra si el servidor lo ofrece, sin validar); `tls_mode="disable"` ahora sí apaga el TLS. MariaDB sync con
   `tls_mode="verify-full"` se rechaza al conectar (Connector/Python no comprueba el nombre del host).
-- **readiness**: los checks citan los nombres nuevos (`tls_mode`, `driver`, `pool_recycle`, `lock_timeout`).
+- **readiness**: los checks citan los nombres nuevos (`tls_mode`, `driver`, `pool_recycle`, `lock_timeout`) y sus
+  códigos se renombran: `postgresql_sslmode_info` → `postgresql_tls_mode_info`, `oracle_max_lifetime_warning` →
+  `oracle_pool_recycle_warning`, `sqlite_timeout_warning` → `sqlite_lock_timeout_warning`,
+  `sqlserver_sql_server_driver_info` → `sqlserver_driver_info`.
+- **readiness**: `max_allowed_packet` de MySQL/MariaDB: WARNING por debajo de 16 MiB e INFO por debajo de 64 MiB
+  (antes, WARNING por debajo de 64 MiB).
 - **readiness** (rompe): `EngineReadinessReport.error` pasa a ser una propiedad derivada de los campos nuevos
   `error_code` (`READINESS_STATIC_ONLY`, `READINESS_NO_ENGINE`, `READINESS_NO_CONNECTION`, `READINESS_UNAVAILABLE`,
   `READINESS_INTERNAL_ERROR`) y `error_params` (solo `exception`, el tipo), en el idioma del campo `locale`; ya no se
@@ -70,6 +90,8 @@ migración: `docs/guides/api_8_0_migration.md`.
 - **connection**: parámetros sin efecto o sin equivalente: PostgreSQL `options`, `fallback_application_name`,
   `tcp_keepalives_*` y `target_session_attrs`; MariaDB `pool_name` (el pool genera uno propio); SQL Server `as_dict`;
   Oracle `encoding`; SQLite `check_same_thread`, `cached_statements` y `pool_size`.
+- **readiness**: el INFO `arraysize/prefetchrows` de Oracle (`oracle_arraysize_prefetchrows_info`): son parámetros
+  del cursor, no de la conexión, y no afectan a la carga.
 
 ### Fixed
 

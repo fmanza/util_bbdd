@@ -52,7 +52,7 @@ class OracleVariableValidator:
                         level="WARNING",
                         param="pool_recycle",
                         current=f"{max_lifetime}s",
-                        **advice("oracle_max_lifetime_warning"),
+                        **advice("oracle_pool_recycle_warning"),
                     )
                 )
             else:
@@ -65,22 +65,13 @@ class OracleVariableValidator:
                     )
                 )
 
-        # arraysize y prefetchrows son parámetros de cursor, no de conexión
-        findings.append(
-            AdvisoryFinding(
-                level="INFO",
-                param="arraysize/prefetchrows",
-                current="",
-                **advice("oracle_arraysize_prefetchrows_info"),
-            )
-        )
-
         return findings
 
     def check_dynamic(self, connection: Any, conn_params: dict[str, Any]) -> list[AdvisoryFinding]:
         """Checks dinámicos vía v$parameter; requiere SELECT ANY DICTIONARY."""
         _ = conn_params  # Se acepta por compatibilidad con la API; no se usa en el chequeo dinámico.
-        findings: list[AdvisoryFinding] = []
+        # 8.0.0: NLS de la sesión y de la base de datos (vistas sin privilegios), antes del corte por v$parameter.
+        findings: list[AdvisoryFinding] = self._nls_findings(connection)
 
         # Verificar si hay acceso a v$parameter
         if not self._can_read_v_parameter(connection):
@@ -153,7 +144,94 @@ class OracleVariableValidator:
                 )
             )
 
+        findings.extend(self._privileged_write_findings(connection))
         return findings
+
+    def _nls_findings(self, connection: Any) -> list[AdvisoryFinding]:
+        """Formatos de fecha y número de la sesión y juego de caracteres de la base de datos (8.0.0)."""
+        findings: list[AdvisoryFinding] = []
+        rows = self._rows(
+            connection,
+            "SELECT parameter, value FROM nls_session_parameters "
+            "WHERE parameter IN ('NLS_DATE_FORMAT', 'NLS_TIMESTAMP_FORMAT', 'NLS_NUMERIC_CHARACTERS')",
+        )
+        session = {str(name).upper(): str(value or "") for name, value in rows}
+        for name in ("NLS_DATE_FORMAT", "NLS_TIMESTAMP_FORMAT"):
+            if name not in session:
+                continue
+            fmt = session[name]
+            four_digits = any(token in fmt.upper() for token in ("YYYY", "RRRR", "SYYYY"))
+            param = name.lower()
+            findings.append(
+                AdvisoryFinding(
+                    level="OK" if four_digits else "WARNING",
+                    param=param,
+                    current=fmt,
+                    **(advice("") if four_digits else advice("oracle_nls_date_format_warning", param=param)),
+                )
+            )
+        if "NLS_NUMERIC_CHARACTERS" in session:
+            chars = session["NLS_NUMERIC_CHARACTERS"]
+            dot = chars.startswith(".")
+            findings.append(
+                AdvisoryFinding(
+                    level="OK" if dot else "INFO",
+                    param="nls_numeric_characters",
+                    current=chars,
+                    **advice("" if dot else "oracle_nls_numeric_characters_info"),
+                )
+            )
+        charset_rows = self._rows(
+            connection, "SELECT value FROM nls_database_parameters WHERE parameter = 'NLS_CHARACTERSET'"
+        )
+        if charset_rows:
+            charset = str(charset_rows[0][0] or "")
+            utf8 = charset.upper() == "AL32UTF8"
+            findings.append(
+                AdvisoryFinding(
+                    level="OK" if utf8 else "INFO",
+                    param="nls_characterset",
+                    current=charset,
+                    **advice("" if utf8 else "oracle_nls_characterset_info"),
+                )
+            )
+        return findings
+
+    def _privileged_write_findings(self, connection: Any) -> list[AdvisoryFinding]:
+        """``open_mode`` (``v$database``) y ``max_string_size`` (``v$parameter``); necesitan SELECT_CATALOG_ROLE."""
+        findings: list[AdvisoryFinding] = []
+        rows = self._rows(connection, "SELECT open_mode FROM v$database")
+        if rows:
+            mode = str(rows[0][0] or "")
+            read_only = "READ ONLY" in mode.upper()
+            findings.append(
+                AdvisoryFinding(
+                    level="CRITICAL" if read_only else "OK",
+                    param="open_mode",
+                    current=mode,
+                    **advice("oracle_open_mode_critical" if read_only else ""),
+                )
+            )
+        size = self._read_str_param(connection, "max_string_size")
+        if size is not None:
+            standard = size.upper() == "STANDARD"
+            findings.append(
+                AdvisoryFinding(
+                    level="INFO" if standard else "OK",
+                    param="max_string_size",
+                    current=size.upper(),
+                    **advice("oracle_max_string_size_info" if standard else ""),
+                )
+            )
+        return findings
+
+    @staticmethod
+    def _rows(connection: Any, sql: str) -> list[Any]:
+        """Filas de ``sql`` (constante de este módulo); ``[]`` si falla."""
+        try:
+            return list(connection.execute(text(sql)).fetchall())
+        except SQLAlchemyError:
+            return []
 
     @staticmethod
     def _threshold_finding(

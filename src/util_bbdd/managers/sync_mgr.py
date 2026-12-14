@@ -35,6 +35,7 @@ from .._drivers import (
     get_supported_db_types,
     validate_db_type,
 )
+from ..connection._advisory import Purpose
 from ..connection.close import parse_close_timeout
 from ..connection.factory import ConnectionFactory
 from ..connection.params import ConnectionParamsManager
@@ -49,6 +50,7 @@ from ..metadata import (
 )
 from ..metadata.catalog_registry import get_catalog_dialect
 from ..metadata.model import ALL_KINDS, Kind, SchemaSnapshot
+from ..metadata.readiness_facts import CatalogReadinessFacts
 from ..metadata.source import CatalogSource
 from ..query import DatabaseQueries
 from ..results import CustomQueryResult, RowOrNone
@@ -925,7 +927,7 @@ class SyncDatabaseManager(SyncCatalogFacade, DatabaseManagerSharedMixin):
             self._sqlalchemy_engine = engine
         return engine
 
-    def get_engine_readiness(self, *, locale: str = "es") -> EngineReadinessReport:
+    def get_engine_readiness(self, *, locale: str = "es", purpose: Purpose | None = None) -> EngineReadinessReport:
         """Verifica las condiciones de ejecución del motor (``EngineReadinessAdvisor.assess``).
 
         Los checks estáticos usan los ``conn_params`` del manager; los dinámicos, una conexión de
@@ -934,6 +936,8 @@ class SyncDatabaseManager(SyncCatalogFacade, DatabaseManagerSharedMixin):
 
         Args:
             locale: Idioma de las recomendaciones y de ``error`` (``es`` o ``en``; 8.0.0).
+            purpose: Solo los hallazgos que importan para ``read``, ``write`` o ``bulk`` (8.0.0); ``None``, todos.
+                Los privilegios y el espacio se leen del catálogo (``CatalogReadinessFacts``).
 
         Returns:
             Hallazgos y condiciones de la verificación.
@@ -953,11 +957,18 @@ class SyncDatabaseManager(SyncCatalogFacade, DatabaseManagerSharedMixin):
             engine = self.get_sqlalchemy_engine()
         except Exception as exc:
             self.logger.debug(f"get_engine_readiness: sin engine para '{self.db_type}': {type(exc).__name__}")
-            report = advisor.assess(self.db_type, self.conn_params, locale=locale)
+            report = advisor.assess(self.db_type, self.conn_params, locale=locale, purpose=purpose)
             if not report.supported:
                 return report
             return replace(report, error_code="READINESS_NO_ENGINE", error_params={"exception": type(exc).__name__})
-        return advisor.assess(self.db_type, self.conn_params, engine=engine, locale=locale)
+        return advisor.assess(
+            self.db_type,
+            self.conn_params,
+            engine=engine,
+            locale=locale,
+            purpose=purpose,
+            facts=CatalogReadinessFacts,
+        )
 
     # ==================== CONTEXT MANAGER ====================
 

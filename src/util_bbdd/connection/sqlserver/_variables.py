@@ -83,7 +83,7 @@ class SQLServerVariableValidator:
                     level="INFO",
                     param="driver",
                     current="pymssql",
-                    **advice("sqlserver_sql_server_driver_info"),
+                    **advice("sqlserver_driver_info"),
                 )
             )
         else:
@@ -99,8 +99,54 @@ class SQLServerVariableValidator:
             self._cost_threshold_finding(self._read_config_int(connection, "cost threshold for parallelism")),
             self._fill_factor_finding(self._read_config_int(connection, "fill factor (%)")),
             self._recovery_model_finding(self._read_recovery_model(connection, database) if database else None),
+            self._updateability_finding(
+                self._read_str(
+                    connection, "SELECT CAST(DATABASEPROPERTYEX(DB_NAME(), 'Updateability') AS NVARCHAR(20))"
+                )
+            ),
+            self._rcsi_finding(
+                self._read_str(
+                    connection,
+                    "SELECT CAST(is_read_committed_snapshot_on AS INT) FROM sys.databases WHERE name = DB_NAME()",
+                )
+            ),
         )
         return [finding for finding in checks if finding is not None]
+
+    @staticmethod
+    def _updateability_finding(value: str | None) -> AdvisoryFinding | None:
+        """8.0.0: base de datos ``READ_ONLY`` (``DATABASEPROPERTYEX``) → CRITICAL."""
+        if value is None:
+            return None
+        read_only = value.upper() == "READ_ONLY"
+        return AdvisoryFinding(
+            level="CRITICAL" if read_only else "OK",
+            param="updateability",
+            current=value,
+            **advice("sqlserver_updateability_critical" if read_only else ""),
+        )
+
+    @staticmethod
+    def _rcsi_finding(value: str | None) -> AdvisoryFinding | None:
+        """8.0.0: sin ``READ_COMMITTED_SNAPSHOT`` las escrituras largas bloquean a los lectores (INFO)."""
+        if value is None:
+            return None
+        on = value == "1"
+        return AdvisoryFinding(
+            level="OK" if on else "INFO",
+            param="is_read_committed_snapshot_on",
+            current="ON" if on else "OFF",
+            **advice("" if on else "sqlserver_read_committed_snapshot_info"),
+        )
+
+    @staticmethod
+    def _read_str(connection: Any, sql: str) -> str | None:
+        """Primera columna de ``sql`` (constante de este módulo) como texto; ``None`` si falla o no hay fila."""
+        try:
+            row = connection.execute(text(sql)).fetchone()
+        except SQLAlchemyError:
+            return None
+        return None if row is None or row[0] is None else str(row[0]).strip()
 
     @staticmethod
     def _maxdop_finding(maxdop: int | None) -> AdvisoryFinding | None:

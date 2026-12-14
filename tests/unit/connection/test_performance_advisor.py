@@ -370,10 +370,9 @@ class TestOracleStaticChecks:
         f = _find(findings, "pool_recycle")
         assert f is not None and f.level == "OK"
 
-    def test_arraysize_info_always_present(self) -> None:
-        findings = self._check({"pool_size": 10})
-        f = _find(findings, "arraysize/prefetchrows")
-        assert f is not None and f.level == "INFO"
+    def test_arraysize_info_was_removed(self) -> None:
+        """8.0.0: arraysize/prefetchrows son del cursor, no de la conexión; ya no se informan."""
+        assert _find(self._check({"pool_size": 10}), "arraysize/prefetchrows") is None
 
 
 # ─── MySQL/MariaDB static checks ──────────────────────────────────────────────

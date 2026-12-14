@@ -45,3 +45,17 @@ def fetch_identity_generation_sql(*, with_owner: bool) -> str:
 __all__: list[str] = [
     "fetch_identity_generation_sql",
 ]
+
+
+def fetch_default_tablespace_quota_sql() -> str:
+    """SQL de la cuota del usuario en su tablespace por defecto (8.0.0, readiness); sin privilegios especiales.
+
+    Returns:
+        str: SQL con una fila ``(tablespace, unlimited_privilege, max_bytes, bytes)``; ``max_bytes``/``bytes`` son
+        ``NULL`` si no hay cuota en ese tablespace y ``max_bytes = -1`` si es ilimitada.
+    """
+    return (
+        "SELECT u.default_tablespace, "
+        "(SELECT COUNT(*) FROM session_privs WHERE privilege = 'UNLIMITED TABLESPACE'), q.max_bytes, q.bytes "
+        "FROM user_users u LEFT JOIN user_ts_quotas q ON q.tablespace_name = u.default_tablespace"
+    )

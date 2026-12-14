@@ -16,6 +16,7 @@ from .._core.exceptions import DatabaseOperationError, QueryError, ValidationErr
 from .._core.i18n import validate_locale
 from .._drivers import get_database_validator, get_db_type_info, get_supported_db_types, validate_db_type
 from ..async_utils import maybe_await
+from ..connection._advisory import Purpose
 from ..connection.close import AsyncCloseMode, normalize_close_mode
 from ..connection.factory import ConnectionFactory
 from ..connection.params import ConnectionParamsManager
@@ -29,6 +30,7 @@ from ..metadata import (
 )
 from ..metadata.catalog_registry import get_catalog_dialect
 from ..metadata.model import ALL_KINDS, Kind, SchemaSnapshot
+from ..metadata.readiness_facts import CatalogReadinessFacts
 from ..metadata.source import AsyncCatalogSource
 from ..results import CustomQueryResult, ResultNormalizer, RowOrNone
 from ._catalog_executor import AsyncManagerCatalogExecutor
@@ -659,7 +661,9 @@ class AsyncDatabaseManager(AsyncCatalogFacade, DatabaseManagerSharedMixin):
         self._sqlalchemy_engine = engine
         return engine
 
-    async def get_engine_readiness(self, *, locale: str = "es") -> EngineReadinessReport:
+    async def get_engine_readiness(
+        self, *, locale: str = "es", purpose: Purpose | None = None
+    ) -> EngineReadinessReport:
         """Verifica las condiciones de ejecución del motor (``EngineReadinessAdvisor.assess_async``).
 
         Equivalente async de ``SyncDatabaseManager.get_engine_readiness`` (T-10, 2026-10-16): los checks estáticos usan
@@ -669,6 +673,8 @@ class AsyncDatabaseManager(AsyncCatalogFacade, DatabaseManagerSharedMixin):
 
         Args:
             locale: Idioma de las recomendaciones y de ``error`` (``es`` o ``en``; 8.0.0).
+            purpose: Solo los hallazgos que importan para ``read``, ``write`` o ``bulk`` (8.0.0); ``None``, todos.
+                Los privilegios y el espacio se leen del catálogo (``CatalogReadinessFacts``).
 
         Returns:
             Hallazgos y condiciones de la verificación.
@@ -688,11 +694,18 @@ class AsyncDatabaseManager(AsyncCatalogFacade, DatabaseManagerSharedMixin):
             engine = await self.get_sqlalchemy_engine()
         except Exception as exc:
             self.logger.debug(f"get_engine_readiness: sin engine para '{self.db_type}': {type(exc).__name__}")
-            report = advisor.assess(self.db_type, self.conn_params, locale=locale)
+            report = advisor.assess(self.db_type, self.conn_params, locale=locale, purpose=purpose)
             if not report.supported:
                 return report
             return replace(report, error_code="READINESS_NO_ENGINE", error_params={"exception": type(exc).__name__})
-        return await advisor.assess_async(self.db_type, self.conn_params, engine=engine, locale=locale)
+        return await advisor.assess_async(
+            self.db_type,
+            self.conn_params,
+            engine=engine,
+            locale=locale,
+            purpose=purpose,
+            facts=CatalogReadinessFacts,
+        )
 
     @staticmethod
     def get_supported_db_types() -> list[str]:

@@ -97,6 +97,29 @@ class MySQLVariableValidator:
 
         return result
 
+    #: Variables de texto de escritura y carga que lee :meth:`read_text_variables` (8.0.0); van en un ``IN`` literal.
+    TEXT_VARIABLES: tuple[str, ...] = (
+        "read_only",
+        "super_read_only",
+        "sql_mode",
+        "character_set_server",
+        "net_read_timeout",
+        "net_write_timeout",
+        "wait_timeout",
+        "innodb_lock_wait_timeout",
+        "log_bin",
+    )
+
+    def read_text_variables(self) -> dict[str, str]:
+        """Las variables de :attr:`TEXT_VARIABLES` que existen (``super_read_only`` solo en MySQL), como texto.
+
+        Raises:
+            SQLAlchemyError: Si la consulta falla (el readiness lo captura).
+        """
+        names = ", ".join(f"'{name}'" for name in self.TEXT_VARIABLES)
+        rows = self._connection.execute(text(f"SHOW VARIABLES WHERE Variable_name IN ({names})")).fetchall()
+        return {str(row[0]).lower(): str(row[1]) for row in rows}
+
     def validate(self, required: dict[str, int]) -> dict[str, bool]:
         """Valida que valores actuales del servidor sean >= a los requeridos.
 

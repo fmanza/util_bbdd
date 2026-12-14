@@ -37,6 +37,17 @@ def reset_warned() -> None:
         _WARNED.clear()
 
 
+Category = Literal["connection", "pool", "server", "session", "privileges", "storage"]
+"""Grupo de una comprobación del readiness (8.0.0): parámetros de conexión, pool, configuración del servidor, de la
+sesión, privilegios del usuario o espacio de almacenamiento."""
+
+Purpose = Literal["read", "write", "bulk"]
+"""Para qué importa una comprobación (8.0.0): leer (documentación, comparación), escribir (migración aplicada) o carga
+masiva (``bulk``, ``dump``)."""
+
+ALL_PURPOSES: frozenset[Purpose] = frozenset({"read", "write", "bulk"})
+
+
 @dataclass(frozen=True, slots=True)
 class AdvisoryFinding:
     """Un hallazgo del verificador de condiciones de ejecución de un motor de BD.
@@ -48,6 +59,10 @@ class AdvisoryFinding:
         recommendation: Recomendación en el idioma del informe (``EngineReadinessReport.locale``; vacía en los OK).
         code: Clave estable de la recomendación en ``data/i18n/<idioma>/advisor.json`` (6.0.0); vacía si no hay.
         params: Valores de los marcadores de la recomendación (6.0.0).
+        check: Identificador de la comprobación que lo emitió (``readiness_catalog``; 8.0.0); vacío si se construyó a
+            mano.
+        category: Grupo de la comprobación (8.0.0).
+        purposes: Para qué importa (8.0.0); ``purpose=`` de ``assess`` filtra por aquí.
     """
 
     level: Literal["OK", "INFO", "WARNING", "CRITICAL"]
@@ -56,6 +71,9 @@ class AdvisoryFinding:
     recommendation: str
     code: str = ""
     params: Mapping[str, object] = field(default_factory=dict, hash=False)
+    check: str = ""
+    category: Category = "server"
+    purposes: frozenset[Purpose] = ALL_PURPOSES
 
     def recommendation_in(self, translator: Translator) -> str:
         """La recomendación en el idioma de ``translator`` (6.0.0); sin ``code``, :attr:`recommendation` tal cual."""
@@ -212,6 +230,73 @@ class ConnParamReader:
             return None
 
 
+class LogSpace(Protocol):
+    """Uso del log de transacciones de SQL Server (8.0.0).
+
+    Attributes:
+        used_percent: Porcentaje usado (``sys.dm_db_log_space_usage``).
+        percent_growth: True si algún fichero de log crece en porcentaje (``sys.database_files``).
+    """
+
+    @property
+    def used_percent(self) -> float: ...
+
+    @property
+    def percent_growth(self) -> bool: ...
+
+
+class TablespaceQuota(Protocol):
+    """Cuota del usuario de Oracle en su tablespace por defecto (8.0.0).
+
+    Attributes:
+        tablespace: Tablespace por defecto (``user_users``).
+        unlimited: True con ``UNLIMITED TABLESPACE`` o cuota ``-1``.
+        max_bytes: Cuota en bytes; ``None`` sin fila en ``user_ts_quotas`` (sin cuota) o si es ilimitada.
+        used_bytes: Bytes usados en ese tablespace.
+    """
+
+    @property
+    def tablespace(self) -> str: ...
+
+    @property
+    def unlimited(self) -> bool: ...
+
+    @property
+    def max_bytes(self) -> int | None: ...
+
+    @property
+    def used_bytes(self) -> int: ...
+
+
+class ReadinessFacts(Protocol):
+    """Hechos del catálogo que necesitan algunas comprobaciones del readiness (8.0.0, D14-1).
+
+    ``connection`` (capa 4) no puede importar ``metadata`` (capa 5): la implementación es
+    ``util_bbdd.metadata.readiness_facts.CatalogReadinessFacts`` y la pasan los managers y ``BulkCrud``. Cada método
+    devuelve ``None`` cuando el dato no se puede saber (motor que no aplica, falta de permiso).
+    """
+
+    def temp_tables_privilege(self) -> bool | None:
+        """Si el usuario puede crear tablas temporales (PostgreSQL, MySQL, MariaDB)."""
+        ...
+
+    def compatibility_level(self) -> int | None:
+        """Nivel de compatibilidad de la base de datos (SQL Server)."""
+        ...
+
+    def log_space(self) -> LogSpace | None:
+        """Uso y crecimiento del log (SQL Server); ``None`` sin ``VIEW DATABASE STATE``."""
+        ...
+
+    def tablespace_quota(self) -> TablespaceQuota | None:
+        """Cuota en el tablespace por defecto (Oracle)."""
+        ...
+
+
+#: Crea los :class:`ReadinessFacts` sobre la conexión de los checks dinámicos.
+ReadinessFactsFactory = Callable[[Any], ReadinessFacts]
+
+
 class ReadinessValidator(Protocol):
     """Checks de un motor para ``EngineReadinessAdvisor`` (Strategy; T-06, 2026-10-16).
 
@@ -238,10 +323,18 @@ def fmt_bytes(size_bytes: int) -> str:
 
 
 __all__: list[str] = [
+    "ALL_PURPOSES",
     "AdvisoryFinding",
+    "Category",
     "ConnParamReader",
     "EngineReadinessReport",
+    "LogSpace",
+    "Purpose",
+    "ReadinessErrorCode",
+    "ReadinessFacts",
+    "ReadinessFactsFactory",
     "ReadinessValidator",
+    "TablespaceQuota",
     "advice",
     "fmt_bytes",
     "reset_warned",

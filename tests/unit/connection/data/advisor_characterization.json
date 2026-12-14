@@ -65,7 +65,7 @@
    "WARNING",
    "max_allowed_packet",
    "4.0 MB",
-   "Recomendado ≥64.0 MB; SET GLOBAL max_allowed_packet = 67108864; (requiere SUPER o SYSTEM_VARIABLES_ADMIN)"
+   "max_allowed_packet < 16 MiB: los INSERT multi-fila y los valores grandes fallan con 'Packet too large'; SET GLOBAL max_allowed_packet = 67108864;"
   ],
   [
    "WARNING",
@@ -84,6 +84,12 @@
    "innodb_write_io_threads",
    "1",
    "En servidores SSD con ≥4 CPUs: aumentar a nCPU/2 para paralelismo de escritura; en my.cnf (innodb_write_io_threads = <n>): en MySQL no es dinámica y requiere reinicio"
+  ],
+  [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ]
  ],
  "mariadb|bajos|mysql_8030": [
@@ -128,6 +134,12 @@
    "innodb_redo_log_capacity",
    "100.0 MB",
    "Para bulk en datasets >10GB: aumentar a 1–2 GB (actual: 100.0 MB); evita checkpoints frecuentes del redo log; dinámica: SET GLOBAL innodb_redo_log_capacity = 2147483648;"
+  ],
+  [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -186,6 +198,12 @@
    "Durabilidad reducida: si cae el sistema operativo se pierde hasta ~1 s de commits confirmados; aceptable solo durante una ventana de carga; al terminar: SET GLOBAL innodb_flush_log_at_trx_commit = 1;"
   ],
   [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
    "OK",
    "innodb_buffer_pool_size",
    "8.0 GB",
@@ -240,6 +258,12 @@
    "pool_timeout",
    "5s",
    "Recomendado ≥10 s para evitar timeouts en picos de carga"
+  ],
+  [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ]
  ],
  "mariadb|bajos|sin_conexion": [
@@ -318,6 +342,12 @@
    "Para bulk en datasets >10GB: aumentar a 1–2 GB (actual: 48.0 MB); evita rotación frecuente de redo log; MySQL 8.0.30+: ajustar innodb_redo_log_capacity (dinámica; innodb_log_file_size está obsoleta); MySQL 5.7 y MariaDB < 10.9: en my.cnf, requiere reinicio"
   ],
   [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
    "OK",
    "max_allowed_packet",
    "64.0 MB",
@@ -347,7 +377,7 @@
    "WARNING",
    "max_allowed_packet",
    "4.0 MB",
-   "Recomendado ≥64.0 MB; SET GLOBAL max_allowed_packet = 67108864; (requiere SUPER o SYSTEM_VARIABLES_ADMIN)"
+   "max_allowed_packet < 16 MiB: los INSERT multi-fila y los valores grandes fallan con 'Packet too large'; SET GLOBAL max_allowed_packet = 67108864;"
   ],
   [
    "WARNING",
@@ -366,6 +396,12 @@
    "innodb_write_io_threads",
    "1",
    "En servidores SSD con ≥4 CPUs: aumentar a nCPU/2 para paralelismo de escritura; en my.cnf (innodb_write_io_threads = <n>): en MySQL no es dinámica y requiere reinicio"
+  ],
+  [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -404,6 +440,12 @@
    "innodb_redo_log_capacity",
    "100.0 MB",
    "Para bulk en datasets >10GB: aumentar a 1–2 GB (actual: 100.0 MB); evita checkpoints frecuentes del redo log; dinámica: SET GLOBAL innodb_redo_log_capacity = 2147483648;"
+  ],
+  [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -456,6 +498,12 @@
    "Durabilidad reducida: si cae el sistema operativo se pierde hasta ~1 s de commits confirmados; aceptable solo durante una ventana de carga; al terminar: SET GLOBAL innodb_flush_log_at_trx_commit = 1;"
   ],
   [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
    "OK",
    "autocommit",
    "False",
@@ -505,6 +553,12 @@
   ]
  ],
  "mariadb|buenos|servidor_caido": [
+  [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
   [
    "OK",
    "autocommit",
@@ -568,6 +622,12 @@
    "innodb_log_file_size",
    "48.0 MB",
    "Para bulk en datasets >10GB: aumentar a 1–2 GB (actual: 48.0 MB); evita rotación frecuente de redo log; MySQL 8.0.30+: ajustar innodb_redo_log_capacity (dinámica; innodb_log_file_size está obsoleta); MySQL 5.7 y MariaDB < 10.9: en my.cnf, requiere reinicio"
+  ],
+  [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -653,7 +713,7 @@
    "WARNING",
    "max_allowed_packet",
    "4.0 MB",
-   "Recomendado ≥64.0 MB; SET GLOBAL max_allowed_packet = 67108864; (requiere SUPER o SYSTEM_VARIABLES_ADMIN)"
+   "max_allowed_packet < 16 MiB: los INSERT multi-fila y los valores grandes fallan con 'Packet too large'; SET GLOBAL max_allowed_packet = 67108864;"
   ],
   [
    "WARNING",
@@ -672,6 +732,12 @@
    "innodb_write_io_threads",
    "1",
    "En servidores SSD con ≥4 CPUs: aumentar a nCPU/2 para paralelismo de escritura; en my.cnf (innodb_write_io_threads = <n>): en MySQL no es dinámica y requiere reinicio"
+  ],
+  [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ]
  ],
  "mariadb|invalidos|mysql_8030": [
@@ -716,6 +782,12 @@
    "innodb_redo_log_capacity",
    "100.0 MB",
    "Para bulk en datasets >10GB: aumentar a 1–2 GB (actual: 100.0 MB); evita checkpoints frecuentes del redo log; dinámica: SET GLOBAL innodb_redo_log_capacity = 2147483648;"
+  ],
+  [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -774,6 +846,12 @@
    "Durabilidad reducida: si cae el sistema operativo se pierde hasta ~1 s de commits confirmados; aceptable solo durante una ventana de carga; al terminar: SET GLOBAL innodb_flush_log_at_trx_commit = 1;"
   ],
   [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
    "OK",
    "innodb_buffer_pool_size",
    "8.0 GB",
@@ -828,6 +906,12 @@
    "pool_timeout",
    "lento",
    "pool_timeout debe ser entero"
+  ],
+  [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ]
  ],
  "mariadb|invalidos|sin_conexion": [
@@ -906,6 +990,12 @@
    "Para bulk en datasets >10GB: aumentar a 1–2 GB (actual: 48.0 MB); evita rotación frecuente de redo log; MySQL 8.0.30+: ajustar innodb_redo_log_capacity (dinámica; innodb_log_file_size está obsoleta); MySQL 5.7 y MariaDB < 10.9: en my.cnf, requiere reinicio"
   ],
   [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
    "OK",
    "max_allowed_packet",
    "64.0 MB",
@@ -935,7 +1025,7 @@
    "WARNING",
    "max_allowed_packet",
    "4.0 MB",
-   "Recomendado ≥64.0 MB; SET GLOBAL max_allowed_packet = 67108864; (requiere SUPER o SYSTEM_VARIABLES_ADMIN)"
+   "max_allowed_packet < 16 MiB: los INSERT multi-fila y los valores grandes fallan con 'Packet too large'; SET GLOBAL max_allowed_packet = 67108864;"
   ],
   [
    "WARNING",
@@ -954,6 +1044,12 @@
    "innodb_write_io_threads",
    "1",
    "En servidores SSD con ≥4 CPUs: aumentar a nCPU/2 para paralelismo de escritura; en my.cnf (innodb_write_io_threads = <n>): en MySQL no es dinámica y requiere reinicio"
+  ],
+  [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -992,6 +1088,12 @@
    "innodb_redo_log_capacity",
    "100.0 MB",
    "Para bulk en datasets >10GB: aumentar a 1–2 GB (actual: 100.0 MB); evita checkpoints frecuentes del redo log; dinámica: SET GLOBAL innodb_redo_log_capacity = 2147483648;"
+  ],
+  [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -1044,6 +1146,12 @@
    "Durabilidad reducida: si cae el sistema operativo se pierde hasta ~1 s de commits confirmados; aceptable solo durante una ventana de carga; al terminar: SET GLOBAL innodb_flush_log_at_trx_commit = 1;"
   ],
   [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
    "OK",
    "autocommit",
    "False",
@@ -1093,6 +1201,12 @@
   ]
  ],
  "mariadb|texto|servidor_caido": [
+  [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
   [
    "OK",
    "autocommit",
@@ -1158,6 +1272,12 @@
    "Para bulk en datasets >10GB: aumentar a 1–2 GB (actual: 48.0 MB); evita rotación frecuente de redo log; MySQL 8.0.30+: ajustar innodb_redo_log_capacity (dinámica; innodb_log_file_size está obsoleta); MySQL 5.7 y MariaDB < 10.9: en my.cnf, requiere reinicio"
   ],
   [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
    "OK",
    "autocommit",
    "False",
@@ -1211,7 +1331,7 @@
    "WARNING",
    "max_allowed_packet",
    "4.0 MB",
-   "Recomendado ≥64.0 MB; SET GLOBAL max_allowed_packet = 67108864; (requiere SUPER o SYSTEM_VARIABLES_ADMIN)"
+   "max_allowed_packet < 16 MiB: los INSERT multi-fila y los valores grandes fallan con 'Packet too large'; SET GLOBAL max_allowed_packet = 67108864;"
   ],
   [
    "WARNING",
@@ -1230,6 +1350,12 @@
    "innodb_write_io_threads",
    "1",
    "En servidores SSD con ≥4 CPUs: aumentar a nCPU/2 para paralelismo de escritura; en my.cnf (innodb_write_io_threads = <n>): en MySQL no es dinámica y requiere reinicio"
+  ],
+  [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ]
  ],
  "mariadb|vacio|mysql_8030": [
@@ -1244,6 +1370,12 @@
    "innodb_redo_log_capacity",
    "100.0 MB",
    "Para bulk en datasets >10GB: aumentar a 1–2 GB (actual: 100.0 MB); evita checkpoints frecuentes del redo log; dinámica: SET GLOBAL innodb_redo_log_capacity = 2147483648;"
+  ],
+  [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -1272,6 +1404,12 @@
    "Durabilidad reducida: si cae el sistema operativo se pierde hasta ~1 s de commits confirmados; aceptable solo durante una ventana de carga; al terminar: SET GLOBAL innodb_flush_log_at_trx_commit = 1;"
   ],
   [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
    "OK",
    "innodb_buffer_pool_size",
    "8.0 GB",
@@ -1296,7 +1434,14 @@
    ""
   ]
  ],
- "mariadb|vacio|servidor_caido": [],
+ "mariadb|vacio|servidor_caido": [
+  [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ]
+ ],
  "mariadb|vacio|sin_conexion": [],
  "mariadb|vacio|tipicos": [
   [
@@ -1310,6 +1455,12 @@
    "innodb_log_file_size",
    "48.0 MB",
    "Para bulk en datasets >10GB: aumentar a 1–2 GB (actual: 48.0 MB); evita rotación frecuente de redo log; MySQL 8.0.30+: ajustar innodb_redo_log_capacity (dinámica; innodb_log_file_size está obsoleta); MySQL 5.7 y MariaDB < 10.9: en my.cnf, requiere reinicio"
+  ],
+  [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -1374,6 +1525,18 @@
    "fill factor=0 (100%) es óptimo para carga inicial masiva"
   ],
   [
+   "INFO",
+   "compatibility_level",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
+   "INFO",
+   "log_space",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
    "OK",
    "use_mars",
    "True",
@@ -1410,6 +1573,18 @@
    "driver",
    "pymssql",
    "pyodbc + ODBC Driver 17/18 es ~15× más rápido en INSERT/UPDATE masivo (ver docs/guides/benchmarks.md)"
+  ],
+  [
+   "INFO",
+   "compatibility_level",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
+   "INFO",
+   "log_space",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -1460,6 +1635,18 @@
    "driver",
    "pymssql",
    "pyodbc + ODBC Driver 17/18 es ~15× más rápido en INSERT/UPDATE masivo (ver docs/guides/benchmarks.md)"
+  ],
+  [
+   "INFO",
+   "compatibility_level",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
+   "INFO",
+   "log_space",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -1544,6 +1731,18 @@
    "Para carga masiva sin replicación: ALTER DATABASE ... SET RECOVERY BULK_LOGGED durante la carga"
   ],
   [
+   "INFO",
+   "compatibility_level",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
+   "INFO",
+   "log_space",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
    "OK",
    "use_mars",
    "True",
@@ -1576,6 +1775,18 @@
    "fill factor=0 (100%) es óptimo para carga inicial masiva"
   ],
   [
+   "INFO",
+   "compatibility_level",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
+   "INFO",
+   "log_space",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
    "OK",
    "pool_size",
    "10",
@@ -1600,6 +1811,18 @@
    "use_mars",
    "False",
    "Activar use_mars=True (Multiple Active Result Sets) para múltiples cursores activos"
+  ],
+  [
+   "INFO",
+   "compatibility_level",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
+   "INFO",
+   "log_space",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -1638,6 +1861,18 @@
    "use_mars",
    "False",
    "Activar use_mars=True (Multiple Active Result Sets) para múltiples cursores activos"
+  ],
+  [
+   "INFO",
+   "compatibility_level",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
+   "INFO",
+   "log_space",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -1696,6 +1931,18 @@
    "recovery_model",
    "FULL",
    "Para carga masiva sin replicación: ALTER DATABASE ... SET RECOVERY BULK_LOGGED durante la carga"
+  ],
+  [
+   "INFO",
+   "compatibility_level",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
+   "INFO",
+   "log_space",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -1760,6 +2007,18 @@
    "fill factor=0 (100%) es óptimo para carga inicial masiva"
   ],
   [
+   "INFO",
+   "compatibility_level",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
+   "INFO",
+   "log_space",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
    "OK",
    "recovery_model",
    "BULK_LOGGED",
@@ -1796,6 +2055,18 @@
    "driver",
    "pymssql",
    "pyodbc + ODBC Driver 17/18 es ~15× más rápido en INSERT/UPDATE masivo (ver docs/guides/benchmarks.md)"
+  ],
+  [
+   "INFO",
+   "compatibility_level",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
+   "INFO",
+   "log_space",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -1846,6 +2117,18 @@
    "driver",
    "pymssql",
    "pyodbc + ODBC Driver 17/18 es ~15× más rápido en INSERT/UPDATE masivo (ver docs/guides/benchmarks.md)"
+  ],
+  [
+   "INFO",
+   "compatibility_level",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
+   "INFO",
+   "log_space",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ]
  ],
  "mssql|invalidos|sin_conexion": [
@@ -1928,6 +2211,18 @@
    "recovery_model",
    "FULL",
    "Para carga masiva sin replicación: ALTER DATABASE ... SET RECOVERY BULK_LOGGED durante la carga"
+  ],
+  [
+   "INFO",
+   "compatibility_level",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
+   "INFO",
+   "log_space",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ]
  ],
  "mssql|texto|bajos": [
@@ -1962,6 +2257,18 @@
    "fill factor=0 (100%) es óptimo para carga inicial masiva"
   ],
   [
+   "INFO",
+   "compatibility_level",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
+   "INFO",
+   "log_space",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
    "OK",
    "pool_size",
    "10",
@@ -1986,6 +2293,18 @@
    "driver",
    "pymssql",
    "pyodbc + ODBC Driver 17/18 es ~15× más rápido en INSERT/UPDATE masivo (ver docs/guides/benchmarks.md)"
+  ],
+  [
+   "INFO",
+   "compatibility_level",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
+   "INFO",
+   "log_space",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -2024,6 +2343,18 @@
    "driver",
    "pymssql",
    "pyodbc + ODBC Driver 17/18 es ~15× más rápido en INSERT/UPDATE masivo (ver docs/guides/benchmarks.md)"
+  ],
+  [
+   "INFO",
+   "compatibility_level",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
+   "INFO",
+   "log_space",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -2084,6 +2415,18 @@
    "Para carga masiva sin replicación: ALTER DATABASE ... SET RECOVERY BULK_LOGGED durante la carga"
   ],
   [
+   "INFO",
+   "compatibility_level",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
+   "INFO",
+   "log_space",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
    "OK",
    "pool_size",
    "10",
@@ -2116,6 +2459,18 @@
    "fill factor=0 (100%) es óptimo para carga inicial masiva"
   ],
   [
+   "INFO",
+   "compatibility_level",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
+   "INFO",
+   "log_space",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
    "OK",
    "use_mars",
    "True",
@@ -2134,6 +2489,18 @@
    "driver",
    "pymssql",
    "pyodbc + ODBC Driver 17/18 es ~15× más rápido en INSERT/UPDATE masivo (ver docs/guides/benchmarks.md)"
+  ],
+  [
+   "INFO",
+   "compatibility_level",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
+   "INFO",
+   "log_space",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -2166,6 +2533,18 @@
    "driver",
    "pymssql",
    "pyodbc + ODBC Driver 17/18 es ~15× más rápido en INSERT/UPDATE masivo (ver docs/guides/benchmarks.md)"
+  ],
+  [
+   "INFO",
+   "compatibility_level",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
+   "INFO",
+   "log_space",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -2218,6 +2597,18 @@
    "cost_threshold_for_parallelism",
    "5",
    "Valor bajo (<50; por defecto 5) puede activar paralelismo en queries pequeñas con overhead; recomendado 50–100 para OLTP bulk"
+  ],
+  [
+   "INFO",
+   "compatibility_level",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
+   "INFO",
+   "log_space",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -2273,7 +2664,7 @@
    "WARNING",
    "max_allowed_packet",
    "4.0 MB",
-   "Recomendado ≥64.0 MB; SET GLOBAL max_allowed_packet = 67108864; (requiere SUPER o SYSTEM_VARIABLES_ADMIN)"
+   "max_allowed_packet < 16 MiB: los INSERT multi-fila y los valores grandes fallan con 'Packet too large'; SET GLOBAL max_allowed_packet = 67108864;"
   ],
   [
    "WARNING",
@@ -2292,6 +2683,12 @@
    "innodb_write_io_threads",
    "1",
    "En servidores SSD con ≥4 CPUs: aumentar a nCPU/2 para paralelismo de escritura; en my.cnf (innodb_write_io_threads = <n>): en MySQL no es dinámica y requiere reinicio"
+  ],
+  [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ]
  ],
  "mysql|bajos|mysql_8030": [
@@ -2336,6 +2733,12 @@
    "innodb_redo_log_capacity",
    "100.0 MB",
    "Para bulk en datasets >10GB: aumentar a 1–2 GB (actual: 100.0 MB); evita checkpoints frecuentes del redo log; dinámica: SET GLOBAL innodb_redo_log_capacity = 2147483648;"
+  ],
+  [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -2394,6 +2797,12 @@
    "Durabilidad reducida: si cae el sistema operativo se pierde hasta ~1 s de commits confirmados; aceptable solo durante una ventana de carga; al terminar: SET GLOBAL innodb_flush_log_at_trx_commit = 1;"
   ],
   [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
    "OK",
    "innodb_buffer_pool_size",
    "8.0 GB",
@@ -2448,6 +2857,12 @@
    "pool_timeout",
    "5s",
    "Recomendado ≥10 s para evitar timeouts en picos de carga"
+  ],
+  [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ]
  ],
  "mysql|bajos|sin_conexion": [
@@ -2526,6 +2941,12 @@
    "Para bulk en datasets >10GB: aumentar a 1–2 GB (actual: 48.0 MB); evita rotación frecuente de redo log; MySQL 8.0.30+: ajustar innodb_redo_log_capacity (dinámica; innodb_log_file_size está obsoleta); MySQL 5.7 y MariaDB < 10.9: en my.cnf, requiere reinicio"
   ],
   [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
    "OK",
    "max_allowed_packet",
    "64.0 MB",
@@ -2555,7 +2976,7 @@
    "WARNING",
    "max_allowed_packet",
    "4.0 MB",
-   "Recomendado ≥64.0 MB; SET GLOBAL max_allowed_packet = 67108864; (requiere SUPER o SYSTEM_VARIABLES_ADMIN)"
+   "max_allowed_packet < 16 MiB: los INSERT multi-fila y los valores grandes fallan con 'Packet too large'; SET GLOBAL max_allowed_packet = 67108864;"
   ],
   [
    "WARNING",
@@ -2574,6 +2995,12 @@
    "innodb_write_io_threads",
    "1",
    "En servidores SSD con ≥4 CPUs: aumentar a nCPU/2 para paralelismo de escritura; en my.cnf (innodb_write_io_threads = <n>): en MySQL no es dinámica y requiere reinicio"
+  ],
+  [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -2612,6 +3039,12 @@
    "innodb_redo_log_capacity",
    "100.0 MB",
    "Para bulk en datasets >10GB: aumentar a 1–2 GB (actual: 100.0 MB); evita checkpoints frecuentes del redo log; dinámica: SET GLOBAL innodb_redo_log_capacity = 2147483648;"
+  ],
+  [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -2664,6 +3097,12 @@
    "Durabilidad reducida: si cae el sistema operativo se pierde hasta ~1 s de commits confirmados; aceptable solo durante una ventana de carga; al terminar: SET GLOBAL innodb_flush_log_at_trx_commit = 1;"
   ],
   [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
    "OK",
    "autocommit",
    "False",
@@ -2713,6 +3152,12 @@
   ]
  ],
  "mysql|buenos|servidor_caido": [
+  [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
   [
    "OK",
    "autocommit",
@@ -2776,6 +3221,12 @@
    "innodb_log_file_size",
    "48.0 MB",
    "Para bulk en datasets >10GB: aumentar a 1–2 GB (actual: 48.0 MB); evita rotación frecuente de redo log; MySQL 8.0.30+: ajustar innodb_redo_log_capacity (dinámica; innodb_log_file_size está obsoleta); MySQL 5.7 y MariaDB < 10.9: en my.cnf, requiere reinicio"
+  ],
+  [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -2861,7 +3312,7 @@
    "WARNING",
    "max_allowed_packet",
    "4.0 MB",
-   "Recomendado ≥64.0 MB; SET GLOBAL max_allowed_packet = 67108864; (requiere SUPER o SYSTEM_VARIABLES_ADMIN)"
+   "max_allowed_packet < 16 MiB: los INSERT multi-fila y los valores grandes fallan con 'Packet too large'; SET GLOBAL max_allowed_packet = 67108864;"
   ],
   [
    "WARNING",
@@ -2880,6 +3331,12 @@
    "innodb_write_io_threads",
    "1",
    "En servidores SSD con ≥4 CPUs: aumentar a nCPU/2 para paralelismo de escritura; en my.cnf (innodb_write_io_threads = <n>): en MySQL no es dinámica y requiere reinicio"
+  ],
+  [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ]
  ],
  "mysql|invalidos|mysql_8030": [
@@ -2924,6 +3381,12 @@
    "innodb_redo_log_capacity",
    "100.0 MB",
    "Para bulk en datasets >10GB: aumentar a 1–2 GB (actual: 100.0 MB); evita checkpoints frecuentes del redo log; dinámica: SET GLOBAL innodb_redo_log_capacity = 2147483648;"
+  ],
+  [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -2982,6 +3445,12 @@
    "Durabilidad reducida: si cae el sistema operativo se pierde hasta ~1 s de commits confirmados; aceptable solo durante una ventana de carga; al terminar: SET GLOBAL innodb_flush_log_at_trx_commit = 1;"
   ],
   [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
    "OK",
    "innodb_buffer_pool_size",
    "8.0 GB",
@@ -3036,6 +3505,12 @@
    "pool_timeout",
    "lento",
    "pool_timeout debe ser entero"
+  ],
+  [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ]
  ],
  "mysql|invalidos|sin_conexion": [
@@ -3114,6 +3589,12 @@
    "Para bulk en datasets >10GB: aumentar a 1–2 GB (actual: 48.0 MB); evita rotación frecuente de redo log; MySQL 8.0.30+: ajustar innodb_redo_log_capacity (dinámica; innodb_log_file_size está obsoleta); MySQL 5.7 y MariaDB < 10.9: en my.cnf, requiere reinicio"
   ],
   [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
    "OK",
    "max_allowed_packet",
    "64.0 MB",
@@ -3143,7 +3624,7 @@
    "WARNING",
    "max_allowed_packet",
    "4.0 MB",
-   "Recomendado ≥64.0 MB; SET GLOBAL max_allowed_packet = 67108864; (requiere SUPER o SYSTEM_VARIABLES_ADMIN)"
+   "max_allowed_packet < 16 MiB: los INSERT multi-fila y los valores grandes fallan con 'Packet too large'; SET GLOBAL max_allowed_packet = 67108864;"
   ],
   [
    "WARNING",
@@ -3162,6 +3643,12 @@
    "innodb_write_io_threads",
    "1",
    "En servidores SSD con ≥4 CPUs: aumentar a nCPU/2 para paralelismo de escritura; en my.cnf (innodb_write_io_threads = <n>): en MySQL no es dinámica y requiere reinicio"
+  ],
+  [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -3200,6 +3687,12 @@
    "innodb_redo_log_capacity",
    "100.0 MB",
    "Para bulk en datasets >10GB: aumentar a 1–2 GB (actual: 100.0 MB); evita checkpoints frecuentes del redo log; dinámica: SET GLOBAL innodb_redo_log_capacity = 2147483648;"
+  ],
+  [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -3252,6 +3745,12 @@
    "Durabilidad reducida: si cae el sistema operativo se pierde hasta ~1 s de commits confirmados; aceptable solo durante una ventana de carga; al terminar: SET GLOBAL innodb_flush_log_at_trx_commit = 1;"
   ],
   [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
    "OK",
    "autocommit",
    "False",
@@ -3301,6 +3800,12 @@
   ]
  ],
  "mysql|texto|servidor_caido": [
+  [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
   [
    "OK",
    "autocommit",
@@ -3366,6 +3871,12 @@
    "Para bulk en datasets >10GB: aumentar a 1–2 GB (actual: 48.0 MB); evita rotación frecuente de redo log; MySQL 8.0.30+: ajustar innodb_redo_log_capacity (dinámica; innodb_log_file_size está obsoleta); MySQL 5.7 y MariaDB < 10.9: en my.cnf, requiere reinicio"
   ],
   [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
    "OK",
    "autocommit",
    "False",
@@ -3419,7 +3930,7 @@
    "WARNING",
    "max_allowed_packet",
    "4.0 MB",
-   "Recomendado ≥64.0 MB; SET GLOBAL max_allowed_packet = 67108864; (requiere SUPER o SYSTEM_VARIABLES_ADMIN)"
+   "max_allowed_packet < 16 MiB: los INSERT multi-fila y los valores grandes fallan con 'Packet too large'; SET GLOBAL max_allowed_packet = 67108864;"
   ],
   [
    "WARNING",
@@ -3438,6 +3949,12 @@
    "innodb_write_io_threads",
    "1",
    "En servidores SSD con ≥4 CPUs: aumentar a nCPU/2 para paralelismo de escritura; en my.cnf (innodb_write_io_threads = <n>): en MySQL no es dinámica y requiere reinicio"
+  ],
+  [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ]
  ],
  "mysql|vacio|mysql_8030": [
@@ -3452,6 +3969,12 @@
    "innodb_redo_log_capacity",
    "100.0 MB",
    "Para bulk en datasets >10GB: aumentar a 1–2 GB (actual: 100.0 MB); evita checkpoints frecuentes del redo log; dinámica: SET GLOBAL innodb_redo_log_capacity = 2147483648;"
+  ],
+  [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -3480,6 +4003,12 @@
    "Durabilidad reducida: si cae el sistema operativo se pierde hasta ~1 s de commits confirmados; aceptable solo durante una ventana de carga; al terminar: SET GLOBAL innodb_flush_log_at_trx_commit = 1;"
   ],
   [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
    "OK",
    "innodb_buffer_pool_size",
    "8.0 GB",
@@ -3504,7 +4033,14 @@
    ""
   ]
  ],
- "mysql|vacio|servidor_caido": [],
+ "mysql|vacio|servidor_caido": [
+  [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ]
+ ],
  "mysql|vacio|sin_conexion": [],
  "mysql|vacio|tipicos": [
   [
@@ -3518,6 +4054,12 @@
    "innodb_log_file_size",
    "48.0 MB",
    "Para bulk en datasets >10GB: aumentar a 1–2 GB (actual: 48.0 MB); evita rotación frecuente de redo log; MySQL 8.0.30+: ajustar innodb_redo_log_capacity (dinámica; innodb_log_file_size está obsoleta); MySQL 5.7 y MariaDB < 10.9: en my.cnf, requiere reinicio"
+  ],
+  [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -3559,15 +4101,15 @@
   ],
   [
    "INFO",
-   "arraysize/prefetchrows",
-   "",
-   "Ajustar arraysize≥1000 y prefetchrows≥500 en el cursor oracledb para reducir round-trips"
-  ],
-  [
-   "INFO",
    "undo_retention",
    "60s",
    "Valor bajo (<900s); queries largas pueden fallar con 'snapshot too old'; aumentar a ≥3600s para bulk: ALTER SYSTEM SET undo_retention=3600;"
+  ],
+  [
+   "INFO",
+   "tablespace_quota",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -3591,9 +4133,9 @@
   ],
   [
    "INFO",
-   "arraysize/prefetchrows",
+   "tablespace_quota",
    "",
-   "Ajustar arraysize≥1000 y prefetchrows≥500 en el cursor oracledb para reducir round-trips"
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -3629,15 +4171,15 @@
   ],
   [
    "INFO",
-   "arraysize/prefetchrows",
-   "",
-   "Ajustar arraysize≥1000 y prefetchrows≥500 en el cursor oracledb para reducir round-trips"
-  ],
-  [
-   "INFO",
    "v$parameter",
    "",
    "Otorgar SELECT ANY DICTIONARY o SELECT_CATALOG_ROLE para checks dinámicos"
+  ],
+  [
+   "INFO",
+   "tablespace_quota",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -3652,12 +4194,6 @@
    "pool_size",
    "1",
    "Mínimo 5 para cargas concurrentes; recomendado 10–20"
-  ],
-  [
-   "INFO",
-   "arraysize/prefetchrows",
-   "",
-   "Ajustar arraysize≥1000 y prefetchrows≥500 en el cursor oracledb para reducir round-trips"
   ],
   [
    "OK",
@@ -3675,15 +4211,15 @@
   ],
   [
    "INFO",
-   "arraysize/prefetchrows",
-   "",
-   "Ajustar arraysize≥1000 y prefetchrows≥500 en el cursor oracledb para reducir round-trips"
-  ],
-  [
-   "INFO",
    "v$parameter",
    "",
    "Otorgar SELECT ANY DICTIONARY o SELECT_CATALOG_ROLE para checks dinámicos"
+  ],
+  [
+   "INFO",
+   "tablespace_quota",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -3707,15 +4243,15 @@
   ],
   [
    "INFO",
-   "arraysize/prefetchrows",
-   "",
-   "Ajustar arraysize≥1000 y prefetchrows≥500 en el cursor oracledb para reducir round-trips"
-  ],
-  [
-   "INFO",
    "db_writer_processes",
    "1",
    "En servidores con ≥4 CPUs, aumentar db_writer_processes a nCPUs/8"
+  ],
+  [
+   "INFO",
+   "tablespace_quota",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -3751,15 +4287,15 @@
   ],
   [
    "INFO",
-   "arraysize/prefetchrows",
-   "",
-   "Ajustar arraysize≥1000 y prefetchrows≥500 en el cursor oracledb para reducir round-trips"
-  ],
-  [
-   "INFO",
    "undo_retention",
    "60s",
    "Valor bajo (<900s); queries largas pueden fallar con 'snapshot too old'; aumentar a ≥3600s para bulk: ALTER SYSTEM SET undo_retention=3600;"
+  ],
+  [
+   "INFO",
+   "tablespace_quota",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -3783,9 +4319,9 @@
   ],
   [
    "INFO",
-   "arraysize/prefetchrows",
+   "tablespace_quota",
    "",
-   "Ajustar arraysize≥1000 y prefetchrows≥500 en el cursor oracledb para reducir round-trips"
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -3821,15 +4357,15 @@
  "oracle|buenos|servidor_caido": [
   [
    "INFO",
-   "arraysize/prefetchrows",
-   "",
-   "Ajustar arraysize≥1000 y prefetchrows≥500 en el cursor oracledb para reducir round-trips"
-  ],
-  [
-   "INFO",
    "v$parameter",
    "",
    "Otorgar SELECT ANY DICTIONARY o SELECT_CATALOG_ROLE para checks dinámicos"
+  ],
+  [
+   "INFO",
+   "tablespace_quota",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -3846,12 +4382,6 @@
  ],
  "oracle|buenos|sin_conexion": [
   [
-   "INFO",
-   "arraysize/prefetchrows",
-   "",
-   "Ajustar arraysize≥1000 y prefetchrows≥500 en el cursor oracledb para reducir round-trips"
-  ],
-  [
    "OK",
    "pool_size",
    "10",
@@ -3867,15 +4397,15 @@
  "oracle|buenos|sin_permiso_v_parameter": [
   [
    "INFO",
-   "arraysize/prefetchrows",
-   "",
-   "Ajustar arraysize≥1000 y prefetchrows≥500 en el cursor oracledb para reducir round-trips"
-  ],
-  [
-   "INFO",
    "v$parameter",
    "",
    "Otorgar SELECT ANY DICTIONARY o SELECT_CATALOG_ROLE para checks dinámicos"
+  ],
+  [
+   "INFO",
+   "tablespace_quota",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -3899,15 +4429,15 @@
   ],
   [
    "INFO",
-   "arraysize/prefetchrows",
-   "",
-   "Ajustar arraysize≥1000 y prefetchrows≥500 en el cursor oracledb para reducir round-trips"
-  ],
-  [
-   "INFO",
    "db_writer_processes",
    "1",
    "En servidores con ≥4 CPUs, aumentar db_writer_processes a nCPUs/8"
+  ],
+  [
+   "INFO",
+   "tablespace_quota",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -3961,15 +4491,15 @@
   ],
   [
    "INFO",
-   "arraysize/prefetchrows",
-   "",
-   "Ajustar arraysize≥1000 y prefetchrows≥500 en el cursor oracledb para reducir round-trips"
-  ],
-  [
-   "INFO",
    "undo_retention",
    "60s",
    "Valor bajo (<900s); queries largas pueden fallar con 'snapshot too old'; aumentar a ≥3600s para bulk: ALTER SYSTEM SET undo_retention=3600;"
+  ],
+  [
+   "INFO",
+   "tablespace_quota",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ]
  ],
  "oracle|invalidos|optimos": [
@@ -3993,9 +4523,9 @@
   ],
   [
    "INFO",
-   "arraysize/prefetchrows",
+   "tablespace_quota",
    "",
-   "Ajustar arraysize≥1000 y prefetchrows≥500 en el cursor oracledb para reducir round-trips"
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -4031,15 +4561,15 @@
   ],
   [
    "INFO",
-   "arraysize/prefetchrows",
-   "",
-   "Ajustar arraysize≥1000 y prefetchrows≥500 en el cursor oracledb para reducir round-trips"
-  ],
-  [
-   "INFO",
    "v$parameter",
    "",
    "Otorgar SELECT ANY DICTIONARY o SELECT_CATALOG_ROLE para checks dinámicos"
+  ],
+  [
+   "INFO",
+   "tablespace_quota",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ]
  ],
  "oracle|invalidos|sin_conexion": [
@@ -4054,12 +4584,6 @@
    "pool_recycle",
    "nunca",
    "pool_recycle debe ser entero"
-  ],
-  [
-   "INFO",
-   "arraysize/prefetchrows",
-   "",
-   "Ajustar arraysize≥1000 y prefetchrows≥500 en el cursor oracledb para reducir round-trips"
   ]
  ],
  "oracle|invalidos|sin_permiso_v_parameter": [
@@ -4077,15 +4601,15 @@
   ],
   [
    "INFO",
-   "arraysize/prefetchrows",
-   "",
-   "Ajustar arraysize≥1000 y prefetchrows≥500 en el cursor oracledb para reducir round-trips"
-  ],
-  [
-   "INFO",
    "v$parameter",
    "",
    "Otorgar SELECT ANY DICTIONARY o SELECT_CATALOG_ROLE para checks dinámicos"
+  ],
+  [
+   "INFO",
+   "tablespace_quota",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ]
  ],
  "oracle|invalidos|tipicos": [
@@ -4109,15 +4633,15 @@
   ],
   [
    "INFO",
-   "arraysize/prefetchrows",
-   "",
-   "Ajustar arraysize≥1000 y prefetchrows≥500 en el cursor oracledb para reducir round-trips"
-  ],
-  [
-   "INFO",
    "db_writer_processes",
    "1",
    "En servidores con ≥4 CPUs, aumentar db_writer_processes a nCPUs/8"
+  ],
+  [
+   "INFO",
+   "tablespace_quota",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -4147,15 +4671,15 @@
   ],
   [
    "INFO",
-   "arraysize/prefetchrows",
-   "",
-   "Ajustar arraysize≥1000 y prefetchrows≥500 en el cursor oracledb para reducir round-trips"
-  ],
-  [
-   "INFO",
    "undo_retention",
    "60s",
    "Valor bajo (<900s); queries largas pueden fallar con 'snapshot too old'; aumentar a ≥3600s para bulk: ALTER SYSTEM SET undo_retention=3600;"
+  ],
+  [
+   "INFO",
+   "tablespace_quota",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -4179,9 +4703,9 @@
   ],
   [
    "INFO",
-   "arraysize/prefetchrows",
+   "tablespace_quota",
    "",
-   "Ajustar arraysize≥1000 y prefetchrows≥500 en el cursor oracledb para reducir round-trips"
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -4217,15 +4741,15 @@
  "oracle|texto|servidor_caido": [
   [
    "INFO",
-   "arraysize/prefetchrows",
-   "",
-   "Ajustar arraysize≥1000 y prefetchrows≥500 en el cursor oracledb para reducir round-trips"
-  ],
-  [
-   "INFO",
    "v$parameter",
    "",
    "Otorgar SELECT ANY DICTIONARY o SELECT_CATALOG_ROLE para checks dinámicos"
+  ],
+  [
+   "INFO",
+   "tablespace_quota",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -4242,12 +4766,6 @@
  ],
  "oracle|texto|sin_conexion": [
   [
-   "INFO",
-   "arraysize/prefetchrows",
-   "",
-   "Ajustar arraysize≥1000 y prefetchrows≥500 en el cursor oracledb para reducir round-trips"
-  ],
-  [
    "OK",
    "pool_size",
    "10",
@@ -4263,15 +4781,15 @@
  "oracle|texto|sin_permiso_v_parameter": [
   [
    "INFO",
-   "arraysize/prefetchrows",
-   "",
-   "Ajustar arraysize≥1000 y prefetchrows≥500 en el cursor oracledb para reducir round-trips"
-  ],
-  [
-   "INFO",
    "v$parameter",
    "",
    "Otorgar SELECT ANY DICTIONARY o SELECT_CATALOG_ROLE para checks dinámicos"
+  ],
+  [
+   "INFO",
+   "tablespace_quota",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -4295,15 +4813,15 @@
   ],
   [
    "INFO",
-   "arraysize/prefetchrows",
-   "",
-   "Ajustar arraysize≥1000 y prefetchrows≥500 en el cursor oracledb para reducir round-trips"
-  ],
-  [
-   "INFO",
    "db_writer_processes",
    "1",
    "En servidores con ≥4 CPUs, aumentar db_writer_processes a nCPUs/8"
+  ],
+  [
+   "INFO",
+   "tablespace_quota",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -4345,15 +4863,15 @@
   ],
   [
    "INFO",
-   "arraysize/prefetchrows",
-   "",
-   "Ajustar arraysize≥1000 y prefetchrows≥500 en el cursor oracledb para reducir round-trips"
-  ],
-  [
-   "INFO",
    "undo_retention",
    "60s",
    "Valor bajo (<900s); queries largas pueden fallar con 'snapshot too old'; aumentar a ≥3600s para bulk: ALTER SYSTEM SET undo_retention=3600;"
+  ],
+  [
+   "INFO",
+   "tablespace_quota",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -4377,9 +4895,9 @@
   ],
   [
    "INFO",
-   "arraysize/prefetchrows",
+   "tablespace_quota",
    "",
-   "Ajustar arraysize≥1000 y prefetchrows≥500 en el cursor oracledb para reducir round-trips"
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -4415,15 +4933,15 @@
  "oracle|vacio|servidor_caido": [
   [
    "INFO",
-   "arraysize/prefetchrows",
-   "",
-   "Ajustar arraysize≥1000 y prefetchrows≥500 en el cursor oracledb para reducir round-trips"
-  ],
-  [
-   "INFO",
    "v$parameter",
    "",
    "Otorgar SELECT ANY DICTIONARY o SELECT_CATALOG_ROLE para checks dinámicos"
+  ],
+  [
+   "INFO",
+   "tablespace_quota",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -4440,12 +4958,6 @@
  ],
  "oracle|vacio|sin_conexion": [
   [
-   "INFO",
-   "arraysize/prefetchrows",
-   "",
-   "Ajustar arraysize≥1000 y prefetchrows≥500 en el cursor oracledb para reducir round-trips"
-  ],
-  [
    "OK",
    "pool_size",
    "5",
@@ -4461,15 +4973,15 @@
  "oracle|vacio|sin_permiso_v_parameter": [
   [
    "INFO",
-   "arraysize/prefetchrows",
-   "",
-   "Ajustar arraysize≥1000 y prefetchrows≥500 en el cursor oracledb para reducir round-trips"
-  ],
-  [
-   "INFO",
    "v$parameter",
    "",
    "Otorgar SELECT ANY DICTIONARY o SELECT_CATALOG_ROLE para checks dinámicos"
+  ],
+  [
+   "INFO",
+   "tablespace_quota",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -4493,15 +5005,15 @@
   ],
   [
    "INFO",
-   "arraysize/prefetchrows",
-   "",
-   "Ajustar arraysize≥1000 y prefetchrows≥500 en el cursor oracledb para reducir round-trips"
-  ],
-  [
-   "INFO",
    "db_writer_processes",
    "1",
    "En servidores con ≥4 CPUs, aumentar db_writer_processes a nCPUs/8"
+  ],
+  [
+   "INFO",
+   "tablespace_quota",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -4575,13 +5087,19 @@
    "INFO",
    "tls_mode",
    "disable",
-   "Sin cifrado en tránsito; considera sslmode='require' en producción"
+   "Sin cifrado en tránsito; considera tls_mode='require' (o verify-full) en producción"
   ],
   [
    "INFO",
    "random_page_cost",
    "10.0",
    "Valor alto (>3.0) indica tuning para HDD; en SSD: reducir a 1.1 (SET random_page_cost = 1.1;) para priorizar índices"
+  ],
+  [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -4613,13 +5131,19 @@
    "INFO",
    "tls_mode",
    "disable",
-   "Sin cifrado en tránsito; considera sslmode='require' en producción"
+   "Sin cifrado en tránsito; considera tls_mode='require' (o verify-full) en producción"
   ],
   [
    "INFO",
    "synchronous_commit",
    "off",
    "Máximo rendimiento pero sin durabilidad garantizada post-crash"
+  ],
+  [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -4681,7 +5205,13 @@
    "INFO",
    "tls_mode",
    "disable",
-   "Sin cifrado en tránsito; considera sslmode='require' en producción"
+   "Sin cifrado en tránsito; considera tls_mode='require' (o verify-full) en producción"
+  ],
+  [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ]
  ],
  "postgresql|bajos|sin_conexion": [
@@ -4707,7 +5237,7 @@
    "INFO",
    "tls_mode",
    "disable",
-   "Sin cifrado en tránsito; considera sslmode='require' en producción"
+   "Sin cifrado en tránsito; considera tls_mode='require' (o verify-full) en producción"
   ]
  ],
  "postgresql|bajos|tipicos": [
@@ -4745,7 +5275,7 @@
    "INFO",
    "tls_mode",
    "disable",
-   "Sin cifrado en tránsito; considera sslmode='require' en producción"
+   "Sin cifrado en tránsito; considera tls_mode='require' (o verify-full) en producción"
   ],
   [
    "INFO",
@@ -4758,6 +5288,12 @@
    "random_page_cost",
    "4.0",
    "Valor alto (>3.0) indica tuning para HDD; en SSD: reducir a 1.1 (SET random_page_cost = 1.1;) para priorizar índices"
+  ],
+  [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -4810,6 +5346,12 @@
    "Valor alto (>3.0) indica tuning para HDD; en SSD: reducir a 1.1 (SET random_page_cost = 1.1;) para priorizar índices"
   ],
   [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
    "OK",
    "pool_size",
    "10",
@@ -4834,6 +5376,12 @@
    "synchronous_commit",
    "off",
    "Máximo rendimiento pero sin durabilidad garantizada post-crash"
+  ],
+  [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -4891,6 +5439,12 @@
   ]
  ],
  "postgresql|buenos|servidor_caido": [
+  [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
   [
    "OK",
    "pool_size",
@@ -4954,6 +5508,12 @@
    "random_page_cost",
    "4.0",
    "Valor alto (>3.0) indica tuning para HDD; en SSD: reducir a 1.1 (SET random_page_cost = 1.1;) para priorizar índices"
+  ],
+  [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -5039,13 +5599,19 @@
    "INFO",
    "tls_mode",
    "None",
-   "Sin cifrado en tránsito; considera sslmode='require' en producción"
+   "Sin cifrado en tránsito; considera tls_mode='require' (o verify-full) en producción"
   ],
   [
    "INFO",
    "random_page_cost",
    "10.0",
    "Valor alto (>3.0) indica tuning para HDD; en SSD: reducir a 1.1 (SET random_page_cost = 1.1;) para priorizar índices"
+  ],
+  [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ]
  ],
  "postgresql|invalidos|optimos": [
@@ -5077,13 +5643,19 @@
    "INFO",
    "tls_mode",
    "None",
-   "Sin cifrado en tránsito; considera sslmode='require' en producción"
+   "Sin cifrado en tránsito; considera tls_mode='require' (o verify-full) en producción"
   ],
   [
    "INFO",
    "synchronous_commit",
    "off",
    "Máximo rendimiento pero sin durabilidad garantizada post-crash"
+  ],
+  [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -5145,7 +5717,13 @@
    "INFO",
    "tls_mode",
    "None",
-   "Sin cifrado en tránsito; considera sslmode='require' en producción"
+   "Sin cifrado en tránsito; considera tls_mode='require' (o verify-full) en producción"
+  ],
+  [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ]
  ],
  "postgresql|invalidos|sin_conexion": [
@@ -5177,7 +5755,7 @@
    "INFO",
    "tls_mode",
    "None",
-   "Sin cifrado en tránsito; considera sslmode='require' en producción"
+   "Sin cifrado en tránsito; considera tls_mode='require' (o verify-full) en producción"
   ]
  ],
  "postgresql|invalidos|tipicos": [
@@ -5221,7 +5799,7 @@
    "INFO",
    "tls_mode",
    "None",
-   "Sin cifrado en tránsito; considera sslmode='require' en producción"
+   "Sin cifrado en tránsito; considera tls_mode='require' (o verify-full) en producción"
   ],
   [
    "INFO",
@@ -5234,6 +5812,12 @@
    "random_page_cost",
    "4.0",
    "Valor alto (>3.0) indica tuning para HDD; en SSD: reducir a 1.1 (SET random_page_cost = 1.1;) para priorizar índices"
+  ],
+  [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -5283,13 +5867,19 @@
    "INFO",
    "tls_mode",
    "None",
-   "Sin cifrado en tránsito; considera sslmode='require' en producción"
+   "Sin cifrado en tránsito; considera tls_mode='require' (o verify-full) en producción"
   ],
   [
    "INFO",
    "random_page_cost",
    "10.0",
    "Valor alto (>3.0) indica tuning para HDD; en SSD: reducir a 1.1 (SET random_page_cost = 1.1;) para priorizar índices"
+  ],
+  [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -5309,13 +5899,19 @@
    "INFO",
    "tls_mode",
    "None",
-   "Sin cifrado en tránsito; considera sslmode='require' en producción"
+   "Sin cifrado en tránsito; considera tls_mode='require' (o verify-full) en producción"
   ],
   [
    "INFO",
    "synchronous_commit",
    "off",
    "Máximo rendimiento pero sin durabilidad garantizada post-crash"
+  ],
+  [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -5371,7 +5967,13 @@
    "INFO",
    "tls_mode",
    "None",
-   "Sin cifrado en tránsito; considera sslmode='require' en producción"
+   "Sin cifrado en tránsito; considera tls_mode='require' (o verify-full) en producción"
+  ],
+  [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -5391,7 +5993,7 @@
    "INFO",
    "tls_mode",
    "None",
-   "Sin cifrado en tránsito; considera sslmode='require' en producción"
+   "Sin cifrado en tránsito; considera tls_mode='require' (o verify-full) en producción"
   ],
   [
    "OK",
@@ -5423,7 +6025,7 @@
    "INFO",
    "tls_mode",
    "None",
-   "Sin cifrado en tránsito; considera sslmode='require' en producción"
+   "Sin cifrado en tránsito; considera tls_mode='require' (o verify-full) en producción"
   ],
   [
    "INFO",
@@ -5436,6 +6038,12 @@
    "random_page_cost",
    "4.0",
    "Valor alto (>3.0) indica tuning para HDD; en SSD: reducir a 1.1 (SET random_page_cost = 1.1;) para priorizar índices"
+  ],
+  [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -5491,13 +6099,19 @@
    "INFO",
    "tls_mode",
    "None",
-   "Sin cifrado en tránsito; considera sslmode='require' en producción"
+   "Sin cifrado en tránsito; considera tls_mode='require' (o verify-full) en producción"
   ],
   [
    "INFO",
    "random_page_cost",
    "10.0",
    "Valor alto (>3.0) indica tuning para HDD; en SSD: reducir a 1.1 (SET random_page_cost = 1.1;) para priorizar índices"
+  ],
+  [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -5517,13 +6131,19 @@
    "INFO",
    "tls_mode",
    "None",
-   "Sin cifrado en tránsito; considera sslmode='require' en producción"
+   "Sin cifrado en tránsito; considera tls_mode='require' (o verify-full) en producción"
   ],
   [
    "INFO",
    "synchronous_commit",
    "off",
    "Máximo rendimiento pero sin durabilidad garantizada post-crash"
+  ],
+  [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -5579,7 +6199,13 @@
    "INFO",
    "tls_mode",
    "None",
-   "Sin cifrado en tránsito; considera sslmode='require' en producción"
+   "Sin cifrado en tránsito; considera tls_mode='require' (o verify-full) en producción"
+  ],
+  [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -5599,7 +6225,7 @@
    "INFO",
    "tls_mode",
    "None",
-   "Sin cifrado en tránsito; considera sslmode='require' en producción"
+   "Sin cifrado en tránsito; considera tls_mode='require' (o verify-full) en producción"
   ],
   [
    "OK",
@@ -5631,7 +6257,7 @@
    "INFO",
    "tls_mode",
    "None",
-   "Sin cifrado en tránsito; considera sslmode='require' en producción"
+   "Sin cifrado en tránsito; considera tls_mode='require' (o verify-full) en producción"
   ],
   [
    "INFO",
@@ -5644,6 +6270,12 @@
    "random_page_cost",
    "4.0",
    "Valor alto (>3.0) indica tuning para HDD; en SSD: reducir a 1.1 (SET random_page_cost = 1.1;) para priorizar índices"
+  ],
+  [
+   "INFO",
+   "temp_tables_privilege",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -6280,6 +6912,18 @@
    "fill factor=0 (100%) es óptimo para carga inicial masiva"
   ],
   [
+   "INFO",
+   "compatibility_level",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
+   "INFO",
+   "log_space",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
    "OK",
    "use_mars",
    "True",
@@ -6316,6 +6960,18 @@
    "driver",
    "pymssql",
    "pyodbc + ODBC Driver 17/18 es ~15× más rápido en INSERT/UPDATE masivo (ver docs/guides/benchmarks.md)"
+  ],
+  [
+   "INFO",
+   "compatibility_level",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
+   "INFO",
+   "log_space",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -6366,6 +7022,18 @@
    "driver",
    "pymssql",
    "pyodbc + ODBC Driver 17/18 es ~15× más rápido en INSERT/UPDATE masivo (ver docs/guides/benchmarks.md)"
+  ],
+  [
+   "INFO",
+   "compatibility_level",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
+   "INFO",
+   "log_space",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -6450,6 +7118,18 @@
    "Para carga masiva sin replicación: ALTER DATABASE ... SET RECOVERY BULK_LOGGED durante la carga"
   ],
   [
+   "INFO",
+   "compatibility_level",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
+   "INFO",
+   "log_space",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
    "OK",
    "use_mars",
    "True",
@@ -6482,6 +7162,18 @@
    "fill factor=0 (100%) es óptimo para carga inicial masiva"
   ],
   [
+   "INFO",
+   "compatibility_level",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
+   "INFO",
+   "log_space",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
    "OK",
    "pool_size",
    "10",
@@ -6506,6 +7198,18 @@
    "use_mars",
    "False",
    "Activar use_mars=True (Multiple Active Result Sets) para múltiples cursores activos"
+  ],
+  [
+   "INFO",
+   "compatibility_level",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
+   "INFO",
+   "log_space",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -6544,6 +7248,18 @@
    "use_mars",
    "False",
    "Activar use_mars=True (Multiple Active Result Sets) para múltiples cursores activos"
+  ],
+  [
+   "INFO",
+   "compatibility_level",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
+   "INFO",
+   "log_space",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -6602,6 +7318,18 @@
    "recovery_model",
    "FULL",
    "Para carga masiva sin replicación: ALTER DATABASE ... SET RECOVERY BULK_LOGGED durante la carga"
+  ],
+  [
+   "INFO",
+   "compatibility_level",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
+   "INFO",
+   "log_space",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -6666,6 +7394,18 @@
    "fill factor=0 (100%) es óptimo para carga inicial masiva"
   ],
   [
+   "INFO",
+   "compatibility_level",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
+   "INFO",
+   "log_space",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
    "OK",
    "recovery_model",
    "BULK_LOGGED",
@@ -6702,6 +7442,18 @@
    "driver",
    "pymssql",
    "pyodbc + ODBC Driver 17/18 es ~15× más rápido en INSERT/UPDATE masivo (ver docs/guides/benchmarks.md)"
+  ],
+  [
+   "INFO",
+   "compatibility_level",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
+   "INFO",
+   "log_space",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -6752,6 +7504,18 @@
    "driver",
    "pymssql",
    "pyodbc + ODBC Driver 17/18 es ~15× más rápido en INSERT/UPDATE masivo (ver docs/guides/benchmarks.md)"
+  ],
+  [
+   "INFO",
+   "compatibility_level",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
+   "INFO",
+   "log_space",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ]
  ],
  "sqlserver|invalidos|sin_conexion": [
@@ -6834,6 +7598,18 @@
    "recovery_model",
    "FULL",
    "Para carga masiva sin replicación: ALTER DATABASE ... SET RECOVERY BULK_LOGGED durante la carga"
+  ],
+  [
+   "INFO",
+   "compatibility_level",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
+   "INFO",
+   "log_space",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ]
  ],
  "sqlserver|texto|bajos": [
@@ -6868,6 +7644,18 @@
    "fill factor=0 (100%) es óptimo para carga inicial masiva"
   ],
   [
+   "INFO",
+   "compatibility_level",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
+   "INFO",
+   "log_space",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
    "OK",
    "pool_size",
    "10",
@@ -6892,6 +7680,18 @@
    "driver",
    "pymssql",
    "pyodbc + ODBC Driver 17/18 es ~15× más rápido en INSERT/UPDATE masivo (ver docs/guides/benchmarks.md)"
+  ],
+  [
+   "INFO",
+   "compatibility_level",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
+   "INFO",
+   "log_space",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -6930,6 +7730,18 @@
    "driver",
    "pymssql",
    "pyodbc + ODBC Driver 17/18 es ~15× más rápido en INSERT/UPDATE masivo (ver docs/guides/benchmarks.md)"
+  ],
+  [
+   "INFO",
+   "compatibility_level",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
+   "INFO",
+   "log_space",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -6990,6 +7802,18 @@
    "Para carga masiva sin replicación: ALTER DATABASE ... SET RECOVERY BULK_LOGGED durante la carga"
   ],
   [
+   "INFO",
+   "compatibility_level",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
+   "INFO",
+   "log_space",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
    "OK",
    "pool_size",
    "10",
@@ -7022,6 +7846,18 @@
    "fill factor=0 (100%) es óptimo para carga inicial masiva"
   ],
   [
+   "INFO",
+   "compatibility_level",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
+   "INFO",
+   "log_space",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
    "OK",
    "use_mars",
    "True",
@@ -7040,6 +7876,18 @@
    "driver",
    "pymssql",
    "pyodbc + ODBC Driver 17/18 es ~15× más rápido en INSERT/UPDATE masivo (ver docs/guides/benchmarks.md)"
+  ],
+  [
+   "INFO",
+   "compatibility_level",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
+   "INFO",
+   "log_space",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -7072,6 +7920,18 @@
    "driver",
    "pymssql",
    "pyodbc + ODBC Driver 17/18 es ~15× más rápido en INSERT/UPDATE masivo (ver docs/guides/benchmarks.md)"
+  ],
+  [
+   "INFO",
+   "compatibility_level",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
+   "INFO",
+   "log_space",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",
@@ -7124,6 +7984,18 @@
    "cost_threshold_for_parallelism",
    "5",
    "Valor bajo (<50; por defecto 5) puede activar paralelismo en queries pequeñas con overhead; recomendado 50–100 para OLTP bulk"
+  ],
+  [
+   "INFO",
+   "compatibility_level",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
+  ],
+  [
+   "INFO",
+   "log_space",
+   "",
+   "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
   ],
   [
    "OK",

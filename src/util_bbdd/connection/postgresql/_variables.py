@@ -30,8 +30,20 @@ _VALID_SHOW_PARAMS: frozenset[str] = frozenset(
         "shared_buffers",
         "effective_cache_size",
         "random_page_cost",
+        "transaction_read_only",
+        "max_wal_size",
+        "statement_timeout",
+        "lock_timeout",
+        "idle_in_transaction_session_timeout",
+        "server_encoding",
+        "DateStyle",
+        "TimeZone",
     }
 )
+#: Por debajo de este ``max_wal_size`` una carga grande fuerza checkpoints (por defecto, 1 GB).
+_INFO_MAX_WAL_SIZE: int = 4 * 1_073_741_824
+#: Límites de la sesión que cortan una carga larga (``0`` = sin límite).
+_SESSION_TIMEOUTS: tuple[str, ...] = ("statement_timeout", "lock_timeout", "idle_in_transaction_session_timeout")
 
 
 def _parse_pg_memory(value: str) -> int:
@@ -110,7 +122,7 @@ class PostgreSQLVariableValidator:
                     level="INFO",
                     param="tls_mode",
                     current=str(sslmode),
-                    **advice("postgresql_sslmode_info"),
+                    **advice("postgresql_tls_mode_info"),
                 )
             )
         else:
@@ -202,7 +214,84 @@ class PostgreSQLVariableValidator:
             except ValueError, TypeError:
                 pass
 
+        findings.extend(self._write_findings(connection))
         return findings
+
+    def _write_findings(self, connection: Any) -> list[AdvisoryFinding]:
+        """Escritura y carga (8.0.0): solo lectura, WAL, límites de la sesión, codificación y formato de fecha."""
+        findings: list[AdvisoryFinding] = []
+        read_only = self._show_str(connection, "transaction_read_only")
+        in_recovery = self._scalar(connection, "SELECT pg_is_in_recovery()")
+        if read_only is not None or in_recovery is not None:
+            blocked = read_only == "on" or bool(in_recovery)
+            current = "recovery" if in_recovery else (read_only or "off")
+            findings.append(
+                AdvisoryFinding(
+                    level="CRITICAL" if blocked else "OK",
+                    param="transaction_read_only",
+                    current=current,
+                    **advice("postgresql_transaction_read_only_critical" if blocked else ""),
+                )
+            )
+        wal = self._show_memory(connection, "max_wal_size")
+        if wal is not None:
+            low = wal < _INFO_MAX_WAL_SIZE
+            findings.append(
+                AdvisoryFinding(
+                    level="INFO" if low else "OK",
+                    param="max_wal_size",
+                    current=_fmt_bytes(wal),
+                    **advice("postgresql_max_wal_size_info" if low else ""),
+                )
+            )
+        for param in _SESSION_TIMEOUTS:
+            value = self._show_str(connection, param)
+            if value is None:
+                continue
+            limited = value not in ("0", "0ms")
+            findings.append(
+                AdvisoryFinding(
+                    level="WARNING" if limited else "OK",
+                    param=param,
+                    current=value,
+                    **(advice("postgresql_session_timeout_warning", param=param) if limited else advice("")),
+                )
+            )
+        encoding = self._show_str(connection, "server_encoding")
+        if encoding is not None:
+            utf8 = encoding.upper() in ("UTF8", "UTF-8")
+            findings.append(
+                AdvisoryFinding(
+                    level="OK" if utf8 else "WARNING",
+                    param="server_encoding",
+                    current=encoding,
+                    **advice("" if utf8 else "postgresql_server_encoding_warning"),
+                )
+            )
+        datestyle = self._show_str(connection, "DateStyle")
+        if datestyle is not None:
+            iso = datestyle.upper().startswith("ISO")
+            findings.append(
+                AdvisoryFinding(
+                    level="OK" if iso else "INFO",
+                    param="DateStyle",
+                    current=datestyle,
+                    **advice("" if iso else "postgresql_datestyle_info"),
+                )
+            )
+        timezone = self._show_str(connection, "TimeZone")
+        if timezone is not None:
+            findings.append(AdvisoryFinding(level="OK", param="TimeZone", current=timezone, recommendation=""))
+        return findings
+
+    @staticmethod
+    def _scalar(connection: Any, sql: str) -> Any:
+        """Primera columna de ``sql`` (constante de este módulo); ``None`` si falla."""
+        try:
+            row = connection.execute(text(sql)).fetchone()
+        except SQLAlchemyError:
+            return None
+        return None if row is None else row[0]
 
     def _add_memory_finding(
         self,

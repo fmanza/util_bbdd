@@ -24,11 +24,22 @@ import threading
 import weakref
 
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar, get_args
 
+from .._core.exceptions import InvalidArgumentError
 from .._core.i18n import validate_locale
-from ._advisory import AdvisoryFinding, EngineReadinessReport, ReadinessValidator, readiness_error
+from ._advisory import (
+    AdvisoryFinding,
+    EngineReadinessReport,
+    Purpose,
+    ReadinessFactsFactory,
+    ReadinessValidator,
+    readiness_error,
+)
+from ._readiness_checks import classify
+from ._readiness_facts_checks import facts_findings
 
 if TYPE_CHECKING:
     from sqlalchemy.engine import Engine
@@ -41,6 +52,26 @@ _LEVEL_ORDER: dict[str, int] = {"OK": 0, "INFO": 1, "WARNING": 2, "CRITICAL": 3}
 #: Nombre de la librería para los dialectos de SQLAlchemy que se llaman distinto (T-10, decisión 2026-10-16): los
 #: informes usan el ``db_type`` de los managers (``sqlserver``), venga el informe de un manager o de un engine.
 _REPORT_NAMES: dict[str, str] = {"mssql": "sqlserver"}
+_PURPOSES: frozenset[str] = frozenset(get_args(Purpose))
+
+
+def _validate_purpose(purpose: object) -> None:
+    """``purpose`` debe ser ``None`` o uno de :data:`Purpose`."""
+    if purpose is not None and purpose not in _PURPOSES:
+        raise InvalidArgumentError(
+            f"purpose no válido: {purpose!r}. Valores válidos: {', '.join(sorted(_PURPOSES))}",
+            code="READINESS_PURPOSE_INVALID",
+            params={"purpose": repr(purpose), "supported": sorted(_PURPOSES)},
+        )
+
+
+def _for_purpose(report: EngineReadinessReport, purpose: Purpose | None) -> EngineReadinessReport:
+    """``report`` con solo los hallazgos cuyo ``purposes`` contiene ``purpose`` (todos con ``None``)."""
+    if purpose is None:
+        return report
+    return replace(report, findings=tuple(f for f in report.findings if purpose in f.purposes))
+
+
 _LEVEL_ICONS: dict[str, str] = {"OK": "✅  OK  ", "INFO": "ℹ️  INFO", "WARNING": "⚠️  WARN", "CRITICAL": "🔴  CRIT"}
 
 
@@ -115,6 +146,7 @@ class EngineReadinessAdvisor:
         conn_params: dict[str, Any],
         *,
         connection: Any = None,
+        facts: ReadinessFactsFactory | None = None,
     ) -> list[AdvisoryFinding]:
         """Ejecuta todos los checks disponibles y retorna los hallazgos.
 
@@ -123,9 +155,11 @@ class EngineReadinessAdvisor:
                      ``oracle``, ``mssql``, ``sqlite``).
             conn_params: Parámetros de conexión/pool (ya saneados).
             connection: Conexión SQLAlchemy activa para checks dinámicos (opcional).
+            facts: Crea los hechos del catálogo sobre ``connection`` (8.0.0); sin él, las comprobaciones que los
+                necesitan salen como INFO ``readiness_check_skipped``.
 
         Returns:
-            Lista de hallazgos ordenados por severidad descendente.
+            Lista de hallazgos ordenados por severidad descendente, con ``check``/``category``/``purposes``.
         """
         engine = db_type.lower().strip()
         findings: list[AdvisoryFinding] = []
@@ -135,6 +169,9 @@ class EngineReadinessAdvisor:
             logger.debug(f"EngineReadinessAdvisor: motor '{db_type}' sin checks específicos")
         else:
             findings.extend(self._run_validator(engine, factory, conn_params, connection))
+            if connection is not None:
+                findings.extend(facts_findings(engine, self._facts(engine, facts, connection)))
+            findings = [classify(engine, finding) for finding in findings]
 
         findings.sort(key=lambda f: _LEVEL_ORDER.get(f.level, 0), reverse=True)
         return findings
@@ -146,6 +183,8 @@ class EngineReadinessAdvisor:
         *,
         engine: Engine | None = None,
         locale: str = "es",
+        purpose: Purpose | None = None,
+        facts: ReadinessFactsFactory | None = None,
     ) -> EngineReadinessReport:
         """Ejecuta :meth:`check` y devuelve los hallazgos junto con las condiciones en que se obtuvieron.
 
@@ -158,12 +197,17 @@ class EngineReadinessAdvisor:
             conn_params: Parámetros de conexión/pool.
             engine: Engine SQLAlchemy síncrono para los checks dinámicos (opcional).
             locale: Idioma de las recomendaciones y de ``error`` (``es`` o ``en``; 8.0.0).
+            purpose: Solo los hallazgos que importan para ``read``, ``write`` o ``bulk`` (8.0.0); ``None``, todos.
+            facts: Crea los hechos del catálogo sobre la conexión (8.0.0; los managers pasan
+                ``metadata.readiness_facts.CatalogReadinessFacts``); sin él, esas comprobaciones salen como INFO
+                ``readiness_check_skipped``.
 
         Returns:
             El informe; ``supported=False`` si el motor no tiene checks.
 
         Raises:
-            InvalidArgumentError: Si el idioma no está soportado (``LOCALE_UNSUPPORTED``).
+            InvalidArgumentError: Si el idioma no está soportado (``LOCALE_UNSUPPORTED``) o ``purpose`` no es válido
+                (``READINESS_PURPOSE_INVALID``).
 
         Examples:
             >>> report = EngineReadinessAdvisor().assess("mysql", {"pool_size": 2})
@@ -171,9 +215,12 @@ class EngineReadinessAdvisor:
             [('WARNING', 'pool_size')]
         """
         validate_locale(locale)
-        return self._assess(db_type, conn_params, engine).in_locale(locale)
+        _validate_purpose(purpose)
+        return _for_purpose(self._assess(db_type, conn_params, engine, facts).in_locale(locale), purpose)
 
-    def _assess(self, db_type: str, conn_params: dict[str, Any], engine: Engine | None) -> EngineReadinessReport:
+    def _assess(
+        self, db_type: str, conn_params: dict[str, Any], engine: Engine | None, facts: ReadinessFactsFactory | None
+    ) -> EngineReadinessReport:
         """:meth:`assess` en español (el idioma de los hallazgos al crearse)."""
         checked_at = datetime.now(UTC)
         db_type = self.report_name(db_type)
@@ -196,7 +243,7 @@ class EngineReadinessAdvisor:
         error: dict[str, Any] = {}
         try:
             with engine.connect() as conn:
-                dynamic_findings = self.check(db_type, conn_params, connection=conn)
+                dynamic_findings = self.check(db_type, conn_params, connection=conn, facts=facts)
         except Exception as exc:
             # Si ya hay hallazgos dinámicos, falló el cierre: se conservan. El mensaje puede llevar la URL: solo el tipo.
             if dynamic_findings is None:
@@ -226,6 +273,8 @@ class EngineReadinessAdvisor:
         *,
         engine: AsyncEngine | None = None,
         locale: str = "es",
+        purpose: Purpose | None = None,
+        facts: ReadinessFactsFactory | None = None,
     ) -> EngineReadinessReport:
         """:meth:`assess` con un ``AsyncEngine``: los checks dinámicos usan su conexión vía ``run_sync``.
 
@@ -237,20 +286,27 @@ class EngineReadinessAdvisor:
             conn_params: Parámetros de conexión/pool.
             engine: ``AsyncEngine`` de SQLAlchemy para los checks dinámicos (opcional).
             locale: Idioma de las recomendaciones y de ``error`` (``es`` o ``en``; 8.0.0).
+            purpose: Solo los hallazgos que importan para ``read``, ``write`` o ``bulk`` (8.0.0); ``None``, todos.
+            facts: Crea los hechos del catálogo sobre la conexión (8.0.0; los managers pasan
+                ``metadata.readiness_facts.CatalogReadinessFacts``); sin él, esas comprobaciones salen como INFO
+                ``readiness_check_skipped``.
 
         Returns:
             El informe; ``supported=False`` si el motor no tiene checks.
 
         Raises:
-            InvalidArgumentError: Si el idioma no está soportado (``LOCALE_UNSUPPORTED``).
+            InvalidArgumentError: Si el idioma no está soportado (``LOCALE_UNSUPPORTED``) o ``purpose`` no es válido
+                (``READINESS_PURPOSE_INVALID``).
         """
         validate_locale(locale)
+        _validate_purpose(purpose)
         if engine is None or self.report_name(db_type) not in self.SUPPORTED_DB_TYPES:
-            return self.assess(db_type, conn_params, locale=locale)
-        return (await self._assess_async(db_type, conn_params, engine)).in_locale(locale)
+            return self.assess(db_type, conn_params, locale=locale, purpose=purpose)
+        report = await self._assess_async(db_type, conn_params, engine, facts)
+        return _for_purpose(report.in_locale(locale), purpose)
 
     async def _assess_async(
-        self, db_type: str, conn_params: dict[str, Any], engine: AsyncEngine
+        self, db_type: str, conn_params: dict[str, Any], engine: AsyncEngine, facts: ReadinessFactsFactory | None
     ) -> EngineReadinessReport:
         """:meth:`assess_async` con engine y motor soportado, en español."""
         checked_at = datetime.now(UTC)
@@ -260,7 +316,7 @@ class EngineReadinessAdvisor:
         try:
             async with engine.connect() as conn:
                 dynamic_findings = await conn.run_sync(
-                    lambda sync_conn: self.check(name, conn_params, connection=sync_conn)
+                    lambda sync_conn: self.check(name, conn_params, connection=sync_conn, facts=facts)
                 )
         except Exception as exc:
             # Como en assess(): si ya hay hallazgos, falló el cierre y se conservan; del error, solo el tipo.
@@ -286,6 +342,7 @@ class EngineReadinessAdvisor:
         conn_params: dict[str, Any],
         *,
         connection: Any = None,
+        facts: ReadinessFactsFactory | None = None,
     ) -> list[AdvisoryFinding]:
         """Emite el informe de condiciones de ejecución en una única llamada al logger.
 
@@ -295,11 +352,12 @@ class EngineReadinessAdvisor:
             db_type: Dialecto SQLAlchemy.
             conn_params: Parámetros de conexión/pool.
             connection: Conexión activa para checks dinámicos (opcional).
+            facts: Hechos del catálogo (ver :meth:`check`; 8.0.0).
 
         Returns:
             Los hallazgos informados (los de :meth:`check`); sin hallazgos no se escribe nada.
         """
-        findings = self.check(db_type, conn_params, connection=connection)
+        findings = self.check(db_type, conn_params, connection=connection, facts=facts)
         if not findings:
             return findings
 
@@ -340,7 +398,7 @@ class EngineReadinessAdvisor:
             logger.info(block)
         return findings
 
-    def report_once(self, engine: Engine) -> bool:
+    def report_once(self, engine: Engine, *, facts: ReadinessFactsFactory | None = None) -> bool:
         """Verifica ``engine`` y emite su informe solo la primera vez que se pide en el proceso.
 
         Los parámetros se leen de ``engine.url`` y ``engine.pool``. Con conexión se ejecutan
@@ -355,6 +413,7 @@ class EngineReadinessAdvisor:
 
         Args:
             engine: Engine SQLAlchemy síncrono.
+            facts: Hechos del catálogo (ver :meth:`check`; 8.0.0); ``BulkCrud`` pasa los de ``metadata``.
 
         Returns:
             True si esta llamada hizo la verificación; False si el engine ya estaba verificado.
@@ -367,7 +426,7 @@ class EngineReadinessAdvisor:
             self._report_done[engine] = done
 
         try:
-            self._verify_and_store(engine)
+            self._verify_and_store(engine, facts)
         finally:
             done.set()
         return True
@@ -435,7 +494,7 @@ class EngineReadinessAdvisor:
         name = db_type.lower().strip()
         return _REPORT_NAMES.get(name, name)
 
-    def _verify_and_store(self, engine: Engine) -> None:
+    def _verify_and_store(self, engine: Engine, facts: ReadinessFactsFactory | None = None) -> None:
         """Verifica ``engine`` con :meth:`report` (con conexión o, si no la hay, solo estáticos) y guarda el informe."""
         checked_at = datetime.now(UTC)
         dialect = self.report_name(engine.dialect.name)
@@ -446,7 +505,7 @@ class EngineReadinessAdvisor:
             conn_params = self._conn_params_from_engine(engine)
             try:
                 with engine.connect() as conn:
-                    findings = self.report(dialect, conn_params, connection=conn)
+                    findings = self.report(dialect, conn_params, connection=conn, facts=facts)
                     dynamic = True
             except Exception as exc:
                 # Sin conexión activa, solo checks estáticos; si ya se informó (falló el cierre), no se repite
@@ -479,6 +538,20 @@ class EngineReadinessAdvisor:
                 f"({type(exc).__name__})",
                 exc_info=True,
             )
+
+    @staticmethod
+    def _facts(engine: str, facts: ReadinessFactsFactory | None, connection: Any) -> Any:
+        """Los hechos sobre ``connection``; ``None`` sin fábrica o si no se pudieron crear (se registra)."""
+        if facts is None:
+            return None
+        try:
+            return facts(connection)
+        except Exception as exc:  # los hechos son opcionales: el informe sigue sin ellos
+            logger.warning(
+                f"EngineReadinessAdvisor: no se pudieron crear los hechos de '{engine}' ({type(exc).__name__})",
+                exc_info=True,
+            )
+            return None
 
     @staticmethod
     def _run_validator(

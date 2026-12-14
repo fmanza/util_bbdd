@@ -145,6 +145,7 @@ faltar en uno de ellos: compruébala con `exc.params.get(...)`).
 | `PROGRESS_NEGATIVE` | `InvalidArgumentError` | `field`, `value` | `util_bbdd.progress.events` |
 | `QUERY_DB_TYPE_UNSUPPORTED` | `InvalidArgumentError` | `db_type`, `supported` | `util_bbdd.query.queries` |
 | `QUERY_FILE_INVALID` | `InvalidArgumentError` | `error` | `util_bbdd.query.registry` |
+| `READINESS_PURPOSE_INVALID` | `InvalidArgumentError` | `purpose`, `supported` | `util_bbdd.connection.performance_advisor` |
 | `READ_ONLY_DB_TYPE_REQUIRED` | `InvalidArgumentError` | `supported` | `util_bbdd.executors._read_only` |
 | `SQL_READ_ONLY_ENGINE_UNSUPPORTED` | `InvalidArgumentError` | `engine` | `util_bbdd.validators.read_only` |
 | `SQL_READ_ONLY_FORBIDDEN_NODE` | `InvalidArgumentError` | `node` | `util_bbdd.validators.read_only` |

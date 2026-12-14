@@ -16,3 +16,18 @@ def fetch_compatibility_level_sql() -> str:
         str: SQL con una fila y un entero.
     """
     return "SELECT compatibility_level FROM sys.databases WHERE name = DB_NAME()"
+
+
+def fetch_log_space_sql() -> str:
+    """SQL del uso del log de la base de datos actual: una fila con el porcentaje usado y si crece en porcentaje.
+
+    ``sys.dm_db_log_space_usage`` exige ``VIEW DATABASE STATE`` (8.0.0, readiness).
+
+    Returns:
+        str: SQL con una fila ``(used_percent FLOAT, percent_growth INT)``.
+    """
+    return (
+        "SELECT CAST(u.used_log_space_in_percent AS FLOAT), "
+        "(SELECT MAX(CAST(f.is_percent_growth AS INT)) FROM sys.database_files AS f WHERE f.type = 1) "
+        "FROM sys.dm_db_log_space_usage AS u"
+    )
