@@ -47,6 +47,10 @@ migración: `docs/guides/api_8_0_migration.md`.
   `log_bin` en MySQL/MariaDB; nivel de compatibilidad, uso y crecimiento del log y `READ_COMMITTED_SNAPSHOT` en SQL
   Server; formatos NLS de la sesión, `NLS_CHARACTERSET`, `MAX_STRING_SIZE` y cuota del tablespace por defecto en
   Oracle; `foreign_keys` en SQLite (G81).
+- **readiness**: `connection.readiness_catalog(db_type, *, locale="es")` → `tuple[ReadinessCheckInfo, ...]`: las
+  comprobaciones de cada motor (`id`, `param`, `category`, `purposes`, `dynamic`, `privilege`, `min_version`) con
+  `what`/`why` en el idioma pedido, sin conectar; `id` es el `check` de los hallazgos. HSQLDB devuelve `()` y un motor
+  desconocido `InvalidDatabaseType` (G82).
 - **metadata**: `metadata.readiness_facts.CatalogReadinessFacts`, los hechos del catálogo (privilegios, log, cuota)
   que usan esas comprobaciones; los managers y `BulkCrud` los pasan solos. Con `EngineReadinessAdvisor` directo, sin
   `facts=`, esas comprobaciones salen como INFO `readiness_check_skipped`.

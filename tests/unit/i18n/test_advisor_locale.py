@@ -17,6 +17,8 @@ from util_bbdd._core.i18n import Translator
 from util_bbdd.audit.readiness import ReadinessRows
 from util_bbdd.connection import EngineReadinessAdvisor
 from util_bbdd.connection._advisory import AdvisoryFinding, EngineReadinessReport, ReadinessErrorCode, advice
+from util_bbdd.connection._readiness_checks import CHECKS
+from util_bbdd.connection.readiness_catalog import _key as _catalog_key
 
 SRC = Path(__file__).resolve().parents[3] / "src" / "util_bbdd"
 CATALOG_ES = json.loads((SRC / "data" / "i18n" / "es" / "advisor.json").read_text(encoding="utf-8"))
@@ -35,7 +37,9 @@ def _source_strings() -> set[str]:
 def test_every_catalog_key_is_used_and_every_used_key_exists() -> None:
     # Los motivos del informe (8.0.0) se buscan como ``error_code.lower()``: sus claves salen del Literal.
     by_error_code = {code.lower() for code in get_args(ReadinessErrorCode)}
-    used = {key for key in _source_strings() if key in CATALOG_ES} | by_error_code
+    # Los textos del catálogo del readiness (8.0.0) se buscan por el id de cada comprobación del registro.
+    by_check = {_catalog_key(check_id, part) for check_id in CHECKS for part in ("what", "why")}
+    used = {key for key in _source_strings() if key in CATALOG_ES} | by_error_code | by_check
     assert used == set(CATALOG_ES)
 
 

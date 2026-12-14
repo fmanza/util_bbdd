@@ -8,8 +8,8 @@
 | U-14.1 catálogo tipado | Hecho | `3a58cc3c` |
 | U-14.2 vocabulario + `migrate_conn_params` | Hecho | `a2cda661` |
 | U-14.3 readiness con `locale` + `error_code` | Hecho | `397e77db` |
-| U-14.4 categorías, propósitos, comprobaciones | Hecho | ver `git log` |
-| U-14.5 `readiness_catalog` | Pendiente | — |
+| U-14.4 categorías, propósitos, comprobaciones | Hecho | `4ca2b204` |
+| U-14.5 `readiness_catalog` | Hecho | ver `git log` |
 | U-14.6 documentación | Pendiente | — |
 | VERSION 8.0.0 | Pendiente | — |
 
@@ -58,6 +58,12 @@
   RCSI OFF y log con crecimiento en % (INFO), compatibilidad 160, Oracle `NLS_DATE_FORMAT=DD-MON-RR` (WARNING),
   `MAX_STRING_SIZE=STANDARD` (INFO), cuota ilimitada.
 - Oracle: el usuario `bench` lee `v$parameter` pero no `v$database`: `open_mode` no sale (sin hallazgo, no INFO).
+
+## Decisiones de IMPLEMENT U-14.5
+
+- Textos del catálogo en `advisor.json` como claves planas `check_<id>_what`/`_why` (id en minúsculas, `.` → `_`),
+  igual que el resto del catálogo, en lugar de `check.<id>.what` del PLAN; `readiness_catalog._key` es el único sitio
+  que las construye y `test_advisor_locale` las cuenta desde el registro.
 
 ## Pendiente de verificar (en IMPLEMENT)
 - Umbrales de SQL Server y Oracle (log, `NLS_*`, `MAX_STRING_SIZE`, cuota) con el banco levantado (U-14.4).
