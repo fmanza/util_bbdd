@@ -141,6 +141,7 @@ faltar en uno de ellos: compruébala con `exc.params.get(...)`).
 | `OPTION_NOT_POSITIVE_INT` | `InvalidArgumentError` | `option`, `value` | `util_bbdd._core.validation.chunk_size`, `util_bbdd.bulk._execution.insert_strategies`, `util_bbdd.bulk._execution.range_partitioner`, `util_bbdd.bulk.options`, `util_bbdd.metadata.snapshot_cache` |
 | `OPTION_NOT_POSITIVE_INT_OR_NONE` | `InvalidArgumentError` | `option`, `value` | `util_bbdd._core.validation.batch_config`, `util_bbdd._core.validation.commit_cadence`, `util_bbdd.bulk.options`, `util_bbdd.executors._read_only` |
 | `OPTION_VALUE_INVALID` | `InvalidArgumentError` | `option`, `supported`, `value` | `util_bbdd.bulk._support.rejects`, `util_bbdd.bulk._support.secondary_indexes`, `util_bbdd.bulk.options` |
+| `ORACLE_CLIENT_MODE_EFFECTIVE` | `InvalidArgumentError` | `db_type`, `issues`, `param`, `replacement` | `util_bbdd.connection.migrate_params` |
 | `POOL_DB_TYPE_UNSUPPORTED` | `InvalidArgumentError` | `db_type` | `util_bbdd.factory.pool_factory` |
 | `PROGRESS_NEGATIVE` | `InvalidArgumentError` | `field`, `value` | `util_bbdd.progress.events` |
 | `QUERY_DB_TYPE_UNSUPPORTED` | `InvalidArgumentError` | `db_type`, `supported` | `util_bbdd.query.queries` |

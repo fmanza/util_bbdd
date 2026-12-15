@@ -169,6 +169,29 @@ def test_tls(db_type: str, old: dict[str, object], tls: dict[str, object], notes
     assert _codes(result) == notes
 
 
+@pytest.mark.parametrize(
+    ("old", "mode", "notes"),
+    [
+        # 7.x: con solo la ruta, OracleConnection.connect y el pool activaban el Instant Client («modo legacy»).
+        ({"oracle_client_path": "/ic"}, "thick", ["ORACLE_CLIENT_MODE_EFFECTIVE"]),
+        ({"oracle_client_path": "/ic", "oracle_thick_mode": False}, "thick", ["ORACLE_CLIENT_MODE_EFFECTIVE"]),
+        ({"oracle_client_path": "/ic", "oracle_thick_mode": True}, "thick", []),
+        ({"oracle_thick_mode": False}, "thin", []),
+        ({"oracle_client_path": "", "oracle_thick_mode": False}, "thin", []),
+        ({"oracle_client_path": "/ic", "oracle_client_mode": "thin"}, "thin", []),  # ya de 8.0: no se toca
+    ],
+)
+def test_oracle_client_mode_is_the_effective_one(old: dict[str, object], mode: str, notes: list[str]) -> None:
+    base = {"user": "u", "password": "p", "host": "h", "service_name": "S"}
+    result = migrate_conn_params("oracle", {**base, **old})
+    assert result.params.get("oracle_client_mode") == mode
+    assert "oracle_thick_mode" not in result.params
+    assert _codes(result) == notes
+    assert migrate_conn_params("oracle", result.params).params == result.params  # idempotente
+    if mode == "thick":
+        assert get_connection_spec("oracle").validate(result.params) == ()
+
+
 def test_notes_never_carry_values() -> None:
     result = migrate_conn_params("mysql", {"password": "s3cr3t", "ssl_ca": "/secreto/ca.pem"})
     assert "s3cr3t" not in repr(result.notes) and "/secreto" not in repr(result.notes)

@@ -8,6 +8,11 @@ compararlo con esta función.
 TLS: se traduce el comportamiento **efectivo** de 7.2.1 con el driver de entonces, no el nombre del parámetro, así que
 la traducción nunca rebaja la seguridad (ni la sube en silencio, que dejaría de conectar). Cuando el efectivo era más
 débil de lo que el nombre sugería, lo dice una nota (``MigratedParams.notes``).
+
+Cliente de Oracle: igual, el modo **efectivo**. En 7.x ``OracleConnection.connect`` y el pool activaban el modo thick
+con solo ``oracle_client_path`` (el «modo legacy»), aunque ``oracle_thick_mode`` faltara o fuera ``False``; 8.0.0 solo
+lo activa con ``oracle_client_mode='thick'``. Con la ruta, la conversión pone ``thick`` (nota
+``ORACLE_CLIENT_MODE_EFFECTIVE``) para que la conexión siga usando el Instant Client.
 """
 
 from __future__ import annotations
@@ -99,7 +104,8 @@ class MigratedParams:
         dropped: Parámetros descartados (retirados, o viejos que pierden frente a uno nuevo o de más precedencia).
         notes: Avisos sin valores: ``CONNECTION_PARAM_CONFLICT`` (venían el viejo y el nuevo; gana el nuevo),
             ``CONNECTION_PARAM_SUPERSEDED`` (Oracle: un destino que 7.x ignoraba) y ``TLS_VALIDATION_DRIVER_DEFINED``
-            (SQL Server con pymssql: la validación la decide FreeTDS).
+            (SQL Server con pymssql: la validación la decide FreeTDS) y ``ORACLE_CLIENT_MODE_EFFECTIVE`` (Oracle: con
+            ``oracle_client_path`` 7.x usaba el modo thick aunque ``oracle_thick_mode`` faltara o fuera ``False``).
     """
 
     params: dict[str, object]
@@ -259,6 +265,33 @@ def _oracle_target(m: _Migration) -> None:
         m.rename("database", "service_name", m.old("database"))
 
 
+def _oracle_client(m: _Migration) -> None:
+    """Modo del cliente de Oracle efectivo en 7.x: thick siempre que hubiera ``oracle_client_path`` con valor.
+
+    ``OracleConnection.connect`` (rama «modo legacy») y ``OraclePoolConnection`` iniciaban el Instant Client con solo
+    la ruta, sin mirar ``oracle_thick_mode``. Sin ruta, ``oracle_thick_mode`` se traduce por su valor (bucle de
+    :data:`RENAMED`). Con ``oracle_client_mode`` ya presente (parámetros de 8.0) no se toca: la conversión es idempotente.
+    """
+    if not _has_value(m.old("oracle_client_path")) or "oracle_client_mode" in m.source:
+        return
+    if m.present("oracle_thick_mode"):
+        if not _flag(m.old("oracle_thick_mode")):
+            m.notes.append(
+                _issue(
+                    "ORACLE_CLIENT_MODE_EFFECTIVE",
+                    m.db_type,
+                    param="oracle_thick_mode",
+                    replacement="oracle_client_mode",
+                )
+            )
+        m.rename("oracle_thick_mode", "oracle_client_mode", "thick")
+        return
+    m.source["oracle_client_mode"] = "thick"
+    m.notes.append(
+        _issue("ORACLE_CLIENT_MODE_EFFECTIVE", m.db_type, param="oracle_client_path", replacement="oracle_client_mode")
+    )
+
+
 _TLS: Final[Mapping[str, Callable[[_Migration], None]]] = MappingProxyType(
     {
         "postgresql": _tls_postgresql,
@@ -280,7 +313,8 @@ def migrate_conn_params(db_type: str, params: Mapping[str, Any]) -> MigratedPara
 
     Determinista e idempotente (``migrate(migrate(p).params)`` no cambia nada), no valida (eso es
     :meth:`~util_bbdd.connection.ConnectionSpec.validate`), no inventa valores (un parámetro ausente sigue ausente,
-    salvo ``tls_mode`` cuando se deduce de los parámetros TLS viejos) y no registra valores.
+    salvo ``tls_mode`` cuando se deduce de los parámetros TLS viejos y ``oracle_client_mode='thick'`` cuando hay
+    ``oracle_client_path``, que en 7.x ya activaba el modo thick) y no registra valores.
 
     Args:
         db_type: Motor.
@@ -303,6 +337,7 @@ def migrate_conn_params(db_type: str, params: Mapping[str, Any]) -> MigratedPara
     m = _Migration(normalized, params)
     if normalized == "oracle":
         _oracle_target(m)
+        _oracle_client(m)
     tls = _TLS.get(normalized)
     for old, new in RENAMED[normalized].items():
         if not m.present(old):
