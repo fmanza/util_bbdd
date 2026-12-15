@@ -1,6 +1,6 @@
 """SQL Server con pyodbc (sync) y aioodbc (async) contra un servidor real: forma de las filas y pool (hotfix de 1.1.0).
 
-Hasta v1.0.0, con ``sql_server_driver="pyodbc"`` (sync) y siempre en async, ``execute_custom_one`` devolvía
+Hasta v1.0.0, con ``driver="pyodbc"`` (``sql_server_driver`` hasta 7.x) (sync) y siempre en async, ``execute_custom_one`` devolvía
 ``((1, 'a'),)`` y ``execute_custom_many`` una sola «fila» con todas dentro: ``pyodbc.Row`` no es ``tuple``. Además, el
 pool async ignoraba ``driver_name`` y usaba el ODBC Driver 17. Se salta sin ``UTIL_BBDD_TEST_MSSQL_URL`` o sin un ODBC
 Driver 17/18 instalado::
@@ -54,15 +54,15 @@ def _conn_params(**extra: Any) -> dict[str, Any]:
         "user": url.username,
         "password": url.password,
         "database": url.database,
-        "driver_name": _odbc_driver(),
-        "trust_cert": True,
+        "odbc_driver": _odbc_driver(),
+        "tls_mode": "require",
         **extra,
     }
 
 
 @pytest.mark.parametrize("use_pool", [True, False])
 def test_sync_pyodbc_returns_one_tuple_per_row(use_pool: bool) -> None:
-    with SyncDatabaseManager("sqlserver", _conn_params(sql_server_driver="pyodbc"), use_pool=use_pool) as mgr:
+    with SyncDatabaseManager("sqlserver", _conn_params(driver="pyodbc"), use_pool=use_pool) as mgr:
         assert mgr.execute_custom_one(SQL_ONE) == (1, "a")
         assert mgr.execute_custom_many(SQL_MANY) == [(1,), (2,), (3,)]
 

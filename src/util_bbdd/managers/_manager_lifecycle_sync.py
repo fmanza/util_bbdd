@@ -109,7 +109,8 @@ class SyncLifecycleManager:
         try:
             self.logger.info(f"🔗 Estableciendo conexión a {self.db_type}")
 
-            valid_params: dict[str, Any] = ConnectionParamsManager.sanitize_for_connection(
+            # Valida la config; el módulo de conexión traduce él mismo conn_params a kwargs del driver (8.0.0).
+            ConnectionParamsManager.sanitize_for_connection(
                 self.db_type,
                 self.conn_params,
                 driver=self.sql_server_driver if self.db_type == "sqlserver" else None,
@@ -117,7 +118,7 @@ class SyncLifecycleManager:
 
             connection = ConnectionFactory.create_connection(
                 self.db_type,
-                valid_params,
+                self.conn_params,
                 db_validator=self.validators,
                 sql_server_driver=self.sql_server_driver,
             )

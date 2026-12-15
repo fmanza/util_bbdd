@@ -1,0 +1,899 @@
+{
+  "groups": [
+    "target",
+    "auth",
+    "tls",
+    "timeouts",
+    "driver",
+    "pool",
+    "advanced"
+  ],
+  "engines": {
+    "mariadb": {
+      "params": [
+        {
+          "name": "host",
+          "group": "target",
+          "type": "str",
+          "required": true,
+          "kind": "host"
+        },
+        {
+          "name": "user",
+          "group": "auth",
+          "type": "str",
+          "required": true
+        },
+        {
+          "name": "password",
+          "group": "auth",
+          "type": "str",
+          "required": true,
+          "kind": "secret"
+        },
+        {
+          "name": "database",
+          "group": "target",
+          "type": "str",
+          "required": true
+        },
+        {
+          "name": "port",
+          "group": "target",
+          "type": "int",
+          "kind": "port",
+          "min": 1,
+          "max": 65535
+        },
+        {
+          "name": "unix_socket",
+          "group": "target",
+          "level": "advanced",
+          "type": "str",
+          "kind": "path"
+        },
+        {
+          "name": "charset",
+          "group": "advanced",
+          "level": "advanced",
+          "type": "str"
+        },
+        {
+          "name": "autocommit",
+          "group": "advanced",
+          "level": "advanced",
+          "type": "bool"
+        },
+        {
+          "name": "connect_timeout",
+          "group": "timeouts",
+          "type": "int",
+          "unit": "s",
+          "min": 0
+        },
+        {
+          "name": "read_timeout",
+          "group": "timeouts",
+          "level": "advanced",
+          "type": "int",
+          "unit": "s",
+          "min": 0
+        },
+        {
+          "name": "write_timeout",
+          "group": "timeouts",
+          "level": "advanced",
+          "type": "int",
+          "unit": "s",
+          "min": 0
+        },
+        {
+          "name": "pool_size",
+          "group": "pool",
+          "type": "int",
+          "unit": "connections",
+          "min": 1
+        },
+        {
+          "name": "max_overflow",
+          "group": "pool",
+          "level": "advanced",
+          "type": "int",
+          "unit": "count",
+          "min": 0
+        },
+        {
+          "name": "pool_timeout",
+          "group": "pool",
+          "level": "advanced",
+          "type": "int",
+          "unit": "s",
+          "min": 0
+        },
+        {
+          "name": "pool_recycle",
+          "group": "pool",
+          "level": "advanced",
+          "type": "int",
+          "unit": "s",
+          "min": -1
+        },
+        {
+          "name": "init_command",
+          "group": "advanced",
+          "level": "advanced",
+          "type": "str",
+          "kind": "blocked"
+        },
+        {
+          "name": "close_timeout",
+          "group": "advanced",
+          "level": "advanced",
+          "type": "float",
+          "unit": "s"
+        },
+        {
+          "name": "catalog_charset_mode",
+          "group": "advanced",
+          "level": "advanced",
+          "options": [
+            "auto",
+            "native",
+            "convert"
+          ],
+          "type": "enum"
+        },
+        {
+          "name": "tls_mode",
+          "group": "tls",
+          "type": "enum",
+          "options": [
+            "disable",
+            "require",
+            "verify-ca",
+            "verify-full"
+          ]
+        },
+        {
+          "name": "tls_ca",
+          "group": "tls",
+          "type": "str",
+          "kind": "path"
+        },
+        {
+          "name": "tls_cert",
+          "group": "tls",
+          "level": "advanced",
+          "type": "str",
+          "kind": "path"
+        },
+        {
+          "name": "tls_key",
+          "group": "tls",
+          "level": "advanced",
+          "type": "str",
+          "kind": "path"
+        }
+      ],
+      "rules": []
+    },
+    "mysql": {
+      "params": [
+        {
+          "name": "host",
+          "group": "target",
+          "type": "str",
+          "required": true,
+          "kind": "host"
+        },
+        {
+          "name": "user",
+          "group": "auth",
+          "type": "str",
+          "required": true
+        },
+        {
+          "name": "password",
+          "group": "auth",
+          "type": "str",
+          "required": true,
+          "kind": "secret"
+        },
+        {
+          "name": "database",
+          "group": "target",
+          "type": "str",
+          "required": true
+        },
+        {
+          "name": "port",
+          "group": "target",
+          "type": "int",
+          "kind": "port",
+          "min": 1,
+          "max": 65535
+        },
+        {
+          "name": "unix_socket",
+          "group": "target",
+          "level": "advanced",
+          "type": "str",
+          "kind": "path"
+        },
+        {
+          "name": "charset",
+          "group": "advanced",
+          "level": "advanced",
+          "type": "str"
+        },
+        {
+          "name": "autocommit",
+          "group": "advanced",
+          "level": "advanced",
+          "type": "bool"
+        },
+        {
+          "name": "connect_timeout",
+          "group": "timeouts",
+          "type": "int",
+          "unit": "s",
+          "min": 0
+        },
+        {
+          "name": "read_timeout",
+          "group": "timeouts",
+          "level": "advanced",
+          "type": "int",
+          "unit": "s",
+          "min": 0
+        },
+        {
+          "name": "write_timeout",
+          "group": "timeouts",
+          "level": "advanced",
+          "type": "int",
+          "unit": "s",
+          "min": 0
+        },
+        {
+          "name": "pool_size",
+          "group": "pool",
+          "type": "int",
+          "unit": "connections",
+          "min": 1
+        },
+        {
+          "name": "max_overflow",
+          "group": "pool",
+          "level": "advanced",
+          "type": "int",
+          "unit": "connections",
+          "min": 0
+        },
+        {
+          "name": "pool_timeout",
+          "group": "pool",
+          "level": "advanced",
+          "type": "int",
+          "unit": "s",
+          "min": 0
+        },
+        {
+          "name": "pool_recycle",
+          "group": "pool",
+          "level": "advanced",
+          "type": "int",
+          "unit": "s",
+          "min": -1
+        },
+        {
+          "name": "tls_mode",
+          "group": "tls",
+          "type": "enum",
+          "options": [
+            "disable",
+            "prefer",
+            "require",
+            "verify-ca",
+            "verify-full"
+          ]
+        },
+        {
+          "name": "tls_ca",
+          "group": "tls",
+          "type": "str",
+          "kind": "path"
+        },
+        {
+          "name": "tls_cert",
+          "group": "tls",
+          "level": "advanced",
+          "type": "str",
+          "kind": "path"
+        },
+        {
+          "name": "tls_key",
+          "group": "tls",
+          "level": "advanced",
+          "type": "str",
+          "kind": "path"
+        },
+        {
+          "name": "close_timeout",
+          "group": "advanced",
+          "level": "advanced",
+          "type": "float",
+          "unit": "s"
+        },
+        {
+          "name": "catalog_charset_mode",
+          "group": "advanced",
+          "level": "advanced",
+          "options": [
+            "auto",
+            "native",
+            "convert"
+          ],
+          "type": "enum"
+        }
+      ],
+      "rules": [
+        {
+          "kind": "requires",
+          "params": [
+            "tls_ca"
+          ],
+          "when": {
+            "tls_mode": "verify-full"
+          }
+        }
+      ]
+    },
+    "oracle": {
+      "params": [
+        {
+          "name": "user",
+          "group": "auth",
+          "type": "str",
+          "required": true
+        },
+        {
+          "name": "password",
+          "group": "auth",
+          "type": "str",
+          "required": true,
+          "kind": "secret"
+        },
+        {
+          "name": "dsn",
+          "group": "target",
+          "type": "str",
+          "kind": "host"
+        },
+        {
+          "name": "host",
+          "group": "target",
+          "type": "str",
+          "kind": "host"
+        },
+        {
+          "name": "port",
+          "group": "target",
+          "type": "int",
+          "kind": "port",
+          "min": 1,
+          "max": 65535
+        },
+        {
+          "name": "service_name",
+          "group": "target",
+          "type": "str"
+        },
+        {
+          "name": "sid",
+          "group": "target",
+          "type": "str"
+        },
+        {
+          "name": "schema",
+          "group": "target",
+          "type": "str"
+        },
+        {
+          "name": "tls_mode",
+          "group": "tls",
+          "type": "enum",
+          "options": [
+            "disable",
+            "verify-ca",
+            "verify-full"
+          ]
+        },
+        {
+          "name": "connect_timeout",
+          "group": "timeouts",
+          "type": "int",
+          "unit": "s",
+          "min": 0
+        },
+        {
+          "name": "query_timeout",
+          "group": "timeouts",
+          "level": "advanced",
+          "type": "int",
+          "unit": "s",
+          "min": 0
+        },
+        {
+          "name": "oracle_client_mode",
+          "group": "driver",
+          "type": "enum",
+          "options": [
+            "thin",
+            "thick"
+          ]
+        },
+        {
+          "name": "oracle_client_path",
+          "group": "driver",
+          "type": "str",
+          "kind": "path"
+        },
+        {
+          "name": "pool_size",
+          "group": "pool",
+          "type": "int",
+          "unit": "connections",
+          "min": 1
+        },
+        {
+          "name": "max_overflow",
+          "group": "pool",
+          "level": "advanced",
+          "type": "int",
+          "unit": "count",
+          "min": 0
+        },
+        {
+          "name": "pool_timeout",
+          "group": "pool",
+          "level": "advanced",
+          "type": "int",
+          "unit": "s",
+          "min": 0
+        },
+        {
+          "name": "pool_recycle",
+          "group": "pool",
+          "level": "advanced",
+          "type": "int",
+          "unit": "s",
+          "min": -1
+        },
+        {
+          "name": "close_timeout",
+          "group": "advanced",
+          "level": "advanced",
+          "type": "float",
+          "unit": "s"
+        }
+      ],
+      "rules": [
+        {
+          "kind": "one_of",
+          "params": [
+            "dsn",
+            "service_name",
+            "sid"
+          ]
+        },
+        {
+          "kind": "requires",
+          "params": [
+            "oracle_client_path"
+          ],
+          "when": {
+            "oracle_client_mode": "thick"
+          }
+        },
+        {
+          "kind": "applies_when",
+          "params": [
+            "tls_mode"
+          ],
+          "values": [
+            "verify-ca"
+          ],
+          "when": {
+            "oracle_client_mode": "thin"
+          }
+        }
+      ]
+    },
+    "postgresql": {
+      "params": [
+        {
+          "name": "host",
+          "group": "target",
+          "type": "str",
+          "required": true,
+          "kind": "host"
+        },
+        {
+          "name": "user",
+          "group": "auth",
+          "type": "str",
+          "required": true
+        },
+        {
+          "name": "password",
+          "group": "auth",
+          "type": "str",
+          "required": true,
+          "kind": "secret"
+        },
+        {
+          "name": "database",
+          "group": "target",
+          "type": "str",
+          "required": true
+        },
+        {
+          "name": "schema",
+          "group": "target",
+          "type": "str"
+        },
+        {
+          "name": "port",
+          "group": "target",
+          "type": "int",
+          "kind": "port",
+          "min": 1,
+          "max": 65535
+        },
+        {
+          "name": "tls_mode",
+          "group": "tls",
+          "type": "enum",
+          "options": [
+            "disable",
+            "prefer",
+            "require",
+            "verify-ca",
+            "verify-full"
+          ]
+        },
+        {
+          "name": "tls_ca",
+          "group": "tls",
+          "type": "str",
+          "kind": "path"
+        },
+        {
+          "name": "tls_cert",
+          "group": "tls",
+          "level": "advanced",
+          "type": "str",
+          "kind": "path"
+        },
+        {
+          "name": "tls_key",
+          "group": "tls",
+          "level": "advanced",
+          "type": "str",
+          "kind": "path"
+        },
+        {
+          "name": "connect_timeout",
+          "group": "timeouts",
+          "type": "int",
+          "unit": "s",
+          "min": 0
+        },
+        {
+          "name": "query_timeout",
+          "group": "timeouts",
+          "level": "advanced",
+          "type": "int",
+          "unit": "s",
+          "min": 0
+        },
+        {
+          "name": "lock_timeout",
+          "group": "timeouts",
+          "level": "advanced",
+          "type": "int",
+          "unit": "s",
+          "min": 0
+        },
+        {
+          "name": "application_name",
+          "group": "advanced",
+          "level": "advanced",
+          "type": "str"
+        },
+        {
+          "name": "keepalives",
+          "group": "advanced",
+          "level": "advanced",
+          "type": "bool"
+        },
+        {
+          "name": "pool_size",
+          "group": "pool",
+          "type": "int",
+          "unit": "connections",
+          "min": 1
+        },
+        {
+          "name": "max_overflow",
+          "group": "pool",
+          "level": "advanced",
+          "type": "int",
+          "unit": "count",
+          "min": 0
+        },
+        {
+          "name": "pool_timeout",
+          "group": "pool",
+          "level": "advanced",
+          "type": "int",
+          "unit": "s",
+          "min": 0
+        },
+        {
+          "name": "pool_recycle",
+          "group": "pool",
+          "level": "advanced",
+          "type": "int",
+          "unit": "s",
+          "min": -1
+        },
+        {
+          "name": "max_idle",
+          "group": "pool",
+          "level": "advanced",
+          "type": "int",
+          "unit": "s",
+          "min": 0
+        },
+        {
+          "name": "close_timeout",
+          "group": "advanced",
+          "level": "advanced",
+          "type": "float",
+          "unit": "s"
+        }
+      ],
+      "rules": []
+    },
+    "hsqldb": {
+      "params": [
+        {
+          "name": "user",
+          "group": "auth",
+          "type": "str",
+          "required": true
+        },
+        {
+          "name": "jdbc_url",
+          "group": "target",
+          "type": "str",
+          "required": true,
+          "kind": "host"
+        },
+        {
+          "name": "jdbc_jar",
+          "group": "target",
+          "type": "str",
+          "required": true,
+          "kind": "path"
+        },
+        {
+          "name": "password",
+          "group": "auth",
+          "type": "str",
+          "kind": "secret"
+        },
+        {
+          "name": "schema",
+          "group": "target",
+          "type": "str"
+        },
+        {
+          "name": "jdbc_driver",
+          "group": "driver",
+          "level": "advanced",
+          "type": "str"
+        },
+        {
+          "name": "connection_properties",
+          "group": "advanced",
+          "level": "advanced",
+          "type": "dict"
+        },
+        {
+          "name": "close_timeout",
+          "group": "advanced",
+          "level": "advanced",
+          "type": "float",
+          "unit": "s"
+        }
+      ],
+      "rules": []
+    },
+    "sqlserver": {
+      "params": [
+        {
+          "name": "host",
+          "group": "target",
+          "type": "str",
+          "required": true,
+          "kind": "host"
+        },
+        {
+          "name": "user",
+          "group": "auth",
+          "type": "str",
+          "required": true
+        },
+        {
+          "name": "password",
+          "group": "auth",
+          "type": "str",
+          "required": true,
+          "kind": "secret"
+        },
+        {
+          "name": "database",
+          "group": "target",
+          "type": "str",
+          "required": true
+        },
+        {
+          "name": "schema",
+          "group": "target",
+          "type": "str"
+        },
+        {
+          "name": "port",
+          "group": "target",
+          "type": "int",
+          "kind": "port",
+          "min": 1,
+          "max": 65535
+        },
+        {
+          "name": "driver",
+          "group": "driver",
+          "type": "enum",
+          "options": [
+            "pymssql",
+            "pyodbc"
+          ]
+        },
+        {
+          "name": "odbc_driver",
+          "group": "driver",
+          "level": "advanced",
+          "type": "str"
+        },
+        {
+          "name": "tls_mode",
+          "group": "tls",
+          "type": "enum",
+          "options": [
+            "disable",
+            "prefer",
+            "require",
+            "verify-full"
+          ]
+        },
+        {
+          "name": "connect_timeout",
+          "group": "timeouts",
+          "type": "int",
+          "unit": "s",
+          "min": 0
+        },
+        {
+          "name": "query_timeout",
+          "group": "timeouts",
+          "level": "advanced",
+          "type": "int",
+          "unit": "s",
+          "min": 0
+        },
+        {
+          "name": "charset",
+          "group": "advanced",
+          "level": "advanced",
+          "type": "str"
+        },
+        {
+          "name": "use_mars",
+          "group": "advanced",
+          "level": "advanced",
+          "type": "bool"
+        },
+        {
+          "name": "pool_size",
+          "group": "pool",
+          "type": "int",
+          "unit": "connections",
+          "min": 1
+        },
+        {
+          "name": "max_overflow",
+          "group": "pool",
+          "level": "advanced",
+          "type": "int",
+          "unit": "connections",
+          "min": 0
+        },
+        {
+          "name": "pool_timeout",
+          "group": "pool",
+          "level": "advanced",
+          "type": "int",
+          "unit": "s",
+          "min": 0
+        },
+        {
+          "name": "pool_recycle",
+          "group": "pool",
+          "level": "advanced",
+          "type": "int",
+          "unit": "s",
+          "min": -1
+        },
+        {
+          "name": "close_timeout",
+          "group": "advanced",
+          "level": "advanced",
+          "type": "float",
+          "unit": "s"
+        }
+      ],
+      "rules": []
+    },
+    "sqlite": {
+      "params": [
+        {
+          "name": "database",
+          "group": "target",
+          "type": "str",
+          "required": true,
+          "kind": "path"
+        },
+        {
+          "name": "lock_timeout",
+          "group": "timeouts",
+          "type": "float",
+          "unit": "s",
+          "min": 0
+        },
+        {
+          "name": "isolation_level",
+          "group": "advanced",
+          "level": "advanced",
+          "options": [
+            "DEFERRED",
+            "IMMEDIATE",
+            "EXCLUSIVE",
+            ""
+          ],
+          "type": "enum"
+        },
+        {
+          "name": "close_timeout",
+          "group": "advanced",
+          "level": "advanced",
+          "type": "float",
+          "unit": "s"
+        }
+      ],
+      "rules": []
+    }
+  }
+}

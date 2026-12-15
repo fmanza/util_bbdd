@@ -2,7 +2,7 @@
 
 - F4: el aviso de TLS async sin verificar sale una vez por servidor, no en cada conexión.
 - ``init_command`` propio de MariaDB llega a aiomysql (el por defecto ``SET NAMES utf8mb4`` sigue sin enviarse).
-- ``trust_cert=True`` con pymssql avisa una vez de que no se aplica.
+- pymssql no recibe ``trust_cert`` (8.0.0: ``tls_mode="require"`` cifra sin validar; la validación la decide FreeTDS).
 """
 
 from __future__ import annotations
@@ -40,8 +40,8 @@ def _kwargs(**extra: Any) -> dict[str, Any]:
 def test_unverified_async_tls_warns_once_per_server(caplog: pytest.LogCaptureFixture) -> None:
     with caplog.at_level(logging.WARNING):
         for _ in range(3):
-            build_aiomysql_connect_kwargs(_kwargs(ssl=True), _connect)
-        build_aiomysql_connect_kwargs(_kwargs(ssl=True, host="otro"), _connect)
+            build_aiomysql_connect_kwargs(_kwargs(tls_mode="require"), _connect)
+        build_aiomysql_connect_kwargs(_kwargs(tls_mode="require", host="otro"), _connect)
     assert caplog.text.count("sin verificar") == 2  # h y otro
 
 
@@ -56,16 +56,16 @@ def test_mariadb_async_still_omits_default_init_command() -> None:
     assert kwargs["charset"] == "latin1"
 
 
-def test_pymssql_trust_cert_warns_once(caplog: pytest.LogCaptureFixture) -> None:
+def test_pymssql_require_sends_no_trust_cert_and_does_not_warn(caplog: pytest.LogCaptureFixture) -> None:
     from util_bbdd.connection.sqlserver.connection_sqlserver import SQLServerConnection
 
     fake = mock.MagicMock()
-    params = {**NET, "port": 1433, "trust_cert": True, "encryption": "optional"}
+    params = {**NET, "port": 1433, "trust_cert": True, "encryption": "optional", "login_timeout": 7}
     with mock.patch.dict(sys.modules, {"pymssql": fake}), caplog.at_level(logging.WARNING):
         SQLServerConnection._connect_pymssql(dict(params))
-        SQLServerConnection._connect_pymssql(dict(params))
-    assert caplog.text.count("trust_cert") == 1
+    assert "trust_cert" not in caplog.text
     assert "trust_cert" not in fake.connect.call_args.kwargs
+    assert fake.connect.call_args.kwargs["login_timeout"] == 7  # 8.0.0: antes se descartaba (pymssql esperaba 60 s)
 
 
 def test_pymssql_without_trust_cert_does_not_warn(caplog: pytest.LogCaptureFixture) -> None:

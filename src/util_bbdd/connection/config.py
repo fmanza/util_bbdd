@@ -17,6 +17,7 @@ from typing import Any, ClassVar
 
 from util_bbdd._core.exceptions import InvalidArgumentError
 
+from ._tls import TlsMode, parse_tls_mode
 from .close import DEFAULT_CLOSE_TIMEOUT_SECONDS, parse_close_timeout
 from .sqlserver._odbc_driver import FALLBACK_ODBC_DRIVER, resolve_odbc_driver
 
@@ -93,6 +94,19 @@ def _to_bool(value: Any, key: str, db_type: str) -> bool:
     )
 
 
+def _opt_int(params: dict[str, Any], key: str, db_type: str, default: int, min_value: int = 0) -> int:
+    """Entero ``>= min_value`` de ``params[key]`` (``default`` si falta o es ``None``)."""
+    value: Any = params.get(key)
+    return default if value is None else _to_int(value, key, db_type, min_value=min_value)
+
+
+#: Valores por defecto del pool del ``Engine`` de SQLAlchemy (``factory/_pool_policy.py``) que se declaran en las
+#: configs de pool de los motores sin ese parámetro en su pool nativo (8.0.0): así se aceptan y se validan.
+ENGINE_MAX_OVERFLOW: int = 10
+ENGINE_POOL_TIMEOUT: int = 30
+ENGINE_POOL_RECYCLE: int = 3600
+
+
 def _close_timeout(params: dict[str, Any]) -> float | None:
     """``close_timeout`` del pool: segundos de espera al cerrar; ``<= 0`` lo desactiva y un valor inválido vale 10."""
     return parse_close_timeout(params.get("close_timeout", DEFAULT_CLOSE_TIMEOUT_SECONDS))
@@ -166,15 +180,17 @@ class MariaDBConnectionConfig:
     write_timeout: int = 60
     charset: str = "utf8mb4"
     init_command: str = "SET NAMES utf8mb4"
-    #: TLS (MariaDB Connector/Python: ``ssl``, ``ssl_ca``, ``ssl_cert``, ``ssl_key``, ``ssl_verify_cert``; aiomysql:
-    #: ``SSLContext``). Cualquiera de ellos activa TLS; sin ninguno, la conexión no se cifra (comportamiento previo).
-    ssl: bool = False
-    ssl_ca: str | None = None
-    ssl_cert: str | None = None
-    ssl_key: str | None = None
-    ssl_verify_cert: bool | None = None
+    #: TLS (8.0.0): ``disable`` | ``require`` | ``verify-ca`` | ``verify-full`` (este, solo con el driver async:
+    #: Connector/Python sync no comprueba el nombre del host) y los ficheros PEM de CA, certificado y clave.
+    tls_mode: TlsMode = "disable"
+    tls_ca: str | None = None
+    tls_cert: str | None = None
+    tls_key: str | None = None
     #: Estrategia de lectura del catálogo (``auto`` | ``native`` | ``convert``); no se envía al driver.
     catalog_charset_mode: str = "auto"
+
+    #: Modos TLS que admite MariaDB (``verify-full`` solo con aiomysql).
+    TLS_MODES: ClassVar[tuple[TlsMode, ...]] = ("disable", "require", "verify-ca", "verify-full")
 
     @classmethod
     def from_params(cls, params: dict[str, Any]) -> MariaDBConnectionConfig:
@@ -205,36 +221,32 @@ class MariaDBConnectionConfig:
             write_timeout=_to_int(params.get("write_timeout", 60), "write_timeout", db_type, min_value=0),
             charset=charset,
             init_command=init_command,
-            ssl=_to_bool(params.get("ssl", False), "ssl", db_type),
-            ssl_ca=_opt_str(params, "ssl_ca"),
-            ssl_cert=_opt_str(params, "ssl_cert"),
-            ssl_key=_opt_str(params, "ssl_key"),
-            ssl_verify_cert=None
-            if params.get("ssl_verify_cert") is None
-            else _to_bool(params["ssl_verify_cert"], "ssl_verify_cert", db_type),
+            tls_mode=parse_tls_mode(params, db_type, "disable", cls.TLS_MODES),
+            tls_ca=_opt_str(params, "tls_ca"),
+            tls_cert=_opt_str(params, "tls_cert"),
+            tls_key=_opt_str(params, "tls_key"),
             catalog_charset_mode=_catalog_charset_mode(params, db_type),
         )
 
     def _tls_kwargs(self) -> dict[str, Any]:
-        """Opciones TLS en el formato de MariaDB Connector/Python (``{}`` sin TLS).
+        """``tls_mode`` en el formato de MariaDB Connector/Python (``{}`` sin TLS).
 
-        Comprobado con Connector/Python 1.1.14 (Connector/C 3.4.7) y MariaDB 11.4: ``ssl_verify_cert`` solo no cifra
-        (hace falta ``ssl=True``) y ``ssl_ca`` sin ``ssl_verify_cert=True`` no exige la CA; por eso con ``ssl_ca`` la
-        verificación se activa salvo ``ssl_verify_cert=False`` explícito. Sin CA, el conector sync verifica el
-        certificado por huella (configuración automática de MariaDB 11.4).
+        Comprobado con Connector/Python 1.1.14 (Connector/C 3.4.7) y MariaDB 11.4: hace falta ``ssl=True`` para cifrar
+        y ``ssl_ca`` sin ``ssl_verify_cert=True`` no exige la CA. ``require`` pide ``ssl_verify_cert=False``;
+        ``verify-ca`` ``True``; ``verify-full`` añade ``ssl_verify_identity=True``, que solo cumple el camino async
+        (aiomysql): el sync lo rechaza (``CONNECTION_TLS_MODE_UNSUPPORTED``). Con ``verify-ca`` y CA, aiomysql comprueba
+        además el nombre del host, como en 7.x.
         """
+        if self.tls_mode == "disable":
+            return {}
         files: dict[str, str] = {
             key: value
-            for key, value in (("ssl_ca", self.ssl_ca), ("ssl_cert", self.ssl_cert), ("ssl_key", self.ssl_key))
+            for key, value in (("ssl_ca", self.tls_ca), ("ssl_cert", self.tls_cert), ("ssl_key", self.tls_key))
             if value
         }
-        if not (self.ssl or files or self.ssl_verify_cert is not None):
-            return {}
-        payload: dict[str, Any] = {"ssl": True, **files}
-        if self.ssl_verify_cert is not None:
-            payload["ssl_verify_cert"] = self.ssl_verify_cert
-        elif self.ssl_ca:
-            payload["ssl_verify_cert"] = True
+        payload: dict[str, Any] = {"ssl": True, **files, "ssl_verify_cert": self.tls_mode != "require"}
+        if self.tls_mode == "verify-full":
+            payload["ssl_verify_identity"] = True
         return payload
 
     def to_driver_kwargs(self) -> dict[str, Any]:
@@ -262,8 +274,10 @@ class MariaDBConnectionConfig:
 class MariaDBPoolConfig:
     connection: MariaDBConnectionConfig
     pool_size: int = 5
-    pool_name: str | None = None
-    #: Segundos tras los que el pool async (aiomysql) recicla una conexión, como el de MySQL. ``mariadb.ConnectionPool``
+    #: Del pool del ``Engine`` de SQLAlchemy (carga y volcado en paralelo); el pool nativo no los usa (8.0.0).
+    max_overflow: int = ENGINE_MAX_OVERFLOW
+    pool_timeout: int = ENGINE_POOL_TIMEOUT
+    #: Segundos tras los que el pool async (aiomysql) y el del ``Engine`` reciclan una conexión. ``mariadb.ConnectionPool``
     #: no tiene este parámetro (valida las conexiones él mismo): no va en ``to_driver_kwargs``.
     pool_recycle: int = 3600
     #: Segundos de espera al cerrar el pool (``None``: sin límite). No se envía al driver.
@@ -273,11 +287,11 @@ class MariaDBPoolConfig:
     def from_params(cls, params: dict[str, Any]) -> MariaDBPoolConfig:
         db_type: str = "mariadb"
         connection = MariaDBConnectionConfig.from_params(params)
-        pool_name: str | None = _opt_str(params, "pool_name")
         return cls(
             connection=connection,
             pool_size=_to_int(params.get("pool_size", 5), "pool_size", db_type, min_value=1),
-            pool_name=pool_name,
+            max_overflow=_opt_int(params, "max_overflow", db_type, ENGINE_MAX_OVERFLOW),
+            pool_timeout=_opt_int(params, "pool_timeout", db_type, ENGINE_POOL_TIMEOUT),
             pool_recycle=_to_int(params.get("pool_recycle", 3600), "pool_recycle", db_type, min_value=-1),
             close_timeout=_close_timeout(params),
         )
@@ -285,8 +299,6 @@ class MariaDBPoolConfig:
     def to_driver_kwargs(self) -> dict[str, Any]:
         payload: dict[str, Any] = self.connection.to_driver_kwargs()
         payload["pool_size"] = self.pool_size
-        if self.pool_name:
-            payload["pool_name"] = self.pool_name
         return payload
 
 
@@ -309,19 +321,22 @@ class MySQLConnectionConfig:
     read_timeout: int = 30
     write_timeout: int = 60
     charset: str | None = None
-    ssl_ca: str | None = None
-    ssl_cert: str | None = None
-    ssl_key: str | None = None
-    ssl_verify_cert: bool | None = None
-    ssl_verify_identity: bool | None = None
+    #: TLS (8.0.0) y los ficheros PEM. ``prefer`` (por defecto) es el modo PREFERRED de PyMySQL 2.x: TLS sin validar
+    #: si el servidor lo ofrece (aiomysql no lo negocia: sin TLS); ``disable`` lo apaga (``ssl_disabled``).
+    #: ``verify-full`` exige ``tls_ca`` (sin CA, PyMySQL no comprueba el nombre del host).
+    tls_mode: TlsMode = "prefer"
+    tls_ca: str | None = None
+    tls_cert: str | None = None
+    tls_key: str | None = None
     #: Estrategia de lectura del catálogo (``auto`` | ``native`` | ``convert``); no se envía al driver.
     catalog_charset_mode: str = "auto"
+
+    #: Modos TLS que admite MySQL.
+    TLS_MODES: ClassVar[tuple[TlsMode, ...]] = ("disable", "prefer", "require", "verify-ca", "verify-full")
 
     @classmethod
     def from_params(cls, params: dict[str, Any]) -> MySQLConnectionConfig:
         db_type: str = "mysql"
-        ssl_verify_cert: Any = params.get("ssl_verify_cert")
-        ssl_verify_identity: Any = params.get("ssl_verify_identity")
         return cls(
             host=_require_str(params, "host", db_type),
             user=_require_str(params, "user", db_type),
@@ -334,13 +349,10 @@ class MySQLConnectionConfig:
             read_timeout=_to_int(params.get("read_timeout", 30), "read_timeout", db_type, min_value=0),
             write_timeout=_to_int(params.get("write_timeout", 60), "write_timeout", db_type, min_value=0),
             charset=_opt_str(params, "charset"),
-            ssl_ca=_opt_str(params, "ssl_ca"),
-            ssl_cert=_opt_str(params, "ssl_cert"),
-            ssl_key=_opt_str(params, "ssl_key"),
-            ssl_verify_cert=None if ssl_verify_cert is None else _to_bool(ssl_verify_cert, "ssl_verify_cert", db_type),
-            ssl_verify_identity=None
-            if ssl_verify_identity is None
-            else _to_bool(ssl_verify_identity, "ssl_verify_identity", db_type),
+            tls_mode=parse_tls_mode(params, db_type, "prefer", cls.TLS_MODES),
+            tls_ca=_opt_str(params, "tls_ca"),
+            tls_cert=_opt_str(params, "tls_cert"),
+            tls_key=_opt_str(params, "tls_key"),
             catalog_charset_mode=_catalog_charset_mode(params, db_type),
         )
 
@@ -356,15 +368,20 @@ class MySQLConnectionConfig:
             "read_timeout": self.read_timeout,
             "write_timeout": self.write_timeout,
         }
-        optional: dict[str, Any] = {
-            "unix_socket": self.unix_socket,
-            "charset": self.charset,
-            "ssl_ca": self.ssl_ca,
-            "ssl_cert": self.ssl_cert,
-            "ssl_key": self.ssl_key,
-            "ssl_verify_cert": self.ssl_verify_cert,
-            "ssl_verify_identity": self.ssl_verify_identity,
-        }
+        optional: dict[str, Any] = {"unix_socket": self.unix_socket, "charset": self.charset}
+        if self.tls_mode == "disable":
+            optional["ssl_disabled"] = True  # sin esto PyMySQL 2.x negocia TLS (PREFERRED)
+        elif self.tls_mode != "prefer":
+            # Claves de PyMySQL; ``pop_mysql_ssl_options`` las agrupa en su dict ``ssl`` (y aiomysql en un SSLContext).
+            optional.update(
+                {
+                    "ssl_ca": self.tls_ca,
+                    "ssl_cert": self.tls_cert,
+                    "ssl_key": self.tls_key,
+                    "ssl_verify_cert": self.tls_mode != "require",
+                    "ssl_verify_identity": self.tls_mode == "verify-full",
+                }
+            )
         payload.update({key: value for key, value in optional.items() if value is not None})
         return payload
 
@@ -411,30 +428,25 @@ class PostgreSQLConnectionConfig:
     port: int = 5432
     #: ``search_path`` de la sesión (``options=-c search_path=...``). Por defecto ``public`` en todos los caminos.
     schema: str | None = "public"
-    dbname: str | None = None
-    sslmode: str | None = None
+    #: TLS (8.0.0): los cinco modos (``sslmode`` de libpq) y los ficheros PEM (``sslrootcert``/``sslcert``/``sslkey``).
+    tls_mode: TlsMode = "prefer"
+    tls_ca: str | None = None
+    tls_cert: str | None = None
+    tls_key: str | None = None
     connect_timeout: int = 10
+    #: Segundos máximos de una sentencia (``statement_timeout`` de la sesión); 0 = sin límite (8.0.0).
+    query_timeout: int = 0
+    #: Segundos máximos de espera por un bloqueo (``lock_timeout`` de la sesión); 0 = sin límite (8.0.0).
+    lock_timeout: int = 0
     application_name: str | None = None
-    fallback_application_name: str | None = None
     keepalives: bool = True
-    tcp_keepalives_idle: int | None = None
-    tcp_keepalives_interval: int | None = None
-    tcp_keepalives_count: int | None = None
-    options: str | None = None
-    target_session_attrs: str | None = None
+
+    #: Modos TLS que admite PostgreSQL.
+    TLS_MODES: ClassVar[tuple[TlsMode, ...]] = ("disable", "prefer", "require", "verify-ca", "verify-full")
 
     @classmethod
     def from_params(cls, params: dict[str, Any]) -> PostgreSQLConnectionConfig:
         db_type: str = "postgresql"
-        sslmode: str | None = _opt_str(params, "sslmode")
-        if sslmode is not None:
-            valid: set[str] = {"disable", "allow", "prefer", "require", "verify-ca", "verify-full"}
-            if sslmode not in valid:
-                raise InvalidArgumentError(
-                    f"Parametro invalido para {db_type}: sslmode={sslmode}",
-                    code="CONNECTION_PARAM_INVALID",
-                    params={"db_type": db_type, "param": "sslmode", "value": str(sslmode)},
-                )
         schema: str | None = _opt_str(params, "schema") or "public"
         # schema va a ``options=-c search_path=<schema>``, que libpq separa por espacios: un valor con espacios
         # añadiría otros ``-c``. Solo nombres sin comillas (letras, dígitos, _ y $), separados por comas.
@@ -451,34 +463,15 @@ class PostgreSQLConnectionConfig:
             database=_require_str(params, "database", db_type),
             port=_to_int(params.get("port", 5432), "port", db_type, min_value=1),
             schema=schema,
-            dbname=_opt_str(params, "dbname"),
-            sslmode=sslmode,
+            tls_mode=parse_tls_mode(params, db_type, "prefer", cls.TLS_MODES),
+            tls_ca=_opt_str(params, "tls_ca"),
+            tls_cert=_opt_str(params, "tls_cert"),
+            tls_key=_opt_str(params, "tls_key"),
             connect_timeout=_to_int(params.get("connect_timeout", 10), "connect_timeout", db_type, min_value=0),
+            query_timeout=_opt_int(params, "query_timeout", db_type, 0),
+            lock_timeout=_opt_int(params, "lock_timeout", db_type, 0),
             application_name=_opt_str(params, "application_name"),
-            fallback_application_name=_opt_str(params, "fallback_application_name"),
             keepalives=_to_bool(params.get("keepalives", True), "keepalives", db_type),
-            tcp_keepalives_idle=(
-                _to_int(params.get("tcp_keepalives_idle"), "tcp_keepalives_idle", db_type, min_value=0)
-                if params.get("tcp_keepalives_idle") is not None
-                else None
-            ),
-            tcp_keepalives_interval=(
-                _to_int(
-                    params.get("tcp_keepalives_interval"),
-                    "tcp_keepalives_interval",
-                    db_type,
-                    min_value=0,
-                )
-                if params.get("tcp_keepalives_interval") is not None
-                else None
-            ),
-            tcp_keepalives_count=(
-                _to_int(params.get("tcp_keepalives_count"), "tcp_keepalives_count", db_type, min_value=0)
-                if params.get("tcp_keepalives_count") is not None
-                else None
-            ),
-            options=_opt_str(params, "options"),
-            target_session_attrs=_opt_str(params, "target_session_attrs"),
         )
 
     def to_driver_kwargs(self) -> dict[str, Any]:
@@ -491,30 +484,23 @@ class PostgreSQLConnectionConfig:
             "connect_timeout": self.connect_timeout,
             "keepalives": self.keepalives,
         }
-        # schema is not a libpq parameter; it must be set via options=-c search_path=...
+        # schema, statement_timeout y lock_timeout no son parámetros de libpq: van en options=-c ... (asyncpg los recibe
+        # como server_settings, ver ``postgresql/_server_settings.py``). Valores ya validados: sin espacios ni ``-c``.
         options_parts: list[str] = []
         if self.schema:
             options_parts.append(f"-c search_path={self.schema}")
-        if self.options:
-            options_parts.append(self.options)
+        if self.query_timeout:
+            options_parts.append(f"-c statement_timeout={self.query_timeout * 1000}")
+        if self.lock_timeout:
+            options_parts.append(f"-c lock_timeout={self.lock_timeout * 1000}")
         if options_parts:
             payload["options"] = " ".join(options_parts)
-        if self.dbname:
-            payload["dbname"] = self.dbname
-        if self.sslmode:
-            payload["sslmode"] = self.sslmode
+        payload["sslmode"] = self.tls_mode
+        for key, value in (("sslrootcert", self.tls_ca), ("sslcert", self.tls_cert), ("sslkey", self.tls_key)):
+            if value:
+                payload[key] = value
         if self.application_name:
             payload["application_name"] = self.application_name
-        if self.fallback_application_name:
-            payload["fallback_application_name"] = self.fallback_application_name
-        if self.tcp_keepalives_idle is not None:
-            payload["tcp_keepalives_idle"] = self.tcp_keepalives_idle
-        if self.tcp_keepalives_interval is not None:
-            payload["tcp_keepalives_interval"] = self.tcp_keepalives_interval
-        if self.tcp_keepalives_count is not None:
-            payload["tcp_keepalives_count"] = self.tcp_keepalives_count
-        if self.target_session_attrs:
-            payload["target_session_attrs"] = self.target_session_attrs
         return payload
 
 
@@ -524,6 +510,9 @@ class PostgreSQLPoolConfig:
     pool_size: int = 5
     pool_timeout: int = 30
     max_idle: int = 300
+    #: Del pool del ``Engine`` de SQLAlchemy (carga y volcado en paralelo); el pool nativo no los usa (8.0.0).
+    max_overflow: int = ENGINE_MAX_OVERFLOW
+    pool_recycle: int = ENGINE_POOL_RECYCLE
     #: Segundos de espera al cerrar el pool (``None``: sin límite). No se envía al driver.
     close_timeout: float | None = DEFAULT_CLOSE_TIMEOUT_SECONDS
 
@@ -535,6 +524,8 @@ class PostgreSQLPoolConfig:
             pool_size=_to_int(params.get("pool_size", 5), "pool_size", db_type, min_value=1),
             pool_timeout=_to_int(params.get("pool_timeout", 30), "pool_timeout", db_type, min_value=0),
             max_idle=_to_int(params.get("max_idle", 300), "max_idle", db_type, min_value=0),
+            max_overflow=_opt_int(params, "max_overflow", db_type, ENGINE_MAX_OVERFLOW),
+            pool_recycle=_opt_int(params, "pool_recycle", db_type, ENGINE_POOL_RECYCLE, min_value=-1),
             close_timeout=_close_timeout(params),
         )
 
@@ -559,11 +550,16 @@ class OracleConnectionConfig:
     port: int = 1521
     service_name: str | None = None
     sid: str | None = None
-    database: str | None = None
     oracle_client_path: str | None = None
-    oracle_thick_mode: bool = False
-    #: ``tcp`` (por defecto) o ``tcps`` (TLS); se aplica al descriptor de ``makedsn`` (ver ``oracle/_dsn.py``).
-    protocol: str = "tcp"
+    #: ``thin`` (por defecto) o ``thick`` (Oracle Client; necesario para Oracle 11g) (8.0.0; antes ``oracle_thick_mode``).
+    oracle_client_mode: str = "thin"
+    #: TLS (8.0.0; antes ``protocol``): ``disable`` (TCP), ``verify-ca`` (TCPS sin comprobar el nombre del servidor,
+    #: solo thin) o ``verify-full`` (TCPS). python-oracledb siempre valida el certificado: no hay ``prefer``/``require``.
+    tls_mode: TlsMode = "disable"
+    #: Segundos de espera al conectar (``tcp_connect_timeout`` de python-oracledb).
+    connect_timeout: int = 20
+    #: Segundos máximos de cada viaje de ida y vuelta al servidor (``Connection.call_timeout``); 0 = sin límite.
+    query_timeout: int = 0
     #: Owner por defecto de los metadatos (``get_schema_metadata``, documentación, grafos); ``None`` = el usuario.
     #: No se envía al driver ni cambia ``CURRENT_SCHEMA`` (util_bbdd_web G21, 4.1.0).
     schema: str | None = None
@@ -571,25 +567,32 @@ class OracleConnectionConfig:
     #: Owner sin comillas (Oracle lo guarda en mayúsculas) o entre comillas dobles (se respeta tal cual).
     _SCHEMA_PATTERN: ClassVar[re.Pattern[str]] = re.compile(r'[A-Za-z][A-Za-z0-9_$#]{0,127}|"[^"\x00]{1,128}"')
 
+    #: Modos TLS que admite Oracle (``verify-ca`` solo en modo thin).
+    TLS_MODES: ClassVar[tuple[TlsMode, ...]] = ("disable", "verify-ca", "verify-full")
+
     @classmethod
     def from_params(cls, params: dict[str, Any]) -> OracleConnectionConfig:
         db_type: str = "oracle"
         dsn: str | None = _opt_str(params, "dsn")
         service_name: str | None = _opt_str(params, "service_name")
         sid: str | None = _opt_str(params, "sid")
-        database: str | None = _opt_str(params, "database")
-        if not (dsn or service_name or sid or database):
+        if not (dsn or service_name or sid):
             raise InvalidArgumentError(
-                "Para oracle debe informar 'dsn' o 'service_name' o 'sid' o 'database'",
+                "Para oracle debe informar 'dsn', 'service_name' o 'sid'",
                 code="CONNECTION_ORACLE_SERVICE_MISSING",
                 params={},
             )
-        protocol: str = (_opt_str(params, "protocol") or "tcp").lower()
-        if protocol not in {"tcp", "tcps"}:
+        client_mode: str = (_opt_str(params, "oracle_client_mode") or "thin").lower()
+        if client_mode not in {"thin", "thick"}:
             raise InvalidArgumentError(
-                f"Parametro invalido para {db_type}: protocol debe ser 'tcp' o 'tcps'; recibido '{protocol}'",
+                f"Parametro invalido para {db_type}: oracle_client_mode debe ser 'thin' o 'thick'; recibido '{client_mode}'",
                 code="CONNECTION_PARAM_INVALID",
-                params={"db_type": db_type, "param": "protocol", "value": protocol, "supported": ["tcp", "tcps"]},
+                params={
+                    "db_type": db_type,
+                    "param": "oracle_client_mode",
+                    "value": client_mode,
+                    "supported": ["thin", "thick"],
+                },
             )
         schema: str | None = _opt_str(params, "schema")
         if schema is not None and not cls._SCHEMA_PATTERN.fullmatch(schema):
@@ -607,10 +610,11 @@ class OracleConnectionConfig:
             port=_to_int(params.get("port", 1521), "port", db_type, min_value=1),
             service_name=service_name,
             sid=sid,
-            database=database,
             oracle_client_path=_opt_str(params, "oracle_client_path"),
-            oracle_thick_mode=_to_bool(params.get("oracle_thick_mode", False), "oracle_thick_mode", db_type),
-            protocol=protocol,
+            oracle_client_mode=client_mode,
+            tls_mode=parse_tls_mode(params, db_type, "disable", cls.TLS_MODES),
+            connect_timeout=_opt_int(params, "connect_timeout", db_type, 20),
+            query_timeout=_opt_int(params, "query_timeout", db_type, 0),
             schema=schema,
         )
 
@@ -627,14 +631,17 @@ class OracleConnectionConfig:
             payload["service_name"] = self.service_name
         if self.sid:
             payload["sid"] = self.sid
-        if self.database:
-            payload["database"] = self.database
         if self.oracle_client_path:
             payload["oracle_client_path"] = self.oracle_client_path
-        if self.oracle_thick_mode:
+        if self.oracle_client_mode == "thick":
             payload["oracle_thick_mode"] = True
-        if self.protocol != "tcp":
-            payload["protocol"] = self.protocol
+        if self.tls_mode != "disable":
+            payload["protocol"] = "tcps"
+            if self.tls_mode == "verify-ca":
+                payload["ssl_server_dn_match"] = False
+        payload["tcp_connect_timeout"] = self.connect_timeout
+        if self.query_timeout:
+            payload["call_timeout"] = self.query_timeout * 1000
         return payload
 
 
@@ -642,7 +649,12 @@ class OracleConnectionConfig:
 class OraclePoolConfig:
     connection: OracleConnectionConfig
     pool_size: int = 5
-    max_lifetime: int = 3600
+    #: Segundos de vida máxima de una sesión del pool (``max_lifetime_session`` de python-oracledb y ``pool_recycle``
+    #: del ``Engine``) (8.0.0; antes ``max_lifetime``).
+    pool_recycle: int = 3600
+    #: Del pool del ``Engine`` de SQLAlchemy (carga y volcado en paralelo); el pool nativo no los usa (8.0.0).
+    max_overflow: int = ENGINE_MAX_OVERFLOW
+    pool_timeout: int = ENGINE_POOL_TIMEOUT
     #: Segundos de espera al cerrar el pool (``None``: sin límite). No se envía al driver.
     close_timeout: float | None = DEFAULT_CLOSE_TIMEOUT_SECONDS
 
@@ -652,13 +664,15 @@ class OraclePoolConfig:
         return cls(
             connection=OracleConnectionConfig.from_params(params),
             pool_size=_to_int(params.get("pool_size", 5), "pool_size", db_type, min_value=1),
-            max_lifetime=_to_int(params.get("max_lifetime", 3600), "max_lifetime", db_type, min_value=1),
+            pool_recycle=_to_int(params.get("pool_recycle", 3600), "pool_recycle", db_type, min_value=1),
+            max_overflow=_opt_int(params, "max_overflow", db_type, ENGINE_MAX_OVERFLOW),
+            pool_timeout=_opt_int(params, "pool_timeout", db_type, ENGINE_POOL_TIMEOUT),
             close_timeout=_close_timeout(params),
         )
 
     def to_driver_kwargs(self) -> dict[str, Any]:
         payload: dict[str, Any] = self.connection.to_driver_kwargs()
-        payload.update({"pool_size": self.pool_size, "max_lifetime": self.max_lifetime})
+        payload.update({"pool_size": self.pool_size, "max_lifetime": self.pool_recycle})
         return payload
 
 
@@ -669,40 +683,43 @@ class SQLServerConnectionConfig:
     password: str = field(repr=False)  # fuera de repr: tracebacks, depuradores, Sentry
     database: str
     port: int = 1433
-    timeout: int = 30
-    login_timeout: int = 20
+    #: Segundos de espera al conectar (``login_timeout`` de pymssql, ``timeout`` de ``pyodbc.connect``) (8.0.0; antes
+    #: ``login_timeout``, que pymssql descartaba).
+    connect_timeout: int = 20
+    #: Segundos máximos de una consulta (``timeout`` de pymssql, ``Connection.timeout`` de pyodbc); 0 = sin límite
+    #: (8.0.0; antes ``timeout``, con 30 por defecto y sin efecto con pyodbc).
+    query_timeout: int = 0
     charset: str = "UTF-8"
-    as_dict: bool = False
-    encryption: str = "optional"
-    trust_cert: bool = False
+    #: TLS (8.0.0; antes ``encryption`` + ``trust_cert``): ``disable``, ``prefer``, ``require`` o ``verify-full`` (este,
+    #: solo con pyodbc/aioodbc: pymssql delega la validación del certificado en FreeTDS).
+    tls_mode: TlsMode = "prefer"
     use_mars: bool = True
-    sql_server_driver: str = "pymssql"
-    #: Driver ODBC (solo pyodbc/aioodbc). ``from_params`` sin ``driver_name`` elige el más reciente instalado (5.7.0).
-    driver_name: str = FALLBACK_ODBC_DRIVER
+    #: Driver sync: ``pymssql`` o ``pyodbc`` (8.0.0; antes ``sql_server_driver``).
+    driver: str = "pymssql"
+    #: Driver ODBC (solo pyodbc/aioodbc). Sin indicarlo, el más reciente instalado (5.7.0; antes ``driver_name``).
+    odbc_driver: str = FALLBACK_ODBC_DRIVER
     #: Schema por defecto de los metadatos; no se envía al driver.
     schema: str = "dbo"
+
+    #: Modos TLS que admite SQL Server (``verify-full`` solo con pyodbc/aioodbc).
+    TLS_MODES: ClassVar[tuple[TlsMode, ...]] = ("disable", "prefer", "require", "verify-full")
+    #: ``tls_mode`` → (``encryption`` de la librería, ``trust_cert``) que consumen los módulos de conexión.
+    _TLS_TO_DRIVER: ClassVar[dict[str, tuple[str, bool]]] = {
+        "disable": ("off", False),
+        "prefer": ("optional", False),
+        "require": ("mandatory", True),
+        "verify-full": ("mandatory", False),
+    }
 
     @classmethod
     def from_params(cls, params: dict[str, Any], driver: str | None = None) -> SQLServerConnectionConfig:
         db_type: str = "sqlserver"
-        selected_driver: str = str(driver or params.get("sql_server_driver", "pymssql")).lower()
+        selected_driver: str = str(driver or params.get("driver") or "pymssql").lower()
         if selected_driver not in {"pymssql", "pyodbc"}:
             raise InvalidArgumentError(
                 f"Driver invalido para SQL Server: {selected_driver}",
                 code="CONNECTION_PARAM_INVALID",
-                params={"db_type": "sqlserver", "param": "driver_name", "value": str(selected_driver)},
-            )
-        encryption: str = str(params.get("encryption", "optional")).lower()
-        if encryption not in {"mandatory", "optional", "off"}:
-            raise InvalidArgumentError(
-                f"Parametro invalido para {db_type}: encryption={encryption}",
-                code="CONNECTION_PARAM_INVALID",
-                params={
-                    "db_type": db_type,
-                    "param": "encryption",
-                    "value": encryption,
-                    "supported": ["mandatory", "optional", "off"],
-                },
+                params={"db_type": "sqlserver", "param": "driver", "value": str(selected_driver)},
             )
         return cls(
             host=_require_str(params, "host", db_type),
@@ -710,42 +727,41 @@ class SQLServerConnectionConfig:
             password=_require_str(params, "password", db_type),
             database=_require_str(params, "database", db_type),
             port=_to_int(params.get("port", 1433), "port", db_type, min_value=1),
-            timeout=_to_int(params.get("timeout", 30), "timeout", db_type, min_value=0),
-            login_timeout=_to_int(params.get("login_timeout", 20), "login_timeout", db_type, min_value=0),
-            charset=str(params.get("charset", "UTF-8")),
-            as_dict=_to_bool(params.get("as_dict", False), "as_dict", db_type),
-            encryption=encryption,
-            trust_cert=_to_bool(params.get("trust_cert", False), "trust_cert", db_type),
+            connect_timeout=_opt_int(params, "connect_timeout", db_type, 20),
+            query_timeout=_opt_int(params, "query_timeout", db_type, 0),
+            charset=str(params.get("charset") or "UTF-8"),
+            tls_mode=parse_tls_mode(params, db_type, "prefer", cls.TLS_MODES),
             use_mars=_to_bool(params.get("use_mars", True), "use_mars", db_type),
-            sql_server_driver=selected_driver,
-            # 5.7.0: sin driver_name, con pyodbc, el ODBC Driver más reciente instalado (pymssql no lo usa)
-            driver_name=(
+            driver=selected_driver,
+            # 5.7.0: sin odbc_driver, con pyodbc, el ODBC Driver más reciente instalado (pymssql no lo usa)
+            odbc_driver=(
                 resolve_odbc_driver(params)
                 if selected_driver == "pyodbc"
-                else str(params.get("driver_name") or FALLBACK_ODBC_DRIVER)  # se conserva si se indicó
+                else str(params.get("odbc_driver") or FALLBACK_ODBC_DRIVER)  # se conserva si se indicó
             ),
             schema=_opt_str(params, "schema") or "dbo",
         )
 
     def to_driver_kwargs(self, driver: str | None = None) -> dict[str, Any]:
-        selected_driver: str = str(driver or self.sql_server_driver).lower()
+        """kwargs de los módulos de conexión: ``timeout`` = consulta, ``login_timeout`` = conexión (nombres de pymssql)."""
+        selected_driver: str = str(driver or self.driver).lower()
+        encryption, trust_cert = self._TLS_TO_DRIVER[self.tls_mode]
         payload: dict[str, Any] = {
             "host": self.host,
             "user": self.user,
             "password": self.password,
             "database": self.database,
             "port": self.port,
-            "timeout": self.timeout,
-            "login_timeout": self.login_timeout,
+            "timeout": self.query_timeout,
+            "login_timeout": self.connect_timeout,
             "charset": self.charset,
-            "as_dict": self.as_dict,
-            "encryption": self.encryption,
-            "trust_cert": self.trust_cert,
+            "encryption": encryption,
+            "trust_cert": trust_cert,
             "use_mars": self.use_mars,
             "sql_server_driver": selected_driver,
         }
         if selected_driver == "pyodbc":
-            payload["driver_name"] = self.driver_name
+            payload["driver_name"] = self.odbc_driver
         return payload
 
 
@@ -755,6 +771,8 @@ class SQLServerPoolConfig:
     pool_size: int = 5
     max_overflow: int = 10
     pool_timeout: int = 30
+    #: Del pool del ``Engine`` de SQLAlchemy (carga y volcado en paralelo); el pool nativo no lo usa (8.0.0).
+    pool_recycle: int = ENGINE_POOL_RECYCLE
     #: Segundos de espera al cerrar el pool (``None``: sin límite). No se envía al driver.
     close_timeout: float | None = DEFAULT_CLOSE_TIMEOUT_SECONDS
 
@@ -766,11 +784,12 @@ class SQLServerPoolConfig:
             pool_size=_to_int(params.get("pool_size", 5), "pool_size", db_type, min_value=1),
             max_overflow=_to_int(params.get("max_overflow", 10), "max_overflow", db_type, min_value=0),
             pool_timeout=_to_int(params.get("pool_timeout", 30), "pool_timeout", db_type, min_value=0),
+            pool_recycle=_opt_int(params, "pool_recycle", db_type, ENGINE_POOL_RECYCLE, min_value=-1),
             close_timeout=_close_timeout(params),
         )
 
     def to_driver_kwargs(self) -> dict[str, Any]:
-        payload: dict[str, Any] = self.connection.to_driver_kwargs(driver=self.connection.sql_server_driver)
+        payload: dict[str, Any] = self.connection.to_driver_kwargs(driver=self.connection.driver)
         payload.update(
             {
                 "pool_size": self.pool_size,
@@ -784,10 +803,13 @@ class SQLServerPoolConfig:
 @dataclass(frozen=True)
 class SQLiteConnectionConfig:
     database: str
-    timeout: float = 5.0
-    check_same_thread: bool = False
+    #: Segundos de espera por un bloqueo de la base de datos (``timeout`` de ``sqlite3``) (8.0.0; antes ``timeout``).
+    lock_timeout: float = 5.0
     isolation_level: str = ""
-    cached_statements: int = 100
+
+    #: Fijos desde 8.0.0 (antes parámetros): la librería comparte la conexión entre hilos de su pool.
+    CHECK_SAME_THREAD: ClassVar[bool] = False
+    CACHED_STATEMENTS: ClassVar[int] = 100
 
     @classmethod
     def from_params(cls, params: dict[str, Any]) -> SQLiteConnectionConfig:
@@ -801,34 +823,31 @@ class SQLiteConnectionConfig:
             )
         return cls(
             database=_require_str(params, "database", db_type),
-            timeout=_to_float(params.get("timeout", 5), "timeout", db_type, min_value=0),
-            check_same_thread=_to_bool(params.get("check_same_thread", False), "check_same_thread", db_type),
+            lock_timeout=_to_float(params.get("lock_timeout", 5), "lock_timeout", db_type, min_value=0),
             isolation_level=isolation_level,
-            cached_statements=_to_int(params.get("cached_statements", 100), "cached_statements", db_type, min_value=0),
         )
 
     def to_driver_kwargs(self) -> dict[str, Any]:
         return {
             "database": self.database,
-            "timeout": self.timeout,
-            "check_same_thread": self.check_same_thread,
+            "timeout": self.lock_timeout,
+            "check_same_thread": self.CHECK_SAME_THREAD,
             "isolation_level": self.isolation_level,
-            "cached_statements": self.cached_statements,
+            "cached_statements": self.CACHED_STATEMENTS,
         }
 
 
 @dataclass(frozen=True)
 class SQLitePoolConfig:
     connection: SQLiteConnectionConfig
-    pool_size: int = 1
+    #: Una sola conexión (SQLite serializa la escritura); no es un parámetro desde 8.0.0.
+    pool_size: ClassVar[int] = 1
     #: Segundos de espera al cerrar el pool (``None``: sin límite). No se envía al driver.
     close_timeout: float | None = DEFAULT_CLOSE_TIMEOUT_SECONDS
 
     @classmethod
     def from_params(cls, params: dict[str, Any]) -> SQLitePoolConfig:
-        return cls(
-            connection=SQLiteConnectionConfig.from_params(params), pool_size=1, close_timeout=_close_timeout(params)
-        )
+        return cls(connection=SQLiteConnectionConfig.from_params(params), close_timeout=_close_timeout(params))
 
     def to_driver_kwargs(self) -> dict[str, Any]:
         payload: dict[str, Any] = self.connection.to_driver_kwargs()

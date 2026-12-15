@@ -3,13 +3,13 @@
 - **Q2**: el pool propio de SQL Server abría la conexión de red con el lock cogido (una conexión lenta bloqueaba a
   todos los que pedían conexión) y al agotarse lanzaba ``TimeoutError`` en vez de ``PoolTimeoutError``.
   (**Q3**, valores de ``Encrypt`` para ODBC Driver 17, quedó resuelto en v0.35.6.)
-- **L1**: el pool de SQLite ignoraba ``cached_statements``.
+- **L1**: el pool de SQLite ignoraba ``cached_statements`` (fijo en 100 desde 8.0.0).
 - **H1**: HSQLDB validaba ``connection_properties`` pero no las pasaba a ``jaydebeapi.connect``, y registraba la
   ``jdbc_url`` (que puede llevar ``password=``) en DEBUG.
 - **H2**: el Engine de SQLAlchemy para HSQLDB se construía como ``hsqldb+pyodbc://sa@…`` (usuario fijo, dialecto
   inexistente, ``jdbc_url`` ignorada): ahora falla con un mensaje claro.
-- **O2**: Oracle aceptaba ``protocol`` (p. ej. ``tcps``) y ``encoding`` en ``conn_params`` y los descartaba: con
-  ``protocol="tcps"`` la conexión iba por TCP sin TLS. ``encoding`` no lo usa python-oracledb (siempre UTF-8).
+- **O2**: Oracle aceptaba ``protocol`` (p. ej. ``tcps``) y lo descartaba: la conexión iba por TCP sin TLS. Desde 8.0.0
+  es ``tls_mode`` (``verify-full`` → TCPS).
 """
 
 from __future__ import annotations
@@ -94,9 +94,9 @@ def test_sqlite_pool_applies_cached_statements(monkeypatch: pytest.MonkeyPatch) 
         return real_connect(*args, **kwargs)
 
     monkeypatch.setattr(sqlite3, "connect", _connect)
-    SQLitePool({"database": ":memory:", "cached_statements": 7}).close()
+    SQLitePool({"database": ":memory:"}).close()
 
-    assert received["cached_statements"] == 7
+    assert received["cached_statements"] == 100
 
 
 HSQLDB: dict[str, Any] = {
@@ -149,14 +149,42 @@ def test_oracle_connect_honours_protocol(monkeypatch: pytest.MonkeyPatch) -> Non
     monkeypatch.setattr(oracledb, "connect", lambda **kwargs: received.update(kwargs) or "conn")
 
     connection_oracle.OracleConnection.connect(
-        {"user": "u", "password": "p", "host": "db", "port": 2484, "service_name": "ORCL", "protocol": "tcps"}
+        {"user": "u", "password": "p", "host": "db", "port": 2484, "service_name": "ORCL", "tls_mode": "verify-full"}
     )
 
     assert "(PROTOCOL=TCPS)" in received["dsn"]
+    assert "ssl_server_dn_match" not in received  # verify-full: el valor por defecto de python-oracledb (True)
+    assert received["tcp_connect_timeout"] == 20
 
 
-def test_oracle_rejects_unknown_protocol() -> None:
+def test_oracle_verify_ca_skips_the_server_name_check(monkeypatch: pytest.MonkeyPatch) -> None:
+    oracledb = pytest.importorskip("oracledb")
+
+    received: dict[str, Any] = {}
+    monkeypatch.setattr(oracledb, "connect", lambda **kwargs: received.update(kwargs) or MagicMock())
+
+    connection_oracle.OracleConnection.connect(
+        {"user": "u", "password": "p", "service_name": "ORCL", "tls_mode": "verify-ca", "connect_timeout": 5}
+    )
+
+    assert "(PROTOCOL=TCPS)" in received["dsn"]
+    assert received["ssl_server_dn_match"] is False
+    assert received["tcp_connect_timeout"] == 5
+
+
+def test_oracle_query_timeout_sets_call_timeout_in_ms(monkeypatch: pytest.MonkeyPatch) -> None:
+    oracledb = pytest.importorskip("oracledb")
+
+    conn = MagicMock()
+    monkeypatch.setattr(oracledb, "connect", lambda **kwargs: conn)
+
+    connection_oracle.OracleConnection.connect({"user": "u", "password": "p", "sid": "XE", "query_timeout": 30})
+
+    assert conn.call_timeout == 30_000
+
+
+def test_oracle_rejects_an_unsupported_tls_mode() -> None:
     from util_bbdd.connection.config import OracleConnectionConfig
 
-    with pytest.raises(ValueError, match="protocol"):
-        OracleConnectionConfig.from_params({"user": "u", "password": "p", "service_name": "S", "protocol": "udp"})
+    with pytest.raises(ValueError, match="tls_mode"):
+        OracleConnectionConfig.from_params({"user": "u", "password": "p", "service_name": "S", "tls_mode": "require"})

@@ -184,7 +184,7 @@ class TestConnParamsFromEngine:
         # Engine falso: no requiere pyodbc/pymssql instalados
         fake = SimpleNamespace(url=make_url(url), pool=SimpleNamespace(), dialect=SimpleNamespace(name="mssql"))
         params = EngineReadinessAdvisor._conn_params_from_engine(fake)  # type: ignore[arg-type]
-        assert params == {"host": "srv", "port": 1433, "database": "ventas", "sql_server_driver": driver}
+        assert params == {"host": "srv", "port": 1433, "database": "ventas", "driver": driver}
 
     def test_credentials_not_included(self) -> None:
         fake = SimpleNamespace(

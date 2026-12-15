@@ -108,27 +108,27 @@ def test_detection_is_cached(installed: list[str]) -> None:
 def test_config_from_params_pyodbc_and_pymssql(installed: list[str]) -> None:
     installed.append(D18)
 
-    assert SQLServerConnectionConfig.from_params({**PARAMS, "sql_server_driver": "pyodbc"}).driver_name == D18
-    explicit = SQLServerConnectionConfig.from_params({**PARAMS, "sql_server_driver": "pyodbc", "driver_name": D17})
-    assert explicit.driver_name == D17
+    assert SQLServerConnectionConfig.from_params({**PARAMS, "driver": "pyodbc"}).odbc_driver == D18
+    explicit = SQLServerConnectionConfig.from_params({**PARAMS, "driver": "pyodbc", "odbc_driver": D17})
+    assert explicit.odbc_driver == D17
     # pymssql no usa ODBC: ni se consulta pyodbc ni cambia el valor de siempre
-    assert SQLServerConnectionConfig.from_params(PARAMS).driver_name == FALLBACK_ODBC_DRIVER
+    assert SQLServerConnectionConfig.from_params(PARAMS).odbc_driver == FALLBACK_ODBC_DRIVER
 
 
-def test_pymssql_config_keeps_an_explicit_driver_name(installed: list[str]) -> None:
-    # AUDIT_CODE: con pymssql, un driver_name indicado se conserva (to_driver_kwargs(driver="pyodbc") lo usa)
+def test_pymssql_config_keeps_an_explicit_odbc_driver(installed: list[str]) -> None:
+    # AUDIT_CODE: con pymssql, un odbc_driver indicado se conserva (to_driver_kwargs(driver="pyodbc") lo usa)
     installed.append(D18)
-    config = SQLServerConnectionConfig.from_params({**PARAMS, "driver_name": "Mi DSN"})
+    config = SQLServerConnectionConfig.from_params({**PARAMS, "odbc_driver": "Mi DSN"})
 
-    assert config.driver_name == "Mi DSN"
+    assert config.odbc_driver == "Mi DSN"
     assert config.to_driver_kwargs(driver="pyodbc")["driver_name"] == "Mi DSN"
 
 
 def test_build_conn_params(installed: list[str]) -> None:
     installed.append(D18)
 
-    assert build_conn_params("sqlserver", **PARAMS, sql_server_driver="pyodbc")["driver_name"] == D18
-    assert build_conn_params("sqlserver", **PARAMS)["driver_name"] == FALLBACK_ODBC_DRIVER
+    assert build_conn_params("sqlserver", **PARAMS, driver="pyodbc")["odbc_driver"] == D18
+    assert "odbc_driver" not in build_conn_params("sqlserver", **PARAMS)  # pymssql no lo usa
 
 
 def test_async_dsn_uses_the_detected_driver(installed: list[str]) -> None:

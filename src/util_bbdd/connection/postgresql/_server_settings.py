@@ -12,7 +12,11 @@ parámetros de sesión del servidor), compartido aquí entre conexión directa y
 
 from __future__ import annotations
 
+import ssl
+
 from typing import Any
+
+from .._tls import ssl_context
 
 
 def parse_libpq_options(options: str) -> dict[str, str]:
@@ -55,4 +59,20 @@ def build_server_settings(conn_params: dict[str, Any]) -> dict[str, str]:
     return settings
 
 
-__all__: list[str] = ["build_server_settings", "parse_libpq_options"]
+def asyncpg_ssl(conn_params: dict[str, Any]) -> str | ssl.SSLContext | None:
+    """Argumento ``ssl`` de asyncpg desde ``sslmode``/``sslrootcert``/``sslcert``/``sslkey`` saneados (8.0.0).
+
+    asyncpg acepta el ``sslmode`` de libpq como cadena, pero no los ficheros: con alguno y un modo que cifra
+    siempre (``require``/``verify-*``) se pasa un ``SSLContext`` equivalente (:func:`~util_bbdd.connection._tls.ssl_context`).
+    """
+    mode: Any = conn_params.get("sslmode")
+    if mode is None:
+        return None
+    mode = str(mode).lower()
+    ca, cert, key = (conn_params.get(name) for name in ("sslrootcert", "sslcert", "sslkey"))
+    if (ca or cert) and mode in {"require", "verify-ca", "verify-full"}:
+        return ssl_context(mode, ca=ca, cert=cert, key=key)
+    return str(mode)
+
+
+__all__: list[str] = ["asyncpg_ssl", "build_server_settings", "parse_libpq_options"]

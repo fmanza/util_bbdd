@@ -28,11 +28,24 @@ def test_database_is_passed_as_dbname() -> None:
     assert "database" not in kwargs
 
 
-def test_explicit_dbname_wins_over_database() -> None:
+def test_database_goes_as_dbname() -> None:
     with patch("psycopg.connect", side_effect=_connect_validating_conninfo):
-        kwargs = PostgreSQLConnection.connect({**BASE, "dbname": "otra"})
-    assert kwargs["dbname"] == "otra"
+        kwargs = PostgreSQLConnection.connect(BASE)
+    assert kwargs["dbname"] == "ventas"
     assert "database" not in kwargs
+
+
+def test_tls_files_go_with_libpq_names() -> None:
+    with patch("psycopg.connect", side_effect=_connect_validating_conninfo):
+        kwargs = PostgreSQLConnection.connect(
+            {**BASE, "tls_mode": "verify-full", "tls_ca": "/ca.pem", "tls_cert": "/c.pem", "tls_key": "/k.pem"}
+        )
+    assert (kwargs["sslmode"], kwargs["sslrootcert"], kwargs["sslcert"], kwargs["sslkey"]) == (
+        "verify-full",
+        "/ca.pem",
+        "/c.pem",
+        "/k.pem",
+    )
 
 
 def test_schema_still_goes_to_options() -> None:
@@ -50,11 +63,8 @@ def test_boolean_options_are_sent_as_integers(keepalives: bool, expected: int) -
     assert type(kwargs["keepalives"]) is int
 
 
-def test_tcp_keepalives_are_sent_with_libpq_names() -> None:
-    """``tcp_keepalives_*`` es el nombre del parámetro del servidor; libpq usa ``keepalives_*`` (H6)."""
+def test_query_and_lock_timeouts_go_to_options_in_ms() -> None:
+    """8.0.0: ``query_timeout``/``lock_timeout`` (s) → ``statement_timeout``/``lock_timeout`` (ms) de la sesión."""
     with patch("psycopg.connect", side_effect=_connect_validating_conninfo):
-        kwargs = PostgreSQLConnection.connect(
-            {**BASE, "tcp_keepalives_idle": 30, "tcp_keepalives_interval": 5, "tcp_keepalives_count": 3}
-        )
-    assert (kwargs["keepalives_idle"], kwargs["keepalives_interval"], kwargs["keepalives_count"]) == (30, 5, 3)
-    assert not any(key.startswith("tcp_") for key in kwargs)
+        kwargs = PostgreSQLConnection.connect({**BASE, "query_timeout": 30, "lock_timeout": 5})
+    assert kwargs["options"] == "-c search_path=public -c statement_timeout=30000 -c lock_timeout=5000"

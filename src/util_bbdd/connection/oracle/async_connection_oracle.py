@@ -10,7 +10,7 @@ from util_bbdd._core.exceptions import ConnectionError
 
 from ..params import ConnectionParamsManager
 from . import _thick_mode
-from ._dsn import build_oracle_dsn
+from ._dsn import apply_call_timeout, build_oracle_dsn, oracle_session_kwargs
 
 
 class AsyncOracleConnection:
@@ -24,6 +24,7 @@ class AsyncOracleConnection:
         connect_params: dict[str, Any] = {
             "user": conn_params.get("user"),
             "password": conn_params.get("password"),
+            **oracle_session_kwargs(conn_params),
         }
 
         dsn_value: str = build_oracle_dsn(oracledb_module, conn_params)
@@ -36,7 +37,7 @@ class AsyncOracleConnection:
         """Establece conexión async a Oracle.
 
         Nota: Las conexiones asincrónicas siempre usan el modo thin de oracledb, que solo conecta
-        con Oracle 12.1+. Para Oracle 11g, use sincrónicas con oracle_thick_mode=True.
+        con Oracle 12.1+. Para Oracle 11g, use sincrónicas con oracle_client_mode='thick'.
         """
         try:
             import oracledb
@@ -68,7 +69,7 @@ class AsyncOracleConnection:
                 )
 
             AsyncOracleConnection.logger.debug("🔗 Conectando a Oracle async con DSN resuelto")
-            conn: Any = await connect_async(**connect_params)
+            conn: Any = apply_call_timeout(await connect_async(**connect_params), sanitized_conn_params)
             AsyncOracleConnection.logger.info("✅ Conexión Oracle async establecida")
             return conn
         except ImportError as err:

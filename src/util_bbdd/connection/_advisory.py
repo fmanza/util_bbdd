@@ -6,11 +6,11 @@ import logging
 import threading
 
 from collections.abc import Callable, Hashable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Any, Literal, Protocol
 
-from .._core.i18n import Translator
+from .._core.i18n import DEFAULT_LOCALE, Locale, Translator, validate_locale
 
 #: Catálogo de las recomendaciones: ``data/i18n/<idioma>/advisor.json`` (6.0.0).
 _ADVISOR_NAMESPACE = "advisor"
@@ -37,6 +37,17 @@ def reset_warned() -> None:
         _WARNED.clear()
 
 
+Category = Literal["connection", "pool", "server", "session", "privileges", "storage"]
+"""Grupo de una comprobación del readiness (8.0.0): parámetros de conexión, pool, configuración del servidor, de la
+sesión, privilegios del usuario o espacio de almacenamiento."""
+
+Purpose = Literal["read", "write", "bulk"]
+"""Para qué importa una comprobación (8.0.0): leer (documentación, comparación), escribir (migración aplicada) o carga
+masiva (``bulk``, ``dump``)."""
+
+ALL_PURPOSES: frozenset[Purpose] = frozenset({"read", "write", "bulk"})
+
+
 @dataclass(frozen=True, slots=True)
 class AdvisoryFinding:
     """Un hallazgo del verificador de condiciones de ejecución de un motor de BD.
@@ -45,9 +56,13 @@ class AdvisoryFinding:
         level: Severidad.
         param: Parámetro o variable revisado.
         current: Valor actual.
-        recommendation: Recomendación en español (vacía en los OK).
+        recommendation: Recomendación en el idioma del informe (``EngineReadinessReport.locale``; vacía en los OK).
         code: Clave estable de la recomendación en ``data/i18n/<idioma>/advisor.json`` (6.0.0); vacía si no hay.
         params: Valores de los marcadores de la recomendación (6.0.0).
+        check: Identificador de la comprobación que lo emitió (``readiness_catalog``; 8.0.0); vacío si se construyó a
+            mano.
+        category: Grupo de la comprobación (8.0.0).
+        purposes: Para qué importa (8.0.0); ``purpose=`` de ``assess`` filtra por aquí.
     """
 
     level: Literal["OK", "INFO", "WARNING", "CRITICAL"]
@@ -56,6 +71,9 @@ class AdvisoryFinding:
     recommendation: str
     code: str = ""
     params: Mapping[str, object] = field(default_factory=dict, hash=False)
+    check: str = ""
+    category: Category = "server"
+    purposes: frozenset[Purpose] = ALL_PURPOSES
 
     def recommendation_in(self, translator: Translator) -> str:
         """La recomendación en el idioma de ``translator`` (6.0.0); sin ``code``, :attr:`recommendation` tal cual."""
@@ -78,12 +96,22 @@ def advice(code: str, /, **params: object) -> dict[str, Any]:
     return {"recommendation": _ES.t(f"{_ADVISOR_NAMESPACE}.{code}", **params), "code": code, "params": params}
 
 
+ReadinessErrorCode = Literal[
+    "READINESS_STATIC_ONLY",
+    "READINESS_NO_ENGINE",
+    "READINESS_NO_CONNECTION",
+    "READINESS_UNAVAILABLE",
+    "READINESS_INTERNAL_ERROR",
+]
+"""Por qué un informe no tiene checks dinámicos (8.0.0). El texto está en ``advisor.<código en minúsculas>``."""
+
+
 @dataclass(frozen=True, slots=True)
 class EngineReadinessReport:
     """Resultado de :meth:`EngineReadinessAdvisor.assess`: los hallazgos y en qué condiciones se obtuvieron.
 
     Distingue «sin hallazgos» de «no auditado»: un motor sin checks tiene ``supported=False`` y una verificación sin
-    conexión, ``dynamic=False`` con el motivo en ``error``.
+    conexión, ``dynamic=False`` con el motivo en ``error_code`` (8.0.0; ``error`` es su texto en ``locale``).
 
     Attributes:
         db_type: Motor verificado, tal como se pidió.
@@ -91,12 +119,16 @@ class EngineReadinessReport:
         checked_at: Momento de la verificación (UTC, con zona horaria).
         dynamic: True si hubo conexión y se intentaron los checks dinámicos (variables del servidor).
         supported: False si el motor no tiene checks (``findings`` vacío).
-        error: Por qué no hubo checks dinámicos; solo el tipo de la excepción, nunca su mensaje (puede llevar la URL).
+        error_code: Por qué no hubo checks dinámicos (:data:`ReadinessErrorCode`); ``None`` si los hubo o el motor no
+            tiene checks.
+        error_params: Valores del texto de ``error_code``: solo ``exception``, el tipo de la excepción, nunca su
+            mensaje (puede llevar la URL).
+        locale: Idioma de las recomendaciones y de :attr:`error`.
 
     Examples:
-        >>> report = EngineReadinessAdvisor().assess("postgresql", {"pool_size": 2})
-        >>> report.dynamic, report.supported
-        (False, True)
+        >>> report = EngineReadinessAdvisor().assess("postgresql", {"pool_size": 2}, locale="en")
+        >>> report.dynamic, report.supported, report.error_code
+        (False, True, 'READINESS_STATIC_ONLY')
     """
 
     db_type: str
@@ -104,7 +136,42 @@ class EngineReadinessReport:
     checked_at: datetime
     dynamic: bool
     supported: bool
-    error: str | None = None
+    error_code: ReadinessErrorCode | None = None
+    error_params: Mapping[str, str] = field(default_factory=dict, hash=False)
+    locale: Locale = DEFAULT_LOCALE
+
+    @property
+    def error(self) -> str | None:
+        """El motivo de :attr:`error_code` en :attr:`locale`, para logs y para quien no traduzca."""
+        return self.error_in(Translator(self.locale))
+
+    def error_in(self, translator: Translator) -> str | None:
+        """El motivo de :attr:`error_code` en el idioma de ``translator``; ``None`` sin ``error_code``."""
+        if self.error_code is None:
+            return None
+        return translator.t(f"{_ADVISOR_NAMESPACE}.{self.error_code.lower()}", **self.error_params)
+
+    def in_locale(self, locale: str) -> EngineReadinessReport:
+        """El mismo informe con las recomendaciones en ``locale`` (8.0.0).
+
+        Raises:
+            InvalidArgumentError: Si el idioma no está soportado (``LOCALE_UNSUPPORTED``).
+        """
+        target: Locale = validate_locale(locale)
+        if target == self.locale:
+            return self
+        translator = Translator(target)
+        findings = tuple(replace(f, recommendation=f.recommendation_in(translator)) for f in self.findings)
+        return replace(self, findings=findings, locale=target)
+
+
+def readiness_error(code: ReadinessErrorCode, exc: BaseException | None = None) -> dict[str, Any]:
+    """Argumentos ``error_code`` y ``error_params`` de un :class:`EngineReadinessReport` (8.0.0).
+
+    Del error solo se guarda el tipo: su mensaje puede llevar la URL de conexión.
+    """
+    params: dict[str, str] = {} if exc is None else {"exception": type(exc).__name__}
+    return {"error_code": code, "error_params": params}
 
 
 class ConnParamReader:
@@ -163,6 +230,73 @@ class ConnParamReader:
             return None
 
 
+class LogSpace(Protocol):
+    """Uso del log de transacciones de SQL Server (8.0.0).
+
+    Attributes:
+        used_percent: Porcentaje usado (``sys.dm_db_log_space_usage``).
+        percent_growth: True si algún fichero de log crece en porcentaje (``sys.database_files``).
+    """
+
+    @property
+    def used_percent(self) -> float: ...
+
+    @property
+    def percent_growth(self) -> bool: ...
+
+
+class TablespaceQuota(Protocol):
+    """Cuota del usuario de Oracle en su tablespace por defecto (8.0.0).
+
+    Attributes:
+        tablespace: Tablespace por defecto (``user_users``).
+        unlimited: True con ``UNLIMITED TABLESPACE`` o cuota ``-1``.
+        max_bytes: Cuota en bytes; ``None`` sin fila en ``user_ts_quotas`` (sin cuota) o si es ilimitada.
+        used_bytes: Bytes usados en ese tablespace.
+    """
+
+    @property
+    def tablespace(self) -> str: ...
+
+    @property
+    def unlimited(self) -> bool: ...
+
+    @property
+    def max_bytes(self) -> int | None: ...
+
+    @property
+    def used_bytes(self) -> int: ...
+
+
+class ReadinessFacts(Protocol):
+    """Hechos del catálogo que necesitan algunas comprobaciones del readiness (8.0.0, D14-1).
+
+    ``connection`` (capa 4) no puede importar ``metadata`` (capa 5): la implementación es
+    ``util_bbdd.metadata.readiness_facts.CatalogReadinessFacts`` y la pasan los managers y ``BulkCrud``. Cada método
+    devuelve ``None`` cuando el dato no se puede saber (motor que no aplica, falta de permiso).
+    """
+
+    def temp_tables_privilege(self) -> bool | None:
+        """Si el usuario puede crear tablas temporales (PostgreSQL, MySQL, MariaDB)."""
+        ...
+
+    def compatibility_level(self) -> int | None:
+        """Nivel de compatibilidad de la base de datos (SQL Server)."""
+        ...
+
+    def log_space(self) -> LogSpace | None:
+        """Uso y crecimiento del log (SQL Server); ``None`` sin ``VIEW DATABASE STATE``."""
+        ...
+
+    def tablespace_quota(self) -> TablespaceQuota | None:
+        """Cuota en el tablespace por defecto (Oracle)."""
+        ...
+
+
+#: Crea los :class:`ReadinessFacts` sobre la conexión de los checks dinámicos.
+ReadinessFactsFactory = Callable[[Any], ReadinessFacts]
+
+
 class ReadinessValidator(Protocol):
     """Checks de un motor para ``EngineReadinessAdvisor`` (Strategy; T-06, 2026-10-16).
 
@@ -189,10 +323,18 @@ def fmt_bytes(size_bytes: int) -> str:
 
 
 __all__: list[str] = [
+    "ALL_PURPOSES",
     "AdvisoryFinding",
+    "Category",
     "ConnParamReader",
     "EngineReadinessReport",
+    "LogSpace",
+    "Purpose",
+    "ReadinessErrorCode",
+    "ReadinessFacts",
+    "ReadinessFactsFactory",
     "ReadinessValidator",
+    "TablespaceQuota",
     "advice",
     "fmt_bytes",
     "reset_warned",

@@ -19,6 +19,8 @@ _VALID_PRAGMA_NAMES: frozenset[str] = frozenset(
         "cache_size",
         "temp_store",
         "page_size",
+        "foreign_keys",
+        "query_only",
     }
 )
 
@@ -39,7 +41,7 @@ class SQLiteVariableValidator:
         # T-07: tipo validado; un timeout inválido da su CRITICAL y solo se omite su check (antes se perdía todo).
         reader = ConnParamReader(conn_params, "sqlite")
         database: str = str(conn_params.get("database", "") or "")
-        timeout = reader.as_float("timeout", 5.0)
+        timeout = reader.as_float("lock_timeout", 5.0)
         findings: list[AdvisoryFinding] = reader.invalid
         is_memory: bool = database.strip() in _IN_MEMORY
 
@@ -60,13 +62,15 @@ class SQLiteVariableValidator:
                 findings.append(
                     AdvisoryFinding(
                         level="WARNING",
-                        param="timeout",
+                        param="lock_timeout",
                         current=f"{timeout}s",
-                        **advice("sqlite_timeout_warning"),
+                        **advice("sqlite_lock_timeout_warning"),
                     )
                 )
             else:
-                findings.append(AdvisoryFinding(level="OK", param="timeout", current=f"{timeout}s", recommendation=""))
+                findings.append(
+                    AdvisoryFinding(level="OK", param="lock_timeout", current=f"{timeout}s", recommendation="")
+                )
 
         return findings
 
@@ -81,6 +85,32 @@ class SQLiteVariableValidator:
         findings.extend(self._check_synchronous(connection))
         findings.extend(self._check_cache_size(connection))
         findings.extend(self._check_temp_store(connection))
+        findings.extend(self._check_write(connection))
+        return findings
+
+    def _check_write(self, connection: Any) -> list[AdvisoryFinding]:
+        """8.0.0: ``query_only`` (no se puede escribir) y ``foreign_keys`` (sin comprobación de FK)."""
+        findings: list[AdvisoryFinding] = []
+        query_only = self._pragma_int(connection, "query_only")
+        if query_only is not None:
+            findings.append(
+                AdvisoryFinding(
+                    level="CRITICAL" if query_only else "OK",
+                    param="query_only",
+                    current=str(query_only),
+                    **advice("sqlite_query_only_critical" if query_only else ""),
+                )
+            )
+        foreign_keys = self._pragma_int(connection, "foreign_keys")
+        if foreign_keys is not None:
+            findings.append(
+                AdvisoryFinding(
+                    level="OK" if foreign_keys else "INFO",
+                    param="foreign_keys",
+                    current=str(foreign_keys),
+                    **advice("" if foreign_keys else "sqlite_foreign_keys_info"),
+                )
+            )
         return findings
 
     def _check_journal_mode(self, connection: Any) -> list[AdvisoryFinding]:

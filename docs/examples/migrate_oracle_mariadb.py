@@ -24,7 +24,8 @@ def conn_params_from_url(url: str) -> dict[str, object]:
         "port": parts.port,
         "user": parts.username,
         "password": parts.password,
-        "database": parts.database,
+        # 8.0.0: en Oracle la base de la URL es el service_name (``database`` se rechaza)
+        "service_name" if parts.get_backend_name() == "oracle" else "database": parts.database,
         **parts.query,  # service_name en Oracle
     }
     return {key: value for key, value in params.items() if value is not None}

@@ -9,14 +9,11 @@ import json
 from pathlib import Path
 from typing import Any
 
-from util_bbdd._core.exceptions import InvalidArgumentError
-
 from .._core import InvalidDatabaseType
 from ._config_loader import (
     ConfigTypeCoercer,
     JsonDict,
     JsonObjectMap,
-    OptionalParamsConfig,
     load_database_type_config,
 )
 
@@ -193,106 +190,6 @@ class DatabaseTypeValidator:
             return ConfigTypeCoercer.to_json_dict(info.get("default_driver"))
         return ConfigTypeCoercer.to_json_dict(raw)
 
-    def get_db_type_connection_params(self, db_type: str) -> JsonDict:
-        """Obtiene la configuración de parámetros de conexión de un tipo de BD.
-
-        Args:
-            db_type: Tipo de base de datos
-
-        Returns:
-            Diccionario con configuración de parámetros (required, optional, etc)
-        """
-        info = self.get_db_type_info(db_type)
-        return ConfigTypeCoercer.to_json_dict(info.get("connection_params"))
-
-    def get_required_params(self, db_type: str) -> list[str]:
-        """Obtiene los parámetros requeridos para un tipo de base de datos.
-
-        Args:
-            db_type: Tipo de base de datos
-
-        Returns:
-            Lista de nombres de parámetros requeridos
-        """
-        params_config = self.get_db_type_connection_params(db_type)
-        return ConfigTypeCoercer.to_string_list(params_config.get("required"))
-
-    def get_optional_params(self, db_type: str) -> OptionalParamsConfig:
-        """Obtiene los parámetros opcionales de un tipo de base de datos.
-
-        Args:
-            db_type: Tipo de base de datos
-
-        Returns:
-            Lista de parámetros opcionales con su configuración
-        """
-        params_config = self.get_db_type_connection_params(db_type)
-        return ConfigTypeCoercer.to_optional_params_config(params_config.get("optional"))
-
-    def validate_connection_params(self, db_type: str, conn_params: dict[str, Any]) -> bool:
-        """Valida los parámetros de conexión para un tipo de base de datos.
-
-        Verifica que estén todos los parámetros requeridos y que no haya
-        parámetros inválidos.
-
-        Args:
-            db_type: Tipo de base de datos
-            conn_params: Diccionario de parámetros de conexión a validar
-
-        Returns:
-            True si los parámetros son válidos
-
-        Raises:
-            InvalidDatabaseType: Si el tipo no está soportado
-            ValueError: Si faltan parámetros requeridos o hay inválidos
-        """
-        self.validate_db_type(db_type)
-
-        # Obtener parámetros válidos (requeridos + opcionales)
-        required_params = self.get_required_params(db_type)
-        optional_params_list = self.get_optional_params(db_type)
-        optional_param_names: list[str] = [str(p.get("name")) for p in optional_params_list if p.get("name")]
-
-        valid_params: list[str] = required_params + optional_param_names
-
-        # Verificar parámetros faltantes
-        missing_params: list[str] = [p for p in required_params if p not in conn_params]
-        if missing_params:
-            raise InvalidArgumentError(
-                f"Faltan parámetros requeridos para {db_type}: {', '.join(missing_params)}",
-                code="CONNECTION_PARAMS_MISSING",
-                params={"db_type": db_type, "missing": list(missing_params)},
-            )
-
-        # Verificar parámetros sobrantes (no válidos)
-        provided_params: list[str] = list(conn_params.keys())
-        extra_params: list[str] = [p for p in provided_params if p not in valid_params]
-        if extra_params:
-            raise InvalidArgumentError(
-                f"Parámetros no válidos para {db_type}: {', '.join(extra_params)}. "
-                f"Parámetros válidos: {', '.join(sorted(valid_params))}",
-                code="CONNECTION_PARAM_UNKNOWN",
-                params={"db_type": db_type, "params": list(extra_params), "valid": sorted(valid_params)},
-            )
-
-        return True
-
-    def get_param_info(self, db_type: str, param_name: str) -> JsonDict | None:
-        """Obtiene información de un parámetro específico.
-
-        Args:
-            db_type: Tipo de base de datos
-            param_name: Nombre del parámetro
-
-        Returns:
-            Información del parámetro o None si no existe
-        """
-        optional_params = self.get_optional_params(db_type)
-        for param in optional_params:
-            if param.get("name") == param_name:
-                return param
-        return None
-
     def get_db_type_examples(self, db_type: str) -> JsonDict:
         """Obtiene ejemplos de configuración para un tipo de base de datos."""
         return self._examples_config().get(db_type.lower(), {})
@@ -311,8 +208,6 @@ class DatabaseTypeValidator:
                 "name": info.get("name", ""),
                 "description": info.get("description", ""),
                 "default_port": info.get("default_port", 0),
-                "required_params": self.get_required_params(db_type),
-                "optional_params_count": len(self.get_optional_params(db_type)),
                 "features_count": len(self.get_db_type_features(db_type)),
             }
         return summary

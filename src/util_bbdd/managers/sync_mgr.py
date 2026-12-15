@@ -27,6 +27,7 @@ from .._core.exceptions import (
     QueryError,
     ValidationError,
 )
+from .._core.i18n import validate_locale
 from .._drivers import (
     DatabaseTypeValidator,
     get_database_validator,
@@ -34,6 +35,7 @@ from .._drivers import (
     get_supported_db_types,
     validate_db_type,
 )
+from ..connection._advisory import Purpose
 from ..connection.close import parse_close_timeout
 from ..connection.factory import ConnectionFactory
 from ..connection.params import ConnectionParamsManager
@@ -48,6 +50,7 @@ from ..metadata import (
 )
 from ..metadata.catalog_registry import get_catalog_dialect
 from ..metadata.model import ALL_KINDS, Kind, SchemaSnapshot
+from ..metadata.readiness_facts import CatalogReadinessFacts
 from ..metadata.source import CatalogSource
 from ..query import DatabaseQueries
 from ..results import CustomQueryResult, RowOrNone
@@ -235,12 +238,14 @@ class SyncDatabaseManager(SyncCatalogFacade, DatabaseManagerSharedMixin):
         try:
             self.logger.info(f"🔗 Estableciendo conexión a {self.db_type}")
 
-            valid_params = self._filter_connection_params(self.db_type)
+            # Valida la config; el módulo de conexión traduce él mismo conn_params a kwargs del driver (8.0.0: pasarle
+            # kwargs ya traducidos perdía tls_mode, timeouts y options, cuyos nombres de driver no son parámetros).
+            self._filter_connection_params(self.db_type)
 
             # Crear conexión usando la factory
             self._connection = ConnectionFactory.create_connection(
                 self.db_type,
-                valid_params,
+                self.conn_params,
                 db_validator=self.db_validator,
                 sql_server_driver=self.sql_server_driver,
             )
@@ -751,24 +756,6 @@ class SyncDatabaseManager(SyncCatalogFacade, DatabaseManagerSharedMixin):
         """
         return self.db_validator.get_db_type_driver_info(self.db_type)
 
-    def get_required_params(self) -> list[str]:
-        """
-        Obtiene los parámetros requeridos para el tipo de base de datos
-
-        Returns:
-            Lista de parámetros requeridos
-        """
-        return self.db_validator.get_required_params(self.db_type)
-
-    def get_optional_params(self) -> list[dict[str, Any]]:
-        """
-        Obtiene los parámetros opcionales para el tipo de base de datos
-
-        Returns:
-            Lista de parámetros opcionales con configuración
-        """
-        return self.db_validator.get_optional_params(self.db_type)
-
     def get_database_type_examples(self) -> dict[str, Any]:
         """
         Obtiene ejemplos de configuración para el tipo de base de datos
@@ -803,8 +790,6 @@ class SyncDatabaseManager(SyncCatalogFacade, DatabaseManagerSharedMixin):
             "database": self.database,
             "connection_params": ConnectionParamsManager.redact_secrets(self.db_type, self.conn_params),
             "default_port": self.get_default_port(),
-            "required_params": self.get_required_params(),
-            "optional_params": self.get_optional_params(),
             "supported_features": self.get_database_type_features(),
             "driver_info": self.get_database_type_driver_info(),
             "available_queries": self.get_available_queries(),
@@ -942,15 +927,23 @@ class SyncDatabaseManager(SyncCatalogFacade, DatabaseManagerSharedMixin):
             self._sqlalchemy_engine = engine
         return engine
 
-    def get_engine_readiness(self) -> EngineReadinessReport:
+    def get_engine_readiness(self, *, locale: str = "es", purpose: Purpose | None = None) -> EngineReadinessReport:
         """Verifica las condiciones de ejecución del motor (``EngineReadinessAdvisor.assess``).
 
         Los checks estáticos usan los ``conn_params`` del manager; los dinámicos, una conexión de
         :meth:`get_sqlalchemy_engine`. Si no se puede crear el engine o conectar, solo se hacen los estáticos y el
         motivo queda en ``error``. ``DatabaseDocumentation`` lo usa para la sección «Condiciones del motor».
 
+        Args:
+            locale: Idioma de las recomendaciones y de ``error`` (``es`` o ``en``; 8.0.0).
+            purpose: Solo los hallazgos que importan para ``read``, ``write`` o ``bulk`` (8.0.0); ``None``, todos.
+                Los privilegios y el espacio se leen del catálogo (``CatalogReadinessFacts``).
+
         Returns:
             Hallazgos y condiciones de la verificación.
+
+        Raises:
+            InvalidArgumentError: Si el idioma no está soportado (``LOCALE_UNSUPPORTED``).
 
         Examples:
             >>> with SyncDatabaseManager("sqlite", {"database": ":memory:"}) as manager:
@@ -958,16 +951,24 @@ class SyncDatabaseManager(SyncCatalogFacade, DatabaseManagerSharedMixin):
             >>> report.supported
             True
         """
+        validate_locale(locale)
         advisor = EngineReadinessAdvisor()
         try:
             engine = self.get_sqlalchemy_engine()
         except Exception as exc:
             self.logger.debug(f"get_engine_readiness: sin engine para '{self.db_type}': {type(exc).__name__}")
-            report = advisor.assess(self.db_type, self.conn_params)
+            report = advisor.assess(self.db_type, self.conn_params, locale=locale, purpose=purpose)
             if not report.supported:
                 return report
-            return replace(report, error=f"Sin engine para los checks dinámicos ({type(exc).__name__})")
-        return advisor.assess(self.db_type, self.conn_params, engine=engine)
+            return replace(report, error_code="READINESS_NO_ENGINE", error_params={"exception": type(exc).__name__})
+        return advisor.assess(
+            self.db_type,
+            self.conn_params,
+            engine=engine,
+            locale=locale,
+            purpose=purpose,
+            facts=CatalogReadinessFacts,
+        )
 
     # ==================== CONTEXT MANAGER ====================
 

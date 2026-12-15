@@ -103,6 +103,10 @@ class Translator:
             raise KeyError(f"Clave de traducción inexistente: {key}")
         return text
 
+    def has(self, key: str, /) -> bool:
+        """``True`` si ``key`` existe en el idioma de salida o en el español (8.0.0: textos opcionales por motor)."""
+        return key in self._messages or key in self._fallback
+
     def t(self, key: str, /, **params: object) -> str:
         """Texto de ``key`` en el idioma de salida, con ``{nombre}`` sustituidos por ``params``.
 

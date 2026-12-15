@@ -5,6 +5,106 @@ Todos los cambios notables en este proyecto se documentan en este archivo.
 El formato está basado en [Keep a Changelog](https://keepachangelog.com/),
 y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+## [8.0.0] - 2026-12-15
+
+SemVer: MAJOR (8.0.0). Parámetros de conexión normalizados y readiness ampliado (G77-G82 de util_bbdd_web). Guía de
+migración: `docs/guides/api_8_0_migration.md`.
+
+### Added
+
+- **connection**: `get_connection_spec(db_type, *, locale="es")` → `ConnectionSpec` (`groups`, `params` con
+  `group/level/type/required/default/options/unit/min/max/kind/label/help`, `rules` `one_of`/`requires`/
+  `applies_when`) y `ConnectionSpec.validate(conn_params)` → `tuple[ParamIssue, ...]` sin conectar. Datos en
+  `data/connection_spec.json` y textos es/en en `data/i18n/<idioma>/connection.json`; los valores por defecto salen de
+  las `*Config` (G78).
+- **connection**: códigos `CONNECTION_PARAMS_ONE_OF`, `CONNECTION_PARAM_REQUIRES`, `CONNECTION_PARAM_NOT_APPLICABLE` y
+  `CONNECTION_PARAM_ABOVE_MAXIMUM`.
+- **connection**: `migrate_conn_params(db_type, conn_params)` → `MigratedParams(params, renamed, dropped, notes)`:
+  traduce los parámetros de 7.x al vocabulario de 8.0.0 de forma determinista y con el mismo comportamiento efectivo
+  (mapa completo en `connection.migrate_params.RENAMED`/`REMOVED`). Las notas no llevan valores:
+  `CONNECTION_PARAM_CONFLICT`, `CONNECTION_PARAM_SUPERSEDED` y `TLS_VALIDATION_DRIVER_DEFINED` (G79).
+- **connection**: vocabulario común en los cinco motores de red: `tls_mode` (`disable`/`prefer`/`require`/`verify-ca`/
+  `verify-full`, los que admite cada driver) con `tls_ca`/`tls_cert`/`tls_key`; `connect_timeout`, `query_timeout` y
+  `lock_timeout` (segundos); `pool_size`, `max_overflow`, `pool_timeout` y `pool_recycle` también en el pool del Engine
+  de SQLAlchemy. Verificado contra el banco: `query_timeout` corta la consulta en PostgreSQL, SQL Server (pyodbc,
+  pymssql y aioodbc) y Oracle (sync y async), y `tls_mode` decide el cifrado en MariaDB, MySQL, PostgreSQL y SQL Server
+  (G77, G80).
+- **connection**: códigos `CONNECTION_PARAM_RENAMED` (con `replacement`), `CONNECTION_PARAM_REMOVED` y
+  `CONNECTION_TLS_MODE_UNSUPPORTED` (modo que el driver no cumple: `verify-full` con MariaDB sync o con pymssql).
+- **readiness**: `locale` (`es`/`en`) en `EngineReadinessAdvisor.assess`/`assess_async` y en
+  `get_engine_readiness()` de los dos managers: las recomendaciones salen ya en ese idioma (un idioma no soportado →
+  `LOCALE_UNSUPPORTED`). `EngineReadinessReport.in_locale(locale)` traduce un informe ya hecho y `error_in(translator)`
+  da el motivo en otro idioma (G80).
+- **readiness**: cada `AdvisoryFinding` lleva `check` (identificador estable de la comprobación), `category`
+  (`connection`/`pool`/`server`/`session`/`privileges`/`storage`) y `purposes` (`read`/`write`/`bulk`), copiados de un
+  registro único; `purpose=` en `assess`/`assess_async`/`get_engine_readiness` deja solo los hallazgos que importan para
+  ese uso (`READINESS_PURPOSE_INVALID` si no es válido) (G81).
+- **readiness**: comprobaciones de escritura y carga: solo lectura (PostgreSQL `transaction_read_only`/recuperación,
+  MySQL/MariaDB `read_only`/`super_read_only`, SQL Server `Updateability`, Oracle `open_mode`, SQLite `query_only`);
+  privilegio de tablas temporales (PostgreSQL, MySQL, MariaDB); `max_wal_size`, límites de sesión
+  (`statement_timeout`, `lock_timeout`, `idle_in_transaction_session_timeout`), `server_encoding` y `DateStyle` en
+  PostgreSQL; `sql_mode`, `character_set_server`, `net_*_timeout`, `wait_timeout`, `innodb_lock_wait_timeout` y
+  `log_bin` en MySQL/MariaDB; nivel de compatibilidad, uso y crecimiento del log y `READ_COMMITTED_SNAPSHOT` en SQL
+  Server; formatos NLS de la sesión, `NLS_CHARACTERSET`, `MAX_STRING_SIZE` y cuota del tablespace por defecto en
+  Oracle; `foreign_keys` en SQLite (G81).
+- **readiness**: `connection.readiness_catalog(db_type, *, locale="es")` → `tuple[ReadinessCheckInfo, ...]`: las
+  comprobaciones de cada motor (`id`, `param`, `category`, `purposes`, `dynamic`, `privilege`, `min_version`) con
+  `what`/`why` en el idioma pedido, sin conectar; `id` es el `check` de los hallazgos. HSQLDB devuelve `()` y un motor
+  desconocido `InvalidDatabaseType` (G82).
+- **metadata**: `metadata.readiness_facts.CatalogReadinessFacts`, los hechos del catálogo (privilegios, log, cuota)
+  que usan esas comprobaciones; los managers y `BulkCrud` los pasan solos. Con `EngineReadinessAdvisor` directo, sin
+  `facts=`, esas comprobaciones salen como INFO `readiness_check_skipped`.
+
+### Changed
+
+- **connection**: `build_conn_params` y `ConnectionParamsManager.prepare_and_validate` validan con el mismo
+  `ConnectionSpec.validate`. `build_conn_params` **rechaza** (`CONNECTION_PARAM_UNKNOWN`) los parámetros que el motor no
+  tiene, en lugar de descartarlos en silencio; un nombre de 7.x se rechaza con `CONNECTION_PARAM_RENAMED` (y su
+  sustituto) o `CONNECTION_PARAM_REMOVED`. Oracle exige **exactamente uno** de `dsn`, `service_name` o `sid`
+  (`CONNECTION_PARAMS_ONE_OF`) y `oracle_client_path` con `oracle_client_mode="thick"` (`CONNECTION_PARAM_REQUIRES`).
+- **connection** (rompe): parámetros renombrados. PostgreSQL `dbname` → `database`, `sslmode` → `tls_mode`; MySQL y
+  MariaDB `ssl_ca`/`ssl_cert`/`ssl_key` → `tls_ca`/`tls_cert`/`tls_key` y `ssl`/`ssl_verify_cert`/
+  `ssl_verify_identity` → `tls_mode`; SQL Server `login_timeout` → `connect_timeout`, `timeout` → `query_timeout`,
+  `sql_server_driver` → `driver`, `driver_name` → `odbc_driver`, `encryption`/`trust_cert` → `tls_mode`; Oracle
+  `database` → `service_name`, `protocol` → `tls_mode`, `oracle_thick_mode` → `oracle_client_mode`, `max_lifetime` →
+  `pool_recycle`; SQLite `timeout` → `lock_timeout`, `filepath` → `database`. `migrate_conn_params` hace la traducción.
+- **connection**: MySQL `tls_mode` vale `prefer` por defecto, que es lo que ya hacía PyMySQL 2.x sin opciones TLS
+  (cifra si el servidor lo ofrece, sin validar); `tls_mode="disable"` ahora sí apaga el TLS. MariaDB sync con
+  `tls_mode="verify-full"` se rechaza al conectar (Connector/Python no comprueba el nombre del host).
+- **readiness**: los checks citan los nombres nuevos (`tls_mode`, `driver`, `pool_recycle`, `lock_timeout`) y sus
+  códigos se renombran: `postgresql_sslmode_info` → `postgresql_tls_mode_info`, `oracle_max_lifetime_warning` →
+  `oracle_pool_recycle_warning`, `sqlite_timeout_warning` → `sqlite_lock_timeout_warning`,
+  `sqlserver_sql_server_driver_info` → `sqlserver_driver_info`.
+- **readiness**: `max_allowed_packet` de MySQL/MariaDB: WARNING por debajo de 16 MiB e INFO por debajo de 64 MiB
+  (antes, WARNING por debajo de 64 MiB).
+- **readiness** (rompe): `EngineReadinessReport.error` pasa a ser una propiedad derivada de los campos nuevos
+  `error_code` (`READINESS_STATIC_ONLY`, `READINESS_NO_ENGINE`, `READINESS_NO_CONNECTION`, `READINESS_UNAVAILABLE`,
+  `READINESS_INTERNAL_ERROR`) y `error_params` (solo `exception`, el tipo), en el idioma del campo `locale`; ya no se
+  pasa `error=` al construirlo. `AdvisoryFinding.current` ya no lleva frases: «sin permiso» y «(parámetros de cursor…)»
+  pasan a `""` y «0 (ilimitado)» a `"0"` (la recomendación lo explica).
+- **connection**: `ConnectionParamsManager.param_kinds` lee el `kind` del spec.
+
+### Removed
+
+- `connection_params` de la ficha del motor (`database_types.json`, `get_db_type_info_static()`), y con él
+  `DatabaseTypeValidator.get_db_type_connection_params/get_required_params/get_optional_params/
+  validate_connection_params/get_param_info`, `SyncDatabaseManager`/`AsyncDatabaseManager.get_required_params()` y
+  `get_optional_params()` y las claves `required_params`/`optional_params` de `get_database_info()`. Sustituto:
+  `get_connection_spec(db_type)`.
+- **connection**: parámetros sin efecto o sin equivalente: PostgreSQL `options`, `fallback_application_name`,
+  `tcp_keepalives_*` y `target_session_attrs`; MariaDB `pool_name` (el pool genera uno propio); SQL Server `as_dict`;
+  Oracle `encoding`; SQLite `check_same_thread`, `cached_statements` y `pool_size`.
+- **readiness**: el INFO `arraysize/prefetchrows` de Oracle (`oracle_arraysize_prefetchrows_info`): son parámetros
+  del cursor, no de la conexión, y no afectan a la carga.
+
+### Fixed
+
+- **managers**: `SyncDatabaseManager` con `use_pool=False` pasaba al módulo de conexión kwargs ya traducidos al driver y
+  se perdían los que no se llaman igual que el parámetro (`options` de PostgreSQL, el TLS de MariaDB). Ahora le pasa
+  `conn_params` (el pool de SQL Server tenía el mismo fallo al crear cada conexión).
+
 ## [7.2.1] - 2026-12-12
 
 SemVer: PATCH. Corrección del volcado hacia PostgreSQL; sin cambios de API.

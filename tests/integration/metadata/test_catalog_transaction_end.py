@@ -128,7 +128,7 @@ def _mssql_params(driver: str) -> dict[str, Any]:
     pyodbc = pytest.importorskip("pyodbc")
     if _ODBC_DRIVER not in pyodbc.drivers():
         pytest.skip(f"{_ODBC_DRIVER} no instalado")
-    return {**params, "sql_server_driver": "pyodbc", "driver_name": _ODBC_DRIVER, "trust_cert": True}
+    return {**params, "driver": "pyodbc", "odbc_driver": _ODBC_DRIVER, "tls_mode": "require"}
 
 
 def _mssql_locks(spid: int) -> list[Any]:

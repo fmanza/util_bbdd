@@ -19,7 +19,7 @@ except ImportError:
 from ..._core.exceptions import PoolConnectionError, PoolTimeoutError
 from ..close import FORCE_CLOSE_TIMEOUT_SECONDS, SyncPoolCloseMixin, run_close_operation_sync
 from ..params import ConnectionParamsManager
-from ._dsn import build_oracle_dsn
+from ._dsn import apply_call_timeout, build_oracle_dsn, oracle_session_kwargs
 from ._thick_mode import init_oracle_thick_mode
 
 if TYPE_CHECKING:
@@ -74,7 +74,7 @@ class PoolConnection(SyncPoolCloseMixin):
         pool_config = ConnectionParamsManager.get_pool_config("oracle", conn_params)
         self._close_timeout_seconds: float | None = pool_config.close_timeout
         self.pool_size: int = pool_config.pool_size
-        self.max_lifetime: int = pool_config.max_lifetime
+        self.max_lifetime: int = pool_config.pool_recycle
         self.conn_params: dict[str, Any] = pool_config.to_driver_kwargs()
         self.__create_pool()
 
@@ -113,12 +113,12 @@ class PoolConnection(SyncPoolCloseMixin):
             oracle_path: str | None = self.conn_params.get("oracle_client_path")
             if self.conn_params.get("oracle_thick_mode") and not oracle_path:
                 raise InvalidArgumentError(
-                    "Para usar oracle_thick_mode=True es obligatorio especificar oracle_client_path "
+                    "Para usar oracle_client_mode='thick' es obligatorio especificar oracle_client_path "
                     "(ruta del Oracle Instant Client 19+)",
                     code="CONNECTION_ORACLE_CLIENT_PATH_MISSING",
                     params={},
                 )
-            if oracle_path:
+            if self.conn_params.get("oracle_thick_mode") and oracle_path:
                 init_oracle_thick_mode(oracle_path)
 
             # Construir DSN si no existe
@@ -139,6 +139,7 @@ class PoolConnection(SyncPoolCloseMixin):
                 increment=increment_sessions,
                 getmode=oracledb.POOL_GETMODE_WAIT,
                 max_lifetime_session=self.max_lifetime,
+                **oracle_session_kwargs(self.conn_params),
             )
 
             self.logger.info(f"✅ Pool Oracle creado: {self.pool_size} conexiones")
@@ -159,7 +160,7 @@ class PoolConnection(SyncPoolCloseMixin):
             raise RuntimeError("Pool Oracle cerrado")
         if not self.pool:
             raise RuntimeError("Pool Oracle no inicializado")
-        return self.pool.acquire()
+        return apply_call_timeout(self.pool.acquire(), self.conn_params)
 
     def _return_to_pool(self, connection: Any) -> None:
         """Devuelve la conexión al pool nativo."""

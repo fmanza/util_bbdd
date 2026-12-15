@@ -5,7 +5,7 @@ from __future__ import annotations
 import dataclasses
 import logging
 
-from typing import Any, Literal, cast
+from typing import Any, cast
 
 from util_bbdd._core.exceptions import InvalidArgumentError
 
@@ -27,6 +27,7 @@ from ..connection.config import (
     SQLServerConnectionConfig,
     SQLServerPoolConfig,
 )
+from ..connection.spec import ParamKind, get_connection_spec
 
 #: Configs de conexión y de pool por motor: fuente única de las claves aceptadas en ``conn_params`` y de sus defaults.
 _CONFIG_CLASSES: dict[str, tuple[type, type | None]] = {
@@ -39,18 +40,11 @@ _CONFIG_CLASSES: dict[str, tuple[type, type | None]] = {
     "sqlite": (SQLiteConnectionConfig, SQLitePoolConfig),
 }
 
-#: Clase de un parámetro de conexión (``connection_params.kinds`` de ``database_types.json``; v4.6.0, G12).
-ParamKind = Literal["secret", "host", "port", "path", "blocked", "plain"]
-
 #: Valor que sustituye a un secreto en :meth:`ConnectionParamsManager.redact_secrets` (G11).
 REDACTED: str = "***"
 
-#: Claves aceptadas que no son campo de ninguna config: ``close_timeout`` lo usa el manager aunque no haya pool;
-#: ``encoding`` (Oracle) se acepta y se ignora (python-oracledb trabaja siempre en UTF-8).
-_EXTRA_KEYS: dict[str, frozenset[str]] = {
-    "*": frozenset({"close_timeout"}),
-    "oracle": frozenset({"encoding"}),
-}
+#: Claves aceptadas que no son campo de ninguna config: ``close_timeout`` lo usa el manager aunque no haya pool.
+_EXTRA_KEYS: dict[str, frozenset[str]] = {"*": frozenset({"close_timeout"})}
 
 
 class ConnectionParamsManager:
@@ -84,8 +78,9 @@ class ConnectionParamsManager:
     def param_kinds(db_type: str) -> dict[str, ParamKind]:
         """Clase de cada parámetro de conexión de ``db_type`` (v4.6.0, G12 de util_bbdd_web).
 
-        Sale de ``connection_params.kinds`` de ``database_types.json``, que cubre todos los parámetros declarados
-        (los mismos que :meth:`allowed_keys`). Clases (:data:`ParamKind`):
+        Sale del ``kind`` de cada parámetro de :func:`~util_bbdd.connection.get_connection_spec` (8.0.0; antes,
+        ``connection_params.kinds`` de ``database_types.json``), que cubre los mismos que :meth:`allowed_keys`.
+        Clases (:data:`ParamKind`):
 
         - ``secret``: credencial (``password``). No debe mostrarse ni guardarse en claro.
         - ``host``: destino de red (``host``; ``dsn`` en Oracle, ``jdbc_url`` en HSQLDB).
@@ -105,9 +100,7 @@ class ConnectionParamsManager:
             >>> ConnectionParamsManager.param_kinds("postgresql")["password"]
             'secret'
         """
-        params = get_database_validator().get_db_type_connection_params(db_type)
-        kinds: Any = params.get("kinds", {})
-        return {str(name): cast(ParamKind, kind) for name, kind in kinds.items()} if isinstance(kinds, dict) else {}
+        return {param.name: param.kind for param in get_connection_spec(db_type).params}
 
     @staticmethod
     def redact_secrets(db_type: str, conn_params: dict[str, Any]) -> dict[str, Any]:
@@ -156,19 +149,6 @@ class ConnectionParamsManager:
             )
         return kinds[name]
 
-    @staticmethod
-    def _validate_keys(db_type: str, conn_params: dict[str, Any]) -> None:
-        """Rechaza claves que ninguna config del motor admite (mismo mensaje que la lista blanca del JSON)."""
-        valid_params: frozenset[str] = ConnectionParamsManager.allowed_keys(db_type)
-        extra_params: list[str] = [p for p in conn_params if p not in valid_params]
-        if extra_params:
-            raise InvalidArgumentError(
-                f"Parámetros no válidos para {db_type}: {', '.join(extra_params)}. "
-                f"Parámetros válidos: {', '.join(sorted(valid_params))}",
-                code="CONNECTION_PARAM_UNKNOWN",
-                params={"db_type": db_type, "params": list(extra_params), "valid": sorted(valid_params)},
-            )
-
     _BUILD_SUPPORTED_TYPES: set[str] = {
         "mariadb",
         "mysql",
@@ -178,21 +158,6 @@ class ConnectionParamsManager:
         "sqlserver",
         "sqlite",
     }
-
-    @staticmethod
-    def _normalize_input_aliases(
-        db_type: str,
-        conn_params: dict[str, Any],
-    ) -> dict[str, Any]:
-        """Normaliza alias de parámetros de entrada por motor."""
-        normalized: dict[str, Any] = dict(conn_params)
-
-        if db_type == "sqlite" and "filepath" in normalized:
-            filepath_value: Any = normalized.pop("filepath")
-            if filepath_value is not None and str(filepath_value).strip():
-                normalized["database"] = str(filepath_value).strip()
-
-        return normalized
 
     @staticmethod
     def prepare_and_validate(
@@ -206,21 +171,23 @@ class ConnectionParamsManager:
 
         Args:
             db_type: Motor.
-            conn_params: Parámetros de entrada (se admiten alias, p. ej. ``filepath`` en SQLite).
+            conn_params: Parámetros de entrada con los nombres de :func:`~util_bbdd.connection.get_connection_spec`.
             db_validator: Validador de tipos de BD (por defecto, el singleton).
             inject_defaults: Si es ``True`` (manager sync), el resultado incluye los defaults de ``build_conn_params``.
                 El manager async usa ``False``: valida igual, pero sus ``conn_params`` no reciben defaults pensados
-                para el camino sync (p. ej. ``sql_server_driver="pymssql"``); las configs los aplican al conectar.
+                para el camino sync (p. ej. ``driver="pymssql"``); las configs los aplican al conectar.
 
         Raises:
-            ValueError: Si faltan requeridos, hay claves no admitidas o valores inválidos.
+            ValueError: Si ``conn_params`` no pasa :meth:`~util_bbdd.connection.ConnectionSpec.validate` (requeridos,
+                claves no admitidas, tipos, rangos, reglas) o la configuración del motor lo rechaza.
             InvalidDatabaseType: Si el motor no está soportado.
         """
         normalized_type: str = db_type.lower().strip()
-        input_params: dict[str, Any] = ConnectionParamsManager._normalize_input_aliases(
-            normalized_type,
-            conn_params,
-        )
+        input_params: dict[str, Any] = dict(conn_params)
+
+        validator: DatabaseTypeValidator = db_validator or get_database_validator()
+        validator.validate_db_type(normalized_type)
+        get_connection_spec(normalized_type).check(input_params)
 
         if normalized_type in ConnectionParamsManager._BUILD_SUPPORTED_TYPES:
             built_params: dict[str, Any] = build_conn_params(normalized_type, **input_params)
@@ -228,9 +195,6 @@ class ConnectionParamsManager:
                 # Preservar parámetros opcionales válidos aportados por el usuario.
                 input_params = {**built_params, **input_params}
 
-        validator: DatabaseTypeValidator = db_validator or get_database_validator()
-        validator.validate_db_type(normalized_type)
-        ConnectionParamsManager._validate_keys(normalized_type, input_params)
         ConnectionParamsManager.get_connection_config(normalized_type, input_params)
         if normalized_type in {"mariadb", "mysql", "oracle", "postgresql", "sqlserver", "sqlite"}:
             ConnectionParamsManager.get_pool_config(normalized_type, input_params)

@@ -48,7 +48,6 @@ def test_schema_must_be_an_oracle_identifier(schema: str) -> None:
 
 
 def test_schema_is_declared_in_the_engine_catalog() -> None:
-    from util_bbdd._drivers import get_database_validator
+    from util_bbdd.connection import get_connection_spec
 
-    optional = get_database_validator().get_db_type_info("oracle")["connection_params"]["optional"]
-    assert "schema" in {param["name"] for param in optional}
+    assert "schema" in get_connection_spec("oracle").names

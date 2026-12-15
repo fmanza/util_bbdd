@@ -22,7 +22,10 @@ advisor.report_once(manager.get_sqlalchemy_engine())
 
 # O el informe completo, sin pasar por el LOG: hallazgos + condiciones de la verificación
 report = manager.get_engine_readiness()
-print(report.supported, report.dynamic, [(f.level, f.param) for f in report.findings])
+print(report.supported, report.dynamic, [(f.level, f.check) for f in report.findings])
+
+# 8.0.0: en inglés y solo lo que importa para escribir (solo lectura, privilegios, límites de sesión…)
+report = manager.get_engine_readiness(locale="en", purpose="write")
 ```
 
 Además del LOG, los hallazgos aparecen en los documentos y los Excel de auditoría (ver
@@ -41,7 +44,18 @@ Además del LOG, los hallazgos aparecen en los documentos y los Excel de auditor
 | `innodb_log_file_size` (MariaDB, MySQL < 8.0.30) | Estático* | ≥512 MB | **1–2 GB** (evita rotación frecuente redo log >10GB datasets) |
 | `innodb_write_io_threads` | Estático en MySQL | ≥1 | **nCPU/2** en SSD (paralelismo escritura; en `my.cnf`, requiere reinicio) |
 | `innodb_buffer_pool_size` | Dinámico | ≥1 GB | **25–50% RAM** (25% mínimo, 50% óptimo) |
-| `max_allowed_packet` | Dinámico | ≥16 MB | **64 MB** (INSERT multi-fila de ~1000 filas) |
+| `max_allowed_packet` | Dinámico | ≥16 MB | **64 MB** (INSERT multi-fila de ~1000 filas): WARNING por debajo de 16 MB, INFO por debajo de 64 MB (8.0.0) |
+
+**Escritura y carga (8.0.0)**, leídas con una sola consulta `SHOW VARIABLES WHERE Variable_name IN (...)`:
+
+| Comprobación | Nivel |
+|---|---|
+| `read_only` / `super_read_only` activo | CRITICAL: no se puede escribir |
+| Privilegio de tablas temporales (`CREATE TEMPORARY TABLES`) | WARNING sin él (el UPDATE masivo va fila a fila); INFO si no se puede saber |
+| `sql_mode` sin `STRICT_TRANS_TABLES` ni `STRICT_ALL_TABLES` | WARNING: los valores que no caben se truncan en silencio |
+| `character_set_server` distinto de `utf8mb4` | INFO |
+| `net_read_timeout` < 30, `net_write_timeout` < 60, `wait_timeout` < 600, `innodb_lock_wait_timeout` < 50 (s) | INFO |
+| `log_bin` activo | INFO: la carga escribe también el binlog |
 
 **\*MySQL 8.0.30+ ignora `innodb_log_file_size` (obsoleta): el advisor evalúa allí `innodb_redo_log_capacity`, que se
 ajusta en caliente. MySQL 5.7/8.0 anteriores a 8.0.30 y MariaDB anteriores a 10.9: en `my.cnf`, requiere reinicio.**
@@ -67,6 +81,18 @@ ajusta en caliente. MySQL 5.7/8.0 anteriores a 8.0.30 y MariaDB anteriores a 10.
 | `random_page_cost` | Dinámico | 0.1–4.0 | **1.1** en SSD; **4.0** en HDD |
 | `synchronous_commit` | Dinámico | on/off/local | **on** en producción; **off** en staging |
 
+**Escritura y carga (8.0.0):**
+
+| Comprobación | Nivel |
+|---|---|
+| `transaction_read_only = on` o réplica en recuperación (`pg_is_in_recovery()`) | CRITICAL: no se puede escribir |
+| Privilegio `TEMPORARY` sobre la base de datos | WARNING sin él; INFO si no se puede saber |
+| `max_wal_size` < 4 GB | INFO: checkpoints forzados en cargas grandes |
+| `statement_timeout`, `lock_timeout`, `idle_in_transaction_session_timeout` distintos de 0 | WARNING: pueden cortar una carga larga |
+| `server_encoding` distinto de `UTF8` | WARNING |
+| `DateStyle` que no empieza por `ISO` | INFO |
+| `TimeZone` | OK (informativo) |
+
 **\*Estático: requiere reinicio en postgresql.conf**
 
 **Ejemplo:**
@@ -91,6 +117,15 @@ findings = advisor.check("postgresql", {"pool_size": 10}, connection=conn)
 | `fill_factor` | Dinámico | 0–100 | **0 (100%)** para carga inicial masiva |
 | `recovery_model` | Dinámico | FULL/BULK_LOGGED/SIMPLE | **BULK_LOGGED** durante carga masiva |
 
+**Escritura y carga (8.0.0):**
+
+| Comprobación | Nivel |
+|---|---|
+| `DATABASEPROPERTYEX(..., 'Updateability') = READ_ONLY` | CRITICAL |
+| Nivel de compatibilidad < 130 | WARNING: sin `OPENJSON`, la carga usa vías más lentas |
+| Log de transacciones ≥ 80 % usado | WARNING (error 9002 posible); crecimiento en porcentaje: INFO; sin `VIEW DATABASE STATE`: INFO |
+| `READ_COMMITTED_SNAPSHOT` desactivado | INFO: las escrituras largas bloquean a los lectores |
+
 **Ejemplo:**
 
 ```python
@@ -110,6 +145,19 @@ advisor.report("mssql", {"pool_size": 10, "database": "mydb"}, connection=conn)
 | `undo_retention` | Dinámico | ≥900 s | **≥3600 s** (evita "snapshot too old" en queries largas) |
 | `cursor_sharing` | Dinámico | EXACT/FORCE | **EXACT** (FORCE invalida bind variables) |
 
+**Escritura y carga (8.0.0):**
+
+| Comprobación | Nivel |
+|---|---|
+| `NLS_DATE_FORMAT` / `NLS_TIMESTAMP_FORMAT` de la sesión sin año de 4 cifras | WARNING (no necesitan `V$PARAMETER`) |
+| `NLS_NUMERIC_CHARACTERS` con coma decimal | INFO |
+| `NLS_CHARACTERSET` distinto de `AL32UTF8` | INFO |
+| `OPEN_MODE` de `V$DATABASE` en solo lectura | CRITICAL (sin acceso a `V$DATABASE` no se informa) |
+| `MAX_STRING_SIZE = STANDARD` | INFO: VARCHAR2 de 4000 bytes como máximo |
+| Cuota en el tablespace por defecto | WARNING sin cuota (ORA-01536) o con ≥ 90 % usado; OK con `UNLIMITED TABLESPACE` |
+
+El INFO de `arraysize`/`prefetchrows` se retiró en 8.0.0: son parámetros del cursor, no de la conexión.
+
 ---
 
 ### SQLite
@@ -120,6 +168,10 @@ advisor.report("mssql", {"pool_size": 10, "database": "mydb"}, connection=conn)
 | `synchronous` | Dinámico | OFF/NORMAL/FULL/EXTRA | **NORMAL** en bulk (reduce fsync) |
 | `cache_size` | Dinámico | ≥512 KB | **-65536** (64 MB en KiB negativos) |
 | `temp_store` | Dinámico | FILE/MEMORY | **MEMORY** (acelera temporales) |
+| `foreign_keys` (8.0.0) | Dinámico | 0/1 | **1**: desactivado se informa (INFO), SQLite admite filas huérfanas |
+| `query_only` (8.0.0) | Dinámico | 0/1 | **0**: activado es CRITICAL (no se puede escribir) |
+
+Con `database=":memory:"` no se leen los PRAGMA (solo los checks estáticos).
 
 ---
 
@@ -148,7 +200,7 @@ findings = advisor.check(
         "pool_size": 5,
         "max_overflow": 10,
         "pool_timeout": 30,
-        "sslmode": "disable"  # ℹ️ INFO: sin cifrado en tránsito
+        "tls_mode": "disable"  # ℹ️ INFO: sin cifrado en tránsito
     }
 )
 
@@ -215,14 +267,15 @@ verifican por separado y `engine.dispose()` no provoca una nueva verificación.
 
 | Método | Devuelve | Cuándo usarlo |
 |---|---|---|
-| `check(db_type, conn_params, *, connection=None)` | `list[AdvisoryFinding]` | Hallazgos sueltos, ordenados por severidad |
-| `report(db_type, conn_params, *, connection=None)` | `list[AdvisoryFinding]` | Igual que `check`, y además escribe el bloque en el LOG |
-| `assess(db_type, conn_params, *, engine=None)` | `EngineReadinessReport` | Hallazgos más las condiciones de la verificación. Los checks estáticos usan `conn_params`; `engine` solo aporta la conexión para los dinámicos |
-| `report_once(engine)` | `bool` | Verifica e informa una vez por engine; guarda el informe |
+| `check(db_type, conn_params, *, connection=None, facts=None)` | `list[AdvisoryFinding]` | Hallazgos sueltos, ordenados por severidad |
+| `report(db_type, conn_params, *, connection=None, facts=None)` | `list[AdvisoryFinding]` | Igual que `check`, y además escribe el bloque en el LOG |
+| `assess(db_type, conn_params, *, engine=None, locale="es", purpose=None, facts=None)` | `EngineReadinessReport` | Hallazgos más las condiciones de la verificación. Los checks estáticos usan `conn_params`; `engine` solo aporta la conexión para los dinámicos; `facts=CatalogReadinessFacts` añade los hechos del catálogo |
+| `report_once(engine, *, facts=None)` | `bool` | Verifica e informa una vez por engine; guarda el informe |
+| `readiness_catalog(db_type, *, locale="es")` | `tuple[ReadinessCheckInfo, ...]` | Qué se comprueba en cada motor y por qué, sin conectar (8.0.0) |
 | `engine_report(engine, *, timeout=60.0)` | `EngineReadinessReport` | El informe guardado por `report_once()`, sin nueva conexión. Si el engine no se había verificado, lo verifica; si otro hilo lo está verificando, espera hasta `timeout` |
 | `describe_engine(engine)` | `str` | `dialecto · host:puerto/base`, sin usuario ni contraseña |
-| `SyncDatabaseManager.get_engine_readiness()` | `EngineReadinessReport` | `assess()` con los `conn_params` del manager y una conexión de `get_sqlalchemy_engine()` |
-| `await AsyncDatabaseManager.get_engine_readiness()` | `EngineReadinessReport` | `assess_async()` con los `conn_params` del manager y una conexión de su `AsyncEngine` |
+| `SyncDatabaseManager.get_engine_readiness(*, locale="es", purpose=None)` | `EngineReadinessReport` | `assess()` con los `conn_params` del manager, una conexión de `get_sqlalchemy_engine()` y los hechos del catálogo |
+| `await AsyncDatabaseManager.get_engine_readiness(*, locale="es", purpose=None)` | `EngineReadinessReport` | `assess_async()` con los `conn_params` del manager, una conexión de su `AsyncEngine` y los hechos del catálogo |
 
 `EngineReadinessReport` (de `util_bbdd.connection`) distingue «sin hallazgos» de «no verificado»:
 
@@ -233,16 +286,21 @@ verifican por separado y `engine.dispose()` no provoca una nueva verificación.
 | `checked_at` | Momento de la verificación, en UTC |
 | `dynamic` | `True` si hubo conexión y se intentaron los checks de variables del servidor |
 | `supported` | `False` si el motor no tiene checks (p.ej. HSQLDB); `findings` vacío |
-| `error` | Por qué no hubo checks dinámicos. Solo lleva el tipo de la excepción, nunca su mensaje (puede contener la URL) |
+| `error_code` | Por qué no hubo checks dinámicos (`READINESS_STATIC_ONLY`, `READINESS_NO_ENGINE`, `READINESS_NO_CONNECTION`, `READINESS_UNAVAILABLE`, `READINESS_INTERNAL_ERROR`); `error_params` solo lleva el tipo de la excepción, nunca su mensaje (puede contener la URL) |
+| `error` | El texto de `error_code` en el idioma del informe (`locale`) |
+
+Cada hallazgo lleva `check` (p. ej. `mysql.pool_size`), `category` (`connection`, `pool`, `server`, `session`,
+`privileges`, `storage`) y `purposes` (`read`, `write`, `bulk`).
 
 ```python
 report = EngineReadinessAdvisor().assess("mysql", {"pool_size": 2})
-report.dynamic, report.error   # (False, 'Sin engine: solo checks estáticos')
-[(f.level, f.param) for f in report.findings]   # [('WARNING', 'pool_size')]
+report.dynamic, report.error_code, report.error   # (False, 'READINESS_STATIC_ONLY', 'Sin engine: solo checks estáticos')
+report.in_locale("en").error                      # 'No engine: static checks only'
+[(f.level, f.check) for f in report.findings]     # [('WARNING', 'mysql.pool_size')]
 ```
 
 `engine_report()` y `report_once()` nunca lanzan excepciones: si la verificación falla, el informe lleva el motivo en
-`error` y quien lo usa (carga, volcado, documentación) sigue adelante.
+`error_code` y quien lo usa (carga, volcado, documentación) sigue adelante.
 
 ### 6. Informes: documentación y Excel de auditoría
 

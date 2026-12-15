@@ -18,147 +18,6 @@
         "Replicación",
         "Particionamiento de tablas"
       ],
-      "connection_params": {
-        "required": [
-          "host",
-          "user",
-          "password",
-          "database"
-        ],
-        "optional": [
-          {
-            "name": "port",
-            "type": "integer",
-            "default": 3306,
-            "description": "Puerto de conexión del servidor MariaDB"
-          },
-          {
-            "name": "unix_socket",
-            "type": "string",
-            "description": "Ruta al socket Unix (para conexiones locales)"
-          },
-          {
-            "name": "charset",
-            "type": "string",
-            "default": "utf8mb4",
-            "description": "Conjunto de caracteres de la conexión async (aiomysql); solo letras, dígitos y _. El conector sync trabaja siempre en utf8mb4"
-          },
-          {
-            "name": "autocommit",
-            "type": "boolean",
-            "default": false,
-            "description": "Activar autocommit automático"
-          },
-          {
-            "name": "connect_timeout",
-            "type": "integer",
-            "default": 10,
-            "description": "Tiempo de espera para la conexión en segundos"
-          },
-          {
-            "name": "read_timeout",
-            "type": "integer",
-            "default": 30,
-            "description": "Tiempo de espera para operaciones de lectura"
-          },
-          {
-            "name": "write_timeout",
-            "type": "integer",
-            "default": 60,
-            "description": "Tiempo de espera para operaciones de escritura"
-          },
-          {
-            "name": "pool_size",
-            "type": "integer",
-            "default": 5,
-            "description": "Número de conexiones en el pool de conexiones"
-          },
-          {
-            "name": "init_command",
-            "type": "string",
-            "default": "SET NAMES utf8mb4",
-            "description": "Comando SQL ejecutado al abrir cada conexión sync/pool; MariaDB Connector/Python solo admite sesiones utf8mb4"
-          },
-          {
-            "name": "pool_name",
-            "type": "string",
-            "description": "Nombre del pool nativo de MariaDB (por defecto se genera uno único por instancia)"
-          },
-          {
-            "name": "close_timeout",
-            "type": "float",
-            "default": 10,
-            "description": "Segundos de espera al cerrar la conexión o el pool en close(); <= 0 desactiva el límite"
-          },
-          {
-            "name": "pool_recycle",
-            "type": "integer",
-            "default": 3600,
-            "description": "Segundos tras los que el pool async (aiomysql) recicla una conexión; -1 desactiva"
-          },
-          {
-            "name": "catalog_charset_mode",
-            "type": "string",
-            "default": "auto",
-            "options": [
-              "auto",
-              "native",
-              "convert"
-            ],
-            "description": "Lectura del catálogo: 'auto' diagnostica el charset (una consulta) y elige; 'native' lee sin CONVERT; 'convert' aplica siempre CONVERT(... USING utf8mb4). 'native' y 'convert' no diagnostican"
-          },
-          {
-            "name": "ssl",
-            "type": "boolean",
-            "default": false,
-            "description": "Activa TLS. Sin CA, el conector sync verifica el certificado por huella (MariaDB 11.4+); el async cifra sin verificar"
-          },
-          {
-            "name": "ssl_ca",
-            "type": "string",
-            "description": "Ruta a la CA que firmó el certificado del servidor; activa TLS y su verificación"
-          },
-          {
-            "name": "ssl_cert",
-            "type": "string",
-            "description": "Ruta al certificado de cliente; activa TLS"
-          },
-          {
-            "name": "ssl_key",
-            "type": "string",
-            "description": "Ruta a la clave privada del certificado de cliente"
-          },
-          {
-            "name": "ssl_verify_cert",
-            "type": "boolean",
-            "description": "Verificar el certificado del servidor (por defecto, sí si hay ssl_ca); activa TLS"
-          }
-        ],
-        "kinds": {
-          "host": "host",
-          "user": "plain",
-          "password": "secret",
-          "database": "plain",
-          "port": "port",
-          "unix_socket": "path",
-          "charset": "plain",
-          "autocommit": "plain",
-          "connect_timeout": "plain",
-          "read_timeout": "plain",
-          "write_timeout": "plain",
-          "pool_size": "plain",
-          "init_command": "blocked",
-          "pool_name": "plain",
-          "close_timeout": "plain",
-          "pool_recycle": "plain",
-          "catalog_charset_mode": "plain",
-          "ssl": "plain",
-          "ssl_ca": "path",
-          "ssl_cert": "path",
-          "ssl_key": "path",
-          "ssl_verify_cert": "plain"
-        }
-      },
       "driver_info": {
         "pip_package": "mariadb",
         "import_name": "mariadb",
@@ -188,146 +47,6 @@
         "Replicación",
         "Particionamiento de tablas"
       ],
-      "connection_params": {
-        "required": [
-          "host",
-          "user",
-          "password",
-          "database"
-        ],
-        "optional": [
-          {
-            "name": "port",
-            "type": "integer",
-            "default": 3306,
-            "description": "Puerto de conexión del servidor MySQL"
-          },
-          {
-            "name": "unix_socket",
-            "type": "string",
-            "description": "Ruta al socket Unix (para conexiones locales)"
-          },
-          {
-            "name": "charset",
-            "type": "string",
-            "description": "Conjunto de caracteres de la conexión; sin indicarlo, el default de PyMySQL/aiomysql (utf8mb4)"
-          },
-          {
-            "name": "autocommit",
-            "type": "boolean",
-            "default": false,
-            "description": "Activar autocommit automático"
-          },
-          {
-            "name": "connect_timeout",
-            "type": "integer",
-            "default": 10,
-            "description": "Tiempo de espera para la conexión en segundos"
-          },
-          {
-            "name": "read_timeout",
-            "type": "integer",
-            "default": 30,
-            "description": "Tiempo de espera para operaciones de lectura"
-          },
-          {
-            "name": "write_timeout",
-            "type": "integer",
-            "default": 60,
-            "description": "Tiempo de espera para operaciones de escritura"
-          },
-          {
-            "name": "pool_size",
-            "type": "integer",
-            "default": 5,
-            "description": "Número de conexiones en el pool de conexiones"
-          },
-          {
-            "name": "max_overflow",
-            "type": "integer",
-            "default": 10,
-            "description": "Conexiones adicionales que el pool puede abrir sobre pool_size"
-          },
-          {
-            "name": "pool_timeout",
-            "type": "integer",
-            "default": 30,
-            "description": "Segundos de espera para obtener una conexión del pool"
-          },
-          {
-            "name": "pool_recycle",
-            "type": "integer",
-            "default": 3600,
-            "description": "Segundos tras los que el pool recicla una conexión"
-          },
-          {
-            "name": "ssl_ca",
-            "type": "string",
-            "description": "Ruta al certificado de la CA para TLS"
-          },
-          {
-            "name": "ssl_cert",
-            "type": "string",
-            "description": "Ruta al certificado de cliente para TLS"
-          },
-          {
-            "name": "ssl_key",
-            "type": "string",
-            "description": "Ruta a la clave privada del cliente para TLS"
-          },
-          {
-            "name": "ssl_verify_cert",
-            "type": "boolean",
-            "description": "Verificar el certificado del servidor"
-          },
-          {
-            "name": "ssl_verify_identity",
-            "type": "boolean",
-            "description": "Verificar que el nombre del host coincide con el certificado"
-          },
-          {
-            "name": "close_timeout",
-            "type": "float",
-            "default": 10,
-            "description": "Segundos de espera al cerrar la conexión o el pool en close(); <= 0 desactiva el límite"
-          },
-          {
-            "name": "catalog_charset_mode",
-            "type": "string",
-            "default": "auto",
-            "options": [
-              "auto",
-              "native",
-              "convert"
-            ],
-            "description": "Lectura del catálogo: 'auto' diagnostica el charset (una consulta) y elige; 'native' lee sin CONVERT; 'convert' aplica siempre CONVERT(... USING utf8mb4). 'native' y 'convert' no diagnostican"
-          }
-        ],
-        "kinds": {
-          "host": "host",
-          "user": "plain",
-          "password": "secret",
-          "database": "plain",
-          "port": "port",
-          "unix_socket": "path",
-          "charset": "plain",
-          "autocommit": "plain",
-          "connect_timeout": "plain",
-          "read_timeout": "plain",
-          "write_timeout": "plain",
-          "pool_size": "plain",
-          "max_overflow": "plain",
-          "pool_timeout": "plain",
-          "pool_recycle": "plain",
-          "ssl_ca": "path",
-          "ssl_cert": "path",
-          "ssl_key": "path",
-          "ssl_verify_cert": "plain",
-          "ssl_verify_identity": "plain",
-          "close_timeout": "plain",
-          "catalog_charset_mode": "plain"
-        }
-      },
       "driver_info": {
         "pip_package": "pymysql",
         "import_name": "pymysql",
@@ -355,112 +74,6 @@
         "Data Guard",
         "Flashback Technology"
       ],
-      "connection_params": {
-        "required": [
-          "user",
-          "password"
-        ],
-        "optional": [
-          {
-            "name": "dsn",
-            "type": "string",
-            "description": "Data Source Name para conexión (formato: host:port/service_name)"
-          },
-          {
-            "name": "host",
-            "type": "string",
-            "description": "Nombre del host o dirección IP del servidor Oracle"
-          },
-          {
-            "name": "port",
-            "type": "integer",
-            "default": 1521,
-            "description": "Puerto de conexión del listener Oracle"
-          },
-          {
-            "name": "service_name",
-            "type": "string",
-            "description": "Nombre del servicio de la base de datos"
-          },
-          {
-            "name": "sid",
-            "type": "string",
-            "description": "System Identifier de la base de datos"
-          },
-          {
-            "name": "protocol",
-            "type": "string",
-            "default": "tcp",
-            "description": "Protocolo de red: tcp o tcps (TLS); se aplica cuando el destino se construye con host/port (sin dsn)",
-            "options": [
-              "tcp",
-              "tcps"
-            ]
-          },
-          {
-            "name": "encoding",
-            "type": "string",
-            "description": "Ignorado: python-oracledb usa siempre UTF-8 (se acepta por compatibilidad)"
-          },
-          {
-            "name": "oracle_client_path",
-            "type": "string",
-            "description": "Ruta al cliente Oracle (Instant Client)"
-          },
-          {
-            "name": "pool_size",
-            "type": "integer",
-            "default": 5,
-            "description": "Número de conexiones en el pool"
-          },
-          {
-            "name": "max_lifetime",
-            "type": "integer",
-            "default": 3600,
-            "description": "Tiempo máximo de vida de una sesión en segundos"
-          },
-          {
-            "name": "database",
-            "type": "string",
-            "description": "Alias de service_name (se usa si no se informa dsn, service_name ni sid)"
-          },
-          {
-            "name": "schema",
-            "type": "string",
-            "description": "Owner por defecto de los metadatos (documentación, grafos, get_schema_metadata); sin él, el usuario. No cambia CURRENT_SCHEMA ni se envía al driver"
-          },
-          {
-            "name": "oracle_thick_mode",
-            "type": "boolean",
-            "default": false,
-            "description": "Inicializa python-oracledb en modo thick (requiere oracle_client_path; necesario para Oracle 11g)"
-          },
-          {
-            "name": "close_timeout",
-            "type": "float",
-            "default": 10,
-            "description": "Segundos de espera al cerrar la conexión o el pool en close(); <= 0 desactiva el límite"
-          }
-        ],
-        "kinds": {
-          "user": "plain",
-          "password": "secret",
-          "dsn": "host",
-          "host": "host",
-          "port": "port",
-          "service_name": "plain",
-          "sid": "plain",
-          "protocol": "plain",
-          "encoding": "plain",
-          "oracle_client_path": "path",
-          "pool_size": "plain",
-          "max_lifetime": "plain",
-          "database": "plain",
-          "schema": "plain",
-          "oracle_thick_mode": "plain",
-          "close_timeout": "plain"
-        }
-      },
       "driver_info": {
         "pip_package": "oracledb",
         "import_name": "oracledb",
@@ -497,140 +110,6 @@
         "Replicación",
         "Particionamiento"
       ],
-      "connection_params": {
-        "required": [
-          "host",
-          "user",
-          "password",
-          "database"
-        ],
-        "optional": [
-          {
-            "name": "schema",
-            "type": "string",
-            "default": "public",
-            "description": "Esquema a usar en consultas de metadatos (tablas, vistas, rutinas)."
-          },
-          {
-            "name": "port",
-            "type": "integer",
-            "default": 5432,
-            "description": "Puerto de conexión del servidor PostgreSQL"
-          },
-          {
-            "name": "dbname",
-            "type": "string",
-            "description": "Alias para el nombre de la base de datos"
-          },
-          {
-            "name": "sslmode",
-            "type": "string",
-            "options": [
-              "disable",
-              "allow",
-              "prefer",
-              "require",
-              "verify-ca",
-              "verify-full"
-            ],
-            "description": "Modo de conexión SSL; sin indicarlo, el default de libpq/asyncpg (prefer)"
-          },
-          {
-            "name": "connect_timeout",
-            "type": "integer",
-            "default": 10,
-            "description": "Tiempo de espera para la conexión en segundos"
-          },
-          {
-            "name": "application_name",
-            "type": "string",
-            "description": "Nombre de la aplicación para identificación en el servidor"
-          },
-          {
-            "name": "fallback_application_name",
-            "type": "string",
-            "description": "Nombre alternativo de la aplicación"
-          },
-          {
-            "name": "keepalives",
-            "type": "boolean",
-            "default": true,
-            "description": "Activar keepalives TCP"
-          },
-          {
-            "name": "tcp_keepalives_idle",
-            "type": "integer",
-            "description": "Tiempo de inactividad antes de enviar keepalives"
-          },
-          {
-            "name": "tcp_keepalives_interval",
-            "type": "integer",
-            "description": "Intervalo entre keepalives"
-          },
-          {
-            "name": "tcp_keepalives_count",
-            "type": "integer",
-            "description": "Número de keepalives antes de desconectar"
-          },
-          {
-            "name": "pool_size",
-            "type": "integer",
-            "default": 5,
-            "description": "Número mínimo de conexiones en el pool"
-          },
-          {
-            "name": "pool_timeout",
-            "type": "integer",
-            "default": 30,
-            "description": "Timeout para obtener conexión del pool en segundos"
-          },
-          {
-            "name": "max_idle",
-            "type": "integer",
-            "default": 300,
-            "description": "Tiempo máximo de inactividad de conexión en segundos"
-          },
-          {
-            "name": "options",
-            "type": "string",
-            "description": "Opciones libpq de sesión (p. ej. '-c statement_timeout=0'); se combinan con schema"
-          },
-          {
-            "name": "target_session_attrs",
-            "type": "string",
-            "description": "Tipo de servidor aceptado en conexiones multi-host (libpq: any, read-write, read-only...)"
-          },
-          {
-            "name": "close_timeout",
-            "type": "float",
-            "default": 10,
-            "description": "Segundos de espera al cerrar la conexión o el pool en close(); <= 0 desactiva el límite"
-          }
-        ],
-        "kinds": {
-          "host": "host",
-          "user": "plain",
-          "password": "secret",
-          "database": "plain",
-          "schema": "plain",
-          "port": "port",
-          "dbname": "plain",
-          "sslmode": "plain",
-          "connect_timeout": "plain",
-          "application_name": "plain",
-          "fallback_application_name": "plain",
-          "keepalives": "plain",
-          "tcp_keepalives_idle": "plain",
-          "tcp_keepalives_interval": "plain",
-          "tcp_keepalives_count": "plain",
-          "pool_size": "plain",
-          "pool_timeout": "plain",
-          "max_idle": "plain",
-          "options": "plain",
-          "target_session_attrs": "plain",
-          "close_timeout": "plain"
-        }
-      },
       "driver_info": {
         "pip_package": "psycopg[binary,pool]",
         "import_name": "psycopg",
@@ -661,63 +140,6 @@
         "SQL estándar",
         "Tipos de datos avanzados"
       ],
-      "connection_params": {
-        "required": [
-          "user",
-          "jdbc_url",
-          "jdbc_jar"
-        ],
-        "optional": [
-          {
-            "name": "password",
-            "type": "string",
-            "description": "Contraseña del usuario"
-          },
-          {
-            "name": "schema",
-            "type": "string",
-            "default": "PUBLIC",
-            "description": "Esquema a usar en consultas de metadatos (default en HSQLDB: PUBLIC)"
-          },
-          {
-            "name": "jdbc_driver",
-            "type": "string",
-            "default": "org.hsqldb.jdbcDriver",
-            "description": "Clase del driver JDBC"
-          },
-          {
-            "name": "jdbc_url",
-            "type": "string",
-            "description": "URL de conexión JDBC (ej: jdbc:hsqldb:hsql://localhost:9001/testdb)"
-          },
-          {
-            "name": "jdbc_jar",
-            "type": "string",
-            "description": "Ruta al archivo JAR del driver HSQLDB"
-          },
-          {
-            "name": "connection_properties",
-            "type": "object",
-            "description": "Propiedades adicionales de conexión"
-          },
-          {
-            "name": "close_timeout",
-            "type": "float",
-            "default": 10,
-            "description": "Segundos de espera al cerrar la conexión o el pool en close(); <= 0 desactiva el límite"
-          }
-        ],
-        "kinds": {
-          "user": "plain",
-          "jdbc_url": "host",
-          "jdbc_jar": "path",
-          "password": "secret",
-          "schema": "plain",
-          "jdbc_driver": "plain",
-          "connection_properties": "plain",
-          "close_timeout": "plain"
-        }
-      },
       "driver_info": {
         "pip_package": "JayDeBeApi",
         "import_name": "jaydebeapi",
@@ -753,135 +175,6 @@
         "Full-text search",
         "Analysis Services"
       ],
-      "connection_params": {
-        "required": [
-          "host",
-          "user",
-          "password",
-          "database"
-        ],
-        "optional": [
-          {
-            "name": "schema",
-            "type": "string",
-            "default": "dbo",
-            "description": "Esquema a usar en consultas de metadatos (tablas, vistas, rutinas)."
-          },
-          {
-            "name": "port",
-            "type": "integer",
-            "default": 1433,
-            "description": "Puerto de conexión del servidor SQL Server"
-          },
-          {
-            "name": "timeout",
-            "type": "integer",
-            "default": 30,
-            "description": "Tiempo de espera para la conexión en segundos"
-          },
-          {
-            "name": "login_timeout",
-            "type": "integer",
-            "default": 20,
-            "description": "Tiempo de espera para login en segundos"
-          },
-          {
-            "name": "charset",
-            "type": "string",
-            "default": "UTF-8",
-            "description": "Conjunto de caracteres para la conexión"
-          },
-          {
-            "name": "as_dict",
-            "type": "boolean",
-            "default": false,
-            "description": "Retornar resultados como diccionarios"
-          },
-          {
-            "name": "encryption",
-            "type": "string",
-            "options": [
-              "mandatory",
-              "optional",
-              "off"
-            ],
-            "default": "optional",
-            "description": "Modo de encriptación de conexión"
-          },
-          {
-            "name": "trust_cert",
-            "type": "boolean",
-            "default": false,
-            "description": "Confiar en certificados autofirmados"
-          },
-          {
-            "name": "use_mars",
-            "type": "boolean",
-            "default": true,
-            "description": "Usar Multiple Active Result Sets"
-          },
-          {
-            "name": "sql_server_driver",
-            "type": "string",
-            "options": [
-              "pymssql",
-              "pyodbc"
-            ],
-            "default": "pymssql",
-            "description": "Driver a usar para conexión a SQL Server (pymssql o pyodbc)"
-          },
-          {
-            "name": "driver_name",
-            "type": "string",
-            "description": "Nombre del driver ODBC a usar (solo para pyodbc, ej: ODBC Driver 17 for SQL Server)"
-          },
-          {
-            "name": "pool_size",
-            "type": "integer",
-            "default": 5,
-            "description": "Número mínimo de conexiones en el pool"
-          },
-          {
-            "name": "max_overflow",
-            "type": "integer",
-            "default": 10,
-            "description": "Número máximo de conexiones adicionales permitidas por encima de pool_size"
-          },
-          {
-            "name": "pool_timeout",
-            "type": "integer",
-            "default": 30,
-            "description": "Timeout para obtener conexión del pool en segundos"
-          },
-          {
-            "name": "close_timeout",
-            "type": "float",
-            "default": 10,
-            "description": "Segundos de espera al cerrar la conexión o el pool en close(); <= 0 desactiva el límite"
-          }
-        ],
-        "kinds": {
-          "host": "host",
-          "user": "plain",
-          "password": "secret",
-          "database": "plain",
-          "schema": "plain",
-          "port": "port",
-          "timeout": "plain",
-          "login_timeout": "plain",
-          "charset": "plain",
-          "as_dict": "plain",
-          "encryption": "plain",
-          "trust_cert": "plain",
-          "use_mars": "plain",
-          "sql_server_driver": "plain",
-          "driver_name": "plain",
-          "pool_size": "plain",
-          "max_overflow": "plain",
-          "pool_timeout": "plain",
-          "close_timeout": "plain"
-        }
-      },
       "driver_info": [
         {
           "name": "pymssql",
@@ -954,64 +247,6 @@
         "Modo en memoria (:memory:)",
         "Bloqueo optimista"
       ],
-      "connection_params": {
-        "required": [
-          "database"
-        ],
-        "optional": [
-          {
-            "name": "timeout",
-            "type": "float",
-            "default": 5,
-            "description": "Timeout en segundos para operaciones de base de datos"
-          },
-          {
-            "name": "check_same_thread",
-            "type": "boolean",
-            "default": false,
-            "description": "Verificar si conexión es del mismo thread (False para pool)"
-          },
-          {
-            "name": "isolation_level",
-            "type": "string",
-            "options": [
-              "DEFERRED",
-              "IMMEDIATE",
-              "EXCLUSIVE",
-              ""
-            ],
-            "default": "",
-            "description": "Nivel de aislamiento de transacciones"
-          },
-          {
-            "name": "cached_statements",
-            "type": "integer",
-            "default": 100,
-            "description": "Número de sentencias cacheadas"
-          },
-          {
-            "name": "pool_size",
-            "type": "integer",
-            "default": 1,
-            "description": "Tamaño del pool (SQLite siempre usa 1 conexión, parámetro ignorado)"
-          },
-          {
-            "name": "close_timeout",
-            "type": "float",
-            "default": 10,
-            "description": "Segundos de espera al cerrar la conexión o el pool en close(); <= 0 desactiva el límite"
-          }
-        ],
-        "kinds": {
-          "database": "path",
-          "timeout": "plain",
-          "check_same_thread": "plain",
-          "isolation_level": "plain",
-          "cached_statements": "plain",
-          "pool_size": "plain",
-          "close_timeout": "plain"
-        }
-      },
       "driver_info": {
         "pip_package": "sqlite3",
         "import_name": "sqlite3",
@@ -1097,7 +332,8 @@
         "connect_timeout": 15,
         "pool_size": 10,
         "max_overflow": 5,
-        "ssl_ca": "/etc/ssl/certs/ca.pem"
+        "tls_ca": "/etc/ssl/certs/ca.pem",
+        "tls_mode": "verify-full"
       }
     },
     "oracle": {
@@ -1119,7 +355,7 @@
         "host": "db.example.com",
         "port": 1521,
         "service_name": "PROD_SERVICE",
-        "encoding": "UTF-8"
+        "tls_mode": "verify-full"
       }
     },
     "postgresql": {
@@ -1136,9 +372,9 @@
         "user": "app_user",
         "password": "secure_password",
         "database": "production_db",
-        "sslmode": "require",
         "application_name": "Database Manager",
-        "connect_timeout": 20
+        "connect_timeout": 20,
+        "tls_mode": "require"
       }
     },
     "hsqldb": {
@@ -1170,10 +406,9 @@
         "user": "app_user",
         "password": "secure_password",
         "database": "production_db",
-        "timeout": 30,
         "charset": "UTF-8",
-        "encryption": "mandatory",
-        "trust_cert": false
+        "query_timeout": 30,
+        "tls_mode": "require"
       }
     },
     "sqlite": {
@@ -1185,15 +420,12 @@
       },
       "advanced_file": {
         "database": "/var/lib/app/production.db",
-        "timeout": 10,
-        "check_same_thread": false,
-        "isolation_level": "DEFERRED"
+        "isolation_level": "DEFERRED",
+        "lock_timeout": 10
       },
       "advanced_memory": {
         "database": ":memory:",
-        "timeout": 5,
-        "check_same_thread": false,
-        "cached_statements": 200
+        "lock_timeout": 5
       }
     }
   },

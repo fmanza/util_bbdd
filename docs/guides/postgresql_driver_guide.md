@@ -80,14 +80,15 @@ manager = SyncDatabaseManager(
         "pool_size": 20,            # conexiones del pool (psycopg-pool)
         "pool_timeout": 30,         # segundos esperando una conexión libre
         "max_idle": 600,            # segundos antes de cerrar una conexión ociosa
-        "sslmode": "require",       # TLS en producción (parámetro de libpq)
+        "tls_mode": "require",      # TLS en producción (sslmode de libpq; ver connection_guide § TLS)
     },
 )
 ```
 
-Parámetros admitidos: los de conexión de libpq que recoge `PostgreSQLConnectionConfig` (`sslmode`,
-`connect_timeout`, `application_name`, `keepalives*`, `options`, `target_session_attrs`…) y los de pool de
-`PostgreSQLPoolConfig` (`pool_size`, `pool_timeout`, `max_idle`, `close_timeout`). Ver
+Parámetros admitidos (8.0.0): `tls_mode`/`tls_ca`/`tls_cert`/`tls_key`, `connect_timeout`, `query_timeout`
+(`statement_timeout` de la sesión), `lock_timeout`, `application_name`, `keepalives` y los de pool (`pool_size`,
+`max_overflow`, `pool_timeout`, `pool_recycle`, `max_idle`, `close_timeout`); `options` y `target_session_attrs` se
+retiraron. La lista completa la da `get_connection_spec("postgresql")`. Ver
 [Conexión y Drivers por Motor](connection_guide.md).
 
 ## 4. Verificación
@@ -116,7 +117,7 @@ manager.close()
 | `Módulo psycopg (psycopg3) no disponible` | Driver sync no instalado | `pip install "util_bbdd[postgresql]"` |
 | `No module named 'asyncpg'` | Driver async no instalado | `pip install "util_bbdd[postgresql]"` |
 | `fe_sendauth: no password supplied` | Sin contraseña en `conn_params` | Añadir `"password": "..."` en `conn_params` |
-| `SSL connection required` en producción | Servidor requiere SSL | Añadir `"sslmode": "require"` en `conn_params` |
+| `SSL connection required` en producción | Servidor requiere SSL | Añadir `"tls_mode": "require"` (o `verify-full` con `tls_ca`) en `conn_params` |
 | `FATAL: role "username" does not exist` | Usuario no existe en PostgreSQL | Crear el usuario: `CREATE USER username WITH PASSWORD '...'` |
 | `FATAL: database "dbname" does not exist` | Base de datos no creada | `CREATE DATABASE dbname;` en psql |
 | Bulk insert lento con un Engine `postgresql+psycopg2://` propio | psycopg2 usa `execute_values`; psycopg 3 usa `COPY` (mucho más rápido) | Crea el Engine con `postgresql+psycopg://` o usa `manager.get_sqlalchemy_engine()` |

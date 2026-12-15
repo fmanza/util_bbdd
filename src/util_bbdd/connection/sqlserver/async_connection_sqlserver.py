@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 from util_bbdd._core.exceptions import ConnectionError
@@ -28,6 +29,21 @@ class AsyncSQLServerConnection:
         ``_build_dsn``.
         """
         return "{" + str(value).replace("}", "}}") + "}"
+
+    @staticmethod
+    def query_timeout_hook(conn_params: dict[str, Any]) -> Callable[[Any], Awaitable[None]] | None:
+        """``after_created`` de aioodbc que fija ``timeout`` (``query_timeout``) en la conexión pyodbc (8.0.0).
+
+        ``timeout`` de ``aioodbc.connect`` es el de login; el de consulta es ``pyodbc.Connection.timeout``.
+        """
+        seconds: int = int(conn_params.get("timeout") or 0)
+        if not seconds:
+            return None
+
+        async def _set_query_timeout(raw_connection: Any) -> None:
+            raw_connection.timeout = seconds
+
+        return _set_query_timeout
 
     @staticmethod
     def _build_dsn(conn_params: dict[str, Any]) -> str:
@@ -68,7 +84,11 @@ class AsyncSQLServerConnection:
             login_timeout: int = int(sanitized_conn_params.get("login_timeout", 20))
 
             AsyncSQLServerConnection.logger.debug("🔗 Conectando a SQL Server async (aioodbc)")
-            conn: Any = await aioodbc.connect(dsn=dsn, timeout=login_timeout)
+            conn: Any = await aioodbc.connect(
+                dsn=dsn,
+                timeout=login_timeout,
+                after_created=AsyncSQLServerConnection.query_timeout_hook(sanitized_conn_params),
+            )
             AsyncSQLServerConnection.logger.info("✅ Conexión SQL Server async establecida")
             return conn
         except ImportError as err:

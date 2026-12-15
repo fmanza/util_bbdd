@@ -386,7 +386,9 @@ class BulkCrud:
 
     def __validate_engine_config(self) -> None:
         """Verifica las condiciones de ejecución del motor una vez por engine (``EngineReadinessAdvisor.report_once``)."""
-        EngineReadinessAdvisor().report_once(self.engine)
+        from ..metadata.readiness_facts import CatalogReadinessFacts
+
+        EngineReadinessAdvisor().report_once(self.engine, facts=CatalogReadinessFacts)
 
     def __validar_y_generar_path_sql(self, path_sql: StrPath | None, tabla_destino: str, operacion: str) -> Path:
         """

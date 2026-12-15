@@ -43,7 +43,7 @@ from .config import (
     SQLServerPoolConfig,
 )
 from .factory import ConnectionFactory
-from .params import ConnectionParamsManager, ParamKind
+from .params import ConnectionParamsManager
 from .protocols import (
     AsyncCloseMode,
     AsyncConnectionProtocol,
@@ -85,13 +85,38 @@ __all__: list[str] = [
     "EngineReadinessAdvisor",
     "EngineReadinessReport",
     "AdvisoryFinding",
+    "ReadinessCheckInfo",
+    "readiness_catalog",
     # Capacidades y drivers por motor (v4.6.0, G5 y G10 de util_bbdd_web)
     "EngineCapabilities",
     "get_engine_capabilities",
     "DriverStatus",
     "get_driver_status",
+    # Catálogo tipado de parámetros (8.0.0, G78 de util_bbdd_web)
+    "ConnectionParamSpec",
+    "ConnectionSpec",
+    "ParamGroup",
+    "ParamIssue",
+    "ParamKind",
+    "ParamOption",
+    "ParamRule",
+    "get_connection_spec",
+    "MigratedParams",
+    "migrate_conn_params",
 ]
 
 from .._drivers.driver_status import DriverStatus, get_driver_status
 from ..core.capabilities import EngineCapabilities, get_engine_capabilities
+from .migrate_params import MigratedParams, migrate_conn_params
 from .performance_advisor import AdvisoryFinding, EngineReadinessAdvisor, EngineReadinessReport
+from .readiness_catalog import ReadinessCheckInfo, readiness_catalog
+from .spec import (
+    ConnectionParamSpec,
+    ConnectionSpec,
+    ParamGroup,
+    ParamIssue,
+    ParamKind,
+    ParamOption,
+    ParamRule,
+    get_connection_spec,
+)

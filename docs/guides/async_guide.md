@@ -23,10 +23,10 @@ Configurar `AsyncDatabaseManager` y usar patrones de concurrencia async/await en
 
 ```bash
 # PostgreSQL (psycopg 3 + asyncpg)
-pip install "util_bbdd[postgresql] @ git+https://github.com/fmanza/util_bbdd.git@v7.2.1"
+pip install "util_bbdd[postgresql] @ git+https://github.com/fmanza/util_bbdd.git@v8.0.0"
 
 # MariaDB / MySQL (incluyen aiomysql)
-pip install "util_bbdd[mariadb] @ git+https://github.com/fmanza/util_bbdd.git@v7.2.1"
+pip install "util_bbdd[mariadb] @ git+https://github.com/fmanza/util_bbdd.git@v8.0.0"
 
 # SQL Server y SQLite async (no van en ningún extra)
 pip install aioodbc aiosqlite
@@ -60,10 +60,10 @@ Los parámetros del pool van en `conn_params` y dependen del motor; una clave qu
 | Motor | Parámetros de pool (default) |
 |---|---|
 | PostgreSQL | `pool_size` (5), `pool_timeout` (30), `max_idle` (300) |
-| MariaDB | `pool_size` (5), `pool_name`, `pool_recycle` (3600) |
+| MariaDB | `pool_size` (5), `max_overflow` (10), `pool_timeout` (30), `pool_recycle` (3600) |
 | MySQL | `pool_size` (5), `max_overflow` (10), `pool_timeout` (30), `pool_recycle` (3600) |
-| SQL Server | `pool_size` (5), `max_overflow` (10), `pool_timeout` (30) |
-| Oracle | `pool_size` (5), `max_lifetime` (3600) |
+| SQL Server | `pool_size` (5), `max_overflow` (10), `pool_timeout` (30), `pool_recycle` (3600) |
+| Oracle | `pool_size` (5), `max_overflow` (10), `pool_timeout` (30), `pool_recycle` (3600; `max_lifetime` hasta 7.x) |
 | SQLite | Una sola conexión: las operaciones se serializan |
 
 `pool_size` limita cuántas operaciones van a la base de datos a la vez; dimensionarlo según la concurrencia real

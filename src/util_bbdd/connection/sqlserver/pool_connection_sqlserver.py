@@ -16,7 +16,7 @@ class PoolConnection(SyncPoolCloseMixin):
     """Pool de conexiones nativo para SQL Server (pymssql/pyodbc).
 
     Extrae configuración del pool desde conn_params:
-    - sql_server_driver (str, default: 'pymssql'): Driver a usar
+    - driver (str, default: 'pymssql'): Driver a usar
     - pool_size (int, default: 5): Número mínimo de conexiones
     - max_overflow (int, default: 10): Conexiones adicionales permitidas
     - pool_timeout (int, default: 30): Timeout en segundos
@@ -32,7 +32,7 @@ class PoolConnection(SyncPoolCloseMixin):
                 - password (str): Contraseña
                 - database (str): Nombre de base de datos
                 - port (int, optional): Puerto (default: 1433)
-                - sql_server_driver (str, optional): 'pymssql' o 'pyodbc' (default: pymssql)
+                - driver (str, optional): 'pymssql' o 'pyodbc' (default: pymssql)
                 - driver_name (str, optional): Driver ODBC si usa pyodbc (default desde 5.7.0: el «ODBC Driver NN for
                   SQL Server» más reciente instalado; si no hay ninguno, ODBC Driver 17 for SQL Server)
                 - pool_size (int, optional): Min conexiones en pool (default: 5)
@@ -45,8 +45,10 @@ class PoolConnection(SyncPoolCloseMixin):
         """
         self.logger: logging.Logger = logging.getLogger(__name__)
         pool_config = ConnectionParamsManager.get_pool_config("sqlserver", conn_params)
-        self.driver: str = pool_config.connection.sql_server_driver
+        self.driver: str = pool_config.connection.driver
         self.conn_params: dict[str, str | int | bool] = pool_config.to_driver_kwargs()
+        #: Parámetros de usuario para ``SQLServerConnection.connect``, que los traduce él mismo (8.0.0).
+        self._connect_params: dict[str, Any] = dict(conn_params)
 
         self.pool_size: int = pool_config.pool_size
         self.max_overflow: int = pool_config.max_overflow
@@ -63,7 +65,7 @@ class PoolConnection(SyncPoolCloseMixin):
 
     def _create_connection(self) -> Any:
         """Crea una conexión raw SQL Server usando el driver configurado."""
-        return SQLServerConnection.connect(self.conn_params, self.driver)
+        return SQLServerConnection.connect(self._connect_params, self.driver)
 
     def __create_pool(self) -> None:
         """Crea pool nativo de conexiones SQL Server.

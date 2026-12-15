@@ -44,12 +44,12 @@ PARAMS: dict[str, dict[str, Any]] = {
         "read_timeout": 60,
         "autocommit": False,
         "keepalives": True,
-        "sslmode": "require",
+        "tls_mode": "require",
         "use_mars": False,
-        "sql_server_driver": "pyodbc",
-        "max_lifetime": 1800,
+        "driver": "pyodbc",
+        "pool_recycle": 1800,
         "database": "datos.db",
-        "timeout": 30,
+        "lock_timeout": 30,
     },
     "bajos": {
         "pool_size": 1,
@@ -59,12 +59,12 @@ PARAMS: dict[str, dict[str, Any]] = {
         "read_timeout": 10,
         "autocommit": True,
         "keepalives": False,
-        "sslmode": "disable",
+        "tls_mode": "disable",
         "use_mars": True,
-        "sql_server_driver": "pymssql",
-        "max_lifetime": 100_000,
+        "driver": "pymssql",
+        "pool_recycle": 100_000,
         "database": "datos.db",
-        "timeout": 1,
+        "lock_timeout": 1,
     },
     "texto": {
         "pool_size": "10",
@@ -75,9 +75,9 @@ PARAMS: dict[str, dict[str, Any]] = {
         "autocommit": "false",
         "keepalives": "false",
         "use_mars": "false",
-        "max_lifetime": "1800",
+        "pool_recycle": "1800",
         "database": "datos.db",
-        "timeout": "30",
+        "lock_timeout": "30",
     },
     "invalidos": {
         "pool_size": "abc",
@@ -88,9 +88,9 @@ PARAMS: dict[str, dict[str, Any]] = {
         "autocommit": "quizá",
         "keepalives": "talvez",
         "use_mars": "puede",
-        "max_lifetime": "nunca",
+        "pool_recycle": "nunca",
         "database": "datos.db",
-        "timeout": "w",
+        "lock_timeout": "w",
     },
 }
 
@@ -219,6 +219,20 @@ class FakeServerConnection:
             return self._one(match.group(1))
         if match := re.match(r"pragma ([a-z_]+)$", lower):
             return self._one(match.group(1))
+        # 8.0.0 (U-14.4): comprobaciones de escritura y carga; la caracterización no les da valores (sin filas).
+        if any(
+            marker in lower
+            for marker in (
+                "variable_name in (",
+                "pg_is_in_recovery",
+                "databasepropertyex",
+                "is_read_committed_snapshot_on",
+                "nls_session_parameters",
+                "nls_database_parameters",
+                "v$database",
+            )
+        ):
+            return _Result([])
         if "sys.configurations" in lower:
             return self._one((params or {}).get("n", ""))
         if "sys.databases" in lower:
@@ -309,7 +323,7 @@ def test_false_as_text_is_false(engine: str, param: str) -> None:
 @pytest.mark.parametrize("engine", ["postgresql", "sqlserver", "oracle", "sqlite"])
 def test_an_invalid_value_is_critical_and_keeps_the_other_findings(engine: str) -> None:
     # Antes int("abc") perdía todos los hallazgos del motor (lista vacía).
-    levels = _levels(engine, {"pool_size": "abc", "timeout": "abc"}, "tipicos")
+    levels = _levels(engine, {"pool_size": "abc", "lock_timeout": "abc"}, "tipicos")
 
     assert "CRITICAL" in levels.values()
     assert any(level != "CRITICAL" for level in levels.values())

@@ -15,8 +15,7 @@ from typing import Any
 
 import pytest
 
-from util_bbdd._drivers import get_database_validator
-from util_bbdd.connection import config
+from util_bbdd.connection import config, get_connection_spec
 from util_bbdd.connection.params import ConnectionParamsManager
 
 BASE: dict[str, dict[str, Any]] = {
@@ -33,10 +32,11 @@ BASE: dict[str, dict[str, Any]] = {
 @pytest.mark.parametrize(
     ("db_type", "extra"),
     [
-        ("oracle", {"oracle_thick_mode": True, "oracle_client_path": "C:/instantclient"}),
-        ("mariadb", {"pool_name": "app_pool"}),
-        ("postgresql", {"options": "-c statement_timeout=0"}),
-        ("postgresql", {"target_session_attrs": "read-write"}),
+        ("oracle", {"oracle_client_mode": "thick", "oracle_client_path": "C:/instantclient"}),
+        ("mariadb", {"max_overflow": 4, "pool_timeout": 9}),
+        ("postgresql", {"query_timeout": 60, "lock_timeout": 5}),
+        ("postgresql", {"tls_mode": "verify-full", "tls_ca": "/ca.pem"}),
+        ("sqlserver", {"driver": "pyodbc", "odbc_driver": "ODBC Driver 18 for SQL Server", "tls_mode": "verify-full"}),
         *[(db_type, {"close_timeout": 5}) for db_type in BASE],
     ],
 )
@@ -47,10 +47,13 @@ def test_prepare_and_validate_accepts_params_supported_by_config(db_type: str, e
         assert params[key] == value
 
 
-def test_prepare_and_validate_accepts_oracle_database_as_service_name_alias() -> None:
-    params = ConnectionParamsManager.prepare_and_validate("oracle", {"user": "u", "password": "p", "database": "ORCL"})
+def test_prepare_and_validate_rejects_oracle_database_with_its_replacement() -> None:
+    """8.0.0: ``database`` ya no es alias de ``service_name`` en Oracle."""
+    with pytest.raises(ValueError) as excinfo:
+        ConnectionParamsManager.prepare_and_validate("oracle", {"user": "u", "password": "p", "database": "ORCL"})
 
-    assert params["database"] == "ORCL"
+    assert getattr(excinfo.value, "code", None) == "CONNECTION_PARAM_RENAMED"
+    assert getattr(excinfo.value, "params", {})["replacement"] == "service_name"
 
 
 CONFIGS: dict[str, tuple[type, type | None]] = {
@@ -66,15 +69,12 @@ CONFIGS: dict[str, tuple[type, type | None]] = {
 
 @pytest.mark.parametrize("db_type", sorted(CONFIGS))
 def test_json_whitelist_covers_every_config_field(db_type: str) -> None:
-    """Guardián: un campo nuevo en ``*Config`` debe añadirse también a ``database_types.json``."""
+    """Guardián: un campo nuevo en ``*Config`` debe añadirse también a ``data/connection_spec.json`` (8.0.0)."""
     connection_cls, pool_cls = CONFIGS[db_type]
     fields = {f.name for f in dataclasses.fields(connection_cls)} | {"close_timeout"}
     if pool_cls is not None:
         fields |= {f.name for f in dataclasses.fields(pool_cls)} - {"connection"}
-    validator = get_database_validator()
-    whitelist = set(validator.get_required_params(db_type)) | {
-        str(p["name"]) for p in validator.get_optional_params(db_type)
-    }
+    whitelist = get_connection_spec(db_type).names
 
     assert fields - whitelist == set()
 
@@ -95,11 +95,8 @@ def _config_defaults(db_type: str) -> dict[str, Any]:
 
 @pytest.mark.parametrize("db_type", sorted(CONFIGS))
 def test_json_keys_equal_allowed_keys(db_type: str) -> None:
-    """Las claves del JSON son exactamente las que acepta ``prepare_and_validate`` (derivadas de ``*Config``)."""
-    validator = get_database_validator()
-    json_keys = set(validator.get_required_params(db_type)) | {
-        str(p["name"]) for p in validator.get_optional_params(db_type)
-    }
+    """Los parámetros del spec son exactamente los que acepta ``prepare_and_validate`` (derivados de ``*Config``)."""
+    json_keys = get_connection_spec(db_type).names
 
     assert json_keys == set(ConnectionParamsManager.allowed_keys(db_type))
 
@@ -113,12 +110,11 @@ def test_json_defaults_match_config_defaults(db_type: str) -> None:
     config_defaults = _config_defaults(db_type)
     config_defaults.setdefault("close_timeout", DEFAULT_CLOSE_TIMEOUT_SECONDS)
     mismatches: dict[str, tuple[Any, Any]] = {}
-    for param in get_database_validator().get_optional_params(db_type):
-        if "default" not in param:
+    for param in get_connection_spec(db_type).params:
+        if param.required or param.default is None:
             continue
-        name = str(param["name"])
-        if config_defaults.get(name) != param["default"]:
-            mismatches[name] = (param["default"], config_defaults.get(name))
+        if config_defaults.get(param.name) != param.default:
+            mismatches[param.name] = (param.default, config_defaults.get(param.name))
 
     assert mismatches == {}
 

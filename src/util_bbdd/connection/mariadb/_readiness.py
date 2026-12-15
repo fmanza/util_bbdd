@@ -21,6 +21,15 @@ from ._variables import MySQLVariableValidator
 
 logger: logging.Logger = logging.getLogger(__name__)
 
+#: Mínimos (segundos) de los límites de la sesión; por debajo, INFO (son los valores por defecto de MySQL).
+_SESSION_MINIMUMS: tuple[tuple[str, int], ...] = (
+    ("net_read_timeout", 30),
+    ("net_write_timeout", 60),
+    ("wait_timeout", 600),
+    ("innodb_lock_wait_timeout", 50),
+)
+_MIB: int = 1_048_576
+
 
 class MySQLReadinessValidator:
     """Checks estáticos (``conn_params``) y dinámicos (``SHOW VARIABLES``) de MySQL y MariaDB.
@@ -99,11 +108,11 @@ class MySQLReadinessValidator:
                 return findings
 
             recommended = MySQLOptimalConfig.production()
-            thresholds = {
-                "innodb_buffer_pool_size": recommended.innodb_buffer_pool_size,
-                "max_allowed_packet": recommended.max_allowed_packet,
-            }
+            thresholds = {"innodb_buffer_pool_size": recommended.innodb_buffer_pool_size}
             findings.extend(self._check_thresholds(validator, current, thresholds))
+            packet = self._check_max_allowed_packet(validator, current.get("max_allowed_packet"))
+            if packet is not None:
+                findings.append(packet)
 
             checks = (
                 self._check_flush_log_at_trx_commit(current.get("innodb_flush_log_at_trx_commit")),
@@ -111,10 +120,91 @@ class MySQLReadinessValidator:
                 self._check_write_io_threads(current.get("innodb_write_io_threads")),
             )
             findings.extend(check for check in checks if check is not None)
+            findings.extend(self._write_findings(validator.read_text_variables()))
         except SQLAlchemyError as exc:
             # T-08: solo errores del servidor o del driver; un error de programación sube a EngineReadinessAdvisor,
             # que lo registra en WARNING con traza (antes, DEBUG).
             logger.debug(f"MySQLReadinessValidator.check_dynamic: {type(exc).__name__}: {exc}")
+        return findings
+
+    @staticmethod
+    def _check_max_allowed_packet(validator: MySQLVariableValidator, value: int | None) -> AdvisoryFinding | None:
+        """8.0.0: < 16 MiB WARNING (fallan los INSERT multi-fila); < 64 MiB INFO para carga masiva."""
+        if value is None:
+            return None
+        current = validator.format_bytes(value)
+        if value < 16 * _MIB:
+            return AdvisoryFinding(
+                level="WARNING",
+                param="max_allowed_packet",
+                current=current,
+                **advice("mysql_max_allowed_packet_warning"),
+            )
+        if value < 64 * _MIB:
+            return AdvisoryFinding(
+                level="INFO", param="max_allowed_packet", current=current, **advice("mysql_max_allowed_packet_info")
+            )
+        return AdvisoryFinding(level="OK", param="max_allowed_packet", current=current, recommendation="")
+
+    @staticmethod
+    def _write_findings(values: dict[str, str]) -> list[AdvisoryFinding]:
+        """Escritura y carga (8.0.0): solo lectura, sql_mode, juego de caracteres, límites de la sesión y binlog."""
+        findings: list[AdvisoryFinding] = []
+        on = {name for name in ("read_only", "super_read_only") if values.get(name, "").upper() in ("ON", "1")}
+        if "read_only" in values:
+            current = ", ".join(sorted(on)) if on else "OFF"
+            findings.append(
+                AdvisoryFinding(
+                    level="CRITICAL" if on else "OK",
+                    param="read_only",
+                    current=current,
+                    **advice("mysql_read_only_critical" if on else ""),
+                )
+            )
+        if "sql_mode" in values:
+            modes = {mode.strip().upper() for mode in values["sql_mode"].split(",")}
+            strict = bool(modes & {"STRICT_TRANS_TABLES", "STRICT_ALL_TABLES"})
+            findings.append(
+                AdvisoryFinding(
+                    level="OK" if strict else "WARNING",
+                    param="sql_mode",
+                    current=values["sql_mode"],
+                    **advice("" if strict else "mysql_sql_mode_warning"),
+                )
+            )
+        if "character_set_server" in values:
+            utf8mb4 = values["character_set_server"].lower() == "utf8mb4"
+            findings.append(
+                AdvisoryFinding(
+                    level="OK" if utf8mb4 else "INFO",
+                    param="character_set_server",
+                    current=values["character_set_server"],
+                    **advice("" if utf8mb4 else "mysql_character_set_server_info"),
+                )
+            )
+        for name, minimum in _SESSION_MINIMUMS:
+            raw = values.get(name)
+            if raw is None or not raw.strip().isdigit():
+                continue
+            low = int(raw) < minimum
+            findings.append(
+                AdvisoryFinding(
+                    level="INFO" if low else "OK",
+                    param=name,
+                    current=f"{raw}s",
+                    **(advice("mysql_session_timeout_info", param=name, minimum=minimum) if low else advice("")),
+                )
+            )
+        if "log_bin" in values:
+            binlog = values["log_bin"].upper() in ("ON", "1")
+            findings.append(
+                AdvisoryFinding(
+                    level="INFO" if binlog else "OK",
+                    param="log_bin",
+                    current=values["log_bin"],
+                    **advice("mysql_log_bin_info" if binlog else ""),
+                )
+            )
         return findings
 
     @staticmethod

@@ -13,8 +13,10 @@ from typing import Any, cast
 from util_bbdd._drivers.validator import DatabaseTypeValidator
 
 from .._core.exceptions import DatabaseOperationError, QueryError, ValidationError, carried
+from .._core.i18n import validate_locale
 from .._drivers import get_database_validator, get_db_type_info, get_supported_db_types, validate_db_type
 from ..async_utils import maybe_await
+from ..connection._advisory import Purpose
 from ..connection.close import AsyncCloseMode, normalize_close_mode
 from ..connection.factory import ConnectionFactory
 from ..connection.params import ConnectionParamsManager
@@ -28,6 +30,7 @@ from ..metadata import (
 )
 from ..metadata.catalog_registry import get_catalog_dialect
 from ..metadata.model import ALL_KINDS, Kind, SchemaSnapshot
+from ..metadata.readiness_facts import CatalogReadinessFacts
 from ..metadata.source import AsyncCatalogSource
 from ..results import CustomQueryResult, ResultNormalizer, RowOrNone
 from ._catalog_executor import AsyncManagerCatalogExecutor
@@ -66,7 +69,7 @@ class AsyncDatabaseManager(AsyncCatalogFacade, DatabaseManagerSharedMixin):
 
         self.db_type: str = normalized_db_type
         # Misma validación que el manager sync (claves, requeridos y valores), sin inyectar los defaults del camino sync
-        # (``sql_server_driver="pymssql"``…): las configs los aplican al conectar. No se comprueban los drivers sync
+        # (``driver="pymssql"``…): las configs los aplican al conectar. No se comprueban los drivers sync
         # (``DriverValidator``): el async usa otros (aiomysql, asyncpg, aioodbc…) y su ausencia falla al conectar.
         try:
             self.conn_params: dict[str, Any] = ConnectionParamsManager.prepare_and_validate(
@@ -552,14 +555,6 @@ class AsyncDatabaseManager(AsyncCatalogFacade, DatabaseManagerSharedMixin):
         """Obtiene información del driver del tipo de base de datos."""
         return get_database_validator().get_db_type_driver_info(self.db_type)
 
-    def get_required_params(self) -> list[str]:
-        """Obtiene los parámetros requeridos para el tipo de base de datos."""
-        return get_database_validator().get_required_params(self.db_type)
-
-    def get_optional_params(self) -> list[dict[str, Any]]:
-        """Obtiene los parámetros opcionales para el tipo de base de datos."""
-        return get_database_validator().get_optional_params(self.db_type)
-
     def get_database_type_examples(self) -> dict[str, Any]:
         """Obtiene ejemplos de configuración para el tipo de base de datos."""
         return get_database_validator().get_db_type_examples(self.db_type)
@@ -581,8 +576,6 @@ class AsyncDatabaseManager(AsyncCatalogFacade, DatabaseManagerSharedMixin):
             "database": self.database,
             "connection_params": ConnectionParamsManager.redact_secrets(self.db_type, self.conn_params),
             "default_port": self.get_default_port(),
-            "required_params": self.get_required_params(),
-            "optional_params": self.get_optional_params(),
             "supported_features": self.get_database_type_features(),
             "driver_info": self.get_database_type_driver_info(),
             "available_queries": await self.get_available_queries(),
@@ -663,12 +656,14 @@ class AsyncDatabaseManager(AsyncCatalogFacade, DatabaseManagerSharedMixin):
             self.conn_params,
             self.database,
             use_pool=self.use_pool,
-            sql_server_driver=str(self.conn_params.get("sql_server_driver", "aioodbc")),
+            sql_server_driver="aioodbc",  # el camino async de SQL Server siempre usa aioodbc
         )
         self._sqlalchemy_engine = engine
         return engine
 
-    async def get_engine_readiness(self) -> EngineReadinessReport:
+    async def get_engine_readiness(
+        self, *, locale: str = "es", purpose: Purpose | None = None
+    ) -> EngineReadinessReport:
         """Verifica las condiciones de ejecución del motor (``EngineReadinessAdvisor.assess_async``).
 
         Equivalente async de ``SyncDatabaseManager.get_engine_readiness`` (T-10, 2026-10-16): los checks estáticos usan
@@ -676,8 +671,16 @@ class AsyncDatabaseManager(AsyncCatalogFacade, DatabaseManagerSharedMixin):
         ``AsyncEngine``, vía ``run_sync``). Si no se puede crear el engine o conectar, solo se hacen los estáticos y el
         motivo queda en ``error``.
 
+        Args:
+            locale: Idioma de las recomendaciones y de ``error`` (``es`` o ``en``; 8.0.0).
+            purpose: Solo los hallazgos que importan para ``read``, ``write`` o ``bulk`` (8.0.0); ``None``, todos.
+                Los privilegios y el espacio se leen del catálogo (``CatalogReadinessFacts``).
+
         Returns:
             Hallazgos y condiciones de la verificación.
+
+        Raises:
+            InvalidArgumentError: Si el idioma no está soportado (``LOCALE_UNSUPPORTED``).
 
         Examples:
             >>> async with AsyncDatabaseManager("sqlite", {"database": ":memory:"}) as manager:
@@ -685,16 +688,24 @@ class AsyncDatabaseManager(AsyncCatalogFacade, DatabaseManagerSharedMixin):
             >>> report.supported
             True
         """
+        validate_locale(locale)
         advisor = EngineReadinessAdvisor()
         try:
             engine = await self.get_sqlalchemy_engine()
         except Exception as exc:
             self.logger.debug(f"get_engine_readiness: sin engine para '{self.db_type}': {type(exc).__name__}")
-            report = advisor.assess(self.db_type, self.conn_params)
+            report = advisor.assess(self.db_type, self.conn_params, locale=locale, purpose=purpose)
             if not report.supported:
                 return report
-            return replace(report, error=f"Sin engine para los checks dinámicos ({type(exc).__name__})")
-        return await advisor.assess_async(self.db_type, self.conn_params, engine=engine)
+            return replace(report, error_code="READINESS_NO_ENGINE", error_params={"exception": type(exc).__name__})
+        return await advisor.assess_async(
+            self.db_type,
+            self.conn_params,
+            engine=engine,
+            locale=locale,
+            purpose=purpose,
+            facts=CatalogReadinessFacts,
+        )
 
     @staticmethod
     def get_supported_db_types() -> list[str]:

@@ -44,7 +44,7 @@ flowchart TD
 | `execute_custom_one` | `async (sql, params?, *, read_only=False)` | SQL libre → una fila (`read_only` como en `execute_custom_many`) | `RowOrNone` |
 | `execute_custom_result` | `async (sql, params=None, timeout=None, *, read_only=False, max_rows=None)` | Desde 5.0.0: columnas y filas, como en el manager síncrono. Con asyncpg las columnas salen de la sentencia preparada, también sin filas; con `read_only=True` y `timeout`, PostgreSQL corta la consulta en el servidor | `CustomQueryResult(columns, rows)` (`util_bbdd.results`) |
 | `get_sqlalchemy_engine` | `async ()` | AsyncEngine SQLAlchemy | `AsyncEngine` |
-| `get_engine_readiness` | `async ()` | Verificación de condiciones del motor (`EngineReadinessAdvisor.assess_async`): estáticos con `conn_params`, dinámicos con una conexión del `AsyncEngine` (vía `run_sync`); sin conexión, solo estáticos y el motivo en `error` | `EngineReadinessReport` |
+| `get_engine_readiness` | `async (*, locale="es", purpose=None)` | Verificación de condiciones del motor (`EngineReadinessAdvisor.assess_async`): estáticos con `conn_params`, dinámicos y hechos del catálogo con una conexión del `AsyncEngine` (vía `run_sync`); sin conexión, solo estáticos y el motivo en `error_code`. `locale` y `purpose` como en el manager sync (8.0.0) | `EngineReadinessReport` |
 | `close` | `async (mode?)` | Cierra el gestor y libera recursos | `None` |
 | `get_supported_db_types` | `()` *(estático)* | Tipos de BD soportados | `list[str]` |
 

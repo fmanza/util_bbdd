@@ -114,7 +114,7 @@ def test_async_sqlserver_connection(monkeypatch):
                 "user": "sa",
                 "password": "pwd",
                 "database": "master",
-                "sql_server_driver": "pyodbc",
+                "driver": "pyodbc",
             }
         )
         rows = await conn.fetchall()
@@ -135,7 +135,7 @@ def test_async_sqlserver_pool(monkeypatch):
                 "user": "sa",
                 "password": "pwd",
                 "database": "master",
-                "sql_server_driver": "pyodbc",
+                "driver": "pyodbc",
                 "pool_size": 2,
                 "max_overflow": 1,
             }
@@ -163,7 +163,7 @@ def test_async_database_manager_sqlserver_pool(monkeypatch):
                 "user": "sa",
                 "password": "pwd",
                 "database": "master",
-                "sql_server_driver": "pyodbc",
+                "driver": "pyodbc",
                 "pool_size": 2,
             },
             use_pool=True,
@@ -189,7 +189,7 @@ def test_async_sqlserver_pool_forced_close_on_timeout(monkeypatch):
                 "user": "sa",
                 "password": "pwd",
                 "database": "master",
-                "sql_server_driver": "pyodbc",
+                "driver": "pyodbc",
                 "close_timeout": 0.01,
             }
         )

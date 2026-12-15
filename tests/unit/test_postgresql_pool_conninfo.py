@@ -86,6 +86,13 @@ def test_conninfo_without_credentials_has_empty_userinfo(monkeypatch: pytest.Mon
 _BASE: dict[str, Any] = {"user": "u", "password": "pw", "host": "localhost", "port": 5432, "database": "mydb"}
 
 
+def _driver(conn_params: dict[str, Any]) -> dict[str, Any]:
+    """``conn_params`` del usuario → kwargs del pool (lo que ``PoolConnection.__init__`` guarda en ``conn_params``)."""
+    from util_bbdd.connection.config import PostgreSQLPoolConfig
+
+    return PostgreSQLPoolConfig.from_params(conn_params).to_driver_kwargs()
+
+
 def _libpq_params(conninfo: str) -> dict[str, Any]:
     """Parámetros tal como los interpreta libpq (parser real de psycopg, sin conectar)."""
     psycopg = pytest.importorskip("psycopg")
@@ -95,25 +102,24 @@ def _libpq_params(conninfo: str) -> dict[str, Any]:
 def test_conninfo_carries_sslmode_and_libpq_options(monkeypatch: pytest.MonkeyPatch) -> None:
     conninfo = _build_pool(
         monkeypatch,
-        {
-            **_BASE,
-            "sslmode": "verify-full",
-            "connect_timeout": 7,
-            "application_name": "mi app",
-            "fallback_application_name": "util_bbdd",
-            "tcp_keepalives_idle": 30,
-            "target_session_attrs": "read-write",
-            "options": "-c search_path=ventas",
-        },
+        _driver(
+            {
+                **_BASE,
+                "tls_mode": "verify-full",
+                "tls_ca": "/ca.pem",
+                "connect_timeout": 7,
+                "application_name": "mi app",
+                "schema": "ventas",
+                "query_timeout": 30,
+            }
+        ),
     )
     params = _libpq_params(conninfo)
     assert params["sslmode"] == "verify-full"
+    assert params["sslrootcert"] == "/ca.pem"
     assert params["connect_timeout"] == "7"
     assert params["application_name"] == "mi app"
-    assert params["fallback_application_name"] == "util_bbdd"
-    assert params["keepalives_idle"] == "30"  # tcp_keepalives_idle es el nombre del parámetro del servidor
-    assert params["target_session_attrs"] == "read-write"
-    assert params["options"] == "-c search_path=ventas"
+    assert params["options"] == "-c search_path=ventas -c statement_timeout=30000"
     assert params["dbname"] == "mydb"
 
 
@@ -123,9 +129,14 @@ def test_conninfo_boolean_options_as_integers(monkeypatch: pytest.MonkeyPatch, k
     assert params["keepalives"] == expected
 
 
-def test_conninfo_excludes_pool_settings_and_prefers_explicit_dbname(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_conninfo_excludes_pool_settings(monkeypatch: pytest.MonkeyPatch) -> None:
     params = _libpq_params(
-        _build_pool(monkeypatch, {**_BASE, "dbname": "otra", "pool_size": 5, "pool_timeout": 30, "max_idle": 300})
+        _build_pool(
+            monkeypatch,
+            _driver(
+                {**_BASE, "pool_size": 5, "pool_timeout": 30, "max_idle": 300, "max_overflow": 4, "pool_recycle": 60}
+            ),
+        )
     )
-    assert params["dbname"] == "otra"
-    assert not {"pool_size", "pool_timeout", "max_idle", "database"} & set(params)
+    assert params["dbname"] == "mydb"
+    assert not {"pool_size", "pool_timeout", "max_idle", "max_overflow", "pool_recycle", "database"} & set(params)

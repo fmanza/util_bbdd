@@ -47,8 +47,12 @@ def default_odbc_driver() -> str:
 
 
 def resolve_odbc_driver(conn_params: Mapping[str, Any]) -> str:
-    """``driver_name`` de ``conn_params`` si se indicó (no vacío); si no, :func:`default_odbc_driver`."""
-    explicit = conn_params.get("driver_name")
+    """Driver ODBC indicado (no vacío) o :func:`default_odbc_driver`.
+
+    Lee ``odbc_driver`` (parámetro público, 8.0.0) o ``driver_name`` (kwarg interno que emite
+    ``SQLServerConnectionConfig.to_driver_kwargs`` para los módulos de conexión).
+    """
+    explicit = conn_params.get("odbc_driver") or conn_params.get("driver_name")
     return str(explicit) if explicit else default_odbc_driver()
 
 

@@ -10,7 +10,7 @@ Uso::
     docker compose -f docker-compose.bench.yml -f docker-compose.bench-tls.yml up -d --wait --force-recreate -V mariadb
 
 ``--force-recreate -V`` borra los datos del contenedor MariaDB (los vuelve a crear los tests). Después,
-``ssl_ca=build/bench_tls/ca.pem`` en los ``conn_params`` de MariaDB.
+``tls_mode="verify-ca"`` y ``tls_ca=build/bench_tls/ca.pem`` en los ``conn_params`` de MariaDB.
 """
 
 from __future__ import annotations

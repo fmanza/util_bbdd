@@ -59,15 +59,23 @@ faltar en uno de ellos: compruébala con `exc.params.get(...)`).
 | `CONNECTION_DB_TYPE_UNSUPPORTED` | `InvalidArgumentError` | `db_type` | `util_bbdd.connection.builder` |
 | `CONNECTION_INIT_COMMAND_MULTIPLE_STATEMENTS` | `InvalidArgumentError` | `db_type`, `param` | `util_bbdd.connection.config` |
 | `CONNECTION_ORACLE_CLIENT_PATH_MISSING` | `InvalidArgumentError` | — | `util_bbdd.connection.oracle.connection_oracle`, `util_bbdd.connection.oracle.pool_connection_oracle` |
-| `CONNECTION_ORACLE_SERVICE_MISSING` | `InvalidArgumentError` | — | `util_bbdd.connection.builder`, `util_bbdd.connection.config`, `util_bbdd.connection.oracle._dsn` |
-| `CONNECTION_PARAMS_MISSING` | `InvalidArgumentError` | `db_type`, `missing` | `util_bbdd._drivers.validator`, `util_bbdd.connection.builder` |
-| `CONNECTION_PARAM_BELOW_MINIMUM` | `InvalidArgumentError` | `db_type`, `min`, `param` | `util_bbdd.connection.config` |
-| `CONNECTION_PARAM_INVALID` | `InvalidArgumentError` | `db_type`, `param`, `supported`, `value` | `util_bbdd.connection.config` |
-| `CONNECTION_PARAM_MISSING` | `InvalidArgumentError` | `db_type`, `param` | `util_bbdd.connection.config` |
-| `CONNECTION_PARAM_NOT_BOOLEAN` | `InvalidArgumentError` | `db_type`, `param` | `util_bbdd.connection.config` |
+| `CONNECTION_ORACLE_SERVICE_MISSING` | `InvalidArgumentError` | — | `util_bbdd.connection.config`, `util_bbdd.connection.oracle._dsn` |
+| `CONNECTION_PARAMS_MISSING` | `InvalidArgumentError` | `db_type`, `issues`, `missing` | `util_bbdd.connection.spec` |
+| `CONNECTION_PARAMS_ONE_OF` | `InvalidArgumentError` | `db_type`, `issues`, `params`, `present` | `util_bbdd.connection.spec` |
+| `CONNECTION_PARAM_ABOVE_MAXIMUM` | `InvalidArgumentError` | `db_type`, `issues`, `max`, `param` | `util_bbdd.connection.spec` |
+| `CONNECTION_PARAM_BELOW_MINIMUM` | `InvalidArgumentError` | `db_type`, `issues`, `min`, `param` | `util_bbdd.connection.config`, `util_bbdd.connection.spec` |
+| `CONNECTION_PARAM_CONFLICT` | `InvalidArgumentError` | `db_type`, `issues`, `param`, `replacement` | `util_bbdd.connection.migrate_params` |
+| `CONNECTION_PARAM_INVALID` | `InvalidArgumentError` | `db_type`, `issues`, `param`, `supported`, `value` | `util_bbdd.connection._tls`, `util_bbdd.connection.config`, `util_bbdd.connection.spec` |
+| `CONNECTION_PARAM_MISSING` | `InvalidArgumentError` | `db_type`, `issues`, `param` | `util_bbdd.connection.config`, `util_bbdd.connection.spec` |
+| `CONNECTION_PARAM_NOT_APPLICABLE` | `InvalidArgumentError` | `db_type`, `issues`, `param`, `when` | `util_bbdd.connection.spec` |
+| `CONNECTION_PARAM_NOT_BOOLEAN` | `InvalidArgumentError` | `db_type`, `issues`, `param` | `util_bbdd.connection.config`, `util_bbdd.connection.spec` |
 | `CONNECTION_PARAM_NOT_INTEGER` | `InvalidArgumentError` | `db_type`, `param` | `util_bbdd.connection.config` |
 | `CONNECTION_PARAM_NOT_NUMERIC` | `InvalidArgumentError` | `db_type`, `param` | `util_bbdd.connection.config` |
-| `CONNECTION_PARAM_UNKNOWN` | `InvalidArgumentError` | `db_type`, `params`, `valid` | `util_bbdd._drivers.validator`, `util_bbdd.connection.params` |
+| `CONNECTION_PARAM_REMOVED` | `InvalidArgumentError` | `db_type`, `issues`, `param` | `util_bbdd.connection.spec` |
+| `CONNECTION_PARAM_RENAMED` | `InvalidArgumentError` | `db_type`, `issues`, `param`, `replacement` | `util_bbdd.connection.spec` |
+| `CONNECTION_PARAM_REQUIRES` | `InvalidArgumentError` | `db_type`, `issues`, `params`, `when` | `util_bbdd.connection.spec` |
+| `CONNECTION_PARAM_SUPERSEDED` | `InvalidArgumentError` | `db_type`, `issues`, `param`, `replacement` | `util_bbdd.connection.migrate_params` |
+| `CONNECTION_PARAM_UNKNOWN` | `InvalidArgumentError` | `db_type`, `issues`, `param`, `params`, `valid` | `util_bbdd.connection.params`, `util_bbdd.connection.spec` |
 | `CONNECTION_REQUIRED` | `InvalidArgumentError` | — | `util_bbdd.connection.mariadb._variables` |
 | `DOC_BATCH_WINDOW_INVALID` | `DocumentationConfigError` | `value` | `util_bbdd.doc.database_documentation` |
 | `DOC_EXCEL_TEMPLATE_INVALID` | `DocumentationConfigError` | `file` | `util_bbdd.doc.infrastructure.renderers.excel_template` |
@@ -137,6 +145,7 @@ faltar en uno de ellos: compruébala con `exc.params.get(...)`).
 | `PROGRESS_NEGATIVE` | `InvalidArgumentError` | `field`, `value` | `util_bbdd.progress.events` |
 | `QUERY_DB_TYPE_UNSUPPORTED` | `InvalidArgumentError` | `db_type`, `supported` | `util_bbdd.query.queries` |
 | `QUERY_FILE_INVALID` | `InvalidArgumentError` | `error` | `util_bbdd.query.registry` |
+| `READINESS_PURPOSE_INVALID` | `InvalidArgumentError` | `purpose`, `supported` | `util_bbdd.connection.performance_advisor` |
 | `READ_ONLY_DB_TYPE_REQUIRED` | `InvalidArgumentError` | `supported` | `util_bbdd.executors._read_only` |
 | `SQL_READ_ONLY_ENGINE_UNSUPPORTED` | `InvalidArgumentError` | `engine` | `util_bbdd.validators.read_only` |
 | `SQL_READ_ONLY_FORBIDDEN_NODE` | `InvalidArgumentError` | `node` | `util_bbdd.validators.read_only` |
@@ -152,6 +161,7 @@ faltar en uno de ellos: compruébala con `exc.params.get(...)`).
 | `TABLE_FILTER_PATTERN_INVALID` | `InvalidArgumentError` | `key`, `max_length`, `value` | `util_bbdd.metadata.table_filter` |
 | `TABLE_FILTER_PATTERN_NOT_TEXT` | `InvalidArgumentError` | `key`, `value` | `util_bbdd.metadata.table_filter` |
 | `TABLE_FILTER_TOO_MANY_PATTERNS` | `InvalidArgumentError` | `key`, `max` | `util_bbdd.metadata.table_filter` |
+| `TLS_VALIDATION_DRIVER_DEFINED` | `InvalidArgumentError` | `db_type`, `issues`, `param`, `replacement` | `util_bbdd.connection.migrate_params` |
 | `VALIDATOR_DB_TYPE_UNSUPPORTED` | `InvalidArgumentError` | `db_type` | `util_bbdd.validators` |
 
 ## Detalle de `DOC_TRACE_MAP_INVALID`

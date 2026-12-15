@@ -16,7 +16,7 @@ from ..close import (
     run_close_operation_async,
 )
 from ..params import ConnectionParamsManager
-from ._server_settings import build_server_settings
+from ._server_settings import asyncpg_ssl, build_server_settings
 
 
 class AsyncPostgreSQLPool:
@@ -49,10 +49,10 @@ class AsyncPostgreSQLPool:
         }
         conn_kwargs: dict[str, Any] = {k: v for k, v in conn_params.items() if k in conn_keys}
 
-        sslmode: Any = conn_kwargs.pop("sslmode", None)
-        if "ssl" not in conn_kwargs and sslmode is not None:
-            # asyncpg acepta el sslmode de libpq como cadena; un booleano perdía prefer/allow/verify-*
-            conn_kwargs["ssl"] = str(sslmode).lower()
+        conn_kwargs.pop("sslmode", None)
+        ssl_arg: Any = asyncpg_ssl(conn_params)
+        if "ssl" not in conn_kwargs and ssl_arg is not None:
+            conn_kwargs["ssl"] = ssl_arg
 
         server_settings: dict[str, str] = build_server_settings(conn_params)
         if server_settings:
