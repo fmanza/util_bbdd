@@ -10,8 +10,9 @@
 | U-14.3 readiness con `locale` + `error_code` | Hecho | `397e77db` |
 | U-14.4 categorías, propósitos, comprobaciones | Hecho | `4ca2b204` |
 | U-14.5 `readiness_catalog` | Hecho | `85c1911b` |
-| U-14.6 documentación | Hecho | ver `git log` |
-| VERSION 8.0.0 | Pendiente | — |
+| U-14.6 documentación | Hecho | `55965c53` |
+| AUDIT_CODE | GO (sin hallazgos bloqueantes) | — |
+| VERSION 8.0.0 | Hecho (local, sin tag ni push) | ver `git log` |
 
 ## Verificaciones hechas en PLAN (2026-12-12)
 
@@ -65,9 +66,40 @@
   igual que el resto del catálogo, en lugar de `check.<id>.what` del PLAN; `readiness_catalog._key` es el único sitio
   que las construye y `test_advisor_locale` las cuenta desde el registro.
 
-## Pendiente de verificar (en IMPLEMENT)
-- Umbrales de SQL Server y Oracle (log, `NLS_*`, `MAX_STRING_SIZE`, cuota) con el banco levantado (U-14.4).
+## Verificado en AUDIT_CODE (2026-12-15)
+
+- Umbrales de SQL Server y Oracle contra el banco: hecho en U-14.4 (ver arriba).
+- Suite unitaria completa: 7943 passed, 686 skipped, 0 failed (`build/logs/ola14_u145_run1.txt`); mypy 391 ficheros sin
+  errores; ruff y formato limpios; `zensical build --strict` limpio (`build/logs/ola14_u146_zensical.txt`).
+- Integración contra el banco (`build/logs/ola14_integration_run1.txt`): 734 passed; 6 failed + 6 errores de entorno:
+  HSQLDB (no hay JVM en el equipo) y `test_mariadb_tls_own_ca` (el MariaDB del banco no tiene el override TLS). Con un
+  MariaDB 11.4 temporal en el puerto 53317 con la CA de `build/bench_tls`: 9 passed (`verify-ca` sync/async, pool,
+  `verify-full` async, CA ajena rechazada, `require` con CA ajena). Contenedor temporal borrado.
+- Ejemplos de `docs/` contra el banco (`tests/integration/test_docs_examples_engines.py`): 10 passed.
+- Seguridad: el único SQL con f-string nuevo (`SHOW VARIABLES WHERE Variable_name IN (...)`) interpola constantes de
+  clase; los logs nuevos solo llevan el tipo de la excepción; `migrate_conn_params` no registra valores.
 
 ## Directrices para Futuras IAs
 
-<!-- Se puebla en VERSION. -->
+- **[connection]**: el vocabulario de `conn_params` 8.0 vive en `connection/spec.py` (`get_connection_spec`); el mapa
+  7.x → 8.0, congelado, en `connection/migrate_params.py` (`RENAMED`/`REMOVED`). Los `*Config.to_driver_kwargs` siguen
+  emitiendo nombres internos del driver (`sslmode`, `ssl_*`, `encryption`…): no son parámetros de usuario.
+- **[connection]**: los módulos de conexión sanean ellos mismos (`sanitize_for_connection`): reciben `conn_params` del
+  usuario, nunca kwargs ya traducidos (doble traducción = bug de U-14.2).
+- **[tls]**: `connection/_tls.py` es el punto único de `tls_mode`; un modo que el driver no cumple lanza
+  `CONNECTION_TLS_MODE_UNSUPPORTED` al conectar (MariaDB sync y pymssql sin `verify-full`).
+- **[readiness]**: `connection/_readiness_checks.py` es el registro único de comprobaciones (id `familia.param`, MySQL y
+  MariaDB comparten `mysql.*`); `classify` copia `check/category/purposes` a cada hallazgo y lanza `KeyError` si un
+  validador emite un `param` sin registrar. Comprobación nueva = entrada en el registro + textos `check_<id>_what/_why`
+  en `advisor.json` (es/en) + `advice(code)` del hallazgo.
+- **[readiness]**: los hechos del catálogo (privilegios, log, cuota) se leen en `metadata/readiness_facts.py` y se
+  evalúan en `connection/_readiness_facts_checks.py`; `connection` solo conoce Protocols (`ReadinessFacts`) para no
+  crear el import `metadata → connection` que rechaza `gen_arquitectura_capas.py`.
+- **[readiness]**: el SQL de configuración del servidor solo puede estar en `connection/<motor>/_variables.py` (excepción
+  de `tests/unit/test_architecture_metadata_rules.py`); en `_readiness.py` lo rechaza.
+- **[tests]**: la conexión falsa de `test_advisor_characterization.py` solo tiene `fetchone`/`fetchall`: usar esos
+  métodos (no `.scalar()`) en los lectores nuevos o se pierden hallazgos dinámicos en la caracterización. Regenerar el
+  dorado con `UTIL_BBDD_REGEN_ADVISOR_GOLDEN=1` y comparar con HEAD antes de aceptarlo.
+- **[banco]**: `test_mariadb_tls_own_ca` exige el MariaDB con `docker-compose.bench-tls.yml`; para no borrar los datos del
+  banco (`-V`), levantar un MariaDB temporal en otro puerto con la CA de `build/bench_tls` y apuntar
+  `UTIL_BBDD_TEST_MARIADB_URL` a él.

@@ -7,6 +7,8 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [8.0.0] - 2026-12-15
+
 SemVer: MAJOR (8.0.0). Parámetros de conexión normalizados y readiness ampliado (G77-G82 de util_bbdd_web). Guía de
 migración: `docs/guides/api_8_0_migration.md`.
 
