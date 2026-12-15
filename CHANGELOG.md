@@ -7,6 +7,19 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [8.0.1] - 2026-12-15
+
+SemVer: PATCH. Corrige la traducción de los parámetros de Oracle de 7.x (G79 de util_bbdd_web).
+
+### Fixed
+
+- `migrate_conn_params("oracle", ...)`: con `oracle_client_path` deja `oracle_client_mode='thick'` aunque
+  `oracle_thick_mode` falte o sea `False`. En 7.x `OracleConnection.connect` y el pool iniciaban el Instant Client con
+  solo la ruta («modo legacy»); 8.0.0 lo traducía a `thin` (o no ponía modo) y la conexión pasaba en silencio a thin,
+  que no conecta con servidores que exigen el cliente thick. Nota nueva `ORACLE_CLIENT_MODE_EFFECTIVE` cuando el modo
+  no venía o decía `False`. Quien ya convirtió sus parámetros con 8.0.0 debe revisarlos: un Oracle con ruta y sin
+  `oracle_client_mode`, o con `thin`, era thick en 7.x.
+
 ## [8.0.0] - 2026-12-15
 
 SemVer: MAJOR (8.0.0). Parámetros de conexión normalizados y readiness ampliado (G77-G82 de util_bbdd_web). Guía de
