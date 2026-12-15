@@ -51,7 +51,7 @@ migrated.renamed  # (("sql_server_driver", "driver"), ("encryption", "tls_mode")
 | SQL Server | `encryption`, `trust_cert` | `tls_mode` |
 | Oracle | `database` | `service_name` |
 | Oracle | `protocol` | `tls_mode` |
-| Oracle | `oracle_thick_mode` | `oracle_client_mode` (`thin`/`thick`) |
+| Oracle | `oracle_thick_mode` | `oracle_client_mode` (`thin`/`thick`). Con `oracle_client_path`, siempre `thick`: 7.x ya iniciaba el Instant Client con solo la ruta (nota `ORACLE_CLIENT_MODE_EFFECTIVE`, desde 8.0.1) |
 | Oracle | `max_lifetime` | `pool_recycle` |
 | SQLite | `timeout` | `lock_timeout` |
 | SQLite | `filepath` | `database` |
