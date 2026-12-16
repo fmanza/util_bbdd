@@ -7,6 +7,54 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [8.1.0] - 2026-12-16
+
+SemVer: MINOR (8.1.0). Parámetros nuevos opcionales que, sin indicarlos, no cambian nada. Bloques B6 (D-P5) y B2 del
+plan `2026-12-15-plan-pendientes` de util_bbdd_web; B3 (umbral del UPDATE paralelo de SQL Server) y B4 (banco
+completo: `tls_ca` de Oracle).
+
+### Added
+
+- **`query_timeout` y `lock_timeout` en MySQL y MariaDB** (`conn_params`, segundos, 0 = sin límite): la librería los
+  fija en la sesión con su `init_command` (un solo `SET`, enteros validados), también en el pool y en async. MariaDB
+  usa `max_statement_time` (corta cualquier sentencia, también escrituras); MySQL, `max_execution_time` (solo
+  `SELECT`, también `FOR UPDATE`). `lock_timeout` fija `lock_wait_timeout` e `innodb_lock_wait_timeout`. En
+  `get_connection_spec`, grupo `timeouts`, con ayuda propia por motor.
+- `execute_custom_result(timeout=…, read_only=True)` corta la consulta **en el servidor** también en MySQL y MariaDB
+  (antes solo PostgreSQL) y lanza `QueryTimeoutError`; la sesión vuelve después al plazo de la conexión. El
+  `QueryTimeoutError` también sale cuando corta el `query_timeout` de la conexión (errores 3024 y 1969).
+- **`tls_ca` en Oracle** (modo thin): con `tls_mode` `verify-ca` o `verify-full`, valida el certificado del servidor
+  con esa CA (un `ssl_context` de python-oracledb) en lugar del almacén del sistema, también en el pool, en async y en
+  el `Engine`. En modo thick da `CONNECTION_PARAM_INVALID` (la CA va en el wallet de `sqlnet.ora`). En
+  `get_connection_spec`, grupo `tls`, con la regla `applies_when` (solo con `oracle_client_mode=thin`): el formulario
+  no lo ofrece en thick. Cierra D14-8.
+- Banco: listener TCPS de Oracle 23 (`docker-compose.bench-oracle-tls.yml`, `scripts/bench_oracle_wallet.py`) y
+  `tests/integration/test_oracle_tls_own_ca.py`.
+
+### Changed
+
+- MariaDB: un `init_command` propio junto con `query_timeout` o `lock_timeout` se rechaza con
+  `CONNECTION_INIT_COMMAND_CONFLICT`. En async (aiomysql) nunca se envía el `SET NAMES utf8mb4` por defecto, tampoco
+  como prefijo de un `init_command` («SET NAMES utf8mb4, …» llega como «SET …»).
+- Readiness de MySQL/MariaDB: con `lock_timeout` en la conexión, el aviso de `innodb_lock_wait_timeout` bajo
+  (`mysql_session_lock_timeout_info`) pide subirlo en la conexión y no en el servidor.
+
+### Performance
+
+- **Recuento de coincidencias con PK simple en Oracle** (`count_matches`, `matches` de la vista previa y del borrado;
+  O13-1): las claves van en una colección `SYS.ODCINUMBERLIST` u `ODCIVARCHAR2LIST` (`IN (SELECT column_value FROM
+  TABLE(:keys))`), en bloques de 20 000, si la columna es numérica entera o decimal o de texto no Unicode y los valores
+  caben (texto de hasta 4000 bytes). 200 000 claves sobre 200 000 filas con 2 índices, mediana de 5: Oracle 23
+  3,72 → 0,10 s (−97 %), Oracle 11 (modo thick) 4,60 → 0,28 s (−94 %). `NUMBER(38)` llega exacto. Texto en una PK
+  numérica, `float`, fechas y `NVARCHAR2` siguen por la consulta de 7.1.0, con el mismo resultado.
+- **UPDATE paralelo de SQL Server** (`ParallelOptions(mode="auto")`, O13-2): con `OPENJSON` (7.2.0), 4 hilos ganan ya
+  desde 200 000 filas (pyodbc 1,74×, pymssql 2,37×; 1M con pyodbc 1,67×), así que el umbral de la regla baja de 1M a
+  200K. Medido con `scripts/bench_parallel.py` (calentamiento y 5 tandas alternas).
+- **G74, medido y sin cambio**: UPDATE y DELETE de Oracle siguen fila a fila. Con 200 000 filas y 2 índices (Oracle 23,
+  mediana de 5), frente a la vía actual (UPDATE 8,25 s, DELETE 13,21 s): `MERGE` con una colección por columna +9 %,
+  tabla temporal global + `MERGE` +9 %, `DELETE … IN (SELECT … TABLE(:keys))` −1 %, tabla temporal global + `DELETE`
+  −7 %; ninguna llega al 30 % que pedía el plan (en 7.2.0 tampoco `JSON_TABLE` ni la tabla temporal privada).
+
 ## [8.0.1] - 2026-12-15
 
 SemVer: PATCH. Corrige la traducción de los parámetros de Oracle de 7.x (G79 de util_bbdd_web).

@@ -182,6 +182,18 @@ repeticiones; tabla de 10 columnas de `scripts/bench_bulk.py`; SQL Server con py
 
   Oracle 23 Free (2 hilos de CPU como máximo) no gana en paralelo: `"auto"` lo deja en serie. Las ganancias de la tabla de
   arriba (1,39× y 1,89× con 4 hilos) y un INSERT de 1M en serie de 27,3 s salieron de tandas sin calentamiento.
+- SQL Server, UPDATE por `OPENJSON` (7.2.0), con el mismo protocolo (8.1.0, B3 del plan `2026-12-15-plan-pendientes`
+  de util_bbdd_web; mediana y p25–p75 en segundos). Gana con 4 hilos desde 200K, así que `"auto"` paraleliza el UPDATE
+  desde ese volumen (antes, desde 1M y con la medida fila a fila de la tabla de arriba):
+
+    | Driver | Filas | 1 hilo | 2 hilos | 4 hilos |
+    |---|---|---|---|---|
+    | pyodbc | 200K | 3,37 (3,33–3,41) | 2,42 (2,35–2,43) · 1,39× | 1,94 (1,94–1,94) · 1,74× |
+    | pyodbc | 1M | 16,49 (16,42–16,92) | 11,85 (11,77–11,98) · 1,39× | 9,85 (9,71–10,04) · 1,67× |
+    | pymssql | 200K | 3,74 (3,61–3,81) | 2,24 (2,23–2,26) · 1,67× | 1,58 (1,57–1,59) · 2,37× |
+
+  El paralelo acelera menos que con el UPDATE fila a fila (2,8×), pero sobre una base más rápida: 1M en serie pasa de
+  22,8 s a 16,5 s y con 4 hilos de 8,2 s a 9,9 s. pymssql con 1M no se midió (preparar cada tanda lleva ~6 min).
 
 #### Checkpoints, reanudación y reintentos
 
@@ -252,6 +264,18 @@ Los servidores de `docker-compose.bench.yml` son independientes de cualquier otr
 | MariaDB 11.4 | `util_bbdd_bench_mariadb` | 53307 (`UTIL_BBDD_BENCH_MARIADB_PORT`) | `bench`; además, `bench` puede crear y borrar bases `zz_util_bbdd_*` (lo necesita `test_update_auto_increment_mariadb.py`) |
 | SQL Server 2022 | `util_bbdd_bench_mssql` | 51433 (`UTIL_BBDD_BENCH_MSSQL_PORT`) | `bench` (la crea el healthcheck) |
 | Oracle 23 Free | `util_bbdd_bench_oracle` | 51521 (`UTIL_BBDD_BENCH_ORACLE_PORT`) | PDB `FREEPDB1`, usuario `bench` |
+
+Servidores opcionales, cada uno con su override (instrucciones en la cabecera de cada fichero y del test que lo usa;
+comprobados en 8.1.0, B4 del plan `2026-12-15-plan-pendientes` de util_bbdd_web):
+
+| Override | Qué añade | Test |
+|---|---|---|
+| `docker-compose.bench-tls.yml` | MariaDB con la CA propia de `scripts/bench_tls_certs.py` | `test_mariadb_tls_own_ca.py` |
+| `docker-compose.bench-hsqldb.yml` | Servidor HSQLDB en 59001 (el cliente necesita Java y el mismo jar) | `test_hsqldb_server.py` |
+| `docker-compose.bench-oracle-tls.yml` | Listener TCPS del Oracle 23 en 52484 (`UTIL_BBDD_BENCH_ORACLE_TCPS_PORT`), con el wallet de `scripts/bench_oracle_wallet.py` | `test_oracle_tls_own_ca.py` |
+
+La imagen *slim* de Oracle no trae `orapki` y su listener no abre un wallet PEM: `scripts/bench_oracle_wallet.py` lo
+crea en el equipo con Java y los jars de `orapki` de Maven Central (ver su cabecera).
 
 `scripts/bench_bulk.py` avisa en el log si la URL de un motor usa su puerto estándar (5432, 3306, 1433, 1521), porque
 entonces suele apuntar a otro servidor.

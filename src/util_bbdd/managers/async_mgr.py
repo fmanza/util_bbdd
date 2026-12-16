@@ -363,8 +363,9 @@ class AsyncDatabaseManager(AsyncCatalogFacade, DatabaseManagerSharedMixin):
         Args:
             sql: Consulta SQL a ejecutar.
             params: Diccionario de parámetros SQL (opcional).
-            timeout: Plazo en segundos (opcional). Con ``read_only=True`` en PostgreSQL también corta la consulta en
-                el servidor (``SET LOCAL statement_timeout``, D8-4).
+            timeout: Plazo en segundos (opcional). Con ``read_only=True`` en PostgreSQL, MySQL y MariaDB también corta
+                la consulta en el servidor (``statement_timeout``, D8-4; ``max_execution_time`` y
+                ``max_statement_time``, 8.1.0).
             read_only: Como en :meth:`execute_custom_many`.
             max_rows: Como en :meth:`execute_custom_many`.
 

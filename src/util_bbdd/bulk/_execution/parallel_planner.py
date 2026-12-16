@@ -73,7 +73,11 @@ def _rules() -> Mapping[tuple[Workload, str, Operation], ParallelRule]:
         ("memory", "mariadb", "update"): ParallelRule(4, 1_000_000, "UPDATE 1M: 22,2 s → 12,6 s con 4 hilos (1,8×)"),
         ("memory", "mariadb", "delete"): ParallelRule(2, 1_000_000, "DELETE 1M: 6,9 s → 4,5 s con 2 hilos (1,5×)"),
         ("memory", "mssql", "insert"): ParallelRule(4, 50_000, "INSERT 50K-1M: 2,4-2,8× con 4 hilos"),
-        ("memory", "mssql", "update"): ParallelRule(4, 1_000_000, "UPDATE 1M: 22,8 s → 8,2 s con 4 hilos (2,8×)"),
+        # UPDATE por OPENJSON (7.2.0): scripts/bench_parallel.py, 200K y 1M con 1/2/4 hilos, calentamiento y 5 tandas
+        # alternas (B3 del plan 2026-12-15 de util_bbdd_web); 2 hilos no llegan a 1,5× con pyodbc.
+        ("memory", "mssql", "update"): ParallelRule(
+            4, 200_000, "UPDATE OPENJSON 200K-1M: 1,7× con 4 hilos (pyodbc: 3,37 → 1,94 s; 1M 16,5 → 9,9 s)"
+        ),
         ("memory", "mssql", "delete"): ParallelRule(4, 1_000_000, "DELETE 1M: 3,0 s → 1,2 s con 4 hilos (2,5×)"),
         ("memory", "oracle", "insert"): ParallelRule(
             serial, 50_000, "INSERT 200K-1M: 0,94-1,04× con 2-4 hilos (5 tandas alternas, Oracle 23 Free)"

@@ -57,6 +57,7 @@ faltar en uno de ellos: compruébala con `exc.params.get(...)`).
 | `CONNECTION_ASYNC_BUILDER_MISSING` | `InvalidArgumentError` | `db_type` | `util_bbdd.connection.factory` |
 | `CONNECTION_CLOSE_MODE_INVALID` | `InvalidArgumentError` | `mode`, `supported` | `util_bbdd.connection.close` |
 | `CONNECTION_DB_TYPE_UNSUPPORTED` | `InvalidArgumentError` | `db_type` | `util_bbdd.connection.builder` |
+| `CONNECTION_INIT_COMMAND_CONFLICT` | `InvalidArgumentError` | `db_type`, `param` | `util_bbdd.connection.config` |
 | `CONNECTION_INIT_COMMAND_MULTIPLE_STATEMENTS` | `InvalidArgumentError` | `db_type`, `param` | `util_bbdd.connection.config` |
 | `CONNECTION_ORACLE_CLIENT_PATH_MISSING` | `InvalidArgumentError` | — | `util_bbdd.connection.oracle.connection_oracle`, `util_bbdd.connection.oracle.pool_connection_oracle` |
 | `CONNECTION_ORACLE_SERVICE_MISSING` | `InvalidArgumentError` | — | `util_bbdd.connection.config`, `util_bbdd.connection.oracle._dsn` |
@@ -65,7 +66,7 @@ faltar en uno de ellos: compruébala con `exc.params.get(...)`).
 | `CONNECTION_PARAM_ABOVE_MAXIMUM` | `InvalidArgumentError` | `db_type`, `issues`, `max`, `param` | `util_bbdd.connection.spec` |
 | `CONNECTION_PARAM_BELOW_MINIMUM` | `InvalidArgumentError` | `db_type`, `issues`, `min`, `param` | `util_bbdd.connection.config`, `util_bbdd.connection.spec` |
 | `CONNECTION_PARAM_CONFLICT` | `InvalidArgumentError` | `db_type`, `issues`, `param`, `replacement` | `util_bbdd.connection.migrate_params` |
-| `CONNECTION_PARAM_INVALID` | `InvalidArgumentError` | `db_type`, `issues`, `param`, `supported`, `value` | `util_bbdd.connection._tls`, `util_bbdd.connection.config`, `util_bbdd.connection.spec` |
+| `CONNECTION_PARAM_INVALID` | `InvalidArgumentError` | `db_type`, `issues`, `oracle_client_mode`, `param`, `supported`, `value` | `util_bbdd.connection._tls`, `util_bbdd.connection.config`, `util_bbdd.connection.spec` |
 | `CONNECTION_PARAM_MISSING` | `InvalidArgumentError` | `db_type`, `issues`, `param` | `util_bbdd.connection.config`, `util_bbdd.connection.spec` |
 | `CONNECTION_PARAM_NOT_APPLICABLE` | `InvalidArgumentError` | `db_type`, `issues`, `param`, `when` | `util_bbdd.connection.spec` |
 | `CONNECTION_PARAM_NOT_BOOLEAN` | `InvalidArgumentError` | `db_type`, `issues`, `param` | `util_bbdd.connection.config`, `util_bbdd.connection.spec` |

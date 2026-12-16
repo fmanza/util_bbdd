@@ -12,7 +12,7 @@
 | U-14.5 `readiness_catalog` | Hecho | `85c1911b` |
 | U-14.6 documentación | Hecho | `55965c53` |
 | AUDIT_CODE | GO (sin hallazgos bloqueantes) | — |
-| VERSION 8.0.0 | Hecho (local, sin tag ni push) | ver `git log` |
+| VERSION 8.0.0 | Hecho y publicado (PR #34, tag y release `v8.0.0`; comprobado 2026-12-15) | ver `git log` |
 
 ## Verificaciones hechas en PLAN (2026-12-12)
 

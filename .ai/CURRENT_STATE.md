@@ -1,8 +1,8 @@
 # CURRENT STATE — util_bbdd
 
-**Generado**: 2026-06-05 (cabecera y «Próximos pasos» actualizados el 2026-10-10 tras v1.0.0)  
+**Generado**: 2026-06-05 (cabecera y «Próximos pasos» actualizados el 2026-12-15 tras v8.0.1)  
 **Fuente**: Sesiones activas Mayo-31–Junio-05 + docs Zenical; `CHANGELOG.md` para `v0.11.0` a `v0.39.1` (la tabla de abajo no recoge todas las versiones intermedias: el detalle está en el CHANGELOG)  
-**Versión**: `v5.10.0` (2026-11-25, rama `feature/i18n-resultados`, PR #27 a `develop`; sin tag). Anteriores: `v5.9.1` (`1aa1d721`, tag `v5.9.1`), `v5.9.0` (`649c12c5`, tag `v5.9.0`), `v5.8.0` (`9f857c75`, tag `v5.8.0`), `v5.7.0` (`62aba299`, tag `v5.7.0`), `v5.6.0` (`f2ac916e`, tag `v5.6.0`), `v5.5.0` (`09fdf000`, tag local `v5.5.0`), `v5.4.0` (`35321259`, tag `v5.4.0`), `v5.3.0` (`2841111d`, tag `v5.3.0`), `v5.2.0` (`30e47bf1`, tag local `v5.2.0`), `v5.1.0` (`d7972dcd`, tag `v5.1.0`), `v5.0.0` (`f495b21d`, tag `v5.0.0`), `v4.6.0` (`27798dfb`, tag `v4.6.0`), `v4.5.0` (`71153646`, tag `v4.5.0`), `v4.4.0` (`97a1fd9c`, tag `v4.4.0`), `v4.3.0` (`0b6d3da4`, tag `v4.3.0`), `v4.2.0` (`5f7e0c1`, tag `v4.2.0`), `v4.1.0` (`4b67b05`, tag `v4.1.0`), `v4.0.1` (`871271d`), `v4.0.0` (`b842822f`), `v3.4.1` (`daa8be98`), `v3.4.0` (`d991c2bc`, tag local `v3.4.0`), `v3.3.0` (`2341c2e7`, tag local `v3.3.0`), `v3.2.1` (`22d33e6a`), `v3.2.0` (`ef742255`), `v3.1.2` (`274f563d`), `v3.1.1` (`5f11ffcb`), `v3.1.0` (`ea0507a7`), `v3.0.3` (`f655f03a`, tag `v3.0.3`), `v3.0.2` (`e858a1ce`, tag `v3.0.2`), `v3.0.1` (`4020e39c`), `v3.0.0` (`84b3264c`, tag `v3.0.0`), `v2.2.4` (`75f24ae7`), `v2.2.3` (`edb707a8`), `v2.2.2` (`252fe00f`), `v2.2.1` (`18962584`), `v2.2.0` (`a4afd8af`), `v2.1.0` (`eacd2eb1`), `v2.0.0` (`4e946e4c`), `v1.2.0` (`65b2071f`). Últimos tags: `v0.35.5` a `v0.44.0` (ver CHANGELOG), `v1.0.0`, `v1.1.0`, `v1.1.1`, `v1.2.0`, `v2.0.0`, `v2.1.0`, `v2.2.0`, `v2.2.1`  
+**Versión**: `v8.1.0` (2026-12-16, MINOR: bloques B6, B2, B3 y B4 del plan `2026-12-15-plan-pendientes` de util_bbdd_web; PR #36–#39 y release). Anteriores: `v8.0.1` (PR #35, tag `v8.0.1`), `v8.0.0` (PR #34, tag `v8.0.0`), `v7.2.1` (PR #33), `v7.2.0` (PR #31), `v7.1.0`, `v7.0.1`, `v7.0.0`, `v6.1.0`, `v6.0.0`, `v5.10.0`; el detalle de las anteriores, en la tabla de abajo y en el CHANGELOG  
 **Rama activa**: `develop`
 
 ---
@@ -84,6 +84,8 @@
 | `v7.0.1` | 2026-12-10 — **PATCH**: mínimos de las dependencias en las primeras versiones con wheels cp315 (pandas, matplotlib, pyodbc, psycopg2-binary, pymssql, mariadb) y `certifi>=2025.1.31`; `pandas-stubs>=3.1.2,<3.2`; sin cambios en la API (PR #29) |
 | `v7.1.0` | 2026-12-11 — **MINOR**: responsabilidades de util_bbdd_web (G62-G68): `GraphvizRenderError` (`DOC_GRAPHVIZ_FAILED`), `category` en las excepciones, `sanitize_error_message` pública y aplicada en bulk, `validators.validate_read_only`, `fingerprint()` en `DumpPlan`/`MigrationPlan` y `BulkCrud.preview`/`BulkPreview`; tests de los códigos de plantilla Word |
 | `v8.0.0` | 2026-12-15 — **MAJOR**: parámetros de conexión de util_bbdd_web (G77-G82): `get_connection_spec` (catálogo tipado con `kind`), vocabulario común (`tls_mode`, `connect_timeout`, `query_timeout`, `lock_timeout`, `pool_recycle`…) con rechazo de los nombres de 7.x y `migrate_conn_params`; readiness con `locale`, `error_code`, `check`/`category`/`purposes`, `purpose=`, comprobaciones de escritura y carga, `CatalogReadinessFacts` y `readiness_catalog`. Guía: `docs/guides/api_8_0_migration.md` |
+| `v8.0.1` | 2026-12-15 — **PATCH**: `migrate_conn_params("oracle", ...)` con `oracle_client_path` deja `oracle_client_mode='thick'` aunque `oracle_thick_mode` falte o sea `False` (en 7.x la ruta bastaba para thick); nota `ORACLE_CLIENT_MODE_EFFECTIVE`. Hotfix pedido desde util_bbdd_web (su sesión `2026-12-15-hotfix-oracle-client-mode`; la web lo cubre con su migración `0019`) | ✅ |
+| `v8.1.0` | 2026-12-16 — **MINOR**: `query_timeout`/`lock_timeout` en MySQL y MariaDB (`init_command` de la librería) y corte en el servidor de `execute_custom_result`; recuento de coincidencias de Oracle con colección `SYS.ODCI*LIST` (−97 %); UPDATE paralelo de SQL Server desde 200K; `tls_ca` de Oracle (thin) y banco completo (TCPS, MariaDB con CA propia, HSQLDB); `pytest` completo 7995 passed, 705 skipped | ✅ |
 | `v7.2.1` | 2026-12-12 — **PATCH**: el volcado copia en PostgreSQL las tablas con identity `GENERATED ALWAYS` (antes quedaban en error sin cargar nada); `pytest` completo 7734 passed, 684 skipped |
 | `v7.2.0` | 2026-12-11 — **MINOR**: rendimiento de la carga bulk de util_bbdd_web (G71-G73, G75, G76; G74 descartada por medición): `count_matches` con una consulta por motor, `BulkPreview.update_strategy`, `bulk_insert_from_chunks(disable_indexes=...)` y `last_maintenance_result`, COPY con `override_identity` en PostgreSQL, UPDATE de SQL Server por OPENJSON (rama `feat/ola13-carga-bulk`, commits locales) |
 | `v6.1.0` | 2026-11-30 — MINOR: `code` y `params` propios en los errores de configuración de la documentación (plantillas Word/Excel, mapa de trazabilidad con cada error por separado, documentación anterior, Mermaid); cierra G58 de util_bbdd_web |
@@ -151,6 +153,22 @@ en `zensical.toml`, sin `mkdocs.yml` ni plugins de MkDocs; el ZIP offline lo hac
 ---
 
 ## Próximos pasos
+
+**Pendientes tras v8.0.1** (inventario del 2026-12-15, revisando las sesiones de diciembre de los dos repositorios; plan: `util_bbdd_web/.ai/sessions/2026-12-15-plan-pendientes/PLAN.md`):
+
+| ID | Pendiente | Estado | Origen |
+|---|---|---|---|
+| G74 | Oracle: UPDATE y DELETE fila a fila (`executemany`), de 3 a 58 veces más lentos que el resto de motores | Cerrado 2026-12-16, medido sin cambio (B2): colecciones `TABLE(:arr)` y tabla temporal global, de −7 % a +9 % frente a la vía actual en Oracle 23; ni `JSON_TABLE` ni la tabla temporal privada en 7.2.0 | Ola 13; B2 del plan de la web |
+| O13-1 | Oracle: el recuento de coincidencias con PK simple sigue en ~77 s por millón de claves (G73 sin mejora en Oracle) | Resuelto en `develop` para 8.1.0 (B2): colección `SYS.ODCI*LIST`, −97 % en Oracle 23 y −94 % en Oracle 11 (la vía actual medida en el banco: 18,6 s por millón, no 77) | Ola 13; B2 del plan de la web |
+| O13-2 | UPDATE paralelo de SQL Server con `OPENJSON` sin medir (la regla de paralelo sigue con la medida fila a fila) | Resuelto en `develop` para 8.1.0 (B3): 4 hilos ganan desde 200K (pyodbc 1,74×, pymssql 2,37×); umbral de 1M a 200K | Ola 13; B3 del plan de la web |
+| O14-1 | TLS de Oracle (TCPS, `tls_ca`): el banco no lo expone | Resuelto en `develop` para 8.1.0 (B4): listener TCPS en el banco (`docker-compose.bench-oracle-tls.yml`) y `tls_ca` en modo thin; `test_oracle_tls_own_ca.py` 9 passed | Ola 14 (`2026-12-12-ola14-parametros-readiness`) |
+| O14-2 | `query_timeout`/`lock_timeout` en MySQL/MariaDB | Incluido (D-P5, 2026-12-15): revoca D14-4 con el `init_command` que compone la librería; bloque B6 del plan | Ola 14; plan `2026-12-15-plan-pendientes` |
+| O14-3 | Integración con HSQLDB (sin JVM en el equipo) y `test_mariadb_tls_own_ca` (el MariaDB del banco no tiene el override TLS) | Cerrado 2026-12-16 (B4): `test_mariadb_tls_own_ca.py` 9 passed con `docker-compose.bench-tls.yml`; HSQLDB 156 passed con `docker-compose.bench-hsqldb.yml` y JDK 25 en el equipo | Ola 14, AUDIT_CODE |
+| G7 | `SchemaComparator` recibe `Inspector` y no usa `SchemaSnapshot` (ADR-003) | Cerrado 2026-12-16: decisión documentada en ADR-003 (revisado en 6.0.0), no es deuda | `UTIL_BBDD_GAPS.md` de la web |
+| F5 | Issue ORA-03106 (`.ai/sessions/2026-10-01y-ora03106-repro/ISSUE_DRAFT.md`) | Cerrado sin publicar (D-P6, decisión del usuario 2026-12-15) | — |
+| S-1 | `bulk` con procesos | Aparcado (NO_GO hasta ≥ 10M filas/tabla) | — |
+
+Plan anterior: `.ai/sessions/2026-11-13b-plan-pendientes-post-5-6/PLAN_AUDIT_PLAN.md` (inventario verificado el 2026-11-13 tras v5.6.0; su tabla sigue abajo como histórico).
 
 **Plan vigente**: `.ai/sessions/2026-11-13b-plan-pendientes-post-5-6/PLAN_AUDIT_PLAN.md` (inventario verificado el 2026-11-13 tras v5.6.0; decisiones D1–D6 aceptadas con
 las opciones recomendadas). Anterior: `.ai/sessions/2026-10-10-plan-pendientes-post-1-0/PLAN_AUDIT_PLAN.md`. El historial de planes anteriores está en `CHANGELOG.md` y en

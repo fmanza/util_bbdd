@@ -10,9 +10,14 @@ Cuerpo de :func:`util_bbdd.bulk.preview.count_matches` (util_bbdd_web G73). Hast
   tipo de la PK y el nivel de compatibilidad es ≥ 130. Bloques de 20 000 claves.
 - **PK compuesta en MySQL, MariaDB y SQLite**: constructor de filas ``(a, b) IN ((…), …)`` (de 5 a 10 veces más
   rápido que el ``OR`` de ``AND``).
-- El resto (PK simple fuera de PostgreSQL y SQL Server, Oracle, HSQLDB…): como en 7.1.0. En Oracle 23 el ``IN`` de
-  filas es unas 46 veces **más lento** que el ``OR`` de ``AND`` (10 000 claves sobre 200 000 filas: 17,8 s frente a
-  0,38 s), así que queda fuera.
+- **PK simple en Oracle** (8.1.0, B2 del plan 2026-12-15 de util_bbdd_web): las claves en **una** colección
+  ``SYS.ODCINUMBERLIST`` u ``ODCIVARCHAR2LIST`` (``IN (SELECT column_value FROM TABLE(:keys))``), si la columna es
+  numérica entera o decimal o de texto no Unicode y los valores caben (texto de hasta 4000 bytes). Bloques de 20 000
+  claves. 200 000 claves sobre 200 000 filas con 2 índices: 3,72 → 0,10 s en Oracle 23 y 4,60 → 0,28 s en Oracle 11
+  (modo thick); ``NUMBER(38)`` llega exacto en los dos.
+- El resto (PK simple en MySQL, MariaDB, SQLite y HSQLDB; compuesta en Oracle y HSQLDB…): como en 7.1.0. En Oracle 23
+  el ``IN`` de filas es unas 46 veces **más lento** que el ``OR`` de ``AND`` (10 000 claves sobre 200 000 filas:
+  17,8 s frente a 0,38 s), así que queda fuera.
 
 Un bloque cuyos valores no admite la vía rápida (tipos mezclados, ``float`` en una PK entera, valores que no caben en
 OPENJSON…) va por la vía de 7.1.0. La semántica no cambia: claves deduplicadas, filas **distintas** del destino; una
@@ -23,6 +28,7 @@ from __future__ import annotations
 
 import datetime
 import decimal
+import logging
 import sqlite3
 import uuid
 
@@ -30,7 +36,7 @@ from collections.abc import Callable, Sequence
 from typing import Any, Final
 
 from sqlalchemy import Column, ColumnElement, Connection, Engine, Table, and_, func, or_, select, text, tuple_
-from sqlalchemy.types import Float, Integer, Numeric, String
+from sqlalchemy.types import Float, Integer, Numeric, String, Unicode
 
 from .delete_strategies import MSSQLOpenJsonDeleteStrategy, _openjson_payload, _sql_type
 
@@ -39,10 +45,16 @@ LEGACY_PK_BATCH: Final = 1000
 LEGACY_COMPOSITE_BATCH: Final = 200
 #: Claves por consulta con un parámetro por columna (PostgreSQL) o un único parámetro JSON (SQL Server).
 ARRAY_BATCH: Final = 20_000
+#: Claves por consulta con una colección ``SYS.ODCI*LIST`` de Oracle (son ``VARRAY(32767)``).
+ORACLE_COLLECTION_BATCH: Final = 20_000
+#: Bytes máximos de un elemento de ``SYS.ODCIVARCHAR2LIST`` (``VARCHAR2(4000)``).
+ORACLE_VARCHAR2_MAX_BYTES: Final = 4000
 #: Filas por ``(a, b) IN ((…), …)``.
 ROW_IN_BATCH: Final = 1000
 #: Dialectos con constructor de filas en ``IN`` para la PK compuesta.
 ROW_IN_DIALECTS: Final = frozenset({"mysql", "mariadb", "sqlite"})
+
+logger: logging.Logger = logging.getLogger(__name__)
 
 Key = tuple[Any, ...]
 Counter = Callable[[Connection, Table, list[Column[Any]], list[Key]], int | None]
@@ -97,6 +109,8 @@ def _fast_counter(dialect: str, pk_size: int) -> tuple[Counter | None, int]:
         return _count_postgresql, ARRAY_BATCH
     if dialect == "mssql":
         return _count_mssql, ARRAY_BATCH
+    if dialect == "oracle" and pk_size == 1:
+        return _count_oracle, ORACLE_COLLECTION_BATCH
     if pk_size > 1 and dialect in ROW_IN_DIALECTS:
         return _count_row_in, _row_in_batch(dialect, pk_size)
     return None, LEGACY_PK_BATCH if pk_size == 1 else LEGACY_COMPOSITE_BATCH
@@ -198,6 +212,51 @@ def _count_mssql(connection: Connection, table: Table, columns: list[Column[Any]
             f"JOIN OPENJSON(:keys_json) WITH ({with_clause}) AS _bulk_cnt_k ON {condition}"
         )
     return int(connection.execute(text(sql), {"keys_json": payload}).scalar_one())
+
+
+def _oracle_collection_type(column: Column[Any], values: list[Any]) -> str | None:
+    """Colección ``SYS`` para los valores de una PK de Oracle, o ``None`` si no encajan exactamente (vía de 7.1.0).
+
+    Un solo tipo de Python: enteros o ``Decimal`` en una columna numérica que no sea de coma flotante
+    (``ODCINUMBERLIST``), o texto en una columna de texto no Unicode, cada uno de hasta 4000 bytes
+    (``ODCIVARCHAR2LIST``, que convierte al juego de caracteres de la base). Texto en una PK numérica (claves leídas de
+    un CSV), ``float``, fechas o ``NVARCHAR2`` siguen por la vía de 7.1.0, que los compara igual que hasta ahora.
+    """
+    kinds = set(map(type, values))
+    if len(kinds) != 1:
+        return None
+    kind = kinds.pop()
+    column_type = column.type
+    if isinstance(column_type, Float):
+        return None
+    if isinstance(column_type, (Integer, Numeric)):
+        return "SYS.ODCINUMBERLIST" if kind in (int, decimal.Decimal) else None
+    if isinstance(column_type, String) and not isinstance(column_type, Unicode) and kind is str:
+        fits = all(len(value.encode("utf-8")) <= ORACLE_VARCHAR2_MAX_BYTES for value in values)
+        return "SYS.ODCIVARCHAR2LIST" if fits else None
+    return None
+
+
+def _count_oracle(connection: Connection, table: Table, columns: list[Column[Any]], keys: list[Key]) -> int | None:
+    """``IN (SELECT column_value FROM TABLE(:keys))`` con una colección ``SYS.ODCI*LIST`` (PK simple de Oracle).
+
+    ``None`` (vía de 7.1.0) si los valores no encajan en la colección o el driver no la crea.
+    """
+    values = [key[0] for key in keys]
+    type_name = _oracle_collection_type(columns[0], values)
+    if type_name is None:
+        return None
+    try:
+        collection = connection.connection.driver_connection.gettype(type_name).newobject(values)  # type: ignore[union-attr]
+    except Exception:  # sin acceso al tipo o driver sin colecciones: la vía de 7.1.0 da el mismo número
+        logger.debug(f"Recuento de Oracle sin colección {type_name}: vía de 7.1.0", exc_info=True)
+        return None
+    preparer = connection.dialect.identifier_preparer
+    sql = (
+        f"SELECT count(*) FROM {preparer.format_table(table)} WHERE {preparer.quote(columns[0].name)} IN "
+        f"(SELECT column_value FROM TABLE(:keys))"
+    )
+    return int(connection.execute(text(sql), {"keys": collection}).scalar_one())
 
 
 __all__: list[str] = ["count_pk_matches"]

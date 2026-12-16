@@ -131,6 +131,16 @@ def test_oracle_one_of_and_requires() -> None:
     assert spec.validate({**BASE["oracle"], "tls_mode": "verify-ca"}) == ()  # thin por defecto
 
 
+def test_oracle_tls_ca_only_applies_in_thin_mode() -> None:
+    """``tls_ca`` (8.1.0) es un ``ssl_context`` del modo thin: el spec lo dice como lo dice la configuración."""
+    spec = get_connection_spec("oracle")
+    ca = {**BASE["oracle"], "tls_mode": "verify-full", "tls_ca": "ca.pem"}
+    thick = spec.validate({**ca, "oracle_client_mode": "thick", "oracle_client_path": "/ic"})
+    assert [(i.code, i.params["param"]) for i in thick] == [("CONNECTION_PARAM_NOT_APPLICABLE", "tls_ca")]
+    assert spec.validate(ca) == ()  # thin por defecto
+    assert spec.validate({**ca, "oracle_client_mode": "thin"}) == ()
+
+
 def test_sqlserver_verify_full_and_odbc_driver_are_valid_for_any_driver() -> None:
     """El camino async siempre usa aioodbc: la restricción de pymssql se comprueba al conectar."""
     spec = get_connection_spec("sqlserver")

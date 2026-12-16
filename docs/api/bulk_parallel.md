@@ -78,7 +78,7 @@ Reglas medidas con los datos ya en memoria (fuente: [benchmarks](../guides/bench
 
 | Motor | INSERT (desde 50K filas) | UPDATE (desde 1M) | DELETE (desde 1M) |
 |---|---|---|---|
-| SQL Server | 4 hilos | 4 hilos | 4 hilos |
+| SQL Server | 4 hilos | 4 hilos, ya desde 200K (con `OPENJSON`; 8.1.0) | 4 hilos |
 | MySQL | 4 hilos | 4 hilos (con tabla temporal) | 2 hilos |
 | MariaDB | 4 hilos | 4 hilos (con tabla temporal) | 2 hilos |
 | PostgreSQL | En serie (≤ 1,2×) | 4 hilos (con `TEMP`) | 4 hilos |

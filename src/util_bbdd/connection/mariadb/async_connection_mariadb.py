@@ -12,17 +12,28 @@ from .._aiomysql import build_aiomysql_connect_kwargs
 from ..config import MariaDBConnectionConfig
 from ..params import ConnectionParamsManager
 
-#: MariaDB async no envía el ``init_command`` por defecto: su ``SET NAMES utf8mb4`` es del conector sync y pisaría
-#: ``charset``. Uno propio (distinto del por defecto) sí se envía (v0.39.2).
-MARIADB_AIOMYSQL_EXCLUDE: frozenset[str] = frozenset({"init_command"})
 _DEFAULT_INIT_COMMAND: str = MariaDBConnectionConfig.init_command
 
 
-def mariadb_aiomysql_exclude(driver_kwargs: dict[str, Any]) -> frozenset[str]:
-    """Claves de la config de MariaDB que no van a aiomysql: ``init_command`` solo si es el por defecto."""
-    if driver_kwargs.get("init_command") in (None, _DEFAULT_INIT_COMMAND):
-        return MARIADB_AIOMYSQL_EXCLUDE
-    return frozenset()
+def mariadb_aiomysql_init_command(driver_kwargs: dict[str, Any]) -> str | None:
+    """``init_command`` de la config de MariaDB para aiomysql, sin el ``SET NAMES utf8mb4`` por defecto.
+
+    Ese ``SET NAMES`` es del conector sync y en async pisaría ``charset`` (v0.39.2): con él solo, ``None``; seguido de
+    más asignaciones (``query_timeout`` y ``lock_timeout``, 8.1.0), un ``SET`` con ellas. Uno propio se envía tal cual.
+    """
+    command: str | None = driver_kwargs.get("init_command")
+    if command is None or command == _DEFAULT_INIT_COMMAND:
+        return None
+    prefix: str = f"{_DEFAULT_INIT_COMMAND}, "
+    return f"SET {command[len(prefix) :]}" if command.startswith(prefix) else command
+
+
+def mariadb_aiomysql_kwargs(driver_kwargs: dict[str, Any], connect: Any) -> dict[str, Any]:
+    """kwargs de ``aiomysql.connect`` (o ``create_pool``) para MariaDB, con ``mariadb_aiomysql_init_command``."""
+    kwargs: dict[str, Any] = build_aiomysql_connect_kwargs(driver_kwargs, connect, exclude=frozenset({"init_command"}))
+    if (command := mariadb_aiomysql_init_command(driver_kwargs)) is not None:
+        kwargs["init_command"] = command
+    return kwargs
 
 
 class AsyncMariaDBConnection:
@@ -32,12 +43,10 @@ class AsyncMariaDBConnection:
 
     @staticmethod
     def _map_connect_kwargs(conn_params: dict[str, Any]) -> dict[str, Any]:
-        """kwargs de ``aiomysql.connect`` para MariaDB (``init_command`` solo si es propio: ver ``mariadb_aiomysql_exclude``)."""
+        """kwargs de ``aiomysql.connect`` para MariaDB (``init_command``: ver ``mariadb_aiomysql_init_command``)."""
         import aiomysql
 
-        return build_aiomysql_connect_kwargs(
-            conn_params, aiomysql.connect, exclude=mariadb_aiomysql_exclude(conn_params)
-        )
+        return mariadb_aiomysql_kwargs(conn_params, aiomysql.connect)
 
     @staticmethod
     async def connect(conn_params: dict[str, Any], found_rows: bool = False) -> Any:

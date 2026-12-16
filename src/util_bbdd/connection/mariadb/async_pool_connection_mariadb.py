@@ -10,7 +10,6 @@ from typing import Any
 from util_bbdd._core.exceptions import ConnectionError
 
 from ...async_utils import maybe_await
-from .._aiomysql import build_aiomysql_connect_kwargs
 from ..close import (
     FORCE_CLOSE_TIMEOUT_SECONDS,
     AsyncCloseMode,
@@ -18,7 +17,7 @@ from ..close import (
     run_close_operation_async,
 )
 from ..params import ConnectionParamsManager
-from .async_connection_mariadb import mariadb_aiomysql_exclude
+from .async_connection_mariadb import mariadb_aiomysql_kwargs
 
 
 class AsyncMariaDBPool:
@@ -39,11 +38,7 @@ class AsyncMariaDBPool:
 
             pool_config = ConnectionParamsManager.get_pool_config("mariadb", conn_params)
             driver_kwargs: dict[str, Any] = pool_config.connection.to_driver_kwargs()
-            conn_kwargs: dict[str, Any] = build_aiomysql_connect_kwargs(
-                driver_kwargs,
-                aiomysql.connect,
-                exclude=mariadb_aiomysql_exclude(driver_kwargs),
-            )
+            conn_kwargs: dict[str, Any] = mariadb_aiomysql_kwargs(driver_kwargs, aiomysql.connect)
             close_timeout_seconds: float | None = pool_config.close_timeout
 
             cls.logger.debug(f"🔗 Creando pool MariaDB async (min=max={pool_config.pool_size})")
