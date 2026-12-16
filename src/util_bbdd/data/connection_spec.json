@@ -545,6 +545,15 @@
           "when": {
             "oracle_client_mode": "thin"
           }
+        },
+        {
+          "kind": "applies_when",
+          "params": [
+            "tls_ca"
+          ],
+          "when": {
+            "oracle_client_mode": "thin"
+          }
         }
       ]
     },
