@@ -142,7 +142,7 @@ un diccionario de 7.x, `migrate_conn_params` ([Migración a la API 8.0](api_8_0_
 | `postgresql` | `host`, `user`, `password`, `database` | `port`=5432, `schema` (→ `search_path`; nombres sin comillas separados por comas), `tls_mode`=`prefer` + `tls_ca`/`tls_cert`/`tls_key`, `connect_timeout`, `query_timeout`, `lock_timeout`, `application_name`, `keepalives`, pool (`pool_size`, `max_overflow`, `pool_timeout`, `pool_recycle`, `max_idle`) |
 | `mariadb` | `host`, `user`, `password`, `database` | `port`=3306, `unix_socket`, `charset`=utf8mb4, `init_command`=`"SET NAMES utf8mb4"`, `catalog_charset_mode`=`"auto"`, `autocommit`, `connect_timeout`, `read_timeout`, `write_timeout`, `query_timeout`, `lock_timeout` (ver [tiempos](#mysql-y-mariadb-query_timeout-y-lock_timeout)), pool, `tls_mode`=`disable` + `tls_ca`/`tls_cert`/`tls_key` (ver [TLS](#tls-tls_mode)) |
 | `mysql` | `host`, `user`, `password`, `database` | `port`=3306, `unix_socket`, `charset`, `autocommit`, `connect_timeout`, `read_timeout`, `write_timeout`, `query_timeout`, `lock_timeout` (ver [tiempos](#mysql-y-mariadb-query_timeout-y-lock_timeout)), pool, `tls_mode`=`prefer` + `tls_ca`/`tls_cert`/`tls_key` (`verify-full` exige `tls_ca`) |
-| `oracle` | `user`, `password` + **uno de** `service_name` / `sid` / `dsn` | `host`=localhost, `port`=1521, `tls_mode`=`disable` (TCPS; sin `dsn`), `connect_timeout`, `query_timeout`, `oracle_client_mode` (`thin`/`thick`), `oracle_client_path` (con `thick`), pool, `schema` (owner por defecto de los metadatos; sin él, el usuario; no cambia `CURRENT_SCHEMA`) |
+| `oracle` | `user`, `password` + **uno de** `service_name` / `sid` / `dsn` | `host`=localhost, `port`=1521, `tls_mode`=`disable` (TCPS; sin `dsn`), `tls_ca` (thin; 8.1.0), `connect_timeout`, `query_timeout`, `oracle_client_mode` (`thin`/`thick`), `oracle_client_path` (con `thick`), pool, `schema` (owner por defecto de los metadatos; sin él, el usuario; no cambia `CURRENT_SCHEMA`) |
 | `sqlserver` | `host`, `user`, `password`, `database` | `port`=1433, `schema`=`dbo`, `driver` (`pymssql`/`pyodbc`), `odbc_driver` (pyodbc; sin indicarlo, el «ODBC Driver NN for SQL Server» más reciente instalado y, si no hay ninguno, el 17), `tls_mode`=`prefer`, `connect_timeout`, `query_timeout`, `charset`, `use_mars` (pyodbc/aioodbc), pool |
 | `sqlite` | `database` (ruta al fichero) | `lock_timeout`=5, `isolation_level` (`""`/`DEFERRED`/`IMMEDIATE`/`EXCLUSIVE`) |
 | `hsqldb` | `user`, `jdbc_url`, `jdbc_jar` | `password`, `jdbc_driver`, `connection_properties` (propiedades JDBC). Sin Engine de SQLAlchemy ni pool: conexión nativa única |
@@ -184,13 +184,15 @@ con `CONNECTION_TLS_MODE_UNSUPPORTED`, que lista los admitidos en `supported`.
 | MariaDB async (aiomysql) | `disable` | `disable`, `require`, `verify-ca`, `verify-full` | — |
 | SQL Server (pyodbc, aioodbc) | `prefer` | `disable`, `prefer`, `require`, `verify-full` | `require` → `Encrypt=yes;TrustServerCertificate=yes`; `verify-full` → `Encrypt=yes;TrustServerCertificate=no` |
 | SQL Server (pymssql) | `prefer` | `disable`, `prefer`, `require` | La validación del certificado la decide FreeTDS (`freetds.conf`); con `require` la librería comprueba que la sesión va cifrada (requiere `VIEW SERVER STATE`; sin él solo avisa) |
-| Oracle (python-oracledb) | `disable` | `disable`, `verify-ca` (solo thin), `verify-full` | TCPS; sin `dsn` |
+| Oracle (python-oracledb) | `disable` | `disable`, `verify-ca` (solo thin), `verify-full` | TCPS; sin `dsn`. `tls_ca` (8.1.0) solo en thin; en thick, error: la CA va en el wallet de `sqlnet.ora`. `verify-full` compara el host con el CN y los SAN de tipo DNS del certificado, no con los de IP: conectar por nombre |
 
 ```python
 conn_params = {"host": "sql.example", "user": "app", "password": "pwd", "database": "ventas",
                "driver": "pyodbc", "odbc_driver": "ODBC Driver 18 for SQL Server", "tls_mode": "verify-full"}
 mariadb = {"host": "db.example", "user": "app", "password": "pwd", "database": "ventas",
            "tls_mode": "verify-ca", "tls_ca": "/etc/ssl/mariadb-ca.pem"}
+oracle = {"host": "ora.example", "port": 2484, "service_name": "VENTAS", "user": "app", "password": "pwd",
+          "tls_mode": "verify-full", "tls_ca": "/etc/ssl/oracle-ca.pem"}  # 8.1.0, modo thin
 ```
 
 Las rutas de `tls_ca`, `tls_cert` y `tls_key` pueden ser relativas al directorio de trabajo.

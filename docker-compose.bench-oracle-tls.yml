@@ -1,0 +1,18 @@
+# Opcional: TCPS en el Oracle 23 del banco (tls_mode y tls_ca de Oracle; B4 del plan 2026-12-15 de util_bbdd_web).
+#
+#   python scripts/bench_tls_certs.py                 # CA y certificado de servidor (IP:127.0.0.1) en build/bench_tls/
+#   python scripts/bench_oracle_wallet.py             # wallet con auto-login en build/bench_oracle_tls/wallet/ (orapki)
+#   docker compose -f docker-compose.bench.yml -f docker-compose.bench-oracle-tls.yml up -d --wait --force-recreate oracle
+#
+# TCPS en 127.0.0.1:52484 (UTIL_BBDD_BENCH_ORACLE_TCPS_PORT); TCP sigue en 51521. Recrear el contenedor borra sus datos
+# (la imagen no usa volumen): el usuario bench se vuelve a crear al arrancar. Volver a solo TCP: recrear solo con
+# docker-compose.bench.yml.
+name: util_bbdd_bench
+
+services:
+  oracle:
+    ports:
+      - "127.0.0.1:${UTIL_BBDD_BENCH_ORACLE_TCPS_PORT:-52484}:2484"
+    volumes:
+      - ./build/bench_oracle_tls/wallet:/opt/oracle/bench-wallet:ro
+      - ./scripts/bench_oracle_tls/10-tcps.sh:/container-entrypoint-startdb.d/10-tcps.sh:ro

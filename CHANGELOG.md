@@ -8,7 +8,8 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 SemVer: MINOR (8.1.0). Parámetros nuevos opcionales que, sin indicarlos, no cambian nada. Bloques B6 (D-P5) y B2 del
-plan `2026-12-15-plan-pendientes` de util_bbdd_web; B3 (umbral del UPDATE paralelo de SQL Server).
+plan `2026-12-15-plan-pendientes` de util_bbdd_web; B3 (umbral del UPDATE paralelo de SQL Server) y B4 (banco
+completo: `tls_ca` de Oracle).
 
 ### Added
 
@@ -20,6 +21,12 @@ plan `2026-12-15-plan-pendientes` de util_bbdd_web; B3 (umbral del UPDATE parale
 - `execute_custom_result(timeout=…, read_only=True)` corta la consulta **en el servidor** también en MySQL y MariaDB
   (antes solo PostgreSQL) y lanza `QueryTimeoutError`; la sesión vuelve después al plazo de la conexión. El
   `QueryTimeoutError` también sale cuando corta el `query_timeout` de la conexión (errores 3024 y 1969).
+- **`tls_ca` en Oracle** (modo thin): con `tls_mode` `verify-ca` o `verify-full`, valida el certificado del servidor
+  con esa CA (un `ssl_context` de python-oracledb) en lugar del almacén del sistema, también en el pool, en async y en
+  el `Engine`. En modo thick da `CONNECTION_PARAM_INVALID` (la CA va en el wallet de `sqlnet.ora`). En
+  `get_connection_spec`, grupo `tls`. Cierra D14-8.
+- Banco: listener TCPS de Oracle 23 (`docker-compose.bench-oracle-tls.yml`, `scripts/bench_oracle_wallet.py`) y
+  `tests/integration/test_oracle_tls_own_ca.py`.
 
 ### Changed
 

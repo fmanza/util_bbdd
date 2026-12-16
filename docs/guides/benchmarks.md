@@ -265,6 +265,18 @@ Los servidores de `docker-compose.bench.yml` son independientes de cualquier otr
 | SQL Server 2022 | `util_bbdd_bench_mssql` | 51433 (`UTIL_BBDD_BENCH_MSSQL_PORT`) | `bench` (la crea el healthcheck) |
 | Oracle 23 Free | `util_bbdd_bench_oracle` | 51521 (`UTIL_BBDD_BENCH_ORACLE_PORT`) | PDB `FREEPDB1`, usuario `bench` |
 
+Servidores opcionales, cada uno con su override (instrucciones en la cabecera de cada fichero y del test que lo usa;
+comprobados en 8.1.0, B4 del plan `2026-12-15-plan-pendientes` de util_bbdd_web):
+
+| Override | Qué añade | Test |
+|---|---|---|
+| `docker-compose.bench-tls.yml` | MariaDB con la CA propia de `scripts/bench_tls_certs.py` | `test_mariadb_tls_own_ca.py` |
+| `docker-compose.bench-hsqldb.yml` | Servidor HSQLDB en 59001 (el cliente necesita Java y el mismo jar) | `test_hsqldb_server.py` |
+| `docker-compose.bench-oracle-tls.yml` | Listener TCPS del Oracle 23 en 52484 (`UTIL_BBDD_BENCH_ORACLE_TCPS_PORT`), con el wallet de `scripts/bench_oracle_wallet.py` | `test_oracle_tls_own_ca.py` |
+
+La imagen *slim* de Oracle no trae `orapki` y su listener no abre un wallet PEM: `scripts/bench_oracle_wallet.py` lo
+crea en el equipo con Java y los jars de `orapki` de Maven Central (ver su cabecera).
+
 `scripts/bench_bulk.py` avisa en el log si la URL de un motor usa su puerto estándar (5432, 3306, 1433, 1521), porque
 entonces suele apuntar a otro servidor.
 

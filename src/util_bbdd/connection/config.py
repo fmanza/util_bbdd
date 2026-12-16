@@ -610,6 +610,10 @@ class OracleConnectionConfig:
     #: TLS (8.0.0; antes ``protocol``): ``disable`` (TCP), ``verify-ca`` (TCPS sin comprobar el nombre del servidor,
     #: solo thin) o ``verify-full`` (TCPS). python-oracledb siempre valida el certificado: no hay ``prefer``/``require``.
     tls_mode: TlsMode = "disable"
+    #: PEM de la CA que firmó el certificado del servidor (8.1.0; sin él, el almacén del sistema). Solo modo thin: el
+    #: modo thick toma la confianza del wallet de ``sqlnet.ora``. python-oracledb compara el host con el CN y los SAN
+    #: de tipo DNS del certificado, no con los de IP: con ``verify-full``, conectar por nombre.
+    tls_ca: str | None = None
     #: Segundos de espera al conectar (``tcp_connect_timeout`` de python-oracledb).
     connect_timeout: int = 20
     #: Segundos máximos de cada viaje de ida y vuelta al servidor (``Connection.call_timeout``); 0 = sin límite.
@@ -648,6 +652,14 @@ class OracleConnectionConfig:
                     "supported": ["thin", "thick"],
                 },
             )
+        tls_ca: str | None = _opt_str(params, "tls_ca")
+        if tls_ca and client_mode == "thick":
+            raise InvalidArgumentError(
+                f"Parametro invalido para {db_type}: tls_ca solo se aplica en modo thin (en thick, la CA va en el "
+                "wallet de sqlnet.ora)",
+                code="CONNECTION_PARAM_INVALID",
+                params={"db_type": db_type, "param": "tls_ca", "oracle_client_mode": client_mode},
+            )
         schema: str | None = _opt_str(params, "schema")
         if schema is not None and not cls._SCHEMA_PATTERN.fullmatch(schema):
             raise InvalidArgumentError(
@@ -667,6 +679,7 @@ class OracleConnectionConfig:
             oracle_client_path=_opt_str(params, "oracle_client_path"),
             oracle_client_mode=client_mode,
             tls_mode=parse_tls_mode(params, db_type, "disable", cls.TLS_MODES),
+            tls_ca=tls_ca,
             connect_timeout=_opt_int(params, "connect_timeout", db_type, 20),
             query_timeout=_opt_int(params, "query_timeout", db_type, 0),
             schema=schema,
@@ -693,6 +706,8 @@ class OracleConnectionConfig:
             payload["protocol"] = "tcps"
             if self.tls_mode == "verify-ca":
                 payload["ssl_server_dn_match"] = False
+            if self.tls_ca:
+                payload["tls_ca"] = self.tls_ca
         payload["tcp_connect_timeout"] = self.connect_timeout
         if self.query_timeout:
             payload["call_timeout"] = self.query_timeout * 1000

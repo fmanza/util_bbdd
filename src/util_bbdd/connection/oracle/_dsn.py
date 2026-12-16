@@ -6,6 +6,8 @@ from typing import Any
 
 from util_bbdd._core.exceptions import InvalidArgumentError
 
+from .._tls import ssl_context
+
 __all__: list[str] = ["apply_call_timeout", "build_oracle_dsn", "oracle_session_kwargs"]
 
 
@@ -45,13 +47,18 @@ def oracle_session_kwargs(conn_params: dict[str, Any]) -> dict[str, Any]:
     """kwargs de ``oracledb.connect``/``create_pool`` además de usuario, contraseña y DSN (8.0.0).
 
     ``tcp_connect_timeout`` (``connect_timeout``) y, con ``tls_mode="verify-ca"``, ``ssl_server_dn_match=False``
-    (TCPS validando el certificado pero no el nombre del servidor; solo modo thin).
+    (TCPS validando el certificado pero no el nombre del servidor; solo modo thin). Con ``tls_ca`` (8.1.0), un
+    ``ssl_context`` que valida con esa CA (modo thin); la comprobación del nombre la hace python-oracledb
+    (``ssl_server_dn_match``), no el contexto.
     """
     kwargs: dict[str, Any] = {}
     if conn_params.get("tcp_connect_timeout") is not None:
         kwargs["tcp_connect_timeout"] = conn_params["tcp_connect_timeout"]
     if conn_params.get("ssl_server_dn_match") is False:
         kwargs["ssl_server_dn_match"] = False
+    tls_ca: Any = conn_params.get("tls_ca")
+    if tls_ca:
+        kwargs["ssl_context"] = ssl_context("verify-ca", ca=str(tls_ca))
     return kwargs
 
 
