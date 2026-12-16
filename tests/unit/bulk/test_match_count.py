@@ -14,15 +14,17 @@ import numpy as np
 import pytest
 
 from sqlalchemy import Column, DateTime, Engine, Integer, MetaData, Numeric, String, Table, create_engine, insert
-from sqlalchemy.dialects import mssql, postgresql
-from sqlalchemy.types import Float
+from sqlalchemy.dialects import mssql, oracle, postgresql
+from sqlalchemy.types import NVARCHAR, Float
 
 from util_bbdd.bulk._execution import match_count
 from util_bbdd.bulk._execution.match_count import (
     _count_mssql,
+    _count_oracle,
     _count_postgresql,
     _fast_counter,
     _legacy_count,
+    _oracle_collection_type,
     _pg_column_ok,
     count_pk_matches,
 )
@@ -106,7 +108,7 @@ def test_numpy_scalars_and_empty(engine: Engine) -> None:
         ("oracle", 2, None),  # el IN de filas es ~46 veces más lento en Oracle 23
         ("sqlite", 2, "_count_row_in"),
         ("mysql", 1, None),
-        ("oracle", 1, None),
+        ("oracle", 1, "_count_oracle"),  # 8.1.0 (B2): colección SYS.ODCI*LIST
         ("hsqldb", 2, None),
     ],
 )
@@ -202,3 +204,77 @@ def test_mssql_sql_composite(monkeypatch: pytest.MonkeyPatch) -> None:
     sql, params = conn.executed[-1]
     assert "OPENJSON(:keys_json) WITH (a INTEGER '$[0]', b VARCHAR(10) '$[1]')" in sql
     assert params == {"keys_json": '[[1, "x"]]'}
+
+
+# --- 8.1.0 (B2 del plan 2026-12-15 de util_bbdd_web): PK simple de Oracle con una colección SYS.ODCI*LIST ------------
+
+
+@pytest.mark.parametrize(
+    ("values", "column_type", "expected"),
+    [
+        ([1, 2, 10**37], Integer(), "SYS.ODCINUMBERLIST"),
+        ([decimal.Decimal("1.5"), decimal.Decimal(2)], Numeric(10, 2), "SYS.ODCINUMBERLIST"),
+        (["a", "b"], String(20), "SYS.ODCIVARCHAR2LIST"),
+        (["ñ" * 2000], String(4000), "SYS.ODCIVARCHAR2LIST"),  # 4000 bytes justos
+        (["ñ" * 2001], String(4000), None),  # más de 4000 bytes
+        (["1", "2"], Integer(), None),  # claves de un CSV en una PK numérica: vía de 7.1.0
+        ([1.0, 2.0], Float(), None),
+        ([1, 2], Float(), None),
+        ([1, "2"], Integer(), None),
+        ([True, False], Integer(), None),
+        ([1, 2], String(10), None),
+        (["a"], NVARCHAR(10), None),  # NVARCHAR2: la colección convertiría al juego de caracteres de la base
+        ([datetime.datetime(2026, 1, 1)], DateTime(), None),
+    ],
+)
+def test_oracle_collection_type(values: list[Any], column_type: Any, expected: str | None) -> None:
+    assert _oracle_collection_type(Column("k", column_type), values) == expected
+
+
+class _OracleConnection:
+    """Conexión de SQLAlchemy de mentira: ``gettype`` del driver y ``execute`` que guarda SQL y parámetros."""
+
+    def __init__(self, fail_gettype: bool = False) -> None:
+        self.calls: list[tuple[str, dict[str, Any]]] = []
+        self.created: list[tuple[str, list[Any]]] = []
+        fail = fail_gettype
+        created = self.created
+
+        class _Type:
+            def __init__(self, name: str) -> None:
+                self.name = name
+
+            def newobject(self, values: list[Any]) -> tuple[str, list[Any]]:
+                created.append((self.name, values))
+                return (self.name, values)
+
+        class _Driver:
+            def gettype(self, name: str) -> _Type:
+                if fail:
+                    raise RuntimeError("ORA-04043")
+                return _Type(name)
+
+        self.connection = type("Fairy", (), {"driver_connection": _Driver()})()
+        self.dialect = oracle.dialect()
+
+    def execute(self, statement: Any, params: dict[str, Any]) -> Any:
+        self.calls.append((str(statement), params))
+        return type("Result", (), {"scalar_one": staticmethod(lambda: 7)})()
+
+
+def test_count_oracle_binds_one_collection() -> None:
+    table = Table("t", MetaData(), Column("id", Integer, primary_key=True))
+    conn = _OracleConnection()
+
+    assert _count_oracle(conn, table, [table.c.id], [(1,), (2,)]) == 7  # type: ignore[arg-type]
+    ((sql, params),) = conn.calls
+    assert sql == "SELECT count(*) FROM t WHERE id IN (SELECT column_value FROM TABLE(:keys))"
+    assert params == {"keys": ("SYS.ODCINUMBERLIST", [1, 2])}
+
+
+def test_count_oracle_falls_back_without_collection() -> None:
+    table = Table("t", MetaData(), Column("id", Integer, primary_key=True))
+    assert _count_oracle(_OracleConnection(fail_gettype=True), table, [table.c.id], [(1,)]) is None  # type: ignore[arg-type]
+    conn = _OracleConnection()
+    assert _count_oracle(conn, table, [table.c.id], [("1",)]) is None  # type: ignore[arg-type]
+    assert conn.calls == [] and conn.created == []
