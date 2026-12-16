@@ -442,6 +442,12 @@
           ]
         },
         {
+          "name": "tls_ca",
+          "group": "tls",
+          "type": "str",
+          "kind": "path"
+        },
+        {
           "name": "connect_timeout",
           "group": "timeouts",
           "type": "int",
