@@ -157,8 +157,8 @@ en `zensical.toml`, sin `mkdocs.yml` ni plugins de MkDocs; el ZIP offline lo hac
 
 | ID | Pendiente | Estado | Origen |
 |---|---|---|---|
-| G74 | Oracle: UPDATE y DELETE fila a fila (`executemany`), de 3 a 58 veces más lentos que el resto de motores | Abierto: ni `JSON_TABLE` ni una tabla temporal privada mejoraron en el spike de 7.2.0 | Ola 13 (`2026-12-11-ola13-carga-bulk`) |
-| O13-1 | Oracle: el recuento de coincidencias con PK simple sigue en ~77 s por millón de claves (G73 sin mejora en Oracle) | Abierto | Ola 13 |
+| G74 | Oracle: UPDATE y DELETE fila a fila (`executemany`), de 3 a 58 veces más lentos que el resto de motores | Cerrado 2026-12-16, medido sin cambio (B2): colecciones `TABLE(:arr)` y tabla temporal global, de −7 % a +9 % frente a la vía actual en Oracle 23; ni `JSON_TABLE` ni la tabla temporal privada en 7.2.0 | Ola 13; B2 del plan de la web |
+| O13-1 | Oracle: el recuento de coincidencias con PK simple sigue en ~77 s por millón de claves (G73 sin mejora en Oracle) | Resuelto en `develop` para 8.1.0 (B2): colección `SYS.ODCI*LIST`, −97 % en Oracle 23 y −94 % en Oracle 11 (la vía actual medida en el banco: 18,6 s por millón, no 77) | Ola 13; B2 del plan de la web |
 | O13-2 | UPDATE paralelo de SQL Server con `OPENJSON` sin medir (la regla de paralelo sigue con la medida fila a fila) | Sin medir | Ola 13 |
 | O14-1 | TLS de Oracle (TCPS, `tls_ca`): el banco no lo expone | Sin verificar; fuera de 8.0 (D14-8) | Ola 14 (`2026-12-12-ola14-parametros-readiness`) |
 | O14-2 | `query_timeout`/`lock_timeout` en MySQL/MariaDB | Incluido (D-P5, 2026-12-15): revoca D14-4 con el `init_command` que compone la librería; bloque B6 del plan | Ola 14; plan `2026-12-15-plan-pendientes` |

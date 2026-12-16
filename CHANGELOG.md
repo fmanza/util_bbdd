@@ -7,8 +7,8 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-SemVer: MINOR (8.1.0). Parámetros nuevos opcionales que, sin indicarlos, no cambian nada. Bloque B6 del plan
-`2026-12-15-plan-pendientes` de util_bbdd_web (D-P5).
+SemVer: MINOR (8.1.0). Parámetros nuevos opcionales que, sin indicarlos, no cambian nada. Bloques B6 (D-P5) y B2 del
+plan `2026-12-15-plan-pendientes` de util_bbdd_web.
 
 ### Added
 
@@ -28,6 +28,19 @@ SemVer: MINOR (8.1.0). Parámetros nuevos opcionales que, sin indicarlos, no cam
   como prefijo de un `init_command` («SET NAMES utf8mb4, …» llega como «SET …»).
 - Readiness de MySQL/MariaDB: con `lock_timeout` en la conexión, el aviso de `innodb_lock_wait_timeout` bajo
   (`mysql_session_lock_timeout_info`) pide subirlo en la conexión y no en el servidor.
+
+### Performance
+
+- **Recuento de coincidencias con PK simple en Oracle** (`count_matches`, `matches` de la vista previa y del borrado;
+  O13-1): las claves van en una colección `SYS.ODCINUMBERLIST` u `ODCIVARCHAR2LIST` (`IN (SELECT column_value FROM
+  TABLE(:keys))`), en bloques de 20 000, si la columna es numérica entera o decimal o de texto no Unicode y los valores
+  caben (texto de hasta 4000 bytes). 200 000 claves sobre 200 000 filas con 2 índices, mediana de 5: Oracle 23
+  3,72 → 0,10 s (−97 %), Oracle 11 (modo thick) 4,60 → 0,28 s (−94 %). `NUMBER(38)` llega exacto. Texto en una PK
+  numérica, `float`, fechas y `NVARCHAR2` siguen por la consulta de 7.1.0, con el mismo resultado.
+- **G74, medido y sin cambio**: UPDATE y DELETE de Oracle siguen fila a fila. Con 200 000 filas y 2 índices (Oracle 23,
+  mediana de 5), frente a la vía actual (UPDATE 8,25 s, DELETE 13,21 s): `MERGE` con una colección por columna +9 %,
+  tabla temporal global + `MERGE` +9 %, `DELETE … IN (SELECT … TABLE(:keys))` −1 %, tabla temporal global + `DELETE`
+  −7 %; ninguna llega al 30 % que pedía el plan (en 7.2.0 tampoco `JSON_TABLE` ni la tabla temporal privada).
 
 ## [8.0.1] - 2026-12-15
 

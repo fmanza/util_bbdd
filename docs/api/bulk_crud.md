@@ -150,6 +150,8 @@ Códigos: `BULK_PREVIEW_UNKNOWN_COLUMNS`, `BULK_PREVIEW_MAPPING_NOT_IN_FRAME`, `
 
 `matches` usa una consulta por bloque de claves (7.2.0): PostgreSQL `= ANY(CAST(:k AS tipo[]))` (con `unnest` si la
 PK es compuesta), SQL Server `OPENJSON` y, con PK compuesta, `(a, b) IN ((…), …)` en MySQL, MariaDB y SQLite (en Oracle, la consulta de 7.1.0: ahí el `IN` de filas es más lento).
+Con PK simple, Oracle usa desde 8.1.0 una colección `SYS.ODCINUMBERLIST` u `ODCIVARCHAR2LIST`
+(`IN (SELECT column_value FROM TABLE(:keys))`) si la columna es numérica entera o decimal o de texto no Unicode.
 La misma función está en `util_bbdd.bulk.preview.count_matches(engine, table, keys, pk)`.
 
 Con `operation="update"`, `update_strategy` (7.2.0) dice qué vía tomará el UPDATE (`BulkUpdateStrategy`):
