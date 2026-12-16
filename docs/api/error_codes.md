@@ -57,6 +57,7 @@ faltar en uno de ellos: compruébala con `exc.params.get(...)`).
 | `CONNECTION_ASYNC_BUILDER_MISSING` | `InvalidArgumentError` | `db_type` | `util_bbdd.connection.factory` |
 | `CONNECTION_CLOSE_MODE_INVALID` | `InvalidArgumentError` | `mode`, `supported` | `util_bbdd.connection.close` |
 | `CONNECTION_DB_TYPE_UNSUPPORTED` | `InvalidArgumentError` | `db_type` | `util_bbdd.connection.builder` |
+| `CONNECTION_INIT_COMMAND_CONFLICT` | `InvalidArgumentError` | `db_type`, `param` | `util_bbdd.connection.config` |
 | `CONNECTION_INIT_COMMAND_MULTIPLE_STATEMENTS` | `InvalidArgumentError` | `db_type`, `param` | `util_bbdd.connection.config` |
 | `CONNECTION_ORACLE_CLIENT_PATH_MISSING` | `InvalidArgumentError` | — | `util_bbdd.connection.oracle.connection_oracle`, `util_bbdd.connection.oracle.pool_connection_oracle` |
 | `CONNECTION_ORACLE_SERVICE_MISSING` | `InvalidArgumentError` | — | `util_bbdd.connection.config`, `util_bbdd.connection.oracle._dsn` |

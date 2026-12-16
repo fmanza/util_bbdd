@@ -16,7 +16,13 @@ from ..query.registry import QueryRegistry
 from ..query.resolver import QueryResolver
 from ..results import CustomQueryResult, ResultNormalizer, RowOrNone, Rows
 from ._oracle_numbers import prepare_query_cursor
-from ._read_only import is_server_timeout, read_only_statements, server_timeout_statements, validate_max_rows
+from ._read_only import (
+    is_server_timeout,
+    read_only_statements,
+    server_timeout_restore,
+    server_timeout_statements,
+    validate_max_rows,
+)
 
 # ``%`` literales en SQL para drivers pyformat (PyMySQL/aiomysql): todo ``%`` que no sea marcador (``%s``,
 # ``%(nombre)s``) ni esté ya escapado (``%%``) se duplica.
@@ -398,6 +404,7 @@ class SyncQueryExecutor:
         prelude, epilogue = read_only_statements(db_type) if read_only else ((), ())
         if read_only and server_timeout:
             prelude += server_timeout_statements(db_type, timeout)
+            epilogue += server_timeout_restore(db_type, timeout)
 
         try:
             self._raise_if_timed_out(deadline, timeout_msg)
@@ -589,11 +596,12 @@ class SyncQueryExecutor:
     ) -> CustomQueryResult:
         """Como :meth:`execute_custom_many`, pero devuelve también los nombres de columna (5.0.0, G42).
 
-        Con ``read_only`` y ``timeout``, en PostgreSQL el plazo también corta la consulta en el servidor
-        (``SET LOCAL statement_timeout``, D8-4).
+        Con ``read_only`` y ``timeout``, en PostgreSQL, MySQL y MariaDB el plazo también corta la consulta en el
+        servidor (``server_timeout_statements``; D8-4 y 8.1.0).
 
         Raises:
-            QueryTimeoutError: Si se supera ``timeout`` (en el cliente o, en PostgreSQL, en el servidor).
+            QueryTimeoutError: Si se supera ``timeout`` (en el cliente o, en PostgreSQL, MySQL y MariaDB, en el
+                servidor).
             DatabaseOperationError: Si falla la ejecución (el error original queda en ``__cause__``).
             ValueError: Si ``max_rows`` no es un entero ≥ 1, o ``read_only`` sin ``db_type`` válido.
         """

@@ -99,7 +99,6 @@ class MySQLReadinessValidator:
 
     def check_dynamic(self, connection: Any, conn_params: dict[str, Any]) -> list[AdvisoryFinding]:
         """Variables del servidor con ``MySQLVariableValidator``; un fallo deja los hallazgos ya obtenidos."""
-        _ = conn_params  # Lo exige el Protocol ReadinessValidator; el chequeo dinámico solo lee el servidor.
         findings: list[AdvisoryFinding] = []
         try:
             validator = MySQLVariableValidator(connection)
@@ -120,7 +119,7 @@ class MySQLReadinessValidator:
                 self._check_write_io_threads(current.get("innodb_write_io_threads")),
             )
             findings.extend(check for check in checks if check is not None)
-            findings.extend(self._write_findings(validator.read_text_variables()))
+            findings.extend(self._write_findings(validator.read_text_variables(), conn_params))
         except SQLAlchemyError as exc:
             # T-08: solo errores del servidor o del driver; un error de programación sube a EngineReadinessAdvisor,
             # que lo registra en WARNING con traza (antes, DEBUG).
@@ -147,8 +146,13 @@ class MySQLReadinessValidator:
         return AdvisoryFinding(level="OK", param="max_allowed_packet", current=current, recommendation="")
 
     @staticmethod
-    def _write_findings(values: dict[str, str]) -> list[AdvisoryFinding]:
-        """Escritura y carga (8.0.0): solo lectura, sql_mode, juego de caracteres, límites de la sesión y binlog."""
+    def _write_findings(values: dict[str, str], conn_params: dict[str, Any] | None = None) -> list[AdvisoryFinding]:
+        """Escritura y carga (8.0.0): solo lectura, sql_mode, juego de caracteres, límites de la sesión y binlog.
+
+        Con ``lock_timeout`` en ``conn_params`` (8.1.0), ``innodb_lock_wait_timeout`` es el de la conexión: el aviso lo
+        dice y no recomienda subirlo en el servidor.
+        """
+        lock_timeout: Any = (conn_params or {}).get("lock_timeout")
         findings: list[AdvisoryFinding] = []
         on = {name for name in ("read_only", "super_read_only") if values.get(name, "").upper() in ("ON", "1")}
         if "read_only" in values:
@@ -187,12 +191,15 @@ class MySQLReadinessValidator:
             if raw is None or not raw.strip().isdigit():
                 continue
             low = int(raw) < minimum
+            code = "mysql_session_timeout_info"
+            if name == "innodb_lock_wait_timeout" and lock_timeout not in (None, 0, "0", ""):
+                code = "mysql_session_lock_timeout_info"
             findings.append(
                 AdvisoryFinding(
                     level="INFO" if low else "OK",
                     param=name,
                     current=f"{raw}s",
-                    **(advice("mysql_session_timeout_info", param=name, minimum=minimum) if low else advice("")),
+                    **(advice(code, param=name, minimum=minimum) if low else advice("")),
                 )
             )
         if "log_bin" in values:

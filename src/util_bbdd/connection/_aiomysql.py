@@ -72,8 +72,8 @@ def build_aiomysql_connect_kwargs(
     Args:
         driver_kwargs: Salida de ``<Motor>ConnectionConfig.to_driver_kwargs()`` (o de la config de pool).
         connect: ``aiomysql.connect`` (se inspecciona su firma).
-        exclude: Claves que no se envían aunque el driver las admita. MariaDB excluye ``init_command``: su
-            ``SET NAMES utf8mb4`` es para el conector sync y en async pisaría ``charset``.
+        exclude: Claves que no se envían aunque el driver las admita. MariaDB excluye ``init_command`` y pone el
+            suyo (``mariadb_aiomysql_init_command``): su ``SET NAMES utf8mb4`` es para el conector sync.
     """
     kwargs: dict[str, Any] = {key: value for key, value in driver_kwargs.items() if key not in exclude}
     if "database" in kwargs:

@@ -7,6 +7,28 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+SemVer: MINOR (8.1.0). Parámetros nuevos opcionales que, sin indicarlos, no cambian nada. Bloque B6 del plan
+`2026-12-15-plan-pendientes` de util_bbdd_web (D-P5).
+
+### Added
+
+- **`query_timeout` y `lock_timeout` en MySQL y MariaDB** (`conn_params`, segundos, 0 = sin límite): la librería los
+  fija en la sesión con su `init_command` (un solo `SET`, enteros validados), también en el pool y en async. MariaDB
+  usa `max_statement_time` (corta cualquier sentencia, también escrituras); MySQL, `max_execution_time` (solo
+  `SELECT`, también `FOR UPDATE`). `lock_timeout` fija `lock_wait_timeout` e `innodb_lock_wait_timeout`. En
+  `get_connection_spec`, grupo `timeouts`, con ayuda propia por motor.
+- `execute_custom_result(timeout=…, read_only=True)` corta la consulta **en el servidor** también en MySQL y MariaDB
+  (antes solo PostgreSQL) y lanza `QueryTimeoutError`; la sesión vuelve después al plazo de la conexión. El
+  `QueryTimeoutError` también sale cuando corta el `query_timeout` de la conexión (errores 3024 y 1969).
+
+### Changed
+
+- MariaDB: un `init_command` propio junto con `query_timeout` o `lock_timeout` se rechaza con
+  `CONNECTION_INIT_COMMAND_CONFLICT`. En async (aiomysql) nunca se envía el `SET NAMES utf8mb4` por defecto, tampoco
+  como prefijo de un `init_command` («SET NAMES utf8mb4, …» llega como «SET …»).
+- Readiness de MySQL/MariaDB: con `lock_timeout` en la conexión, el aviso de `innodb_lock_wait_timeout` bajo
+  (`mysql_session_lock_timeout_info`) pide subirlo en la conexión y no en el servidor.
+
 ## [8.0.1] - 2026-12-15
 
 SemVer: PATCH. Corrige la traducción de los parámetros de Oracle de 7.x (G79 de util_bbdd_web).
