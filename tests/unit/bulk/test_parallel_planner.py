@@ -75,7 +75,7 @@ class TestMeasuredRules:
         assert _plan("mssql", rows=rows).workers == workers
 
     def test_below_the_smallest_measured_volume_is_serial(self) -> None:
-        plan = _plan("mssql", "update", rows=999_999)
+        plan = _plan("mssql", "update", rows=199_999)
         assert plan.workers == 1
         assert "menor volumen medido" in plan.reasons[-1]
 

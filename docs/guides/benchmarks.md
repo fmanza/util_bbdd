@@ -182,6 +182,18 @@ repeticiones; tabla de 10 columnas de `scripts/bench_bulk.py`; SQL Server con py
 
   Oracle 23 Free (2 hilos de CPU como máximo) no gana en paralelo: `"auto"` lo deja en serie. Las ganancias de la tabla de
   arriba (1,39× y 1,89× con 4 hilos) y un INSERT de 1M en serie de 27,3 s salieron de tandas sin calentamiento.
+- SQL Server, UPDATE por `OPENJSON` (7.2.0), con el mismo protocolo (8.1.0, B3 del plan `2026-12-15-plan-pendientes`
+  de util_bbdd_web; mediana y p25–p75 en segundos). Gana con 4 hilos desde 200K, así que `"auto"` paraleliza el UPDATE
+  desde ese volumen (antes, desde 1M y con la medida fila a fila de la tabla de arriba):
+
+    | Driver | Filas | 1 hilo | 2 hilos | 4 hilos |
+    |---|---|---|---|---|
+    | pyodbc | 200K | 3,37 (3,33–3,41) | 2,42 (2,35–2,43) · 1,39× | 1,94 (1,94–1,94) · 1,74× |
+    | pyodbc | 1M | 16,49 (16,42–16,92) | 11,85 (11,77–11,98) · 1,39× | 9,85 (9,71–10,04) · 1,67× |
+    | pymssql | 200K | 3,74 (3,61–3,81) | 2,24 (2,23–2,26) · 1,67× | 1,58 (1,57–1,59) · 2,37× |
+
+  El paralelo acelera menos que con el UPDATE fila a fila (2,8×), pero sobre una base más rápida: 1M en serie pasa de
+  22,8 s a 16,5 s y con 4 hilos de 8,2 s a 9,9 s. pymssql con 1M no se midió (preparar cada tanda lleva ~6 min).
 
 #### Checkpoints, reanudación y reintentos
 
