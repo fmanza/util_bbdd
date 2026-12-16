@@ -7,6 +7,8 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [8.1.0] - 2026-12-16
+
 SemVer: MINOR (8.1.0). Parámetros nuevos opcionales que, sin indicarlos, no cambian nada. Bloques B6 (D-P5) y B2 del
 plan `2026-12-15-plan-pendientes` de util_bbdd_web; B3 (umbral del UPDATE paralelo de SQL Server) y B4 (banco
 completo: `tls_ca` de Oracle).
