@@ -82,10 +82,8 @@ Luego planifica, implementa, audita y cierra versión.
 
 ### Contradicciones y referencias
 
-- Si una instrucción IA contradice `pyproject.toml` o el código real,
-  **prioriza el código real** y explicita el supuesto en tu respuesta
-- No propongas módulos, archivos o clases sin comprobar antes que existen en `src/util_bbdd/`
-  (usa `grep_search` / `file_search`)
+- Regla común: `SHARED_INSTRUCTIONS.md` § «Verificación contra el código real».
+- En Copilot Chat, comprueba la existencia con `grep_search` / `file_search`.
 
 ---
 
@@ -131,4 +129,4 @@ que no quedan referencias heredadas antes de cerrar un PR de instrucciones IA.
 
 ---
 
-*Actualizado: 2026-11-13*
+*Actualizado: 2026-12-17*

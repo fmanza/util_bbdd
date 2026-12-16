@@ -191,8 +191,7 @@ python scripts/gen_arquitectura_capas.py   # regenera el diagrama de capas e imp
 ```
 
 **Archivos de salida de pruebas y validación**: Todos los archivos `.txt` generados por tests de validación 
-(p.ej. `mariadb_test_results.txt`), benchmarks o logs deben guardarse en `build/logs/` en lugar de la raíz. 
-Actualizar los prompts de agentes y comandos de Claude Code para redirigir la salida en estos casos.
+(p.ej. `mariadb_test_results.txt`), benchmarks o logs deben guardarse en `build/logs/` en lugar de la raíz.
 
 ### Estrategia de tests
 - Managers y bulk: tests unitarios con SQLite en memoria (`":memory:"`); sin BD externas en CI.
@@ -347,6 +346,12 @@ No mezcles feature, hotfix y refactor salvo que el usuario lo pida explícitamen
 Si detectas instrucciones heredadas de otro proyecto, corrígelas o márcalas como
 deuda técnica con ruta exacta.
 
+### Verificación contra el código real
+
+- Antes de proponer un módulo, clase, ruta o comando, comprueba que existe en `src/util_bbdd/` o en el repositorio.
+- Si una instrucción IA contradice `pyproject.toml` o el código real, prioriza el código y explicita el supuesto
+  en la respuesta.
+
 ### Directrices para Futuras IAs — sección obligatoria en VERSION
 
 Cuando cierres una sesión (fase VERSION o `/version-closure`), puebla la sección
@@ -379,6 +384,7 @@ Usar formato: `**[área]**: <hecho verificable>`. El template está en
 | `.github/prompts/bootstrap_ai_config.prompt.md` | Todas | Trasladar esta configuración IA a otro proyecto (modelo PULL) |
 | `.ai/*.md` | Todas | Contexto persistente: producto, arquitectura |
 | `.ai/sessions/TEMPLATE/` | Todas | Plantilla canónica de artefactos de sesión |
+| `.github/skills/*/SKILL.md` | Todas (Claude Code vía su command) | Flujos largos con fases propias, invocados desde su command y su prompt |
 
 **Regla de oro**: Edita SHARED_INSTRUCTIONS.md primero. Luego sincroniza solo las
 especializaciones afectadas (`CLAUDE.md`, `.github/copilot-instructions.md`, `GEMINI.md`,
@@ -394,4 +400,4 @@ especializaciones afectadas (`CLAUDE.md`, `.github/copilot-instructions.md`, `GE
 
 ---
 
-*Actualizado: 2026-11-13*
+*Actualizado: 2026-12-17*

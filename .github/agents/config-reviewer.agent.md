@@ -24,13 +24,13 @@ Lee antes de responder:
 |---|---|
 | Canónico | `.github/SHARED_INSTRUCTIONS.md` |
 | Entry points | `CLAUDE.md`, `.github/copilot-instructions.md`, `GEMINI.md`, `.cursorrules` (y el de Codex si existe) |
-| Método | `.github/agents/*.agent.md`, `.github/prompts/*.prompt.md`, `.claude/commands/*.md` |
+| Método | `.github/agents/*.agent.md`, `.github/prompts/*.prompt.md`, `.claude/commands/*.md`, `.github/skills/*/SKILL.md` |
 | Reglas por ruta | `.github/instructions/*.instructions.md` |
 | Contexto persistente | `.ai/{product,architecture,runtime,glossary,standards}.md`, `.ai/sessions/TEMPLATE/` |
 | Documentación | `.github/DOCUMENTATION_STANDARD.md`, `zensical.toml` (solo si el cambio toca docs) |
-| Hooks | `.claude/settings.json` (versionado, solo hooks; nunca `settings.local.json`) |
+| Hooks | `.claude/settings.json` (versionado, solo hooks: sin bloque `permissions`; nunca `settings.local.json`) |
 
-Excluye `.ai/sessions/<fechas>/`, `.ai/doc_old/`, `doc_old/` y `site/`: son histórico, no configuración viva.
+Excluye `.ai/sessions/<fechas>/`, `.ai/audit/`, `.ai/doc_old/`, `doc_old/` y `site/`: son histórico, no configuración viva.
 
 ## Restricciones
 - NO edites archivos ni ejecutes comandos: solo lectura y búsqueda.

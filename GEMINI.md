@@ -17,13 +17,8 @@ Este fichero proporciona especialización para Gemini Code Assist al trabajar co
 
 ## Flujo de Trabajo Recomendado
 
-Para cambios estructurados, sigue el ciclo de vida definido en el proyecto:
-
-1. **PLAN**: Analizar el objetivo, alcance y riesgos. Contrastar con el código real antes de proponer cambios.
-2. **AUDIT_PLAN**: Verificar la viabilidad del plan y detectar expansiones de alcance no deseadas.
-3. **IMPLEMENT**: Ejecutar los cambios aplicando los estándares de calidad del proyecto.
-4. **AUDIT_CODE**: Revisión técnica independiente (bugs, edge cases, contratos, cobertura).
-5. **VERSION**: Cierre de versión, actualización de CHANGELOG y documentación de rollback.
+Para cambios no triviales: `PLAN → AUDIT_PLAN → IMPLEMENT → AUDIT_CODE → VERSION` (`SHARED_INSTRUCTIONS.md`
+§ «Flujo de trabajo»).
 
 Los prompts de cada flujo están en `.github/prompts/` (`new_feature`, `hotfix`, `refactor`,
 `audit_code`, `version_closure`…) y los roles en `.github/AGENTS.md`.
@@ -37,7 +32,7 @@ Los prompts de cada flujo están en `.github/prompts/` (`new_feature`, `hotfix`,
 - **Estilo, logging, f-strings y excepciones**: aplica `SHARED_INSTRUCTIONS.md` § «Principios de diseño»
   y la jerarquía de `util_bbdd._core.exceptions`.
 - **Comandos**: usa exactamente los de `SHARED_INSTRUCTIONS.md` § «Comandos de desarrollo».
-- Si una instrucción contradice `pyproject.toml` o el código real, prioriza el código y explicita el supuesto.
+- Verificación contra el código real: `SHARED_INSTRUCTIONS.md` § «Verificación contra el código real».
 
 ---
 
@@ -49,4 +44,4 @@ Los prompts de cada flujo están en `.github/prompts/` (`new_feature`, `hotfix`,
 
 ---
 
-*Actualizado: 2026-09-25*
+*Actualizado: 2026-12-17*

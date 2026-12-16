@@ -4,7 +4,7 @@
 
 ### Prerequisites
 
-- Python ≥3.12
+- Python: `requires-python` de `pyproject.toml` (hoy `>=3.15`)
 - pip, virtualenv (o conda)
 - Git
 - (Opcional) Docker Compose — para tests de integración con BD reales
@@ -17,8 +17,7 @@ cd util_bbdd
 python -m venv venv
 source venv/bin/activate       # Linux/Mac
 # venv\Scripts\activate        # Windows
-pip install -e ".[dev]"
-pip install -e ".[docs]"       # Para zensical build
+pip install -e ".[dev-full]"   # Entorno de referencia del CI (SHARED § «Comandos de desarrollo»)
 ```
 
 ### Project Root
@@ -37,31 +36,9 @@ pip install -e ".[docs]"       # Para zensical build
 
 ## Essential Commands
 
-```bash
-# Tests
-python -m pytest
-python -m pytest -v --cov=src/util_bbdd --cov-report=html
-
-# Lint y formato
-python -m ruff check src tests
-python -m ruff format src tests
-
-# Type-checking (2º arg: Protocols de la Regla #6, docs/architecture.md)
-python -m mypy src tests/unit/test_protocol_conformance.py
-
-# Build del paquete
-python -m build
-
-# Documentación
-zensical build --strict           # Build completo (el del CI)
-zensical serve                    # Preview local en http://localhost:8000
-
-# Distribución offline
-python scripts/build_docs_zip.py  # Genera dist/util_bbdd-docs-{version}.zip + SHA256
-
-# Diagrama de capas e imports (docs/architecture.md)
-python scripts/gen_arquitectura_capas.py  # Regenera SVG + CSS; falla si el dibujo no coincide con el código
-```
+Los comandos canónicos (tests, lint, formato, mypy, build, Zensical, ZIP offline y diagrama de capas) están en
+`.github/SHARED_INSTRUCTIONS.md` § «Comandos de desarrollo». Extra local: cobertura HTML con
+`python -m pytest -v --cov=src/util_bbdd --cov-report=html`.
 
 ## Database Testing
 

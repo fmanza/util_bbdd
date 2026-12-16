@@ -35,7 +35,6 @@ prompt discrepan, manda el prompt.
 | [`/performance-audit-bulk`](./.claude/commands/performance-audit-bulk.md) | Rendimiento de `bulk/` (INSERT/UPDATE/DELETE) | `performance_audit_bulk` | PLAN → AUDIT_PLAN → AUDIT_CODE → VERSION (impacto %) | `CRÍTICO \| SIGNIFICATIVO \| MODERADO \| LIMPIO` |
 | [`/performance-audit-dump`](./.claude/commands/performance-audit-dump.md) | Rendimiento de `dump/` (volcado) | `performance_audit_dump` + `performance_audit_dump_agent` | 5 fases → informe + roadmap (+ validación) | — |
 | [`/performance-audit-constraints`](./.claude/commands/performance-audit-constraints.md) | Rendimiento de desactivar constraints en carga masiva | `performance_audit_constraints` + `performance_audit_constraints_agent` | 5 fases: PLAN → AUDIT_PLAN → AUDIT_CODE → IMPROVEMENT_PLAN → VERSION | — |
-| [`/metadata-centralization`](./.claude/commands/metadata-centralization.md) | Centralizar la extracción de metadatos + rendimiento de introspección (permite romper API) | `metadata_centralization_audit_and_refactor` | PLAN → AUDIT_PLAN (→ IMPLEMENT por grupos → AUDIT_CODE → VERSION tras aprobación) | `GO \| GO_CONDICIONAL \| NO_GO` |
 | [`/documentation-architecture-audit`](./.claude/commands/documentation-architecture-audit.md) | Auditoría arquitectónica de módulos `doc/` + `analysis/` por motor (consolidación, duplicidades, seguridad, perf) | `doc_architecture_audit` | PLAN → AUDIT_ARCH → AUDIT_CODE → IMPROVE_PLAN → IMPLEMENT → VERIFY | `READY_FOR_RELEASE \| NEEDS_REWORK \| BLOCKED` |
 | [`/doc-generator`](./.claude/commands/doc-generator.md) | Generar o actualizar documentación funcional, técnica y ejemplos en `docs/` + `zensical.toml` | agente `documentation-generator` (§ Formato de salida) + `functional_doc`/`technical_doc` | 6 fases del agente Documentation Generator (inventario → funcional → técnica → ejemplos → `zensical.toml` → revisión) | — |
 | [`/config-review`](./.claude/commands/config-review.md) | Configuración IA (DRY, huérfanos, bootstrap) | `config_review` | ANÁLISIS → PLAN → AUDIT_PLAN (→ IMPLEMENT → AUDIT_CODE → VERSION tras aprobación) | `GO \| GO_CONDICIONAL \| NO_GO` |
@@ -88,25 +87,13 @@ Lee [`.claude/README.md`](./.claude/README.md) para detalles completos sobre hoo
   TESTING_GUIDE.md        ← Guía de testing con PostToolUse
 ```
 
-**Hooks de `.claude/settings.json`** (tras cada `Edit`/`Write`; informativos, no bloquean):
+**Hooks de `.claude/settings.json`** (tras cada `Edit`/`Write`: `ruff check`, `mypy src` rápido y recogida de
+`pytest`; informativos, no bloquean) y reparto `settings.json` (versionado, **solo** hooks) / `settings.local.json`
+(permisos y ajustes personales): [`.claude/README.md`](./.claude/README.md). No añadas permisos a `settings.json`.
 
-1. `ruff check src tests` — linting
-2. `mypy src` — type-checking rápido (el completo está en «Comandos de desarrollo»)
-3. `pytest --collect-only -q` — recogida de tests (`testpaths` de `pytest.ini`), sin ejecución
-
-Los hooks **no** aplican formato ni ejecutan la suite: antes de cerrar IMPLEMENT ejecuta tú
-`ruff format`, el `mypy` completo y `pytest` con los comandos de `.github/SHARED_INSTRUCTIONS.md`
-§ «Comandos de desarrollo», e itera si fallan.
-
-**Convención: Archivos de salida de pruebas**. Cuando ejecutes `python -m pytest` o generes
-archivos de resultados de validación durante slash commands, guarda los archivos `.txt` en `build/logs/`
-en lugar de la raíz. Ejemplos: `build/logs/mariadb_test_results.txt`, `build/logs/refactor_validation.txt`.
-Ver **Comandos de desarrollo** en `.github/SHARED_INSTRUCTIONS.md` para más detalles.
-
-**Qué va en cada fichero**: `settings.json` se versiona y contiene **solo** los hooks compartidos;
-los permisos («no volver a preguntar») y cualquier ajuste personal van a `settings.local.json`, que
-Claude Code usa por defecto para las aprobaciones. No añadas permisos de sesión a `settings.json`.
-Los hooks de `settings.local.json` se **suman** a los de `settings.json` (no los copies en ambos).
+Los hooks **no** aplican formato ni ejecutan la suite: antes de cerrar IMPLEMENT ejecuta tú `ruff format`, el `mypy`
+completo y `pytest` con los comandos de `.github/SHARED_INSTRUCTIONS.md` § «Comandos de desarrollo», e itera si
+fallan. Los `.txt` de resultados van a `build/logs/` (misma sección de SHARED).
 
 ---
 
@@ -158,4 +145,4 @@ Sigue `SHARED_INSTRUCTIONS.md` § «Gobernanza de plataformas IA». Específico 
 
 ---
 
-*Actualizado: 2026-11-13*
+*Actualizado: 2026-12-17*

@@ -57,7 +57,7 @@ Plantilla para commands nuevos, casos límite conocidos y guía de tests.
 
 Sí. Invocan `python` por nombre (resuelto vía `PATH`): abre Claude Code desde una terminal con el venv
 del proyecto activado (`.\venv\Scripts\Activate.ps1` en Windows, `source venv/bin/activate` en
-Linux/Mac). Instala las herramientas con `pip install -e ".[dev]"` (mismas versiones que CI).
+Linux/Mac). Instala el entorno de referencia del CI con `pip install -e ".[dev-full]"` (SHARED § «Comandos de desarrollo»).
 
 ### ¿Dónde reporto problemas con hooks?
 

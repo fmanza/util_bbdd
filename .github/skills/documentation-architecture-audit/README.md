@@ -11,13 +11,13 @@
 - **[`SKILL.md`](SKILL.md)** — Core skill definition with 6 phases (PLAN → AUDIT_ARCH → AUDIT_CODE → IMPROVE_PLAN → IMPLEMENT → VERIFY)
 
 ### CLAUDE Code Integration
-- **[`.claude/commands/documentation-architecture-audit.md`](../../.claude/commands/documentation-architecture-audit.md)** — Slash command entry point (`/documentation-architecture-audit`)
+- **[`.claude/commands/documentation-architecture-audit.md`](../../../.claude/commands/documentation-architecture-audit.md)** — Slash command entry point (`/documentation-architecture-audit`)
 
 ### Prompt & Workflow
 - **[`.github/prompts/doc_architecture_audit.prompt.md`](../../prompts/doc_architecture_audit.prompt.md)** — Complete workflow prompt with detailed tasks, inputs, outputs per phase
 
 ### Updated Files
-- **[`CLAUDE.md`](../../CLAUDE.md)** — Added new command to slash commands table
+- **[`CLAUDE.md`](../../../CLAUDE.md)** — Added new command to slash commands table
 
 ---
 
@@ -32,7 +32,7 @@ Open Claude Code and type:
 
 Objetivo: Auditoría y refactorización de arquitectura doc
 Fases: PLAN → AUDIT_ARCH → AUDIT_CODE → IMPROVE_PLAN → IMPLEMENT → VERIFY
-Motores: PostgreSQL, MySQL, MariaDB, Oracle, SQL Server, SQLite, Snowflake (todos)
+Motores: PostgreSQL, MySQL, MariaDB, Oracle, SQL Server, SQLite, HSQLDB (todos)
 Módulos: src/util_bbdd/doc/ + src/util_bbdd/analysis/
 Alcance: Consolidación módulos + eliminación duplicidades + mejoras seguridad + perf
 Breakability: Sí (API pública puede romperse, major version)
@@ -56,7 +56,7 @@ Alcance rápido: Sí (PostgreSQL + MySQL)
 
 ### Phase 1: PLAN (2–4 hours)
 - Map dependencies across `doc/`, `analysis/`, driver integration
-- Inventory motor-specific features per motor (PostgreSQL → MySQL → … → Snowflake)
+- Inventory motor-specific features per motor (PostgreSQL → MySQL → … → HSQLDB)
 - Identify consolidation candidates + quality gate definition
 - **Outputs:** `docs/audits/doc_audit_plan_{date}.md` + JSON metadata
 
@@ -107,9 +107,9 @@ Alcance rápido: Sí (PostgreSQL + MySQL)
 |---|---|---|
 | **Audience** | Senior Python engineer (manual execution) | Deep architecture knowledge required |
 | **Scope** | Complete `src/util_bbdd/` (doc/ + analysis/) | Full impact analysis needed |
-| **Motor sequence** | Sequential (PG → MySQL → … → Snowflake) | Depth-first; learning feeds into abstraction design |
+| **Motor sequence** | Sequential (PG → MySQL → … → HSQLDB) | Depth-first; learning feeds into abstraction design |
 | **Testing** | Hybrid (pytest fixtures + docker-compose) | Unit tests fast, integration tests real |
-| **API breakage** | Big-bang refactor (major version) | Cleaner codebase justifies disruption |
+| **API breakage** | Input `Compatibilidad` (default `compatible`; `breaking` = big-bang + MAJOR) | Romper la API exige decisión explícita (SemVer) |
 | **Perf baseline** | Conditional (only if AUDIT_CODE flags it) | Avoid unnecessary benchmarking overhead |
 | **Output format** | Markdown (human) + JSON (machine) | Readable reports + dashboard integration |
 
@@ -119,7 +119,7 @@ Alcance rápido: Sí (PostgreSQL + MySQL)
 
 - **[`.github/skills/drivers-connections-audit/SKILL.md`](../drivers-connections-audit/SKILL.md)** — Complements this skill; audits connection pooling architecture
 - **[`.github/prompts/doc_architecture_audit.prompt.md`](../../prompts/doc_architecture_audit.prompt.md)** — Full workflow prompt (use as reference)
-- **[`.claude/commands/documentation-architecture-audit.md`](../../.claude/commands/documentation-architecture-audit.md)** — CLAUDE slash command entry
+- **[`.claude/commands/documentation-architecture-audit.md`](../../../.claude/commands/documentation-architecture-audit.md)** — CLAUDE slash command entry
 
 ---
 

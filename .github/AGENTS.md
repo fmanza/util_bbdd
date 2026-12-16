@@ -16,7 +16,6 @@ Registro de agentes especializados en `.github/agents/` para orquestación del f
 /performance-audit-bulk
 /performance-audit-dump
 /performance-audit-constraints
-/metadata-centralization
 /documentation-architecture-audit
 /doc-generator
 /config-review
@@ -34,7 +33,7 @@ Registro de agentes especializados en `.github/agents/` para orquestación del f
 ### 1. **Workflow Director** (`workflow-director.agent.md`)
 - **Propósito**: Clasificar solicitudes, validar contexto mínimo, elegir fase siguiente
 - **Entrada**: Descripción de tarea por usuario
-- **Salida**: Clasificación (new_feature | hotfix | refactor | audit_code | security_review | tech_debt | maturity_assessment | performance_audit | documentation | config_review | version_closure)
+- **Salida**: Clasificación (new_feature | hotfix | refactor | audit_code | security_review | tech_debt | maturity_assessment | performance_audit | documentation | doc_architecture_audit | config_review | version_closure)
 - **Herramientas**: read, search
 - **Invocable**: Sí (primer paso del flujo recomendado en Copilot Chat; sin slash command)
 
@@ -43,7 +42,7 @@ Registro de agentes especializados en `.github/agents/` para orquestación del f
 - **Entrada**: Solicitud con contexto (objetivo, módulos, API, restricciones)
 - **Salida**: PLAN (rutas, componentes, tipos, riesgos) + AUDIT_PLAN (veredicto)
 - **Herramientas**: read, search
-- **Invocable**: Sí (fases new_feature, refactor, metadata-centralization)
+- **Invocable**: Sí (fases new_feature, refactor, tech_debt)
 
 ### 3. **Feature Implementer** (`feature-implementer.agent.md`)
 - **Propósito**: Ejecutar IMPLEMENT con alcance aprobado, aplicar cambios, validar tests
@@ -122,7 +121,6 @@ Registro de agentes especializados en `.github/agents/` para orquestación del f
 - **Criterios**: en `bulk/`, 10 áreas clave (batching, particionamiento, normalización SQL, conexiones, auditoría, memoria, SQL generation, DB-specific, PK sync, validation); en `dump/`, cuellos CB1–CB8
 - **Prompts base**: `performance_audit_bulk`, `performance_audit_dump` (+ `performance_audit_dump_agent`) y `performance_audit_constraints` (+ `performance_audit_constraints_agent`)
 - **Pre-requisito**: `engine_readiness_integration` — verificación del engine con `EngineReadinessAdvisor` antes de auditar `bulk`/`dump`, y dónde se muestran sus hallazgos (LOG, documentación, Excel de auditoría); guía en `docs/guides/engine_readiness_usage_guide.md`
-- **Apoyo en `/metadata-centralization`**: eje de rendimiento de la introspección (consultas por schema, caché, vista de catálogo por motor); el flujo lo dirige Plan Architect
 - **Diferencia con Code Auditor**: Code Auditor revisa bugs y arquitectura; Performance Auditor audita rendimiento con métricas cuantificables
 
 ### 11. **Version Closer** (`version-closer.agent.md`)
@@ -227,15 +225,16 @@ Ver el detalle completo de rutas, contexto obligatorio/opcional y mapeo por plat
 
 Personalizaciones por contexto:
 - **Prompts**: `.github/prompts/*.prompt.md` — un contrato de salida por flujo:
-  - 13 gemelos de los slash commands: `new_feature`, `hotfix`, `refactor`, `audit_code`, `security_review`, `tech_debt`, `maturity_assessment`, `performance_audit_bulk`, `performance_audit_dump`, `performance_audit_constraints`, `metadata_centralization_audit_and_refactor` (`/metadata-centralization`), `config_review`, `version_closure`
+  - Gemelos de los slash commands: `new_feature`, `hotfix`, `refactor`, `audit_code`, `security_review`, `tech_debt`, `maturity_assessment`, `performance_audit_bulk`, `performance_audit_dump`, `performance_audit_constraints`, `doc_architecture_audit` (`/documentation-architecture-audit`, con su skill), `config_review`, `version_closure`
   - 2 flujos operativos de agente: `performance_audit_dump_agent`, `performance_audit_constraints_agent`
-  - Documentación: arquetipos `functional_doc`, `technical_doc`, `guide_doc`, `example_doc`, `architecture_doc`, `landing_doc`, `onboarding_dev`, `normative_traceability`, y `documentation_review`
+  - Documentación: arquetipos `functional_doc`, `technical_doc`, `guide_doc`, `example_doc`, `architecture_doc`, `landing_doc`, `onboarding_dev`, `normative_traceability`, `zensical_nav_update` (apoyo de `/doc-generator`) y `documentation_review`
   - Proyectos derivados: `web_project_bootstrap` (crea `util_bbdd_web`, la aplicación web multiusuario que consume esta librería, con su configuración IA y su roadmap por fases)
   - Apoyo: `bootstrap_ai_config`, `engine_readiness_integration` (pre-requisito de las auditorías de rendimiento) y el análisis de reutilización `code_reusability_architecture` (+ `_quick`; guía en `docs/guides/code_reusability_analysis_guide.md`)
   - Diseño acotado (solo PLAN + AUDIT_PLAN): `doc_markdown_feature` (formato Markdown de `DatabaseDocumentation` con Mermaid ER, paginación, trazabilidad para IA, Zensical, descarga y versionado)
   - Diseño acotado (**ejecutado en v0.29.0**, se conserva como referencia): `audit_module` (módulo de auditoría centralizado para `bulk`/`dump`/`migrate`; ADR-002; línea base en `.ai/audit/audit_module_baseline_inventory.md`, con las rutas anteriores al traslado)
   - Sin conteos fijos: el listado real es la carpeta.
 - **Instrucciones**: `.github/instructions/*.instructions.md` — reglas por tipo de archivo
+- **Skills**: `.github/skills/*/SKILL.md` — flujos largos con fases propias: `documentation-architecture-audit` (usada por su command y su prompt) y `drivers-connections-audit` (cerrada en v0.39.1; registros en `.ai/audit/drivers_connections/`)
 - **Hooks**: `.claude/settings.json` — hooks PostToolUse (ruff check, mypy, recogida de pytest)
 - **Entry points**: `CLAUDE.md`, `.github/copilot-instructions.md`, `GEMINI.md`, `.cursorrules`, `AGENTS.md` (raíz, Codex)
 
@@ -245,7 +244,7 @@ Modificar un agente: editar su archivo `.agent.md` en `.github/agents/`.
 
 ## Nota: Asimetría slash commands ↔ agentes
 
-Los **slash commands** de Claude Code (`.claude/commands/`) cubren 15 flujos (new-feature, hotfix, refactor, audit-code, security-review, tech-debt, maturity-assessment, performance-audit-bulk, performance-audit-dump, performance-audit-constraints, metadata-centralization, documentation-architecture-audit, doc-generator, config-review, version-closure); cada uno es un envoltorio fino sobre su prompt gemelo, salvo `/doc-generator`, que envuelve al agente Documentation Generator: su contrato es la sección «Formato de salida al usuario» del agente.
+Los **slash commands** de Claude Code (`.claude/commands/`) cubren 14 flujos (new-feature, hotfix, refactor, audit-code, security-review, tech-debt, maturity-assessment, performance-audit-bulk, performance-audit-dump, performance-audit-constraints, documentation-architecture-audit, doc-generator, config-review, version-closure); cada uno es un envoltorio fino sobre su prompt gemelo, salvo `/doc-generator`, que envuelve al agente Documentation Generator: su contrato es la sección «Formato de salida al usuario» del agente.
 
 Los **agentes** (`.github/agents/`) son 13: 10 que respaldan los slash commands (`plan-architect`, `feature-implementer`, `hotfix-responder`, `code-auditor`, `security-reviewer`, `maturity-assessment`, `performance-auditor`, `config-reviewer`, `version-closer`, `documentation-generator`) más `documentation-reviewer`, `explore` y `workflow-director` (clasificador, primer paso del flujo en Copilot Chat). `documentation-reviewer` no tiene slash command: se invoca por lenguaje natural (Claude Code) o mediante su prompt (Copilot Chat).
 
@@ -253,4 +252,4 @@ Gobernanza entre plataformas: [`SHARED_INSTRUCTIONS.md`](SHARED_INSTRUCTIONS.md)
 
 ---
 
-*Actualizado: 2026-11-23*
+*Actualizado: 2026-12-17*

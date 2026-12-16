@@ -2,7 +2,7 @@
 
 ## Descripción
 
-**util_bbdd** es una librería Python especializada en operaciones de base de datos para múltiples motores (MariaDB, MySQL, PostgreSQL, Oracle, SQLite, SQL Server, HSQLDB, Redshift, Snowflake). Proporciona abstracción unificada con operaciones CRUD en lote, auditoría automática, gestión de conexiones con pool singleton, y análisis de relaciones.
+**util_bbdd** es una librería Python especializada en operaciones de base de datos para múltiples motores (MariaDB, MySQL, PostgreSQL, Oracle, SQLite, SQL Server, HSQLDB). Proporciona abstracción unificada con operaciones CRUD en lote, auditoría automática, gestión de conexiones con pool singleton, y análisis de relaciones.
 
 **Versión:** ver `pyproject.toml` y `.ai/CURRENT_STATE.md` | **Estado:** Estable | **Python:** `requires-python` de `pyproject.toml`
 
@@ -20,8 +20,6 @@
 | SQLite     | ✅   | ✅    | `aiosqlite`       |
 | SQL Server | ✅   | ✅    | `aioodbc`         |
 | HSQLDB     | ✅   | ❌    | Solo sync         |
-| Redshift   | ✅   | ❌    | Via PostgreSQL    |
-| Snowflake  | ✅   | ❌    | Via SQLAlchemy    |
 
 ## Capacidades Principales
 

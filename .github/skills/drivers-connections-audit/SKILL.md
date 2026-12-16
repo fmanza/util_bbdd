@@ -27,7 +27,7 @@ status: "CERRADA: FASES 1-6 ejecutadas (2026-10-08/09); FASE 4 en v0.35.9-v0.39.
 > (Opción B acotada, GO_CONDICIONAL) → FASE 4 en v0.35.9–v0.39.0 (B6, B5, B4, B3, hotfix Oracle async, B1, CS, B2) →
 > FASE 5 (APROBADO CON CONDICIONES; F1/F2 corregidos en v0.39.1) → FASE 6 (ADR-005 y deuda en `docs/roadmap.md`).
 > Sesiones: `.ai/sessions/2026-10-08*` y `.ai/sessions/2026-10-09-*`. Esta skill queda como plantilla reutilizable:
-> antes de volver a ejecutarla, contrastar sus premisas con el código (ver `CORRECTIONS_APPLIED.md`).
+> antes de volver a ejecutarla, contrastar sus premisas con el código (ver `.ai/audit/drivers_connections/CORRECTIONS_APPLIED.md`).
 
 ## FASE 1: RECONNAISSANCE (Lectura)
 
