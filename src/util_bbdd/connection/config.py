@@ -166,6 +166,27 @@ def _single_statement(sql: str, param: str, db_type: str) -> str:
     return sql
 
 
+def _session_timeouts(db_type: str, query_timeout: int, lock_timeout: int) -> tuple[str, ...]:
+    """Asignaciones ``SESSION …`` de ``query_timeout`` y ``lock_timeout`` (segundos; 0 = no se fija) (8.1.0, B6).
+
+    Solo enteros ya validados (``_opt_int``): nunca texto de ``conn_params``. MariaDB corta cualquier sentencia con
+    ``max_statement_time`` (segundos); MySQL solo los ``SELECT`` (también ``FOR UPDATE``, no las escrituras) con
+    ``max_execution_time`` (milisegundos). ``lock_timeout`` fija la espera por bloqueos de metadatos
+    (``lock_wait_timeout``) y de filas de InnoDB (``innodb_lock_wait_timeout``); los dos agotados dan el error 1205.
+    Comprobado en el banco con MySQL 8.4 y MariaDB 11.4 (errores 3024 y 1969).
+    """
+    assignments: list[str] = []
+    if query_timeout:
+        if db_type == "mysql":
+            assignments.append(f"SESSION max_execution_time = {query_timeout * 1000}")
+        else:
+            assignments.append(f"SESSION max_statement_time = {query_timeout}")
+    if lock_timeout:
+        assignments.append(f"SESSION lock_wait_timeout = {lock_timeout}")
+        assignments.append(f"SESSION innodb_lock_wait_timeout = {lock_timeout}")
+    return tuple(assignments)
+
+
 @dataclass(frozen=True)
 class MariaDBConnectionConfig:
     host: str
@@ -180,6 +201,10 @@ class MariaDBConnectionConfig:
     write_timeout: int = 60
     charset: str = "utf8mb4"
     init_command: str = "SET NAMES utf8mb4"
+    #: Segundos máximos de cada sentencia (``max_statement_time``; también corta escrituras); 0 = sin límite (8.1.0).
+    query_timeout: int = 0
+    #: Segundos máximos de espera por un bloqueo de filas o de metadatos; 0 = sin límite (8.1.0).
+    lock_timeout: int = 0
     #: TLS (8.0.0): ``disable`` | ``require`` | ``verify-ca`` | ``verify-full`` (este, solo con el driver async:
     #: Connector/Python sync no comprueba el nombre del host) y los ficheros PEM de CA, certificado y clave.
     tls_mode: TlsMode = "disable"
@@ -208,6 +233,16 @@ class MariaDBConnectionConfig:
         init_command = _single_statement(
             _opt_str(params, "init_command") or "SET NAMES utf8mb4", "init_command", db_type
         )
+        query_timeout = _opt_int(params, "query_timeout", db_type, 0)
+        lock_timeout = _opt_int(params, "lock_timeout", db_type, 0)
+        if (query_timeout or lock_timeout) and init_command != cls.init_command:
+            # Los tiempos van en el init_command que compone la librería: no se mezclan con SQL propio (D-P9).
+            raise InvalidArgumentError(
+                f"Parametro invalido para {db_type}: init_command propio no se combina con query_timeout ni "
+                f"lock_timeout; quite init_command o ponga los tiempos en su propio SET",
+                code="CONNECTION_INIT_COMMAND_CONFLICT",
+                params={"db_type": db_type, "param": "init_command"},
+            )
         return cls(
             host=_require_str(params, "host", db_type),
             user=_require_str(params, "user", db_type),
@@ -221,12 +256,21 @@ class MariaDBConnectionConfig:
             write_timeout=_to_int(params.get("write_timeout", 60), "write_timeout", db_type, min_value=0),
             charset=charset,
             init_command=init_command,
+            query_timeout=query_timeout,
+            lock_timeout=lock_timeout,
             tls_mode=parse_tls_mode(params, db_type, "disable", cls.TLS_MODES),
             tls_ca=_opt_str(params, "tls_ca"),
             tls_cert=_opt_str(params, "tls_cert"),
             tls_key=_opt_str(params, "tls_key"),
             catalog_charset_mode=_catalog_charset_mode(params, db_type),
         )
+
+    @property
+    def session_init_command(self) -> str:
+        """``init_command`` del conector sync: el SET NAMES por defecto (o el propio) más ``query_timeout`` y
+        ``lock_timeout`` en el mismo ``SET`` (una sola sentencia, como exige ``_single_statement``)."""
+        timeouts = _session_timeouts("mariadb", self.query_timeout, self.lock_timeout)
+        return ", ".join((self.init_command, *timeouts)) if timeouts else self.init_command
 
     def _tls_kwargs(self) -> dict[str, Any]:
         """``tls_mode`` en el formato de MariaDB Connector/Python (``{}`` sin TLS).
@@ -262,7 +306,8 @@ class MariaDBConnectionConfig:
             "write_timeout": self.write_timeout,
             # Para aiomysql (async); mariadb.connect/ConnectionPool no lo admiten y lo quitan MariaDBConnection y PoolConnection
             "charset": self.charset,
-            "init_command": self.init_command,  # SET NAMES utf8mb4 por defecto; SQL de conn_params (frontera de confianza)
+            # SET NAMES utf8mb4 por defecto (SQL de conn_params: frontera de confianza) más los tiempos (8.1.0)
+            "init_command": self.session_init_command,
         }
         if self.unix_socket:
             payload["unix_socket"] = self.unix_socket
@@ -321,6 +366,10 @@ class MySQLConnectionConfig:
     read_timeout: int = 30
     write_timeout: int = 60
     charset: str | None = None
+    #: Segundos máximos de un ``SELECT`` (``max_execution_time``: MySQL no corta escrituras); 0 = sin límite (8.1.0).
+    query_timeout: int = 0
+    #: Segundos máximos de espera por un bloqueo de filas o de metadatos; 0 = sin límite (8.1.0).
+    lock_timeout: int = 0
     #: TLS (8.0.0) y los ficheros PEM. ``prefer`` (por defecto) es el modo PREFERRED de PyMySQL 2.x: TLS sin validar
     #: si el servidor lo ofrece (aiomysql no lo negocia: sin TLS); ``disable`` lo apaga (``ssl_disabled``).
     #: ``verify-full`` exige ``tls_ca`` (sin CA, PyMySQL no comprueba el nombre del host).
@@ -349,6 +398,8 @@ class MySQLConnectionConfig:
             read_timeout=_to_int(params.get("read_timeout", 30), "read_timeout", db_type, min_value=0),
             write_timeout=_to_int(params.get("write_timeout", 60), "write_timeout", db_type, min_value=0),
             charset=_opt_str(params, "charset"),
+            query_timeout=_opt_int(params, "query_timeout", db_type, 0),
+            lock_timeout=_opt_int(params, "lock_timeout", db_type, 0),
             tls_mode=parse_tls_mode(params, db_type, "prefer", cls.TLS_MODES),
             tls_ca=_opt_str(params, "tls_ca"),
             tls_cert=_opt_str(params, "tls_cert"),
@@ -369,6 +420,9 @@ class MySQLConnectionConfig:
             "write_timeout": self.write_timeout,
         }
         optional: dict[str, Any] = {"unix_socket": self.unix_socket, "charset": self.charset}
+        # Único init_command de MySQL: lo compone la librería con los tiempos (8.1.0); no se acepta uno propio.
+        if timeouts := _session_timeouts("mysql", self.query_timeout, self.lock_timeout):
+            optional["init_command"] = f"SET {', '.join(timeouts)}"
         if self.tls_mode == "disable":
             optional["ssl_disabled"] = True  # sin esto PyMySQL 2.x negocia TLS (PREFERRED)
         elif self.tls_mode != "prefer":

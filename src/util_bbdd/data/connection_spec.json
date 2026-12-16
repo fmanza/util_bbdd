@@ -88,6 +88,22 @@
           "min": 0
         },
         {
+          "name": "query_timeout",
+          "group": "timeouts",
+          "level": "advanced",
+          "type": "int",
+          "unit": "s",
+          "min": 0
+        },
+        {
+          "name": "lock_timeout",
+          "group": "timeouts",
+          "level": "advanced",
+          "type": "int",
+          "unit": "s",
+          "min": 0
+        },
+        {
           "name": "pool_size",
           "group": "pool",
           "type": "int",
@@ -249,6 +265,22 @@
         },
         {
           "name": "write_timeout",
+          "group": "timeouts",
+          "level": "advanced",
+          "type": "int",
+          "unit": "s",
+          "min": 0
+        },
+        {
+          "name": "query_timeout",
+          "group": "timeouts",
+          "level": "advanced",
+          "type": "int",
+          "unit": "s",
+          "min": 0
+        },
+        {
+          "name": "lock_timeout",
           "group": "timeouts",
           "level": "advanced",
           "type": "int",

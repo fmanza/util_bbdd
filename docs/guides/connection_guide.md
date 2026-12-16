@@ -140,8 +140,8 @@ un diccionario de 7.x, `migrate_conn_params` ([Migración a la API 8.0](api_8_0_
 | Motor | Claves requeridas | Opcionales habituales |
 |---|---|---|
 | `postgresql` | `host`, `user`, `password`, `database` | `port`=5432, `schema` (→ `search_path`; nombres sin comillas separados por comas), `tls_mode`=`prefer` + `tls_ca`/`tls_cert`/`tls_key`, `connect_timeout`, `query_timeout`, `lock_timeout`, `application_name`, `keepalives`, pool (`pool_size`, `max_overflow`, `pool_timeout`, `pool_recycle`, `max_idle`) |
-| `mariadb` | `host`, `user`, `password`, `database` | `port`=3306, `unix_socket`, `charset`=utf8mb4, `init_command`=`"SET NAMES utf8mb4"`, `catalog_charset_mode`=`"auto"`, `autocommit`, `connect_timeout`, `read_timeout`, `write_timeout`, pool, `tls_mode`=`disable` + `tls_ca`/`tls_cert`/`tls_key` (ver [TLS](#tls-tls_mode)) |
-| `mysql` | `host`, `user`, `password`, `database` | `port`=3306, `unix_socket`, `charset`, `autocommit`, `connect_timeout`, `read_timeout`, `write_timeout`, pool, `tls_mode`=`prefer` + `tls_ca`/`tls_cert`/`tls_key` (`verify-full` exige `tls_ca`) |
+| `mariadb` | `host`, `user`, `password`, `database` | `port`=3306, `unix_socket`, `charset`=utf8mb4, `init_command`=`"SET NAMES utf8mb4"`, `catalog_charset_mode`=`"auto"`, `autocommit`, `connect_timeout`, `read_timeout`, `write_timeout`, `query_timeout`, `lock_timeout` (ver [tiempos](#mysql-y-mariadb-query_timeout-y-lock_timeout)), pool, `tls_mode`=`disable` + `tls_ca`/`tls_cert`/`tls_key` (ver [TLS](#tls-tls_mode)) |
+| `mysql` | `host`, `user`, `password`, `database` | `port`=3306, `unix_socket`, `charset`, `autocommit`, `connect_timeout`, `read_timeout`, `write_timeout`, `query_timeout`, `lock_timeout` (ver [tiempos](#mysql-y-mariadb-query_timeout-y-lock_timeout)), pool, `tls_mode`=`prefer` + `tls_ca`/`tls_cert`/`tls_key` (`verify-full` exige `tls_ca`) |
 | `oracle` | `user`, `password` + **uno de** `service_name` / `sid` / `dsn` | `host`=localhost, `port`=1521, `tls_mode`=`disable` (TCPS; sin `dsn`), `connect_timeout`, `query_timeout`, `oracle_client_mode` (`thin`/`thick`), `oracle_client_path` (con `thick`), pool, `schema` (owner por defecto de los metadatos; sin él, el usuario; no cambia `CURRENT_SCHEMA`) |
 | `sqlserver` | `host`, `user`, `password`, `database` | `port`=1433, `schema`=`dbo`, `driver` (`pymssql`/`pyodbc`), `odbc_driver` (pyodbc; sin indicarlo, el «ODBC Driver NN for SQL Server» más reciente instalado y, si no hay ninguno, el 17), `tls_mode`=`prefer`, `connect_timeout`, `query_timeout`, `charset`, `use_mars` (pyodbc/aioodbc), pool |
 | `sqlite` | `database` (ruta al fichero) | `lock_timeout`=5, `isolation_level` (`""`/`DEFERRED`/`IMMEDIATE`/`EXCLUSIVE`) |
@@ -194,6 +194,35 @@ mariadb = {"host": "db.example", "user": "app", "password": "pwd", "database": "
 ```
 
 Las rutas de `tls_ca`, `tls_cert` y `tls_key` pueden ser relativas al directorio de trabajo.
+
+### MySQL y MariaDB: `query_timeout` y `lock_timeout`
+
+Desde 8.1.0, los dos motores admiten los mismos nombres que PostgreSQL, en segundos y con 0 (por defecto) sin límite.
+La librería los fija en la sesión con el `init_command` de la conexión: un solo `SET` con enteros validados, también
+en cada conexión nueva del pool y en async.
+
+| Parámetro | MariaDB | MySQL |
+|---|---|---|
+| `query_timeout` | `max_statement_time`: corta **cualquier** sentencia, también las escrituras (error 1969) | `max_execution_time`: corta solo los `SELECT` (también `FOR UPDATE`); `INSERT`, `UPDATE` y `DELETE` siguen (error 3024) |
+| `lock_timeout` | `lock_wait_timeout` (bloqueos de metadatos) e `innodb_lock_wait_timeout` (filas) | Igual que MariaDB (error 1205 en los dos) |
+
+- Un `SLEEP` o `BENCHMARK` cortado por el plazo no da error: devuelve un valor (1 o 0). Para probar el plazo hace falta
+  una consulta que trabaje de verdad.
+- En MariaDB, un `query_timeout` corto en una conexión que carga o vuelca datos corta la operación a mitad, como
+  `statement_timeout` en PostgreSQL: la carga atómica se deshace y la no atómica deja lo ya confirmado.
+- En MariaDB no se combina con un `init_command` propio: los dos a la vez dan `InvalidArgumentError` con
+  `code="CONNECTION_INIT_COMMAND_CONFLICT"`. Quite uno de los dos o ponga los tiempos en su propio `SET`.
+- `execute_custom_result(..., timeout=N, read_only=True)` corta la consulta en el servidor en los dos motores (como en
+  PostgreSQL) y lanza `QueryTimeoutError`; al terminar, la sesión vuelve al `query_timeout` de la conexión.
+- El informe de readiness lee `innodb_lock_wait_timeout` de la sesión: con `lock_timeout` en la conexión, el aviso
+  pide subirlo en la conexión, no en el servidor.
+
+```python
+conn_params = {"host": "db", "user": "app", "password": "…", "database": "ventas",
+               "query_timeout": 30, "lock_timeout": 10}
+# MariaDB: init_command = "SET NAMES utf8mb4, SESSION max_statement_time = 30,
+#          SESSION lock_wait_timeout = 10, SESSION innodb_lock_wait_timeout = 10"
+```
 
 ### 6. Parámetros especiales de MariaDB: `init_command` y `encoding_errors`
 

@@ -183,6 +183,7 @@
   "mysql_pool_timeout_warning": "Recomendado ≥10 s para evitar timeouts en picos de carga",
   "mysql_read_only_critical": "Servidor en read_only/super_read_only: no se puede escribir (réplica o mantenimiento)",
   "mysql_read_timeout_min": "Recomendado ≥30 s",
+  "mysql_session_lock_timeout_info": "{param} lo fija lock_timeout de la conexión (recomendado ≥ {minimum} s para cargas): una espera por un bloqueo corta la carga; súbalo en la conexión",
   "mysql_session_timeout_info": "{param} bajo (recomendado ≥ {minimum} s): una carga o un lote lento puede perder la conexión",
   "mysql_sql_mode_warning": "sql_mode sin STRICT_TRANS_TABLES: los valores que no caben se truncan o se convierten en silencio",
   "mysql_threshold_warning": "Recomendado ≥{rec_fmt}; SET GLOBAL {var} = {min_val}; (requiere SUPER o SYSTEM_VARIABLES_ADMIN)",
