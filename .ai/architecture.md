@@ -132,7 +132,7 @@
 │    │   └── range_partitioner.py    # RangePartitioner (PK entera/datetime, validate_disjoint) + HashPartitioner
 │    │                               # (str/UUID/PK compuesta)
 │    ├── _support/                   # pk_sync (PKSequenceSyncer), sql_helpers (generar_sql), validation, persistence,
-│    │                               # sql_quoting, dialect (MYSQL_FAMILY), excel (H12), iterables, table_utils
+│    │                               # sql_quoting, dialect (MYSQL_FAMILY), excel (H12), iterables
 │    └── _audit/                     # repository (CSV), service, exporters, record, counters, errors
 │    # MySQLVariableValidator + MySQLOptimalConfig viven en connection/mariadb/
 │

@@ -7,6 +7,9 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+SemVer: **MAJOR (9.0.0)** por la retirada de dos métodos públicos de `BulkCrud` (ver «Removed»). El resto es
+compatible.
+
 ### Added
 
 - **`AsyncDatabaseManager(..., queries_file=...)`**: JSON de consultas con nombre para `execute_query_many`,
@@ -30,6 +33,14 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
     siguen con tamaño fijo.
   - Con los valores por defecto, Oracle y PostgreSQL pasan de 5 a 15 conexiones como máximo en los picos. Para
     mantener el tope anterior, `max_overflow=0`.
+
+### Removed
+
+- **`BulkCrud.get_columna_may_min()` y `BulkCrud.obtener_valor_max_columna()`**: no los usaba la librería, ni tenían
+  tests ni documentación. Sin sustituto público: para una columna sin distinguir mayúsculas,
+  `next((c for c in tabla.columns if c.name.lower() == nombre.lower()), None)`; para el siguiente valor,
+  `SELECT MAX(col) + 1`. Con ellos se retira el módulo privado `bulk/_support/table_utils.py` y su código
+  `BULK_COLUMN_NOT_IN_TABLE`.
 
 ## [8.1.0] - 2026-12-16
 

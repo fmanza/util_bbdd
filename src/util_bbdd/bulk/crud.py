@@ -29,7 +29,6 @@ import pandas as pd
 
 from sqlalchemy import (
     JSON,
-    Column,
     ColumnElement,
     Engine,
     Insert,
@@ -104,7 +103,6 @@ from ._support.sql_helpers import (
     restore_binary_values,
     should_wrap_identity_insert,
 )
-from ._support.table_utils import get_column_case_insensitive, get_max_column_value
 from ._support.validation import (
     UpdatePlan,
     align_dataframe_columns,
@@ -1885,30 +1883,6 @@ class BulkCrud:
             for exc in self._session.run_after_end():
                 self.logger.error(f"❌ Acción posterior a la sesión fallida: {exc}")
             persistence.end_session_audit(committed_rows=committed_rows)
-
-    def get_columna_may_min(self, tabla: Table, nombre_col: str) -> Column | None:
-        """Devuelve una columna de una tabla SQLAlchemy ignorando mayúsculas/minúsculas.
-
-        Args:
-            tabla: Tabla SQLAlchemy reflejada.
-            nombre_col: Nombre de la columna en cualquier capitalización.
-
-        Returns:
-            La columna, o ``None`` si no existe.
-        """
-        return get_column_case_insensitive(tabla, nombre_col)
-
-    def obtener_valor_max_columna(self, tabla: Table, nombre_col: str) -> int:
-        """Devuelve MAX(nombre_col)+1; retorna 1 si la columna está vacía o el máximo es negativo.
-
-        Args:
-            tabla: Tabla SQLAlchemy reflejada.
-            nombre_col: Columna numérica de la que se lee el máximo.
-
-        Returns:
-            El siguiente valor libre de la columna.
-        """
-        return get_max_column_value(self.engine, tabla, nombre_col)
 
     @contextmanager
     def maintenance_scope(
