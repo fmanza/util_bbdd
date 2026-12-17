@@ -101,19 +101,43 @@ class AsyncQueryExecutor:
             return False
         return callable(read)
 
-    def _materialize_lob_value(self, value: Any) -> Any:
-        """Materializa LOB/CLOB/BLOB mientras la conexión sigue abierta."""
-        if isinstance(value, tuple):
-            return tuple(self._materialize_lob_value(item) for item in value)
-        if isinstance(value, list):
-            return [self._materialize_lob_value(item) for item in value]
-        if self._is_lob_value(value):
+    async def _materialize_lob_value(self, value: Any) -> Any:
+        """Materializa LOB/CLOB/BLOB mientras la conexión sigue abierta.
+
+        Con ``oracledb`` async, ``AsyncLOB.read()`` es una corrutina: hay que esperarla (antes se devolvía la corrutina en
+        lugar del contenido). Primero se buscan los LOB sin ``await``, así un resultado sin LOB no paga una corrutina
+        por celda; solo si hay alguno se leen (en orden, la conexión no admite lecturas concurrentes) y se sustituyen.
+        """
+        lobs: list[Any] = []
+        self._collect_lobs(value, lobs)
+        if not lobs:
+            return value
+        contents: dict[int, Any] = {}
+        for lob in lobs:
+            if id(lob) in contents:
+                continue
             try:
-                return value.read()
+                contents[id(lob)] = await maybe_await(lob.read())
             except Exception:
                 self.logger.debug("No se pudo materializar LOB en async", exc_info=True)
-                return ""
-        return value
+                contents[id(lob)] = ""
+        return self._replace_lobs(value, contents)
+
+    @classmethod
+    def _collect_lobs(cls, value: Any, lobs: list[Any]) -> None:
+        if isinstance(value, (tuple, list)):
+            for item in value:
+                cls._collect_lobs(item, lobs)
+        elif cls._is_lob_value(value):
+            lobs.append(value)
+
+    @classmethod
+    def _replace_lobs(cls, value: Any, contents: dict[int, Any]) -> Any:
+        if isinstance(value, tuple):
+            return tuple(cls._replace_lobs(item, contents) for item in value)
+        if isinstance(value, list):
+            return [cls._replace_lobs(item, contents) for item in value]
+        return contents.get(id(value), value) if cls._is_lob_value(value) else value
 
     @staticmethod
     def _normalize_sql_for_db(sql: str, db_type: str, params: dict[str, Any] | None = None) -> str:
@@ -212,7 +236,7 @@ class AsyncQueryExecutor:
     ) -> tuple[RowOrNone | Rows, int]:
         if expect_one:
             fetched_one = await maybe_await(cursor.fetchone())
-            materialized_one = self._materialize_lob_value(fetched_one)
+            materialized_one = await self._materialize_lob_value(fetched_one)
             result_one = self.result_normalizer.normalize_one(materialized_one)
             result_rows = 1 if result_one is not None else 0
             return result_one, result_rows
@@ -220,7 +244,7 @@ class AsyncQueryExecutor:
         # G20 (v4.6.0): con max_rows, solo esas filas llegan a memoria (fetchmany).
         fetch = cursor.fetchall() if max_rows is None else cursor.fetchmany(max_rows)
         fetched_many = await maybe_await(fetch)
-        materialized_many = self._materialize_lob_value(fetched_many)
+        materialized_many = await self._materialize_lob_value(fetched_many)
         result_many = self.result_normalizer.normalize_many(materialized_many)
         return result_many, len(result_many)
 

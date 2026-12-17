@@ -91,3 +91,75 @@ async def test_async_executor_materializes_oracle_lob_before_releasing_connectio
 
     assert result == ("CREATE TABLE USERS (ID NUMBER)",)
     assert conn_state["open"] is False
+
+
+class _FakeAsyncOracleLob:
+    """Como ``oracledb.AsyncLOB``: ``read()`` es una corrutina."""
+
+    def __init__(self, text: str, conn_state: dict[str, bool]) -> None:
+        self._text = text
+        self._conn_state = conn_state
+
+    async def read(self) -> str:
+        await asyncio.sleep(0)
+        if not self._conn_state.get("open", False):
+            raise RuntimeError("DPY-1001: not connected to database")
+        return self._text
+
+
+def _async_executor(rows: object, conn_state: dict[str, bool], tmp_path, *, one: bool) -> AsyncQueryExecutor:
+    mock_conn = AsyncMock()
+    mock_cursor = AsyncMock()
+    if one:
+        mock_cursor.fetchone.return_value = rows
+    else:
+        mock_cursor.fetchall.return_value = rows
+    mock_conn.cursor.return_value = mock_cursor
+
+    async def _release(_conn) -> None:
+        conn_state["open"] = False
+
+    return AsyncQueryExecutor(
+        connection_provider=AsyncMock(return_value=mock_conn),
+        connection_releaser=_release,
+        registry=_build_oracle_registry(tmp_path),
+    )
+
+
+@pytest.mark.asyncio
+async def test_async_executor_awaits_async_lob_read(tmp_path) -> None:
+    """B1 (2026-12-17): con ``oracledb`` async el resultado traía la corrutina de ``read()``, no el contenido."""
+    conn_state = {"open": True}
+    executor = _async_executor((_FakeAsyncOracleLob("DDL", conn_state), 7), conn_state, tmp_path, one=True)
+
+    result = await executor.execute_query_one("create_table", "oracle", {})
+
+    assert result == ("DDL", 7)
+    assert conn_state["open"] is False
+
+
+@pytest.mark.asyncio
+async def test_async_executor_materializes_async_lobs_in_every_row(tmp_path) -> None:
+    conn_state = {"open": True}
+    rows = [(_FakeAsyncOracleLob(f"fila {i}", conn_state), i) for i in range(3)]
+    executor = _async_executor(rows, conn_state, tmp_path, one=False)
+
+    result = await executor.execute_query_many("create_table", "oracle", {})
+
+    assert result == [("fila 0", 0), ("fila 1", 1), ("fila 2", 2)]
+
+
+@pytest.mark.asyncio
+async def test_async_executor_lob_read_failure_yields_empty_string(tmp_path) -> None:
+    conn_state = {"open": False}  # read() falla: se conserva el comportamiento anterior ("" y log en debug)
+    executor = _async_executor((_FakeAsyncOracleLob("DDL", conn_state), 1), conn_state, tmp_path, one=True)
+
+    assert await executor.execute_query_one("create_table", "oracle", {}) == ("", 1)
+
+
+@pytest.mark.asyncio
+async def test_async_executor_without_lobs_returns_rows_unchanged(tmp_path) -> None:
+    rows = [(1, "a"), (2, "b")]
+    executor = _async_executor(rows, {"open": True}, tmp_path, one=False)
+
+    assert await executor.execute_query_many("create_table", "oracle", {}) == rows
