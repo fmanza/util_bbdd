@@ -135,7 +135,7 @@ manager.close()
 
 ### Procesamiento de datos
 - Usa `pandas.DataFrame` para operaciones masivas (bulk insert, bulk update, bulk delete).
-- Retorna `Rows` (lista de dicts), `Row` (dict) o `RowOrNone` según la cardinalidad esperada.
+- Retorna `Rows` (lista de tuplas), `Row` (tupla) o `RowOrNone` según la cardinalidad esperada (`results/types.py`).
 - Para metadatos, lee por lotes con `get_schema_metadata()` / `MetadataSource` (ADR-003); no hagas SQL de introspección fuera de `metadata/`.
 
 ### SOLID operativo

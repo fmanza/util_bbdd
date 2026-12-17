@@ -52,8 +52,9 @@ máximo de 15 conexiones. Lo que decidamos en D2 lo aplicaremos al resto (Oracle
   `factory/_pool_policy.py`), independiente del nativo; `ParallelBulkLoader` mide la capacidad del Engine.
 - **[pools]**: el pool sync de PostgreSQL pasa a la URI libpq toda clave que no esté en
   `_CONNINFO_URI_OR_POOL_KEYS`: una clave de pool nueva en el payload debe añadirse ahí.
-- **[queries]**: las consultas con nombre (sync y async) devuelven tuplas del driver, aunque el tipo anotado sea
-  `Rows`.
+- **[queries]**: las consultas con nombre (sync y async) devuelven tuplas del driver, como dice su tipo: `Rows` es
+  `list[tuple[Any, ...]]` (`results/types.py`). Corregido el 2026-12-17 (`/tech-debt`): antes decía que el tipo
+  prometía otra cosa.
 - **[release]**: el procedimiento canónico es PR `release/X.Y.Z` → `main` con commit de merge, tag sobre el merge y
   `develop` por fast-forward hasta `main` (`docs/guides/release_guide.md` § 6), como v7.2.0, v7.2.1 y v8.1.0.
 - **[versión]**: `sync.instructions.md` § 4 no lista las líneas de instalación `@vX.Y.Z` de README y `docs/`, pero
