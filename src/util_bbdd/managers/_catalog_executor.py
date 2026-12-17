@@ -331,7 +331,7 @@ class ManagerCatalogExecutor:
                 self._releaser(connection)
 
         # No debería llegar aquí: cada iteración hace return, raise, o continue
-        raise AssertionError("Unexpected exit from retry loop")  # pragma: no cover  # type: ignore[return-value]
+        raise AssertionError("Unexpected exit from retry loop")  # pragma: no cover  # type: ignore[return-value, unused-ignore]
 
 
 async def _cursor_execute(cursor: Any, driver_sql: str, args: dict[str, Any] | list[Any] | None) -> None:
@@ -433,7 +433,7 @@ class AsyncManagerCatalogExecutor:
                 await self._releaser(connection)
 
         # No debería llegar aquí: cada intento termina con return o raise
-        raise AssertionError("Unexpected exit from retry loop")  # pragma: no cover  # type: ignore[return-value]
+        raise AssertionError("Unexpected exit from retry loop")  # pragma: no cover  # type: ignore[return-value, unused-ignore]
 
 
 __all__: list[str] = [

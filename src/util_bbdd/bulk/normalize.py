@@ -225,7 +225,9 @@ def _normalize_column(series: pd.Series, strip_strings: bool = True) -> list[Any
     dtype = series.dtype
     if isinstance(dtype, np.dtype) and dtype.kind in "iub":
         # int/uint/bool numpy: to_dict ya da int/bool nativos y normalize_sql_literal los devuelve tal cual.
-        return series.to_numpy().tolist()
+        # Variable anotada: con numpy 2.5 ``tolist()`` está tipado como ``Any`` (no-any-return en mypy).
+        native: list[Any] = series.to_numpy().tolist()
+        return native
     if isinstance(dtype, np.dtype) and dtype.kind == "f":
         # float numpy: float nativo; NaN → None (pd.isna en normalize_sql_literal).
         return _normalize_float_values(series.to_numpy().tolist())
