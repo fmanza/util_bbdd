@@ -7,6 +7,8 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [9.0.0] - 2026-12-17
+
 SemVer: **MAJOR (9.0.0)** por la retirada de dos métodos públicos de `BulkCrud` (ver «Removed»). El resto es
 compatible.
 
@@ -41,6 +43,18 @@ compatible.
   `next((c for c in tabla.columns if c.name.lower() == nombre.lower()), None)`; para el siguiente valor,
   `SELECT MAX(col) + 1`. Con ellos se retira el módulo privado `bulk/_support/table_utils.py` y su código
   `BULK_COLUMN_NOT_IN_TABLE`.
+
+### Documentation
+
+- Revisión completa de `docs/` (funcional, API, guías y ejemplos) y del README contra el código de 8.1.0: firmas,
+  parámetros de conexión de 8.x, códigos de error y autodoc de las clases públicas que faltaban.
+- `docs/api/migrate_matrix.md` (nueva): los 20 pares de `MigrationPlanner` con extractor, transformer, emitter,
+  opciones por destino y rutinas. `migrate_oracle_mariadb.md` (API y funcional) pasa a `migrate_oracle_source.md`.
+- `docs/guides/release_guide.md`: la versión se publica con un PR `release/X.Y.Z` → `main` fusionado con commit de
+  merge y el tag sobre ese merge.
+- 8.1.0: `tls_ca` en Oracle modo thick da `CONNECTION_PARAM_NOT_APPLICABLE` (no `CONNECTION_PARAM_INVALID`).
+- Configuración IA consolidada (`/config-review` del 2026-12-17): permisos fuera de `.claude/settings.json`, prompts
+  de centralización de metadatos retirados, sin Redshift ni Snowflake.
 
 ## [8.1.0] - 2026-12-16
 

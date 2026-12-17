@@ -23,13 +23,13 @@ Configurar `AsyncDatabaseManager` y usar patrones de concurrencia async/await en
 
 ```bash
 # PostgreSQL (psycopg 3 + asyncpg)
-pip install "util_bbdd[postgresql] @ git+https://github.com/fmanza/util_bbdd.git@v8.1.0"
+pip install "util_bbdd[postgresql] @ git+https://github.com/fmanza/util_bbdd.git@v9.0.0"
 
 # MariaDB / MySQL (incluyen aiomysql)
-pip install "util_bbdd[mariadb] @ git+https://github.com/fmanza/util_bbdd.git@v8.1.0"
+pip install "util_bbdd[mariadb] @ git+https://github.com/fmanza/util_bbdd.git@v9.0.0"
 
 # SQL Server async (pyodbc + aioodbc) y SQLite async (aiosqlite)
-pip install "util_bbdd[sqlserver-odbc,sqlite-async] @ git+https://github.com/fmanza/util_bbdd.git@v8.1.0"
+pip install "util_bbdd[sqlserver-odbc,sqlite-async] @ git+https://github.com/fmanza/util_bbdd.git@v9.0.0"
 ```
 
 ### Paso 2 — Configurar el manager async

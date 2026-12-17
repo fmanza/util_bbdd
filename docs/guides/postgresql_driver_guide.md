@@ -19,7 +19,7 @@ Instalar y configurar el driver de PostgreSQL (sync y async) para usarlo con `Sy
 ```bash
 # Todo lo necesario para PostgreSQL (psycopg 3 + psycopg-pool en sync, asyncpg en async).
 # util_bbdd no está en PyPI: se instala desde el repositorio con el tag de la versión
-pip install "util_bbdd[postgresql] @ git+https://github.com/fmanza/util_bbdd.git@v8.1.0"
+pip install "util_bbdd[postgresql] @ git+https://github.com/fmanza/util_bbdd.git@v9.0.0"
 
 # Equivalente a mano
 pip install "psycopg[binary]" psycopg-pool asyncpg
@@ -115,8 +115,8 @@ manager.close()
 
 | Error / Síntoma | Causa probable | Solución |
 |---|---|---|
-| `Módulo psycopg (psycopg3) no disponible` | Driver sync no instalado | `pip install "util_bbdd[postgresql] @ git+https://github.com/fmanza/util_bbdd.git@v8.1.0"` |
-| `No module named 'asyncpg'` | Driver async no instalado | `pip install "util_bbdd[postgresql] @ git+https://github.com/fmanza/util_bbdd.git@v8.1.0"` |
+| `Módulo psycopg (psycopg3) no disponible` | Driver sync no instalado | `pip install "util_bbdd[postgresql] @ git+https://github.com/fmanza/util_bbdd.git@v9.0.0"` |
+| `No module named 'asyncpg'` | Driver async no instalado | `pip install "util_bbdd[postgresql] @ git+https://github.com/fmanza/util_bbdd.git@v9.0.0"` |
 | `fe_sendauth: no password supplied` | Sin contraseña en `conn_params` | Añadir `"password": "..."` en `conn_params` |
 | `SSL connection required` en producción | Servidor requiere SSL | Añadir `"tls_mode": "require"` (o `verify-full` con `tls_ca`) en `conn_params` |
 | `FATAL: role "username" does not exist` | Usuario no existe en PostgreSQL | Crear el usuario: `CREATE USER username WITH PASSWORD '...'` |

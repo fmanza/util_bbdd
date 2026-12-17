@@ -4,7 +4,7 @@ Librería Python para **operaciones de base de datos** en MariaDB, MySQL, Oracle
 async) y HSQLDB (sync): conexiones con pool, carga masiva desde DataFrames, volcado entre motores, migración DDL,
 comparación de esquemas y documentación de la base de datos.
 
-**Version:** 8.1.0 | **Status:** ✅ Estable | **Python:** 3.15+
+**Version:** 9.0.0 | **Status:** ✅ Estable | **Python:** 3.15+
 
 ---
 
@@ -29,11 +29,11 @@ comparación de esquemas y documentación de la base de datos.
 `util_bbdd` no está publicado en PyPI: se instala desde el repositorio, fijando la versión con su tag.
 
 ```bash
-pip install "util_bbdd @ git+https://github.com/fmanza/util_bbdd.git@v8.1.0"
+pip install "util_bbdd @ git+https://github.com/fmanza/util_bbdd.git@v9.0.0"
 
 # Con los drivers de un motor (extras: postgresql, mariadb, mysql, oracle, sqlserver, sqlserver-odbc, hsqldb,
 # sqlite-async; se combinan con comas)
-pip install "util_bbdd[postgresql] @ git+https://github.com/fmanza/util_bbdd.git@v8.1.0"
+pip install "util_bbdd[postgresql] @ git+https://github.com/fmanza/util_bbdd.git@v9.0.0"
 ```
 
 La documentación de BD (`openpyxl`, `python-docx`, `jinja2`) y pandas van en la instalación base; los drivers de
@@ -348,7 +348,7 @@ pruebas (`scripts/bench_env.example.sh`). Flujo con asistentes de IA (Claude Cod
 [Semantic Versioning](https://semver.org/): desde 1.0.0, la API pública (la raíz y los submódulos públicos listados
 arriba) solo cambia de forma incompatible en una versión MAJOR.
 
-**Current Version: v8.1.0** (MINOR: `query_timeout` y `lock_timeout` en MySQL y MariaDB, `tls_ca` en Oracle, recuento de coincidencias de Oracle −97 % y UPDATE paralelo de SQL Server desde 200K filas. 8.0.1, PATCH: `migrate_conn_params` traduce a `thick` un Oracle con `oracle_client_path`, como hacía 7.x. 8.0.0, MAJOR: parámetros de conexión con nombres comunes y catálogo tipado, `migrate_conn_params`; readiness en el idioma pedido, con categorías, propósitos, comprobaciones de escritura y `readiness_catalog`. Guía: [Migración a la API 8.0](docs/guides/api_8_0_migration.md))
+**Current Version: v9.0.0** (MAJOR: se retiran `BulkCrud.get_columna_may_min()` y `obtener_valor_max_columna()`; `queries_file` en `AsyncDatabaseManager` y `max_overflow` en los pools de Oracle y PostgreSQL. 8.1.0, MINOR: `query_timeout` y `lock_timeout` en MySQL y MariaDB, `tls_ca` en Oracle, recuento de coincidencias de Oracle −97 % y UPDATE paralelo de SQL Server desde 200K filas. 8.0.1, PATCH: `migrate_conn_params` traduce a `thick` un Oracle con `oracle_client_path`, como hacía 7.x. 8.0.0, MAJOR: parámetros de conexión con nombres comunes y catálogo tipado, `migrate_conn_params`; readiness en el idioma pedido, con categorías, propósitos, comprobaciones de escritura y `readiness_catalog`. Guía: [Migración a la API 8.0](docs/guides/api_8_0_migration.md))
 
 Historial completo: [CHANGELOG.md](CHANGELOG.md) · Hoja de ruta: [docs/roadmap.md](docs/roadmap.md).
 
