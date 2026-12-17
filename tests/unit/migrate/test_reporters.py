@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from util_bbdd.migrate.emitters.mariadb import MariaDBDDLEmitter
 from util_bbdd.migrate.ir.models import (
+    CanonicalColumn,
     CanonicalRoutine,
+    CanonicalTable,
     MigrationPlan,
     MigrationWarning,
 )
@@ -231,3 +233,89 @@ class TestTextReporterRoutines:
         plan = _plan([_routine(body="BEGIN\n  NULL;\nEND")])
         result = format_plan_text(plan)
         assert "  BEGIN" in result
+
+
+# ─── Markdown reporter: avisos y tablas (FM4 de tech-debt, 2026-12-17) ────────
+
+
+def _column(name: str, **overrides: object) -> CanonicalColumn:
+    values: dict[str, object] = {
+        "name": name,
+        "original_name": name,
+        "source_type": "NUMBER(10)",
+        "target_type": "INT",
+        "nullable": True,
+        "default": None,
+        "comment": "",
+        "ordinal": 1,
+    }
+    values.update(overrides)
+    return CanonicalColumn(**values)  # type: ignore[arg-type]
+
+
+def _table(name: str, columns: list[CanonicalColumn], original_name: str | None = None) -> CanonicalTable:
+    return CanonicalTable(
+        name=name,
+        original_name=original_name or name,
+        schema="SRC",
+        columns=columns,
+        primary_key=[],
+        indexes=[],
+        foreign_keys=[],
+        comment="",
+        warnings=[],
+    )
+
+
+class TestMarkdownReporterWarningsAndTables:
+    def test_warnings_table_escapes_pipes_and_marks_missing_column(self) -> None:
+        plan = _plan()
+        plan.warnings = [
+            MigrationWarning(table="T1", column=None, category="TYPE", target_type="", message="a | b"),
+            MigrationWarning(
+                table="T1", column="C1", category="DEFAULT", target_type="INT", message="x", severity="ERROR"
+            ),
+        ]
+
+        result = format_plan_markdown(plan)
+
+        assert "## Avisos de migración" in result
+        assert "| **WARNING** | `T1` | `—` | a \\| b |" in result
+        assert "| **ERROR** | `T1` | `C1` | x |" in result
+
+    def test_tables_section_lists_columns_with_engine_types(self) -> None:
+        plan = _plan()
+        plan.tables = [
+            _table(
+                "clientes",
+                [
+                    _column("id", nullable=False, auto_increment=True),
+                    _column("nota", source_type="CLOB", target_type="LONGTEXT"),
+                    _column("raw_col", source_type="RAW(16)", omit=True),
+                ],
+                original_name="CLIENTES",
+            )
+        ]
+
+        result = format_plan_markdown(plan)
+
+        assert "**Tablas**: 1" in result
+        assert "## Tablas migradas" in result
+        assert "### `clientes`" in result
+        assert "> Nombre original: `CLIENTES`" in result
+        assert "| Columna | Tipo ORACLE | Tipo MARIADB | Nullable | AI |" in result
+        assert "| `id` | `NUMBER(10)` | `INT` | NO | ✓ |" in result
+        assert "| `nota` | `CLOB` | `LONGTEXT` | YES |  |" in result
+        assert "| ~~`raw_col`~~ | `RAW(16)` | *(omitida)* | — | — |" in result
+
+    def test_table_with_same_name_has_no_original_name_note(self) -> None:
+        plan = _plan()
+        plan.tables = [_table("t", [_column("c")])]
+
+        assert "Nombre original" not in format_plan_markdown(plan)
+
+    def test_routine_with_renamed_original_shows_original_name(self) -> None:
+        routine = _routine(name="sp_test")
+        routine.original_name = "SP_TEST"
+
+        assert "> Nombre original: `SP_TEST`" in format_plan_markdown(_plan([routine]))
