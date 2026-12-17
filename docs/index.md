@@ -15,7 +15,7 @@ Está dirigida a **desarrolladores, ingenieros de datos y DBAs** que necesitan m
 ## 2. Capacidades Principales
 
 - ✅ **Gestión de conexiones** sync (`SyncDatabaseManager`) y async (`AsyncDatabaseManager`) con pool
-- ✅ **CRUD en lote** desde DataFrames (insert/update/delete masivo) con auditoría automática en CSV
+- ✅ **CRUD en lote** desde DataFrames (insert/update/delete masivo) con auditoría opcional (CSV o destinos `AuditSink`)
 - ✅ **Carga masiva paralela** (`ParallelBulkLoader`)
 - ✅ **Introspección de metadatos** por lotes (`manager.get_schema_metadata()` → `SchemaSnapshot`, una consulta por tipo de objeto; contratos `SyncMetadataProvider`/`AsyncMetadataProvider`), cacheada en el manager hasta `clear_cache()`
 - ✅ **Comparación de esquemas** (`SchemaComparator`, `SchemaDiff`) con reportes HTML/Excel/Word/Markdown/SQL
@@ -23,14 +23,14 @@ Está dirigida a **desarrolladores, ingenieros de datos y DBAs** que necesitan m
 - ✅ **Volcado de datos** entre esquemas/motores (`DumpOrchestrator`, `DumpConfig`)
 - ✅ **Documentación de BD** generada automáticamente (Word, Excel, HTML/Jinja2 y Markdown con diagramas Mermaid,
   trazabilidad y cambios entre generaciones)
-- ✅ **Análisis de relaciones** — grafos de relaciones entre tablas (Graphviz)
+- ✅ **Análisis de relaciones** — grafos de relaciones entre tablas (Graphviz, Matplotlib o ER en Mermaid)
 
 ### API pública 3.x (estable con SemVer desde 1.0.0)
 
 La raíz `util_bbdd` exporta los 13 puntos de entrada y sus resultados (`SyncDatabaseManager`, `AsyncDatabaseManager`,
 `BulkCrud`, `ParallelBulkLoader`, `DumpOrchestrator`, `DumpConfig`, `DumpResult`, `MigrationPlanner`, `MigrationPlan`,
 `SchemaComparator`, `SchemaDiff`, `DatabaseDocumentation`, `DatabaseException`); el resto vive en submódulos públicos
-(`util_bbdd.exceptions`, `.audit`, `.metadata`, `.connection`, `.factory`, `.analysis`, `.async_utils`). Desde 1.0.0
+(`util_bbdd.exceptions`, `.audit`, `.progress`, `.metadata`, `.connection`, `.factory`, `.analysis`, `.async_utils`). Desde 1.0.0
 sigue SemVer. Si vienes de 0.x: [Migración a la API 1.0](guides/api_1_0_migration.md); si vienes de 2.x: [Migración a
 la API 3.0](guides/api_3_0_migration.md) (opciones de `BulkCrud` y `ParallelBulkLoader` en paquetes).
 
@@ -43,7 +43,7 @@ la API 3.0](guides/api_3_0_migration.md) (opciones de `BulkCrud` y `ParallelBulk
 | MariaDB    | ✅            | ✅             | ✅         | `mariadb` / `aiomysql` |
 | MySQL      | ✅            | ✅             | ✅         | `pymysql` / `aiomysql` |
 | Oracle     | ✅            | ✅             | ✅         | `oracledb`       |
-| SQL Server | ✅            | ✅             | ✅         | `pyodbc` o `pymssql` / `aioodbc` |
+| SQL Server | ✅            | ✅             | ✅         | `pymssql` (por defecto) o `pyodbc` / `aioodbc` |
 | HSQLDB     | ✅            | ❌             | ❌         | `jaydebeapi`     |
 
 !!! note

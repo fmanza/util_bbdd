@@ -101,6 +101,8 @@ flowchart LR
 | `legacy_csv.py` | `AuditRecord`, `AuditRecordValidator`, `AuditCsvRepository` | CSV de auditoría (formato congelado); `read_since` para el resumen de `dump` |
 | `analytics.py` | `AuditAnalyticsService` | Estadísticas y filtros del CSV |
 | `exporters.py` | `AuditExporters` | Excel (vía `_core/export_safety.py`), JSON y HTML |
+| `readiness.py` | `ReadinessSheetWriter`, `ReadinessRows`, `ReadinessReportView` | Hoja «Condiciones del motor» de los Excel de auditoría de `bulk` y `dump`; recibe el informe por un `Protocol` estructural (no importa `connection`) |
+| `html_template.py` | `AUDIT_HTML_TEMPLATE` | Plantilla del informe HTML (textos según `locale`) |
 | `counters.py` | `AuditCounters`, `SupportsAuditCounters` | Los cuatro contadores de auditoría como valor sumable |
 | `rejects.py` | `RejectsWriter`, `REJECT_COLUMNS` | CSV de filas rechazadas (formato congelado) |
 

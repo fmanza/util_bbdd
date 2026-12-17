@@ -16,6 +16,7 @@ Este archivo explica dónde encontrar información sobre versiones anteriores de
 | Cambios entre versiones | [`CHANGELOG.md`](https://github.com/fmanza/util_bbdd/blob/main/CHANGELOG.md) |
 | Estado actual de la librería | [Inicio](index.md) y [README](https://github.com/fmanza/util_bbdd/blob/main/README.md) |
 | Migrar código de 0.x a 1.0 | [guides/api_1_0_migration.md](guides/api_1_0_migration.md) |
+| Migrar entre versiones MAJOR posteriores (3.0, 5.0, 6.0, 8.0) | [3.0](guides/api_3_0_migration.md) · [5.0](guides/api_5_0_migration.md) · [6.0](guides/api_6_0_migration.md) · [8.0](guides/api_8_0_migration.md) |
 | Migrar código anterior a v0.6.3 | [guides/migration_guide.md](guides/migration_guide.md) |
 | Migración v0.6.6 → v0.6.7 | [guides/migration_guide_v0.6.7.md](guides/migration_guide_v0.6.7.md) |
 | Detalle de un PR o decisión de diseño antigua | Historial de git (`git log`) y `CHANGELOG.md` |
@@ -42,7 +43,11 @@ v0.43.0 – v0.44.0  (Superficie pública 1.0 con alias obsoletos)
    ↓
 v1.0.0  (API pública estable bajo SemVer)
    ↓
-v1.1.0  (Actual)
+v2.0.0 – v6.1.0  (MAJOR 2, 3, 4, 5 y 6; documentación Markdown en v5.3 — ver Roadmap)
+   ↓
+v7.0.0 – v7.2.1  (Python 3.15 como única versión soportada)
+   ↓
+v8.0.0 – v8.1.0  (Parámetros de conexión normalizados; v8.1.0 actual)
 ```
 
 La vista panorámica de versiones está en el [Roadmap](roadmap.md); los detalles de cada hito,
@@ -51,7 +56,7 @@ en el [`CHANGELOG.md`](https://github.com/fmanza/util_bbdd/blob/main/CHANGELOG.m
 ## ⚠️ Notas Importantes
 
 1. **No uses documentación histórica como referencia de código nuevo** — consulta siempre
-   [Inicio](index.md) para la API vigente (1.x).
+   [Inicio](index.md) para la API vigente (8.x).
 2. **Breaking changes** — si ves un error de import/API en código antiguo, revisa primero
    [Migración a la API 1.0](guides/api_1_0_migration.md) y, para código anterior a v0.6.3,
    [guides/migration_guide.md](guides/migration_guide.md).

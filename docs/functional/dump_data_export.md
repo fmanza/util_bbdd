@@ -16,7 +16,7 @@ La carga sigue 7 fases automáticas: introspección → análisis topológico FK
 | Esquemas existentes | Las tablas destino deben existir (el módulo no aplica DDL, solo datos) |
 | Permisos de lectura | El usuario origen necesita SELECT sobre todas las tablas a volcar |
 | Permisos de escritura | El usuario destino necesita INSERT, DELETE/TRUNCATE y permisos de gestión de constraints |
-| Python 3.12+ | Requerido por `util_bbdd` |
+| Python 3.15+ | Requerido por `util_bbdd` (única versión soportada desde 7.0.0) |
 
 ## 2. Reglas de Negocio
 

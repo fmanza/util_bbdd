@@ -123,7 +123,7 @@ print("Conexión OK")
 ```
 
 Si `db_type` no es válido, la librería lanza `InvalidDatabaseType` **antes** de conectar. Si el
-driver no está instalado, lanza `DriverError` (ver §5). Un fallo de credenciales o red aparece al
+driver no está instalado, el manager síncrono lanza `DriverError` (ver §5); el asíncrono falla al conectar. Un fallo de credenciales o red aparece al
 abrir el manager: `DatabaseConfigurationError` si falla la creación del pool (lo habitual, `use_pool=True`) o
 `ConnectionError` con conexión única.
 
@@ -317,7 +317,8 @@ con `TypeError`, igual que `mariadb.ConnectionPool`, y aiomysql no tiene ese par
 enviaba por defecto (`"replace"`) y el reintento defensivo lo quitaba en cada conexión nueva, así que **nunca llegó a
 aplicarse** (ni como red de seguridad ni sustituyendo bytes). Desde v0.35.7 no se envía y hasta 4.x se aceptaba con
 un `FutureWarning`. En 5.0.0 deja de ser un parámetro del motor: no está en `database_types.json` ni en
-`MariaDBConnectionConfig`, y si aparece en `conn_params` se descarta sin aviso, como cualquier parámetro no declarado.
+`MariaDBConnectionConfig`. Desde 8.0.0, si aparece en `conn_params` se rechaza con `CONNECTION_PARAM_UNKNOWN`, como
+cualquier parámetro que el motor no tiene (en 5.x-7.x se descartaba sin aviso).
 
 ### 7. Pools: `pool_size`, `close_timeout` y el pool del Engine
 

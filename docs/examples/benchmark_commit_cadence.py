@@ -3,12 +3,10 @@ Benchmark: Impacto de commit_every_n_chunks en cargas masivas.
 
 Demuestra por qué commit_every_n_chunks es crítico para MariaDB/MySQL.
 
-Patrón observado sin cadencia de commits:
-  - Primer millón: rápido (buffer pool absorbe, sin flush a disco)
-  - A partir de 1M: degradación exponencial (undo log crece, buffer pool se satura)
-  - Latencia por fila aumenta linealmente
-
-Solución: Usar commit_every_n_chunks para liberar undo log periódicamente.
+Sin cadencia, toda la carga es una sola transacción: el undo log crece con cada fila y un fallo
+obliga a deshacerlo entero. commit_every_n_chunks confirma cada N lotes: acota el undo log y el
+tiempo de un rollback, y permite reanudar desde lo confirmado. No acelera la carga: con 1M filas
+cuesta de ±5 % a +12 % (docs/guides/benchmarks.md, «Checkpoints, reanudación y reintentos»).
 
 **Nota:** Este benchmark usa SQLite in-memory. En MariaDB real con disco,
 la degradación es aún más pronunciada.
@@ -236,8 +234,8 @@ def run_benchmark(row_count: int = 100_000) -> None:
     if speedup > 1.1:
         print(
             "✓ La cadencia de commits mejoró rendimiento.\n"
-            "  En SQLite el beneficio es moderado. En MariaDB real con disco,\n"
-            "  la degradación SIN cadencia sería exponencial (5–10× peor).\n"
+            "  En SQLite el efecto es pequeño. En MariaDB/MySQL la cadencia no acelera\n"
+            "  (1M filas: de ±5 % a +12 %), pero acota el undo log y permite reanudar.\n"
         )
     else:
         print(

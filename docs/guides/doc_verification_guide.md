@@ -17,7 +17,7 @@ Existen dos opciones complementarias, ambas opt-in, que se activan incluyéndola
 ## 2. Requisitos Previos
 
 - Repositorio `util_bbdd` con `zensical` instalado en el entorno virtual.
-- `zensical.toml` (fuente única; el proyecto no usa `zensical.toml`).
+- `zensical.toml` (fuente única; el proyecto no usa `mkdocs.yml`).
 - Un asistente con acceso al agente `Documentation Generator` (Claude Code o Copilot Chat).
 - Para `--verify-build --serve`: puerto `8000` libre en localhost.
 
@@ -95,7 +95,7 @@ Es posible combinar ambos modificadores en un solo mensaje:
 ```
 Usa Documentation Generator:
 
-Actualiza docs/api/managers.md y verifica configuración y build. --verify-tools --verify-build
+Actualiza docs/api/managers_sync.md y verifica configuración y build. --verify-tools --verify-build
 ```
 
 ## 4. Verificación
@@ -108,7 +108,7 @@ Al finalizar, el agente entrega un reporte con el siguiente formato:
 ### Hallazgos
 | Página | Verificación | Estado | Detalle |
 |---|---|---|---|
-| api/managers.md | Autodoc expandido | ✅ OK | 12 métodos encontrados |
+| api/managers_sync.md | Autodoc expandido | ✅ OK | 12 métodos encontrados |
 | api/bulk_crud.md | Alias bug | ❌ FALLO | Sección sin métodos |
 
 ### Páginas con errores de build

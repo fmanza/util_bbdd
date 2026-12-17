@@ -142,6 +142,7 @@ def init_oracle(thread_id):
             db_type="oracle",
             conn_params={
                 "user": "scott",
+                "password": "tiger",
                 "service_name": "ORCL",
                 "oracle_client_mode": "thick",
                 "oracle_client_path": "/ruta/a/instant/client",
@@ -167,7 +168,7 @@ for t in threads:
 | Error | Causa | Solución |
 |---|---|---|
 | `DPI-1047: Cannot locate a 32-bit Oracle Client` | Arquitectura incorrecta | Descarga Instant Client que coincida con tu intérprete Python (64-bit para x86_64, etc.) |
-| `ORA-00000: Oracle client library initialization failed` | Instant Client no encontrado | Verifica que `oracle_client_path` apunte al directorio de Instant Client extraído |
+| `ConnectionError: Error inicializando Oracle thick mode desde <ruta>: DPI-1047: …` | Instant Client no encontrado en `oracle_client_path` (util_bbdd envuelve el error de `init_oracle_client`) | Verifica que `oracle_client_path` apunte al directorio de Instant Client extraído |
 | `ConnectionError: El modo asincrónico de Oracle no es compatible con thick mode en el mismo proceso` | Conexión async en un proceso que ya inicializó thick mode | Usar el manager sync, o thin mode en todo el proceso |
 | `ORA-12154: TNS:could not resolve the connect identifier` | Nombre de servicio inválido | Verifica el nombre del servicio de base de datos y la configuración de red |
 
@@ -185,7 +186,7 @@ Esta detección es **perezosa** (ocurre en la primera consulta de metadatos) y *
 ### Cómo Funciona
 
 1. **Primera consulta de metadatos** desencadena la detección de versión
-2. **SQL de versión** se ejecuta: `SELECT version FROM product_component_version WHERE product LIKE 'Oracle Database%' AND ROWNUM = 1`
+2. **SQL de versión** se ejecuta: `SELECT version FROM product_component_version WHERE product LIKE 'Oracle%Database%' AND ROWNUM = 1` (`Oracle%Database%`: en 23.26 el producto es «Oracle AI Database 26ai Free»)
 3. **Selección de dialecto**: Si versión < 12.0, usa Oracle11Catalog; si no, OracleCatalog
 4. **Cacheado** para toda la duración de la conexión
 
@@ -316,4 +317,4 @@ manager = SyncDatabaseManager(
 
 ---
 
-*Última actualización: 2026-10-11*
+*Última actualización: 2026-12-17*

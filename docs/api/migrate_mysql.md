@@ -67,6 +67,7 @@ flowchart TD
 | Error | Cuándo ocurre |
 |---|---|
 | `ValueError` | Motor no soportado, origen igual a destino, o collation no válida en MySQL; ninguna tabla ni vista casa con `table_filter` (5.9.0) |
+| `MigrationStatementError` | Una sentencia de `execute()` falla (`stop_on_error=True`); subclase de `DatabaseOperationError` (4.3.0). Contrato completo de `execute()`, `check_target()` y `to_dict()` en [Oracle como origen](migrate_oracle_source.md) |
 | Aviso `DEFAULT ... tiene forma de llamada a función` | Default con una función del origen sin equivalente conocido (p. ej. `newid()`): revisar el DDL |
 
 ## 3. Componentes y Clases
@@ -80,8 +81,9 @@ flowchart TD
 | `MariaDBToMySQLTransformer` | `UUID` → `CHAR(36)`, `INET4` → `VARCHAR(15)`, `INET6` → `VARCHAR(39)` |
 | `MySQLToMariaDBTransformer` | Tipo completo sin sustituciones |
 
-El SQL de lectura de columnas con `COLUMN_TYPE` vive en `metadata/mysql/tables.py` (`fetch_columns_with_type_sql`),
-el único punto autorizado para SQL de introspección.
+`COLUMN_TYPE` llega en la consulta común de columnas de `metadata/mariadb/catalog.py` (`MariaDBCatalog`, que
+`MySQLCatalog` hereda), el único punto autorizado para SQL de introspección; `full_column_types` solo decide si el
+extractor lo guarda en `source_type`.
 
 ## 4. Dependencias y Requisitos
 

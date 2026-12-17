@@ -70,7 +70,7 @@ sequenceDiagram
 
 - En cargas pequeñas el coste de lanzar hilos y conexiones no compensa; la ganancia depende del motor (ver [benchmarks](../guides/benchmarks.md#carga-paralela-por-particiones))
 - No apto para datos con solapamiento de PK entre particiones
-- Reintento automático solo ante errores transitorios (`RetryOptions.max_retries`, por defecto 0): desconexiones, deadlocks y timeouts; los errores de datos o de permisos no se reintentan. Con commits periódicos (`commit_every_n_chunks`) el reintento continúa tras las filas ya confirmadas, sin duplicarlas
+- Reintento automático solo ante errores transitorios (`RetryOptions.max_retries`, por defecto 0): desconexiones, deadlocks y timeouts; los errores de datos o de permisos no se reintentan. `update` y `delete` reintentan al menos 2 veces aunque sea 0 (son idempotentes por PK). Con commits periódicos (`commit_every_n_chunks`) el reintento continúa tras las filas ya confirmadas, sin duplicarlas
 - `update` y `delete` siguen las mismas reglas que la carga (particiones disjuntas por PK); `ParallelOptions.disable_constraints` solo afecta a `load`
 - No garantiza atomicidad global: un volcado interrumpido deja datos parcialmente cargados
 
@@ -115,10 +115,12 @@ print(crud.last_parallel_result)  # None si fue en serie
 ### Preparación de tabla para alta carga (`maintenance_scope`)
 
 Para cargas >1 M de filas conviene deshabilitar temporalmente las comprobaciones de integridad antes de insertar. En la
-carga paralela se activa con `ParallelBulkLoader(engine, parallel=ParallelOptions(disable_constraints=True))`: cada worker abre su sesión y
+carga paralela se activa con `ParallelBulkLoader(engine, parallel=ParallelOptions(disable_constraints=True))`: en SQL
+Server, PostgreSQL y Oracle se desactivan una vez antes de lanzar los hilos; en el resto, cada worker abre su sesión y
 usa `BulkCrud.maintenance_scope` sobre su propia conexión (en MySQL/MariaDB `FOREIGN_KEY_CHECKS` es de sesión, así que
 envolver `loader.load(...)` en el `maintenance_scope` de otra `BulkCrud` no afectaría a los workers). Solo se aplica a
-`load`; los índices no se desactivan en paralelo (en SQL Server bloquearía la tabla).
+`load`. Los índices secundarios se desactivan aparte con `ParallelOptions(disable_indexes=True)` (v3.2.0): una vez antes
+de lanzar los hilos, con reconstrucción al terminar (por worker, el lock DDL de SQL Server serializaba la carga).
 
 ```python
 from util_bbdd.bulk import ParallelBulkLoader, ParallelOptions

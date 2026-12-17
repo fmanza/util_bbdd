@@ -29,7 +29,7 @@ Claude Code carga automáticamente en cada sesión:
 
 | Archivo | Cuándo actúa |
 |---|---|
-| `CLAUDE.md` | Siempre, en cada conversación |
+| `CLAUDE.md` | Siempre, en cada conversación (importa `.github/SHARED_INSTRUCTIONS.md` con `@`) |
 | `.claude/commands/*.md` | Al invocar el slash command correspondiente |
 | `.claude/settings.json` | Al iniciar sesión (solo hooks compartidos; los permisos van en `.claude/settings.local.json`) |
 

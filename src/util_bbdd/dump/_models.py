@@ -73,7 +73,7 @@ class DumpConfig:
         collect_row_counts: Si ``True`` (default), se ejecutan ``COUNT(*)`` sobre origen
             y destino por tabla para obtener la volumetría real. ``False`` los omite y
             usa ``-1`` como sentinel; útil en volcados de alto volumen donde el conteo
-            es costoso (Snowflake, Oracle sin estadísticas actualizadas, tablas muy grandes).
+            es costoso (Oracle sin estadísticas actualizadas, tablas muy grandes).
         sync_pk_sequences: Si ``True`` (default), ejecuta la Fase 6a tras la carga:
             resincroniza los contadores PK (sequence / IDENTITY / AUTO_INCREMENT) en el
             destino para que coincidan con el ``MAX`` real de cada columna. Desactivar
@@ -442,7 +442,7 @@ class DumpResult:
         constraint_results: Resultado por constraint al rehabilitar (per-tabla/constraint).
         load_order: Orden topológico de carga aplicado.
         cycles_detected: Grupos de tablas con FK circular (cargadas al final).
-        report: Ruta del informe Excel generado (3 hojas fijas y hasta 3 opcionales; ver ``DumpReporter``).
+        report: Ruta del informe Excel generado (3 hojas fijas y hasta 5 opcionales; ver ``DumpReporter``).
         audit_summary: Métricas de auditoría extraídas de ``bulk.audit`` al finalizar.
             ``None`` cuando ``DumpConfig.bulk_audit_path`` no está configurado o el CSV
             no contiene entradas del volcado actual.

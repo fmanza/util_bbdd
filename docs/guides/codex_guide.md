@@ -34,11 +34,14 @@ Codex carga automáticamente el `AGENTS.md` de la **raíz** del repositorio, que
 
 ### Paso 3 — Flujo de trabajo recomendado
 
-La secuencia equivalente a la de otros agentes:
+La misma secuencia que el resto de plataformas (`AGENTS.md` de la raíz):
 
 ```
-PLAN → IMPLEMENTAR → VERIFICAR
+PLAN → AUDIT_PLAN → IMPLEMENT → AUDIT_CODE → VERSION
 ```
+
+Codex no tiene slash commands ni agentes con nombre: el flujo se aplica por lenguaje natural con su prompt de
+`.github/prompts/` (p. ej. `Lee y aplica .github/prompts/new_feature.prompt.md …`).
 
 Nunca pedir código sin haber dado el contexto del módulo real.
 
@@ -63,7 +66,7 @@ Guarda en docs/api/bulk_crud.md y añade la entrada en zensical.toml.
 | Aspecto | Codex | Claude Code | Copilot Chat |
 |---|---|---|---|
 | Contexto inicial | `AGENTS.md` (raíz) automático | `CLAUDE.md` automático | `copilot-instructions.md` automático |
-| Slash commands | No | Sí (`/new-feature`, etc.) | Agentes (`@nombre`) |
+| Slash commands | No | Sí (`/new-feature`, etc.) | Agentes de `.github/agents/` (se eligen por nombre) |
 | Ejecución de tests | Manual | Manual (los hooks solo recogen los tests) | Manual |
 | Mejor para | Módulo concreto con prompt explícito | Flujos completos | Auditorías y revisiones |
 

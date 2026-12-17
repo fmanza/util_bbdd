@@ -55,8 +55,8 @@ flowchart TD
 |---|---|
 | `InvalidDatabaseType` | `create_connection` con un `db_type` no soportado |
 | `NotImplementedError` | `create_async_connection` con un motor sin soporte async (HSQLDB) |
-| `ValueError` | Builder async no disponible y motor declarado como async soportado |
-| `ConnectionError` | Builder falla al crear la conexión (credenciales, servidor no alcanzable) |
+| `InvalidArgumentError` (`ValueError`), código `CONNECTION_ASYNC_BUILDER_MISSING` | Builder async no disponible y motor declarado como async soportado |
+| `ConnectionError` (`util_bbdd.exceptions`) | Falta el driver o falla la conexión (credenciales, servidor no alcanzable); el error del driver queda en `__cause__` |
 
 `_async_connection_builders` es un atributo de clase compartido globalmente; `register_async_connection` una vez tiene efecto global en el proceso.
 
@@ -78,8 +78,8 @@ a través de la factoría:
 | Motor | Parámetro | Valor por defecto | Propósito | Mínima versión |
 |---|---|---|---|---|
 | `mariadb` | `charset` | `utf8mb4` | Charset de la conexión async (aiomysql); el conector sync trabaja siempre en utf8mb4 | cualquiera |
-| `mariadb` | `init_command` | `"SET NAMES utf8mb4"` | SQL ejecutado en cada conexión sync/pool | v0.35.0+ |
-| `mariadb` | `encoding_errors` | — | Retirado en 5.0.0 (nunca tuvo efecto: ningún driver de MariaDB lo admite); si se pasa, se descarta sin aviso como cualquier parámetro no declarado | hasta 4.x |
+| `mariadb` | `init_command` | `"SET NAMES utf8mb4"` | SQL ejecutado en cada conexión sync/pool (una sola sentencia; en async no se envía el `SET NAMES utf8mb4` por defecto). Con `query_timeout` o `lock_timeout` (8.1.0), uno propio da `CONNECTION_INIT_COMMAND_CONFLICT` | v0.35.0+ |
+| `mariadb` | `encoding_errors` | — | Retirado en 5.0.0 (nunca tuvo efecto: ningún driver de MariaDB lo admite); desde 8.0.0, si se pasa, se rechaza con `CONNECTION_PARAM_UNKNOWN` como cualquier parámetro que el motor no tiene | hasta 4.x |
 
 Para MariaDB: MariaDB Connector/Python (1.1.14, la última) no admite `charset` ni `encoding_errors`; la librería no
 se los envía. Si un driver antiguo rechaza `init_command`, el pool lo ejecuta a mano en cada `get_connection()`.

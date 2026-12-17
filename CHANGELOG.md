@@ -25,7 +25,7 @@ completo: `tls_ca` de Oracle).
   `QueryTimeoutError` también sale cuando corta el `query_timeout` de la conexión (errores 3024 y 1969).
 - **`tls_ca` en Oracle** (modo thin): con `tls_mode` `verify-ca` o `verify-full`, valida el certificado del servidor
   con esa CA (un `ssl_context` de python-oracledb) en lugar del almacén del sistema, también en el pool, en async y en
-  el `Engine`. En modo thick da `CONNECTION_PARAM_INVALID` (la CA va en el wallet de `sqlnet.ora`). En
+  el `Engine`. En modo thick da `CONNECTION_PARAM_NOT_APPLICABLE` (la CA va en el wallet de `sqlnet.ora`). En
   `get_connection_spec`, grupo `tls`, con la regla `applies_when` (solo con `oracle_client_mode=thin`): el formulario
   no lo ofrece en thick. Cierra D14-8.
 - Banco: listener TCPS de Oracle 23 (`docker-compose.bench-oracle-tls.yml`, `scripts/bench_oracle_wallet.py`) y

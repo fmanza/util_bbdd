@@ -4,7 +4,7 @@ Permite copiar datos de un esquema origen a un esquema destino (igual o distinto
 motor), detectando el orden de carga óptimo por dependencias FK, gestionando
 constraints y generando un informe Excel de auditoría.
 
-Motores soportados para gestión de constraints: SQL Server, MariaDB, PostgreSQL, Oracle.
+Motores soportados para gestión de constraints: SQL Server, MariaDB, MySQL, PostgreSQL, Oracle.
 
 Ejemplo básico::
 

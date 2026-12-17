@@ -67,6 +67,8 @@ classDiagram
 | Función | Firma simplificada | Descripción | Retorna |
 |---|---|---|---|
 | `get_type_validator` | `(db_type)` | Obtiene el validador concreto para el motor (sin distinguir mayúsculas; una instancia cacheada por motor) | `QueryParameterValidator` |
+| `validate_read_only` | `(sql, db_type)` | Comprueba con sqlglot (extra `util_bbdd[migrate]`) que `sql` es una única sentencia de lectura: raíz `SELECT`/`UNION`/`INTERSECT`/`EXCEPT`/subconsulta y ningún nodo que escriba, bloquee, cambie la sesión o ejecute código (desde 7.1.0). Es una defensa en la aplicación, no sustituye a los permisos ni a `read_only=True` | `None` |
+| `READ_ONLY_DIALECTS` | `dict[str, str]` (constante) | Dialecto de sqlglot por motor que admite `validate_read_only`: todos salvo HSQLDB | — |
 
 ### Contrato de entrada
 
@@ -88,7 +90,9 @@ classDiagram
 
 | Error | Cuándo ocurre |
 |---|---|
-| `ValueError` | `get_type_validator` con `db_type` no registrado (el mensaje lista los 7 soportados) |
+| `InvalidArgumentError` (también `ValueError`; código `VALIDATOR_DB_TYPE_UNSUPPORTED`) | `get_type_validator` con `db_type` no registrado (el mensaje lista los 7 soportados) |
+| `InvalidArgumentError` | `validate_read_only` rechaza el SQL; `code`: `SQL_READ_ONLY_ENGINE_UNSUPPORTED` (HSQLDB u otro motor sin dialecto), `SQL_READ_ONLY_PARSE_ERROR`, `SQL_READ_ONLY_SINGLE_STATEMENT`, `SQL_READ_ONLY_NOT_A_QUERY` o `SQL_READ_ONLY_FORBIDDEN_NODE` |
+| `DriverNotFoundError` | `validate_read_only` sin sqlglot instalado (`SQL_READ_ONLY_SQLGLOT_MISSING`) |
 | `TypeError` | Subclase sin implementar `validate_parameters` al instanciarla |
 
 **Contrato crítico:** está prohibido lanzar excepciones dentro de `validate_parameters`. Los errores deben retornarse como `(False, [mensaje])`. Una excepción no controlada en un validador rompe el `QueryResolver`.

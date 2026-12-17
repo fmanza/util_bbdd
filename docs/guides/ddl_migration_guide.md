@@ -5,13 +5,14 @@
 Generar automáticamente el script de creación de estructura (DDL) de un esquema completo de un
 motor para ejecutarlo en otro, adaptando tipos, autoincremento y FKs circulares al dialecto
 destino. Es un **how-to operativo**; para casos de uso y reglas de negocio por motor, ver la
-documentación funcional de migración (p. ej. [Oracle como origen](../functional/migrate_oracle_mariadb.md))
-y la [referencia técnica](../api/migrate_oracle_mariadb.md).
+documentación funcional de migración (p. ej. [Oracle como origen](../functional/migrate_oracle_source.md))
+y la [referencia técnica](../api/migrate_oracle_source.md).
 
 La migración produce **solo DDL** (estructura), no copia filas. Para mover los datos una vez creada
 la estructura, usa la [guía de volcado de datos](dump_guide.md).
 
-**Motores soportados** (origen ≠ destino):
+**Motores soportados** (origen ≠ destino: cualquier par de dos motores distintos, 5 × 4 = 20 flujos; en código,
+`MigrationPlanner.supported_sources()` y `supported_targets()`):
 
 | Rol | Motores |
 |---|---|
@@ -176,8 +177,11 @@ plan.execute(target_connection)             # ejecuta sentencia a sentencia
 
 `execute()` aplica las sentencias por una sola conexión del destino, con `commit` tras cada una (con `pg_schema`, el
 `SET search_path` inicial afecta a todo el plan). Las sentencias que solo contienen comentarios (rutinas sin cuerpo,
-miembros de PACKAGE) no se envían. Si una sentencia falla, lanza `DatabaseOperationError` con su posición y su
-primera línea; las anteriores quedan aplicadas.
+miembros de PACKAGE) no se envían. Devuelve un `ExecutionResult` (sentencias, aplicadas y fallidas). Si una sentencia
+falla, lanza `MigrationStatementError` (subclase de `DatabaseOperationError`, 4.3.0) con su posición y su sentencia;
+las anteriores quedan aplicadas. Con `stop_on_error=False` la registra en `ExecutionResult.failures` y sigue; antes de
+ejecutar, `plan.check_target(target)` detecta los objetos que ya existen en el destino y `plan.execute(None,
+dry_run=True)` comprueba el plan sin conectar.
 
 ### 3.5 Vistas: reescritura al dialecto destino
 
@@ -345,4 +349,4 @@ print(format_plan_text(plan))          # resumen de avisos por severidad
 
 Para un script completo por motor origen, ver los ejemplos de migración
 ([Oracle](../examples/migrate_oracle_mariadb.md), [MariaDB](../examples/migrate_mariadb_source.md),
-[SQL Server](../examples/migrate_sqlserver_source.md), [PostgreSQL](../examples/migrate_postgresql_source.md)).
+[MySQL](../examples/migrate_mysql.md), [SQL Server](../examples/migrate_sqlserver_source.md), [PostgreSQL](../examples/migrate_postgresql_source.md)).

@@ -40,7 +40,7 @@ Aspectos críticos:
 --8<-- "examples/database/commit_cadence.py"
 ```
 
-**Throughput**: el ejemplo usa SQLite, que admite un solo escritor: la carga paralela no gana (en la revisión de 2026-10-11, este ejemplo tardó 0,53 s en paralelo frente a 0,27 s en secuencial). Lo medido con 4 hilos y 1M filas: SQL Server ≈ 2,7×, MySQL/MariaDB ≈ 1,7×, PostgreSQL con psycopg 3 1,05×, Oracle 1,14× ([benchmarks](../guides/benchmarks.md#carga-paralela-por-particiones)).
+**Throughput**: el ejemplo usa SQLite, que admite un solo escritor: desde v3.0.0 `ParallelPlanner` lo carga con un solo hilo y no gana (en la revisión de 2026-10-11, este ejemplo tardó 0,53 s en paralelo frente a 0,27 s en secuencial). Lo medido con 4 hilos y 1M filas: SQL Server ≈ 2,7×, MySQL/MariaDB ≈ 1,7×, PostgreSQL con psycopg 3 1,05×, Oracle 1,14× ([benchmarks](../guides/benchmarks.md#carga-paralela-por-particiones)).
 
 **`RangePartitioner` — PK entera, DataFrame en memoria:**
 
@@ -86,7 +86,8 @@ result = ParallelBulkLoader(engine, parallel=ParallelOptions(max_workers=4)).loa
 
 ```python
 from util_bbdd.bulk.options import ParallelOptions
-# Cada worker desactiva las constraints en su propia sesión (maintenance_scope) y las restaura al terminar.
+# SQL Server, PostgreSQL y Oracle: se desactivan una vez antes de lanzar los hilos; en el resto, cada worker las
+# desactiva en su propia sesión (maintenance_scope). Se restauran siempre al terminar.
 # No envolver loader.load() en el maintenance_scope de otra BulkCrud: en MySQL/MariaDB FOREIGN_KEY_CHECKS es
 # de sesión y no alcanzaría a las conexiones de los workers.
 result = ParallelBulkLoader(engine, parallel=ParallelOptions(max_workers=4, disable_constraints=True)).load("orders", readers)

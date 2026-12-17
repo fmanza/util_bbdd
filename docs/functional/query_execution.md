@@ -9,7 +9,7 @@ Cubre tanto flujos síncronos (aplicaciones estándar, scripts, tests) como así
 **Precondiciones:**
 
 - Un gestor de BD (síncrono o asíncrono) configurado y conectado
-- Para consultas por nombre: un fichero de queries propio (`queries_file`); la librería no trae consultas registradas
+- Para consultas por nombre: un fichero de queries propio (`queries_file` del gestor síncrono; el asíncrono no lo acepta); la librería no trae consultas registradas
 - Los parámetros deben ser diccionario clave-valor o nulos; no se aceptan listas posicionales
 - Timeout expresado en segundos o nulo para sin límite
 
@@ -56,11 +56,11 @@ sequenceDiagram
 
 **Límites y exclusiones:**
 
-- No gestiona transacciones, commits ni rollbacks; eso corresponde al gestor de BD
-- No valida el SQL de consultas libres
+- No gestiona transacciones ni commits; la única excepción es `read_only=True`, que ejecuta la consulta libre en una transacción de solo lectura que termina siempre en `rollback`
+- No valida el SQL de consultas libres (para SQL escrito por personas existe `validate_read_only` en `util_bbdd.validators`, que se llama aparte)
 - No soporta ejecución batch (múltiples sentencias en un solo llamado)
 - No incluye caché de resultados; cada llamada ejecuta contra la base de datos
-- No transforma tipos de columna (fechas, decimales); el consumidor recibe tipos nativos del driver
+- No transforma tipos de columna (fechas, decimales); el consumidor recibe tipos nativos del driver, salvo el `NUMBER` de Oracle, que llega como `Decimal` o `int` en lugar de `float` (desde 5.1.0)
 
 ## 4. Criterios de Aceptación
 

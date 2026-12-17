@@ -12,7 +12,7 @@ es la vista panorámica.
 
 ## En curso (`develop`)
 
-Sin trabajo abierto tras v5.10.0. Lo que se añada a `develop` antes del próximo tag aparecerá en el
+Sin trabajo abierto tras v8.1.0. Lo que se añada a `develop` antes del próximo tag aparecerá en el
 [CHANGELOG](https://github.com/fmanza/util_bbdd/blob/main/CHANGELOG.md).
 
 ### Limitaciones conocidas de los drivers
@@ -26,6 +26,18 @@ en el driver. Decisiones en [ADR-005](adr/ADR-005-conexiones-multimotor.md).
 | SQL Server | pymssql no valida el certificado por conexión: depende de FreeTDS (`freetds.conf`). | Con pymssql, `tls_mode` admite `disable`/`prefer`/`require`; `verify-full` da `CONNECTION_TLS_MODE_UNSUPPORTED` (8.0.0). | `driver="pyodbc"` (sync) o `aioodbc` (async), con los cuatro modos. Ver [TLS](guides/connection_guide.md#tls-tls_mode). |
 
 ## Entregado
+
+### Serie 2.0 – 8.1 — Huecos de util_bbdd_web, documentación Markdown y conexiones normalizadas
+
+| Versiones | Fechas | Hito |
+|---|---|---|
+| `v8.0.0 – v8.1.0` | 2026-12-15 – 2026-12-16 | **MAJOR 8.0.0**: parámetros de conexión con nombres comunes y catálogo tipado (`get_connection_spec`), `migrate_conn_params` y readiness en el idioma pedido, con categorías y `readiness_catalog`. 8.0.1: `migrate_conn_params` traduce a `thick` un Oracle con `oracle_client_path`. 8.1.0: `query_timeout` y `lock_timeout` en MySQL y MariaDB, `tls_ca` en Oracle (modo thin), recuento de coincidencias de Oracle −97 % y UPDATE paralelo de SQL Server desde 200K filas. Guía: [Migración a la API 8.0](guides/api_8_0_migration.md). |
+| `v7.0.0 – v7.2.1` | 2026-12-09 – 2026-12-12 | **MAJOR 7.0.0**: Python 3.15 pasa a ser la única versión soportada (la API no cambia). 7.0.1: mínimos de dependencias con wheels para 3.15; 7.1.0 y 7.2.0: responsabilidades que resolvía util_bbdd_web y rendimiento de la carga bulk; 7.2.1: volcado hacia PostgreSQL con `GENERATED ALWAYS AS IDENTITY`. |
+| `v6.0.0 – v6.1.0` | 2026-11-30 | **MAJOR 6.0.0**: se retira `markdown.mkdocs_yml` y `MigrationPlanner` hacia Oracle conserva las fracciones de segundo; 6.1.0: `code` y `params` propios en los errores de configuración de la documentación. Guía: [Migración a la API 6.0](guides/api_6_0_migration.md). |
+| `v5.0.0 – v5.10.0` | 2026-10-29 – 2026-11-25 | **MAJOR 5.0.0**: valores por defecto seguros (p. ej. `DumpConfig` sin `truncate_target` ya no vacía el destino) y retirada de lo obsoleto. Después: `NUMBER` de Oracle como `Decimal` (5.1.0), documentación de BD en **Markdown** con Mermaid (5.3.0, [ADR-006](adr/ADR-006-catalogo-documentacion-markdown.md)), filtro de tablas (5.5.0 y 5.9.0), Zensical como único generador (5.6.0) y resultados en español o inglés con `locale` (5.10.0). Guía: [Migración a la API 5.0](guides/api_5_0_migration.md). |
+| `v4.0.0 – v4.6.0` | 2026-10-19 – 2026-10-27 | **MAJOR 4.0.0**: `oracledb` deja de instalarse con la librería (extra `oracle`). Después, olas del plan de huecos de util_bbdd_web: submódulo público `util_bbdd.progress` (progreso y cancelación, 4.1.0), comparación, migración DDL, volcado, carga bulk y catálogo de conexiones. |
+| `v3.0.0 – v3.4.1` | 2026-10-16 – 2026-10-19 | **MAJOR 3.0.0**: opciones de `BulkCrud` y `ParallelBulkLoader` agrupadas y `ParallelPlanner` con reglas medidas por motor. 3.1.0: retirada de la dependencia privada `util` (`medir_tiempo` propio); 3.2.0 – 3.4.x: desactivación de índices en carga y volcado. Guía: [Migración a la API 3.0](guides/api_3_0_migration.md). |
+| `v2.0.0 – v2.2.4` | 2026-10-14 – 2026-10-16 | **MAJOR 2.0.0**: retiro de `PoolExhaustedError` y `DiffReportGenerationError`. 2.1.0 – 2.2.x: validadores de rendimiento del `EngineReadinessAdvisor` y sección «Condiciones del motor» en la documentación de BD. |
 
 ### Serie 0.11 – 1.0 — Auditorías, rendimiento con banco real y conexiones
 
@@ -64,7 +76,7 @@ en el driver. Decisiones en [ADR-005](adr/ADR-005-conexiones-multimotor.md).
 | `v0.2.0` | Documentación de BD automática mejorada. |
 | `v0.1.0` | CRUD base + auditoría. |
 
-## Entregado (Reciente)
+## Entregado (detalle de 1.0.0 – 2.0.0)
 
 - **`v2.0.0`** — ✅ entregado el 2026-10-14: Breaking change MAJOR — retiro de `PoolExhaustedError` y `DiffReportGenerationError` (públicas pero nunca lanzadas, documentadas como reservadas desde v1.1.1). Guía de migración: [docs/guides/api_1_0_migration.md § v2.0.0](guides/api_1_0_migration.md#6-cambios-en-v200).
 - **`v1.2.0`** — ✅ entregado el 2026-10-14: `DumpResult` informa del fallo general al reactivar las constraints del destino (antes solo quedaba en el log): campo nuevo `constraint_reactivation_error`, aditivo, + nueva hoja "Errores de Reactivación" en el informe Excel (opcional, solo si hay error).

@@ -93,13 +93,13 @@ logging.basicConfig(
 )
 
 with SyncDatabaseManager("sqlite", {"database": ":memory:"}) as mgr:
-    # Primera generación
-    doc1 = DatabaseDocumentation(mgr, Path("out"), formatos=["html"])
+    # Primera generación (con ventana: por defecto, 0, no se reutiliza nunca)
+    doc1 = DatabaseDocumentation(mgr, Path("out"), formatos=["html"], batch_window_seconds=90)
     doc1.generate()
     # Log: ✨ Generando nuevo nombre de carpeta... (nuevo)
 
     # Segunda generación (30 segundos después)
-    doc2 = DatabaseDocumentation(mgr, Path("out"), formatos=["html"])
+    doc2 = DatabaseDocumentation(mgr, Path("out"), formatos=["html"], batch_window_seconds=90)
     doc2.generate()
     # Log: 📦 Reutilizando nombre de carpeta... (en cache)
 ```

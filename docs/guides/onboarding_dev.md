@@ -13,7 +13,7 @@
 | Git | 2.x | `git --version` | Necesario para clonar y gestionar ramas |
 | pip | 23.x | `pip --version` | Incluido con Python 3.15+ |
 | Acceso a GitHub | — | `git ls-remote https://github.com/fmanza/util_bbdd.git HEAD` | Para clonar el repositorio (ver §2) |
-| Graphviz (binario `dot`) | — | `dot -V` | **Opcional** — solo para `analysis/` (grafos). El paquete Python `graphviz>=0.20` va en el extra `.[analysis]` |
+| Graphviz (binario `dot`) | — | `dot -V` | Para `analysis/` (grafos) y para el entorno de referencia `dev-full` (sin él fallan sus tests). El paquete Python `graphviz>=0.21` va en el extra `.[analysis]` |
 
 > **Sin Docker ni BD externa**: los tests unitarios usan SQLite en memoria (`:memory:`) y corren sin servicios externos. Los de integración contra motores reales se saltan si no hay URLs del banco (ver §8 › Tests).
 
@@ -59,11 +59,13 @@ No se requieren ficheros `.env` ni credenciales locales para el entorno de desar
 ## 4. Primera Instalación de Dependencias
 
 ```bash
-# Instalar la librería + dependencias de desarrollo (modo editable)
-pip install -e ".[dev]"
+# Instalar la librería + el entorno de referencia (el del CI), en modo editable
+pip install -e ".[dev-full]"
 ```
 
-El flag `-e` instala en modo editable: los cambios en `src/` se reflejan sin reinstalar.
+El flag `-e` instala en modo editable: los cambios en `src/` se reflejan sin reinstalar. Con solo `.[dev]` el
+entorno funciona, pero unos 95 tests fallan por drivers que faltan, otros módulos se saltan y los recuentos de `pytest`
+y `mypy` no son comparables con los del CI.
 
 **Extras disponibles**:
 
@@ -71,7 +73,7 @@ El flag `-e` instala en modo editable: los cambios en `src/` se reflejan sin rei
 |---|---|---|
 | Desarrollo | `pip install -e ".[dev]"` | pytest, pytest-cov, pytest-asyncio, aiosqlite, ruff, mypy, build, stubs de tipos (pandas, networkx, PyMySQL, openpyxl), sqlglot, psycopg2-binary, oracledb, black, isort |
 | Documentación | `pip install -e ".[docs]"` | zensical, mkdocstrings |
-| Drivers por motor | `pip install -e ".[postgresql]"` / `".[mariadb]"` / `".[mysql]"` / `".[oracle]"` | psycopg 3 + psycopg-pool + asyncpg / mariadb + aiomysql / pymysql + aiomysql / oracledb |
+| Drivers por motor | `pip install -e ".[postgresql]"` / `".[mariadb]"` / `".[mysql]"` / `".[oracle]"` / `".[sqlserver]"` / `".[sqlserver-odbc]"` / `".[hsqldb]"` / `".[sqlite-async]"` | psycopg 3 + psycopg-pool + asyncpg / mariadb + aiomysql / pymysql + aiomysql / oracledb / pymssql / pyodbc + aioodbc / JayDeBeApi / aiosqlite |
 | Migración DDL (vistas) | `pip install -e ".[migrate]"` | sqlglot |
 | Grafos (Graphviz) | `pip install -e ".[analysis]"` | graphviz >= 0.21 |
 | Grafos (Matplotlib) | `pip install -e ".[analysis-matplotlib]"` | matplotlib, networkx |
@@ -319,7 +321,7 @@ Ejecuta estos comandos en orden. Si todos producen el output esperado, el entorn
 | Verificación | Comando | Output esperado |
 |---|---|---|
 | Python versión correcta | `python --version` | `Python 3.15.x` |
-| Paquete instalado | `python -c "from importlib.metadata import version; print(version('util_bbdd'))"` | La versión de `pyproject.toml` (p. ej. `3.0.3`) |
+| Paquete instalado | `python -c "from importlib.metadata import version; print(version('util_bbdd'))"` | La versión de `pyproject.toml` (p. ej. `8.1.0`) |
 | Manager sync funciona | `python -c "from util_bbdd import SyncDatabaseManager; m = SyncDatabaseManager(db_type='sqlite', conn_params={'database': ':memory:'}); print(m.get_tables()); m.close()"` | `[]` |
 | ruff sin errores | `python -m ruff check src tests` | Sin output (sin errores) |
 | mypy sin errores | `python -m mypy src tests/unit/test_protocol_conformance.py` | `Success: no issues found in N source files` |
@@ -354,6 +356,8 @@ Output esperado: `No issues found`.
 - [Programación asíncrona](async_guide.md) — patrones y drivers async
 - [Conexión y Drivers por Motor](connection_guide.md) — conexión por motor y troubleshooting
 - [Excepciones](exceptions.md) — jerarquía de excepciones canónica
+- [Migración a la API 8.0](api_8_0_migration.md) — de 7.x a 8.0 (parámetros de conexión normalizados, `migrate_conn_params`)
+- Migraciones de otras versiones MAJOR: [6.0](api_6_0_migration.md) · [5.0](api_5_0_migration.md) (7.0.0 solo exige Python 3.15)
 - [Migración a la API 3.0](api_3_0_migration.md) — de 2.x a 3.0 (opciones de `BulkCrud` y `ParallelBulkLoader` en paquetes)
 - [Migración a la API 1.0](api_1_0_migration.md) — de 0.x a 1.0 (imports desde la raíz y submódulos públicos)
 - [Guía de Migración v0.6.3](migration_guide.md) — histórica, para código anterior a v0.6.3
@@ -376,4 +380,4 @@ Estos ficheros son la fuente canónica para asistentes de código (no están pub
 
 ---
 
-*Guía revisada para util_bbdd v3.0.3 · Verificada: 2026-10-17 · Arquetipo 7 — Onboarding Desarrolladores*
+*Guía revisada para util_bbdd v8.1.0 · Verificada: 2026-12-17 · Arquetipo 7 — Onboarding Desarrolladores*

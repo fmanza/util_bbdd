@@ -3,7 +3,9 @@
 !!! warning "Corrección (v0.35.7)"
     Esta guía describe el diseño de v0.35.0. Comprobado contra el driver real: MariaDB Connector/Python 1.1.14 (la
     última versión) **no admite `encoding_errors` ni `charset`**, así que con ese driver `encoding_errors` nunca
-    llegó a aplicarse; desde v0.35.7 es un parámetro sin efecto y en 5.0.0 se retiró. Lo vigente está en
+    llegó a aplicarse; desde v0.35.7 es un parámetro sin efecto y en 5.0.0 se retiró. Desde 8.0.0, pasarlo en
+    `conn_params` da `CONNECTION_PARAM_UNKNOWN`: los ejemplos con `encoding_errors` de esta guía ya no conectan
+    (quítalo). Lo vigente está en
     la [Guía de conexión § 6](connection_guide.md#6-parametros-especiales-de-mariadb-init_command-y-encoding_errors).
 
 ## 1. Objetivo
@@ -165,11 +167,12 @@ UnicodeDecodeError: 'utf8' codec can't decode byte 0xc3 in position 42
    SELECT @@character_set_results;  -- Debe ser utf8mb4
    ```
 
-3. **Servidor verdaderamente `latin1` con datos irrecuperables**: Usar `encoding_errors="ignore"` como último recurso:
+3. **Servidor verdaderamente `latin1` con datos irrecuperables**: en v0.35.0 se proponía `encoding_errors="ignore"`,
+   que nunca tuvo efecto y desde 8.0.0 se rechaza. Hoy: `catalog_charset_mode="convert"`:
    ```python
    conn_params = {
        ...
-       "encoding_errors": "ignore",  # Bytes invalidos → descartados
+       "catalog_charset_mode": "convert",  # CONVERT(... USING utf8mb4) en las lecturas del catálogo
    }
    ```
 
@@ -217,7 +220,9 @@ En versiones < 0.35.0, `init_command` y `encoding_errors` no existían en `conn_
 ## 8. Lo que vino después
 
 - **v0.35.7**: `encoding_errors` queda sin efecto (ningún driver lo admite).
-- **5.0.0**: `encoding_errors` se retira (se descarta sin aviso si se pasa).
+- **5.0.0**: `encoding_errors` se retira (de 5.0.0 a 7.x se descartaba sin aviso si se pasaba).
+- **8.0.0**: un parámetro que el motor no tiene, `encoding_errors` incluido, se rechaza con `CONNECTION_PARAM_UNKNOWN`.
+- **8.1.0**: en async (aiomysql) nunca se envía el `SET NAMES utf8mb4` por defecto; con `query_timeout` o `lock_timeout`, un `init_command` propio da `CONNECTION_INIT_COMMAND_CONFLICT`.
 - **v0.38.0**: `catalog_charset_mode` (`auto`/`native`/`convert`) decide cómo leer el catálogo; en `auto` diagnostica el
   charset del servidor (ver [Guía de conexión § 6](connection_guide.md#6-parametros-especiales-de-mariadb-init_command-y-encoding_errors)).
 

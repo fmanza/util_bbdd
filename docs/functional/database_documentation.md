@@ -60,17 +60,16 @@ sequenceDiagram
     participant FS as Sistema de ficheros
 
     Dev->>Doc: Configurar (gestor, directorio, formatos)
-    Doc->>Mgr: Leer el catálogo del schema (tablas, vistas, rutinas)
-    Mgr->>BD: Una consulta por tipo de objeto
-    BD-->>Mgr: Tablas, vistas, rutinas
-    Dev->>Doc: Generar documentación
-    Doc->>Mgr: Columnas, claves, índices y parámetros de todo el schema
+    Doc-->>Dev: Configuración validada (sin consultar la BD)
+    Dev->>Doc: Generar documentación (generate)
+    Doc->>Mgr: Catálogo del schema: tablas, vistas, rutinas, columnas, claves, índices
     Mgr->>BD: Una consulta por tipo de objeto (no por tabla)
+    BD-->>Mgr: Definiciones de todo el schema
     Mgr-->>Doc: Estructura de todas las tablas
 
     Doc->>Doc: Renderizar en formato(s) solicitado(s)
-    Doc->>FS: Escribir Word / Excel / HTML
-    FS-->>Dev: Ficheros generados
+    Doc->>FS: Escribir Word / Excel / HTML / Markdown
+    Doc-->>Dev: Resultado con la ruta de cada formato
 ```
 
 ### Flujos alternativos

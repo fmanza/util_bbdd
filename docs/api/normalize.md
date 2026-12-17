@@ -32,6 +32,7 @@ flowchart TD
 | `normalize_sql_literal` | `(value)` | Normaliza un valor | Valor nativo de Python (o `None`) |
 | `normalize_records_for_sql` | `(records: Sequence[dict])` | Normaliza una lista de diccionarios (claves a `str`) | `list[dict[str, Any]]` |
 | `iter_normalize_records` | `(records: Sequence[dict])` | Igual, perezoso | `Iterator[dict[str, Any]]` |
+| `dataframe_to_sql_records` / `dataframe_to_sql_columns` | `(df, *, strip_strings=True)` | Lo mismo que `normalize_records_for_sql(df.to_dict(orient="records"))`, convirtiendo en bloque las columnas numéricas, booleanas y de fecha; `_columns` lo da por columnas. `strip_strings=False` deja las cadenas intactas | `list[dict[str, Any]]` / `tuple[list[str], list[list[Any]]]` |
 | `pandas_dtype_to_sqlalchemy` | `(series: pd.Series)` | Tipo de columna SQLAlchemy para una serie | Tipo de SQLAlchemy |
 
 ### Contrato de salida

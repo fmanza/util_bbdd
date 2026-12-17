@@ -38,7 +38,7 @@ La colocación de los nodos, la capa de cada paquete y las marcas numeradas (hoy
         [gen_arquitectura_capas] wrote docs/assets/diagrams/arquitectura-capas.svg
         [gen_arquitectura_capas] wrote docs/assets/css/arquitectura-capas.css
         [gen_arquitectura_capas] wrote docs/assets/diagrams/arquitectura-capas-tabla.txt
-        [gen_arquitectura_capas] measured 334 files; 14 packages import from Foundation.
+        [gen_arquitectura_capas] measured 390 files; 14 packages import from Foundation.
         [gen_arquitectura_capas] Update the figcaption in docs/architecture.md if the version, date or file count changed.
         ```
 
@@ -57,7 +57,7 @@ La colocación de los nodos, la capa de cada paquete y las marcas numeradas (hoy
     - `render_svg()`: nodos (`s.node`), flechas (`s.edge`) y marcas numeradas (`s.badge`).
 
     Si el fallo indica un import que no debería existir, corrige el código en lugar del dibujo.
-5. **Actualiza el pie de figura** de `docs/architecture.md` si han cambiado la versión, la fecha o el número de ficheros medidos («Instantánea de `develop` en v1.1.0 (…) medida con `ast` sobre N ficheros»).
+5. **Actualiza el pie de figura** de `docs/architecture.md` si han cambiado la versión, la fecha o el número de ficheros medidos («Instantánea de `develop` en v8.1.0 (…) medida con `ast` sobre N ficheros»).
 6. **Revisa la lista «Cómo leerlo»** de esa misma sección si la figura ha ganado o perdido una marca numerada.
 
 ---
@@ -93,8 +93,9 @@ Imprime, por cada par de paquetes, cuántos imports son de módulo, perezosos o 
 
 ```text
 from          -> to            module  lazy  typing
-__init__      -> _core              1     0       0
-__init__      -> async_utils        1     0       0
+__init__      -> bulk               0     0       1
+__init__      -> exceptions         1     0       0
+__init__      -> managers           2     0       0
 ```
 
 ### Qué no se dibuja

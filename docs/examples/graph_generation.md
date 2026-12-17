@@ -21,7 +21,7 @@ Resuelve la necesidad de comunicar el modelo de datos a equipos de arquitectura,
 Aspectos críticos:
 
 - **`max_depth`**: controla cuántos saltos de FK se incluyen desde la tabla raíz. Valores > 3 generan grafos ilegibles en esquemas complejos.
-- **`LevelDirection`**: `OUTGOING` muestra tablas hijas (las que la tabla referencia); `INCOMING` tablas padre (las que la referencian); `BOTH` ambas.
+- **`LevelDirection`**: `OUTGOING` muestra las tablas padre (las que la tabla referencia); `INCOMING` las tablas hijas (las que la referencian); `BOTH` ambas.
 - **Paginación automática**: si `max_subnodes` se configura y la tabla tiene muchas relaciones, el módulo genera múltiples imágenes numeradas automáticamente.
 - **`pipe_*` vs `generate_*`**: los métodos `pipe_*` retornan bytes sin escribir en disco (útil para embeber en aplicaciones web); los `generate_*` escriben directamente al sistema de archivos.
 

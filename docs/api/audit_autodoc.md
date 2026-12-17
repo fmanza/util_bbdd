@@ -38,3 +38,9 @@ escriben en un `AuditSink`. Referencia curada: [Auditoría centralizada](audit.m
     options:
       show_source: false
       heading_level: 3
+
+---
+
+## Alias de tipos
+
+`AuditSource` es el `Literal` `"bulk" | "dump" | "migrate"` de `AuditEvent.source`, y `AttributeValue` (`str | int | float | bool | None`) el tipo de los valores de `AuditEvent.attributes`. Se importan desde `util_bbdd.audit`.

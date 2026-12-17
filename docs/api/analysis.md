@@ -54,6 +54,7 @@ Antes, una FK identificante (por ejemplo, cabecera-detalle) salía `M:N`.
 | `generate_all_tables_graphs_ext` | `(output_dir=None, format="png", skip_tables_without_relations=True, max_subnodes=10, ..., table_filter=None)` | Grafos de todas las tablas (o de las que casan con `table_filter`) → batch, renderizados por tandas en paralelo | `dict[str, dict]` |
 | `pipe_single_table_graph_ext` | `(table_name, format, ...)` | Grafo en memoria → bytes (sin I/O) | `bytes` |
 | `generate_graphviz_graph_paginated_ext` | `(table_name, output_dir, max_subnodes, ...)` | Grafos paginados → archivos | `list[Path]` |
+| `generate_graphviz_level_graphs_ext` | `(table_name, output_dir, format="svg", show_columns=None, max_depth=None, direction=None, document=None)` | Un diagrama por nivel y sentido (`pipe_level_graphs_ext` escrito a disco) | `dict[str, Any]` |
 | `pipe_level_graphs_ext` / `pipe_paginated_graph_ext` | `(table_name, format, ...)` | Grafos por nivel (`summary`, `outgoing`, `incoming`) / paginados en memoria | `dict[str, Any]` / `list[bytes]` |
 | `prefetch` | `(render, table_names)` | Construye los grafos que `render(tabla)` va a pedir y los renderiza por lotes (`dot -O`, `render_workers` procesos a la vez); las llamadas `pipe_*` posteriores con los mismos argumentos recogen el resultado | `int` (grafos renderizados) |
 
@@ -183,6 +184,8 @@ Lo que `analysis/` exige de `db_manager`; se importa de `util_bbdd.analysis`. `a
 |---|---|
 | `ImportError` | Al crear `GraphvizRelationshipGraphExt` sin el paquete `graphviz`, o al usar `MatplotlibRelationshipGraph` sin `matplotlib`/`networkx` |
 | `graphviz.ExecutableNotFound` (`RuntimeError`) | Al renderizar sin el binario `dot` en el PATH |
+| `GraphvizRenderError` (`DocumentationRenderError`, también `RuntimeError`; `util_bbdd.exceptions`) | `dot` termina con error o por una señal al dibujar un diagrama (7.1.0): código `DOC_GRAPHVIZ_FAILED`, `params` con `table`, `returncode` y `stderr`; el error original en `__cause__` |
+| `InvalidArgumentError` (`ValueError`) | `column_mode` no soportado (`GRAPH_COLUMN_MODE_INVALID`) |
 | `ValueError` | `generate_all_tables_graphs_ext` / `generate_all_tables_graphs` con un `table_filter` con el que no casa ninguna tabla (6.0.0) |
 
 ## 3. Componentes y Clases

@@ -29,7 +29,7 @@ flowchart TD
 | `MigrationPlanner` | `(source_engine, target_engine, ...)` | Orquestador principal | instancia |
 | `MigrationPlanner.plan` | `(connection, schema: str, *, table_filter=None)` | Extrae, transforma y consolida en plan ejecutable; con `table_filter` (`TableFilter.from_patterns` de `util_bbdd.metadata`, 5.9.0) solo las tablas y vistas que casan con los patrones | `MigrationPlan` |
 | `MigrationPlan.emit_ddl` | `()` | Script DDL completo listo para guardar en `.sql` | `str` |
-| `MigrationPlan.execute` | `(target_connection, *, audit_sink=None)` | Ejecuta cada sentencia DDL contra el motor destino; con `audit_sink`, un evento por sentencia ([auditoría](audit.md)) | `None` |
+| `MigrationPlan.execute` | `(target_connection, *, audit_sink=None, dry_run=False, stop_on_error=True, on_progress=None, cancel_token=None)` | Ejecuta cada sentencia DDL contra el motor destino; con `audit_sink`, un evento por sentencia ([auditoría](audit.md)). `dry_run`, `stop_on_error`, progreso, cancelación y `check_target()` previo (4.3.0): ver [Oracle como origen](migrate_oracle_source.md) | `ExecutionResult` (4.3.0; antes `None`) |
 | `MigrationPlan.error_count` | propiedad | Número de warnings con severidad `ERROR` | `int` |
 | `format_plan_text` | `(plan: MigrationPlan)` | Reporte de texto plano con avisos | `str` |
 | `format_plan_markdown` | `(plan: MigrationPlan)` | Reporte Markdown con tabla de avisos | `str` |
@@ -40,7 +40,7 @@ flowchart TD
 |---|---|---|---|
 | `source_engine` | `str` | Motor origen | `"postgresql"` para este flujo |
 | `target_engine` | `str` | Motor destino | `"oracle"`, `"mariadb"`, `"mysql"` o `"sqlserver"` |
-| `charset` | `str` | CHARACTER SET MariaDB | Solo si `target_engine="mariadb"` |
+| `charset` / `collation` | `str` | CHARACTER SET / COLLATE MariaDB o MySQL | Solo si `target_engine` es `"mariadb"` o `"mysql"` (con `"mysql"`, la collation por defecto pasa a `utf8mb4_0900_ai_ci`) |
 | `sql_server_collation` | `str \| None` | COLLATE para SQL Server | Solo si `target_engine="sqlserver"` |
 | `oracle_identity_mode` | `Literal["sequence_trigger","identity_by_default_on_null"]` | Modo columnas SERIAL en Oracle destino | Solo si `target_engine="oracle"` |
 | `connection` | `SyncDatabaseManager` o `MetadataSource` | Manager PostgreSQL activo | Lee el catálogo con `metadata_source` (snapshot de `metadata/`, una consulta por tipo de objeto; ADR-003) |
@@ -58,6 +58,7 @@ flowchart TD
 | Error | Cuándo ocurre |
 |---|---|
 | `ValueError` | Motor origen/destino no soportado; ninguna tabla ni vista casa con `table_filter` (5.9.0) |
+| `MigrationStatementError` | Una sentencia de `execute()` falla (`stop_on_error=True`): `position`, `total`, `statement` y `result`; subclase de `DatabaseOperationError` (4.3.0) |
 | `MetadataError` | Error al leer el catálogo del origen (envuelve el error del driver) |
 | `TypeError` | `connection` no es un manager de `util_bbdd` ni una `MetadataSource` |
 

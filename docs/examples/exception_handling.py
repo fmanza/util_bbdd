@@ -9,9 +9,10 @@ Este ejemplo muestra cómo:
 """
 
 import logging
+import time
 
 from util_bbdd import DatabaseException, SyncDatabaseManager
-from util_bbdd.exceptions import QueryTimeoutError, ValidationError
+from util_bbdd.exceptions import DatabaseOperationError, QueryTimeoutError
 
 logging.basicConfig(level=logging.CRITICAL)
 logger = logging.getLogger(__name__)
@@ -40,11 +41,10 @@ def demonstrate_exception_handling():
     try:
         # Syntax error
         result = manager.execute_custom_many("SELECT * FORM test")  # Typo: FORM vs FROM
-    except ValidationError as e:
-        logger.warning(f"Query validation error: {e}")
-        print("   Error de sintaxis detectado\n")
-    except Exception:
-        print("   Error de query capturado\n")
+    except DatabaseOperationError as e:
+        # El error del driver (sqlite3.OperationalError) queda en e.__cause__
+        logger.warning(f"Query error: {e}")
+        print(f"   Error de sintaxis detectado ({type(e.__cause__).__name__})\n")
 
     # 4. Retry logic
     print("3. Retry Logic\n")
@@ -62,6 +62,7 @@ def demonstrate_exception_handling():
                     raise
                 logger.warning(f"Timeout on attempt {attempt}, retrying...")
                 print(f"   Reintento {attempt}...")
+                time.sleep(0.5 * attempt)  # espera creciente entre intentos
 
     result = execute_with_retry("SELECT 1", max_retries=3)
     if result:
@@ -73,9 +74,9 @@ def demonstrate_exception_handling():
     try:
         manager.execute_custom_many("INSERT INTO test VALUES (1, 'value')")
         manager.execute_custom_many("INSERT INTO test VALUES (1, 'duplicate')")  # Violación PK
-    except ValidationError as e:
-        logger.error(f"Validation error: {e}")
-        print("   Error de validacion (PK duplicada)\n")
+    except DatabaseOperationError as e:
+        logger.error(f"Operation error: {e}")
+        print(f"   Error de operacion (PK duplicada: {type(e.__cause__).__name__})\n")
     except DatabaseException as e:
         logger.error(f"Database error: {e}")
         print("   Error de BD\n")

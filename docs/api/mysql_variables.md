@@ -7,13 +7,14 @@ Proporciona validación read-only de variables críticas MySQL/MariaDB antes de 
 ```mermaid
 flowchart TD
     A["BulkCrud.__init__()"] -->|una vez por engine| P["EngineReadinessAdvisor.report_once"]
-    P -->|motor mysql/mariadb| B["MySQLVariableValidator"]
-    B -->|SHOW VARIABLES WHERE Variable_name = …| C["MySQL/MariaDB"]
-    C -->|max_allowed_packet\ninnodb_buffer_pool_size| B
-    B -->|read_variables| D["dict de valores actuales"]
-    B -->|validate required| E["dict variable → bool"]
-    S["MySQLOptimalConfig.suggest(num_rows)"] -->|valores mínimos| E
-    E --> F["Log INFO/WARNING"]
+    P -->|motor mysql/mariadb| R["MySQLReadinessValidator.check_dynamic (interno)"]
+    R --> B["MySQLVariableValidator"]
+    B -->|"SHOW VARIABLES WHERE Variable_name = …"| C["MySQL/MariaDB"]
+    C -->|read_variables: enteros| R
+    C -->|read_text_variables: texto| R
+    S["MySQLOptimalConfig.production()"] -->|umbral de innodb_buffer_pool_size| R
+    R --> F["AdvisoryFinding por variable"]
+    U["Uso directo"] -->|validate / log_summary| B
 ```
 
 ## 2. Modelo de Datos / Contratos
@@ -28,6 +29,7 @@ Ambas clases se importan de `util_bbdd.connection.mariadb` (válidas para MariaD
 |---|---|---|---|
 | `MySQLVariableValidator` | `(connection)` | Inicializa con una `Connection` de SQLAlchemy | `MySQLVariableValidator` |
 | `read_variables` | `()` | Lee `max_allowed_packet`, `innodb_buffer_pool_size`, `innodb_flush_log_at_trx_commit`, `innodb_log_file_size`, `innodb_redo_log_capacity` (MySQL 8.0.30+; desde 2.2.1) e `innodb_write_io_threads`; solo las que existen en el servidor | `dict[str, int]` |
+| `read_text_variables` | `()` | Lee como texto las variables de `TEXT_VARIABLES` (8.0.0): `read_only`, `super_read_only` (solo MySQL), `sql_mode`, `character_set_server`, `net_read_timeout`, `net_write_timeout`, `wait_timeout`, `innodb_lock_wait_timeout` y `log_bin`, en una sola consulta; un error de SQLAlchemy se propaga | `dict[str, str]` |
 | `validate` | `(required: dict[str, int])` | Valida que valores actuales ≥ requeridos | `dict[str, bool]` |
 | `log_summary` | `(required=None)` | INFO con los valores actuales y, con `required`, WARNING de los insuficientes | `None` |
 | `format_bytes` | `(size_bytes)` | `"64.0 MB"`, `"1.0 GB"`… | `str` |
@@ -36,7 +38,7 @@ Ambas clases se importan de `util_bbdd.connection.mariadb` (válidas para MariaD
 
 | Método / Atributo | Firma simplificada | Descripción | Retorna |
 |---|---|---|---|
-| `dev` | `()` *(estático)* | Config para desarrollo (< 50K filas) | `MySQLOptimalConfig` |
+| `dev` | `()` *(estático)* | Config para desarrollo (`suggest` la elige hasta 100K filas) | `MySQLOptimalConfig` |
 | `production` | `()` *(estático)* | Config para producción (100K–1M filas) | `MySQLOptimalConfig` |
 | `high_volume` | `()` *(estático)* | Config para alto volumen (> 1M filas) | `MySQLOptimalConfig` |
 | `suggest` | `(num_rows, avg_row_bytes=2000)` *(estático)* | Sugiere config óptima según tamaño de dataset | `MySQLOptimalConfig` |
@@ -47,13 +49,14 @@ Ambas clases se importan de `util_bbdd.connection.mariadb` (válidas para MariaD
 
 | Parámetro | Tipo | Descripción | Restricciones |
 |---|---|---|---|
-| `connection` | `Any` | Conexión SQLAlchemy activa | No puede ser `None`; `ValueError` si es `None` |
+| `connection` | `Any` | Conexión SQLAlchemy activa | No puede ser `None` (`InvalidArgumentError`, código `CONNECTION_REQUIRED`) |
 | `required` | `dict[str, int]` | Variables y valores mínimos en bytes | Claves deben ser nombres válidos de variables MySQL |
 | `num_rows` | `int` | Número de filas a insertar | Para `suggest()`; determina el perfil recomendado |
 
 ### Contrato de salida
 
-- **`read_variables`** — `dict[str, int]` con nombre de variable → valor en bytes.
+- **`read_variables`** — `dict[str, int]` con nombre de variable → valor entero (bytes en los tamaños).
+- **`read_text_variables`** — `dict[str, str]` con nombre de variable (en minúsculas) → valor tal cual.
 - **`validate`** — `dict[str, bool]` con nombre de variable → `True` si válido, `False` si insuficiente.
 - **`suggest`** — `MySQLOptimalConfig` frozen con `innodb_buffer_pool_size` y `max_allowed_packet` recomendados.
 
@@ -61,7 +64,7 @@ Ambas clases se importan de `util_bbdd.connection.mariadb` (válidas para MariaD
 
 | Error / Situación | Cuándo ocurre |
 |---|---|
-| `ValueError` | `connection=None` al crear el validador |
+| `InvalidArgumentError` (`ValueError`), código `CONNECTION_REQUIRED` | `connection=None` al crear el validador |
 | Variable no encontrada | DEBUG log; se omite de `read_variables` sin error |
 | Valor no entero, fila con forma inesperada o error de SQLAlchemy al leerla | WARNING log; se omite esa variable de `read_variables` y el resto se lee igual |
 | Variable requerida que no se pudo leer | `validate` la da como `False` (WARNING) |

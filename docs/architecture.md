@@ -30,7 +30,6 @@ Vista panorámica de cómo está organizado `util_bbdd`: una librería en capas 
 ```mermaid
 flowchart LR
     Dev[Desarrollador / aplicación consumidora] -->|"API Python sync/async"| Lib[util_bbdd]
-    Lib -->|timing automático| Util[util · medición de tiempos]
     Lib -->|SQLAlchemy + drivers| PG[(PostgreSQL)]
     Lib --> ORA[(Oracle)]
     Lib --> MAR[(MariaDB / MySQL)]
@@ -57,8 +56,8 @@ src/util_bbdd/
   query/         # QueryRegistry, QueryResolver, ejecución de queries nombradas
   validators/    # validación de parámetros de queries
   audit/         # auditoría común de bulk, dump y migrate (AuditEvent, AuditSink)
-  analysis/      # grafos de relaciones entre tablas (Graphviz)
-  doc/           # documentación de BD (Word, Excel, HTML/Jinja2)
+  analysis/      # grafos de relaciones entre tablas (Graphviz, Matplotlib, ER Mermaid)
+  doc/           # documentación de BD (Word, Excel, HTML/Jinja2, Markdown)
   results/       # Row, Rows, RowOrNone, QueryResult
   core/          # capabilities.py (capacidades por motor)
   _core/         # exceptions.py (jerarquía canónica de excepciones)
@@ -84,8 +83,8 @@ src/util_bbdd/
 | `query/` | Registry de queries nombradas, resolver y parámetros |
 | `validators/` | Validación de parámetros de queries antes de ejecutar |
 | `audit/` | Punto canónico de la auditoría de `bulk`, `dump` y `migrate`: modelo de evento y destinos |
-| `analysis/` | Grafos de relaciones entre tablas (Graphviz) |
-| `doc/` | Documentación de BD en Word, Excel y HTML vía Jinja2 |
+| `analysis/` | Grafos de relaciones entre tablas (Graphviz, Matplotlib, ER Mermaid) |
+| `doc/` | Documentación de BD en Word, Excel, HTML vía Jinja2 y Markdown (Mermaid, `catalog.json`) |
 | `results/` | Tipos de retorno: `Row`, `Rows`, `RowOrNone`, `QueryResult` |
 | `progress/` | Contrato común de progreso y cancelación cooperativa de las operaciones largas |
 | `_core/` | Jerarquía de excepciones canónica |
@@ -178,14 +177,13 @@ Estado de cobertura:
 
 ### Decisiones arquitectónicas (ADR)
 
-Las decisiones de diseño con trade-offs se registran como ADR en [`docs/adr/`](adr/ADR-001-STRUCTURE-REFACTORING.md) (formato MADR-lite, ver [Plantilla ADR](adr/ADR-TEMPLATE.md)). Vigentes: [ADR-001 — Structure Refactoring](adr/ADR-001-STRUCTURE-REFACTORING.md), [ADR-002 — Módulo de auditoría](adr/ADR-002-modulo-auditoria.md), [ADR-003 — Metadatos centralizados](adr/ADR-003-metadata-centralizada.md), [ADR-004 — Resolución perezosa de la versión de Oracle](adr/ADR-004-lazy-oracle-version-resolution.md) y [ADR-005 — Conexiones multimotor](adr/ADR-005-conexiones-multimotor.md).
+Las decisiones de diseño con trade-offs se registran como ADR en [`docs/adr/`](adr/ADR-001-STRUCTURE-REFACTORING.md) (formato MADR-lite, ver [Plantilla ADR](adr/ADR-TEMPLATE.md)). Vigentes: [ADR-001 — Structure Refactoring](adr/ADR-001-STRUCTURE-REFACTORING.md), [ADR-002 — Módulo de auditoría](adr/ADR-002-modulo-auditoria.md), [ADR-003 — Metadatos centralizados](adr/ADR-003-metadata-centralizada.md), [ADR-004 — Resolución perezosa de la versión de Oracle](adr/ADR-004-lazy-oracle-version-resolution.md), [ADR-005 — Conexiones multimotor](adr/ADR-005-conexiones-multimotor.md) y [ADR-006 — `catalog.json` de la documentación Markdown](adr/ADR-006-catalogo-documentacion-markdown.md).
 
 ### Riesgos y deuda técnica
 
 | Riesgo / deuda | Impacto | Mitigación |
 |---|---|---|
 | HSQLDB sin soporte async | Funcionalidad async no disponible para ese motor | Las factorías async lanzan error explícito; documentado en la matriz de soporte |
-| Dependencia interna `util` desde `git+@develop` | Instalación falla sin acceso a GitHub | Procedimiento `--no-deps` documentado en [Instalación](installation.md#5-solucion-de-problemas) |
 
 ### Extensión y límites
 

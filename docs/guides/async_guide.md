@@ -28,8 +28,8 @@ pip install "util_bbdd[postgresql] @ git+https://github.com/fmanza/util_bbdd.git
 # MariaDB / MySQL (incluyen aiomysql)
 pip install "util_bbdd[mariadb] @ git+https://github.com/fmanza/util_bbdd.git@v8.1.0"
 
-# SQL Server y SQLite async (no van en ningún extra)
-pip install aioodbc aiosqlite
+# SQL Server async (pyodbc + aioodbc) y SQLite async (aiosqlite)
+pip install "util_bbdd[sqlserver-odbc,sqlite-async] @ git+https://github.com/fmanza/util_bbdd.git@v8.1.0"
 ```
 
 ### Paso 2 — Configurar el manager async
@@ -55,16 +55,20 @@ await manager.init()
 ### Paso 3 — Configurar el pool según el workload
 
 Los parámetros del pool van en `conn_params` y dependen del motor; una clave que el motor no admite da
-`ValidationError` al crear el manager (p. ej. `max_overflow` o `pool_recycle` en PostgreSQL):
+`InvalidArgumentError` (un `ValidationError`) al crear el manager (p. ej. `pool_size` en SQLite):
 
 | Motor | Parámetros de pool (default) |
 |---|---|
-| PostgreSQL | `pool_size` (5), `pool_timeout` (30), `max_idle` (300) |
+| PostgreSQL | `pool_size` (5), `pool_timeout` (30), `max_idle` (300); acepta también `max_overflow` y `pool_recycle`, que el pool de asyncpg no usa |
 | MariaDB | `pool_size` (5), `max_overflow` (10), `pool_timeout` (30), `pool_recycle` (3600) |
 | MySQL | `pool_size` (5), `max_overflow` (10), `pool_timeout` (30), `pool_recycle` (3600) |
 | SQL Server | `pool_size` (5), `max_overflow` (10), `pool_timeout` (30), `pool_recycle` (3600) |
 | Oracle | `pool_size` (5), `max_overflow` (10), `pool_timeout` (30), `pool_recycle` (3600; `max_lifetime` hasta 7.x) |
 | SQLite | Una sola conexión: las operaciones se serializan |
+
+En async, solo SQL Server usa `max_overflow`: su pool llega a `pool_size + max_overflow` conexiones. Los pools
+nativos de MariaDB y MySQL (aiomysql), Oracle (python-oracledb) y PostgreSQL (asyncpg) tienen un tamaño fijo de
+`pool_size` conexiones. Aceptan `max_overflow` pero no lo usan.
 
 `pool_size` limita cuántas operaciones van a la base de datos a la vez; dimensionarlo según la concurrencia real
 (y el límite de conexiones del servidor). Detalle por motor: [Conexión y Drivers](connection_guide.md).
@@ -133,6 +137,6 @@ Output esperado: `Conexión async OK. Tablas: N`
 |---|---|---|
 | Error de conexión en la primera consulta | Sin `init()` explícito, el manager conecta en la primera operación | Llamar a `await manager.init()` al arrancar para detectarlo antes |
 | Corrutinas que esperan | Más corrutinas concurrentes que conexiones en el pool: esperan a que se libere una (no se lanza error por esperar) | Aumentar `pool_size` o limitar la concurrencia con `asyncio.Semaphore(n)` |
-| `ValidationError` al crear el manager | Parámetro de pool que el motor no admite (`max_overflow` en PostgreSQL…) | Usar los parámetros de la tabla del Paso 3 |
-| `ModuleNotFoundError` del driver | Driver async no instalado | Instalar el driver correspondiente (ver Paso 1) |
+| `InvalidArgumentError` (`ValidationError`) al crear el manager | Parámetro que el motor no admite (`CONNECTION_PARAM_UNKNOWN`; `pool_size` en SQLite…) | Usar los parámetros de la tabla del Paso 3 |
+| `ConnectionError` «Módulo … no disponible» al inicializar | Driver async no instalado | Instalar el driver correspondiente (ver Paso 1) |
 | `NotImplementedError` al inicializar | Motor sin soporte async (HSQLDB) | Usar `SyncDatabaseManager` |

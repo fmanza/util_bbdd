@@ -37,8 +37,10 @@ except Exception as e:
 
 ### Aumentar tamaño del pool para errores de concurrencia
 
-Los parámetros de pool van en `conn_params` y dependen del motor (en PostgreSQL no existe `max_overflow`: daría
-`ValidationError`; tabla por motor en la [guía async](async_guide.md#paso-3-configurar-el-pool-segun-el-workload)):
+Los parámetros de pool van en `conn_params` y dependen del motor (desde 8.0.0 PostgreSQL admite `pool_size`,
+`max_overflow`, `pool_timeout`, `pool_recycle` y `max_idle`; un parámetro que el motor no tiene da
+`CONNECTION_PARAM_UNKNOWN`; la lista de cada motor la da `get_connection_spec(db_type)`; tabla por motor en la
+[guía async](async_guide.md#paso-3-configurar-el-pool-segun-el-workload)):
 
 ```python
 manager = SyncDatabaseManager(
@@ -80,10 +82,17 @@ with SyncDatabaseManager('sqlite', {'database': ':memory:'}) as m:
 | `CERT_E_CN_NO_MATCH` con `tls_mode="verify-ca"` en MariaDB sync | El hostname de conexión no figura en el certificado. MariaDB Connector/Python no tiene `ssl_verify_identity`: verifica CA y hostname a la vez (límite del driver) | Conectar con un nombre o IP que esté en el certificado (ver [Guía: Conexión § TLS](connection_guide.md#tls-tls_mode)) |
 | `CONNECTION_TLS_MODE_UNSUPPORTED` | El driver no cumple ese `tls_mode` (`verify-full` con MariaDB sync o pymssql) | Un modo de `supported`, o `driver="pyodbc"` en SQL Server (ver [Guía: Conexión § TLS](connection_guide.md#tls-tls_mode)) |
 | `CONNECTION_PARAM_RENAMED` / `CONNECTION_PARAM_REMOVED` | `conn_params` con nombres de 7.x | `migrate_conn_params` (ver [Migración a la API 8.0](api_8_0_migration.md)) |
+| `CONNECTION_PARAM_UNKNOWN` | Desde 8.0.0 un parámetro que el motor no tiene (una errata, o `encoding_errors` en MariaDB) se rechaza en lugar de descartarse; el mensaje lista los válidos | Corregir el nombre; la lista completa la da `get_connection_spec(db_type)` |
+| `CONNECTION_PARAMS_ONE_OF` (Oracle) | Ninguno o más de uno de `dsn`, `service_name` y `sid` | Dejar exactamente uno |
+| `CONNECTION_PARAM_REQUIRES` | Falta un parámetro que otro exige: `oracle_client_path` con `oracle_client_mode="thick"`, o `tls_ca` con `tls_mode="verify-full"` en MySQL | Añadir el parámetro que indica `params` |
+| `CONNECTION_PARAM_NOT_APPLICABLE` (Oracle) | `tls_ca` o `tls_mode="verify-ca"` con `oracle_client_mode="thick"`: solo valen en modo thin (8.1.0) | En thick, la CA va en el wallet de `sqlnet.ora`; o usar el modo thin |
+| `CONNECTION_INIT_COMMAND_CONFLICT` (MariaDB) | `init_command` propio junto con `query_timeout` o `lock_timeout` (8.1.0) | Quitar uno de los dos o poner los tiempos en el propio `SET` (ver [Guía: Conexión](connection_guide.md#mysql-y-mariadb-query_timeout-y-lock_timeout)) |
+| `QueryTimeoutError` en MySQL/MariaDB (errores 3024 / 1969) | El `query_timeout` de la conexión o el `timeout=` de `execute_custom_result` cortó la consulta en el servidor (8.1.0). En MySQL solo corta `SELECT`; en MariaDB, cualquier sentencia, también cargas | Subir o quitar `query_timeout` (0 = sin límite) en las conexiones que cargan o vuelcan datos |
+| `LOCALE_UNSUPPORTED` / `READINESS_PURPOSE_INVALID` en `get_engine_readiness` o `assess` | `locale` distinto de `es`/`en`, o `purpose` distinto de `read`/`write`/`bulk` | Usar un valor admitido (ver [EngineReadinessAdvisor](../api/engine_readiness_advisor.md)) |
 | `pyodbc.Error: ('IM002'...)` SQL Server | ODBC driver nativo no instalado en el SO | Instalar Microsoft ODBC Driver for SQL Server (ver installation.md) |
 | `Lost connection to server` MariaDB bulk | `max_allowed_packet` del servidor es insuficiente | Reducir el tamaño de lote a 500 (`BulkCrud(engine, batch=BatchOptions(chunk_size=500))`; en el volcado, `DumpConfig(chunk_size=500)`) o aumentar `max_allowed_packet` en el servidor |
 | `Server has gone away` MariaDB | Conexión ociosa cerrada por el servidor | Usar `SyncDatabaseManager.get_sqlalchemy_engine()` que incluye `pool_pre_ping=True` |
-| `UnicodeDecodeError: 'latin1' codec can't decode...` MariaDB | Servidor configurado en `latin1` pero cliente intenta leer UTF-8 de `information_schema` | Verificar `init_command` (por defecto `SET NAMES utf8mb4`) en `conn_params` (ver [Guía: Conexión § 6](connection_guide.md#6-parametros-especiales-de-mariadb-init_command-y-encoding_errors)); activo por defecto desde v0.35.0 |
+| `UnicodeDecodeError: 'latin1' codec can't decode...` MariaDB | Servidor configurado en `latin1` pero cliente intenta leer UTF-8 de `information_schema` | Verificar `init_command` (por defecto `SET NAMES utf8mb4`) en `conn_params` y, con charset mezclado, `catalog_charset_mode="convert"` (ver [Guía: Conexión § 6](connection_guide.md#6-parametros-especiales-de-mariadb-init_command-y-encoding_errors)); activo por defecto desde v0.35.0 |
 | `PythonFinalizationError` al cerrar | Conexiones no cerradas explícitamente | Usar `with SyncDatabaseManager(...) as m:` o llamar `manager.close()` explícitamente |
 | `InterfaceError: Lost connection` durante INSERT MariaDB | `chunk_size` demasiado alto para columnas TEXT/JSON extensas | Reducir el tamaño de lote a 100–500 para tablas con columnas `TEXT`, `BLOB` o `JSON` (`BatchOptions(chunk_size=…)` en `BulkCrud`; `DumpConfig(chunk_size=…)` en el volcado) |
 | `graphviz.ExecutableNotFound` al generar grafos | Binarios de Graphviz (`dot`) no en el PATH | Instalar Graphviz del sistema (`apt install graphviz` / `brew install graphviz`) |
@@ -94,4 +103,6 @@ with SyncDatabaseManager('sqlite', {'database': ':memory:'}) as m:
 | `ValueError` en `MigrationPlanner.plan(..., table_filter=...)` o `DumpError` con `DumpConfig.table_filter` | Ningún patrón casa con una tabla (ni vista, en la migración) del schema | Revisar los patrones *glob* (`*`, `?`, `[ABC]`; sin distinguir mayúsculas) contra los nombres reales; ver [Migración DDL](ddl_migration_guide.md) y [Volcado](dump_guide.md) |
 | `ValueError` al crear `DumpConfig` con `tables` y `table_filter` | Las dos formas de elegir tablas son incompatibles | Usar solo una: lista explícita (`tables`) o patrones (`table_filter`) |
 | Aviso `FK_OUTSIDE_FILTER` en el plan de migración y el `ALTER TABLE ... FOREIGN KEY` falla en el destino | La FK apunta a una tabla que el filtro deja fuera y que aún no existe en el destino | Crear antes esa tabla en el destino o incluirla en el filtro (`MigrationPlan.frontier` lista las candidatas) |
-| `zensical build` falla con `TypeError: Highlight.__init__() missing 1 required positional argument: 'md'` | `mkdocstrings` antiguo (p. ej. 1.0.4) con `pymdown-extensions` 13 | Reinstalar el extra `docs`, que desde la próxima versión pide `mkdocstrings[python]>=1.0.8`, o `pip install -U "mkdocstrings[python]"` |
+| `zensical build` falla con `TypeError: Highlight.__init__() missing 1 required positional argument: 'md'` | `mkdocstrings` antiguo (p. ej. 1.0.4) con `pymdown-extensions` 13 | Reinstalar el extra `docs`, que pide `mkdocstrings[python]>=1.0.8`, o `pip install -U "mkdocstrings[python]"` |
+
+Catálogo completo de códigos de error (`code`, excepción, `params` y `category`): [Códigos de error](../api/error_codes.md).

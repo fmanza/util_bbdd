@@ -67,7 +67,8 @@ sequenceDiagram
 - Destinos: Oracle, MySQL, SQL Server y PostgreSQL (origen y destino no pueden ser el mismo motor)
 - No migra filas de datos, solo la estructura (DDL)
 - Los procedimientos y funciones se emiten verbatim (pass-through, aviso `ROUTINE_PASSTHROUGH`): la sintaxis no se
-  traduce. No migra triggers
+  traduce. Hacia MySQL se crean con `execute()`; hacia Oracle, SQL Server y PostgreSQL van comentados en el script y
+  `execute()` no los envía. No migra triggers
 - Las vistas se reescriben con sqlglot (extra `util_bbdd[migrate]`); sin él, se copian sin reescribir ([reescritura de vistas](migrate_views.md))
 - No modifica ni consulta la base de datos MariaDB de forma destructiva
 

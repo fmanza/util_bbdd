@@ -28,7 +28,7 @@ flowchart TD
 
 | Método | Firma simplificada | Descripción | Retorna |
 |---|---|---|---|
-| `DumpReporter` | `(output_dir: Path)` | Inicializa; `generate()` crea `output_dir` si no existe | `DumpReporter` |
+| `DumpReporter` | `(output_dir: Path, translator: Translator \| None = None)` | Inicializa; `generate()` crea `output_dir` si no existe. `translator` (de `util_bbdd._core.i18n`, interno) fija el idioma de hojas y textos fijos; `None` = español. `DumpOrchestrator` pasa el de `DumpConfig.locale` | `DumpReporter` |
 | `generate` | `(table_results, missing_tables, constraint_results, cycles, index_results?, audit_summary?, pk_sync_results?, constraint_reactivation_error?, engine_readiness?)` | Genera el fichero Excel con auditoría completa | `Path` |
 
 ### Contrato de entrada
