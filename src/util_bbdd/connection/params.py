@@ -28,6 +28,7 @@ from ..connection.config import (
     SQLServerPoolConfig,
 )
 from ..connection.spec import ParamKind, get_connection_spec
+from ..core.capabilities import NATIVE_POOL_DB_TYPES
 
 #: Configs de conexión y de pool por motor: fuente única de las claves aceptadas en ``conn_params`` y de sus defaults.
 _CONFIG_CLASSES: dict[str, tuple[type, type | None]] = {
@@ -149,16 +150,6 @@ class ConnectionParamsManager:
             )
         return kinds[name]
 
-    _BUILD_SUPPORTED_TYPES: set[str] = {
-        "mariadb",
-        "mysql",
-        "oracle",
-        "postgresql",
-        "hsqldb",
-        "sqlserver",
-        "sqlite",
-    }
-
     @staticmethod
     def prepare_and_validate(
         db_type: str,
@@ -189,14 +180,14 @@ class ConnectionParamsManager:
         validator.validate_db_type(normalized_type)
         get_connection_spec(normalized_type).check(input_params)
 
-        if normalized_type in ConnectionParamsManager._BUILD_SUPPORTED_TYPES:
-            built_params: dict[str, Any] = build_conn_params(normalized_type, **input_params)
-            if inject_defaults:
-                # Preservar parámetros opcionales válidos aportados por el usuario.
-                input_params = {**built_params, **input_params}
+        # validate_db_type ya garantiza que build_conn_params admite el motor (los de data/database_types.json).
+        built_params: dict[str, Any] = build_conn_params(normalized_type, **input_params)
+        if inject_defaults:
+            # Preservar parámetros opcionales válidos aportados por el usuario.
+            input_params = {**built_params, **input_params}
 
         ConnectionParamsManager.get_connection_config(normalized_type, input_params)
-        if normalized_type in {"mariadb", "mysql", "oracle", "postgresql", "sqlserver", "sqlite"}:
+        if normalized_type in NATIVE_POOL_DB_TYPES:
             ConnectionParamsManager.get_pool_config(normalized_type, input_params)
         return input_params
 

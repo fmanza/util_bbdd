@@ -11,6 +11,7 @@ from .._drivers import DatabaseTypeValidator
 from ..connection.factory import ConnectionFactory
 from ..connection.params import ConnectionParamsManager
 from ..connection.protocols import ConnectionPoolProtocol
+from ..core.capabilities import NATIVE_POOL_DB_TYPES
 from ._manager_lifecycle import SyncConnectionLifecycleManager
 
 
@@ -81,7 +82,7 @@ class SyncLifecycleManager:
         Raises:
             Exception: Si la inicialización del pool falla.
         """
-        if self.db_type in ["hsqldb"]:
+        if self.db_type not in NATIVE_POOL_DB_TYPES:
             self.logger.warning(f"⚠️ Pool no soportado para {self.db_type}. Usando conexión única.")
             return None
 
@@ -159,7 +160,7 @@ class SyncLifecycleManager:
 
     def supports_pool(self) -> bool:
         """Indica si el motor soporta pool de conexiones."""
-        return self.db_type not in ["hsqldb"]
+        return self.db_type in NATIVE_POOL_DB_TYPES
 
 
 __all__: list[str] = ["SyncLifecycleManager"]
