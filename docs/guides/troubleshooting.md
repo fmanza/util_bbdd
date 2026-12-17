@@ -74,7 +74,7 @@ with SyncDatabaseManager('sqlite', {'database': ':memory:'}) as m:
 
 | Error / Síntoma | Causa probable | Solución |
 |---|---|---|
-| `PoolTimeoutError` (pool sync de PostgreSQL, MySQL o SQL Server) | Pool agotado durante `pool_timeout` segundos: más hilos que conexiones, o consultas lentas que las retienen | Aumentar `pool_size` o `pool_timeout`; optimizar las consultas lentas. En async no hay error por esperar: limitar con `asyncio.Semaphore(n)` |
+| `PoolTimeoutError` (pool sync de PostgreSQL, MySQL, SQL Server u Oracle; pool async de PostgreSQL, MariaDB, MySQL, SQL Server u Oracle) | Pool agotado durante `pool_timeout` segundos: más hilos o corrutinas que conexiones, o consultas lentas que las retienen | Aumentar `pool_size` o `pool_timeout`; optimizar las consultas lentas; en async, limitar la concurrencia con `asyncio.Semaphore(n)`. Hasta el hotfix B2 (2026-12-17), Oracle sync y los pools async esperaban sin límite |
 | `DatabaseConfigurationError` (con pool) o `ConnectionError` (conexión única) al crear el manager | Servidor no alcanzable, credenciales incorrectas, listener apagado | Verificar host/port/credenciales; probar la conectividad de red con el puerto |
 | `TypeError: BulkCrud.__init__() got an unexpected keyword argument 'chunk_size'` (o `ParallelBulkLoader` con `max_workers`, `audit_csv_path`…) | Código escrito para 2.x: desde 3.0.0 las opciones de `BulkCrud` y `ParallelBulkLoader` van en paquetes | Pasar las opciones en su paquete, p. ej. `BulkCrud(engine, batch=BatchOptions(chunk_size=5_000))`; tabla de equivalencias en [Migración a la API 3.0](api_3_0_migration.md) |
 | `InvalidDatabaseType` | `db_type` escrito incorrectamente | Usar exactamente: `mariadb`, `mysql`, `oracle`, `postgresql`, `sqlite`, `hsqldb`, `sqlserver` |

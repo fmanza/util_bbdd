@@ -55,10 +55,11 @@
   `tests/unit/test_engine_lists_single_source.py`.
 - **[catálogo de conexión]**: `"default": null` explícito en `connection_spec.json` evita que `spec._build_param` tome el
   default de la `*Config` cuando este es solo un respaldo (G83, `odbc_driver`).
-- **[pools]**: `pool_timeout` no se aplica al pedir conexión en Oracle sync (`POOL_GETMODE_WAIT` sin `wait_timeout`) ni
-  en los pools async (`acquire()` sin `timeout`; en asyncpg el `timeout` de `create_pool` es el de conexión). Con el pool
-  agotado la espera no tiene límite: medido con PostgreSQL real (`pool_timeout=1`, la espera solo acabó por el
-  `asyncio.wait_for` externo).
+- **[pools]**: `pool_timeout` acota la espera de conexión con el pool agotado (hotfix B2): Oracle con
+  `POOL_GETMODE_TIMEDWAIT` + `wait_timeout` (DPY-4005 → `PoolTimeoutError`, `oracle/_pool.py::is_pool_wait_timeout`); los
+  pools async de PostgreSQL, MariaDB, MySQL y SQL Server con `connection/_pool_acquire.py::acquire_within`, que cancela
+  la petición al vencer y devuelve al pool la conexión que llegue justo entonces. En asyncpg, el `timeout` de
+  `create_pool` es el de conexión, no el de espera. `mariadb.ConnectionPool` (sync) no espera: falla al instante.
 - **[charset MariaDB]**: si falla restaurar `SET NAMES` tras la lectura binaria, la conexión no contamina al siguiente
   usuario: el pool reinicia la sesión y reaplica `init_command` en cada `get_connection()`, y sin pool
   `release_connection` cierra la conexión (FM3 descartado).
@@ -66,7 +67,9 @@
 ## Veredicto final
 Veredicto: GO_CONDICIONAL (implementación completa; quedan dos decisiones del usuario)
 Pendientes al cierre:
-- B2: `pool_timeout` ignorado al pedir conexión en Oracle sync y en todos los pools async → `/hotfix` propuesto.
+- B2: `pool_timeout` ignorado al pedir conexión en Oracle sync y en todos los pools async → corregido con `/hotfix`
+  (`connection/_pool_acquire.py`, tests en `tests/unit/connection/test_pool_acquire_timeout.py`). Sin verificar
+  contra motores reales tras el fix (Docker no disponible); lo cubre `tests/integration/test_pool_overflow_engines.py`.
 - `SyncLifecycleManager.initialize_pool` y `create_connection` no se usan (duplican `_init_pool`/`_connect` de
   `SyncDatabaseManager`): retirarlos.
 - Rama inalcanzable en `DriverValidator._check_sqlserver_driver` (líneas 203-210).

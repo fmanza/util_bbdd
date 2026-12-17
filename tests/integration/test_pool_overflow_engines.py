@@ -8,10 +8,9 @@ Cada caso se salta si no está definida la URL de su motor::
 
 Con ``pool_size=1`` y ``max_overflow=1`` deben poder tenerse dos conexiones prestadas a la vez. La tercera:
 
-- PostgreSQL y MySQL sync: ``PoolTimeoutError`` tras ``pool_timeout`` (psycopg_pool y QueuePool lo aplican).
-- PostgreSQL async: no llega (se comprueba con ``asyncio.wait_for``). Hoy espera sin límite porque ``pool_timeout`` no
-  se aplica al pedir conexión en los pools async; por eso no se comprueba el ``PoolTimeoutError``.
-- Oracle: no se pide. ``POOL_GETMODE_WAIT`` sin ``wait_timeout`` bloquearía el hilo sin límite (mismo motivo).
+``PoolTimeoutError`` tras ``pool_timeout``, sync y async. Hasta el hotfix B2 (2026-12-17), Oracle sync y los pools
+async esperaban sin límite; los casos async llevan un ``asyncio.wait_for`` de seguridad para que una regresión no
+cuelgue el CI.
 
 No se prueba la reducción por inactividad (``max_idle`` de 300 s en PostgreSQL async y Oracle): tardaría demasiado.
 """
@@ -20,6 +19,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import time
 
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -87,12 +87,18 @@ def _borrow(manager: SyncDatabaseManager, count: int) -> Iterator[list[Any]]:
             manager.release_connection(connection)
 
 
-@pytest.mark.parametrize(
-    ("db_type", "env", "port"),
-    [("postgresql", "UTIL_BBDD_TEST_POSTGRESQL_URL", 5432), ("mysql", "UTIL_BBDD_TEST_MYSQL_URL", 3306)],
-)
-def test_sync_pool_grows_to_overflow_and_then_times_out(db_type: str, env: str, port: int) -> None:
-    with SyncDatabaseManager(db_type, _server_params(env, port)) as manager:
+def _params(db_type: str) -> dict[str, Any]:
+    if db_type == "oracle":
+        return _oracle_params()
+    env, port = {"postgresql": ("UTIL_BBDD_TEST_POSTGRESQL_URL", 5432), "mysql": ("UTIL_BBDD_TEST_MYSQL_URL", 3306)}[
+        db_type
+    ]
+    return _server_params(env, port)
+
+
+@pytest.mark.parametrize("db_type", ["postgresql", "mysql", "oracle"])
+def test_sync_pool_grows_to_overflow_and_then_times_out(db_type: str) -> None:
+    with SyncDatabaseManager(db_type, _params(db_type)) as manager:
         with _borrow(manager, 2) as connections:
             assert len({id(c) for c in connections}) == 2
             with pytest.raises(Exception) as info:
@@ -105,37 +111,20 @@ def test_sync_pool_grows_to_overflow_and_then_times_out(db_type: str, env: str, 
 
 
 @pytest.mark.asyncio
-async def test_postgresql_async_pool_grows_to_overflow_and_caps_there() -> None:
-    async with AsyncDatabaseManager("postgresql", _server_params("UTIL_BBDD_TEST_POSTGRESQL_URL", 5432)) as manager:
+@pytest.mark.parametrize("db_type", ["postgresql", "oracle"])
+async def test_async_pool_grows_to_overflow_and_then_times_out(db_type: str) -> None:
+    async with AsyncDatabaseManager(db_type, _params(db_type)) as manager:
         first = await manager.get_connection()
         second = await manager.get_connection()
         try:
             assert first is not second
-            with pytest.raises(TimeoutError):
-                await asyncio.wait_for(manager.get_connection(), timeout=2)
+            start = time.monotonic()
+            with pytest.raises(PoolTimeoutError):
+                await asyncio.wait_for(manager.get_connection(), timeout=10)  # seguridad: pool_timeout es 1
+            assert time.monotonic() - start < 5
         finally:
             await manager.release_connection(first)
             await manager.release_connection(second)
 
         third = await asyncio.wait_for(manager.get_connection(), timeout=10)
         await manager.release_connection(third)
-
-
-def test_oracle_sync_pool_grows_to_overflow() -> None:
-    with SyncDatabaseManager("oracle", _oracle_params()) as manager:
-        with _borrow(manager, 2) as connections:
-            assert len({id(c) for c in connections}) == 2
-
-
-@pytest.mark.asyncio
-async def test_oracle_async_pool_grows_to_overflow_and_caps_there() -> None:
-    async with AsyncDatabaseManager("oracle", _oracle_params()) as manager:
-        first = await manager.get_connection()
-        second = await manager.get_connection()
-        try:
-            assert first is not second
-            with pytest.raises(TimeoutError):
-                await asyncio.wait_for(manager.get_connection(), timeout=2)
-        finally:
-            await manager.release_connection(first)
-            await manager.release_connection(second)

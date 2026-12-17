@@ -23,6 +23,10 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- `pool_timeout` acota ahora la espera de una conexión con el pool agotado en Oracle sync (`POOL_GETMODE_TIMEDWAIT`
+  con `wait_timeout`) y en los pools async de PostgreSQL, MariaDB, MySQL, SQL Server y Oracle: pasado el plazo se lanza
+  `PoolTimeoutError` (en async, directo; en sync, en `__cause__` del error del manager). Antes la espera no tenía
+  límite. Si la conexión llega justo al vencer el plazo, se devuelve al pool (hotfix B2).
 - `AsyncDatabaseManager` con Oracle: las columnas CLOB/BLOB llegaban como una corrutina sin esperar en lugar de su
   contenido (`oracledb.AsyncLOB.read()` es asíncrono). Ahora se espera cada lectura; un resultado sin LOB no paga
   ningún coste extra.

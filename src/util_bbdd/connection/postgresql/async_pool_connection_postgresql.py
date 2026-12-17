@@ -9,6 +9,7 @@ from typing import Any
 from util_bbdd._core.exceptions import ConnectionError
 
 from ...async_utils import maybe_await
+from .._pool_acquire import acquire_within
 from ..close import (
     FORCE_CLOSE_TIMEOUT_SECONDS,
     AsyncCloseMode,
@@ -24,9 +25,11 @@ class AsyncPostgreSQLPool:
 
     logger: logging.Logger = logging.getLogger(__name__)
 
-    def __init__(self, pool: Any, close_timeout_seconds: float | None):
+    def __init__(self, pool: Any, close_timeout_seconds: float | None, acquire_timeout_seconds: float | None = None):
         self._pool: Any = pool
         self._close_timeout_seconds: float | None = close_timeout_seconds
+        #: ``pool_timeout``: espera máxima en :meth:`acquire` con el pool agotado (``None``: sin límite).
+        self._acquire_timeout_seconds: float | None = acquire_timeout_seconds
         self._closed: bool = False
 
     @staticmethod
@@ -84,7 +87,11 @@ class AsyncPostgreSQLPool:
             )
             pool: Any = await asyncpg.create_pool(**conn_kwargs, **pool_kwargs)
             cls.logger.info("✅ Pool PostgreSQL async creado")
-            return cls(pool, close_timeout_seconds=close_timeout_seconds)
+            # El "timeout" de create_pool es el de conexión (asyncpg lo pasa a connect()); la espera de acquire() se
+            # acota aparte con el mismo pool_timeout (hotfix B2).
+            return cls(
+                pool, close_timeout_seconds=close_timeout_seconds, acquire_timeout_seconds=pool_kwargs["timeout"]
+            )
         except ImportError as err:
             cls.logger.error("❌ Error: módulo asyncpg no disponible")
             raise ConnectionError("Módulo asyncpg no disponible", db_type="postgresql", details=str(err)) from err
@@ -97,8 +104,8 @@ class AsyncPostgreSQLPool:
             ) from err
 
     async def acquire(self) -> Any:
-        """Obtiene conexión del pool."""
-        return await self._pool.acquire()
+        """Obtiene conexión del pool; :class:`PoolTimeoutError` si no hay una libre en ``pool_timeout`` segundos."""
+        return await acquire_within(self._pool, timeout_seconds=self._acquire_timeout_seconds, db_type="postgresql")
 
     async def release(self, connection: Any) -> None:
         """Devuelve conexión al pool."""

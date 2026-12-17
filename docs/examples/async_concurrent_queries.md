@@ -18,7 +18,7 @@ Aspectos críticos del patrón:
 
 - **`asyncio.gather()`**: lanza todas las corrutinas simultáneamente. El tiempo total es el máximo de las duraciones individuales, no la suma.
 - **Pool async**: en PostgreSQL, MariaDB, MySQL, Oracle y SQL Server cada corrutina de `gather()` toma su propia conexión del pool (`pool_size` en `conn_params`). En SQLite el pool async es una sola conexión: las consultas se serializan y `gather()` no reduce el tiempo, como muestra la medición del ejemplo.
-- **Pool agotado**: con más corrutinas que conexiones, las sobrantes esperan a que se libere una (en PostgreSQL, hasta `pool_timeout`, 30 s por defecto). No se lanza ningún error por el mero hecho de esperar; dimensionar el pool según la concurrencia esperada.
+- **Pool agotado**: con más corrutinas que conexiones, las sobrantes esperan a que se libere una, como mucho `pool_timeout` segundos (30 por defecto); pasado ese plazo, `get_connection()` lanza `PoolTimeoutError` (antes del hotfix B2 de 2026-12-17 la espera no tenía límite). Dimensionar el pool según la concurrencia esperada o limitarla con `asyncio.Semaphore(n)`.
 - **Inicialización**: el manager no conecta en el constructor. Conecta en `await init()`, al entrar en `async with` o, si no, en la primera operación; llamar a `init()` al arrancar hace que un error de conexión aparezca ahí.
 
 ## 4. Ejecución y Pruebas

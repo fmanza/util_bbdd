@@ -19,7 +19,7 @@ from util_bbdd.exceptions import (
     DatabaseException,        # Base de todas las excepciones (también en la raíz: from util_bbdd import ...)
     ConnectionError,          # Falla la conexión única al crear el manager
     DatabaseConfigurationError,  # Falla la creación del manager (incluido el pool)
-    PoolTimeoutError,         # Pool sync agotado durante pool_timeout (vía el manager, en __cause__)
+    PoolTimeoutError,         # Pool agotado durante pool_timeout (sync: en __cause__ del error del manager)
     QueryTimeoutError,        # Query superó el timeout
     QueryNotFoundError,       # Query nombrada no registrada
     ValidationError,          # Parámetros de configuración inválidos
@@ -150,7 +150,7 @@ except Exception as e:
 |---|---|---|
 | `InvalidDatabaseType` | `db_type` no reconocido | Usar uno de: `mariadb`, `mysql`, `oracle`, `postgresql`, `sqlite`, `hsqldb`, `sqlserver` |
 | `DriverError` | Driver Python del motor no instalado | Instalar el driver correspondiente (ver [Instalación](../installation.md)) |
-| `PoolTimeoutError` (en `__cause__` de un `DatabaseOperationError` si se usa el manager) | Pool sync agotado durante `pool_timeout` | Aumentar `pool_size`/`pool_timeout` o limitar la concurrencia |
+| `PoolTimeoutError` (en sync, en `__cause__` de un `DatabaseOperationError` si se usa el manager; en async, directo) | Pool agotado durante `pool_timeout` | Aumentar `pool_size`/`pool_timeout` o limitar la concurrencia |
 | `QueryTimeoutError` | La query supera el timeout configurado | Aumentar el timeout o optimizar la query |
 | `QueryNotFoundError` | Query por nombre que no está en el JSON de `queries_file` (la librería no trae ninguna) | Añadirla al fichero o usar `execute_custom_*` |
 | `QueryValidationError` | Parámetros que no pasan el validador del motor | Verificar los parámetros requeridos de la query |

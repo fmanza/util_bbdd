@@ -10,6 +10,7 @@ from typing import Any
 from util_bbdd._core.exceptions import ConnectionError
 
 from ...async_utils import maybe_await
+from .._pool_acquire import acquire_within
 from ..close import (
     FORCE_CLOSE_TIMEOUT_SECONDS,
     AsyncCloseMode,
@@ -25,9 +26,11 @@ class AsyncSQLServerPool:
 
     logger: logging.Logger = logging.getLogger(__name__)
 
-    def __init__(self, pool: Any, close_timeout_seconds: float | None):
+    def __init__(self, pool: Any, close_timeout_seconds: float | None, acquire_timeout_seconds: float | None = None):
         self._pool: Any = pool
         self._close_timeout_seconds: float | None = close_timeout_seconds
+        #: ``pool_timeout``: espera máxima en :meth:`acquire` con el pool agotado (``None``: sin límite).
+        self._acquire_timeout_seconds: float | None = acquire_timeout_seconds
         self._closed: bool = False
 
     @classmethod
@@ -57,7 +60,7 @@ class AsyncSQLServerPool:
                 after_created=AsyncSQLServerConnection.query_timeout_hook(sanitized_pool_params),
             )
             cls.logger.info("✅ Pool SQL Server async creado")
-            return cls(pool, close_timeout_seconds=close_timeout_seconds)
+            return cls(pool, close_timeout_seconds=close_timeout_seconds, acquire_timeout_seconds=pool_timeout)
         except ImportError as err:
             cls.logger.error("❌ Error: módulo aioodbc no disponible")
             raise ConnectionError("Módulo aioodbc no disponible", db_type="sqlserver", details=str(err)) from err
@@ -70,8 +73,8 @@ class AsyncSQLServerPool:
             ) from err
 
     async def acquire(self) -> Any:
-        """Obtiene conexión del pool."""
-        return await self._pool.acquire()
+        """Obtiene conexión del pool; :class:`PoolTimeoutError` si no hay una libre en ``pool_timeout`` segundos."""
+        return await acquire_within(self._pool, timeout_seconds=self._acquire_timeout_seconds, db_type="sqlserver")
 
     async def release(self, connection: Any) -> None:
         """Devuelve conexión al pool."""

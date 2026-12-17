@@ -6,7 +6,7 @@ import logging
 
 from typing import Any
 
-from util_bbdd._core.exceptions import ConnectionError
+from util_bbdd._core.exceptions import ConnectionError, PoolTimeoutError
 
 from ...async_utils import maybe_await
 from ..close import (
@@ -17,7 +17,7 @@ from ..close import (
 )
 from ..params import ConnectionParamsManager
 from ._dsn import apply_call_timeout, build_oracle_dsn, oracle_session_kwargs
-from ._pool import ORACLE_POOL_IDLE_TIMEOUT_SECONDS
+from ._pool import ORACLE_POOL_IDLE_TIMEOUT_SECONDS, is_pool_wait_timeout
 
 
 class AsyncOraclePool:
@@ -25,22 +25,44 @@ class AsyncOraclePool:
 
     logger: logging.Logger = logging.getLogger(__name__)
 
-    def __init__(self, pool: Any, close_timeout_seconds: float | None, call_timeout: int | None = None):
+    def __init__(
+        self,
+        pool: Any,
+        close_timeout_seconds: float | None,
+        call_timeout: int | None = None,
+        acquire_timeout_seconds: float | None = None,
+    ):
         self._pool: Any = pool
         self._close_timeout_seconds: float | None = close_timeout_seconds
         self._closed: bool = False
         #: ``Connection.call_timeout`` (ms) de cada conexión entregada (``query_timeout``); ``None`` = sin límite.
         self._session_params: dict[str, Any] = {"call_timeout": call_timeout}
+        #: ``pool_timeout`` (``wait_timeout`` del pool), solo para el mensaje de :class:`PoolTimeoutError`.
+        self._acquire_timeout_seconds: float | None = acquire_timeout_seconds
 
     @staticmethod
-    def _build_pool_params(oracledb_module: Any, conn_params: dict[str, Any]) -> dict[str, Any]:
-        """Construye parámetros efectivos para create_pool_async."""
+    def _build_pool_params(
+        oracledb_module: Any, conn_params: dict[str, Any], pool_timeout: int | None = None
+    ) -> dict[str, Any]:
+        """Construye parámetros efectivos para create_pool_async.
+
+        Con ``pool_timeout``, la espera de una conexión con el pool agotado dura como mucho esos segundos
+        (``POOL_GETMODE_TIMEDWAIT``); sin él, ``POOL_GETMODE_WAIT`` espera sin límite (hotfix B2).
+        """
         pool_size: int = int(conn_params.get("pool_size", 5))
         max_overflow: int = int(conn_params.get("max_overflow", 10))
         max_lifetime: int = int(conn_params.get("max_lifetime", 3600))
 
         dsn_value: str = build_oracle_dsn(oracledb_module, conn_params)
 
+        wait_mode: dict[str, Any] = (
+            {"getmode": getattr(oracledb_module, "POOL_GETMODE_WAIT", None)}
+            if pool_timeout is None
+            else {
+                "getmode": getattr(oracledb_module, "POOL_GETMODE_TIMEDWAIT", None),
+                "wait_timeout": pool_timeout * 1000,  # milisegundos
+            }
+        )
         return {
             "user": conn_params.get("user"),
             "password": conn_params.get("password"),
@@ -49,7 +71,7 @@ class AsyncOraclePool:
             # 9.0.0: hasta max_overflow sesiones extra en los picos; ``timeout`` cierra las inactivas por encima de min.
             "max": pool_size + max_overflow,
             "increment": 1,
-            "getmode": getattr(oracledb_module, "POOL_GETMODE_WAIT", None),
+            **wait_mode,
             "timeout": ORACLE_POOL_IDLE_TIMEOUT_SECONDS,
             "max_lifetime_session": max_lifetime,
             **oracle_session_kwargs(conn_params),
@@ -63,7 +85,9 @@ class AsyncOraclePool:
 
             pool_config = ConnectionParamsManager.get_pool_config("oracle", conn_params)
             sanitized_pool_params: dict[str, Any] = pool_config.to_driver_kwargs()
-            create_params: dict[str, Any] = cls._build_pool_params(oracledb, sanitized_pool_params)
+            create_params: dict[str, Any] = cls._build_pool_params(
+                oracledb, sanitized_pool_params, pool_timeout=pool_config.pool_timeout
+            )
             close_timeout_seconds: float | None = pool_config.close_timeout
 
             create_pool_async = getattr(oracledb, "create_pool_async", None)
@@ -81,6 +105,7 @@ class AsyncOraclePool:
                 pool,
                 close_timeout_seconds=close_timeout_seconds,
                 call_timeout=sanitized_pool_params.get("call_timeout"),
+                acquire_timeout_seconds=pool_config.pool_timeout,
             )
         except ImportError as err:
             cls.logger.error("❌ Error: módulo oracledb no disponible")
@@ -95,7 +120,18 @@ class AsyncOraclePool:
 
     async def acquire(self) -> Any:
         """Obtiene conexión del pool."""
-        return apply_call_timeout(await self._pool.acquire(), self._session_params)
+        try:
+            connection = await self._pool.acquire()
+        except Exception as err:
+            if is_pool_wait_timeout(err):
+                raise PoolTimeoutError(
+                    f"Timeout esperando conexión del pool async de Oracle ({self._acquire_timeout_seconds}s)",
+                    timeout_seconds=self._acquire_timeout_seconds,
+                    operation="acquire",
+                    db_type="oracle",
+                ) from err
+            raise
+        return apply_call_timeout(connection, self._session_params)
 
     async def release(self, connection: Any) -> None:
         """Devuelve conexión al pool."""
