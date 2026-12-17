@@ -65,8 +65,7 @@
   `release_connection` cierra la conexión (FM3 descartado).
 
 ## Veredicto final
-Veredicto: GO_CONDICIONAL (implementación completa; quedan dos decisiones del usuario)
-Pendientes al cierre:
+Veredicto: CLOSED — cerrada en v9.0.1 PATCH (2026-12-17). Las dos decisiones pendientes se resolvieron:
 - B2: `pool_timeout` ignorado al pedir conexión en Oracle sync y en todos los pools async → corregido con `/hotfix`
   (`connection/_pool_acquire.py`, tests en `tests/unit/connection/test_pool_acquire_timeout.py`). Sin verificar
   contra motores reales tras el fix (Docker no disponible); lo cubre `tests/integration/test_pool_overflow_engines.py`.

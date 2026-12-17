@@ -7,6 +7,11 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [9.0.1] - 2026-12-17
+
+SemVer: **PATCH (9.0.1)**: correcciones (`pool_timeout`, LOB de Oracle async, default de `odbc_driver`) y
+cambios internos sin cambio de API pública.
+
 ### Changed
 
 - Si `SyncQueryExecutor` no puede restaurar `SET NAMES` tras leer con cursor binario (MariaDB/MySQL), ahora registra un
