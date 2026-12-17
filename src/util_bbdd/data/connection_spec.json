@@ -823,7 +823,8 @@
           "name": "odbc_driver",
           "group": "driver",
           "level": "advanced",
-          "type": "str"
+          "type": "str",
+          "default": null
         },
         {
           "name": "tls_mode",

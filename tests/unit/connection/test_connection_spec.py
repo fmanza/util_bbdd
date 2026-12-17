@@ -93,6 +93,14 @@ def test_defaults_come_from_the_configs() -> None:
     assert spec.param("close_timeout").default == 10.0
 
 
+def test_odbc_driver_sin_default_porque_se_resuelve_al_conectar() -> None:
+    """G83 (util_bbdd_web): sin ``odbc_driver`` se usa el driver ODBC más reciente instalado (``resolve_odbc_driver``);
+    ``FALLBACK_ODBC_DRIVER`` de la config es solo el respaldo y el catálogo no debe publicarlo como valor por defecto."""
+    spec = get_connection_spec("sqlserver")
+    assert spec.param("odbc_driver").default is None
+    assert spec.effective({}, "odbc_driver") is None
+
+
 @pytest.mark.parametrize(
     ("params", "code"),
     [
