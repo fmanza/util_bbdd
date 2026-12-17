@@ -12,7 +12,7 @@ es la vista panorámica.
 
 ## En curso (`develop`)
 
-Sin trabajo abierto tras v8.1.0. Lo que se añada a `develop` antes del próximo tag aparecerá en el
+Sin trabajo abierto tras v9.0.0. Lo que se añada a `develop` antes del próximo tag aparecerá en el
 [CHANGELOG](https://github.com/fmanza/util_bbdd/blob/main/CHANGELOG.md).
 
 ### Limitaciones conocidas de los drivers
@@ -27,10 +27,11 @@ en el driver. Decisiones en [ADR-005](adr/ADR-005-conexiones-multimotor.md).
 
 ## Entregado
 
-### Serie 2.0 – 8.1 — Huecos de util_bbdd_web, documentación Markdown y conexiones normalizadas
+### Serie 2.0 – 9.0 — Huecos de util_bbdd_web, documentación Markdown y conexiones normalizadas
 
 | Versiones | Fechas | Hito |
 |---|---|---|
+| `v9.0.0` | 2026-12-17 | **MAJOR 9.0.0**: se retiran `BulkCrud.get_columna_may_min()` y `obtener_valor_max_columna()`. `AsyncDatabaseManager(queries_file=...)` para las consultas con nombre en async; `max_overflow` solo en los pools que cierran las conexiones extra (Oracle y PostgreSQL crecen hasta `pool_size + max_overflow`; SQL Server async, tamaño fijo). Detalle y alternativas: [CHANGELOG](https://github.com/fmanza/util_bbdd/blob/main/CHANGELOG.md). |
 | `v8.0.0 – v8.1.0` | 2026-12-15 – 2026-12-16 | **MAJOR 8.0.0**: parámetros de conexión con nombres comunes y catálogo tipado (`get_connection_spec`), `migrate_conn_params` y readiness en el idioma pedido, con categorías y `readiness_catalog`. 8.0.1: `migrate_conn_params` traduce a `thick` un Oracle con `oracle_client_path`. 8.1.0: `query_timeout` y `lock_timeout` en MySQL y MariaDB, `tls_ca` en Oracle (modo thin), recuento de coincidencias de Oracle −97 % y UPDATE paralelo de SQL Server desde 200K filas. Guía: [Migración a la API 8.0](guides/api_8_0_migration.md). |
 | `v7.0.0 – v7.2.1` | 2026-12-09 – 2026-12-12 | **MAJOR 7.0.0**: Python 3.15 pasa a ser la única versión soportada (la API no cambia). 7.0.1: mínimos de dependencias con wheels para 3.15; 7.1.0 y 7.2.0: responsabilidades que resolvía util_bbdd_web y rendimiento de la carga bulk; 7.2.1: volcado hacia PostgreSQL con `GENERATED ALWAYS AS IDENTITY`. |
 | `v6.0.0 – v6.1.0` | 2026-11-30 | **MAJOR 6.0.0**: se retira `markdown.mkdocs_yml` y `MigrationPlanner` hacia Oracle conserva las fracciones de segundo; 6.1.0: `code` y `params` propios en los errores de configuración de la documentación. Guía: [Migración a la API 6.0](guides/api_6_0_migration.md). |
