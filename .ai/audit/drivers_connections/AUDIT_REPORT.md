@@ -492,4 +492,4 @@ Puntos de este informe que la ejecución de FASE 1 sobre el código (v0.35.4) co
 | M3 | bulk/dump "¿usan connection pool?" | No: reciben un `Engine` de SQLAlchemy |
 | — (no detectado) | — | Los 5 P0 de FASE 1 (S1, B1, B2, S4, T1) no estaban en el radar de este informe |
 
-El estado vigente está en `SKILL.md` v1.0.3 y en `.claude/DRIVERS_CONNECTIONS_AUDIT_EXECUTION.md`.
+El estado vigente está en `.github/skills/drivers-connections-audit/SKILL.md` y en `.ai/audit/drivers_connections/EXECUTION.md`.

@@ -86,7 +86,7 @@ Con `SyncDatabaseManager` es igual (sin `await`): thin es el modo por defecto ta
    librería por su nombre sin versión (`libclntsh.so` o `libclntsh.dylib`): si el Instant Client solo trae el nombre
    versionado (`libclntsh.so.19.1`), crea el enlace (`ln -s libclntsh.so.19.1 libclntsh.so`) en su directorio.
 
-4. **python-oracledb**: instálalo con el extra `oracle` (`pip install "util_bbdd[oracle] @ git+https://github.com/fmanza/util_bbdd.git@v8.1.0"`)
+4. **python-oracledb**: instálalo con el extra `oracle` (`pip install "util_bbdd[oracle] @ git+https://github.com/fmanza/util_bbdd.git@v9.0.0"`)
    o con `pip install oracledb`.
 
 #### Configuración
@@ -142,6 +142,7 @@ def init_oracle(thread_id):
             db_type="oracle",
             conn_params={
                 "user": "scott",
+                "password": "tiger",
                 "service_name": "ORCL",
                 "oracle_client_mode": "thick",
                 "oracle_client_path": "/ruta/a/instant/client",
@@ -167,7 +168,7 @@ for t in threads:
 | Error | Causa | Solución |
 |---|---|---|
 | `DPI-1047: Cannot locate a 32-bit Oracle Client` | Arquitectura incorrecta | Descarga Instant Client que coincida con tu intérprete Python (64-bit para x86_64, etc.) |
-| `ORA-00000: Oracle client library initialization failed` | Instant Client no encontrado | Verifica que `oracle_client_path` apunte al directorio de Instant Client extraído |
+| `ConnectionError: Error inicializando Oracle thick mode desde <ruta>: DPI-1047: …` | Instant Client no encontrado en `oracle_client_path` (util_bbdd envuelve el error de `init_oracle_client`) | Verifica que `oracle_client_path` apunte al directorio de Instant Client extraído |
 | `ConnectionError: El modo asincrónico de Oracle no es compatible con thick mode en el mismo proceso` | Conexión async en un proceso que ya inicializó thick mode | Usar el manager sync, o thin mode en todo el proceso |
 | `ORA-12154: TNS:could not resolve the connect identifier` | Nombre de servicio inválido | Verifica el nombre del servicio de base de datos y la configuración de red |
 
@@ -185,7 +186,7 @@ Esta detección es **perezosa** (ocurre en la primera consulta de metadatos) y *
 ### Cómo Funciona
 
 1. **Primera consulta de metadatos** desencadena la detección de versión
-2. **SQL de versión** se ejecuta: `SELECT version FROM product_component_version WHERE product LIKE 'Oracle Database%' AND ROWNUM = 1`
+2. **SQL de versión** se ejecuta: `SELECT version FROM product_component_version WHERE product LIKE 'Oracle%Database%' AND ROWNUM = 1` (`Oracle%Database%`: en 23.26 el producto es «Oracle AI Database 26ai Free»)
 3. **Selección de dialecto**: Si versión < 12.0, usa Oracle11Catalog; si no, OracleCatalog
 4. **Cacheado** para toda la duración de la conexión
 
@@ -202,7 +203,7 @@ sirve para Engines propios `postgresql+psycopg2://` (p. ej. la estrategia `execu
 
 **Instalación:**
 ```bash
-pip install "util_bbdd[postgresql] @ git+https://github.com/fmanza/util_bbdd.git@v8.1.0"  # psycopg[binary], psycopg-pool y asyncpg
+pip install "util_bbdd[postgresql] @ git+https://github.com/fmanza/util_bbdd.git@v9.0.0"  # psycopg[binary], psycopg-pool y asyncpg
 ```
 
 **Configuración:**
@@ -230,7 +231,7 @@ Desde v0.19.0 son dos motores distintos, con las mismas claves de `conn_params`:
 | `mariadb` | `mariadb` (MariaDB Connector/Python) | `aiomysql` | extra `mariadb` |
 | `mysql` | `pymysql` | `aiomysql` | extra `mysql` |
 
-Instalación de un extra: `pip install "util_bbdd[mariadb] @ git+https://github.com/fmanza/util_bbdd.git@v8.1.0"`.
+Instalación de un extra: `pip install "util_bbdd[mariadb] @ git+https://github.com/fmanza/util_bbdd.git@v9.0.0"`.
 
 **Limitación del driver (MariaDB sync):** MariaDB Connector/Python no tiene `ssl_verify_identity`: `tls_mode="verify-ca"`
 verifica la CA y el hostname a la vez (el nombre o la IP con que conectas debe figurar en el certificado) y
@@ -316,4 +317,4 @@ manager = SyncDatabaseManager(
 
 ---
 
-*Última actualización: 2026-10-11*
+*Última actualización: 2026-12-17*

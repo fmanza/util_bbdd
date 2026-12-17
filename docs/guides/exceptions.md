@@ -19,7 +19,7 @@ from util_bbdd.exceptions import (
     DatabaseException,        # Base de todas las excepciones (también en la raíz: from util_bbdd import ...)
     ConnectionError,          # Falla la conexión única al crear el manager
     DatabaseConfigurationError,  # Falla la creación del manager (incluido el pool)
-    PoolTimeoutError,         # Pool sync agotado durante pool_timeout
+    PoolTimeoutError,         # Pool sync agotado durante pool_timeout (vía el manager, en __cause__)
     QueryTimeoutError,        # Query superó el timeout
     QueryNotFoundError,       # Query nombrada no registrada
     ValidationError,          # Parámetros de configuración inválidos
@@ -37,7 +37,7 @@ Todas heredan de `DatabaseException`. El árbol completo (generado desde `util_b
 |---|---|
 | Crear el manager | `InvalidDatabaseType`, `ValidationError`, `DriverError`, `DatabaseConfigurationError`, `ConnectionError` |
 | Ejecutar una consulta | `DatabaseOperationError` (con el error del driver en `__cause__`), `QueryTimeoutError`, `QueryNotFoundError` |
-| Esperar conexión de un pool sync | `PoolTimeoutError` |
+| Esperar conexión de un pool sync | `DatabaseOperationError` con `PoolTimeoutError` en `__cause__` (el manager envuelve el error del pool) |
 
 ### Paso 3 — Patrón de manejo recomendado
 
@@ -150,7 +150,7 @@ except Exception as e:
 |---|---|---|
 | `InvalidDatabaseType` | `db_type` no reconocido | Usar uno de: `mariadb`, `mysql`, `oracle`, `postgresql`, `sqlite`, `hsqldb`, `sqlserver` |
 | `DriverError` | Driver Python del motor no instalado | Instalar el driver correspondiente (ver [Instalación](../installation.md)) |
-| `PoolTimeoutError` | Pool sync agotado durante `pool_timeout` | Aumentar `pool_size`/`pool_timeout` o limitar la concurrencia |
+| `PoolTimeoutError` (en `__cause__` de un `DatabaseOperationError` si se usa el manager) | Pool sync agotado durante `pool_timeout` | Aumentar `pool_size`/`pool_timeout` o limitar la concurrencia |
 | `QueryTimeoutError` | La query supera el timeout configurado | Aumentar el timeout o optimizar la query |
 | `QueryNotFoundError` | Query por nombre que no está en el JSON de `queries_file` (la librería no trae ninguna) | Añadirla al fichero o usar `execute_custom_*` |
 | `QueryValidationError` | Parámetros que no pasan el validador del motor | Verificar los parámetros requeridos de la query |

@@ -175,7 +175,7 @@ Para cada hallazgo, reportar:
 - **Patrón de arquitectura**: niveles y capas de `.ai/architecture.md` § «Capas (Regla #6)»
 - **Base de datos soportadas**: Oracle, MySQL/MariaDB, PostgreSQL, SQLite, SQL Server, HSQLDB
 - **Frameworks**: SQLAlchemy core + Pandas
-- **Python version**: 3.12+ (`requires-python` en `pyproject.toml`)
+- **Python version**: `requires-python` en `pyproject.toml` (hoy `>=3.15`)
 - **Objetivo negocio**: Carga de datos **lo más rápido posible**
 
 ---

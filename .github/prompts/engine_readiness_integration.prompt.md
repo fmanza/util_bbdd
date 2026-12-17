@@ -14,7 +14,7 @@ en tres contextos **obligatorios**:
 ## 📋 Inputs requeridos
 
 - ✅ **Contexto**: `bulk` | `dump` | `bulk+dump` (obligatorio)
-- ✅ **Dialects**: `PostgreSQL` | `MySQL` | `MariaDB` | `Oracle` | `SQL Server` | `SQLite` | `Snowflake` | `todas` (obligatorio)
+- ✅ **Dialects**: `PostgreSQL` | `MySQL` | `MariaDB` | `Oracle` | `SQL Server` | `SQLite` | `todas` (obligatorio)
 - ✅ **Timeline**: `ASAP` | `próxima semana` | `flexible` (obligatorio)
 - ✅ **Generar documentación técnica**: Siempre (incluido en el flujo)
 
@@ -36,7 +36,7 @@ Verificador unificado de condiciones de ejecución por motor de base de datos. V
 y su pool estén correctamente configurados **antes** de ejecutar operaciones críticas (bulk, dump).
 
 ### Características principales
-- **Multimotor**: PostgreSQL, MySQL, MariaDB, Oracle, SQL Server, SQLite, Snowflake
+- **Multimotor**: PostgreSQL, MySQL, MariaDB, Oracle, SQL Server, SQLite
 - **Checks estáticos**: Sin conexión activa (pool_size, driver, timeouts en conexión params)
 - **Checks dinámicos**: Con conexión activa (validación de variables del motor, estado del pool)
 - **Niveles de hallazgo**: `OK` | `INFO` | `WARNING` | `CRITICAL`
@@ -112,16 +112,6 @@ class EngineReadinessAdvisor:
 **Dinámicos**:
 - `busy_timeout`: Reintento en locked database
 
-### Snowflake
-
-**Estáticos**:
-- Pool size (simulado vía conexión warehouse)
-
-**Dinámicos**:
-- Warehouse activo y size
-- Statement timeout
-- Resultados max por query
-
 ---
 
 ## 💡 Integración 1: Auditoría de rendimiento — Módulo `bulk`
@@ -174,11 +164,6 @@ la carga masiva. Esto evita incidentes en producción (pool exhaustion, lost con
 - ✅ WAL mode activo (`journal_mode=WAL`)
 - ✅ `synchronous = NORMAL` (no FULL, no EXTRA)
 - ✅ `temp_store = MEMORY` si hay temp tables
-
-**Snowflake**:
-- ✅ Warehouse size apropiado (no XSMALL para bulk)
-- ✅ `statement_timeout` ≥ duración estimada
-- ✅ Auto-suspend desactivado durante bulk
 
 ### Reportería esperada
 
@@ -251,7 +236,7 @@ class BulkCrud:
 1. **Descripción**: Verificador unificado de conditions de ejecución por motor
 2. **Arquitectura**: Diagrama `classDiagram` (AdvisoryFinding + EngineReadinessAdvisor)
 3. **API Reference**: Tabla de métodos públicos `check()`, `report()`, `report_once()`
-4. **Checks por motor**: Tabla con rows por motor (PostgreSQL, MySQL, MariaDB, Oracle, SQL Server, SQLite, Snowflake)
+4. **Checks por motor**: Tabla con rows por motor (PostgreSQL, MySQL, MariaDB, Oracle, SQL Server, SQLite)
 5. **Dependencias**: SQLAlchemy, logging (internas/externas)
 6. **Ejemplos**:
    - Ejemplo 1: Llamada básica desde código de usuario
@@ -317,7 +302,7 @@ Marcar como pendiente si no es verificable contra código real.
 - ✅ Entrada en `zensical.toml` bajo `Técnica > API > Connection` (OBLIGATORIO)
 - ✅ Diagrama Mermaid válido (sin errores de sintaxis) (OBLIGATORIO)
 - ✅ 3 ejemplos con código real verificable (OBLIGATORIO)
-- ✅ Tabla de checks por motor (PostgreSQL, MySQL, MariaDB, Oracle, SQL Server, SQLite, Snowflake) (OBLIGATORIO)
+- ✅ Tabla de checks por motor (PostgreSQL, MySQL, MariaDB, Oracle, SQL Server, SQLite) (OBLIGATORIO)
 
 ---
 
@@ -525,4 +510,4 @@ class DumpOrchestrator:
 
 ---
 
-*Actualizado: 2026-11-13*
+*Actualizado: 2026-12-17*

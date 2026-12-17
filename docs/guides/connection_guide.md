@@ -33,7 +33,7 @@ HSQLDB**. HSQLDB solo dispone de modo **síncrono** (sus factorías async lanzan
 | `hsqldb` | `jaydebeapi` | N/A (sin async) | `pip install jaydebeapi` + Java |
 
 Un extra se instala desde el repositorio (no está en PyPI):
-`pip install "util_bbdd[postgresql] @ git+https://github.com/fmanza/util_bbdd.git@v8.1.0"`.
+`pip install "util_bbdd[postgresql] @ git+https://github.com/fmanza/util_bbdd.git@v9.0.0"`.
 
 Para saber qué drivers del motor hay en el entorno y qué operaciones admite (v4.6.0):
 
@@ -123,7 +123,7 @@ print("Conexión OK")
 ```
 
 Si `db_type` no es válido, la librería lanza `InvalidDatabaseType` **antes** de conectar. Si el
-driver no está instalado, lanza `DriverError` (ver §5). Un fallo de credenciales o red aparece al
+driver no está instalado, el manager síncrono lanza `DriverError` (ver §5); el asíncrono falla al conectar. Un fallo de credenciales o red aparece al
 abrir el manager: `DatabaseConfigurationError` si falla la creación del pool (lo habitual, `use_pool=True`) o
 `ConnectionError` con conexión única.
 
@@ -317,7 +317,8 @@ con `TypeError`, igual que `mariadb.ConnectionPool`, y aiomysql no tiene ese par
 enviaba por defecto (`"replace"`) y el reintento defensivo lo quitaba en cada conexión nueva, así que **nunca llegó a
 aplicarse** (ni como red de seguridad ni sustituyendo bytes). Desde v0.35.7 no se envía y hasta 4.x se aceptaba con
 un `FutureWarning`. En 5.0.0 deja de ser un parámetro del motor: no está en `database_types.json` ni en
-`MariaDBConnectionConfig`, y si aparece en `conn_params` se descarta sin aviso, como cualquier parámetro no declarado.
+`MariaDBConnectionConfig`. Desde 8.0.0, si aparece en `conn_params` se rechaza con `CONNECTION_PARAM_UNKNOWN`, como
+cualquier parámetro que el motor no tiene (en 5.x-7.x se descartaba sin aviso).
 
 ### 7. Pools: `pool_size`, `close_timeout` y el pool del Engine
 
@@ -329,8 +330,8 @@ Cada motor envuelve un pool nativo distinto, así que `pool_size` no se comporta
 |---|---|---|
 | MariaDB | `mariadb.ConnectionPool` | tamaño fijo del pool |
 | MySQL | `QueuePool` de SQLAlchemy sobre PyMySQL | conexiones base; se suman hasta `max_overflow` (10) |
-| Oracle | `oracledb.create_pool` | máximo de un pool que crece de 1 en 1 desde 1 conexión |
-| PostgreSQL | `psycopg_pool.ConnectionPool` | mínimo y máximo: abre las `pool_size` conexiones al crearse |
+| Oracle | `oracledb.create_pool` | crece de 1 en 1 desde 1 conexión hasta `pool_size + max_overflow` (9.0.0; antes `pool_size`); las sesiones inactivas más de 300 s se cierran |
+| PostgreSQL | `psycopg_pool.ConnectionPool` | mínimo: abre las `pool_size` conexiones al crearse; crece hasta `pool_size + max_overflow` (9.0.0) y cierra las extra tras `max_idle` |
 | SQL Server | pool propio | abre `pool_size` conexiones al crearse; se suman hasta `max_overflow` |
 | SQLite | conexión única | se ignora (siempre 1) |
 

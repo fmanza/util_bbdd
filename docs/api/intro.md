@@ -74,7 +74,7 @@ from util_bbdd.analysis import GraphvizRelationshipGraphExt
 
 | Clase | Módulo | Descripción | Doc técnica |
 |---|---|---|---|
-| `MigrationPlanner` | `util_bbdd` (también `util_bbdd.migrate`) | Migración DDL entre motores | [migrate_oracle_mariadb](migrate_oracle_mariadb.md) |
+| `MigrationPlanner` | `util_bbdd` (también `util_bbdd.migrate`) | Migración DDL entre motores | [migrate_oracle_source](migrate_oracle_source.md) |
 
 ### Dump
 

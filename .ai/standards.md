@@ -6,7 +6,7 @@
 - **Linter:** `ruff check` (extend-select: E, W, F, I, B, C4, UP; ignore: E501)
 - **Type Checker:** `mypy` (check_untyped_defs=true; no_implicit_optional=true)
 - **Import Sort:** `ruff` isort (known-first-party: util_bbdd; combine-as-imports: true)
-- **Python:** `>=3.12` (target), tested on 3.12, 3.13, 3.14
+- **Python:** `requires-python` de `pyproject.toml` (hoy `>=3.15`, única versión soportada y probada en el CI)
 
 ## Type Safety
 
@@ -39,12 +39,12 @@
 - **Commits:** `<type>(<scope>): <message>` (conventional commits)
 - **Types:** los de `.github/SHARED_INSTRUCTIONS.md` § «Formato de commits» (`feat`, `fix`, `hotfix`, `security`, `perf`, `refactor`, `test`, `docs`, `chore`, `release`)
 - **Scopes:** `managers`, `query`, `metadata`, `connection`, `async`, `bulk`, `audit`, `migrate`, `dump`, `comparar`, `analysis`, `doc`
-- **Tags:** `v0.x.y` (semver)
+- **Tags:** `vX.Y.Z` (SemVer)
 - **No direct main:** Merge via PR (develop → main)
 
 ## API Stability
 
-- **Breaking Changes:** Permitidos cuando exista PLAN + AUDIT + GO explícito y guía de migración actualizada
+- **Breaking Changes:** solo en versión MAJOR (SemVer desde 1.0.0: `.github/SHARED_INSTRUCTIONS.md` § «API pública recomendada»), con PLAN + AUDIT + GO explícito y guía de migración en el CHANGELOG
 - **Deprecation**: Issue warning + 1 minor release before removal
 - **Wrappers legacy:** Mantener solo entry points cuyo coste de soporte siga siendo razonable
 

@@ -93,13 +93,13 @@ logging.basicConfig(
 )
 
 with SyncDatabaseManager("sqlite", {"database": ":memory:"}) as mgr:
-    # Primera generación
-    doc1 = DatabaseDocumentation(mgr, Path("out"), formatos=["html"])
+    # Primera generación (con ventana: por defecto, 0, no se reutiliza nunca)
+    doc1 = DatabaseDocumentation(mgr, Path("out"), formatos=["html"], batch_window_seconds=90)
     doc1.generate()
     # Log: ✨ Generando nuevo nombre de carpeta... (nuevo)
 
     # Segunda generación (30 segundos después)
-    doc2 = DatabaseDocumentation(mgr, Path("out"), formatos=["html"])
+    doc2 = DatabaseDocumentation(mgr, Path("out"), formatos=["html"], batch_window_seconds=90)
     doc2.generate()
     # Log: 📦 Reutilizando nombre de carpeta... (en cache)
 ```
@@ -112,7 +112,7 @@ with SyncDatabaseManager("sqlite", {"database": ":memory:"}) as mgr:
 
 ```bash
 # Grafos de relaciones (opcional): extra analysis + binarios de Graphviz
-pip install "util_bbdd[analysis] @ git+https://github.com/fmanza/util_bbdd.git@v8.1.0"
+pip install "util_bbdd[analysis] @ git+https://github.com/fmanza/util_bbdd.git@v9.0.0"
 
 # Validación sintáctica
 python -m py_compile docs/examples/database_documentation_generation.py

@@ -35,10 +35,11 @@ Los métodos de `SyncDatabaseManager` y `AsyncDatabaseManager` devuelven estos t
 | `Rows` | `list[Row]` | Colección materializada de filas |
 | `RowOrNone` | `Row \| None` | Resultado para operaciones 0/1 fila (`execute_custom_one`) |
 | `QueryResult` | `RowOrNone \| Rows` | Unión interna; no usar directamente en código cliente |
+| `CustomQueryResult` | dataclass inmutable `(columns: tuple[str, ...], rows: Rows)` | Resultado de `execute_custom_result` (desde 5.0.0) |
 
 **Importación:**
 ```python
-from util_bbdd.results import Row, Rows, RowOrNone, QueryResult, ResultNormalizer
+from util_bbdd.results import Row, Rows, RowOrNone, QueryResult, CustomQueryResult, ResultNormalizer
 ```
 
 ---

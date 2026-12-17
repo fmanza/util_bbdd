@@ -184,25 +184,16 @@ def sqlite_connection_config(sqlite_db_path: str, sql_queries_json_path: str) ->
 async def async_manager_with_schema(
     sqlite_engine_with_schema: Engine, sqlite_db_path: str, sql_queries_json_path: str
 ) -> AsyncGenerator[AsyncDatabaseManager]:
-    """Proporciona un AsyncDatabaseManager configurado con schema."""
-    from util_bbdd.query import QueryRegistry, QueryResolver
-
+    """Proporciona un AsyncDatabaseManager configurado con schema y las consultas con nombre del JSON de prueba."""
     manager = AsyncDatabaseManager(
         db_type="sqlite",
         conn_params={"database": sqlite_db_path},
         use_pool=False,
+        queries_file=Path(sql_queries_json_path),
     )
 
-    # Inicializar el manager (se crea query_executor vacío)
     await manager.init()
     assert manager.query_executor is not None
-
-    # Registrar queries manualmente en el executor
-    registry = QueryRegistry(Path(sql_queries_json_path))
-    resolver = QueryResolver(registry)
-
-    manager.query_executor.registry = registry
-    manager.query_executor.resolver = resolver
 
     yield manager
 

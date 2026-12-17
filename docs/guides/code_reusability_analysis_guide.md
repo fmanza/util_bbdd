@@ -76,8 +76,8 @@ En la ventana de chat de Claude Code, pega el contenido completo del prompt segu
 ```
 Objetivo: Analizar bulk/ y dump/ para reutilización de código y mantenibilidad.
 
-Alcance: src/util_bbdd/bulk/ (41 archivos, ~8,7K líneas en v1.1.0)
-         src/util_bbdd/dump/ (11 archivos, ~3,3K líneas en v1.1.0)
+Alcance: src/util_bbdd/bulk/ (49 archivos, ~12K líneas en v8.1.0)
+         src/util_bbdd/dump/ (11 archivos, ~4,3K líneas en v8.1.0)
 
 Contexto: .ai/architecture.md, .ai/CURRENT_STATE.md, .github/SHARED_INSTRUCTIONS.md
 
@@ -92,7 +92,8 @@ Entrega el informe de 9 secciones con ejemplos de código en los refactorings.
 Copiar el análisis a un archivo:
 ```bash
 # Crear archivo de resultado
-echo "# Análisis de Reutilización - [fecha]" > doc_old/analysis_reusability_YYYYMMDD.md
+mkdir -p .ai/sessions/YYYY-MM-DD-reusability-analysis
+echo "# Análisis de Reutilización - [fecha]" > .ai/sessions/YYYY-MM-DD-reusability-analysis/analysis.md
 # Pegar el contenido del chat
 ```
 
@@ -152,7 +153,7 @@ El prompt quick es compacto, así que agrega:
 
 ```
 Consulta también:
-- .ai/decisions_log.md (decisiones arquitectónicas pasadas)
+- .ai/DECISIONS_LOG.md (decisiones arquitectónicas pasadas)
 - tests/unit/bulk/ (para entender cobertura actual)
 - tests/unit/dump/ (para entender cobertura actual)
 ```
@@ -305,9 +306,8 @@ Commits, issues, decisiones pasadas
 ## 💾 Dónde Guardar el Resultado
 
 ### Opción 1: Historial del Proyecto
-```bash
-doc_old/analysis_reusability_YYYYMMDD.md
-```
+
+La carpeta `doc_old/` que se usaba antes ya no existe en el repositorio: guarda el resultado en una sesión (opción 2).
 
 ### Opción 2: Sesión del Proyecto (.ai)
 ```bash
@@ -395,7 +395,7 @@ Restricciones: No cambiar API pública, mantener 100% cobertura de tests.
 ```bash
 # En Copilot Chat o Claude Code, pegar prompt
 # Esperar 20-30 minutos
-# Guardar resultado en doc_old/analysis_reusability_20260926.md
+# Guardar resultado en .ai/sessions/2026-09-26-reusability-analysis/analysis.md
 ```
 
 ### Paso 2: Revisar hallazgos

@@ -49,6 +49,47 @@ Resultado completo retornado por `DumpOrchestrator.run()`.
 
 ---
 
+## DumpPlan
+
+Vista previa del volcado que devuelve `DumpOrchestrator.plan()` sin escribir en el destino (4.4.0).
+
+::: util_bbdd.dump._models.DumpPlan
+    options:
+      show_source: false
+      heading_level: 3
+      members_order: source
+      filters:
+        - "!^_"
+
+::: util_bbdd.dump._models.DumpPlanTable
+    options:
+      show_source: false
+      heading_level: 3
+      members_order: source
+      filters:
+        - "!^_"
+
+::: util_bbdd.dump._models.DumpPlanWarning
+    options:
+      show_source: false
+      heading_level: 3
+      members_order: source
+      filters:
+        - "!^_"
+
+---
+
+## restore_constraints
+
+Reactiva lo que dejó desactivado un volcado interrumpido, a partir de su diario de constraints (4.4.0).
+
+::: util_bbdd.dump._constraints.restore_constraints
+    options:
+      show_source: false
+      heading_level: 3
+
+---
+
 ## DumpReporter
 
 Genera el informe Excel de auditoría a partir del resultado del volcado.

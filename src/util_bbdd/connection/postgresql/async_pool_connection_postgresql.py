@@ -33,6 +33,7 @@ class AsyncPostgreSQLPool:
     def _split_pool_kwargs(conn_params: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
         """Separa kwargs de conexión y kwargs de pool para asyncpg.create_pool."""
         pool_size: int = int(conn_params.get("pool_size", 5))
+        max_overflow: int = int(conn_params.get("max_overflow", 10))
         pool_timeout: int = int(conn_params.get("pool_timeout", 30))
         max_idle: int = int(conn_params.get("max_idle", 300))
 
@@ -59,8 +60,9 @@ class AsyncPostgreSQLPool:
             conn_kwargs["server_settings"] = server_settings
 
         pool_kwargs: dict[str, Any] = {
+            # 9.0.0: hasta max_overflow conexiones extra en los picos; asyncpg cierra las inactivas tras max_idle.
             "min_size": pool_size,
-            "max_size": pool_size,
+            "max_size": pool_size + max_overflow,
             "timeout": pool_timeout,
             "max_inactive_connection_lifetime": max_idle,
         }

@@ -588,6 +588,7 @@ class PostgreSQLPoolConfig:
         payload.update(
             {
                 "pool_size": self.pool_size,
+                "max_overflow": self.max_overflow,
                 "pool_timeout": self.pool_timeout,
                 "max_idle": self.max_idle,
             }
@@ -741,7 +742,9 @@ class OraclePoolConfig:
 
     def to_driver_kwargs(self) -> dict[str, Any]:
         payload: dict[str, Any] = self.connection.to_driver_kwargs()
-        payload.update({"pool_size": self.pool_size, "max_lifetime": self.pool_recycle})
+        payload.update(
+            {"pool_size": self.pool_size, "max_overflow": self.max_overflow, "max_lifetime": self.pool_recycle}
+        )
         return payload
 
 

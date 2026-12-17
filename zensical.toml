@@ -61,7 +61,7 @@ nav = [
       { "Volcado entre esquemas" = "functional/dump_data_export.md" },
     ] },
     { "Migración de Esquemas" = [
-      { "Migración Oracle (origen)" = "functional/migrate_oracle_mariadb.md" },
+      { "Migración Oracle (origen)" = "functional/migrate_oracle_source.md" },
       { "Migración MariaDB (origen)" = "functional/migrate_mariadb_source.md" },
       { "Migración SQL Server (origen)" = "functional/migrate_sqlserver_source.md" },
       { "Migración PostgreSQL (origen)" = "functional/migrate_postgresql_source.md" },
@@ -115,7 +115,8 @@ nav = [
       { "Generador de Reportes" = "api/dump_reporter.md" },
     ] },
     { "Migración de Esquemas" = [
-      { "API Oracle (origen)" = "api/migrate_oracle_mariadb.md" },
+      { "Matriz de pares de migración" = "api/migrate_matrix.md" },
+      { "API Oracle (origen)" = "api/migrate_oracle_source.md" },
       { "API MariaDB (origen)" = "api/migrate_mariadb_source.md" },
       { "API SQL Server (origen)" = "api/migrate_sqlserver_source.md" },
       { "API PostgreSQL (origen)" = "api/migrate_postgresql_source.md" },

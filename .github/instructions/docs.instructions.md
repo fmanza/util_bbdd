@@ -505,4 +505,4 @@ Ejecuta `zensical build` para validar que la referencia se resuelve sin ERROR.
 
 ---
 
-*Actualizado: 2026-09-28 — arquetipos centralizados en `DOCUMENTATION_STANDARD.md` §3 (config-review)*
+*Actualizado: 2026-12-17 (fecha alineada con el último cambio; config-review) · 2026-09-28 — arquetipos centralizados en `DOCUMENTATION_STANDARD.md` §3 (config-review)*

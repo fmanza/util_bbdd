@@ -23,7 +23,7 @@ FASE 5 (`/audit-code`, 2026-10-09): **APROBADO CON CONDICIONES**; F1/F2 corregid
 | T1 | v0.35.4 publicada con 10 tests rojos (5 charset, 5 versión de docs) | `tests/unit/metadata/test_charset_detection.py`, `tests/unit/test_docs_version.py` |
 
 Logs: `build/logs/drivers_audit_fase1_baseline.txt`, `build/logs/drivers_audit_fase1_full_suite.txt`.
-Premisas de la skill refutadas y corregidas: `.github/skills/drivers-connections-audit/CORRECTIONS_APPLIED.md`
+Premisas de la skill refutadas y corregidas: `.ai/audit/drivers_connections/CORRECTIONS_APPLIED.md`
 (sección v1.0.3).
 
 ### Comando para corregir los P0 (antes de FASE 2)
@@ -34,7 +34,7 @@ Premisas de la skill refutadas y corregidas: `.github/skills/drivers-connections
 /hotfix
 
 Bug: P0 de FASE 1 de drivers-connections-audit (S1, B1, B2, S4, T1)
-Evidencia: .claude/DRIVERS_CONNECTIONS_AUDIT_EXECUTION.md § Resultado de FASE 1
+Evidencia: .ai/audit/drivers_connections/EXECUTION.md § Resultado de FASE 1
 Alcance: src/util_bbdd/factory/**, src/util_bbdd/_drivers/**, src/util_bbdd/connection/**, src/util_bbdd/data/database_types.json, tests/unit/**
 ```
 
@@ -322,10 +322,12 @@ FASE 6: VERSION
   skills/
     drivers-connections-audit/
       SKILL.md                    ← Archivo maestro (v1.0.5, cerrada)
+.ai/
+  audit/
+    drivers_connections/
+      EXECUTION.md                ← Este fichero (antes .claude/DRIVERS_CONNECTIONS_AUDIT_EXECUTION.md)
       AUDIT_REPORT.md             ← Auditoría de la skill v1.0.0 (histórico; ver anexo FASE 1)
       CORRECTIONS_APPLIED.md      ← Correcciones v1.0.1 y v1.0.3
-.claude/
-  DRIVERS_CONNECTIONS_AUDIT_EXECUTION.md   ← Este fichero
 ```
 
 ---

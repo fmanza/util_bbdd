@@ -64,7 +64,7 @@ flowchart TD
 | Error | Cuándo ocurre |
 |---|---|
 | `FileNotFoundError` | JSON de queries no encontrado en `__init__` del registry |
-| `ValueError` | JSON inválido o estructura incorrecta |
+| `InvalidArgumentError` (también `ValueError`; código `QUERY_FILE_INVALID`) | JSON inválido o estructura incorrecta |
 | `QueryNotFoundError` | `db_type` o `query_name` no en el JSON |
 | `QueryValidationError` | `is_valid=False` del validador, o (desde 4.6.0) un valor interpolado con `{nombre}` que no es identificador ni número |
 | `QueryParameterError` | Placeholder sin valor al interpolar; `resolve` en un resolver sin `db_type` (usar `bind`) |

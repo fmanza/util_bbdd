@@ -79,3 +79,67 @@ Filtro de tablas y vistas por patrones *glob* (5.9.0 en `util_bbdd.metadata`). L
         - CatalogDialect
         - CatalogExecutor
         - AsyncCatalogExecutor
+
+---
+
+## Registro de dialectos de catálogo y diagnóstico de charset
+
+Extensión del catálogo con dialectos propios y diagnóstico del charset de la conexión (MySQL/MariaDB). Se importan desde `util_bbdd.metadata`.
+
+::: util_bbdd.metadata.catalog_registry.register_catalog_dialect
+    options:
+      show_source: false
+      heading_level: 3
+
+::: util_bbdd.metadata.catalog_registry.supported_catalog_engines
+    options:
+      show_source: false
+      heading_level: 3
+
+::: util_bbdd.metadata.catalog_registry.CatalogDialectNotFoundError
+    options:
+      show_source: false
+      heading_level: 3
+      members_order: source
+      filters:
+        - "!^_"
+
+::: util_bbdd.metadata.contracts.CatalogQuery
+    options:
+      show_source: false
+      heading_level: 3
+      members_order: source
+      filters:
+        - "!^_"
+
+::: util_bbdd.metadata._adaptive_executor.AdaptiveCatalogExecutor
+    options:
+      show_source: false
+      heading_level: 3
+      members_order: source
+      filters:
+        - "!^_"
+
+::: util_bbdd.metadata._charset_detection.CharsetStateDetector
+    options:
+      show_source: false
+      heading_level: 3
+      members_order: source
+      filters:
+        - "!^_"
+
+::: util_bbdd.metadata._charset_detection.CharsetDiagnosis
+    options:
+      show_source: false
+      heading_level: 3
+      members_order: source
+      filters:
+        - "!^_"
+
+::: util_bbdd.metadata._charset_detection.CharsetState
+    options:
+      show_source: false
+      heading_level: 3
+      members_order: source
+      filters:
+        - "!^_"

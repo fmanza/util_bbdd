@@ -37,8 +37,8 @@ flowchart TD
 | `get_columns` | `(tabla)` | Columnas de una tabla o vista | `list[ColumnMeta]` |
 | `get_primary_keys` | `(tabla)` | Clave primaria | `PrimaryKeyMeta \| None` |
 | `get_foreign_keys` / `get_unique_constraints` / `get_indices` | `(tabla)` | Claves foráneas, UNIQUE e índices | `list[ForeignKeyMeta]` / `list[UniqueMeta]` / `list[IndexMeta]` |
-| `get_ddl` | `(tabla)` | `CREATE TABLE` de una tabla: en MySQL/MariaDB desde el snapshot; en el resto, el del motor (una consulta por tabla, cacheada) | `str` |
-| `get_columns_charset_collation` | `(tabla)` | Columnas con collation propia: `(columna, charset, collation)` (charset solo en MySQL/MariaDB) | `list[tuple]` |
+| `get_ddl` | `(tabla, *, schema=None)` | `CREATE TABLE` de una tabla: en MySQL/MariaDB desde el snapshot; en el resto, el del motor (una consulta por tabla, cacheada) | `str` |
+| `get_columns_charset_collation` | `(tabla, *, schema=None)` | Columnas con collation propia: `(columna, charset, collation)` (charset solo en MySQL/MariaDB) | `list[tuple]` |
 | `get_view_ddl` | `(vista)` | `CREATE VIEW … AS` + definición | `str` |
 | `get_routine_ddl` | `(rutina, tipo_rutina)` | Definición de una rutina | `str` |
 | `get_routine_parameters` | `(rutina, tipo_rutina)` | Parámetros de una rutina | `list[RoutineParameterMeta]` |
@@ -46,13 +46,16 @@ flowchart TD
 | `get_storage_inventory` | `(tablespace=None)` | Inventario de almacenamiento (`primary`, `temp_tablespaces`, `sqlite_file_summary`); `ValueError` sin `tablespace` en Oracle y PostgreSQL | `dict[str, Any]` |
 | `get_storage_rows` | `(query_name, **params)` | Filas de una consulta de `metadata.storage` (`QueryNotFoundError` si el motor no la tiene) | `list[tuple]` |
 | `execute_query_many` / `execute_query_one` | `(query_name, timeout=None, **kwargs)` | Query registrada → varias filas / una fila | `Rows` / `RowOrNone` |
-| `execute_custom_many` / `execute_custom_one` | `(sql, params=None, timeout=None, *, read_only=False, max_rows=None)` | SQL libre → varias filas / una fila. Con `read_only=True` (desde 4.6.0) va en una transacción de solo lectura del motor que termina siempre en `rollback`: una escritura falla (en SQL Server, sin transacciones de solo lectura, se deshace). `max_rows` (solo `_many`) trae como mucho esas filas (`fetchmany`); pide `n + 1` para saber si había más | `Rows` / `RowOrNone` |
+| `execute_custom_many` / `execute_custom_one` | `(sql, params=None, timeout=None, *, read_only=False, max_rows=None)` / `(sql, params=None, timeout=None, *, read_only=False)` | SQL libre → varias filas / una fila. Con `read_only=True` (desde 4.6.0) va en una transacción de solo lectura del motor que termina siempre en `rollback`: una escritura falla (en SQL Server, sin transacciones de solo lectura, se deshace). `max_rows` (solo `_many`) trae como mucho esas filas (`fetchmany`); pide `n + 1` para saber si había más | `Rows` / `RowOrNone` |
 | `execute_custom_result` | `(sql, params=None, timeout=None, *, read_only=False, max_rows=None)` | Desde 5.0.0: como `execute_custom_many`, con los nombres de columna en el orden del `SELECT` (también sin filas y repetidos; vacío si la sentencia no devuelve filas). Con `read_only=True` y `timeout`, PostgreSQL (`SET LOCAL statement_timeout`), MySQL (`max_execution_time`) y MariaDB (`max_statement_time`, 8.1.0) cortan la consulta en el servidor y se lanza `QueryTimeoutError`; en el resto de motores el plazo es del cliente | `CustomQueryResult(columns, rows)` (`util_bbdd.results`) |
 | `get_connection` / `release_connection` | `()` / `(connection=None)` | Conexión nativa del pool (o la única) y su devolución | `Any` / `None` |
-| `clear_cache` | `(context_database=None, table=None, routine=None, routine_type=None)` | Invalida la caché de metadatos (toda o por schema, tabla o rutina) | `None` |
+| `clear_cache` | `(context_database=None, table=None, routine=None, routine_type=None)` | Descarta los metadatos leídos (snapshots y DDL de tablas): sin argumentos, todos; con argumentos, los del schema del contexto (`table`/`routine` descartan también el resto del schema; `routine_type` no cambia nada) | `None` |
 | `get_sqlalchemy_engine` | `()` | Engine SQLAlchemy configurado | `Engine` |
 | `get_engine_readiness` | `(*, locale="es", purpose=None)` | Verificación de condiciones del motor (`EngineReadinessAdvisor.assess`): estáticos con `conn_params`, dinámicos y hechos del catálogo (`CatalogReadinessFacts`) con una conexión de `get_sqlalchemy_engine()`; sin conexión, solo estáticos y el motivo en `error_code`. `locale` (8.0.0): idioma de los textos; `purpose` (`read`/`write`/`bulk`): solo los hallazgos de ese uso | `EngineReadinessReport` |
 | `close` | `(timeout_seconds=None, force=False)` | Cierra el Engine de `get_sqlalchemy_engine()`, el pool y la conexión; sin `timeout_seconds` usa `conn_params["close_timeout"]` (10 s) | `None` |
+| `resolve_query` | `(query_name, **params)` | SQL final y metadatos de una query registrada, sin ejecutarla | `ResolvedQuery` |
+| `get_available_queries` / `get_query_info` | `()` | Nombres de las queries registradas del motor / detalle por query | `list[str]` / `dict[str, Any]` |
+| `get_database_info` | `()` | Tipo, base de datos, parámetros con secretos enmascarados (`"***"`, desde 4.6.0), features, driver y estado de conexión | `dict[str, Any]` |
 | `get_supported_db_types` | `()` *(estático)* | Tipos de BD soportados | `list[str]` |
 
 ### Contrato de entrada
@@ -61,7 +64,7 @@ flowchart TD
 |---|---|---|---|
 | `db_type` | `str` | Tipo de motor (sin distinguir mayúsculas) | Uno de `get_supported_db_types()`: `mariadb`, `mysql`, `oracle`, `postgresql`, `hsqldb`, `sqlserver`, `sqlite` |
 | `conn_params` | `dict[str, Any]` | Parámetros de conexión ([por motor](../guides/connection_guide.md)) | Obligatorios: `host`, `user`, `password`, `database` (MariaDB, MySQL, PostgreSQL, SQL Server); `user`, `password` (Oracle); `user`, `jdbc_url`, `jdbc_jar` (HSQLDB); `database` (SQLite) |
-| `queries_file` | `Path \| None` | JSON de consultas propias | `None` usa las empaquetadas (`data/sql_queries.json`) |
+| `queries_file` | `Path \| None` | JSON de consultas propias (`{motor: {nombre: SQL}}`) | `None` usa el `data/sql_queries.json` empaquetado, que no trae consultas |
 | `use_pool` | `bool` | Activar pool | Default `True`; HSQLDB no tiene pool y usa conexión única |
 | `timeout` | `float \| None` | Timeout en segundos | `None` = sin límite |
 | `tablespace` | `str \| None` | Tablespace para inventario | Requerido en Oracle y PostgreSQL |
@@ -84,6 +87,7 @@ flowchart TD
 | `ConnectionError` | Falla la conexión única (sin pool o HSQLDB) |
 | `DatabaseConfigurationError` | Cualquier otro fallo al construir el manager, incluido el de crear el pool (p. ej. servidor inalcanzable con `use_pool=True`) |
 | `QueryNotFoundError` | `execute_query_*` con un nombre que el motor no tiene registrado |
+| `QueryValidationError` | `execute_query_*` con parámetros que no superan la validación del motor |
 | `DatabaseOperationError` | Error al ejecutar `execute_custom_*` o `execute_query_*` (SQL inválido, conexión caída…), con el error del driver en `__cause__` |
 | `QueryTimeoutError` | Se supera `timeout` |
 

@@ -13,7 +13,7 @@ from util_bbdd.connection import EngineReadinessAdvisor
 # Crear manager
 manager = SyncDatabaseManager(
     db_type="postgresql",
-    conn_params={"host": "localhost", "database": "mydb", "pool_size": 10}
+    conn_params={"host": "localhost", "user": "app", "password": "<reemplazar>", "database": "mydb", "pool_size": 10},
 )
 
 # Verificar readiness (una sola vez por Engine en el proceso; BulkCrud lo hace al crearse)
@@ -214,7 +214,7 @@ for f in findings:
 
 ```python
 # Valida parámetros de servidor vía SHOW/consultas
-with manager.engine.connect() as conn:
+with manager.get_sqlalchemy_engine().connect() as conn:
     findings = advisor.check(
         db_type="postgresql",
         conn_params=manager.conn_params,

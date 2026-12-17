@@ -3,7 +3,7 @@
 !!! note "Auditoría centralizada (v0.29.0)"
     El CSV de auditoría vive desde v0.29.0 en el módulo común [`util_bbdd.audit`](audit.md), con el mismo formato y
     el mismo comportamiento. Ese módulo añade, de forma opcional, eventos de auditoría comunes a `bulk`, `dump` y
-    `migrate` (parámetro `audit_sink`).
+    `migrate` (`AuditOptions(sink=...)` en `bulk`, `audit_sink` en `dump` y `migrate`).
 
 ## 1. Descripción General
 
@@ -22,8 +22,8 @@ Sobre ese historial ofrece estadísticas (totales, operaciones más lentas, tabl
 |---|---|---|
 | Una fila por operación | Cada llamada a `bulk_insert_from_df`, `bulk_update_from_df` o `bulk_delete_from_df` escribe una fila; `bulk_insert_from_chunks` escribe una por chunk. No se escribe una fila por registro de datos | — |
 | Solo lo confirmado | Dentro de `bulk_session` la fila se escribe cuando la transacción se confirma. Si la carga se deshace (rollback), no queda rastro en el CSV y se avisa en el log. Con commits periódicos (`commit_every_n_chunks`) lo confirmado se escribe por tandas (64 filas de auditoría o 1 segundo) y siempre al terminar la sesión | El CSV coincide con lo que realmente quedó en la base de datos; reintentar una carga no duplica filas de auditoría |
-| Cuadrar carga y auditoría | `audited_rows` dice cuántas filas constan en el CSV, sin tener que leerlo. Con commits periódicos, si la carga falla, las filas ya confirmadas de una operación a medias no constan en el CSV y se cuentan en `unaudited_committed_rows`. Con `audit_strict=True`, si falla el commit después de escribir la auditoría, esos registros se cuentan en `audit_uncommitted_records` y `ParallelBulkLoader` no reintenta la partición | Sin estos contadores, una diferencia entre filas cargadas y filas auditadas no tenía explicación |
-| La auditoría no bloquea la carga | Si el CSV no se puede escribir (abierto en Excel, disco lleno, permisos), la operación sigue: sus datos ya están en la base de datos. Se registra un error con los datos perdidos y se cuenta en `audit_failures`. Con `audit_strict=True`, en cambio, el fallo detiene la operación y, dentro de una sesión, la deshace | Sin esta regla, un error de auditoría llevaba a reintentar una carga ya aplicada y a duplicar datos |
+| Cuadrar carga y auditoría | `audited_rows` dice cuántas filas constan en el CSV, sin tener que leerlo. Con commits periódicos, si la carga falla, las filas ya confirmadas de una operación a medias no constan en el CSV y se cuentan en `unaudited_committed_rows`. Con `audit.strict=True`, si falla el commit después de escribir la auditoría, esos registros se cuentan en `audit_uncommitted_records` y `ParallelBulkLoader` no reintenta la partición | Sin estos contadores, una diferencia entre filas cargadas y filas auditadas no tenía explicación |
+| La auditoría no bloquea la carga | Si el CSV no se puede escribir (abierto en Excel, disco lleno, permisos), la operación sigue: sus datos ya están en la base de datos. Se registra un error con los datos perdidos y se cuenta en `audit_failures`. Con `audit.strict=True`, en cambio, el fallo detiene la operación y, dentro de una sesión, la deshace | Sin esta regla, un error de auditoría llevaba a reintentar una carga ya aplicada y a duplicar datos |
 | Filas enviadas, no afectadas | `total_filas` son las filas enviadas a la operación. Un DELETE o UPDATE con claves que no existen las cuenta igualmente | El CSV no sirve para saber cuántas filas cambió realmente la base de datos |
 | Generación de SQL aparte | Con `generar_sql=True` no se ejecuta nada en la base de datos; la fila se marca con `sql=Sí` y su tiempo es el de generar el fichero SQL | Los resúmenes de Excel separan ambos tipos para no mezclar tiempos |
 | Escrituras concurrentes seguras | Varias cargas en paralelo dentro del mismo proceso pueden escribir en el mismo CSV sin intercalar filas | Varios **procesos** distintos sobre el mismo CSV sí pueden intercalar filas: usar un CSV por proceso |
@@ -39,7 +39,7 @@ sequenceDiagram
     participant BD as Base de datos
     participant AM as Auditoría (CSV)
 
-    ETL->>BC: Crear con audit_csv_path
+    ETL->>BC: Crear con AuditOptions(csv_path)
     ETL->>BC: bulk_insert_from_df / update / delete
     BC->>BD: Ejecutar por lotes y confirmar
     BC->>AM: Registrar operación (tabla, motor, filas, tiempo, sql)
@@ -77,8 +77,8 @@ Derivados de los tests de la auditoría de operaciones masivas.
 | AC-01 | Un INSERT de 3 filas y un DELETE de 1 dentro de `bulk_session` | Se confirma la sesión | El CSV recibe dos filas (INSERT con 3 y DELETE con 1) y no antes del commit |
 | AC-02 | Una sesión que falla y se deshace (p. ej. PK duplicada) | Termina la sesión | El CSV no recibe ninguna fila y el log avisa de los registros descartados |
 | AC-03 | Una operación con `generar_sql=True` en una sesión que después se deshace | Termina la sesión | La fila de la generación de SQL sí queda en el CSV, marcada `sql=Sí` |
-| AC-04 | El CSV no se puede escribir, sin `audit_strict` | Se inserta fuera de una sesión | Las filas quedan en la base de datos, `audit_failures` cuenta el fallo y el log registra un ERROR con la operación perdida |
-| AC-05 | El CSV no se puede escribir, sin `audit_strict` | Se ejecutan dos inserciones dentro de una sesión | La sesión se confirma igualmente y `audit_failures` cuenta los dos registros perdidos |
+| AC-04 | El CSV no se puede escribir, sin `audit.strict` | Se inserta fuera de una sesión | Las filas quedan en la base de datos, `audit_failures` cuenta el fallo y el log registra un ERROR con la operación perdida |
+| AC-05 | El CSV no se puede escribir, sin `audit.strict` | Se ejecutan dos inserciones dentro de una sesión | La sesión se confirma igualmente y `audit_failures` cuenta los dos registros perdidos |
 | AC-06 | Ocho hilos del mismo proceso escriben en el mismo CSV | Terminan todos | El CSV tiene una sola cabecera y ninguna fila intercalada |
 
 ## 5. Glosario y Términos

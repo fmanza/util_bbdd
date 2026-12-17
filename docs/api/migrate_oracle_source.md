@@ -28,6 +28,7 @@ flowchart TD
 |---|---|---|---|
 | `MigrationPlanner` | `(source_engine, target_engine, ...)` | Orquestador principal; valida configuración en `__init__` | instancia |
 | `MigrationPlanner.supported_sources` / `supported_targets` | `()` (estáticos) | Motores que admiten `source_engine` y `target_engine`, en orden alfabético (4.3.0) | `tuple[str, ...]` |
+| `MigrationPlanner.type_choices` | `(source_engine, target_engine)` (estático) | Tipos origen del par con alternativas de tipo destino para `type_overrides` (6.0.0) | `tuple[TypeChoice, ...]` |
 | `MigrationPlanner.plan` | `(connection, schema: str, *, table_filter=None)` | Extrae, transforma y consolida en plan ejecutable; con `table_filter` (`TableFilter.from_patterns` de `util_bbdd.metadata`, 5.9.0) solo las tablas y vistas que casan con los patrones | `MigrationPlan` |
 | `MigrationPlan.emit_ddl` | `()` | Script DDL completo listo para guardar en `.sql` | `str` |
 | `MigrationPlan.execute` | `(target_connection, *, audit_sink=None, dry_run=False, stop_on_error=True, on_progress=None, cancel_token=None)` | Ejecuta cada sentencia DDL contra el motor destino; con `audit_sink`, un evento por sentencia ([auditoría](audit.md)); `dry_run`, `stop_on_error`, `on_progress` y `cancel_token` desde 4.3.0 | `ExecutionResult` (4.3.0; antes `None`) |
@@ -35,6 +36,9 @@ flowchart TD
 | `MigrationPlan.to_dict` | `()` | Plan serializable a JSON (`format="util_bbdd.migration_plan"`, `format_version=1`, `statements_sha256`) para revisarlo y ejecutarlo después sin replanificar (4.3.0) | `dict` |
 | `MigrationPlan.from_dict` | `(data)` (de clase) | Reconstruye el plan; vuelve a emitir y exige el mismo `statements_sha256` (4.3.0) | `MigrationPlan` |
 | `MigrationPlan.statements_sha256` | `()` | SHA-256 de `emit_statements()` (sentencias separadas por NUL) (4.3.0) | `str` |
+| `MigrationPlan.fingerprint` | `()` | Huella del plan, igual a `statements_sha256()`; estable entre versiones menores (7.1.0) | `str` |
+| `MigrationPlan.validate_views` | `(target_connection=None, *, include_tables=True, audit_sink=None)` | Valida las vistas en el destino sin dejar cambios ([Vistas](migrate_views.md)) | `list[ViewValidationResult]` |
+| `MigrationPlan.suggested_filename` | `(suffix="", ext="sql")` | Nombre `<schema>_<origen>_to_<destino>[_suffix].<ext>` | `str` |
 | `MigrationPlan.error_count` | propiedad | Número de warnings con severidad `ERROR` | `int` |
 | `format_plan_text` | `(plan: MigrationPlan)` | Reporte de texto plano con avisos agrupados por severidad | `str` |
 | `format_plan_markdown` | `(plan: MigrationPlan)` | Reporte Markdown con tabla de avisos | `str` |
@@ -45,11 +49,14 @@ flowchart TD
 |---|---|---|---|
 | `source_engine` | `str` | Motor origen | `"oracle"` para este flujo |
 | `target_engine` | `str` | Motor destino | `"mariadb"`, `"mysql"`, `"sqlserver"` o `"postgresql"` |
-| `charset` | `str` | CHARACTER SET MariaDB | Solo si `target_engine="mariadb"` |
-| `collation` | `str` | COLLATE MariaDB | Solo si `target_engine="mariadb"` |
+| `charset` | `str` | CHARACTER SET MariaDB/MySQL | Solo si `target_engine` es `"mariadb"` o `"mysql"` |
+| `collation` | `str` | COLLATE MariaDB/MySQL | Solo si `target_engine` es `"mariadb"` o `"mysql"`; con `"mysql"`, el valor por defecto (`utf8mb4_uca1400_ai_ci`) pasa a `utf8mb4_0900_ai_ci` |
+| `engine` / `int_display_width` | `str` / `int` | Motor de almacenamiento (`"InnoDB"`) y ancho de `INT` (`11`; `0` = sin paréntesis) | Solo destino MariaDB/MySQL (con `"mysql"` el ancho de los enteros se quita, salvo `TINYINT(1)`) |
 | `number_fallback` | `Literal["DOUBLE","DECIMAL(38,10)","DECIMAL(18,4)"]` | Tipo para `NUMBER` Oracle sin precisión | Mapeado al equivalente del motor destino |
 | `sql_server_collation` | `str \| None` | COLLATE para SQL Server | Solo si `target_engine="sqlserver"` |
 | `pg_schema` | `str \| None` | Schema PostgreSQL | Solo si `target_engine="postgresql"`; emite `SET search_path` |
+| `view_strategy` | `"auto" \| "transpile" \| "passthrough"` | Reescritura del SQL de las vistas con sqlglot | Ver [Vistas](migrate_views.md) |
+| `type_overrides` | `Mapping[str, str] \| None` | Tipo destino elegido por tipo origen, p. ej. `{"DATE": "DATE"}` (6.0.0) | Solo tipos y alternativas de `MigrationPlanner.type_choices(origen, destino)`; si no, `ValueError`. Tabla en la [guía de migración DDL](../guides/ddl_migration_guide.md) §3.2 |
 | `connection` | `SyncDatabaseManager` o `MetadataSource` | Manager Oracle activo | Lee el catálogo con `metadata_source` (snapshot de `metadata/`, una consulta por tipo de objeto; ADR-003) |
 | `schema` | `str` | Schema/owner Oracle | Sensible a mayúsculas en Oracle |
 | `table_filter` | `TableFilter \| None` | Tablas y vistas a migrar por patrones *glob* sin distinguir mayúsculas (5.9.0) | Las rutinas no se filtran; si no casa nada, `ValueError`. Una FK hacia una tabla de fuera va como `ALTER TABLE` al final, con el aviso `FK_OUTSIDE_FILTER` |
@@ -87,7 +94,7 @@ flowchart TD
 
 | Error | Cuándo ocurre |
 |---|---|
-| `ValueError` | Motor origen/destino no soportado, charset/collation inválidos; ninguna tabla ni vista casa con `table_filter` (5.9.0) |
+| `ValueError` | Motor origen/destino no soportado o el mismo en los dos lados, charset/collation inválidos, `type_overrides` o `view_strategy` no válidos; ninguna tabla ni vista casa con `table_filter` (5.9.0) |
 | `MigrationStatementError` | Una sentencia de `execute()` falla (`stop_on_error=True`): `position`, `total`, `statement` y `result`; subclase de `DatabaseOperationError` (4.3.0) |
 | `MetadataError` | Error al leer el catálogo del origen (envuelve el error del driver) |
 | `TypeError` | `connection` no es un manager de `util_bbdd` ni una `MetadataSource` |

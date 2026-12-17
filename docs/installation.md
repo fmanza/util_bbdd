@@ -14,7 +14,7 @@
 Desde el repositorio, fijando la versión con su tag:
 
 ```bash
-pip install "util_bbdd @ git+https://github.com/fmanza/util_bbdd.git@v8.1.0"
+pip install "util_bbdd @ git+https://github.com/fmanza/util_bbdd.git@v9.0.0"
 ```
 
 ### Extras opcionales
@@ -22,7 +22,7 @@ pip install "util_bbdd @ git+https://github.com/fmanza/util_bbdd.git@v8.1.0"
 Extras declarados en `pyproject.toml` (se combinan: `util_bbdd[postgresql,analysis]`):
 
 ```bash
-pip install "util_bbdd[postgresql] @ git+https://github.com/fmanza/util_bbdd.git@v8.1.0"
+pip install "util_bbdd[postgresql] @ git+https://github.com/fmanza/util_bbdd.git@v9.0.0"
 ```
 
 | Extra | Para qué |
@@ -30,15 +30,18 @@ pip install "util_bbdd[postgresql] @ git+https://github.com/fmanza/util_bbdd.git
 | `postgresql` | Drivers PostgreSQL: `psycopg[binary]` + `psycopg-pool` (sync) y `asyncpg` (async) |
 | `mariadb` | Drivers MariaDB: `mariadb` (MariaDB Connector/Python, sync) y `aiomysql` (async) |
 | `mysql` | Drivers MySQL: `pymysql[rsa]` (sync) y `aiomysql` (async) |
+| `oracle`, `sqlserver`, `sqlserver-odbc`, `hsqldb`, `sqlite-async` | Drivers del resto de motores (ver [Paso 3](#3-drivers-por-motor)) |
 | `migrate` | `sqlglot`: reescribe el SQL de las vistas al dialecto destino en `MigrationPlanner` |
 | `analysis` | Grafos de relaciones entre tablas (Graphviz) |
 | `analysis-matplotlib` | `MatplotlibRelationshipGraph` (matplotlib + networkx) |
 | `doc-svg` | Render de SVG a otros formatos (CairoSVG) |
 | `docs` | Construir el sitio de documentación (Zensical + mkdocstrings) |
 | `dev` | Toolchain de desarrollo (pytest, ruff, mypy, build) |
+| `test-drivers` | Drivers que solo usan los tests (pyodbc, aioodbc, pymssql, `sqlalchemy[asyncio]`) |
+| `dev-full` | Entorno de referencia del CI: `dev`, `docs`, los drivers de todos los motores (los de SQL Server, vía `test-drivers`), `migrate`, `analysis` y `analysis-matplotlib` |
 
 !!! note
-    La generación de documentación de BD (Word, Excel, HTML/Jinja2) **no requiere extra**: `openpyxl`, `python-docx` y `jinja2` forman parte de las dependencias base.
+    La generación de documentación de BD (Word, Excel, HTML/Jinja2, Markdown) **no requiere extra**: `openpyxl`, `python-docx` y `jinja2` forman parte de las dependencias base.
 
 ### Modo desarrollo (contribuidores)
 
@@ -50,8 +53,11 @@ python -m venv venv
 #               Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned
 # Windows:    .\venv\Scripts\Activate.ps1
 # Linux/Mac:  source venv/bin/activate
-pip install -e ".[dev]"
+pip install -e ".[dev-full]"
 ```
+
+`dev-full` es el entorno de referencia (el del CI); además necesita Graphviz del sistema (`dot` en el PATH) y, en
+Linux, `libmariadb-dev`. Con solo `.[dev]` unos 95 tests fallan por drivers que faltan y otros se saltan.
 
 ### Construir la documentación (Zensical)
 
@@ -113,4 +119,4 @@ python -c "from util_bbdd import SyncDatabaseManager; m = SyncDatabaseManager('p
 | `'cryptography' package is required for sha256_password or caching_sha2_password` | MySQL 8 sin TLS necesita `cryptography` para autenticar | `pip install "pymysql[rsa]"` |
 | `pyodbc.Error: ('IM002'...)` | ODBC driver de SQL Server no instalado en el SO | Instalar [Microsoft ODBC Driver for SQL Server](https://learn.microsoft.com/en-us/sql/connect/odbc/download-odbc-driver-for-sql-server) |
 | `oracledb.DatabaseError: DPY-2014` | Oracle Instant Client no encontrado | Descargar Oracle Instant Client y configurar `oracle_client_path` en `conn_params` |
-| `Timeout esperando conexión del pool` | Pool agotado | Aumentar `pool_size` en `conn_params` (`{"pool_size": 20, ...}`); `pool_timeout` existe en PostgreSQL, MySQL y SQL Server, y `max_overflow` en MySQL y SQL Server |
+| `Timeout esperando conexión del pool` | Pool agotado | Aumentar `pool_size` en `conn_params` (`{"pool_size": 20, ...}`); `pool_timeout` existe en PostgreSQL, MySQL y SQL Server (desde 8.0.0 también se acepta en MariaDB y Oracle, pero solo afecta al pool del `Engine` de SQLAlchemy). `max_overflow` amplía el pool nativo sync en MySQL, SQL Server, Oracle y PostgreSQL, y el async en Oracle y PostgreSQL (estos dos desde 9.0.0); en el resto solo afecta al `Engine` ([Guía async](guides/async_guide.md)) |

@@ -17,6 +17,7 @@ Resuelve el problema de silenciar o malinterpretar errores de BD en producción,
 Aspectos críticos:
 
 - **Jerarquía de excepciones**: todas heredan de `DatabaseException`. Capturar `DatabaseException` como fallback garantiza que no escapen errores silenciosos. Capturar `QueryTimeoutError` antes que `DatabaseException` asegura que el timeout tenga tratamiento específico.
+- **Errores del SQL**: un error de sintaxis o una PK duplicada llega como `DatabaseOperationError`, con el error del driver (`sqlite3.OperationalError`, `sqlite3.IntegrityError`) en `__cause__`; no es un `ValidationError`, que se reserva para la configuración y los parámetros.
 - **Context manager para limpieza**: usar `with SyncDatabaseManager(...) as manager:` garantiza `close()` incluso si se lanza excepción, evitando conexiones huérfanas.
 - **Función de retry**: el patrón `for attempt in range(max_retries)` con `time.sleep(delay)` creciente es el estándar para errores transitorios de red o pool agotado.
 - **Logging, no print**: usar `logging` en lugar de `print` permite filtrar por nivel y redirigir a sistemas de observabilidad.

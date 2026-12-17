@@ -14,7 +14,7 @@
 
 Objetivo: Auditoría y refactorización arquitectónica de módulos de documentación por motor
 Fases: PLAN → AUDIT_ARCH → AUDIT_CODE → IMPROVE_PLAN → IMPLEMENT → VERIFY
-Motores: PostgreSQL, MySQL, MariaDB, Oracle, SQL Server, SQLite, Snowflake
+Motores: PostgreSQL, MySQL, MariaDB, Oracle, SQL Server, SQLite, HSQLDB
 Módulos: src/util_bbdd/doc/ + src/util_bbdd/analysis/
 Alcance: Consolidación de módulos + eliminación de duplicidades + mejoras de seguridad + rendimiento
 Breakability: Sí (la API pública puede romperse, major version bump)
@@ -146,13 +146,13 @@ Veredicto esperado: READY_FOR_RELEASE | NEEDS_REWORK | BLOCKED
 - Acceso completo a `src/util_bbdd/`
 
 ### 🎯 Motor Sequencing
-- **Orden:** PostgreSQL → MySQL → MariaDB → Oracle → SQL Server → SQLite → Snowflake
+- **Orden:** PostgreSQL → MySQL → MariaDB → Oracle → SQL Server → SQLite → HSQLDB
 - **Por qué secuencial:** Cada motor aprende del anterior, mejora las abstracciones
 - **Paralelizable:** No (para mantener traceabilidad)
 
 ### 🔓 API Breakage
-- **Policy:** Big-bang refactor sin backward compatibility
-- **Requiere:** Major version bump + CHANGELOG detallado + migration guide
+- **Policy:** input `Compatibilidad` (por defecto `compatible`); `breaking` = big-bang refactor sin compatibilidad
+- **Con `breaking` requiere:** Major version bump + CHANGELOG detallado + migration guide
 
 ### 📊 Outputs en `build/logs/`
 - JSON estructurado + timestamps

@@ -12,13 +12,13 @@ keywords: [architecture, audit, documentation, motors, refactoring, consolidatio
 **Skill:** `.github/skills/documentation-architecture-audit/SKILL.md`
 **Entry point:** `/documentation-architecture-audit` (Claude Code)
 **Audience:** Senior Python engineer
-**Breakability:** May break public APIs (big-bang refactor, major version)
+**Breakability:** input `Compatibilidad: compatible | breaking` (default `compatible`); `breaking` allows a big-bang refactor with a MAJOR version
 
 ---
 
 ## 🎯 Objective
 
-Audit `src/util_bbdd/doc/` and `src/util_bbdd/analysis/` modules across **all database motors** (PostgreSQL, MySQL, MariaDB, Oracle, SQL Server, SQLite, Snowflake) to:
+Audit `src/util_bbdd/doc/` and `src/util_bbdd/analysis/` modules across **all database motors** (PostgreSQL, MySQL, MariaDB, Oracle, SQL Server, SQLite, HSQLDB) to:
 
 1. **Consolidate** related modules into clean packages with single responsibility
 2. **Eliminate** duplicities and promote motor-agnostic reuse
@@ -35,7 +35,7 @@ Audit `src/util_bbdd/doc/` and `src/util_bbdd/analysis/` modules across **all da
   (or `ALL` for complete workflow)
 
 ### Optional
-- **Motor focus:** Which motors to audit first (default: PostgreSQL → MySQL → … → Snowflake, sequential)
+- **Motor focus:** Which motors to audit first (default: PostgreSQL → MySQL → … → HSQLDB, sequential)
 - **Performance baseline:** `--with-benchmark` to collect perf metrics (else conditional, only if needed)
 - **Test strategy:** `docker-live` for real databases | `fixtures-only` for unit tests
 - **Constraints:** e.g., "maintain __init__.py public imports" (overrides default breakability policy)
@@ -55,14 +55,14 @@ Audit `src/util_bbdd/doc/` and `src/util_bbdd/analysis/` modules across **all da
    - Build dependency tree (imports, wiring, test relationships)
    - Identify tight coupling points (motor-specific code in shared modules)
 
-2. **Inventory motor-specific features** (PostgreSQL → MySQL → … → Snowflake):
+2. **Inventory motor-specific features** (PostgreSQL → MySQL → … → HSQLDB):
    ```
    For each motor:
      - Doc rendering paths (HTML gen, Mermaid, asset handling)
      - Metadata extraction (introspection queries, field types, constraints)
      - Constraint/permission documentation (SQL dialects, role-based features)
      - Connection pooling (motor-specific tuning, dialect quirks)
-     - Type mappings (e.g., Snowflake virtual columns, Oracle LOBs)
+     - Type mappings (e.g., Oracle LOBs, HSQLDB without SQLAlchemy dialect)
    ```
 
 3. **Identify consolidation candidates:**
@@ -79,7 +79,7 @@ Audit `src/util_bbdd/doc/` and `src/util_bbdd/analysis/` modules across **all da
 5. **Scope refactoring & API impact:**
    - Proposed module hierarchy (e.g., `doc/motors/{postgres,mysql,oracle}/` vs. current)
    - Which public APIs change and why
-   - Deprecation path (if any; default: none, big-bang)
+   - Deprecation path (required with `compatible`; with `breaking`: none, big-bang)
 
 ### Outputs
 
@@ -97,7 +97,7 @@ Audit `src/util_bbdd/doc/` and `src/util_bbdd/analysis/` modules across **all da
   ```json
   {
     "phase": "PLAN",
-    "motors": ["postgres", "mysql", "mariadb", "oracle", "sqlserver", "sqlite", "snowflake"],
+    "motors": ["postgres", "mysql", "mariadb", "oracle", "sqlserver", "sqlite", "hsqldb"],
     "consolidation_candidates": [
       {
         "title": "Unify constraint parsing",
@@ -569,7 +569,7 @@ Salida: Verification report + readiness sign-off
 
 Objetivo: Auditoría y refactorización completa de arquitectura doc
 Fases: PLAN → AUDIT_ARCH → AUDIT_CODE → IMPROVE_PLAN → IMPLEMENT → VERIFY
-Motores: Todos (PostgreSQL, MySQL, MariaDB, Oracle, SQL Server, SQLite, Snowflake)
+Motores: Todos (PostgreSQL, MySQL, MariaDB, Oracle, SQL Server, SQLite, HSQLDB)
 Módulos: src/util_bbdd/doc/ + src/util_bbdd/analysis/
 Alcance: Consolidación, duplicidades, seguridad, rendimiento
 Breakability: Sí (major version)

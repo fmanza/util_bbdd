@@ -11,7 +11,7 @@
 
 Actúa como **Arquitecto de Software Senior Especializado en Python**, con profunda experiencia en:
 
-- **Diseño de librerías multi-motor**: abstracción unificada para múltiples bases de datos (Oracle, PostgreSQL, MySQL, MariaDB, SQL Server, Snowflake, SQLite, HSQLDB)
+- **Diseño de librerías multi-motor**: abstracción unificada para múltiples bases de datos (Oracle, PostgreSQL, MySQL, MariaDB, SQL Server, SQLite, HSQLDB)
 - **Operaciones masivas eficientes**: bulk CRUD, volcado de datos, transacciones paralelas, sincronización de secuencias PK
 - **Análisis de deuda técnica y reutilización**: identificar patrones duplicados, oportunidades de refactoring sin pérdida de funcionalidad, contaminación de responsabilidades
 - **Mantenibilidad y evolución**: priorizar cambios por impacto, riesgo y esfuerzo
@@ -23,7 +23,7 @@ Actúa como **Arquitecto de Software Senior Especializado en Python**, con profu
 
 ### Proyecto: **util_bbdd**
 
-Librería Python (`>=3.12`) para operaciones unificadas con múltiples motores de base de datos:
+Librería Python (`requires-python` de `pyproject.toml`, hoy `>=3.15`) para operaciones unificadas con múltiples motores de base de datos:
 
 - **Gestor de conexiones**: `SyncDatabaseManager`, `AsyncDatabaseManager` con pool
 - **CRUD masivo**: `BulkCrud`, `ParallelBulkLoader` desde DataFrames
@@ -221,7 +221,7 @@ def bulk_insert(...):
 - ✅ Propón cambios sin ejecutar (análisis estático)
 - ❌ No hagas commits ni cambios reales en esta sesión
 - ❌ No generes PR sin aprobación explícita
-- ❌ Mantén compatibilidad con Python ≥3.12
+- ❌ Mantén compatibilidad con el `requires-python` de `pyproject.toml` (hoy `>=3.15`)
 
 ---
 

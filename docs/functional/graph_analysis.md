@@ -18,7 +18,7 @@ Soporta tres salidas:
 - Gestor síncrono de BD configurado y conectado a la base de datos a analizar
 - Para Graphviz: binarios de Graphviz instalados en el sistema (`dot` en PATH) y paquete Python `graphviz`
 - Para Matplotlib: paquetes `matplotlib` y `networkx` instalados
-- Extra de instalación: `pip install "util_bbdd[analysis] @ git+https://github.com/fmanza/util_bbdd.git@v8.1.0"` (ver [Instalación](../installation.md))
+- Extra de instalación: `pip install "util_bbdd[analysis] @ git+https://github.com/fmanza/util_bbdd.git@v9.0.0"` (ver [Instalación](../installation.md))
 - Las tablas analizadas deben tener claves foráneas definidas para que aparezcan relaciones en el grafo
 
 ## 2. Reglas de Negocio
@@ -26,7 +26,7 @@ Soporta tres salidas:
 | Regla | Descripción | Impacto si se viola |
 |---|---|---|
 | `max_depth` controla la profundidad | Solo se incluyen tablas hasta `max_depth` saltos desde la raíz | Profundidades altas generan grafos ilegibles |
-| `direction` filtra el sentido | `OUTGOING` muestra tablas hijas; `INCOMING` tablas padre; `BOTH` ambas | Dirección incorrecta oculta parte del esquema |
+| `direction` filtra el sentido | `OUTGOING` muestra las tablas a las que referencia (padre); `INCOMING`, las que la referencian (hijas); `BOTH` ambas | Dirección incorrecta oculta parte del esquema |
 | Paginación automática | Si una tabla supera el límite de relaciones se generan múltiples imágenes | Sin paginación, un grafo único sería ilegible |
 | Graphviz requiere binarios del sistema | Sin el ejecutable `dot` en PATH la generación falla con error | Error de renderización o fichero no encontrado |
 | Cardinalidad por FK completa | La tabla referenciada es siempre «1»; la que tiene la FK es «1» si sus columnas son toda su PK o una `UNIQUE` (desde 5.3.0, en todas las salidas) | Antes, las FK identificantes (cabecera-detalle) aparecían como `M:N` |

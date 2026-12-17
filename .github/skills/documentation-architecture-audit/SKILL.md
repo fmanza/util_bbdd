@@ -4,7 +4,7 @@
 
 **Audience:** Senior Python engineer executing this skill manually.
 
-**Purpose:** Audit documentation generation architecture across all database motors (PostgreSQL, MySQL, MariaDB, Oracle, SQL Server, SQLite, Snowflake, etc.) to:
+**Purpose:** Audit documentation generation architecture across all database motors (PostgreSQL, MySQL, MariaDB, Oracle, SQL Server, SQLite, HSQLDB) to:
 1. Consolidate related modules into clean, single-responsibility packages
 2. Identify and eliminate duplicities for motor-agnostic reuse
 3. Audit motor-specific implementations for performance, security, bugs, connection pooling improvements
@@ -20,7 +20,7 @@
 
 **Inputs:**
 - Current project state (read-only scan of `src/util_bbdd/`)
-- Motor inventory (PostgreSQL, MySQL, MariaDB, Oracle, SQL Server, SQLite, Snowflake)
+- Motor inventory (PostgreSQL, MySQL, MariaDB, Oracle, SQL Server, SQLite, HSQLDB)
 - Existing motor-specific doc generation features (HTML rendering, Mermaid diagrams, constraints, permissions, indexes, etc.)
 
 **Tasks:**
@@ -120,7 +120,7 @@
 4. **Test evidence:**
    - Motor-specific test coverage (% lines, % branches)
    - Integration test matrix (does each motor's doc generation pass?)
-   - Edge cases by motor (e.g., self-referential FKs in MySQL, virtual columns in Snowflake)
+   - Edge cases by motor (e.g., self-referential FKs in MySQL, default schema `PUBLIC` in HSQLDB)
 
 **Outputs:**
 - `audit_code.md` (per-motor findings: bugs, security issues, perf bottlenecks, test gaps)
@@ -228,7 +228,7 @@
    - Memory profiling (doc rendering shouldn't leak)
 
 3. **Motor-specific validation:**
-   - Test suite passes for all motors (PostgreSQL, MySQL, MariaDB, Oracle, SQL Server, SQLite, Snowflake)
+   - Test suite passes for all motors (PostgreSQL, MySQL, MariaDB, Oracle, SQL Server, SQLite, HSQLDB)
    - Sample documentation generated for each motor is correct (HTML, constraints, indexes, permissions)
    - Edge cases from AUDIT_CODE are covered
 
@@ -259,10 +259,9 @@
 4. **Oracle** (unique features: LOBs, packages, role-based security)
 5. **SQL Server** (T-SQL dialects, cross-database ownership)
 6. **SQLite** (minimal, helps identify motor-agnostic core)
-7. **Snowflake** (cloud-native quirks, virtual columns)
-8. **Other motors** (as defined in `src/util_bbdd/drivers/`)
+7. **HSQLDB** (no SQLAlchemy dialect; catalog read by the managers)
 
-**Rationale:** Audit order balances learning curve (PG/MySQL easier) with discovery of abstractions (MariaDB compat) and edge cases (Oracle/Snowflake). Allows findings to shape abstraction layer incrementally.
+**Rationale:** Audit order balances learning curve (PG/MySQL easier) with discovery of abstractions (MariaDB compat) and edge cases (Oracle/HSQLDB). Allows findings to shape abstraction layer incrementally.
 
 ---
 
@@ -291,7 +290,7 @@ pytest tests/ -k "mysql" --verify-doc-output
 
 ## API Breakage Policy
 
-**Strategy: Big-bang refactor (major version bump).**
+**Strategy:** según el input `Compatibilidad` (por defecto `compatible`). Con `breaking`: big-bang refactor y versión MAJOR, como sigue.
 
 - Reorganize module hierarchy without backward-compatibility layer
 - Update all imports in public `__init__.py` (clean slate)
@@ -356,7 +355,7 @@ pytest tests/ -k "mysql" --verify-doc-output
 - Optionally: starting motor (default: PostgreSQL, proceed sequentially)
 - Optionally: `--with-benchmark` to force perf baseline collection
 - Optionally: `--focus-motors=postgres,mysql` to audit subset
-- Constraints: e.g., "maintain backward compat for public imports" (overrides default big-bang policy)
+- Constraints: e.g., "maintain backward compat for public imports" (equivale a `Compatibilidad: compatible`, el valor por defecto)
 
 **Expected interaction:**
 1. User runs phase (e.g., "Run PLAN phase for doc audit")

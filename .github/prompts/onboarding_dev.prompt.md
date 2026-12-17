@@ -18,7 +18,7 @@ solo información verificable del código, configuración real y ficheros del re
 - **Proyecto**: util_bbdd — librería Python multimotor de bases de datos (sync/async)
 - **Rol del modelo**: Senior Developer Experience Engineer especializado en librerías Python open-source
 - **Tipo de proyecto**: librería Python (no tiene servidor local ni base de datos propia)
-- **Stack**: Python 3.12+, SQLAlchemy 2, pandas, pyproject.toml, pip
+- **Stack**: Python según `requires-python` de `pyproject.toml` (hoy `>=3.15`), SQLAlchemy 2, pandas, pyproject.toml, pip
 - **Build tool**: `pip install -e ".[dev]"` / `python -m build`
 - **Infraestructura local §5**: *No aplica* — los tests usan SQLite en memoria (`:memory:`); no requiere BD ni Docker
 - **Ejecutar en local §6**: *No aplica* — librería; se importa o se ejecutan los tests directamente

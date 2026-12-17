@@ -1,14 +1,14 @@
 # Auditoría Bulk (AuditManager)
 
-`AuditManager` es la fachada del subsistema de auditoría de operaciones bulk: escribe una fila por operación en un CSV tabulado, lo relee con caché y ofrece estadísticas, filtros y exportación a Excel, JSON y HTML. `BulkCrud` lo usa internamente a través de `audit_csv_path`; también se puede usar directamente para consultar o exportar un CSV existente.
+`AuditManager` es la fachada del subsistema de auditoría de operaciones bulk: escribe una fila por operación en un CSV tabulado, lo relee con caché y ofrece estadísticas, filtros y exportación a Excel, JSON y HTML. `BulkCrud` lo usa internamente a través de `AuditOptions(csv_path=...)`; también se puede usar directamente para consultar o exportar un CSV existente.
 
-Desde v0.29.0, el repositorio, la analítica y los exportadores viven en [`util_bbdd.audit`](audit.md) y `AuditManager` es su fachada en `bulk` (mismo formato, misma API, mismo logger `util_bbdd.bulk.audit`). Los eventos opcionales (`audit_sink`) se documentan allí.
+Desde v0.29.0, el repositorio, la analítica y los exportadores viven en [`util_bbdd.audit`](audit.md) y `AuditManager` es su fachada en `bulk` (mismo formato, misma API, mismo logger `util_bbdd.bulk.audit`). Los eventos opcionales (`AuditOptions(sink=...)` en `bulk`, `audit_sink` en `dump` y `migrate`) se documentan allí.
 
 ## 1. Arquitectura y Diseño
 
 ```mermaid
 flowchart TD
-    A["BulkCrud (audit_csv_path)"] --> B["BulkPersistenceManager.register_operation"]
+    A["BulkCrud (AuditOptions.csv_path)"] --> B["BulkPersistenceManager.register_operation"]
     B -->|fuera de bulk_session| C["AuditManager.registrar_operacion"]
     B -->|dentro de bulk_session| D["Pendiente hasta el commit"]
     D -->|commit| E["AuditManager._registrar_lote"]
@@ -75,7 +75,7 @@ Propiedades: `audit_csv_path`, `cache_enabled`, `cache_ttl_seconds` (lectura y e
 | `AuditDataError` | CSV ilegible o sin filas al pedir estadísticas; fallo al exportar JSON o HTML |
 | `AuditExportError` | No se puede escribir `auditoria.xlsx` en `exportar_resumen_excel` (p.ej. abierto en Excel). Subclase de `AuditDataError` y también de `OSError` |
 | `OSError` | No se puede escribir el CSV (permisos, fichero abierto en Excel, disco lleno) |
-| — | Usado desde `BulkCrud`, un fallo al escribir el CSV no interrumpe la operación salvo con `BulkCrud(audit_strict=True)`: se registra como ERROR y se cuenta en `BulkCrud.audit_failures`. Dentro de `bulk_session` las filas se escriben al confirmarse la transacción y se descartan si hay rollback. Ver [BulkCrud](bulk_crud.md) |
+| — | Usado desde `BulkCrud`, un fallo al escribir el CSV no interrumpe la operación salvo con `AuditOptions(strict=True)`: se registra como ERROR y se cuenta en `BulkCrud.audit_failures`. Dentro de `bulk_session` las filas se escriben al confirmarse la transacción y se descartan si hay rollback. Ver [BulkCrud](bulk_crud.md) |
 
 ## 3. Componentes y Clases
 

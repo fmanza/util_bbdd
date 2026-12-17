@@ -7,7 +7,7 @@ Introspecciona las claves foráneas de un esquema y genera grafos SVG/PNG que mu
 Resuelve la necesidad de comunicar el modelo de datos a equipos de arquitectura, auditoría o soporte sin exponer las credenciales ni requerir acceso directo a la BD.
 
 !!! note "Dependencia opcional"
-    Requiere el extra `analysis` (`pip install "util_bbdd[analysis] @ git+https://github.com/fmanza/util_bbdd.git@v8.1.0"`) y los binarios de Graphviz
+    Requiere el extra `analysis` (`pip install "util_bbdd[analysis] @ git+https://github.com/fmanza/util_bbdd.git@v9.0.0"`) y los binarios de Graphviz
     instalados en el sistema (`dot` en PATH).
 
 ## 2. Implementación de Referencia
@@ -21,7 +21,7 @@ Resuelve la necesidad de comunicar el modelo de datos a equipos de arquitectura,
 Aspectos críticos:
 
 - **`max_depth`**: controla cuántos saltos de FK se incluyen desde la tabla raíz. Valores > 3 generan grafos ilegibles en esquemas complejos.
-- **`LevelDirection`**: `OUTGOING` muestra tablas hijas (las que la tabla referencia); `INCOMING` tablas padre (las que la referencian); `BOTH` ambas.
+- **`LevelDirection`**: `OUTGOING` muestra las tablas padre (las que la tabla referencia); `INCOMING` las tablas hijas (las que la referencian); `BOTH` ambas.
 - **Paginación automática**: si `max_subnodes` se configura y la tabla tiene muchas relaciones, el módulo genera múltiples imágenes numeradas automáticamente.
 - **`pipe_*` vs `generate_*`**: los métodos `pipe_*` retornan bytes sin escribir en disco (útil para embeber en aplicaciones web); los `generate_*` escriben directamente al sistema de archivos.
 

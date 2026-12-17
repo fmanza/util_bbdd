@@ -17,6 +17,7 @@ from ..close import (
 )
 from ..params import ConnectionParamsManager
 from ._dsn import apply_call_timeout, build_oracle_dsn, oracle_session_kwargs
+from ._pool import ORACLE_POOL_IDLE_TIMEOUT_SECONDS
 
 
 class AsyncOraclePool:
@@ -35,6 +36,7 @@ class AsyncOraclePool:
     def _build_pool_params(oracledb_module: Any, conn_params: dict[str, Any]) -> dict[str, Any]:
         """Construye parámetros efectivos para create_pool_async."""
         pool_size: int = int(conn_params.get("pool_size", 5))
+        max_overflow: int = int(conn_params.get("max_overflow", 10))
         max_lifetime: int = int(conn_params.get("max_lifetime", 3600))
 
         dsn_value: str = build_oracle_dsn(oracledb_module, conn_params)
@@ -44,9 +46,11 @@ class AsyncOraclePool:
             "password": conn_params.get("password"),
             "dsn": dsn_value,
             "min": 1,
-            "max": pool_size,
+            # 9.0.0: hasta max_overflow sesiones extra en los picos; ``timeout`` cierra las inactivas por encima de min.
+            "max": pool_size + max_overflow,
             "increment": 1,
             "getmode": getattr(oracledb_module, "POOL_GETMODE_WAIT", None),
+            "timeout": ORACLE_POOL_IDLE_TIMEOUT_SECONDS,
             "max_lifetime_session": max_lifetime,
             **oracle_session_kwargs(conn_params),
         }

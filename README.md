@@ -4,7 +4,7 @@ Librería Python para **operaciones de base de datos** en MariaDB, MySQL, Oracle
 async) y HSQLDB (sync): conexiones con pool, carga masiva desde DataFrames, volcado entre motores, migración DDL,
 comparación de esquemas y documentación de la base de datos.
 
-**Version:** 8.1.0 | **Status:** ✅ Estable | **Python:** 3.15+
+**Version:** 9.0.0 | **Status:** ✅ Estable | **Python:** 3.15+
 
 ---
 
@@ -18,7 +18,7 @@ comparación de esquemas y documentación de la base de datos.
 | Volcado de datos | `DumpOrchestrator` + `DumpConfig` | Entre schemas o motores, orden por FK, gestión de constraints, informe Excel |
 | Migración DDL | `MigrationPlanner` → `MigrationPlan` | Entre Oracle, MariaDB, MySQL, SQL Server y PostgreSQL: tipos, FKs, secuencias, charset |
 | Comparación de esquemas | `SchemaComparator` → `SchemaDiff` | Informes HTML, Excel, Word, Markdown y SQL (`util_bbdd.comparar`) |
-| Documentación de BD | `DatabaseDocumentation` | HTML, Word y Excel desde el catálogo real |
+| Documentación de BD | `DatabaseDocumentation` | HTML, Word, Excel y Markdown (Mermaid) desde el catálogo real |
 | Auditoría | `util_bbdd.audit` | CSV de `BulkCrud` y destinos `AuditSink` (JSON Lines, memoria) para bulk, dump y migrate |
 | Grafos de relaciones | `util_bbdd.analysis` | Graphviz (extra `analysis`) y Matplotlib (extra `analysis-matplotlib`) |
 
@@ -29,11 +29,11 @@ comparación de esquemas y documentación de la base de datos.
 `util_bbdd` no está publicado en PyPI: se instala desde el repositorio, fijando la versión con su tag.
 
 ```bash
-pip install "util_bbdd @ git+https://github.com/fmanza/util_bbdd.git@v8.1.0"
+pip install "util_bbdd @ git+https://github.com/fmanza/util_bbdd.git@v9.0.0"
 
 # Con los drivers de un motor (extras: postgresql, mariadb, mysql, oracle, sqlserver, sqlserver-odbc, hsqldb,
 # sqlite-async; se combinan con comas)
-pip install "util_bbdd[postgresql] @ git+https://github.com/fmanza/util_bbdd.git@v8.1.0"
+pip install "util_bbdd[postgresql] @ git+https://github.com/fmanza/util_bbdd.git@v9.0.0"
 ```
 
 La documentación de BD (`openpyxl`, `python-docx`, `jinja2`) y pandas van en la instalación base; los drivers de
@@ -64,6 +64,7 @@ El resto se importa desde su submódulo público:
 |---|---|
 | `util_bbdd.exceptions` | Jerarquía completa de excepciones (todas heredan de `DatabaseException`) |
 | `util_bbdd.audit` | `AuditEvent`, `AuditSink` y destinos (`JsonLinesAuditSink`, `MemoryAuditSink`, `NullAuditSink`) |
+| `util_bbdd.progress` | `ProgressEvent`, `CancellationToken`: progreso (`on_progress`) y cancelación cooperativa (`cancel_token`) |
 | `util_bbdd.metadata` | `SchemaSnapshot`, `Kind`, contratos `SyncMetadataProvider`/`AsyncMetadataProvider` |
 | `util_bbdd.connection` | `build_conn_params`, `ConnectionFactory`, `EngineReadinessAdvisor` |
 | `util_bbdd.factory` | `ConnectionFactory`, `PoolFactory` |
@@ -248,7 +249,7 @@ Guía: [docs/guides/comparator.md](docs/guides/comparator.md).
 
 ## Documentar una base de datos
 
-`DatabaseDocumentation` genera documentación HTML, Word o Excel desde un `SyncDatabaseManager`. El constructor solo valida
+`DatabaseDocumentation` genera documentación HTML, Word, Excel o Markdown desde un `SyncDatabaseManager`. El constructor solo valida
 la configuración; `generate()` lee el catálogo, escribe los ficheros y devuelve un `DocumentationResult`.
 
 ```python
@@ -274,7 +275,7 @@ print(result.outputs["html"], result.tables)
 manager.close()
 ```
 
-Formatos: `word`, `excel`, `html`. Opciones de `imprimir` (grafos, almacenamiento, charset…):
+Formatos: `word`, `excel`, `html`, `markdown` (alias `md`). Opciones de `imprimir` (grafos, almacenamiento, charset…):
 [docs/api/database_documentation.md](docs/api/database_documentation.md); ejemplo verificable:
 [docs/examples/database_documentation_generation.md](docs/examples/database_documentation_generation.md).
 
@@ -288,7 +289,7 @@ Formatos: `word`, `excel`, `html`. Opciones de `imprimir` (grafos, almacenamient
 | MariaDB | ✅ | ✅ | `mariadb` (Connector/Python) | `aiomysql` |
 | MySQL | ✅ | ✅ | `pymysql` | `aiomysql` |
 | Oracle | ✅ | ✅ | `oracledb` | `oracledb` |
-| SQL Server | ✅ | ✅ | `pyodbc` / `pymssql` | `aioodbc` |
+| SQL Server | ✅ | ✅ | `pymssql` (por defecto) / `pyodbc` | `aioodbc` |
 | SQLite | ✅ | ✅ | `sqlite3` (stdlib) | `aiosqlite` |
 | HSQLDB | ✅ | ❌ | `jaydebeapi` (Java) | — |
 
@@ -329,7 +330,7 @@ git clone https://github.com/fmanza/util_bbdd.git
 cd util_bbdd
 python -m venv venv
 # Windows: .\venv\Scripts\Activate.ps1   |   Linux/Mac: source venv/bin/activate
-pip install -e ".[dev,docs]"
+pip install -e ".[dev-full]"   # entorno de referencia del CI (dev, docs y todos los drivers); mínimo: ".[dev,docs]"
 
 python -m ruff check src tests
 python -m mypy src tests/unit/test_protocol_conformance.py
@@ -347,7 +348,7 @@ pruebas (`scripts/bench_env.example.sh`). Flujo con asistentes de IA (Claude Cod
 [Semantic Versioning](https://semver.org/): desde 1.0.0, la API pública (la raíz y los submódulos públicos listados
 arriba) solo cambia de forma incompatible en una versión MAJOR.
 
-**Current Version: v8.1.0** (MINOR: `query_timeout` y `lock_timeout` en MySQL y MariaDB, `tls_ca` en Oracle, recuento de coincidencias de Oracle −97 % y UPDATE paralelo de SQL Server desde 200K filas. 8.0.1, PATCH: `migrate_conn_params` traduce a `thick` un Oracle con `oracle_client_path`, como hacía 7.x. 8.0.0, MAJOR: parámetros de conexión con nombres comunes y catálogo tipado, `migrate_conn_params`; readiness en el idioma pedido, con categorías, propósitos, comprobaciones de escritura y `readiness_catalog`. Guía: [Migración a la API 8.0](docs/guides/api_8_0_migration.md))
+**Current Version: v9.0.0** (MAJOR: se retiran `BulkCrud.get_columna_may_min()` y `obtener_valor_max_columna()`; `queries_file` en `AsyncDatabaseManager` y `max_overflow` en los pools de Oracle y PostgreSQL. 8.1.0, MINOR: `query_timeout` y `lock_timeout` en MySQL y MariaDB, `tls_ca` en Oracle, recuento de coincidencias de Oracle −97 % y UPDATE paralelo de SQL Server desde 200K filas. 8.0.1, PATCH: `migrate_conn_params` traduce a `thick` un Oracle con `oracle_client_path`, como hacía 7.x. 8.0.0, MAJOR: parámetros de conexión con nombres comunes y catálogo tipado, `migrate_conn_params`; readiness en el idioma pedido, con categorías, propósitos, comprobaciones de escritura y `readiness_catalog`. Guía: [Migración a la API 8.0](docs/guides/api_8_0_migration.md))
 
 Historial completo: [CHANGELOG.md](CHANGELOG.md) · Hoja de ruta: [docs/roadmap.md](docs/roadmap.md).
 

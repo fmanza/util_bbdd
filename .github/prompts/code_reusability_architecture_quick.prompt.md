@@ -35,7 +35,7 @@ Markdown con 9 secciones:
 ## ⚠️ Restricciones
 - ✅ Análisis estático (sin ejecutar código)
 - ❌ No hagas cambios de código en esta sesión
-- ❌ Mantén compatibilidad Python ≥3.12
+- ❌ Mantén compatibilidad con el `requires-python` de `pyproject.toml` (hoy `>=3.15`)
 
 ## 🚀 Invocación directa
 ```

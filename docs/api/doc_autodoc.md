@@ -1,6 +1,6 @@
 # Documentación de BD
 
-`DatabaseDocumentation` genera la documentación de una base de datos (HTML, Word y Excel) a partir de su catálogo.
+`DatabaseDocumentation` genera la documentación de una base de datos (Word, Excel, HTML y Markdown) a partir de su catálogo.
 Referencia curada: [Generador de Documentación](database_documentation.md).
 
 ---

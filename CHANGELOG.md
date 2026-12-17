@@ -7,6 +7,55 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [9.0.0] - 2026-12-17
+
+SemVer: **MAJOR (9.0.0)** por la retirada de dos métodos públicos de `BulkCrud` (ver «Removed»). El resto es
+compatible.
+
+### Added
+
+- **`AsyncDatabaseManager(..., queries_file=...)`**: JSON de consultas con nombre para `execute_query_many`,
+  `execute_query_one`, `resolve_query` y `get_available_queries`, como en `SyncDatabaseManager`. Hasta ahora el manager
+  async solo leía el `data/sql_queries.json` empaquetado, que no trae consultas, así que `execute_query_*` lanzaba
+  siempre `QueryNotFoundError`. Va al final de la firma: no cambia las llamadas posicionales. Un fichero que no existe da
+  `DatabaseConfigurationError` y uno inválido, `ValidationError`, como en el manager síncrono.
+
+### Changed
+
+- **`max_overflow` en los pools nativos**: se aplica solo en los pools que cierran las conexiones extra al pasar el
+  pico.
+  - **Oracle (sync y async)**: el pool llega a `pool_size + max_overflow` sesiones (antes `pool_size`) y cierra las que
+    pasan 300 s inactivas por encima de 1 (`timeout` de python-oracledb).
+  - **PostgreSQL (sync y async)**: llega a `pool_size + max_overflow` conexiones (antes `pool_size`); las extra se
+    cierran tras `max_idle`.
+  - **SQL Server async**: tamaño fijo de `pool_size` (antes `pool_size + max_overflow`). aioodbc no cierra las
+    conexiones devueltas, así que las extra seguían abiertas hasta `pool_recycle`. Con más de `pool_size` operaciones
+    a la vez contra SQL Server en async, sube `pool_size`.
+  - Sin cambios: MySQL sync (`QueuePool`) y SQL Server sync ya lo aplicaban; MariaDB (sync y async) y MySQL async
+    siguen con tamaño fijo.
+  - Con los valores por defecto, Oracle y PostgreSQL pasan de 5 a 15 conexiones como máximo en los picos. Para
+    mantener el tope anterior, `max_overflow=0`.
+
+### Removed
+
+- **`BulkCrud.get_columna_may_min()` y `BulkCrud.obtener_valor_max_columna()`**: no los usaba la librería, ni tenían
+  tests ni documentación. Sin sustituto público: para una columna sin distinguir mayúsculas,
+  `next((c for c in tabla.columns if c.name.lower() == nombre.lower()), None)`; para el siguiente valor,
+  `SELECT MAX(col) + 1`. Con ellos se retira el módulo privado `bulk/_support/table_utils.py` y su código
+  `BULK_COLUMN_NOT_IN_TABLE`.
+
+### Documentation
+
+- Revisión completa de `docs/` (funcional, API, guías y ejemplos) y del README contra el código de 8.1.0: firmas,
+  parámetros de conexión de 8.x, códigos de error y autodoc de las clases públicas que faltaban.
+- `docs/api/migrate_matrix.md` (nueva): los 20 pares de `MigrationPlanner` con extractor, transformer, emitter,
+  opciones por destino y rutinas. `migrate_oracle_mariadb.md` (API y funcional) pasa a `migrate_oracle_source.md`.
+- `docs/guides/release_guide.md`: la versión se publica con un PR `release/X.Y.Z` → `main` fusionado con commit de
+  merge y el tag sobre ese merge.
+- 8.1.0: `tls_ca` en Oracle modo thick da `CONNECTION_PARAM_NOT_APPLICABLE` (no `CONNECTION_PARAM_INVALID`).
+- Configuración IA consolidada (`/config-review` del 2026-12-17): permisos fuera de `.claude/settings.json`, prompts
+  de centralización de metadatos retirados, sin Redshift ni Snowflake.
+
 ## [8.1.0] - 2026-12-16
 
 SemVer: MINOR (8.1.0). Parámetros nuevos opcionales que, sin indicarlos, no cambian nada. Bloques B6 (D-P5) y B2 del
@@ -25,7 +74,7 @@ completo: `tls_ca` de Oracle).
   `QueryTimeoutError` también sale cuando corta el `query_timeout` de la conexión (errores 3024 y 1969).
 - **`tls_ca` en Oracle** (modo thin): con `tls_mode` `verify-ca` o `verify-full`, valida el certificado del servidor
   con esa CA (un `ssl_context` de python-oracledb) en lugar del almacén del sistema, también en el pool, en async y en
-  el `Engine`. En modo thick da `CONNECTION_PARAM_INVALID` (la CA va en el wallet de `sqlnet.ora`). En
+  el `Engine`. En modo thick da `CONNECTION_PARAM_NOT_APPLICABLE` (la CA va en el wallet de `sqlnet.ora`). En
   `get_connection_spec`, grupo `tls`, con la regla `applies_when` (solo con `oracle_client_mode=thin`): el formulario
   no lo ofrece en thick. Cierra D14-8.
 - Banco: listener TCPS de Oracle 23 (`docker-compose.bench-oracle-tls.yml`, `scripts/bench_oracle_wallet.py`) y

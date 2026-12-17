@@ -75,3 +75,65 @@ curada: [Grafos de Relaciones](analysis.md).
     options:
       show_source: false
       heading_level: 3
+
+---
+
+## Modelo del grafo y opciones de visualización
+
+Tipos de `util_bbdd.analysis` que describen nodos, aristas y niveles del grafo y cómo se muestran las columnas.
+
+::: util_bbdd.analysis.base.GraphNode
+    options:
+      show_source: false
+      heading_level: 3
+      members_order: source
+      filters:
+        - "!^_"
+
+::: util_bbdd.analysis.base.GraphEdge
+    options:
+      show_source: false
+      heading_level: 3
+      members_order: source
+      filters:
+        - "!^_"
+
+::: util_bbdd.analysis.base.GraphLevel
+    options:
+      show_source: false
+      heading_level: 3
+      members_order: source
+      filters:
+        - "!^_"
+
+::: util_bbdd.analysis.base.HiddenLevelsSummary
+    options:
+      show_source: false
+      heading_level: 3
+      members_order: source
+      filters:
+        - "!^_"
+
+::: util_bbdd.analysis.base.ColumnVisualizationMode
+    options:
+      show_source: false
+      heading_level: 3
+      members_order: source
+      filters:
+        - "!^_"
+
+::: util_bbdd.analysis.base.ColumnDisplayConfig
+    options:
+      show_source: false
+      heading_level: 3
+      members_order: source
+      filters:
+        - "!^_"
+
+::: util_bbdd.analysis.base.CardinalityEndMarker
+    options:
+      show_source: false
+      heading_level: 3
+      members_order: source
+      filters:
+        - "!^_"

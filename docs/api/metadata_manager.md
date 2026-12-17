@@ -43,8 +43,10 @@ La primera llamada de cada tipo cuesta una consulta; el resto sale de la caché 
 | `get_database_metadata()` | `DatabaseMeta \| None` (versión, charset, collation) |
 | `get_database_version()` | `str` (`"Unknown"` si no se puede leer) |
 | `get_database_charset_collation()` | `dict` con `charset`/`collation` cuando el motor los da |
-| `get_columns_charset_collation(tabla)` | `list[tuple]`: `(columna, charset, collation)` de las columnas con collation distinta de la de la base (charset solo en MySQL/MariaDB, prefijo de la collation) |
-| `get_ddl(tabla)` | `str`: en MySQL/MariaDB, `CREATE TABLE` desde columnas y PK del snapshot; en el resto, el del motor (`DBMS_METADATA` en Oracle, el guardado en SQLite, reconstruido en el catálogo en PostgreSQL, SQL Server y HSQLDB), una consulta por tabla cacheada hasta `clear_cache()` |
+| `get_columns_charset_collation(tabla, *, schema=None)` | `list[tuple]`: `(columna, charset, collation)` de las columnas con collation distinta de la de la base (charset solo en MySQL/MariaDB, prefijo de la collation) |
+| `get_ddl(tabla, *, schema=None)` | `str`: en MySQL/MariaDB, `CREATE TABLE` desde columnas y PK del snapshot; en el resto, el del motor (`DBMS_METADATA` en Oracle, el guardado en SQLite, reconstruido en el catálogo en PostgreSQL, SQL Server y HSQLDB), una consulta por tabla cacheada hasta `clear_cache()` |
+| `get_storage_rows(query_name, **params)` | `list[tuple]`: filas de una consulta de almacenamiento de `metadata.storage` (`schema` por defecto, el del contexto); `QueryNotFoundError` si el motor no la tiene |
+| `get_storage_inventory(tablespace=None)` | `dict` con el inventario de almacenamiento (`metadata.storage.read_storage_inventory`); `ValueError` sin `tablespace` en Oracle o PostgreSQL |
 | `get_schema_metadata(schema=None, *, kinds=ALL_KINDS, tables=None)` | `SchemaSnapshot` |
 
 ```python

@@ -8,7 +8,7 @@ Es el punto de entrada recomendado para servicios web de alta concurrencia y pip
 
 **Precondiciones:**
 
-- Python 3.12+
+- Python 3.15+ (requisito del paquete)
 - Driver async instalado para el motor objetivo (`asyncpg` para PostgreSQL, `aiomysql` para MariaDB y MySQL, `aiosqlite` para SQLite, `aioodbc` para SQL Server, `oracledb` para Oracle)
 - Parámetros de conexión obligatorios del motor (los mismos que en el gestor síncrono)
 - Tipo de motor declarado: MariaDB, MySQL, PostgreSQL, Oracle, SQL Server o SQLite

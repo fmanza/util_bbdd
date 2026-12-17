@@ -114,4 +114,4 @@ ni referencias a páginas inexistentes en `zensical.toml`.
 
 ---
 
-*Actualizado: 2026-11-13*
+*Actualizado: 2026-12-17*

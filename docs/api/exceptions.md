@@ -28,6 +28,8 @@ DatabaseException
 │   ├── InvalidDatabaseType
 │   ├── InvalidConnectionConfig
 │   ├── InvalidQueryParameters
+│   ├── InvalidArgumentError        (v6.0.0; también ValueError)
+│   ├── InvalidArgumentTypeError    (v6.0.0; también TypeError)
 │   └── MigrationPlanValidationError  (v4.3.0; también ValueError; MigrationPlan.from_dict)
 ├── DriverError
 │   ├── DriverNotFoundError
@@ -43,6 +45,7 @@ DatabaseException
 ├── DocumentationError
 │   ├── DocumentationConfigError    (también ValueError)
 │   └── DocumentationRenderError
+│       └── GraphvizRenderError     (también RuntimeError)
 ├── DumpError
 │   ├── DumpConstraintError
 │   └── DumpReportError
@@ -54,6 +57,10 @@ DatabaseException
 │   └── AuditValidationError
 └── OperationCancelledError         (v4.1.0; .cancelled_operation, .phase; util_bbdd.progress)
 ```
+
+Toda excepción lleva `code` (identificador estable en mayúsculas; por defecto, el nombre de la clase:
+`DumpConstraintError` → `DUMP_CONSTRAINT_ERROR`) y `params` (datos del error) desde 6.0.0, y la familia `category`
+(`driver`, `timeout`, `config`, `connection` u `other`) desde 7.1.0. Catálogo: [Códigos de error](error_codes.md).
 
 !!! note "Auditoría de bulk (v0.18.0)"
     `AuditError` y sus subclases se importan de `util_bbdd.exceptions` (también `AuditError` de `util_bbdd.bulk`); desde

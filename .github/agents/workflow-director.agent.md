@@ -1,5 +1,5 @@
 ---
-description: "Usa este agente para clasificar la solicitud en new_feature, hotfix, refactor, audit_code, security_review, tech_debt, maturity_assessment, performance_audit, documentation, config_review o version_closure, validar contexto minimo y decidir la siguiente fase o prompt."
+description: "Usa este agente para clasificar la solicitud en new_feature, hotfix, refactor, audit_code, security_review, tech_debt, maturity_assessment, performance_audit, documentation, doc_architecture_audit, config_review o version_closure, validar contexto minimo y decidir la siguiente fase o prompt."
 name: "Workflow Director"
 tools: [read, search]
 user-invocable: true
@@ -41,6 +41,7 @@ Lee antes de clasificar:
 | `audit_code`          | Code Auditor          | —                       | —                 | —                |
 | `performance_audit`   | Performance Auditor (`bulk` \| `dump` \| `constraints`) | Version Closer | —          | —                |
 | `documentation`       | Documentation Generator | Documentation Reviewer | Version Closer   | —                |
+| `doc_architecture_audit` | Plan Architect (PLAN + AUDIT_ARCH; `/documentation-architecture-audit`) | Feature Implementer | Code Auditor (VERIFY) | Version Closer |
 | `config_review`       | Config Reviewer       | Feature Implementer     | Config Reviewer (AUDIT_CODE) | Version Closer |
 
 Reglas de transición:

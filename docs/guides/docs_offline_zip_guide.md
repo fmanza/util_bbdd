@@ -81,19 +81,19 @@ Acepta rutas absolutas y relativas a la raíz del repositorio.
 
 ```
 dist/
-├── util_bbdd-docs-1.1.0.zip          ← contiene el volcado de site/
-├── util_bbdd-docs-1.1.0.zip.sha256   ← hash SHA256 y nombre del ZIP
+├── util_bbdd-docs-8.1.0.zip          ← contiene el volcado de site/
+├── util_bbdd-docs-8.1.0.zip.sha256   ← hash SHA256 y nombre del ZIP
 └── CHECKSUMS.txt                     ← histórico de hashes
 ```
 
-Comprobar la integridad: `sha256sum -c util_bbdd-docs-1.1.0.zip.sha256` (Linux/macOS) o
-`Get-FileHash util_bbdd-docs-1.1.0.zip -Algorithm SHA256` (PowerShell).
+Comprobar la integridad: `sha256sum -c util_bbdd-docs-8.1.0.zip.sha256` (Linux/macOS) o
+`Get-FileHash util_bbdd-docs-8.1.0.zip -Algorithm SHA256` (PowerShell).
 
 El ZIP replica la estructura de `site/` en su raíz. Para usarlo offline, descomprímelo y ejecuta
 `python start-server.py` (las páginas y el buscador necesitan servirse por HTTP).
 
-Los diagramas Mermaid se dibujan sin Internet: el sitio incluye su propio `mermaid.min.js`
-(`assets/js/vendor/`), y Zensical no lo descarga de `unpkg.com` cuando ya está cargado.
+Los diagramas Mermaid se dibujan sin Internet: el sitio incluye su propio Mermaid
+(`assets/js/vendor/mermaid-12.3.0.min.js`), y Zensical no lo descarga de `unpkg.com` cuando ya está cargado.
 
 El directorio `dist/` está excluido de git (`.gitignore`), por lo que el ZIP nunca se commitará
 accidentalmente.
@@ -109,10 +109,10 @@ en cada release de GitHub:
 Disparador: push de tag v*  →  build + ZIP  →  adjunto en GitHub Release
 ```
 
-**Cómo publicar una release con ZIP:**
+**Cómo publicar una release con ZIP** (procedimiento completo: [Publicar una versión](release_guide.md)):
 
 ```bash
-git tag vX.Y.Z
+git tag -a vX.Y.Z -m "util_bbdd X.Y.Z"
 git push origin vX.Y.Z
 ```
 

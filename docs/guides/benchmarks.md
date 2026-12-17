@@ -17,7 +17,8 @@ Configurar el pool de conexiones y las opciones de bulk insert para obtener el r
 ### Tamaño del pool de los managers
 
 El repositorio no tiene un banco de throughput del pool: no hay cifras medidas que recomendar. Qué parámetros acepta
-cada motor (`pool_size`, y `max_overflow`/`pool_timeout` solo en MySQL y SQL Server) y qué significa `pool_size` en
+cada motor (desde 8.0.0, `pool_size`, `max_overflow`, `pool_timeout` y `pool_recycle` en los cinco motores de red;
+SQLite y HSQLDB no tienen pool en `conn_params`) y qué significa `pool_size` en
 cada pool nativo está en la [guía de conexiones](connection_guide.md#7-pools-pool_size-close_timeout-y-el-pool-del-engine).
 Mide con tu carga (ver el ejemplo de «Verificación») antes de subir `pool_size` por encima del default (5): cada
 conexión del pool es una sesión abierta en el servidor.
@@ -31,7 +32,7 @@ el tiempo total.
 | Palanca | Dónde | Efecto | Cuándo usarla |
 |---|---|---|---|
 | `batch.chunk_size` | `BulkCrud` / `ParallelBulkLoader` | Filas por lote. Por defecto, por motor y operación: 20 000 en INSERT/DELETE de PostgreSQL y DELETE de SQL Server (−10 % a −20 % con 1M filas), 5000 en el resto; con `commit_every_n_chunks`, 5000 | Fijarlo solo si hace falta: bajar a ≤500 si el destino MariaDB tiene `TEXT`/`JSON` (`max_allowed_packet`); lotes de 1000 son más lentos en todos los motores. El `DELETE … IN` de MySQL/MariaDB envía como mucho 5000 filas por sentencia aunque el lote sea mayor |
-| `batch.commit_every_n_chunks` | `BulkCrud` / `ParallelBulkLoader` | Commit cada N lotes; acota el undo log | **Crítico** en MariaDB/MySQL con millones de filas (evita degradación exponencial) |
+| `batch.commit_every_n_chunks` | `BulkCrud` / `ParallelBulkLoader` | Commit cada N lotes; acota el undo log y permite reanudar tras un fallo. No acelera: con 1M filas cuesta de ±5 % a +12 % (ver «Checkpoints, reanudación y reintentos») | **Crítico** en MariaDB/MySQL con millones de filas (acota el undo log y el tiempo de un rollback) |
 | `execution.update_via_staging` | `BulkCrud` / `ParallelBulkLoader` | UPDATE vía tabla temporal + un `UPDATE` con join por lote en lugar de un UPDATE por fila (MySQL/MariaDB ~12,5×, PostgreSQL 2,35×) | Activo por defecto en MySQL/MariaDB y PostgreSQL; requiere `CREATE TEMPORARY TABLES` o `TEMP` (sin él, vuelve al UPDATE fila a fila con un WARNING). SQL Server (7.2.0): `UPDATE … JOIN OPENJSON` por lote, sin tabla temporal |
 | `batch.prefetch_blocks` | `BulkCrud` | Prepara el lote siguiente en un hilo mientras se envía el actual (cola de 2) | SQL Server (INSERT −10,6 %, UPDATE −6,2 %) y, menos, MySQL/MariaDB (−2 % a −6 %); sin efecto en Oracle, PostgreSQL y SQLite. En `ParallelBulkLoader` llega a cada worker y añade un hilo por partición (sin medir en paralelo) |
 | `rejects.on_error="isolate"` | `BulkCrud` / `ParallelBulkLoader` | No es una palanca de velocidad: aparta las filas con errores de datos a un CSV en lugar de deshacer la carga. Coste medido (INSERT de 1M filas): sin filas malas, 1,00–1,02× (Oracle: 1,00× y 1,27× en dos repeticiones); con 10 filas malas, 1,13–1,23× (PostgreSQL 1,65×: lotes de 20 000 con COPY, cada fila mala reenvía más; Oracle, con `batcherrors` desde la sesión `2026-10-01s`, 1,04× sin filas malas y 1,08× con 10). Para cargas con muchas filas malas en PostgreSQL, un `chunk_size` menor reduce lo reenviado | Cuando unas pocas filas malas no deben deshacer la carga; con muchas filas malas, `max_rejects` |
@@ -416,10 +417,12 @@ python docs/examples/benchmark_commit_cadence.py --size small
 
 Output esperado (SQLite in-memory):
 
-```
-Test 1: SIN cadencia — X.XXs
-Test 2: CON cadencia — X.XXs
-Speedup: ~1.07×
+```text
+Resultados:
+  - Sin cadencia: X.XXs
+  - Con cadencia: X.XXs
+  - Diferencia: +X.XXs (+X.X%)
+  - Speedup: ~1.0×
 ```
 
 Con servidores reales la cadencia no acelera la carga a 1M filas (MariaDB +12 % con commit cada 20 lotes, ver
@@ -485,7 +488,7 @@ Para cargas masivas en MariaDB, el conector original es la opción más rápida 
 
 | Síntoma | Causa probable | Solución |
 |---|---|---|
-| Latencia crece exponencialmente en bulk insert > 1M filas | Undo log de MariaDB/MySQL saturado | Activar `commit_every_n_chunks=20` en `BulkCrud` |
+| Undo log enorme o rollback muy largo en bulk insert > 1M filas (MariaDB/MySQL) | Toda la carga en una sola transacción | Activar `BatchOptions(commit_every_n_chunks=20)`: acota el undo log y permite reanudar (no acelera la carga; ver «Checkpoints, reanudación y reintentos») |
 | Error 1419 (`You do not have the SUPER privilege and binary logging is enabled`) al crear funciones en el MySQL del banco | Contenedor creado antes de 0.23.1, sin `--log-bin-trust-function-creators=1` (el usuario `bench` no tiene `SUPER`) | `docker compose -f docker-compose.bench.yml up -d --wait mysql` lo recrea con la opción y conserva sus datos (sin `-V`) |
 | `fast_executemany` no acelera en SQL Server | pyodbc < 4.0.28 o columnas `NVARCHAR(MAX)` | Actualizar pyodbc o desactivar con `ExecutionOptions(fast_executemany=False)` |
 | Pool agotado bajo carga concurrente | `pool_size` insuficiente | Aumentar `pool_size` en `conn_params` y medirlo con el ejemplo de «Verificación» (ver «Tamaño del pool de los managers») |

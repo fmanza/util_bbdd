@@ -27,11 +27,11 @@ También se puede usar un destino propio: cualquier objeto con los métodos `wri
 | Regla | Descripción | Impacto si se viola |
 |---|---|---|
 | Formato del CSV congelado | Columnas, orden, separador, fecha y coma decimal del CSV de auditoría y del de rechazos no cambian. Un test los compara byte a byte con ficheros generados con v0.28.0 | Los informes y procesos que leen esos CSV dejarían de funcionar |
-| Opcional y sin efectos si no se usa | Sin `audit_sink` el comportamiento es el de siempre | — |
+| Opcional y sin efectos si no se usa | Sin destino (`AuditOptions(sink=...)` o `audit_sink`) el comportamiento es el de siempre | — |
 | Mismo momento que el CSV | En `bulk`, el evento de una operación se escribe cuando su fila del CSV: al confirmarse la transacción. Si la sesión se deshace, no hay evento. Con `AuditOptions(strict=True)`, antes del commit | El destino diría «hecho» de una carga deshecha |
 | Misma política de fallo que el CSV | En `bulk`, si el destino falla: con `audit.strict=False` se registra un ERROR y se cuenta en `audit_failures`, y la operación sigue; con `audit.strict=True` la operación falla y, dentro de una sesión, se deshace | — |
 | El resumen nunca interrumpe | Los eventos de cierre (particiones y `run` de una carga paralela, tablas y `run` de un volcado, sentencias y `run` de una migración) se escriben aparte: si el destino falla, se registra un ERROR y el resultado no cambia | Un fallo de auditoría haría repetir una carga o una migración ya aplicadas |
-| Un `run_id` por ejecución | Todos los eventos de un volcado (también los de sus cargas) llevan el `run_id` del volcado (`DumpResult.audit_run_id`). Una carga paralela usa el suyo (`ParallelLoadResult.audit_run_id`) y una `BulkCrud`, uno por instancia (`BulkCrud.audit_run_id`), salvo que se pase `audit_run_id` | Sin él no se pueden atribuir los eventos a una ejecución |
+| Un `run_id` por ejecución | Todos los eventos de un volcado (también los de sus cargas) llevan el `run_id` del volcado (`DumpResult.audit_run_id`). Una carga paralela usa el suyo (`ParallelLoadResult.audit_run_id`) y una `BulkCrud`, uno por instancia (`BulkCrud.audit_run_id`), salvo que se pase `AuditOptions(run_id=...)` | Sin él no se pueden atribuir los eventos a una ejecución |
 | Sin datos de filas | Los eventos no llevan valores de las filas ni el texto SQL. De una sentencia DDL solo la primera línea (120 caracteres) | — |
 | Mensajes de error con datos | `message` lleva el texto del error, y el de un `IntegrityError` incluye valores de clave. Va a una sola línea y se trunca a 500 caracteres | Tratar el fichero de eventos como información sensible si los datos lo son |
 

@@ -1,8 +1,9 @@
 # Publicar una versión
 
 Pasos para publicar una versión de util_bbdd desde que el desarrollo está terminado en `develop`: comprobar, subir la
-versión, construir el wheel, avanzar `main`, crear el tag y completar la release de GitHub. Todos los comandos son
-para **Git Bash** (Windows) desde la raíz del repositorio; en Linux o macOS son los mismos salvo donde se indica.
+versión, construir el wheel, fusionar el PR a `main`, crear el tag y completar la release de GitHub. Todos los
+comandos son para **Git Bash** (Windows) desde la raíz del repositorio; en Linux o macOS son los mismos salvo donde se
+indica.
 
 util_bbdd no se publica en PyPI: se instala desde el tag (`pip install "util_bbdd @ git+…@vX.Y.Z"`) y util_bbdd_web
 consume el **wheel adjunto a la release** (su ADR-006). Por eso la release no está completa hasta que lleva el wheel
@@ -12,16 +13,20 @@ y su `.sha256`.
 
 | Pieza | Dónde | Quién la crea |
 |---|---|---|
-| Commit `release: vX.Y.Z - <resumen>` | `develop` y `main` | Tú (o `/version-closure`) |
-| Tag anotado `vX.Y.Z` | GitHub | Tú |
+| Commit `release: vX.Y.Z - <resumen>` | `develop` | Tú (o `/version-closure`) |
+| PR `release/X.Y.Z` → `main`, fusionado con commit de merge | GitHub | Tú (paso 6) |
+| Tag anotado `vX.Y.Z` sobre ese commit de merge | GitHub | Tú (paso 6) |
 | Release `vX.Y.Z` con el ZIP de la documentación | GitHub Releases | El workflow `docs-release.yml`, al subir el tag |
 | Wheel `util_bbdd-X.Y.Z-py3-none-any.whl` y su `.sha256` en esa release | GitHub Releases | Tú (paso 6) |
 | Notas de la release (sección `X.Y.Z` del CHANGELOG) | GitHub Releases | Tú (paso 6) |
 | Sitio de documentación | Rama `gh-pages` | El workflow `docs.yml`, al llegar a `main` |
 | Release aparte `docs-vX.Y.Z` (ZIP offline) | GitHub Releases | El workflow `docs-zip-release.yml` ([Descarga de la documentación](docs_offline_zip_guide.md)) |
 
-Ramas: solo `main` (lo publicado) y `develop` (integración). `main` avanza siempre por **fast-forward** desde
-`develop`: así los hashes de los commits no cambian y lo que se publica es exactamente lo probado.
+Ramas: `main` (lo publicado) y `develop` (integración), más la rama `release/X.Y.Z` mientras dura su PR. `main`
+avanza siempre por **PR con commit de merge** (nunca con push directo, `.ai/standards.md`): el CI pasa sobre el PR
+antes de que `main` cambie, los commits de `develop` conservan su hash y la release queda registrada en GitHub. Tras el
+merge, `develop` avanza por fast-forward hasta `main`, así que `main`, `develop` y el tag acaban en el mismo commit
+(así se publicaron v7.2.0, v7.2.1 y v8.1.0).
 
 ## 2. Antes de empezar
 
@@ -39,8 +44,8 @@ Variables que usan los pasos siguientes (cámbialas en cada versión):
 
 ```bash
 cd /c/Desarrollo/python/libs/util_bbdd
-OLD=4.6.0      # versión publicada anterior
-NEW=4.7.0      # versión que se publica (SemVer: MAJOR rompe la API pública, MINOR añade, PATCH corrige)
+OLD=8.1.0      # versión publicada anterior
+NEW=8.2.0      # versión que se publica (SemVer: MAJOR rompe la API pública, MINOR añade, PATCH corrige)
 git switch develop
 git pull --ff-only origin develop
 git status                                   # «nothing to commit, working tree clean»
@@ -118,45 +123,55 @@ Debe imprimir `X.Y.Z`.
 ## 6. Publicar
 
 ```bash
-# 6.1 develop y main (fast-forward; si falla, para: main tiene algo que develop no tiene)
+# 6.1 Notas: la sección X.Y.Z del CHANGELOG (no puede quedar vacía); sirven para el PR y para la release
+awk -v v="${NEW}" 'index($0, "## [" v "]")==1 {f=1; next} /^## \[/ {f=0} f' CHANGELOG.md > "/tmp/notas_${NEW}.md"
+wc -l "/tmp/notas_${NEW}.md"
+
+# 6.2 Rama release/X.Y.Z (el mismo commit que develop) y PR a main
 git push origin develop
+git push origin "develop:refs/heads/release/${NEW}"
+gh pr create --base main --head "release/${NEW}" --title "release: v${NEW}" --body-file "/tmp/notas_${NEW}.md"
+
+# 6.3 Esperar el CI del PR y fusionar con commit de merge (no squash ni rebase: cambiarían los hashes)
+gh pr checks "release/${NEW}" --watch
+gh pr merge "release/${NEW}" --merge --delete-branch
+
+# 6.4 Tag anotado sobre el commit de merge de main, y develop al mismo commit
+git fetch origin
 git switch main
 git pull --ff-only origin main
-git merge --ff-only develop
-git push origin main
-git switch develop
-
-# 6.2 Tag anotado sobre ese commit
 git tag -a "v${NEW}" -m "util_bbdd ${NEW}"
 git push origin "v${NEW}"
+git switch develop
+git merge --ff-only main
+git push origin develop
 ```
 
-Si `git tag` responde que el tag ya existe (lo dejó creado una sesión), comprueba que apunta al commit de versión
-antes de subirlo: `git rev-parse "v${NEW}^{commit}" HEAD` debe dar dos veces el mismo hash.
+Si el PR no se puede fusionar por conflictos, `main` tiene commits que `develop` no tiene: ver
+[Si algo sale mal](#8-si-algo-sale-mal). Sin `gh`, el PR se crea y se fusiona en la web con *Create a merge commit*.
+
+Si `git tag` responde que el tag ya existe (lo dejó creado una sesión), comprueba que apunta al commit de merge
+antes de subirlo: `git rev-parse "v${NEW}^{commit}" origin/main` debe dar dos veces el mismo hash.
 
 Al llegar el tag, `docs-release.yml` crea la release `vX.Y.Z` con el ZIP de la documentación (tarda menos de un
 minuto). Esa release no lleva notas ni wheel: se completan con `gh`, que vale tanto si el workflow ya la creó como si
 todavía no:
 
 ```bash
-# 6.3 Notas: la sección X.Y.Z del CHANGELOG (no puede quedar vacía)
-awk -v v="${NEW}" 'index($0, "## [" v "]")==1 {f=1; next} /^## \[/ {f=0} f' CHANGELOG.md > "/tmp/notas_${NEW}.md"
-wc -l "/tmp/notas_${NEW}.md"
-
-# 6.4 Crear la release o completar la que creó el workflow
+# 6.5 Crear la release o completar la que creó el workflow
 if gh release view "v${NEW}" >/dev/null 2>&1; then
   gh release edit "v${NEW}" --title "v${NEW}" --notes-file "/tmp/notas_${NEW}.md" --latest
 else
   gh release create "v${NEW}" --verify-tag --title "v${NEW}" --notes-file "/tmp/notas_${NEW}.md" --latest
 fi
 
-# 6.5 Wheel y checksum (--clobber sustituye si ya estaban)
+# 6.6 Wheel y checksum (--clobber sustituye si ya estaban)
 gh release upload "v${NEW}" --clobber \
   "dist/util_bbdd-${NEW}-py3-none-any.whl" \
   "dist/util_bbdd-${NEW}-py3-none-any.whl.sha256"
 ```
 
-`--verify-tag` impide crear la release si el tag no está en GitHub. Sin `gh`, los pasos 6.4 y 6.5 se hacen en
+`--verify-tag` impide crear la release si el tag no está en GitHub. Sin `gh`, los pasos 6.5 y 6.6 se hacen en
 <https://github.com/fmanza/util_bbdd/releases>: abre la release `vX.Y.Z` (o *Draft a new release* con ese tag),
 pega las notas, arrastra el `.whl` y el `.whl.sha256`, marca *Set as the latest release* y guarda.
 
@@ -179,10 +194,12 @@ Después, si util_bbdd_web debe usar esta versión, sigue su guía [Publicar una
 
 | Situación | Qué hacer |
 |---|---|
-| `git merge --ff-only develop` falla | `main` tiene commits que `develop` no tiene. No fuerces: `git log develop..main` y llévalos a `develop` primero |
-| El tag apunta a un commit equivocado y **nadie lo ha usado** | `git push origin :refs/tags/vX.Y.Z`, `git tag -d vX.Y.Z`, `gh release delete vX.Y.Z` y vuelve al paso 6.2 |
+| El PR tiene conflictos con `main` | `main` tiene commits que `develop` no tiene. No fuerces: `git log develop..main`, llévalos a `develop` (merge de `origin/main`), sube `develop` y actualiza la rama del PR con `git push origin "develop:release/${NEW}"` |
+| El CI del PR falla | No fusiones: corrige en `develop`, repite las comprobaciones (paso 3) y actualiza la rama del PR como en la fila anterior |
+| `git merge --ff-only main` falla en `develop` (paso 6.4) | Alguien subió a `develop` durante la release: `git merge origin/main` en `develop` (commit de merge) y sube `develop` |
+| El tag apunta a un commit equivocado y **nadie lo ha usado** | `git push origin :refs/tags/vX.Y.Z`, `git tag -d vX.Y.Z`, `gh release delete vX.Y.Z` y vuelve al paso 6.4 |
 | El tag o el wheel ya se han usado (util_bbdd_web lo fijó, alguien lo instaló) | No se reutiliza una versión publicada: corrige en `develop` y publica `X.Y.Z+1` |
-| El workflow `Docs Release ZIP` falló | La release se completa igual con el paso 6.4; relanza el workflow desde *Actions* (`workflow_dispatch`) |
+| El workflow `Docs Release ZIP` falló | La release se completa igual con el paso 6.5; relanza el workflow desde *Actions* (`workflow_dispatch`) |
 | `gh: command not found` | Ver [Antes de empezar](#2-antes-de-empezar) o usa la web de Releases |
 
 ## 9. Ramas y Dependabot

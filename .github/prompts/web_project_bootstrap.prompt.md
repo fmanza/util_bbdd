@@ -282,7 +282,7 @@ web**, no a una librería:
 | `.claude/settings.json` | B | Hooks PostToolUse: `ruff check backend`, `mypy backend`, `pnpm -C frontend lint`, `pnpm -C frontend typecheck` |
 | `.ai/{product,architecture,runtime,glossary,standards}.md` | C | Regenerar para la web |
 | `.ai/sessions/TEMPLATE/` | A | Verbatim |
-| Excluir | D | Prompts de rendimiento de bulk/dump/constraints, `metadata_centralization`, cualquier referencia a `src/util_bbdd/` como código propio |
+| Excluir | D | Prompts de rendimiento de bulk/dump/constraints, cualquier referencia a `src/util_bbdd/` como código propio |
 
 Validación final: checklist de sincronización de SHARED y revisión con el agente Config Reviewer.
 

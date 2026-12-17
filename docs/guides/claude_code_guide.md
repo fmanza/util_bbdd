@@ -29,7 +29,7 @@ Claude Code carga automáticamente en cada sesión:
 
 | Archivo | Cuándo actúa |
 |---|---|
-| `CLAUDE.md` | Siempre, en cada conversación |
+| `CLAUDE.md` | Siempre, en cada conversación (importa `.github/SHARED_INSTRUCTIONS.md` con `@`) |
 | `.claude/commands/*.md` | Al invocar el slash command correspondiente |
 | `.claude/settings.json` | Al iniciar sesión (solo hooks compartidos; los permisos van en `.claude/settings.local.json`) |
 
@@ -49,7 +49,6 @@ Escribe el comando en el chat para activar el flujo estructurado:
 | `/tech-debt` | Quieres inventariar deuda técnica |
 | `/maturity-assessment` | Quieres evaluar readiness del repositorio |
 | `/performance-audit-bulk` / `-dump` / `-constraints` | Quieres auditar el rendimiento de `bulk/`, `dump/` o la desactivación de constraints |
-| `/metadata-centralization` | Trabajas en la extracción de metadatos |
 | `/documentation-architecture-audit` | Quieres auditar la arquitectura de `doc/` y `analysis/` |
 | `/doc-generator` | Quieres generar o actualizar documentación en `docs/` y `zensical.toml` |
 | `/config-review` | Cambias la configuración IA del repositorio |

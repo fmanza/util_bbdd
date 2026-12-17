@@ -53,10 +53,10 @@ Esto asegura que:
 Motor: MySQL
 Checks críticos:
 - pool_size: 5 (mínimo) — ✅ CUMPLIDO
-- write_timeout: 30 s (crítico: ≥60 s para bulk) — ⚠️ AVISO
+- write_timeout: 20 s (mínimo 30 s; 60 s o más en cargas masivas largas) — ⚠️ AVISO
 - autocommit: False — ✅ CUMPLIDO
 
-Recomendación: Aumentar `write_timeout` a 60 s antes de paralelización.
+Recomendación: Subir `write_timeout` a 30 s como mínimo (60 s o más en cargas masivas largas) antes de paralelizar.
 ```
 
 ---
@@ -79,7 +79,7 @@ usando .github/prompts/technical_doc.prompt.md
 
 Detalles obligatorios:
 - Tipo de diagrama: classDiagram (AdvisoryFinding + EngineReadinessAdvisor)
-- Ubicación: docs/api/engine_readiness_advisor.md (NUEVA)
+- Ubicación: docs/api/engine_readiness_advisor.md (ya existe: actualizarla)
 - Actualizar zensical.toml: Agregar bajo "Técnica > API > Connection"
 - Ejemplos: Llamada básica, integración en BulkCrud, con conexión explícita
 
@@ -91,13 +91,13 @@ Validación:
 
 **Qué incluirá**:
 - ✅ Diagrama Mermaid `classDiagram` de AdvisoryFinding + EngineReadinessAdvisor
-- ✅ Tabla de checks disponibles por motor (PostgreSQL, MySQL, MariaDB, Oracle, SQL Server, SQLite, Snowflake)
+- ✅ Tabla de checks disponibles por motor (PostgreSQL, MySQL, MariaDB, Oracle, SQL Server, SQLite; HSQLDB no tiene checks)
 - ✅ 3 ejemplos prácticos (básico, integración bulk, con conexión)
 - ✅ Contratos de entrada/salida
 - ✅ Integración en zensical.toml
 
 **Archivo generado**:
-- `docs/api/engine_readiness_advisor.md` (nueva)
+- `docs/api/engine_readiness_advisor.md` (existente; se actualiza)
 
 ---
 
@@ -127,7 +127,7 @@ Esto asegura que:
 ```
 
 **Qué validarás**:
-- ✅ `DumpOrchestrator.run()` invoca `EngineReadinessAdvisor.report_once()` para ambos engines
+- ✅ `DumpOrchestrator` pide `EngineReadinessAdvisor.engine_report()` de origen y destino al empezar (verifica una vez por engine; el `BulkCrud` del destino reutiliza la verificación)
 - ✅ Checks se ejecutan ANTES de deshabilitar constraints (Fase 2)
 - ✅ Logs muestran WARNING/CRITICAL bloqueadores para destino
 - ✅ Recomendaciones incluyen tuning de engine destino (parallelismo, recovery model, etc.)
@@ -207,11 +207,11 @@ Actualizar: zensical.toml → Agregar bajo "Técnica > API > Connection"
 
 Validación:
 - Diagrama Mermaid válido (zensical build --strict)
-- Tabla de checks por motor (PostgreSQL, MySQL, MariaDB, Oracle, SQL Server, SQLite, Snowflake)
+- Tabla de checks por motor (PostgreSQL, MySQL, MariaDB, Oracle, SQL Server, SQLite; HSQLDB no tiene checks)
 - 3 ejemplos verificables contra código real
 
 Entregables:
-- docs/api/engine_readiness_advisor.md (NUEVA)
+- docs/api/engine_readiness_advisor.md (actualizada)
 - zensical.toml actualizado
 - Diagrama Mermaid validado
 ```
@@ -300,7 +300,7 @@ advisor.report_once(engine)
 ```
 
 ### Motores soportados
-`postgresql` | `mysql` | `mariadb` | `oracle` | `mssql` | `sqlserver` | `sqlite` | `snowflake`
+`postgresql` | `mysql` | `mariadb` | `oracle` | `mssql` | `sqlserver` | `sqlite` (`SUPPORTED_DB_TYPES`; HSQLDB devuelve un informe con `supported=False`). No hay checks para otros motores
 
 ### Niveles de hallazgo
 `OK` (✅) | `INFO` (ℹ️) | `WARNING` (⚠️) | `CRITICAL` (🔴)
@@ -321,4 +321,4 @@ Antes de iniciar cualquier auditoría (bulk, dump o documentación), verifica:
 
 ---
 
-*Última actualización: 2026-11-13*
+*Última actualización: 2026-12-17*

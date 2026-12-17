@@ -30,8 +30,9 @@ Manager sincrónico para operaciones de base de datos. Soporta todos los motores
 Manager asincrónico compatible con `asyncio`. Soporta PostgreSQL, SQLite, MariaDB, MySQL,
 Oracle y SQL Server (HSQLDB no tiene driver async). Referencia curada: [Manager Asíncrono](managers_async.md).
 
-!!! warning "Inicialización requerida"
-    Llamar a `await manager.init()` antes de cualquier operación.
+!!! warning "Inicialización"
+    El constructor no conecta: llama a `await manager.init()` (o usa `async with`) antes de operar. Si se omite, la
+    primera operación inicializa el manager.
 
 ::: util_bbdd.managers.async_mgr.AsyncDatabaseManager
     options:

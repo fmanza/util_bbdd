@@ -57,7 +57,7 @@ sequenceDiagram
 
 ### Flujos alternativos
 
-**Stored procedures y funciones:** El módulo extrae el cuerpo PL/SQL verbatim desde el catálogo Oracle y lo emite con un aviso de revisión manual. La sintaxis PL/SQL no se traduce automáticamente al dialecto destino.
+**Stored procedures y funciones:** El módulo extrae el cuerpo PL/SQL verbatim desde el catálogo Oracle. La sintaxis PL/SQL no se traduce automáticamente al dialecto destino. Va comentado en el script y `execute()` no lo envía (aviso `ROUTINE_PASSTHROUGH`): hay que adaptarlo y crearlo a mano.
 
 **FKs que referencian tablas externas:** Las claves foráneas fuera del schema migrado se excluyen del script y se registran como aviso; el desarrollador debe gestionar esas referencias manualmente.
 
@@ -66,7 +66,7 @@ sequenceDiagram
 - Destinos: MariaDB, MySQL, SQL Server y PostgreSQL (origen y destino no pueden ser el mismo motor)
 - No migra filas de datos, solo la estructura (DDL)
 - No migra secuencias Oracle como objetos independientes (se incorporan como autoincremento)
-- Las rutinas se emiten verbatim (pass-through): la sintaxis PL/SQL no se traduce automáticamente
+- Las rutinas se emiten verbatim y comentadas (pass-through): la sintaxis PL/SQL no se traduce automáticamente y `execute()` no las crea
 - No modifica ni consulta la base de datos Oracle de forma destructiva
 
 ## 4. Criterios de Aceptación
@@ -89,5 +89,5 @@ Derivados de los tests de la migración con Oracle como origen (destino MariaDB 
 |---|---|
 | DDL | Data Definition Language: sentencias SQL que definen la estructura de la base de datos (CREATE TABLE, ALTER TABLE, etc.) |
 | Pass-through | Estrategia de migración que emite el código fuente (PL/SQL; vistas sin sqlglot o con `view_strategy="passthrough"`) sin modificarlo, con un aviso de revisión manual |
-| Plan de migración | Objeto inmutable que contiene el DDL generado, la lista de avisos por severidad y métodos para exportar o ejecutar el script |
+| Plan de migración | Objeto (`MigrationPlan`) que contiene el DDL generado, la lista de avisos por severidad y métodos para exportar o ejecutar el script |
 | `number_fallback` | Parámetro que controla el tipo destino para columnas `NUMBER` Oracle sin precisión explícita |

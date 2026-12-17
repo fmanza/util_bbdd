@@ -11,9 +11,9 @@ Lee y aplica, **en este orden**:
 
 ## Reglas de ejecución
 
-- **Motor sequencing:** Secuencial (PostgreSQL → MySQL → MariaDB → Oracle → SQL Server → SQLite → Snowflake), a menos que especifiques `--focus-motors=subset`
+- **Motor sequencing:** Secuencial (PostgreSQL → MySQL → MariaDB → Oracle → SQL Server → SQLite → HSQLDB), a menos que especifiques `--focus-motors=subset`
 - **Testing:** Hibrido (pytest fixtures para unit + docker-compose para integration)
-- **API breakage:** Big-bang refactor sin compat (major version bump)
+- **API breakage:** input `Compatibilidad: compatible | breaking`; si falta, asume `compatible`. `breaking` exige versión MAJOR y guía de migración (SHARED § «API pública recomendada»)
 - **Outputs:** Markdown (legible) + JSON (máquina-readable en `build/logs/`)
 - **Traceability:** Todo linked a git commits y CHANGELOG
 
@@ -35,7 +35,7 @@ Lee y aplica, **en este orden**:
 
 Objetivo: Auditar y refactorizar arquitectura de documentación
 Fases: PLAN → AUDIT_ARCH → AUDIT_CODE → IMPROVE_PLAN → IMPLEMENT → VERIFY
-Motores: PostgreSQL, MySQL, MariaDB, Oracle, SQL Server, SQLite, Snowflake (todos)
+Motores: PostgreSQL, MySQL, MariaDB, Oracle, SQL Server, SQLite, HSQLDB (todos)
 Módulos: src/util_bbdd/doc/ + src/util_bbdd/analysis/
 Scope: Consolidación módulos + eliminación duplicidades + mejoras perf + security review
 Breakability: Sí (API pública puede romperse, major version bump)
@@ -82,7 +82,7 @@ Tests: Ejecutar pytest tras cada motor
 
 Antes de comenzar:
 - ✅ Especificas fase(s) a ejecutar o solicitas flujo completo
-- ✅ Si `--focus-motors`, son válidos (postgres, mysql, mariadb, oracle, sqlserver, sqlite, snowflake)
+- ✅ Si `--focus-motors`, son válidos (postgres, mysql, mariadb, oracle, sqlserver, sqlite, hsqldb)
 - ✅ Docker-compose está listo (si integración requerida)
 - ✅ SHARED_INSTRUCTIONS.md y SKILL.md han sido leídos
 

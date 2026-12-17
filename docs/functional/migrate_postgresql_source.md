@@ -46,7 +46,7 @@ flowchart TD
 
 ### Flujos alternativos
 
-**Stored procedures y funciones:** El módulo extrae el cuerpo de cada rutina verbatim con un aviso de revisión manual. La sintaxis PL/pgSQL no se traduce automáticamente.
+**Stored procedures y funciones:** El módulo extrae el cuerpo de cada rutina verbatim. La sintaxis PL/pgSQL no se traduce automáticamente. Va comentado en el script y `execute()` no lo envía (aviso `ROUTINE_PASSTHROUGH`): hay que adaptarlo y crearlo a mano.
 
 **Tipos sin equivalente directo:** Tipos PostgreSQL-específicos (`ARRAY`, `TSVECTOR`, `USER-DEFINED`) se mapean al tipo LOB más cercano del motor destino con severidad ERROR en el plan de avisos.
 

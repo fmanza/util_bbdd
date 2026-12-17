@@ -49,9 +49,9 @@ zensical serve            # preview local
 
 ## 4. Slash Commands Disponibles
 
-Hay 15 comandos en `.claude/commands/`: `/new-feature`, `/hotfix`, `/refactor`, `/audit-code`, `/security-review`,
+Hay 14 comandos en `.claude/commands/`: `/new-feature`, `/hotfix`, `/refactor`, `/audit-code`, `/security-review`,
 `/tech-debt`, `/maturity-assessment`, `/performance-audit-bulk`, `/performance-audit-dump`,
-`/performance-audit-constraints`, `/metadata-centralization`, `/documentation-architecture-audit`, `/doc-generator`,
+`/performance-audit-constraints`, `/documentation-architecture-audit`, `/doc-generator`,
 `/config-review` y
 `/version-closure`. Cada uno es un envoltorio fino de su prompt en `.github/prompts/`, que es el contrato de salida
 (fases, secciones y veredicto). La tabla con propósito, fases y veredicto de cada comando está en `CLAUDE.md` (fuente

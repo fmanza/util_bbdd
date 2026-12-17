@@ -51,7 +51,7 @@ Instalar la extensión de Codex de OpenAI desde el Marketplace y autenticarse se
 
 ### Paso 3 — Ejecutar el prompt correspondiente
 
-**Con Claude Code:**
+**Con Claude Code** (punto de entrada recomendado: `/doc-generator`, que invoca el agente Documentation Generator; ver `CLAUDE.md` § «Documentación con Claude Code»), o por lenguaje natural:
 
 ```text
 Lee src/util_bbdd/managers/sync_mgr.py y genera documentación funcional
@@ -81,7 +81,7 @@ Tras crear o mover una página, añadir la entrada correspondiente en `zensical.
 
 ```toml
 { "Referencia Técnica" = [
-  { "Bulk Operations" = [
+  { "Operaciones Bulk" = [
     { "CRUD Masivo" = "api/bulk_crud.md" },
   ] },
 ] },

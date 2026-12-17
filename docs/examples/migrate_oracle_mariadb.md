@@ -55,6 +55,6 @@ El script DDL se guarda con nombre sugerido por `plan.suggested_filename()` (`<s
 
 ## 5. Referencias Relacionadas
 
-- **Documentación funcional**: [Migración Oracle como Origen](../functional/migrate_oracle_mariadb.md) — casos de uso y reglas de negocio
-- **Referencia técnica**: [API Migración Oracle](../api/migrate_oracle_mariadb.md) — API de `MigrationPlanner`, transformadores y emitters
+- **Documentación funcional**: [Migración Oracle como Origen](../functional/migrate_oracle_source.md) — casos de uso y reglas de negocio
+- **Referencia técnica**: [API Migración Oracle](../api/migrate_oracle_source.md) — API de `MigrationPlanner`, transformadores y emitters
 - **Ejemplos relacionados**: [Migración MariaDB](migrate_mariadb_source.md) — patrón equivalente con origen MariaDB

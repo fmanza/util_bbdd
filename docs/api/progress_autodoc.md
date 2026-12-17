@@ -20,7 +20,7 @@ token = CancellationToken()
 
 | Operación (`ProgressEvent.operation`) | Dónde | Fases | Desde |
 |---|---|---|---|
-| `"documentation"` | `DatabaseDocumentation(on_progress=, cancel_token=)` | `metadata`, `word`, `excel`, `html` | 4.1.0 |
+| `"documentation"` | `DatabaseDocumentation(on_progress=, cancel_token=)` | `metadata`, `word`, `excel`, `html`, `markdown` (una por formato pedido) | 4.1.0 (`markdown` desde 5.3.0) |
 | `"graph"` | `generate_all_tables_graphs_ext(on_progress=, cancel_token=)` | `tables` | 4.1.0 |
 | `"compare"` | `SchemaComparator.compare(on_progress=, cancel_token=)` | `metadata`, `tables`, `views`, `routines` | 4.2.0 |
 | `"migrate"` | `MigrationPlan.execute(on_progress=, cancel_token=)` | `statements` | 4.3.0 |

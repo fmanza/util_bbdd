@@ -34,7 +34,7 @@ flowchart TD
 
 | Método | Firma simplificada | Descripción | Retorna |
 |---|---|---|---|
-| `SchemaDiffReporter` | `(word_template_path=None, sql_dialect="generic", sql_source_inspector=None, sql_source_schema=None, *, mermaid_src=MERMAID_CDN_URL, mermaid_integrity=None)` | Crea fachada de reportes (se importa de `util_bbdd.comparar`) | `SchemaDiffReporter` |
+| `SchemaDiffReporter` | `(word_template_path=None, sql_dialect="generic", sql_source_inspector=None, sql_source_schema=None, *, mermaid_src=MERMAID_CDN_URL, mermaid_integrity=None, locale="es")` | Crea fachada de reportes (se importa de `util_bbdd.comparar`); `locale` (`"es"`/`"en"`) fija el idioma de los informes ([Idioma de salida](../guides/output_language.md)) | `SchemaDiffReporter` |
 | `render` | `(diff, output_dir, format, filename=None)` | Genera reporte en un formato | `Path` |
 | `render_all` | `(diff, output_dir, formats=None, raise_on_error=False)` | Genera reportes en múltiples formatos | `list[Path]` |
 
@@ -120,9 +120,9 @@ flowchart TD
 | Dependencia | Propósito | Requerida | Comportamiento sin ella |
 |---|---|---|---|
 | `sqlalchemy` | Inspector para leer metadatos de esquema | Sí | Módulo no funciona |
-| `Jinja2` | Generación de reportes HTML | Solo para `HtmlDiffReporter` | Error al generar HTML |
-| `openpyxl` | Generación de reportes Excel | Solo para `ExcelDiffReporter` | Error al generar Excel |
-| `python-docx` | Generación de reportes Word | Solo para `WordDiffReporter` | Error al generar Word |
+| `Jinja2` | Generación de reportes HTML | Sí (instalación base) | `ImportError` al importar `util_bbdd.comparar`: los reporters se importan con el paquete |
+| `openpyxl` | Generación de reportes Excel | Sí (instalación base) | `ImportError` al importar `util_bbdd.comparar`: los reporters se importan con el paquete |
+| `python-docx` | Generación de reportes Word | Sí (instalación base) | `ImportError` al importar `util_bbdd.comparar`: los reporters se importan con el paquete |
 
 ## 5. Ejemplos Relacionados
 

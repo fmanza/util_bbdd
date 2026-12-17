@@ -32,7 +32,7 @@ class PoolConnection(SyncPoolCloseMixin):
 
     #: Claves de conn_params que no van como parámetro libpq de la URI: las que ya forman la URI y las del pool.
     _CONNINFO_URI_OR_POOL_KEYS: ClassVar[frozenset[str]] = frozenset(
-        {"user", "password", "host", "port", "dbname", "pool_size", "pool_timeout", "max_idle"}
+        {"user", "password", "host", "port", "dbname", "pool_size", "max_overflow", "pool_timeout", "max_idle"}
     )
 
     def __init__(self, conn_params: dict[str, str | int]) -> None:
@@ -79,6 +79,7 @@ class PoolConnection(SyncPoolCloseMixin):
         pool_config = ConnectionParamsManager.get_pool_config("postgresql", conn_params)
         self._close_timeout_seconds: float | None = pool_config.close_timeout
         self.pool_size: int = pool_config.pool_size
+        self.max_overflow: int = pool_config.max_overflow
         self.pool_timeout: int = pool_config.pool_timeout
         self.max_idle: int = pool_config.max_idle
         self.conn_params: dict[str, str | int | bool] = pool_config.to_driver_kwargs()
@@ -127,8 +128,10 @@ class PoolConnection(SyncPoolCloseMixin):
 
             self.pool = PsycopgConnectionPool(
                 conninfo=conninfo,
+                # 9.0.0: hasta max_overflow conexiones extra en los picos; psycopg_pool cierra las que pasan
+                # max_idle sin usarse y vuelve a min_size.
                 min_size=self.pool_size,
-                max_size=self.pool_size,
+                max_size=self.pool_size + self.max_overflow,
                 timeout=self.pool_timeout,
                 max_idle=self.max_idle,
             )
@@ -141,7 +144,9 @@ class PoolConnection(SyncPoolCloseMixin):
                 except TypeError:
                     wait_method()
 
-            self.logger.info(f"✅ Pool PostgreSQL (psycopg3) creado: {self.pool_size} conexiones")
+            self.logger.info(
+                f"✅ Pool PostgreSQL (psycopg3) creado: {self.pool_size} conexiones (+{self.max_overflow} en picos)"
+            )
         except Exception as e:
             self.logger.error(f"❌ Error creando pool PostgreSQL: {e}")
             raise

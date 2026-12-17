@@ -61,7 +61,7 @@ def test_clear_cache_resets_graph_document_and_parent_index_and_visual_type_cach
     graph = DatabaseRelationshipGraphBase(cast(SyncDatabaseManager, manager))
 
     graph.analyze_table_relations("orders")
-    graph._find_parent_relations("users")
+    graph._incoming_relations("users")
     graph._classify_table_visual_type(context="test_db", table_name="orders")
 
     assert graph._graph_document_cache_by_context

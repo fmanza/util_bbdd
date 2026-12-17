@@ -24,7 +24,7 @@ Es el componente que responde a la pregunta "¿qué ha cambiado entre producció
 | Normalización DDL para vistas | El DDL de vistas se normaliza antes de comparar (elimina artefactos motor-específicos) | Diferencias puramente de decoradores no generan vista diferente; solo diferencias semánticas |
 | Rutinas deshabilitadas por defecto | La comparación de rutinas no se activa por defecto (`include_routines=False`); al activarla se leen con una consulta por lado | Activarla cuando se necesite comparar procedures/funciones; en Oracle exige `schema` |
 | HSQLDB sin rutinas | HSQLDB no expone DDL portable de rutinas; la comparación retorna lista vacía sin error | No indica ausencia de rutinas; indica que no se pueden comparar con este motor |
-| Índices sin nombre ignorados | Índices anónimos no se incluyen en la comparación | Puede haber diferencias de índices en BD que no se detecten si no tienen nombre |
+| Índices sin nombre ignorados | Índices anónimos (sin nombre en el catálogo) no se incluyen en la comparación; los de nombre generado por el motor (`SYS_C…`, `UQ__…`) se emparejan por columnas y unicidad | Puede haber diferencias de índices en BD que no se detecten si no tienen nombre |
 
 ## 3. Casos de Uso
 

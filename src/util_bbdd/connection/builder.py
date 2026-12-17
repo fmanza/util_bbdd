@@ -40,7 +40,7 @@ def build_conn_params(db_type: str, **kwargs: Any) -> dict[str, Any]:
 
     Returns:
         Diccionario conn_params listo para SyncDatabaseManager: los requeridos, los opcionales con valor por defecto
-        y el resto de parámetros del motor que se hayan pasado con valor (p. ej. ``sslmode`` en PostgreSQL).
+        y el resto de parámetros del motor que se hayan pasado con valor (p. ej. ``tls_mode`` en PostgreSQL).
 
     Raises:
         ValueError: Si el tipo de base no es soportado o ``kwargs`` no pasa

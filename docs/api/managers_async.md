@@ -28,7 +28,7 @@ flowchart TD
 
 | Función/Clase | Firma simplificada | Descripción | Retorna |
 |---|---|---|---|
-| `AsyncDatabaseManager` | `(db_type, conn_params, use_pool?)` | Pre-configura sin conectar | `AsyncDatabaseManager` |
+| `AsyncDatabaseManager` | `(db_type, conn_params, use_pool?, connection_factory?, pool_factory?, queries_file?)` | Pre-configura sin conectar. `queries_file` (9.0.0): JSON de consultas con nombre, como en el manager síncrono; un fichero que no existe da `DatabaseConfigurationError` y uno inválido, `ValidationError` | `AsyncDatabaseManager` |
 | `init` | `async ()` | Abre la conexión; idempotente; retorna `self` | `AsyncDatabaseManager` |
 | `__aenter__` / `__aexit__` | `async` | Context manager async | `AsyncDatabaseManager` / `None` |
 | `get_schema_metadata` | `async (schema=None, *, kinds=ALL_KINDS, tables=None)` | Metadatos del schema con una consulta por tipo de objeto (tablas, columnas, claves, índices, routines…) ([lectura de metadatos](metadata_manager.md)) | `SchemaSnapshot` |
@@ -39,13 +39,17 @@ flowchart TD
 | `get_tables`, `get_columns`, `get_primary_keys`, `get_foreign_keys`, `get_indices`… | `async`, mismas firmas que en `SyncDatabaseManager` | Lecturas del snapshot | Modelos de `util_bbdd.metadata.model` |
 | `get_ddl`, `get_columns_charset_collation`, `get_storage_inventory`, `get_storage_rows` | `async`, mismas firmas que en `SyncDatabaseManager` | DDL de tabla, collations de columnas e inventario de almacenamiento | Ver `SyncDatabaseManager` |
 | `get_database_version` | `async ()` | Versión del motor | `str` |
-| `execute_query_many` | `async (query_name, **params)` | Query registrada → varias filas | `Rows` |
+| `execute_query_many` / `execute_query_one` | `async (query_name, **params)` | Query registrada → varias filas / una fila (sin `timeout`, a diferencia del manager síncrono). Las consultas salen del `queries_file` del constructor (9.0.0); sin él, del `data/sql_queries.json` empaquetado, que no trae consultas, así que lanza `QueryNotFoundError`. Como en el manager síncrono, las filas son tuplas del driver | `Rows` / `RowOrNone` |
+| `resolve_query` | `async (query_name, **params)` | SQL final y metadatos de una query registrada, sin ejecutarla | `ResolvedQuery` |
+| `get_available_queries` / `get_query_info` | `async ()` | Nombres de las queries registradas del motor / detalle por query | `list[str]` / `dict[str, Any]` |
 | `execute_custom_many` | `async (sql, params?, *, read_only=False, max_rows=None)` | SQL libre → varias filas. Con `read_only=True` (desde 4.6.0) va en una transacción de solo lectura del motor que termina siempre en `rollback`: una escritura falla (en SQL Server, sin transacciones de solo lectura, se deshace). `max_rows` (solo `_many`) trae como mucho esas filas (`fetchmany`); pide `n + 1` para saber si había más; con asyncpg, `conn.transaction(readonly=True)` | `Rows` |
 | `execute_custom_one` | `async (sql, params?, *, read_only=False)` | SQL libre → una fila (`read_only` como en `execute_custom_many`) | `RowOrNone` |
 | `execute_custom_result` | `async (sql, params=None, timeout=None, *, read_only=False, max_rows=None)` | Desde 5.0.0: columnas y filas, como en el manager síncrono. Con asyncpg las columnas salen de la sentencia preparada, también sin filas; con `read_only=True` y `timeout`, PostgreSQL, MySQL y MariaDB (8.1.0) cortan la consulta en el servidor | `CustomQueryResult(columns, rows)` (`util_bbdd.results`) |
 | `get_sqlalchemy_engine` | `async ()` | AsyncEngine SQLAlchemy | `AsyncEngine` |
 | `get_engine_readiness` | `async (*, locale="es", purpose=None)` | Verificación de condiciones del motor (`EngineReadinessAdvisor.assess_async`): estáticos con `conn_params`, dinámicos y hechos del catálogo con una conexión del `AsyncEngine` (vía `run_sync`); sin conexión, solo estáticos y el motivo en `error_code`. `locale` y `purpose` como en el manager sync (8.0.0) | `EngineReadinessReport` |
-| `close` | `async (mode?)` | Cierra el gestor y libera recursos | `None` |
+| `get_connection` / `release_connection` | `async ()` / `async (connection)` | Conexión nativa del pool (o la directa) y su devolución | `Any` / `None` |
+| `clear_cache` | `(context_database=None, table=None, routine=None, routine_type=None)` | Descarta los metadatos leídos (todos o los del schema del contexto) | `None` |
+| `close` | `async (mode="immediate")` | Cierra el AsyncEngine de `get_sqlalchemy_engine()`, el pool y la conexión | `None` |
 | `get_supported_db_types` | `()` *(estático)* | Tipos de BD soportados | `list[str]` |
 
 ### Contrato de entrada
@@ -55,16 +59,16 @@ flowchart TD
 | `db_type` | `str` | Tipo de motor | Uno de los motores soportados |
 | `conn_params` | `dict[str, Any]` | Parámetros de conexión | Debe incluir `database` |
 | `use_pool` | `bool` | Activar pool async | Default `True`; cae a conexión directa si no soportado |
-| `mode` en `close` | `str \| AsyncCloseMode` | Política de cierre | `"immediate"` (default), `"graceful"` o `"drain"` |
-| `params` en `execute_custom_*` / `execute_query_*` | `dict[str, Any] \| None` | Valores de los marcadores del SQL | Con el estilo del driver; en PostgreSQL (asyncpg), `%(nombre)s` como en sync o `:nombre`, que se envían como `$1`, `$2`… (desde v1.1.0; hasta v1.0.0 toda consulta async en PostgreSQL fallaba). asyncpg tipa los parámetros en el servidor: uno sin contexto de tipo (`SELECT %(n)s`, o las filas de un `VALUES` de varias filas) es `text` y rechaza un `int`; usa un cast (`%(n)s::int`) |
+| `mode` en `close` | `str \| AsyncCloseMode` | Política de cierre | `"immediate"` (default) o `"graceful"`; otro valor lanza `InvalidArgumentError` (`CONNECTION_CLOSE_MODE_INVALID`) |
+| `params` en `execute_custom_*` / `execute_query_*` | `Any \| None` (habitualmente `dict[str, Any]`) | Valores de los marcadores del SQL | Con el estilo del driver; en PostgreSQL (asyncpg), `%(nombre)s` como en sync o `:nombre`, que se envían como `$1`, `$2`… (desde v1.1.0; hasta v1.0.0 toda consulta async en PostgreSQL fallaba). asyncpg tipa los parámetros en el servidor: uno sin contexto de tipo (`SELECT %(n)s`, o las filas de un `VALUES` de varias filas) es `text` y rechaza un `int`; usa un cast (`%(n)s::int`) |
 
 ### Contrato de salida
 
 - **`Rows`** — `list[tuple[Any, ...]]`; orden y tipos dependientes del motor.
-- **`NormalizedTableRow`** / **`NormalizedColumnRow`** — dataclasses tipados con campos homogéneos.
+- **Modelos de metadatos** (`TableMeta`, `ColumnMeta`, `ForeignKeyMeta`…) — dataclasses inmutables de `util_bbdd.metadata.model`, iguales en todos los motores.
 - **`AsyncEngine`** — instancia async de SQLAlchemy lista para operaciones bulk async.
 - **`init()`** — devuelve `self` para encadenamiento: `manager = await AsyncDatabaseManager(...).init()`.
-- Todos los métodos de metadatos usan caché en memoria por sesión.
+- Los métodos de metadatos leen cada tipo de objeto una vez para todo el schema y lo sirven de caché (por instancia del manager) hasta `clear_cache()`.
 
 ### Errores y casos especiales
 
@@ -86,8 +90,8 @@ flowchart TD
 | Dependencia | Propósito | Requerida | Comportamiento sin ella |
 |---|---|---|---|
 | Driver async del motor | Conexión nativa async con la BD | Sí (motor-específico) | `ConnectionError` al inicializar |
-| `asyncio` (stdlib) | Event loop para operaciones async | Sí | Python < 3.10 no soportado |
-| `sqlalchemy[asyncio]` | Pool async y engine async | Sí | Módulo no funciona |
+| `asyncio` (stdlib) | Event loop para operaciones async | Sí | — (el paquete requiere Python ≥ 3.15) |
+| `sqlalchemy[asyncio]` (greenlet) | `AsyncEngine` de `get_sqlalchemy_engine()` | Solo para `get_sqlalchemy_engine()` (el pool async es el del driver) | `get_sqlalchemy_engine()` falla; `get_engine_readiness()` hace solo los checks estáticos |
 
 ## 5. Ejemplos Relacionados
 

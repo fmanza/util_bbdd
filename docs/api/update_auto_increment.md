@@ -14,7 +14,11 @@ flowchart TD
     B -->|salida_sql| E["list[str]<br/>ALTER TABLE ... AUTO_INCREMENT = n;"]
 ```
 
-Se importa como `from util_bbdd.bulk import UpdateAutoIncrement` (desde v0.31.0; antes `util_bbdd.connection.mariadb`). Recibe el `Engine` por parámetro y lee tablas y columnas `AUTO_INCREMENT` del catálogo de `metadata/` con una consulta por tipo de objeto para todo el schema (ADR-003); solo el `MAX` de cada tabla se consulta tabla a tabla. Incluye las tablas MariaDB con `SYSTEM VERSIONING`.
+```python
+from util_bbdd.bulk import UpdateAutoIncrement  # desde v0.31.0; antes util_bbdd.connection.mariadb
+```
+
+Recibe el `Engine` por parámetro y lee tablas y columnas `AUTO_INCREMENT` del catálogo de `metadata/` con una consulta por tipo de objeto para todo el schema (ADR-003); solo el `MAX` de cada tabla se consulta tabla a tabla. Incluye las tablas MariaDB con `SYSTEM VERSIONING`.
 
 ## 2. Modelo de Datos / Contratos
 

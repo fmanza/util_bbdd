@@ -205,7 +205,7 @@ Desde 5.3.0. Solo aplica con `formatos=["markdown"]`. Las rutas se aceptan como 
 | `mkdocs_yml` | — | **Retirada en 6.0.0** (en desuso desde 5.6.0): `True` lanza `DocumentationConfigError` (`code="DOC_MKDOCS_YML_REMOVED"`); `False` se acepta y no hace nada. La configuración del sitio es `zensical.toml` |
 | `site_name` | `None` | Título del sitio; `None`: «Documentación de <base de datos>» |
 | `mermaid_js` | `None` | Ruta a un `mermaid.min.js` local. Se copia al sitio y se carga en lugar del de unpkg, así que los diagramas se dibujan **sin Internet**; además pone `font = false` en el tema. Debe existir: si no, `DocumentationConfigError` al construir |
-| `mermaid_js_ref` | `None` | Desde 5.4.0. Mermaid **ya publicado**, sin copiarlo: ruta relativa a `docs/` (`assets/javascripts/mermaid.min.js`) o URL `https://`. Se escribe en `extra_javascript`; con una ruta relativa pone también `font = false` en el tema (sitio sin Internet). Excluyente con `mermaid_js`. Solo afecta a la configuración del sitio (`zensical.toml` y, si se pide, `mkdocs.yml`); sin ninguna, aviso en el log. Ver [Mermaid referenciado](#mermaid-referenciado-mermaid_js_ref) |
+| `mermaid_js_ref` | `None` | Desde 5.4.0. Mermaid **ya publicado**, sin copiarlo: ruta relativa a `docs/` (`assets/javascripts/mermaid.min.js`) o URL `https://`. Se escribe en `extra_javascript`; con una ruta relativa pone también `font = false` en el tema (sitio sin Internet). Excluyente con `mermaid_js`. Solo afecta a la configuración del sitio (`zensical.toml`); con `zensical_toml=False`, aviso en el log. Ver [Mermaid referenciado](#mermaid-referenciado-mermaid_js_ref) |
 | `trace_map` | `None` | Mapa de trazabilidad `.toml` (recomendado) o `.json`: objeto o columna → código, documentos funcionales y técnicos, requisitos ([guía](../guides/markdown_documentation_guide.md#35-mapa-de-trazabilidad)). Se valida al construir; antes, sin conexión, con `validate_trace_map(path)` (5.7.0). Los mensajes de error nombran el fichero, nunca su ruta (también los de `previous`) |
 | `previous` | `None` | Generación anterior (carpeta `MARKDOWN`, su `docs/` o su `catalog.json`): añade `docs/changes.md` y `docs/changes.json` con los cambios de esquema, sin conexión a la base de datos. Se valida al construir |
 | `readme` | `True` | Desde 5.5.0. `README.md` en la raíz de la carpeta: cómo ver la documentación (vista previa de VS Code con la extensión de Mermaid o `zensical serve`) y qué contiene cada fichero generado. Sin fecha ni rutas locales |
@@ -443,7 +443,7 @@ logging.basicConfig(
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
 )
 
-doc = DatabaseDocumentation(manager, Path("out")).generate()
+doc = DatabaseDocumentation(manager, Path("out"), batch_window_seconds=90).generate()
 # Log: ✨ Generando nuevo nombre de carpeta... (si es nuevo)
 # Log: 📦 Reutilizando nombre de carpeta... (si está en cache)
 ```

@@ -16,7 +16,7 @@ Lo usan los gestores (`SyncDatabaseManager`, `AsyncDatabaseManager`) y cualquier
 
 - Tipo de motor soportado: `mariadb`, `mysql`, `oracle`, `postgresql`, `sqlserver`, `sqlite` o `hsqldb`
 - Parámetros obligatorios del motor (p. ej. `host`, `user`, `password` y `database` en MariaDB, MySQL, PostgreSQL y
-  SQL Server; en Oracle, `user` y `password` más `dsn`, `service_name`, `sid` o `database`)
+  SQL Server; en Oracle, `user` y `password` más exactamente uno de `dsn`, `service_name` o `sid`)
 - Driver Python del motor instalado ([Instalación](../installation.md))
 
 ## 2. Reglas de Negocio
@@ -26,6 +26,7 @@ Lo usan los gestores (`SyncDatabaseManager`, `AsyncDatabaseManager`) y cualquier
 | Solo parámetros conocidos | Cada motor acepta una lista cerrada de claves en `conn_params`; una clave desconocida se rechaza nombrándola | Una errata en un parámetro (p. ej. `pool_sise`) falla al crear el gestor en lugar de ignorarse en silencio |
 | Validación antes de conectar | Los parámetros obligatorios y los valores (números, booleanos, `init_command`) se validan antes de abrir ninguna conexión | Un error de configuración nunca llega al servidor |
 | `init_command` de una sola sentencia (MariaDB/MySQL) | El driver lo ejecuta como una sentencia: con varias separadas por `;` se rechaza (un `;` entre comillas no cuenta) | Antes daba un error de sintaxis del servidor que no nombraba el parámetro |
+| Tiempos de sesión en MySQL/MariaDB (8.1.0) | `query_timeout` y `lock_timeout` (segundos, 0 = sin límite) se fijan en la sesión con el `init_command` que compone la librería; un `init_command` propio junto con ellos se rechaza (`CONNECTION_INIT_COMMAND_CONFLICT`) | El SQL propio no se mezcla con los tiempos: o se quitan los tiempos o se ponen en el propio `SET` |
 | Credenciales protegidas | La representación de las configuraciones de conexión y de pool no muestra la contraseña; el driver sí la recibe | Las contraseñas no aparecen en logs ni trazas |
 | Credenciales con caracteres especiales | Usuario y contraseña con `@`, `:`, `/`, `?`, `#` o `%` se codifican al construir la URL del engine | Sin ello, parte de la contraseña se interpretaría como host o base de datos |
 | Pool de los engines | Por defecto `pool_size=5`, `max_overflow=10`, `pool_timeout=30` y `pool_recycle=3600`, ajustables en `conn_params`; SQLite no usa dimensionado de pool | Capacidad total del pool: `pool_size + max_overflow` |

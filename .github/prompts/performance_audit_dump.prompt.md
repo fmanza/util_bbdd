@@ -358,7 +358,7 @@ Definir benchmarks para validar mejoras:
   - `util_bbdd.bulk`: BulkCrud, ParallelBulkLoader (inserción masiva)
   - SQLAlchemy: Engine, Inspector, introspección
   - Pandas: lectura SQL con chunksize
-- **Versión Python**: >= 3.12
+- **Versión Python**: `requires-python` de `pyproject.toml` (hoy `>=3.15`)
 - **Dialectos soportados**: PostgreSQL, MySQL/MariaDB, Oracle, SQL Server, SQLite
 
 ---

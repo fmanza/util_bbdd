@@ -20,6 +20,7 @@ from ..._core.exceptions import PoolConnectionError, PoolTimeoutError
 from ..close import FORCE_CLOSE_TIMEOUT_SECONDS, SyncPoolCloseMixin, run_close_operation_sync
 from ..params import ConnectionParamsManager
 from ._dsn import apply_call_timeout, build_oracle_dsn, oracle_session_kwargs
+from ._pool import ORACLE_POOL_IDLE_TIMEOUT_SECONDS
 from ._thick_mode import init_oracle_thick_mode
 
 if TYPE_CHECKING:
@@ -74,6 +75,7 @@ class PoolConnection(SyncPoolCloseMixin):
         pool_config = ConnectionParamsManager.get_pool_config("oracle", conn_params)
         self._close_timeout_seconds: float | None = pool_config.close_timeout
         self.pool_size: int = pool_config.pool_size
+        self.max_overflow: int = pool_config.max_overflow
         self.max_lifetime: int = pool_config.pool_recycle
         self.conn_params: dict[str, Any] = pool_config.to_driver_kwargs()
         self.__create_pool()
@@ -125,9 +127,10 @@ class PoolConnection(SyncPoolCloseMixin):
             dsn_value: str = build_oracle_dsn(oracledb, self.conn_params)
 
             # Oracle requiere parámetros de sesiones válidos para el pool.
-            # Usamos un pool escalable de 1..pool_size para evitar ORA-24413.
+            # Pool escalable de 1..pool_size + max_overflow (9.0.0) para evitar ORA-24413; ``timeout`` cierra las
+            # sesiones inactivas por encima de ``min``.
             min_sessions: int = 1
-            max_sessions: int = self.pool_size
+            max_sessions: int = self.pool_size + self.max_overflow
             increment_sessions: int = 1
 
             self.pool = oracledb.create_pool(
@@ -138,11 +141,12 @@ class PoolConnection(SyncPoolCloseMixin):
                 max=max_sessions,
                 increment=increment_sessions,
                 getmode=oracledb.POOL_GETMODE_WAIT,
+                timeout=ORACLE_POOL_IDLE_TIMEOUT_SECONDS,
                 max_lifetime_session=self.max_lifetime,
                 **oracle_session_kwargs(self.conn_params),
             )
 
-            self.logger.info(f"✅ Pool Oracle creado: {self.pool_size} conexiones")
+            self.logger.info(f"✅ Pool Oracle creado: hasta {max_sessions} conexiones")
         except Exception as e:
             self.logger.error(f"❌ Error creando pool Oracle: {e}", exc_info=True)
             raise

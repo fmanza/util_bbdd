@@ -2,9 +2,9 @@
 
 ## 1. Contexto del Ejemplo
 
-Demuestra el impacto de la cadencia de commits en cargas masivas sobre MySQL/MariaDB. Sin commits intermedios, la latencia de inserción crece exponencialmente a partir de 1M de filas por saturación del undo log e InnoDB buffer pool.
+Mide el impacto de la cadencia de commits en una carga masiva. En MySQL/MariaDB, sin commits intermedios toda la carga es una transacción: el undo log crece con cada fila sin confirmar y un rollback puede tardar segundos.
 
-Resuelve el problema de degradación de rendimiento en procesos ETL de alto volumen sobre MySQL/MariaDB: sin `commit_every_n_chunks`, una carga de 10M filas puede pasar de los 2 segundos esperados a 60+ segundos.
+Sirve para decidir la cadencia en procesos ETL de alto volumen: `commit_every_n_chunks` acota el undo log y permite reanudar tras un fallo, pero no acelera la carga (ver el resultado con servidores reales en §4).
 
 ## 2. Implementación de Referencia
 
@@ -16,7 +16,7 @@ Resuelve el problema de degradación de rendimiento en procesos ETL de alto volu
 
 **Causa raíz de la degradación**: en MySQL/MariaDB con InnoDB, sin commits intermedios toda la carga corre en una única transacción `BEGIN...COMMIT`. El undo log crece linealmente con el número de filas sin commitear. Cuando el buffer pool (128–256 MB por default) se satura, InnoDB empieza a hacer flush de páginas sucias al disco, incrementando la latencia de cada nueva inserción.
 
-**Solución**: `commit_every_n_chunks=N` emite `COMMIT` cada N lotes, liberando el undo log periódicamente y manteniendo la latencia lineal.
+**Solución**: `commit_every_n_chunks=N` emite `COMMIT` cada N lotes, liberando el undo log periódicamente y acotando lo que habría que deshacer tras un fallo.
 
 | InnoDB buffer pool | `commit_every_n_chunks` recomendado | Filas/commit aprox. |
 |---|---|---|
@@ -26,7 +26,7 @@ Resuelve el problema de degradación de rendimiento en procesos ETL de alto volu
 
 **Advertencia de atomicidad**: con `commit_every_n_chunks` activo, la carga de cada tabla deja de ser atómica. Un fallo a mitad deja committeados los lotes anteriores. Diseñar la carga con idempotencia o rollback manual si se requiere atomicidad.
 
-**Nota**: el script usa SQLite en memoria para portabilidad. En MariaDB real con disco, la degradación SIN cadencia sería 5–10× mayor que con SQLite.
+**Nota**: el script usa SQLite en memoria para portabilidad; la diferencia entre ambas pruebas es mínima. Las cifras con servidores reales están al final de §4.
 
 ## 4. Ejecución y Pruebas
 
@@ -41,12 +41,15 @@ python docs/examples/benchmark_commit_cadence.py --size small
 python docs/examples/benchmark_commit_cadence.py --size large
 ```
 
-Resultado esperado con SQLite in-memory (degradación mínima):
+Resultado esperado con SQLite in-memory (diferencia mínima; los tiempos dependen de la máquina, con `--size small` en
+la revisión de 2026-12-17 fueron 0,52 s y 0,50 s):
 
-```
-Test 1: SIN cadencia — 8.45s
-Test 2: CON cadencia — 7.92s
-Speedup: 1.07×
+```text
+Resultados:
+  - Sin cadencia: 0.52s
+  - Con cadencia: 0.50s
+  - Diferencia: +0.01s (+2.3%)
+  - Speedup: 1.02×
 ```
 
 Con servidores reales la cadencia no acelera la carga a 1M filas: medido con el banco, commit cada 20 lotes cuesta

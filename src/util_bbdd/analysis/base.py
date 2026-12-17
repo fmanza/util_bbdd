@@ -485,19 +485,19 @@ class DatabaseRelationshipGraphBase:
     def _get_direct_relations(self, table_name: str, direction: LevelDirection) -> list[TableRelation]:
         """Obtiene relaciones directas según la dirección."""
         if direction == LevelDirection.OUTGOING:
-            return self._find_child_relations(table_name)
+            return self._outgoing_relations(table_name)
         if direction == LevelDirection.INCOMING:
-            return self._find_parent_relations(table_name)
-        return self._find_child_relations(table_name) + self._find_parent_relations(table_name)
+            return self._incoming_relations(table_name)
+        return self._outgoing_relations(table_name) + self._incoming_relations(table_name)
 
-    def _find_child_relations(self, table_name: str) -> list[TableRelation]:
-        """Obtiene relaciones salientes de una tabla (FK del schema leídas por lotes, ADR-003)."""
+    def _outgoing_relations(self, table_name: str) -> list[TableRelation]:
+        """FK salientes de ``table_name``: relaciones hacia sus tablas padre (FK del schema leídas por lotes, ADR-003)."""
         return self._relations_from_fks(self._snapshot({Kind.FOREIGN_KEYS}).foreign_keys(table_name))
 
-    def _find_parent_relations(self, table_name: str) -> list[TableRelation]:
-        """
-        Encuentra relaciones donde la tabla dada es el target (tabla padre)
-        Esto requiere consultar todas las tablas para encontrar FKs que apunten a nuestra tabla
+    def _incoming_relations(self, table_name: str) -> list[TableRelation]:
+        """FK entrantes de ``table_name``: relaciones desde sus tablas hijas (la tabla es el target).
+
+        Usa un índice de todas las FK del contexto, construido una vez y cacheado por contexto.
         """
         self.logger.debug(f"Buscando relaciones entrantes (padres) para: {table_name}")
         context: str = self._get_relationship_context()

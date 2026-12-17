@@ -46,7 +46,7 @@ flowchart TD
 
 ### Flujos alternativos
 
-**Stored procedures y funciones:** El módulo extrae el cuerpo T-SQL (`OBJECT_DEFINITION`) verbatim con un aviso de revisión manual. La sintaxis T-SQL (variables `@`, `TOP`, `NOLOCK`, `GETDATE()`) no se traduce automáticamente.
+**Stored procedures y funciones:** El módulo extrae el cuerpo T-SQL (`OBJECT_DEFINITION`) verbatim. La sintaxis T-SQL (variables `@`, `TOP`, `NOLOCK`, `GETDATE()`) no se traduce automáticamente. Va comentado en el script y `execute()` no lo envía (aviso `ROUTINE_PASSTHROUGH`): hay que adaptarlo y crearlo a mano.
 
 **Tipos geoespaciales:** `GEOGRAPHY` y `GEOMETRY` se mapean a tipos de texto con severidad ERROR en el plan de avisos, indicando que requieren revisión manual para conversión espacial.
 

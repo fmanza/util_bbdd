@@ -44,7 +44,7 @@ sequenceDiagram
     SA->>BD: Inspeccionar estructura
     BD-->>SA: Estructura de tabla
 
-    loop Por lote (batch_size filas)
+    loop Por lote (chunk_size filas)
         Crud->>SA: Ejecutar INSERT en lote
         SA->>BD: INSERT batch
         BD-->>SA: Confirmación

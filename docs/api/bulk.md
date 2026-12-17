@@ -47,3 +47,33 @@ métodos de análisis y exportación del historial.
       members_order: source
       filters:
         - "!^_"
+
+---
+
+## Vista previa, reglas del planificador y mantenimiento
+
+Tipos auxiliares de `util_bbdd.bulk`. `ParallelMode` es el `Literal` `"off" | "manual" | "auto"` de `ParallelOptions.mode`.
+
+::: util_bbdd.bulk.preview.BulkPreviewIssue
+    options:
+      show_source: false
+      heading_level: 3
+      members_order: source
+      filters:
+        - "!^_"
+
+::: util_bbdd.bulk._execution.parallel_planner.ParallelRule
+    options:
+      show_source: false
+      heading_level: 3
+      members_order: source
+      filters:
+        - "!^_"
+
+::: util_bbdd.bulk._models.MaintenanceScopeConstraintResult
+    options:
+      show_source: false
+      heading_level: 3
+      members_order: source
+      filters:
+        - "!^_"
