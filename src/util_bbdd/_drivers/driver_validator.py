@@ -200,14 +200,6 @@ class DriverValidator:
                 "pip install pyodbc",
                 "sqlserver",
             )
-        elif not pymssql_available and not pyodbc_available:
-            DriverValidator.logger.error("❌ Ningún driver disponible para SQL Server")
-            raise DriverError(
-                "Ningún driver disponible para SQL Server",
-                "pymssql/pyodbc",
-                "pip install pymssql pyodbc",
-                "sqlserver",
-            )
 
         DriverValidator.logger.debug(f"✅ Driver SQL Server ({sql_server_driver}) disponible")
         return sql_server_driver

@@ -71,7 +71,7 @@ y `mypy` no son comparables con los del CI.
 
 | Extra | Comando | Incluye |
 |---|---|---|
-| Desarrollo | `pip install -e ".[dev]"` | pytest, pytest-cov, pytest-asyncio, aiosqlite, ruff, mypy, build, stubs de tipos (pandas, networkx, PyMySQL, openpyxl), sqlglot, psycopg2-binary, oracledb, black, isort |
+| Desarrollo | `pip install -e ".[dev]"` | pytest, pytest-cov, pytest-asyncio, aiosqlite, ruff, mypy, build, stubs de tipos (pandas, networkx, PyMySQL, openpyxl), sqlglot, psycopg2-binary, oracledb |
 | Documentación | `pip install -e ".[docs]"` | zensical, mkdocstrings |
 | Drivers por motor | `pip install -e ".[postgresql]"` / `".[mariadb]"` / `".[mysql]"` / `".[oracle]"` / `".[sqlserver]"` / `".[sqlserver-odbc]"` / `".[hsqldb]"` / `".[sqlite-async]"` | psycopg 3 + psycopg-pool + asyncpg / mariadb + aiomysql / pymysql + aiomysql / oracledb / pymssql / pyodbc + aioodbc / JayDeBeApi / aiosqlite |
 | Migración DDL (vistas) | `pip install -e ".[migrate]"` | sqlglot |

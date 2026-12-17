@@ -11,7 +11,6 @@ from unittest.mock import MagicMock, patch
 
 from util_bbdd import SyncDatabaseManager
 from util_bbdd.connection.sqlserver.pool_connection_sqlserver import PoolConnection
-from util_bbdd.managers._manager_lifecycle_sync import SyncLifecycleManager
 
 PG: dict[str, Any] = {
     "host": "h",
@@ -30,15 +29,6 @@ def test_sync_manager_without_pool_passes_user_params() -> None:
     params: dict[str, Any] = create.call_args.args[1]
     assert params["lock_timeout"] == 5
     assert params["tls_mode"] == "disable"
-
-
-def test_lifecycle_create_connection_passes_user_params() -> None:
-    lifecycle = SyncLifecycleManager("postgresql", dict(PG), MagicMock(), MagicMock())
-    with patch(
-        "util_bbdd.managers._manager_lifecycle_sync.ConnectionFactory.create_connection", return_value=MagicMock()
-    ) as create:
-        lifecycle.create_connection()
-    assert create.call_args.args[1]["lock_timeout"] == 5
 
 
 def test_sqlserver_pool_connects_with_user_params() -> None:

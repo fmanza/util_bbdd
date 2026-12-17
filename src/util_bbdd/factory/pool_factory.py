@@ -15,7 +15,7 @@ from typing import Any, ClassVar
 from util_bbdd._core.exceptions import InvalidArgumentError
 
 from ..connection.protocols import ConnectionPoolProtocol
-from ..core.capabilities import is_async_supported
+from ..core.capabilities import NATIVE_POOL_DB_TYPES, is_async_supported
 
 
 class PoolFactory:
@@ -30,9 +30,7 @@ class PoolFactory:
     logger: logging.Logger = logging.getLogger(__name__)
 
     #: Motores con pool nativo en :meth:`create_pool`; el resto (HSQLDB) usa conexión única en los managers.
-    SUPPORTED_POOL_TYPES: ClassVar[frozenset[str]] = frozenset(
-        {"mariadb", "mysql", "oracle", "postgresql", "sqlserver", "sqlite"}
-    )
+    SUPPORTED_POOL_TYPES: ClassVar[frozenset[str]] = NATIVE_POOL_DB_TYPES
     _async_pool_builders: dict[str, Callable[..., Any]] = {}
 
     @staticmethod
@@ -202,7 +200,7 @@ class PoolFactory:
 
             else:
                 raise InvalidArgumentError(
-                    f"Pool no soportado para {db_type}. Use: mariadb, mysql, sqlserver, oracle, postgresql, sqlite",
+                    f"Pool no soportado para {db_type}. Use: {', '.join(sorted(NATIVE_POOL_DB_TYPES))}",
                     code="POOL_DB_TYPE_UNSUPPORTED",
                     params={"db_type": db_type},
                 )

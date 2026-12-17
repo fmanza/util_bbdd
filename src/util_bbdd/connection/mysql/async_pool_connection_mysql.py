@@ -6,7 +6,7 @@ valida con la configuración de MySQL, adapta los kwargs a ``aiomysql.connect`` 
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, ClassVar
 
 from util_bbdd._core.exceptions import ConnectionError
 
@@ -17,6 +17,8 @@ from .async_connection_mysql import build_aiomysql_connect_kwargs
 
 class AsyncMySQLPool(AsyncMariaDBPool):
     """Pool de conexiones async para MySQL."""
+
+    _DB_TYPE: ClassVar[str] = "mysql"
 
     @classmethod
     async def create(cls, conn_params: dict[str, Any]) -> AsyncMySQLPool:
@@ -39,7 +41,9 @@ class AsyncMySQLPool(AsyncMariaDBPool):
                 **conn_kwargs,
             )
             cls.logger.info("✅ Pool MySQL async creado")
-            return cls(pool, close_timeout_seconds=close_timeout_seconds)
+            return cls(
+                pool, close_timeout_seconds=close_timeout_seconds, acquire_timeout_seconds=pool_config.pool_timeout
+            )
         except ImportError as err:
             cls.logger.error("❌ Error: módulo aiomysql no disponible")
             raise ConnectionError("Módulo aiomysql no disponible", db_type="mysql", details=str(err)) from err

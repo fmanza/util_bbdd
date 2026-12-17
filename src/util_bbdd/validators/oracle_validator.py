@@ -21,7 +21,7 @@ class OracleValidator(QueryParameterValidator):
 
     db_type = "oracle"
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.logger: logging.Logger = logging.getLogger(__name__)
 
     @staticmethod

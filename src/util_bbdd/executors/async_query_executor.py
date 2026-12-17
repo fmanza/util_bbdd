@@ -27,6 +27,7 @@ from ._read_only import (
     server_timeout_statements,
     validate_max_rows,
 )
+from ._shared import QueryExecutorSharedMixin
 
 # ``%`` literales en SQL para drivers pyformat (PyMySQL/aiomysql): todo ``%`` que no sea marcador (``%s``,
 # ``%(nombre)s``) ni esté ya escapado (``%%``) se duplica.
@@ -43,7 +44,7 @@ _ASYNCPG_PARAM: re.Pattern[str] = re.compile(
 )
 
 
-class AsyncQueryExecutor:
+class AsyncQueryExecutor(QueryExecutorSharedMixin):
     """Ejecuta queries SQL de forma asincrónica."""
 
     def __init__(
@@ -61,15 +62,6 @@ class AsyncQueryExecutor:
         self._bound_resolvers: dict[str, QueryResolver] = {}
         self.result_normalizer = ResultNormalizer()
 
-    def _get_bound_resolver(self, db_type: str) -> QueryResolver:
-        """Obtiene un resolver ligado al motor para reutilizar validaciones/cache."""
-        normalized_db_type: str = db_type.lower().strip()
-        bound_resolver: QueryResolver | None = self._bound_resolvers.get(normalized_db_type)
-        if bound_resolver is None:
-            bound_resolver = self.resolver.bind(normalized_db_type)
-            self._bound_resolvers[normalized_db_type] = bound_resolver
-        return bound_resolver
-
     @asynccontextmanager
     async def _timeout_context(self, timeout_message: str, deadline_seconds: float | None) -> AsyncGenerator[None]:
         if deadline_seconds is None:
@@ -81,39 +73,27 @@ class AsyncQueryExecutor:
         except TimeoutError as err:
             raise QueryTimeoutError(timeout_message) from err
 
-    @staticmethod
-    def _sql_uses_bind_params(sql: str, params: dict[str, Any]) -> bool:
-        if not params:
-            return False
-        if re.search(r"%\([A-Za-z_]\w*\)s", sql):
-            return True
-        if "%s" in sql:
-            return True
-        if "?" in sql:
-            return True
-        return re.search(r"(?<!:):[A-Za-z_]\w*", sql) is not None
+    async def _materialize_lob_value(self, value: Any) -> Any:
+        """Materializa LOB/CLOB/BLOB mientras la conexión sigue abierta.
 
-    @staticmethod
-    def _is_lob_value(value: Any) -> bool:
-        try:
-            read = value.read
-        except AttributeError:
-            return False
-        return callable(read)
-
-    def _materialize_lob_value(self, value: Any) -> Any:
-        """Materializa LOB/CLOB/BLOB mientras la conexión sigue abierta."""
-        if isinstance(value, tuple):
-            return tuple(self._materialize_lob_value(item) for item in value)
-        if isinstance(value, list):
-            return [self._materialize_lob_value(item) for item in value]
-        if self._is_lob_value(value):
+        Con ``oracledb`` async, ``AsyncLOB.read()`` es una corrutina: hay que esperarla (antes se devolvía la corrutina en
+        lugar del contenido). Primero se buscan los LOB sin ``await``, así un resultado sin LOB no paga una corrutina
+        por celda; solo si hay alguno se leen (en orden, la conexión no admite lecturas concurrentes) y se sustituyen.
+        """
+        lobs: list[Any] = []
+        self._collect_lobs(value, lobs)
+        if not lobs:
+            return value
+        contents: dict[int, Any] = {}
+        for lob in lobs:
+            if id(lob) in contents:
+                continue
             try:
-                return value.read()
+                contents[id(lob)] = await maybe_await(lob.read())
             except Exception:
                 self.logger.debug("No se pudo materializar LOB en async", exc_info=True)
-                return ""
-        return value
+                contents[id(lob)] = ""
+        return self._replace_lobs(value, contents)
 
     @staticmethod
     def _normalize_sql_for_db(sql: str, db_type: str, params: dict[str, Any] | None = None) -> str:
@@ -212,7 +192,7 @@ class AsyncQueryExecutor:
     ) -> tuple[RowOrNone | Rows, int]:
         if expect_one:
             fetched_one = await maybe_await(cursor.fetchone())
-            materialized_one = self._materialize_lob_value(fetched_one)
+            materialized_one = await self._materialize_lob_value(fetched_one)
             result_one = self.result_normalizer.normalize_one(materialized_one)
             result_rows = 1 if result_one is not None else 0
             return result_one, result_rows
@@ -220,7 +200,7 @@ class AsyncQueryExecutor:
         # G20 (v4.6.0): con max_rows, solo esas filas llegan a memoria (fetchmany).
         fetch = cursor.fetchall() if max_rows is None else cursor.fetchmany(max_rows)
         fetched_many = await maybe_await(fetch)
-        materialized_many = self._materialize_lob_value(fetched_many)
+        materialized_many = await self._materialize_lob_value(fetched_many)
         result_many = self.result_normalizer.normalize_many(materialized_many)
         return result_many, len(result_many)
 

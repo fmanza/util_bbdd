@@ -4,6 +4,7 @@ import logging
 import re
 import time
 
+from collections.abc import Callable
 from typing import Any, cast
 
 from .._core.exceptions import (
@@ -23,19 +24,20 @@ from ._read_only import (
     server_timeout_statements,
     validate_max_rows,
 )
+from ._shared import QueryExecutorSharedMixin
 
 # ``%`` literales en SQL para drivers pyformat (PyMySQL/aiomysql): todo ``%`` que no sea marcador (``%s``,
 # ``%(nombre)s``) ni esté ya escapado (``%%``) se duplica.
 _PYFORMAT_LITERAL_PERCENT: re.Pattern[str] = re.compile(r"%%|%(?!\([A-Za-z_]\w*\)s|s)")
 
 
-class SyncQueryExecutor:
+class SyncQueryExecutor(QueryExecutorSharedMixin):
     """Ejecuta queries SQL de forma sincrónica."""
 
     def __init__(
         self,
-        connection_provider,
-        connection_releaser,
+        connection_provider: Callable[[], Any],
+        connection_releaser: Callable[[Any], None],
         registry: QueryRegistry | None = None,
         resolver: QueryResolver | None = None,
     ) -> None:
@@ -46,15 +48,6 @@ class SyncQueryExecutor:
         self.resolver: QueryResolver = resolver or QueryResolver(self.registry)
         self._bound_resolvers: dict[str, QueryResolver] = {}
         self.result_normalizer = ResultNormalizer()
-
-    def _get_bound_resolver(self, db_type: str) -> QueryResolver:
-        """Obtiene un resolver ligado al motor para reutilizar validaciones/cache."""
-        normalized_db_type: str = db_type.lower().strip()
-        bound_resolver: QueryResolver | None = self._bound_resolvers.get(normalized_db_type)
-        if bound_resolver is None:
-            bound_resolver = self.resolver.bind(normalized_db_type)
-            self._bound_resolvers[normalized_db_type] = bound_resolver
-        return bound_resolver
 
     @staticmethod
     def _build_deadline(timeout: float | None) -> float | None:
@@ -68,18 +61,6 @@ class SyncQueryExecutor:
             return
         if time.monotonic() >= deadline:
             raise QueryTimeoutError(message)
-
-    @staticmethod
-    def _sql_uses_bind_params(sql: str, params: dict[str, Any]) -> bool:
-        if not params:
-            return False
-        if re.search(r"%\([A-Za-z_]\w*\)s", sql):
-            return True
-        if "%s" in sql:
-            return True
-        if "?" in sql:
-            return True
-        return re.search(r"(?<!:):[A-Za-z_]\w*", sql) is not None
 
     @staticmethod
     def _decode_binary_value(value: Any) -> Any:
@@ -117,27 +98,26 @@ class SyncQueryExecutor:
 
         return f"0x{raw.hex().upper()}"
 
-    @staticmethod
-    def _is_lob_value(value: Any) -> bool:
-        try:
-            read = value.read
-        except AttributeError:
-            return False
-        return callable(read)
-
     def _materialize_lob_value(self, value: Any) -> Any:
-        """Materializa LOB/CLOB/BLOB mientras la conexión sigue abierta."""
-        if isinstance(value, tuple):
-            return tuple(self._materialize_lob_value(item) for item in value)
-        if isinstance(value, list):
-            return [self._materialize_lob_value(item) for item in value]
-        if self._is_lob_value(value):
+        """Materializa LOB/CLOB/BLOB mientras la conexión sigue abierta.
+
+        Mismo recorrido que ``AsyncQueryExecutor._materialize_lob_value`` (``QueryExecutorSharedMixin``): un resultado
+        sin LOB se devuelve tal cual, sin copiar sus filas.
+        """
+        lobs: list[Any] = []
+        self._collect_lobs(value, lobs)
+        if not lobs:
+            return value
+        contents: dict[int, Any] = {}
+        for lob in lobs:
+            if id(lob) in contents:
+                continue
             try:
-                return value.read()
+                contents[id(lob)] = lob.read()
             except Exception:
                 self.logger.debug("No se pudo materializar LOB en sync", exc_info=True)
-                return ""
-        return value
+                contents[id(lob)] = ""
+        return self._replace_lobs(value, contents)
 
     @staticmethod
     def _is_mariadb_connection(conn: Any) -> bool:
@@ -231,7 +211,13 @@ class SyncQueryExecutor:
                     restore_cursor.execute(f"SET NAMES '{saved_charset}'")
                     restore_cursor.close()
                 except Exception:
-                    pass
+                    # La conexión sigue con SET NAMES 'binary': lo que se lea después con ella puede llegar mal
+                    # decodificado. Se avisa en lugar de callar el fallo.
+                    self.logger.warning(
+                        f"⚠️ No se pudo restaurar SET NAMES '{saved_charset}' tras la lectura binaria; "
+                        "la conexión queda con el juego de caracteres 'binary'",
+                        exc_info=True,
+                    )
 
     def _fetch_with_decode_fallback(
         self,

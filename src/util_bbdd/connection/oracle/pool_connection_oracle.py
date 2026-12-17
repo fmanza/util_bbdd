@@ -20,7 +20,7 @@ from ..._core.exceptions import PoolConnectionError, PoolTimeoutError
 from ..close import FORCE_CLOSE_TIMEOUT_SECONDS, SyncPoolCloseMixin, run_close_operation_sync
 from ..params import ConnectionParamsManager
 from ._dsn import apply_call_timeout, build_oracle_dsn, oracle_session_kwargs
-from ._pool import ORACLE_POOL_IDLE_TIMEOUT_SECONDS
+from ._pool import ORACLE_POOL_IDLE_TIMEOUT_SECONDS, is_pool_wait_timeout
 from ._thick_mode import init_oracle_thick_mode
 
 if TYPE_CHECKING:
@@ -76,6 +76,8 @@ class PoolConnection(SyncPoolCloseMixin):
         self._close_timeout_seconds: float | None = pool_config.close_timeout
         self.pool_size: int = pool_config.pool_size
         self.max_overflow: int = pool_config.max_overflow
+        #: Segundos de espera de una conexión con el pool agotado (``wait_timeout`` de ``POOL_GETMODE_TIMEDWAIT``).
+        self.pool_timeout: int = pool_config.pool_timeout
         self.max_lifetime: int = pool_config.pool_recycle
         self.conn_params: dict[str, Any] = pool_config.to_driver_kwargs()
         self.__create_pool()
@@ -140,7 +142,9 @@ class PoolConnection(SyncPoolCloseMixin):
                 min=min_sessions,
                 max=max_sessions,
                 increment=increment_sessions,
-                getmode=oracledb.POOL_GETMODE_WAIT,
+                # Hotfix B2: con POOL_GETMODE_WAIT, sin wait_timeout, la espera con el pool agotado no tenía límite.
+                getmode=oracledb.POOL_GETMODE_TIMEDWAIT,
+                wait_timeout=self.pool_timeout * 1000,  # milisegundos
                 timeout=ORACLE_POOL_IDLE_TIMEOUT_SECONDS,
                 max_lifetime_session=self.max_lifetime,
                 **oracle_session_kwargs(self.conn_params),
@@ -151,7 +155,7 @@ class PoolConnection(SyncPoolCloseMixin):
             self.logger.error(f"❌ Error creando pool Oracle: {e}", exc_info=True)
             raise
 
-    def get_connection(self):
+    def get_connection(self) -> Any:
         """Obtiene conexión del pool.
 
         Returns:
@@ -164,7 +168,18 @@ class PoolConnection(SyncPoolCloseMixin):
             raise RuntimeError("Pool Oracle cerrado")
         if not self.pool:
             raise RuntimeError("Pool Oracle no inicializado")
-        return apply_call_timeout(self.pool.acquire(), self.conn_params)
+        try:
+            connection = self.pool.acquire()
+        except Exception as err:
+            if is_pool_wait_timeout(err):
+                raise PoolTimeoutError(
+                    f"Timeout esperando conexión del pool Oracle ({self.pool_timeout}s)",
+                    timeout_seconds=float(self.pool_timeout),
+                    operation="get_connection",
+                    db_type="oracle",
+                ) from err
+            raise
+        return apply_call_timeout(connection, self.conn_params)
 
     def _return_to_pool(self, connection: Any) -> None:
         """Devuelve la conexión al pool nativo."""

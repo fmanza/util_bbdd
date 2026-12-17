@@ -21,7 +21,7 @@ class MariaDBValidator(QueryParameterValidator):
 
     db_type = "mariadb"
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.logger: logging.Logger = logging.getLogger(__name__)
 
     def validate_parameters(self, query_def: QueryDefinition, params: dict[str, Any]) -> tuple[bool, list[str]]:

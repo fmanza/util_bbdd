@@ -25,6 +25,13 @@ def is_async_supported(db_type: str) -> bool | None:
     return DB_ASYNC_CAPABILITIES.get(db_type.lower().strip())
 
 
+#: Motores con pool nativo (``PoolFactory.create_pool``); HSQLDB usa conexión única en los managers. Lo leen
+#: ``PoolFactory.SUPPORTED_POOL_TYPES`` y la validación de ``pool_size``/``max_overflow`` de ``ConnectionParamsManager``.
+NATIVE_POOL_DB_TYPES: Final[frozenset[str]] = frozenset(
+    {"mariadb", "mysql", "oracle", "postgresql", "sqlserver", "sqlite"}
+)
+
+
 @dataclass(frozen=True, slots=True)
 class EngineCapabilities:
     """Qué operaciones de util_bbdd admite un motor (v4.6.0, G5 de util_bbdd_web).

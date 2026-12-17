@@ -59,7 +59,7 @@
   "param.mysql.pool_recycle.help": "Segundos tras los que el pool recicla una conexión",
   "param.mysql.port.help": "Puerto de conexión del servidor MySQL",
   "param.mysql.query_timeout.help": "Segundos máximos de una consulta SELECT (también FOR UPDATE); MySQL no corta las escrituras; 0 = sin límite",
-  "param.odbc_driver.help": "Nombre del driver ODBC (pyodbc y el camino async, aioodbc); sin indicarlo, el más reciente instalado",
+  "param.odbc_driver.help": "Nombre del driver ODBC (pyodbc y el camino async, aioodbc); sin indicarlo, el más reciente instalado (si no hay ninguno, ODBC Driver 17 for SQL Server)",
   "param.odbc_driver.label": "Driver ODBC",
   "param.oracle.connect_timeout.help": "Segundos de espera al conectar con el listener",
   "param.oracle.host.help": "Nombre del host o dirección IP del servidor Oracle",

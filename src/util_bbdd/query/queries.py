@@ -13,7 +13,7 @@ from typing import Any, cast
 from util_bbdd._core.exceptions import InvalidArgumentError
 from util_bbdd.models import QueryDefinition, ResolvedQuery
 
-from .._drivers.validator import DatabaseTypeValidator
+from .._drivers.validator import DatabaseTypeValidator, get_supported_db_types
 from ._documentation import build_query_documentation, build_query_info, get_query_dependencies
 from .registry import QueryRegistry
 from .resolver import QueryResolver
@@ -75,15 +75,7 @@ class DatabaseQueries:
         """
         self.logger: logging.Logger = logging.getLogger(__name__)
 
-        supported_types: list[str] = [
-            "mariadb",
-            "mysql",
-            "oracle",
-            "postgresql",
-            "hsqldb",
-            "sqlserver",
-            "sqlite",
-        ]
+        supported_types: list[str] = get_supported_db_types()  # data/database_types.json
         if db_type.lower() not in supported_types:
             raise InvalidArgumentError(
                 f"Tipo de base de datos no soportado. Use: {', '.join(supported_types)}",

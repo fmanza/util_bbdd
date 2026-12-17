@@ -319,7 +319,8 @@ class MariaDBConnectionConfig:
 class MariaDBPoolConfig:
     connection: MariaDBConnectionConfig
     pool_size: int = 5
-    #: Del pool del ``Engine`` de SQLAlchemy (carga y volcado en paralelo); el pool nativo no los usa (8.0.0).
+    #: Del pool del ``Engine`` de SQLAlchemy (carga y volcado en paralelo); ``mariadb.ConnectionPool`` no los usa
+    #: (8.0.0). ``pool_timeout`` acota también la espera del pool async (aiomysql) desde el hotfix B2.
     max_overflow: int = ENGINE_MAX_OVERFLOW
     pool_timeout: int = ENGINE_POOL_TIMEOUT
     #: Segundos tras los que el pool async (aiomysql) y el del ``Engine`` reciclan una conexión. ``mariadb.ConnectionPool``
@@ -722,7 +723,8 @@ class OraclePoolConfig:
     #: Segundos de vida máxima de una sesión del pool (``max_lifetime_session`` de python-oracledb y ``pool_recycle``
     #: del ``Engine``) (8.0.0; antes ``max_lifetime``).
     pool_recycle: int = 3600
-    #: Del pool del ``Engine`` de SQLAlchemy (carga y volcado en paralelo); el pool nativo no los usa (8.0.0).
+    #: Los usan el pool del ``Engine`` de SQLAlchemy y el nativo: ``max_overflow`` desde 9.0.0 (``max`` del pool) y
+    #: ``pool_timeout`` desde el hotfix B2 (``wait_timeout`` de ``POOL_GETMODE_TIMEDWAIT``).
     max_overflow: int = ENGINE_MAX_OVERFLOW
     pool_timeout: int = ENGINE_POOL_TIMEOUT
     #: Segundos de espera al cerrar el pool (``None``: sin límite). No se envía al driver.
