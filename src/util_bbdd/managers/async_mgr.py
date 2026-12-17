@@ -8,11 +8,18 @@ import time
 
 from collections.abc import Awaitable, Callable, Collection
 from dataclasses import replace
+from pathlib import Path
 from typing import Any, cast
 
 from util_bbdd._drivers.validator import DatabaseTypeValidator
 
-from .._core.exceptions import DatabaseOperationError, QueryError, ValidationError, carried
+from .._core.exceptions import (
+    DatabaseConfigurationError,
+    DatabaseOperationError,
+    QueryError,
+    ValidationError,
+    carried,
+)
 from .._core.i18n import validate_locale
 from .._drivers import get_database_validator, get_db_type_info, get_supported_db_types, validate_db_type
 from ..async_utils import maybe_await
@@ -32,6 +39,7 @@ from ..metadata.catalog_registry import get_catalog_dialect
 from ..metadata.model import ALL_KINDS, Kind, SchemaSnapshot
 from ..metadata.readiness_facts import CatalogReadinessFacts
 from ..metadata.source import AsyncCatalogSource
+from ..query import DatabaseQueries
 from ..results import CustomQueryResult, ResultNormalizer, RowOrNone
 from ._catalog_executor import AsyncManagerCatalogExecutor
 from ._catalog_facade import AsyncCatalogFacade
@@ -57,8 +65,25 @@ class AsyncDatabaseManager(AsyncCatalogFacade, DatabaseManagerSharedMixin):
         use_pool: bool = True,
         connection_factory: Callable[..., Awaitable[Any]] | None = None,
         pool_factory: Callable[..., Awaitable[Any]] | None = None,
+        queries_file: Path | None = None,
     ) -> None:
-        """Inicializa el gestor async de base de datos."""
+        """Inicializa el gestor async de base de datos.
+
+        Args:
+            db_type: Tipo de base de datos (los mismos que el manager sync).
+            conn_params: Parámetros de conexión.
+            use_pool: Habilita pool de conexiones (default True).
+            connection_factory: Factoría async de conexiones directas; ``None`` = la de la librería.
+            pool_factory: Factoría async de pools; ``None`` = la de la librería.
+            queries_file: JSON con las consultas con nombre de ``execute_query_many``/``execute_query_one``, con el
+                mismo formato que en ``SyncDatabaseManager`` (``{db_type: {nombre: sql}}``). ``None`` = el catálogo
+                empaquetado (9.0.0; antes no había forma de cargar consultas con nombre en async).
+
+        Raises:
+            InvalidDatabaseType: Si ``db_type`` no está soportado (subclase de ``ValidationError``).
+            ValidationError: Si la validación de parámetros falla o ``queries_file`` no es un JSON válido.
+            DatabaseConfigurationError: Si ``queries_file`` no se puede leer (p. ej. no existe).
+        """
         self.logger: logging.Logger = logging.getLogger(__name__)
         self.logger.info(f"🔧 Inicializando AsyncDatabaseManager para {db_type.upper()}")
 
@@ -86,6 +111,7 @@ class AsyncDatabaseManager(AsyncCatalogFacade, DatabaseManagerSharedMixin):
         # De los conn_params validados (alias normalizados, p. ej. ``filepath`` en SQLite), como el manager sync.
         self.database: str = str(self.conn_params.get("database", "") or "").strip()
         self.use_pool: bool = use_pool
+        self._query_catalog: DatabaseQueries = self._load_query_catalog(normalized_db_type, queries_file)
 
         # Inicializar cachés centralizados
 
@@ -104,6 +130,21 @@ class AsyncDatabaseManager(AsyncCatalogFacade, DatabaseManagerSharedMixin):
 
         self.logger.debug("✅ AsyncDatabaseManager pre-inicializado")
 
+    def _load_query_catalog(self, db_type: str, queries_file: Path | None) -> DatabaseQueries:
+        """Catálogo de consultas con nombre, con los mismos errores que el manager sync."""
+        try:
+            return DatabaseQueries(db_type, queries_file)
+        except ValidationError:
+            raise
+        except ValueError as e:
+            self.logger.error(f"❌ Fichero de consultas inválido: {e}")
+            raise ValidationError(str(e), db_type=db_type, **carried(e)) from e
+        except Exception as e:
+            self.logger.error(f"❌ Error cargando el fichero de consultas: {e}")
+            raise DatabaseConfigurationError(
+                f"Error al inicializar AsyncDatabaseManager: {str(e)}", db_type=db_type
+            ) from e
+
     async def init(self) -> AsyncDatabaseManager:
         """Inicializa recursos async una única vez."""
         if self._initialized:
@@ -119,6 +160,8 @@ class AsyncDatabaseManager(AsyncCatalogFacade, DatabaseManagerSharedMixin):
         self.query_executor = AsyncQueryExecutor(
             connection_provider=self.get_connection,
             connection_releaser=self.release_connection,
+            registry=self._query_catalog.registry,
+            resolver=self._query_catalog.resolver,
         )
         self._initialized = True
         self.logger.info("✅ AsyncDatabaseManager inicializado")

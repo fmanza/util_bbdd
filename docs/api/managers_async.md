@@ -28,7 +28,7 @@ flowchart TD
 
 | Función/Clase | Firma simplificada | Descripción | Retorna |
 |---|---|---|---|
-| `AsyncDatabaseManager` | `(db_type, conn_params, use_pool?)` | Pre-configura sin conectar | `AsyncDatabaseManager` |
+| `AsyncDatabaseManager` | `(db_type, conn_params, use_pool?, connection_factory?, pool_factory?, queries_file?)` | Pre-configura sin conectar. `queries_file` (9.0.0): JSON de consultas con nombre, como en el manager síncrono; un fichero que no existe da `DatabaseConfigurationError` y uno inválido, `ValidationError` | `AsyncDatabaseManager` |
 | `init` | `async ()` | Abre la conexión; idempotente; retorna `self` | `AsyncDatabaseManager` |
 | `__aenter__` / `__aexit__` | `async` | Context manager async | `AsyncDatabaseManager` / `None` |
 | `get_schema_metadata` | `async (schema=None, *, kinds=ALL_KINDS, tables=None)` | Metadatos del schema con una consulta por tipo de objeto (tablas, columnas, claves, índices, routines…) ([lectura de metadatos](metadata_manager.md)) | `SchemaSnapshot` |
@@ -39,7 +39,7 @@ flowchart TD
 | `get_tables`, `get_columns`, `get_primary_keys`, `get_foreign_keys`, `get_indices`… | `async`, mismas firmas que en `SyncDatabaseManager` | Lecturas del snapshot | Modelos de `util_bbdd.metadata.model` |
 | `get_ddl`, `get_columns_charset_collation`, `get_storage_inventory`, `get_storage_rows` | `async`, mismas firmas que en `SyncDatabaseManager` | DDL de tabla, collations de columnas e inventario de almacenamiento | Ver `SyncDatabaseManager` |
 | `get_database_version` | `async ()` | Versión del motor | `str` |
-| `execute_query_many` / `execute_query_one` | `async (query_name, **params)` | Query registrada → varias filas / una fila (sin `timeout`, a diferencia del manager síncrono). El manager async no acepta `queries_file`: lee el `data/sql_queries.json` empaquetado, que no trae consultas, así que lanza `QueryNotFoundError` | `Rows` / `RowOrNone` |
+| `execute_query_many` / `execute_query_one` | `async (query_name, **params)` | Query registrada → varias filas / una fila (sin `timeout`, a diferencia del manager síncrono). Las consultas salen del `queries_file` del constructor (9.0.0); sin él, del `data/sql_queries.json` empaquetado, que no trae consultas, así que lanza `QueryNotFoundError`. Como en el manager síncrono, las filas son tuplas del driver | `Rows` / `RowOrNone` |
 | `resolve_query` | `async (query_name, **params)` | SQL final y metadatos de una query registrada, sin ejecutarla | `ResolvedQuery` |
 | `get_available_queries` / `get_query_info` | `async ()` | Nombres de las queries registradas del motor / detalle por query | `list[str]` / `dict[str, Any]` |
 | `execute_custom_many` | `async (sql, params?, *, read_only=False, max_rows=None)` | SQL libre → varias filas. Con `read_only=True` (desde 4.6.0) va en una transacción de solo lectura del motor que termina siempre en `rollback`: una escritura falla (en SQL Server, sin transacciones de solo lectura, se deshace). `max_rows` (solo `_many`) trae como mucho esas filas (`fetchmany`); pide `n + 1` para saber si había más; con asyncpg, `conn.transaction(readonly=True)` | `Rows` |

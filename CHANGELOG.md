@@ -7,6 +7,14 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **`AsyncDatabaseManager(..., queries_file=...)`**: JSON de consultas con nombre para `execute_query_many`,
+  `execute_query_one`, `resolve_query` y `get_available_queries`, como en `SyncDatabaseManager`. Hasta ahora el manager
+  async solo leía el `data/sql_queries.json` empaquetado, que no trae consultas, así que `execute_query_*` lanzaba
+  siempre `QueryNotFoundError`. Va al final de la firma: no cambia las llamadas posicionales. Un fichero que no existe da
+  `DatabaseConfigurationError` y uno inválido, `ValidationError`, como en el manager síncrono.
+
 ## [8.1.0] - 2026-12-16
 
 SemVer: MINOR (8.1.0). Parámetros nuevos opcionales que, sin indicarlos, no cambian nada. Bloques B6 (D-P5) y B2 del
