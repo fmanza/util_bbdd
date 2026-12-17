@@ -36,6 +36,7 @@ def _build_pool(monkeypatch: pytest.MonkeyPatch, conn_params: dict[str, Any]) ->
     pool = object.__new__(pool_connection_postgresql.PoolConnection)
     pool.logger = logging.getLogger(__name__)
     pool.pool_size = 5
+    pool.max_overflow = 10
     pool.pool_timeout = 30
     pool.max_idle = 300
     pool.conn_params = cast(dict[str, "str | int | bool"], conn_params)

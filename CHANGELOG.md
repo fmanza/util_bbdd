@@ -15,6 +15,22 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
   siempre `QueryNotFoundError`. Va al final de la firma: no cambia las llamadas posicionales. Un fichero que no existe da
   `DatabaseConfigurationError` y uno inválido, `ValidationError`, como en el manager síncrono.
 
+### Changed
+
+- **`max_overflow` en los pools nativos**: se aplica solo en los pools que cierran las conexiones extra al pasar el
+  pico.
+  - **Oracle (sync y async)**: el pool llega a `pool_size + max_overflow` sesiones (antes `pool_size`) y cierra las que
+    pasan 300 s inactivas por encima de 1 (`timeout` de python-oracledb).
+  - **PostgreSQL (sync y async)**: llega a `pool_size + max_overflow` conexiones (antes `pool_size`); las extra se
+    cierran tras `max_idle`.
+  - **SQL Server async**: tamaño fijo de `pool_size` (antes `pool_size + max_overflow`). aioodbc no cierra las
+    conexiones devueltas, así que las extra seguían abiertas hasta `pool_recycle`. Con más de `pool_size` operaciones
+    a la vez contra SQL Server en async, sube `pool_size`.
+  - Sin cambios: MySQL sync (`QueuePool`) y SQL Server sync ya lo aplicaban; MariaDB (sync y async) y MySQL async
+    siguen con tamaño fijo.
+  - Con los valores por defecto, Oracle y PostgreSQL pasan de 5 a 15 conexiones como máximo en los picos. Para
+    mantener el tope anterior, `max_overflow=0`.
+
 ## [8.1.0] - 2026-12-16
 
 SemVer: MINOR (8.1.0). Parámetros nuevos opcionales que, sin indicarlos, no cambian nada. Bloques B6 (D-P5) y B2 del

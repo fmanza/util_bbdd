@@ -44,14 +44,15 @@ class AsyncSQLServerPool:
 
             dsn: str = AsyncSQLServerConnection._build_dsn(sanitized_pool_params)
             pool_size: int = int(sanitized_pool_params.get("pool_size", 5))
-            max_overflow: int = int(sanitized_pool_params.get("max_overflow", 10))
             pool_timeout: int = int(sanitized_pool_params.get("pool_timeout", 30))
 
-            cls.logger.debug(f"🔗 Creando pool SQL Server async (min={pool_size}, max={pool_size + max_overflow})")
+            # 9.0.0: tamaño fijo. aioodbc no cierra las conexiones extra al devolverlas (siguen abiertas hasta
+            # pool_recycle), así que max_overflow no se aplica aquí: se acepta y lo usa el Engine de SQLAlchemy.
+            cls.logger.debug(f"🔗 Creando pool SQL Server async (min=max={pool_size})")
             pool: Any = await aioodbc.create_pool(
                 dsn=dsn,
                 minsize=pool_size,
-                maxsize=pool_size + max_overflow,
+                maxsize=pool_size,
                 timeout=pool_timeout,
                 after_created=AsyncSQLServerConnection.query_timeout_hook(sanitized_pool_params),
             )

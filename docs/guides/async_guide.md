@@ -59,16 +59,22 @@ Los parámetros del pool van en `conn_params` y dependen del motor; una clave qu
 
 | Motor | Parámetros de pool (default) |
 |---|---|
-| PostgreSQL | `pool_size` (5), `pool_timeout` (30), `max_idle` (300); acepta también `max_overflow` y `pool_recycle`, que el pool de asyncpg no usa |
+| PostgreSQL | `pool_size` (5), `max_overflow` (10), `pool_timeout` (30), `max_idle` (300); acepta también `pool_recycle`, que el pool de asyncpg no usa |
 | MariaDB | `pool_size` (5), `max_overflow` (10), `pool_timeout` (30), `pool_recycle` (3600) |
 | MySQL | `pool_size` (5), `max_overflow` (10), `pool_timeout` (30), `pool_recycle` (3600) |
 | SQL Server | `pool_size` (5), `max_overflow` (10), `pool_timeout` (30), `pool_recycle` (3600) |
 | Oracle | `pool_size` (5), `max_overflow` (10), `pool_timeout` (30), `pool_recycle` (3600; `max_lifetime` hasta 7.x) |
 | SQLite | Una sola conexión: las operaciones se serializan |
 
-En async, solo SQL Server usa `max_overflow`: su pool llega a `pool_size + max_overflow` conexiones. Los pools
-nativos de MariaDB y MySQL (aiomysql), Oracle (python-oracledb) y PostgreSQL (asyncpg) tienen un tamaño fijo de
-`pool_size` conexiones. Aceptan `max_overflow` pero no lo usan.
+`max_overflow` solo se aplica en los pools que cierran las conexiones extra cuando pasa el pico (9.0.0):
+
+- **Oracle y PostgreSQL**: hasta `pool_size + max_overflow` conexiones. Las extra se cierran tras 300 s sin usarse
+  (`max_idle` en PostgreSQL; fijo en Oracle, cuyo pool vuelve a 1 conexión).
+- **MariaDB, MySQL y SQL Server**: tamaño fijo de `pool_size` conexiones. aiomysql y aioodbc guardan las conexiones
+  devueltas, así que las extra seguirían abiertas hasta `pool_recycle`. Aceptan `max_overflow`, que solo usa el pool
+  del `Engine` de SQLAlchemy. Hasta 8.1.0, SQL Server async llegaba a `pool_size + max_overflow`.
+
+Con `max_overflow=0`, el pool de Oracle y PostgreSQL vuelve a tener como máximo `pool_size` conexiones.
 
 `pool_size` limita cuántas operaciones van a la base de datos a la vez; dimensionarlo según la concurrencia real
 (y el límite de conexiones del servidor). Detalle por motor: [Conexión y Drivers](connection_guide.md).

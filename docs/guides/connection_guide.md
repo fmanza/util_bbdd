@@ -330,8 +330,8 @@ Cada motor envuelve un pool nativo distinto, así que `pool_size` no se comporta
 |---|---|---|
 | MariaDB | `mariadb.ConnectionPool` | tamaño fijo del pool |
 | MySQL | `QueuePool` de SQLAlchemy sobre PyMySQL | conexiones base; se suman hasta `max_overflow` (10) |
-| Oracle | `oracledb.create_pool` | máximo de un pool que crece de 1 en 1 desde 1 conexión |
-| PostgreSQL | `psycopg_pool.ConnectionPool` | mínimo y máximo: abre las `pool_size` conexiones al crearse |
+| Oracle | `oracledb.create_pool` | crece de 1 en 1 desde 1 conexión hasta `pool_size + max_overflow` (9.0.0; antes `pool_size`); las sesiones inactivas más de 300 s se cierran |
+| PostgreSQL | `psycopg_pool.ConnectionPool` | mínimo: abre las `pool_size` conexiones al crearse; crece hasta `pool_size + max_overflow` (9.0.0) y cierra las extra tras `max_idle` |
 | SQL Server | pool propio | abre `pool_size` conexiones al crearse; se suman hasta `max_overflow` |
 | SQLite | conexión única | se ignora (siempre 1) |
 
