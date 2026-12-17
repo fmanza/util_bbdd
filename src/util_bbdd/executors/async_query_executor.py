@@ -27,6 +27,7 @@ from ._read_only import (
     server_timeout_statements,
     validate_max_rows,
 )
+from ._shared import QueryExecutorSharedMixin
 
 # ``%`` literales en SQL para drivers pyformat (PyMySQL/aiomysql): todo ``%`` que no sea marcador (``%s``,
 # ``%(nombre)s``) ni esté ya escapado (``%%``) se duplica.
@@ -43,7 +44,7 @@ _ASYNCPG_PARAM: re.Pattern[str] = re.compile(
 )
 
 
-class AsyncQueryExecutor:
+class AsyncQueryExecutor(QueryExecutorSharedMixin):
     """Ejecuta queries SQL de forma asincrónica."""
 
     def __init__(
@@ -61,15 +62,6 @@ class AsyncQueryExecutor:
         self._bound_resolvers: dict[str, QueryResolver] = {}
         self.result_normalizer = ResultNormalizer()
 
-    def _get_bound_resolver(self, db_type: str) -> QueryResolver:
-        """Obtiene un resolver ligado al motor para reutilizar validaciones/cache."""
-        normalized_db_type: str = db_type.lower().strip()
-        bound_resolver: QueryResolver | None = self._bound_resolvers.get(normalized_db_type)
-        if bound_resolver is None:
-            bound_resolver = self.resolver.bind(normalized_db_type)
-            self._bound_resolvers[normalized_db_type] = bound_resolver
-        return bound_resolver
-
     @asynccontextmanager
     async def _timeout_context(self, timeout_message: str, deadline_seconds: float | None) -> AsyncGenerator[None]:
         if deadline_seconds is None:
@@ -80,26 +72,6 @@ class AsyncQueryExecutor:
                 yield
         except TimeoutError as err:
             raise QueryTimeoutError(timeout_message) from err
-
-    @staticmethod
-    def _sql_uses_bind_params(sql: str, params: dict[str, Any]) -> bool:
-        if not params:
-            return False
-        if re.search(r"%\([A-Za-z_]\w*\)s", sql):
-            return True
-        if "%s" in sql:
-            return True
-        if "?" in sql:
-            return True
-        return re.search(r"(?<!:):[A-Za-z_]\w*", sql) is not None
-
-    @staticmethod
-    def _is_lob_value(value: Any) -> bool:
-        try:
-            read = value.read
-        except AttributeError:
-            return False
-        return callable(read)
 
     async def _materialize_lob_value(self, value: Any) -> Any:
         """Materializa LOB/CLOB/BLOB mientras la conexión sigue abierta.
@@ -122,22 +94,6 @@ class AsyncQueryExecutor:
                 self.logger.debug("No se pudo materializar LOB en async", exc_info=True)
                 contents[id(lob)] = ""
         return self._replace_lobs(value, contents)
-
-    @classmethod
-    def _collect_lobs(cls, value: Any, lobs: list[Any]) -> None:
-        if isinstance(value, (tuple, list)):
-            for item in value:
-                cls._collect_lobs(item, lobs)
-        elif cls._is_lob_value(value):
-            lobs.append(value)
-
-    @classmethod
-    def _replace_lobs(cls, value: Any, contents: dict[int, Any]) -> Any:
-        if isinstance(value, tuple):
-            return tuple(cls._replace_lobs(item, contents) for item in value)
-        if isinstance(value, list):
-            return [cls._replace_lobs(item, contents) for item in value]
-        return contents.get(id(value), value) if cls._is_lob_value(value) else value
 
     @staticmethod
     def _normalize_sql_for_db(sql: str, db_type: str, params: dict[str, Any] | None = None) -> str:

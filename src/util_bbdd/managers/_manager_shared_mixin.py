@@ -15,8 +15,11 @@ from __future__ import annotations
 
 import logging
 
+from dataclasses import replace
 from typing import Any
 
+from ..connection._advisory import Purpose
+from ..connection.performance_advisor import EngineReadinessAdvisor, EngineReadinessReport
 from ..metadata.catalog_registry import get_catalog_dialect
 from ..metadata.snapshot_cache import SnapshotCache
 from ._metadata_context import MetadataContextResolver
@@ -90,6 +93,23 @@ class DatabaseManagerSharedMixin:
             self._invalidate_catalog()
             return
         self._invalidate_catalog(str(context_database or self._get_query_context_database() or ""))
+
+    # ------------------------------------------------------------------
+    # Condiciones del motor (get_engine_readiness)
+    # ------------------------------------------------------------------
+
+    def _readiness_without_engine(
+        self, advisor: EngineReadinessAdvisor, exc: Exception, *, locale: str, purpose: Purpose | None
+    ) -> EngineReadinessReport:
+        """Informe de ``get_engine_readiness`` cuando no se pudo crear el engine: solo los checks estáticos.
+
+        Si el motor tiene checks, el motivo queda en ``error_code="READINESS_NO_ENGINE"`` (con el tipo de la excepción).
+        """
+        self.logger.debug(f"get_engine_readiness: sin engine para '{self.db_type}': {type(exc).__name__}")
+        report = advisor.assess(self.db_type, self.conn_params, locale=locale, purpose=purpose)
+        if not report.supported:
+            return report
+        return replace(report, error_code="READINESS_NO_ENGINE", error_params={"exception": type(exc).__name__})
 
     # ------------------------------------------------------------------
     # Query context helpers

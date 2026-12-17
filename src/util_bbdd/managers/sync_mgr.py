@@ -8,7 +8,6 @@ import sys
 import time
 
 from collections.abc import Callable, Collection
-from dataclasses import replace
 from pathlib import Path
 from types import TracebackType
 from typing import TYPE_CHECKING, Any, Literal, Self, cast
@@ -958,11 +957,7 @@ class SyncDatabaseManager(SyncCatalogFacade, DatabaseManagerSharedMixin):
         try:
             engine = self.get_sqlalchemy_engine()
         except Exception as exc:
-            self.logger.debug(f"get_engine_readiness: sin engine para '{self.db_type}': {type(exc).__name__}")
-            report = advisor.assess(self.db_type, self.conn_params, locale=locale, purpose=purpose)
-            if not report.supported:
-                return report
-            return replace(report, error_code="READINESS_NO_ENGINE", error_params={"exception": type(exc).__name__})
+            return self._readiness_without_engine(advisor, exc, locale=locale, purpose=purpose)
         return advisor.assess(
             self.db_type,
             self.conn_params,

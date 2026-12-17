@@ -7,7 +7,6 @@ import re
 import time
 
 from collections.abc import Awaitable, Callable, Collection
-from dataclasses import replace
 from pathlib import Path
 from typing import Any, cast
 
@@ -737,11 +736,7 @@ class AsyncDatabaseManager(AsyncCatalogFacade, DatabaseManagerSharedMixin):
         try:
             engine = await self.get_sqlalchemy_engine()
         except Exception as exc:
-            self.logger.debug(f"get_engine_readiness: sin engine para '{self.db_type}': {type(exc).__name__}")
-            report = advisor.assess(self.db_type, self.conn_params, locale=locale, purpose=purpose)
-            if not report.supported:
-                return report
-            return replace(report, error_code="READINESS_NO_ENGINE", error_params={"exception": type(exc).__name__})
+            return self._readiness_without_engine(advisor, exc, locale=locale, purpose=purpose)
         return await advisor.assess_async(
             self.db_type,
             self.conn_params,
