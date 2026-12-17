@@ -70,6 +70,5 @@ Pendientes al cierre:
 - B2: `pool_timeout` ignorado al pedir conexión en Oracle sync y en todos los pools async → corregido con `/hotfix`
   (`connection/_pool_acquire.py`, tests en `tests/unit/connection/test_pool_acquire_timeout.py`). Sin verificar
   contra motores reales tras el fix (Docker no disponible); lo cubre `tests/integration/test_pool_overflow_engines.py`.
-- `SyncLifecycleManager.initialize_pool` y `create_connection` no se usan (duplican `_init_pool`/`_connect` de
-  `SyncDatabaseManager`): retirarlos.
-- Rama inalcanzable en `DriverValidator._check_sqlserver_driver` (líneas 203-210).
+- `SyncLifecycleManager.initialize_pool` y `create_connection` (sin uso; duplicaban `_init_pool`/`_connect` de
+  `SyncDatabaseManager`) y la rama inalcanzable de `DriverValidator._check_sqlserver_driver`: retirados.

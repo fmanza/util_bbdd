@@ -19,7 +19,8 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
   `get_engine_readiness` en el mixin común de los managers. Las listas de motores salen de una sola fuente:
   `data/database_types.json` (los 7) y `core.capabilities.NATIVE_POOL_DB_TYPES` (los 6 con pool nativo, que es lo que
   vale ahora `PoolFactory.SUPPORTED_POOL_TYPES`). El mensaje de `POOL_DB_TYPE_UNSUPPORTED` lista los motores en orden
-  alfabético.
+  alfabético. Se retira código sin uso: `SyncLifecycleManager.initialize_pool` y `create_connection` (los managers usan
+  `_init_pool` y `_connect`) y una rama inalcanzable de `DriverValidator._check_sqlserver_driver`.
 
 ### Fixed
 
