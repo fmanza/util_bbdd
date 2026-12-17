@@ -1581,7 +1581,7 @@ class BulkCrud:
             return
         self._batch_statement_executor.execute(records=records[:numero_registros], stmt=stmt, first_row=first_row)
 
-    def __obtener_pk_cols(self, tabla: Table, df_cols) -> list[str]:
+    def __obtener_pk_cols(self, tabla: Table, df_cols: pd.Index) -> list[str]:
         """Obtiene las columnas PK presentes en el DataFrame.
 
         Args:
@@ -1594,7 +1594,7 @@ class BulkCrud:
         Raises:
             ValueError: Si no hay PKs presentes en el DataFrame.
         """
-        return get_pk_columns(tabla, df_cols)
+        return get_pk_columns(tabla, df_cols.tolist())
 
     def __ejecutar_delete_batch(
         self,
@@ -1602,7 +1602,7 @@ class BulkCrud:
         tabla: Table,
         pk_cols: list[str],
         numero_registros: int,
-    ):
+    ) -> None:
         """Ejecuta borrado por lotes en la base de datos."""
         del numero_registros
         stream = self._stream

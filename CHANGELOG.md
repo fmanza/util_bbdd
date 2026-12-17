@@ -7,6 +7,14 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Si `SyncQueryExecutor` no puede restaurar `SET NAMES` tras leer con cursor binario (MariaDB/MySQL), ahora registra un
+  `WARNING` en lugar de callar el fallo: la conexión queda con el juego de caracteres `binary`.
+- Extra `dev`: se retiran `black` e `isort` (los sustituye `ruff`); `ruff` y `mypy` llevan tope de versión menor
+  (`<0.18`, `<2.6`) para que una versión nueva no rompa el CI sin cambios propios.
+- `mypy` exige anotar todas las funciones (`disallow_untyped_defs = true`).
+
 ## [9.0.0] - 2026-12-17
 
 SemVer: **MAJOR (9.0.0)** por la retirada de dos métodos públicos de `BulkCrud` (ver «Removed»). El resto es

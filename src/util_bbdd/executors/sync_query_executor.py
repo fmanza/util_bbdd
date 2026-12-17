@@ -4,6 +4,7 @@ import logging
 import re
 import time
 
+from collections.abc import Callable
 from typing import Any, cast
 
 from .._core.exceptions import (
@@ -34,8 +35,8 @@ class SyncQueryExecutor:
 
     def __init__(
         self,
-        connection_provider,
-        connection_releaser,
+        connection_provider: Callable[[], Any],
+        connection_releaser: Callable[[Any], None],
         registry: QueryRegistry | None = None,
         resolver: QueryResolver | None = None,
     ) -> None:
@@ -231,7 +232,13 @@ class SyncQueryExecutor:
                     restore_cursor.execute(f"SET NAMES '{saved_charset}'")
                     restore_cursor.close()
                 except Exception:
-                    pass
+                    # La conexión sigue con SET NAMES 'binary': lo que se lea después con ella puede llegar mal
+                    # decodificado. Se avisa en lugar de callar el fallo.
+                    self.logger.warning(
+                        f"⚠️ No se pudo restaurar SET NAMES '{saved_charset}' tras la lectura binaria; "
+                        "la conexión queda con el juego de caracteres 'binary'",
+                        exc_info=True,
+                    )
 
     def _fetch_with_decode_fallback(
         self,

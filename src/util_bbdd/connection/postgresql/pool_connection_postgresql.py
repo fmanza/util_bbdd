@@ -151,7 +151,7 @@ class PoolConnection(SyncPoolCloseMixin):
             self.logger.error(f"❌ Error creando pool PostgreSQL: {e}")
             raise
 
-    def get_connection(self):
+    def get_connection(self) -> Any:
         """Obtiene conexión del pool.
 
         Returns:

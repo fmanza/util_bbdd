@@ -99,10 +99,10 @@ dev = [
     "pytest-cov>=7.1",
     "pytest-asyncio>=1.4",
     "aiosqlite>=0.22",
-    "ruff>=0.17",
-    "mypy>=2.4",
-    "black>=26.10",
-    "isort>=9.0",
+    # Con tope, como pandas-stubs: una versión menor nueva puede romper el CI sin cambios propios (mypy 2.5 lo hizo
+    # en la release 9.0.0). Se suben a mano, comprobando `ruff check`/`ruff format` y `mypy` con la versión nueva.
+    "ruff>=0.17,<0.18",
+    "mypy>=2.5,<2.6",
     # Con tope: cada pandas-stubs nueva puede romper mypy en el CI sin cambios propios (3.0.5 lo hizo en 4.0.0). 3.1.2 comprobada en 7.0.1.
     # Se sube a mano, comprobando `mypy src` con la versión nueva.
     "pandas-stubs>=3.1.2,<3.2",
@@ -198,7 +198,7 @@ python_version = "3.15"  # Única versión soportada
 warn_return_any = true
 warn_unused_configs = true
 check_untyped_defs = true
-disallow_untyped_defs = false
+disallow_untyped_defs = true
 ignore_missing_imports = true
 no_implicit_optional = true
 warn_redundant_casts = true

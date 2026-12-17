@@ -151,7 +151,7 @@ class PoolConnection(SyncPoolCloseMixin):
             self.logger.error(f"❌ Error creando pool Oracle: {e}", exc_info=True)
             raise
 
-    def get_connection(self):
+    def get_connection(self) -> Any:
         """Obtiene conexión del pool.
 
         Returns:

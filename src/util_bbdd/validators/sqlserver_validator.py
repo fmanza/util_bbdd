@@ -21,7 +21,7 @@ class SQLServerValidator(QueryParameterValidator):
 
     db_type = "sqlserver"
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.logger: logging.Logger = logging.getLogger(__name__)
 
     @staticmethod

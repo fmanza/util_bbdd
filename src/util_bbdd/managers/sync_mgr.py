@@ -10,6 +10,7 @@ import time
 from collections.abc import Callable, Collection
 from dataclasses import replace
 from pathlib import Path
+from types import TracebackType
 from typing import TYPE_CHECKING, Any, Literal, Self, cast
 
 from sqlalchemy.engine.base import Engine
@@ -977,11 +978,16 @@ class SyncDatabaseManager(SyncCatalogFacade, DatabaseManagerSharedMixin):
         """Context manager entry"""
         return self
 
-    def __exit__(self, exc_type, exc_val, exc_tb) -> None:
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: TracebackType | None,
+    ) -> None:
         """Context manager exit - cierra la conexión"""
         self.close(timeout_seconds=self._default_close_timeout_seconds, force=False)
 
-    def __del__(self):
+    def __del__(self) -> None:
         """Destructor - cierra la conexión"""
         try:
             self.close(timeout_seconds=self._default_close_timeout_seconds, force=True)
