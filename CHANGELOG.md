@@ -14,6 +14,23 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 - Extra `dev`: se retiran `black` e `isort` (los sustituye `ruff`); `ruff` y `mypy` llevan tope de versión menor
   (`<0.18`, `<2.6`) para que una versión nueva no rompa el CI sin cambios propios.
 - `mypy` exige anotar todas las funciones (`disallow_untyped_defs = true`).
+- Interno, sin cambio de API: la lógica idéntica de `SyncQueryExecutor` y `AsyncQueryExecutor` (resolver por motor,
+  detección de parámetros de enlace, búsqueda de LOB) está en `executors/_shared.py`, y la rama «sin engine» de
+  `get_engine_readiness` en el mixin común de los managers. Las listas de motores salen de una sola fuente:
+  `data/database_types.json` (los 7) y `core.capabilities.NATIVE_POOL_DB_TYPES` (los 6 con pool nativo, que es lo que
+  vale ahora `PoolFactory.SUPPORTED_POOL_TYPES`). El mensaje de `POOL_DB_TYPE_UNSUPPORTED` lista los motores en orden
+  alfabético.
+
+### Fixed
+
+- `AsyncDatabaseManager` con Oracle: las columnas CLOB/BLOB llegaban como una corrutina sin esperar en lugar de su
+  contenido (`oracledb.AsyncLOB.read()` es asíncrono). Ahora se espera cada lectura; un resultado sin LOB no paga
+  ningún coste extra.
+- Catálogo de conexión: `odbc_driver` de SQL Server ya no publica `"ODBC Driver 17 for SQL Server"` como valor por
+  defecto (`get_connection_spec("sqlserver").param("odbc_driver").default` es `None`). Sin indicarlo, la conexión usa el
+  driver ODBC más reciente instalado desde la 5.7.0; el 17 es solo el respaldo si no hay ninguno, y así lo dice ahora
+  el texto de ayuda. Quien rellenaba el parámetro con ese valor deja de enviarlo y obtiene el comportamiento
+  documentado (G83 de util_bbdd_web).
 
 ## [9.0.0] - 2026-12-17
 
