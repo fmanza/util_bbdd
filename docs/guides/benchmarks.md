@@ -356,6 +356,48 @@ python scripts/bench_parallel.py --engines oracle --rows 200000,1000000 --worker
 Al cambiar una regla, actualiza su `evidence` en `parallel_planner.py`, la tabla de
 [`ParallelPlanner`](../api/bulk_parallel.md#planificador-parallelplanner-v300) y esta guía.
 
+### Banco del volcado entre motores con tabla ancha (`scripts/bench_dump_wide.py`)
+
+Complementa a `scripts/bench_dump.py`, que vuelca tres tablas con FK dentro del mismo servidor. Este banco vuelca con
+`DumpOrchestrator` una tabla ancha (`zz_wide`) entre **motores distintos** y mide el coste de los LOB y de la conversión
+de tipos. Lo añadió la ola 15 (util_bbdd 9.1.0) para medir L1.2 (adaptador por columna), L1.3 (BLOB en flujo) y L1.5.
+
+| Columna | Tipo según el motor | Contenido |
+|---|---|---|
+| `id` | entero, PK | 1..N |
+| `payload` | BLOB, BYTEA, LONGBLOB o VARBINARY(MAX) | 4 KB, 64 KB, 256 KB y 1 MB, por turnos |
+| `doc` | CLOB, TEXT, LONGTEXT o NVARCHAR(MAX) | unos 4 KB de texto con tildes y eñes |
+| `js` | JSON como texto | ~1 KB |
+| `num` | NUMBER sin precisión, DOUBLE o FLOAT | decimales |
+| `ts`, `guid` | fecha con zona y UUID nativos (solo con `--profile wide_types`) | — |
+
+- **Pares por defecto**: `oracle:postgresql,oracle:mssql,oracle:mariadb,mssql:postgresql,postgresql:oracle`
+  (`--pairs` los cambia).
+- **Conexiones**: las mismas variables `UTIL_BBDD_BENCH_<MOTOR>_URL` del banco anterior.
+- **Aislamiento**: cada medición corre en un subproceso, con su memoria pico propia.
+- **Fases**: el tiempo se desglosa con la instrumentación de `bench_dump.py`. Con destino PostgreSQL o MariaDB, la
+  escritura cuenta dentro de `prep_derived`, porque allí la carga va por la vía nativa (COPY o LOAD DATA).
+- **Verificación**: un hash SHA-256 de todas las filas (`id`, `payload`, `doc` y `js`), en origen y destino. Una
+  medición que no verifica cuenta como error en el resumen (columna `OK/n`).
+
+**Apunta siempre a bases de pruebas**: `setup` y cada medición borran y recrean `zz_wide`.
+
+```bash
+source scripts/bench_env.example.sh
+python scripts/bench_dump_wide.py setup --rows 400
+python scripts/bench_dump_wide.py run --repeat 3 --out build/logs/ola15/wide --label rama
+python scripts/bench_dump_wide.py summarize build/logs/ola15/wide/results.jsonl
+```
+
+Para comparar con una versión anterior, alterna `PYTHONPATH` entre un worktree de la referencia
+(`git worktree add ../util_bbdd_v901 v9.0.1`) y la rama, una medición de cada una por turno. Cada línea de `results.jsonl`
+guarda la ruta y la versión de `util_bbdd` que midió. Criterio de adopción de la ola 15: mediana ≥ 15 % mejor y
+p75 de la rama por debajo del p25 de la referencia.
+
+Con `--profile wide_types`, los pares que hoy pierden el UUID (RAW(16) frente a `uuid` o `CHAR(36)`) no verifican:
+es el comportamiento que corrige la ola 15, no un fallo del banco. La matriz de fidelidad por tipo está en
+`tests/integration/test_dump_type_fidelity.py`.
+
 ### Banco de comparación de esquemas
 
 `scripts/bench_compare.py` mide `SchemaComparator.compare()` entre dos esquemas del mismo servidor (`cmp_src` y

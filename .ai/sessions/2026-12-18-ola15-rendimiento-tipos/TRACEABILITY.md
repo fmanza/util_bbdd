@@ -3,9 +3,10 @@
 ## Metadatos de la sesión
 - id: 2026-12-18-ola15-rendimiento-tipos
 - fecha: 2026-12-18
-- rama: `develop` (util_bbdd `e6916aa9`, 9.0.1); web `develop` (`8370766`, 3.2.2)
+- rama: `feat/ola15-rendimiento-tipos` en los dos repos (util_bbdd desde `develop` `e6916aa9`, 9.0.1; web desde
+  `develop` `8370766`, 3.2.2)
 - skill: new_feature (historias `test`/`fix`/`perf`/`feat`), coordinada con util_bbdd_web
-- fase: PLAN + AUDIT_PLAN (sin IMPLEMENT)
+- fase: IMPLEMENT en curso (PLAN + AUDIT_PLAN aprobados el 2026-12-18)
 
 ## Solicitud recibida
 De .ai\sessions\2026-12-17-propuestas-rendimiento-bulk-dump\PROPUESTAS_MEJORA.md realizar El plan DEBE TENER ENCUENTA LA
@@ -36,6 +37,60 @@ ambos proyectos. PLAN y AUDIT_PLAN. Autorizo modificar util_bbdd_web desde util_
 - En util_bbdd_web: sesión `2026-12-18-ola15-rendimiento-tipos/` con `00_REQUEST.md` y `PLAN.md` (parte web) y fila en su
   `INDEX.md`.
 - Sin cambios en `src/`, tests ni código de la web. Sin commits.
+
+## IMPLEMENT (en curso)
+
+Commits de util_bbdd (rama `feat/ola15-rendimiento-tipos`):
+
+| Historia | Commit | Qué |
+|---|---|---|
+| H0 | `73355056` | Propuestas, plan de la ola 15, plantilla y estándares en español |
+| L0.3 (TY-08) | `64a1d3c3` | El volcado no escribe columnas calculadas ni `rowversion` del destino (aviso `GENERATED_TARGET_COLUMNS`) |
+| L0.4 (TY-02) | `7815dea5` | `NUMBER` de Oracle con escala 0 → `DECIMAL/NUMERIC(38,0)`; PK sin precisión → `BIGINT` |
+| L0.5 | `da06ca89` | `TINYINT` de MariaDB → `SMALLINT` en SQL Server (elección `TYPE_CHOICE_NARROWER_RANGE`) |
+| L0.6 (TY-04) | `4bb19d6d` | `VARCHAR2(n CHAR)` hacia Oracle |
+| L0.2 | `7f68883d` | Matriz de fidelidad entre motores: 18 casos pasan, 14 `xfail(strict=True)` con su historia |
+| L1.3 (D-04, D-03, D-1) | `ebecfc1d` | `run(expected_fingerprint=…)`, recuentos en paralelo, `estimate_row_counts` y `row_count_mode` |
+| L0.1 | (este commit) | `scripts/bench_dump_wide.py`, guía de benchmarks y `MEDICIONES.md` (línea base) |
+
+Commits de util_bbdd_web (parte A, API ya publicada):
+
+| Historia | Commit | Qué |
+|---|---|---|
+| — | `b5c1c45` | Plan de la parte web |
+| W-A1 (W-13) | `0ce5895` | `identity` → `identity_by_default_on_null` al llamar a `MigrationPlanner` |
+| W-A2 (W-01) | `3c4cdec` | `run_dump` sin los `COUNT(*)` de la vista previa |
+| W-A3 (W-08) | `73c774e` | `integrations/util_bbdd/engine.py`: engine sin la conexión directa del manager |
+| W-A4 (W-03) | `84ed3ec` | Recuentos de la vista previa en paralelo (4 hilos por lado) |
+| W-A5 (W-05) | `5b76213`, `35d8946` | `dump_apply` y `bulk_apply` con 6 h; el segundo corrige un test del worker que suponía 1 h |
+| W-A7 (W-10) | `102458d` | SHA-256 de los artefactos una sola vez |
+| W-A6 (W-04) | `ff426c3` | Opciones de rendimiento del volcado: `manage_indexes="all"`, `parallel_pk_ranges`, `commit_every_n_chunks` |
+
+Desviaciones del plan:
+
+- **L0.1**: el banco de tabla ancha es un script nuevo, `scripts/bench_dump_wide.py`, en lugar de ampliar
+  `bench_dump.py` (pares de motores distintos y verificación por hash; documentado en `docs/guides/benchmarks.md`).
+  La primera línea base no valía: `zz_wide` es origen de un par y destino de otro, y al recrear el destino se vaciaba el
+  origen del par siguiente (a partir de la 5.ª medición el origen tenía 0 filas). Ahora cada medición repuebla su origen
+  fuera del tiempo medido y un origen vacío no verifica.
+- **L0.2 → L3.2**: `BINARY_DOUBLE` NaN de Oracle llega a PostgreSQL como NULL; L3.2 necesita además una política
+  `nan_policy="keep"` hacia destinos que admiten NaN (se amplía su alcance).
+- **L0.2 → L1.2**: el `NUMBER` sin precisión de Oracle se refleja con `asdecimal=False` y SQLAlchemy convierte el
+  `Decimal` a `float` al enlazar (con el driver directo no se pierde). Lo arregla el adaptador por columna de L1.2.
+- **W-A3**: la web no tenía forma pública de crear solo el engine; `engine.py` reproduce la validación del manager con
+  APIs públicas (`ConnectionParamsManager.prepare_and_validate`, `DriverValidator`, `SQLAlchemyEngineFactory`).
+- **L1.3**: el código de `DumpPlanChangedError` sigue la convención de la jerarquía (nombre de la clase):
+  `DUMP_PLAN_CHANGED_ERROR`, no `DUMP_PLAN_CHANGED` como decía el plan. `row_count_mode="estimate"` solo cambia
+  `source_rows`: con el destino estimado, las filas cargadas (después − antes) dejarían de ser exactas.
+- **H-1 (hallazgo de L0.1)**: el volcado de LOB grandes hacia SQL Server con pymssql no termina (el servidor corta la
+  conexión tras ~250 s) en 9.0.1 ni en la rama. Queda como historia de F1 (`MEDICIONES.md`).
+- **Test inestable heredado**: `tests/unit/dump/test_orchestrator.py::TestCrossEngineTableMatching::
+  test_same_engine_no_regression` falla al ejecutarlo solo o con su fichero (también en la 9.0.1) y pasa en la suite
+  completa: depende del orden. No es de esta ola; queda anotado para `/tech-debt`.
+- **Web, suite completa**: 1054 pasados y 1 fallo por carga (`test_previous_documentation_is_checked_on_launch`,
+  `worker_crash` con el banco midiendo a la vez); pasa al repetirlo solo.
+- **Entorno**: solo está instalado el driver ODBC antiguo «SQL Server», sin ODBC 17/18, así que las mediciones con
+  pyodbc (puerta de L1.1, P-08 de L1.4) no son representativas. Las de SQL Server usan pymssql.
 
 ## Artefactos generados
 
