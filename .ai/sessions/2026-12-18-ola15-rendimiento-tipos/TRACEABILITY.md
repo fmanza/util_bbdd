@@ -61,7 +61,8 @@ Commits de util_bbdd (rama `feat/ola15-rendimiento-tipos`):
 | L2.4 (P-05) | `6e9292c6` | COPY binario en PostgreSQL (`pg_copy_format="auto"`): 1M −18 %, `mssql:postgresql` −17 % |
 | L2.2, L2.3 | — | Spikes descartados (no pasan la puerta) |
 | L2.1 (P-00) | `408764ac` | `DumpConfig(server_side_copy="auto")`: `INSERT … SELECT` en el servidor; PG −60 %, MariaDB −64 % |
-| L2.5 (P-07) | (este commit) | `DumpConfig(max_chunk_bytes=…)`: memoria pico −33/−36 % con LOB |
+| L2.5 (P-07) | `a380d15b` | `DumpConfig(max_chunk_bytes=…)`: memoria pico −33/−36 % con LOB |
+| L3.1 + L3.2 (TY-01/03/09, D-02) | (este commit) | `type_check`, proyección en el origen y políticas de valores; los 9 `xfail` de L0.2 pasan (32/32) |
 
 Commits de util_bbdd_web (parte A, API ya publicada):
 
@@ -129,6 +130,12 @@ Desviaciones del plan:
 - **L2.5**: solo `DumpConfig.max_chunk_bytes`, sin `BatchOptions.max_batch_bytes`: la memoria la fija el lote de
   lectura (los búferes del driver se dimensionan con él), no el de escritura; hacia SQL Server con pymssql el lote de
   escritura ya se acota por bytes desde H-1. El tamaño se estima con una muestra de 32 filas por tabla.
+- **L3.1 + L3.2 en un commit**: la proyección (L3.1) y las políticas (L3.2) comparten el plan de lectura por tabla
+  (`_ReadPlan`) y la matriz de L0.2 las prueba juntas. `type_check="warn"` por defecto añade avisos al plan (fuera de la
+  huella): la web debe tratarlos como avisos genéricos (W-B). La proyección de `money`, `BIT(n)`, `INTERVAL YEAR TO
+  MONTH` y `sql_variant` es incondicional: esas tablas antes fallaban. Al pasar la suite completa saltó la regla #1
+  de arquitectura (SQL de catálogo fuera de `metadata/`) también para la consulta `pg_attribute` de L2.4
+  (`6e9292c6`), que se escapó entonces: ambas lecturas viven ahora en `metadata/column_types.py`.
 - **Entorno**: solo está instalado el driver ODBC antiguo «SQL Server», sin ODBC 17/18, así que las mediciones con
   pyodbc (puerta de L1.1, P-08 de L1.4) no son representativas. Las de SQL Server usan pymssql.
 
@@ -156,6 +163,11 @@ Desviaciones del plan:
 - **[SemVer de DDL]**: un cambio del DDL por defecto que corrige pérdida de datos se ha publicado como MINOR (4.3.0 G28,
   0.31.0 H-21, 6.0.0 F-2.6 dentro de una MAJOR por otro motivo). Cambiar un *fallback* sin pérdida (p. ej. `DOUBLE` por
   defecto) sería incompatible.
+- **[dump/lectura por tabla]**: `DumpOrchestrator._read_plans` (`_ReadPlan`: proyecciones, columnas omitidas y
+  `ChunkPolicy`) se calcula en serie antes de los hilos; `_select_list` arma el `SELECT` y `_typed_chunks` aplica la
+  política. Una tabla con proyección o política no usa `server_side_copy`. Lógica pura en `dump/_value_policies.py`.
+- **[arquitectura/regla #1]**: cualquier SQL que nombre `pg_attribute`, `all_tab_columns`, `sys.*`… fuera de
+  `metadata/` rompe `tests/unit/test_architecture_metadata_rules.py`; ejecuta la suite completa, no solo el módulo.
 - **[web/recuentos]**: la estimación de recuentos se descartó «por ahora» en la web (D-4 de
   `2026-12-15-rendimiento-excel-recuentos`); reabrirla es decisión del usuario.
 

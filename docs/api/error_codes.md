@@ -107,16 +107,25 @@ faltar en uno de ellos: compruébala con `exc.params.get(...)`).
 | `DOC_WORD_TEMPLATE_MISSING_STYLES` | `DocumentationConfigError` | `file`, `styles` | `util_bbdd.doc.infrastructure.renderers.word_template` |
 | `DOC_WORD_TEMPLATE_NOT_FOUND` | `DocumentationConfigError` | `file` | `util_bbdd.doc.application.use_cases.documentation_orchestrator`, `util_bbdd.doc.infrastructure.renderers.word_generator` |
 | `DRIVER_CONFIG_FILE_INVALID` | `InvalidArgumentError` | `error` | `util_bbdd._drivers._config_loader` |
+| `DUMP_EMPTY_STRING_POLICY_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.dump._models` |
+| `DUMP_EMPTY_STRING_TO_ORACLE` | `DumpError` | `column`, `table` | `util_bbdd.dump._value_policies` |
 | `DUMP_JOURNAL_ENGINE_MISMATCH` | `InvalidArgumentError` | `engine_dialect`, `journal`, `journal_dialect` | `util_bbdd.dump._constraints` |
 | `DUMP_JOURNAL_INVALID` | `InvalidArgumentError` | `error`, `journal` | `util_bbdd.dump._constraints` |
 | `DUMP_MANAGE_INDEXES_ALL_NEEDS_TRUNCATE` | `InvalidArgumentError` | — | `util_bbdd.dump._models` |
 | `DUMP_MANAGE_INDEXES_ALL_WITH_ISOLATE` | `InvalidArgumentError` | — | `util_bbdd.dump._models` |
 | `DUMP_MAX_CHUNK_BYTES_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.dump._models` |
+| `DUMP_NAN_POLICY_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.dump._models` |
+| `DUMP_NAN_VALUE` | `DumpError` | `column`, `table` | `util_bbdd.dump._value_policies` |
 | `DUMP_PARALLEL_PK_RANGES_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.dump._models` |
 | `DUMP_ROW_COUNT_MODE_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.dump._models` |
 | `DUMP_SERVER_SIDE_COPY_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.dump._models` |
 | `DUMP_TABLES_AND_TABLE_FILTER` | `InvalidArgumentError` | — | `util_bbdd.dump._models` |
 | `DUMP_TABLE_FILTER_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.dump._models` |
+| `DUMP_TIMEZONE_POLICY_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.dump._models` |
+| `DUMP_TYPE_CHECK_FAILED` | `DumpError` | `warnings` | `util_bbdd.dump.orchestrator` |
+| `DUMP_TYPE_CHECK_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.dump._models` |
+| `DUMP_UNSUPPORTED_COLUMNS_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.dump._models` |
+| `DUMP_ZERO_DATE_POLICY_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.dump._models` |
 | `GRAPH_ATTRIBUTE_ORDER_INVALID` | `InvalidArgumentError` | `order`, `supported` | `util_bbdd.analysis.mermaid_er` |
 | `GRAPH_COLUMN_MODE_INVALID` | `InvalidArgumentError` | `mode`, `supported` | `util_bbdd.analysis.graphviz_ext`, `util_bbdd.analysis.mermaid_er` |
 | `GRAPH_DIRECTION_INVALID` | `InvalidArgumentError` | `direction`, `supported` | `util_bbdd.analysis.base` |

@@ -20,6 +20,7 @@ from sqlalchemy import (
 
 from util_bbdd._core.exceptions import InvalidArgumentError
 
+from ...metadata.column_types import pg_type_oids
 from .._support.dialect import MYSQL_FAMILY
 from .._support.sql_helpers import SqlColumns
 from ._driver_quirks import _MYSQL_MAX_STATEMENT_PARAMS, _begin_if_needed, _wrap_driver_error
@@ -337,12 +338,7 @@ class PostgresCopyStrategy(_RawInsertStrategy):
         cached = self._oids.get(quoted_table)
         if cached is not None:
             return cached
-        result = connection.exec_driver_sql(
-            "SELECT attname, atttypid FROM pg_attribute WHERE attrelid = %(t)s::regclass AND attnum > 0 "
-            "AND NOT attisdropped",
-            {"t": quoted_table},
-        )
-        oids = {str(name): int(oid) for name, oid in result}
+        oids = pg_type_oids(connection, quoted_table)
         with self._lock:
             self._oids[quoted_table] = oids
         return oids

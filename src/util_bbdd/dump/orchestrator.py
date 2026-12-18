@@ -33,7 +33,7 @@ import uuid
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import ExitStack
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Literal
@@ -67,6 +67,7 @@ from .._core.exceptions import AuditError, DumpConstraintError, DumpError, DumpP
 from .._core.i18n import Translator
 from ..bulk._support.secondary_indexes import resolve_index_mode
 from ..connection.performance_advisor import EngineReadinessAdvisor
+from ..metadata.column_types import oracle_data_types
 from ..metadata.reflection import (
     MetadataKind,
     TableMetadata,
@@ -109,6 +110,7 @@ from ._source_reader import (
     _sqlite_temporal_parsers,
 )
 from ._sql_utils import error_message, quote_identifier, quote_table
+from ._value_policies import ChunkPolicy, as_text, build_chunk_policy, is_unsupported, projection, type_warnings
 from .reporters import DumpReporter
 
 if TYPE_CHECKING:
@@ -124,6 +126,20 @@ __all__: list[str] = ["DumpConfig", "DumpOrchestrator", "DumpResult", "TableDump
 # ---------------------------------------------------------------------------
 # Orquestador principal
 # ---------------------------------------------------------------------------
+
+
+@dataclass
+class _ReadPlan:
+    """Lectura de una tabla del origen (L3.1/L3.2): proyecciones, columnas que no se leen y política de valores."""
+
+    expressions: dict[str, str] = field(default_factory=dict)
+    skip: set[str] = field(default_factory=set)
+    policy: ChunkPolicy = field(default_factory=lambda: ChunkPolicy(""))
+
+
+_TYPE_WARNING_CODES = frozenset(
+    {"TYPE_NARROWING", "TYPE_LOB_TO_VARCHAR", "TYPE_TZ_LOSS", "TYPE_UNSUPPORTED_SOURCE", "ORACLE_EMPTY_STRING"}
+)
 
 
 @dataclass(frozen=True)
@@ -185,6 +201,8 @@ class DumpOrchestrator:
         self._source_estimates: dict[str, int | None] = {}
         #: Origen SQLite: columnas de fecha u hora por tabla y su conversión desde texto ISO (G33, 4.4.0).
         self._temporal_parsers: dict[str, dict[str, TemporalParser]] = {}
+        #: Lectura de cada tabla (L3.1/L3.2): expresión por columna, columnas omitidas y política de valores.
+        self._read_plans: dict[str, _ReadPlan] = {}
         #: Progreso y cancelación del ``run()`` en curso (G1, 4.4.0) y tablas terminadas / por cargar.
         self._progress = ProgressReporter("dump")
         self._tables_done = 0
@@ -242,6 +260,16 @@ class DumpOrchestrator:
                     "El volcado cambió desde la vista previa (tablas, columnas, orden o ciclos): repite la vista previa.",
                     expected=expected_fingerprint,
                     actual=actual,
+                )
+        if self._cfg.type_check == "strict":
+            analysis = analysis or self._analysis()
+            found = [w for w in self._plan_from(analysis).warnings if w.code in _TYPE_WARNING_CODES]
+            if found:
+                raise DumpError(
+                    f"type_check='strict': {len(found)} aviso(s) de tipos; el primero: {found[0].table}: "
+                    f"{found[0].message}",
+                    code="DUMP_TYPE_CHECK_FAILED",
+                    params={"warnings": len(found)},
                 )
         self._progress = ProgressReporter("dump", on_progress, cancel_token, self.logger)
         sink = self._cfg.audit_sink
@@ -380,8 +408,10 @@ class DumpOrchestrator:
                 DumpPlanWarning("MISSING_TARGET", "La tabla no existe en el destino: no se carga.", src_table)
             )
             return DumpPlanTable(src_table, None, position, in_cycle, outside_references=outside)
-        common, skipped, _ = self._common_columns(src_table, dst_table)
+        common, skipped, name_map = self._common_columns(src_table, dst_table)
         generated = self._generated_target_columns(src_table, dst_table)
+        if self._cfg.type_check != "off":
+            warnings.extend(self._type_check_warnings(src_table, dst_table, common, name_map))
         source_lower = {c.lower() for c in common + skipped + generated}
         required = tuple(
             c["name"]
@@ -765,6 +795,7 @@ class DumpOrchestrator:
             analysis.effective_dst_order,
         )
         self._temporal_parsers = self._sqlite_temporal_columns(src_to_dst, effective_src_order)
+        self._read_plans = self._build_read_plans(src_to_dst, effective_src_order)
         self._warn_large_batch_with_lobs(effective_dst_order)
         self.logger.info(
             "Volcado: %d tablas origen, %d en destino, %d faltantes, %d ciclos FK.",
@@ -952,6 +983,9 @@ class DumpOrchestrator:
         particiona por rangos de esa PK entera y se ejecuta en paralelo (Incremento 3b).
         """
         cfg = self._cfg
+        read_plan = getattr(self, "_read_plans", {}).get(src_table)
+        if read_plan is not None and read_plan.skip:
+            common_cols = [c for c in common_cols if c not in read_plan.skip]
 
         if not common_cols:
             if cfg.collect_row_counts:
@@ -1030,6 +1064,125 @@ class DumpOrchestrator:
             rows_rejected=rows_rejected,
         )
 
+    def _select_list(self, src_table: str, common_cols: list[str]) -> str:
+        """Columnas del ``SELECT`` del origen: cada una citada o con su proyección (``expr AS columna``, L3.1)."""
+        engine = self._cfg.source_engine
+        expressions = getattr(self, "_read_plans", {}).get(src_table, _ReadPlan()).expressions
+        parts: list[str] = []
+        for column in common_cols:
+            quoted = quote_identifier(column, engine)
+            expr = expressions.get(column)
+            parts.append(f"{expr} AS {quoted}" if expr else quoted)
+        return ", ".join(parts)
+
+    def _source_raw_types(self, src_table: str) -> dict[str, str]:
+        """Tipos del catálogo de Oracle de las columnas que SQLAlchemy no reconoce (``NullType``); vacío en otros."""
+        cfg = self._cfg
+        if cfg.source_engine.dialect.name != "oracle":
+            return {}
+        return oracle_data_types(cfg.source_engine, cfg.source_schema, src_table)
+
+    def _build_read_plans(self, src_to_dst: dict[str, str], tables: list[str]) -> dict[str, _ReadPlan]:
+        """Proyecciones, columnas omitidas y políticas de cada tabla (L3.1/L3.2), en serie (``Inspector``)."""
+        cfg = self._cfg
+        src_dialect = cfg.source_engine.dialect.name
+        dst_dialect = cfg.target_engine.dialect.name
+        plans: dict[str, _ReadPlan] = {}
+        for table in tables:
+            dst_table = src_to_dst.get(table)
+            if dst_table is None:
+                continue
+            try:
+                src_cols = self._side_meta("src").get("columns", table)
+                dst_by_lower = {c["name"].lower(): c for c in self._side_meta("dst").get("columns", dst_table)}
+            except SQLAlchemyError:
+                continue
+            raw_types = (
+                self._source_raw_types(table)
+                if any(isinstance(c.get("type"), sqltypes.NullType) for c in src_cols)
+                else {}
+            )
+            plan = _ReadPlan()
+            pairs: list[tuple[Any, Any]] = []
+            for column in src_cols:
+                name = column["name"]
+                quoted = quote_identifier(name, cfg.source_engine)
+                raw = raw_types.get(name.lower())
+                expr = projection(src_dialect, quoted, column, raw, cfg.timezone_policy)
+                if expr is None and is_unsupported(src_dialect, column, raw):
+                    if cfg.unsupported_columns == "skip":
+                        plan.skip.add(name)
+                        continue
+                    if cfg.unsupported_columns == "as_text":
+                        expr = as_text(src_dialect, quoted)
+                if expr is not None:
+                    plan.expressions[name] = expr
+                target = dst_by_lower.get(name.lower())
+                if target is not None:
+                    pairs.append((column, target))
+            plan.policy = build_chunk_policy(
+                table,
+                src_dialect,
+                dst_dialect,
+                pairs,
+                timezone_policy=cfg.timezone_policy,
+                empty_string_policy=cfg.empty_string_policy,
+                nan_policy=cfg.nan_policy,
+                zero_date_policy=cfg.zero_date_policy,
+            )
+            if plan.expressions or plan.skip or plan.policy.transforms:
+                plans[table] = plan
+        return plans
+
+    def _type_check_warnings(
+        self, src_table: str, dst_table: str, common: list[str], name_map: dict[str, str]
+    ) -> list[DumpPlanWarning]:
+        """Avisos de tipos de la tabla (L3.1): pareja a pareja y, con ``profile_data``, mirando los datos."""
+        cfg = self._cfg
+        src_by_name = {c["name"]: c for c in self._side_meta("src").get("columns", src_table)}
+        dst_by_lower = {c["name"].lower(): c for c in self._side_meta("dst").get("columns", dst_table)}
+        found: list[DumpPlanWarning] = []
+        src_dialect = cfg.source_engine.dialect.name
+        for name, column in src_by_name.items():
+            if (
+                isinstance(column.get("type"), sqltypes.NullType)
+                and projection(src_dialect, "c", column, None, "naive") is None
+            ):
+                found.append(
+                    DumpPlanWarning(
+                        "TYPE_UNSUPPORTED_SOURCE",
+                        f"{name}: tipo que el volcado no sabe leer (unsupported_columns='{cfg.unsupported_columns}').",
+                        src_table,
+                    )
+                )
+        for name in common:
+            src, dst = src_by_name.get(name), dst_by_lower.get(name_map.get(name, name).lower())
+            if src is None or dst is None:
+                continue
+            for code, message in type_warnings(
+                src, dst, cfg.target_engine.dialect.name, empty_string_policy=cfg.empty_string_policy
+            ):
+                if code == "TYPE_NARROWING" and cfg.profile_data and self._fits(src_table, name, dst):
+                    continue
+                found.append(DumpPlanWarning(code, f"{message}.", src_table))  # type: ignore[arg-type]
+        return found
+
+    def _fits(self, src_table: str, column: str, dst: Any) -> bool:
+        """``profile_data``: el texto más largo de la columna del origen cabe en la columna del destino."""
+        cfg = self._cfg
+        length = getattr(dst.get("type"), "length", None)
+        if not length:
+            return False
+        fn = "LEN" if cfg.source_engine.dialect.name == "mssql" else "LENGTH"
+        quoted = quote_identifier(column, cfg.source_engine)
+        sql = f"SELECT MAX({fn}({quoted})) FROM {quote_table(src_table, cfg.source_schema, cfg.source_engine)}"
+        try:
+            with cfg.source_engine.connect() as conn:
+                longest = conn.execute(text(sql)).scalar()
+        except SQLAlchemyError:
+            return False
+        return longest is None or int(longest) <= int(length)
+
     #: Filas de la muestra con que :meth:`_table_chunk_size` estima el tamaño de fila.
     _CHUNK_SAMPLE_ROWS: ClassVar[int] = 32
 
@@ -1086,6 +1239,9 @@ class DumpOrchestrator:
             or not same_dialect(cfg.source_engine, cfg.target_engine)
         ):
             return False
+        read_plan = getattr(self, "_read_plans", {}).get(src_table)
+        if read_plan is not None and (read_plan.expressions or read_plan.policy.transforms):
+            return False  # la tabla necesita proyección o políticas de valores: vía normal
         progress = self._reporter()
         progress.check("rows")
         table = crud.reflect_table(dest_table_logical)
@@ -1130,7 +1286,7 @@ class DumpOrchestrator:
         entre lotes (``OperationCancelledError``) no es un error de la tabla: se propaga y la carga se deshace.
         """
         cfg = self._cfg
-        cols_quoted = ", ".join(quote_identifier(c, cfg.source_engine) for c in common_cols)
+        cols_quoted = self._select_list(src_table, common_cols)
         table_quoted = quote_table(src_table, cfg.source_schema, cfg.source_engine)
         sql = f"SELECT {cols_quoted} FROM {table_quoted}"
         error_msgs: list[str] = []
@@ -1227,7 +1383,7 @@ class DumpOrchestrator:
                 )
                 return errors, worker.rows_rejected - rejected_before
         bounds = DumpOrchestrator._compute_range_bounds(lo, hi, n_ranges)
-        cols_quoted = ", ".join(quote_identifier(c, cfg.source_engine) for c in common_cols)
+        cols_quoted = self._select_list(src_table, common_cols)
         write_batch = self._resolve_write_batch_size()
         with cfg.source_engine.connect() as probe_conn:
             chunk_size = self._table_chunk_size(probe_conn, src_table, f"SELECT {cols_quoted} FROM {table_quoted}")
@@ -1546,7 +1702,10 @@ class DumpOrchestrator:
             # Fase 4 (sesión 2026-10-01u): filas que el destino no admite, al CSV de rechazos.
             rejects=RejectOptions(on_error=cfg.on_error, csv_path=cfg.rejects_csv_path, max_rejects=cfg.max_rejects),
             # PD-05: copia fiel del origen; Q9: bulk no usa las FK de la tabla destino.
-            execution=ExecutionOptions(strip_strings=False, reflect_foreign_keys=False),
+            # L3.2: nan_policy="keep" escribe los NaN en lugar de NULL.
+            execution=ExecutionOptions(
+                strip_strings=False, reflect_foreign_keys=False, keep_nan=cfg.nan_policy == "keep"
+            ),
         )
 
     def _resolve_write_batch_size(self) -> int:
@@ -1793,7 +1952,11 @@ class DumpOrchestrator:
     def _typed_chunks(self, src_table: str, chunks: Iterator[pd.DataFrame]) -> Iterator[pd.DataFrame]:
         """``chunks`` con las fechas en texto de un origen SQLite convertidas (:meth:`_sqlite_temporal_columns`)."""
         parsers = getattr(self, "_temporal_parsers", {}).get(src_table)
-        return _parse_temporal_text(chunks, parsers) if parsers else chunks
+        typed = _parse_temporal_text(chunks, parsers) if parsers else chunks
+        read_plan = getattr(self, "_read_plans", {}).get(src_table)
+        if read_plan is None or not read_plan.policy.transforms:
+            return typed
+        return (read_plan.policy.apply(chunk) for chunk in typed)
 
     def _common_columns(self, src_table: str, dst_table: str) -> tuple[list[str], list[str], dict[str, str]]:
         """Retorna (columnas_comunes_origen, columnas_omitidas, mapa_origen→destino).

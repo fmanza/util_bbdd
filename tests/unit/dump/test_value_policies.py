@@ -1,0 +1,290 @@
+"""Proyección en el origen, políticas de valores y avisos de tipos del volcado (L3.1 y L3.2 de la ola 15).
+
+Las piezas puras (:mod:`util_bbdd.dump._value_policies`) se prueban por dialecto sin servidor; el cableado en
+:class:`DumpOrchestrator` (avisos del plan, ``type_check="strict"``, lista del ``SELECT``) con SQLite. Los valores
+reales de cada motor los cubre ``tests/integration/test_dump_type_fidelity.py``.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import math
+
+from pathlib import Path
+from typing import Any
+
+import pandas as pd
+import pytest
+
+from sqlalchemy import create_engine, text
+from sqlalchemy.dialects import mssql, mysql, oracle, postgresql
+from sqlalchemy.sql import sqltypes
+
+from util_bbdd.bulk.normalize import dataframe_to_sql_columns
+from util_bbdd.dump import DumpConfig, DumpOrchestrator
+from util_bbdd.dump._value_policies import (
+    as_text,
+    build_chunk_policy,
+    is_unsupported,
+    projection,
+    type_warnings,
+)
+from util_bbdd.exceptions import DumpError, InvalidArgumentError
+
+pytestmark = pytest.mark.unit
+
+
+def _col(name: str, type_: Any, nullable: bool = True) -> dict[str, Any]:
+    return {"name": name, "type": type_, "nullable": nullable}
+
+
+def _policy(src: dict[str, Any], dst: dict[str, Any], source: str = "postgresql", target: str = "oracle", **kw: Any):
+    options = {
+        "timezone_policy": "naive",
+        "empty_string_policy": "null",
+        "nan_policy": "null",
+        "zero_date_policy": "error",
+    }
+    options.update(kw)
+    return build_chunk_policy("t", source, target, [(src, dst)], **options)
+
+
+# ── projection ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+class TestProjection:
+    def test_pg_money_is_read_as_numeric(self) -> None:
+        assert projection("postgresql", '"m"', _col("m", postgresql.MONEY()), None, "naive") == '"m"::numeric'
+
+    def test_mariadb_bit_wider_than_one_is_read_as_bits(self) -> None:
+        expr = projection("mariadb", "`b`", _col("b", mysql.BIT(8)), None, "naive")
+        assert expr == "LPAD(BIN(`b`), 8, '0')"
+
+    def test_bit_1_is_read_as_is(self) -> None:
+        assert projection("mysql", "`b`", _col("b", mysql.BIT(1)), None, "naive") is None
+
+    def test_oracle_interval_year_to_month_from_the_catalog(self) -> None:
+        expr = projection("oracle", '"I"', _col("i", sqltypes.NullType()), "INTERVAL YEAR(2) TO MONTH", "naive")
+        assert expr is not None and "EXTRACT(YEAR" in expr and "' months'" in expr
+
+    @pytest.mark.parametrize(
+        ("policy", "expected"),
+        [("naive", None), ("utc", 'SYS_EXTRACT_UTC("T")'), ("offset_text", "TO_CHAR(")],
+    )
+    def test_oracle_timestamp_with_time_zone(self, policy: str, expected: str | None) -> None:
+        expr = projection("oracle", '"T"', _col("t", oracle.TIMESTAMP(timezone=True)), None, policy)
+        if expected is None:
+            assert expr is None
+        else:
+            assert expr is not None and expr.startswith(expected)
+
+    def test_mssql_sql_variant_is_read_as_text(self) -> None:
+        column = _col("v", mssql.SQL_VARIANT())
+        assert projection("mssql", "[v]", column, None, "naive") == "CAST([v] AS NVARCHAR(4000))"
+
+    def test_ordinary_column_is_read_as_is(self) -> None:
+        assert projection("postgresql", '"n"', _col("n", sqltypes.Integer()), None, "utc") is None
+
+
+class TestUnsupported:
+    def test_unknown_type_without_projection_is_unsupported(self) -> None:
+        assert is_unsupported("oracle", _col("x", sqltypes.NullType()), "SDO_GEOMETRY")
+
+    def test_unknown_type_with_projection_is_supported(self) -> None:
+        assert not is_unsupported("oracle", _col("x", sqltypes.NullType()), "INTERVAL YEAR(2) TO MONTH")
+
+    def test_known_type_is_supported(self) -> None:
+        assert not is_unsupported("postgresql", _col("x", sqltypes.Integer()), None)
+
+    @pytest.mark.parametrize(
+        ("dialect", "expected"),
+        [
+            ("oracle", "TO_CHAR(c)"),
+            ("mssql", "CAST(c AS NVARCHAR(MAX))"),
+            ("mariadb", "CAST(c AS CHAR)"),
+            ("postgresql", "CAST(c AS TEXT)"),
+        ],
+    )
+    def test_as_text(self, dialect: str, expected: str) -> None:
+        assert as_text(dialect, "c") == expected
+
+
+# ── ChunkPolicy ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+def _apply(policy: Any, values: list[Any], name: str = "c") -> list[Any]:
+    return list(policy.apply(pd.DataFrame({name: pd.Series(values, dtype=object)}))[name])
+
+
+class TestChunkPolicy:
+    def test_defaults_change_nothing(self) -> None:
+        src = _col("c", postgresql.TIMESTAMP(timezone=True))
+        policy = _policy(src, _col("c", sqltypes.String(10)))
+        assert policy.transforms == {}
+
+    def test_utc_converts_aware_values_and_drops_the_zone_for_naive_targets(self) -> None:
+        src = _col("c", postgresql.TIMESTAMP(timezone=True))
+        policy = _policy(src, _col("c", sqltypes.DateTime()), target="mariadb", timezone_policy="utc")
+        value = dt.datetime(2026, 1, 1, 10, tzinfo=dt.timezone(dt.timedelta(hours=2)))
+        assert _apply(policy, [value, None]) == [dt.datetime(2026, 1, 1, 8), None]
+
+    def test_utc_keeps_the_zone_for_targets_with_zone(self) -> None:
+        src = _col("c", oracle.TIMESTAMP(timezone=True))
+        dst = _col("c", postgresql.TIMESTAMP(timezone=True))
+        policy = _policy(src, dst, source="oracle", target="postgresql", timezone_policy="utc")
+        # SYS_EXTRACT_UTC entrega la hora UTC sin zona: se marca como UTC.
+        assert _apply(policy, [dt.datetime(2026, 1, 1, 8)]) == [dt.datetime(2026, 1, 1, 8, tzinfo=dt.UTC)]
+
+    def test_offset_text_writes_iso_with_offset(self) -> None:
+        src = _col("c", mssql.DATETIMEOFFSET())
+        policy = _policy(src, _col("c", sqltypes.String(35)), source="mssql", target="mariadb",
+                         timezone_policy="offset_text")  # fmt: skip
+        value = dt.datetime(2026, 1, 1, 10, tzinfo=dt.timezone(dt.timedelta(hours=2)))
+        assert _apply(policy, [value]) == ["2026-01-01T10:00:00+02:00"]
+
+    def test_empty_string_to_oracle_as_space(self) -> None:
+        policy = _policy(_col("c", sqltypes.String(10)), _col("c", sqltypes.String(10)), empty_string_policy="space")
+        assert _apply(policy, ["", "a", None]) == [" ", "a", None]
+
+    def test_empty_string_to_oracle_as_error(self) -> None:
+        policy = _policy(_col("c", sqltypes.String(10)), _col("c", sqltypes.String(10)), empty_string_policy="error")
+        with pytest.raises(DumpError) as info:
+            _apply(policy, ["a", ""])
+        assert info.value.code == "DUMP_EMPTY_STRING_TO_ORACLE"
+
+    def test_empty_string_policy_only_applies_to_oracle_targets(self) -> None:
+        src, dst = _col("c", sqltypes.String(10)), _col("c", sqltypes.String(10))
+        assert _policy(src, dst, target="postgresql", empty_string_policy="space").transforms == {}
+
+    def test_nan_as_error(self) -> None:
+        policy = _policy(_col("c", sqltypes.Float()), _col("c", sqltypes.Float()), nan_policy="error")
+        assert _apply(policy, [1.5, None]) == [1.5, None]
+        with pytest.raises(DumpError) as info:
+            _apply(policy, [float("nan")])
+        assert info.value.code == "DUMP_NAN_VALUE"
+
+    def test_zero_dates_as_null(self) -> None:
+        src, dst = _col("c", sqltypes.Date()), _col("c", sqltypes.Date())
+        policy = _policy(src, dst, source="mariadb", target="postgresql", zero_date_policy="null")
+        assert _apply(policy, ["0000-00-00", dt.date(2026, 1, 1)]) == [None, dt.date(2026, 1, 1)]
+
+
+# ── type_warnings ───────────────────────────────────────────────────────────────────────────────────────────────
+
+
+def _codes(src: Any, dst: Any, target: str = "postgresql", policy: str = "null") -> list[str]:
+    return [code for code, _ in type_warnings(src, dst, target, empty_string_policy=policy)]
+
+
+class TestTypeWarnings:
+    def test_shorter_text(self) -> None:
+        assert _codes(_col("c", sqltypes.String(50)), _col("c", sqltypes.String(10))) == ["TYPE_NARROWING"]
+
+    def test_narrower_numeric(self) -> None:
+        src, dst = _col("c", sqltypes.Numeric(12, 4)), _col("c", sqltypes.Numeric(10, 2))
+        assert _codes(src, dst) == ["TYPE_NARROWING"]
+
+    def test_lob_to_varchar(self) -> None:
+        assert _codes(_col("c", sqltypes.Text()), _col("c", sqltypes.String(4000))) == ["TYPE_LOB_TO_VARCHAR"]
+
+    def test_zone_loss(self) -> None:
+        src, dst = _col("c", postgresql.TIMESTAMP(timezone=True)), _col("c", sqltypes.DateTime())
+        assert _codes(src, dst) == ["TYPE_TZ_LOSS"]
+
+    def test_oracle_empty_string_on_not_null(self) -> None:
+        src, dst = _col("c", sqltypes.String(10)), _col("c", sqltypes.String(10), nullable=False)
+        assert _codes(src, dst, target="oracle") == ["ORACLE_EMPTY_STRING"]
+        assert _codes(src, dst, target="oracle", policy="space") == []
+
+    def test_compatible_pair_has_no_warnings(self) -> None:
+        assert _codes(_col("c", sqltypes.String(10)), _col("c", sqltypes.String(20))) == []
+
+
+# ── keep_nan en la normalización de bulk ────────────────────────────────────────────────────────────────────────
+
+
+def test_keep_nan_restores_nan_and_keeps_none() -> None:
+    df = pd.DataFrame({"x": pd.Series([float("nan"), None, 1.5], dtype=object)})
+    _, [default] = dataframe_to_sql_columns(df)
+    _, [kept] = dataframe_to_sql_columns(df, keep_nan=True)
+
+    assert default == [None, None, 1.5]
+    assert math.isnan(kept[0]) and kept[1:] == [None, 1.5]
+
+
+# ── DumpOrchestrator ────────────────────────────────────────────────────────────────────────────────────────────
+
+
+def _config(tmp_path: Path, **kw: Any) -> DumpConfig:
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    src = create_engine(f"sqlite:///{tmp_path / 'src.db'}")
+    dst = create_engine(f"sqlite:///{tmp_path / 'dst.db'}")
+    with src.begin() as conn:
+        conn.execute(text("CREATE TABLE t (id INTEGER PRIMARY KEY, name VARCHAR(50))"))
+        conn.execute(text("INSERT INTO t VALUES (1, 'corto')"))
+    with dst.begin() as conn:
+        conn.execute(text("CREATE TABLE t (id INTEGER PRIMARY KEY, name VARCHAR(10))"))
+    out = tmp_path / "out"
+    out.mkdir(exist_ok=True)
+    return DumpConfig(source_engine=src, target_engine=dst, tables=["t"], output_dir=out, **kw)
+
+
+class TestOrchestrator:
+    def test_plan_warns_about_narrowing(self, tmp_path: Path) -> None:
+        plan = DumpOrchestrator(_config(tmp_path)).plan()
+        assert [w.code for w in plan.warnings if w.code.startswith("TYPE_")] == ["TYPE_NARROWING"]
+
+    def test_type_check_off_has_no_type_warnings(self, tmp_path: Path) -> None:
+        plan = DumpOrchestrator(_config(tmp_path, type_check="off")).plan()
+        assert not [w for w in plan.warnings if w.code.startswith("TYPE_")]
+
+    def test_profile_data_drops_the_warning_when_the_data_fits(self, tmp_path: Path) -> None:
+        plan = DumpOrchestrator(_config(tmp_path, profile_data=True)).plan()
+        assert not [w for w in plan.warnings if w.code == "TYPE_NARROWING"]
+
+    def test_type_warnings_do_not_change_the_fingerprint(self, tmp_path: Path) -> None:
+        warn = DumpOrchestrator(_config(tmp_path / "a")).plan().fingerprint()
+        off = DumpOrchestrator(_config(tmp_path / "b", type_check="off")).plan().fingerprint()
+        assert warn == off
+
+    def test_strict_fails_before_writing(self, tmp_path: Path) -> None:
+        config = _config(tmp_path, type_check="strict")
+        with pytest.raises(DumpError) as info:
+            DumpOrchestrator(config).run()
+        assert info.value.code == "DUMP_TYPE_CHECK_FAILED"
+        with config.target_engine.connect() as conn:
+            assert conn.execute(text("SELECT COUNT(*) FROM t")).scalar() == 0
+
+    def test_warn_still_dumps(self, tmp_path: Path) -> None:
+        config = _config(tmp_path)
+        DumpOrchestrator(config).run()
+        with config.target_engine.connect() as conn:
+            assert conn.execute(text("SELECT name FROM t")).scalar() == "corto"
+
+    def test_select_list_uses_the_projection(self, tmp_path: Path) -> None:
+        orchestrator = DumpOrchestrator(_config(tmp_path))
+        orchestrator._read_plans = {"t": orchestrator_read_plan({"name": "UPPER(name)"})}
+        assert orchestrator._select_list("t", ["id", "name"]) == "id, UPPER(name) AS name"
+
+
+def orchestrator_read_plan(expressions: dict[str, str]) -> Any:
+    from util_bbdd.dump.orchestrator import _ReadPlan
+
+    return _ReadPlan(expressions=expressions)
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "code"),
+    [
+        ("type_check", "loose", "DUMP_TYPE_CHECK_INVALID"),
+        ("timezone_policy", "local", "DUMP_TIMEZONE_POLICY_INVALID"),
+        ("empty_string_policy", "blank", "DUMP_EMPTY_STRING_POLICY_INVALID"),
+        ("nan_policy", "zero", "DUMP_NAN_POLICY_INVALID"),
+        ("zero_date_policy", "min", "DUMP_ZERO_DATE_POLICY_INVALID"),
+        ("unsupported_columns", "drop", "DUMP_UNSUPPORTED_COLUMNS_INVALID"),
+    ],
+)
+def test_invalid_options_are_rejected(tmp_path: Path, field: str, value: str, code: str) -> None:
+    with pytest.raises(InvalidArgumentError) as info:
+        _config(tmp_path, **{field: value})
+    assert info.value.code == code

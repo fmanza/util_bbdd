@@ -293,6 +293,7 @@ class BulkCrud:
             execution_options.update_via_staging and self.engine.dialect.name in STAGING_UPDATE_DIALECTS
         )
         self._strip_strings: bool = execution_options.strip_strings
+        self._keep_nan: bool = execution_options.keep_nan
         self._reflect_foreign_keys: bool = execution_options.reflect_foreign_keys
         self._prefetch_blocks: bool = options.batch.prefetch_blocks
         #: Resultado de la última carga paralela de un ``bulk_*_from_df`` (None si no hubo).
@@ -1443,7 +1444,10 @@ class BulkCrud:
         targets = column_targets(tabla, (str(column) for column in df.columns))  # L1.2
         for start in range(0, len(df), size):
             records: list[dict[str, Any]] = dataframe_to_sql_records(
-                df.iloc[start : start + size], strip_strings=self._strip_strings, targets=targets
+                df.iloc[start : start + size],
+                strip_strings=self._strip_strings,
+                targets=targets,
+                keep_nan=self._keep_nan,
             )
             restore_binary_values(records, tabla)  # P-21
             yield records
@@ -1454,7 +1458,10 @@ class BulkCrud:
         for start in range(0, len(df), size):
             block = SqlColumns(
                 *dataframe_to_sql_columns(
-                    df.iloc[start : start + size], strip_strings=self._strip_strings, targets=targets
+                    df.iloc[start : start + size],
+                    strip_strings=self._strip_strings,
+                    targets=targets,
+                    keep_nan=self._keep_nan,
                 )
             )
             restore_binary_values(block, tabla)  # P-21

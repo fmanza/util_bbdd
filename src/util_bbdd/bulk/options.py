@@ -169,6 +169,9 @@ class ExecutionOptions:
         strip_strings: Quita los espacios de los extremos de las cadenas. ``dump`` lo desactiva (copia fiel, PD-05).
         reflect_foreign_keys: La reflexión de la tabla destino lee sus FK. ``BulkCrud`` no las usa: con ``False`` la
             reflexión es más barata (``dump``, Q9).
+        keep_nan: Escribe los ``NaN`` de ``float`` tal cual en lugar de convertirlos en ``NULL`` (9.1.0). Solo en
+            ``DataFrame`` de ``dtype=object``, donde ``None`` y ``NaN`` se distinguen; lo usa ``dump`` con
+            ``DumpConfig.nan_policy="keep"``. El motor destino debe admitir ``NaN`` en la columna (``float``).
     """
 
     fast_executemany: bool = True
@@ -178,6 +181,7 @@ class ExecutionOptions:
     update_via_staging: bool = True
     strip_strings: bool = True
     reflect_foreign_keys: bool = True
+    keep_nan: bool = False
 
 
 @dataclass(frozen=True, kw_only=True)

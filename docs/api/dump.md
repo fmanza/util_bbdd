@@ -51,6 +51,13 @@ flowchart TD
 | `collect_row_counts` | `bool` | `True` | `COUNT(*)` en origen y destino por tabla para la volumetría del informe; `False` los omite (`-1`, «—» en el Excel). Desde 9.1.0 los dos recuentos de cada tabla van a la vez, con una conexión de cada engine (uno tras otro si es el mismo engine o SQLite) |
 | `max_chunk_bytes` | `int \| None` | `None` | 9.1.0. Tope aproximado de bytes por lote de lectura. Con LOB grandes, cada tabla se lee en lotes de `max_chunk_bytes // bytes por fila` filas (estimados con una muestra de 32 filas), como mucho `chunk_size`. Reduce la memoria pico (BLOB de 4 KB–1 MB, 16 MB: −33 % hacia MariaDB, −36 % hacia PostgreSQL) y evita paquetes demasiado grandes hacia MySQL/MariaDB; con él, el aviso de `max_allowed_packet` no se emite |
 | `server_side_copy` | `"off" \| "auto"` | `"off"` | 9.1.0. Con `"auto"`, el mismo motor en origen y destino (PostgreSQL, MySQL/MariaDB, SQL Server, Oracle) y `on_error="raise"`: cada tabla se copia dentro del servidor con un `INSERT … SELECT`, sin pasar las filas por Python, si la conexión del destino ve la tabla del origen (sonda `WHERE 1=0`). Si la sonda o el `INSERT` fallan, se deshace y la tabla va por la vía normal. Diferencias: los valores los convierte el motor (un `NaN` sigue siendo `NaN`), la tabla no tiene registro en la auditoría de `bulk` y el progreso da una actualización por tabla. Identidad: `OVERRIDING SYSTEM VALUE` en PostgreSQL, `SET IDENTITY_INSERT` en SQL Server; una identidad `ALWAYS` de Oracle va por la vía normal |
+| `type_check` | `"warn" \| "strict" \| "off"` | `"warn"` | 9.1.0. Comprobación de tipos columna a columna en `plan()`: avisos `TYPE_NARROWING`, `TYPE_LOB_TO_VARCHAR`, `TYPE_TZ_LOSS`, `TYPE_UNSUPPORTED_SOURCE` y `ORACLE_EMPTY_STRING`. Con `"strict"`, `run()` lanza `DumpError` (`DUMP_TYPE_CHECK_FAILED`) antes de escribir si hay alguno. No cambian la huella del plan |
+| `profile_data` | `bool` | `False` | 9.1.0. Con `type_check`, mide el texto más largo de cada columna con `TYPE_NARROWING` (`MAX(LENGTH)`, una consulta por columna) y quita el aviso si los datos caben |
+| `timezone_policy` | `"naive" \| "utc" \| "offset_text"` | `"naive"` | 9.1.0. Fechas con zona del origen. `"naive"`: como antes (Oracle entrega la hora local sin zona). `"utc"`: el instante en UTC (con zona si el destino la tiene; Oracle se lee con `SYS_EXTRACT_UTC`). `"offset_text"`: texto ISO 8601 con el desplazamiento, para destinos de texto |
+| `empty_string_policy` | `"null" \| "space" \| "error"` | `"null"` | 9.1.0. Cadenas vacías hacia Oracle, que las guarda como `NULL`. `"space"`: se escribe `' '`; `"error"`: `DumpError` (`DUMP_EMPTY_STRING_TO_ORACLE`) |
+| `nan_policy` | `"null" \| "error" \| "keep"` | `"null"` | 9.1.0. `NaN` de columnas numéricas. `"null"`: como antes; `"error"`: `DumpError` (`DUMP_NAN_VALUE`); `"keep"`: se escribe `NaN` (destinos con `NaN` en `float`: PostgreSQL, Oracle `BINARY_DOUBLE`) |
+| `zero_date_policy` | `"error" \| "null"` | `"error"` | 9.1.0. Fechas cero (`0000-00-00`) de MySQL/MariaDB. `"error"`: como antes (el destino las rechaza); `"null"`: se escriben como `NULL` |
+| `unsupported_columns` | `"error" \| "skip" \| "as_text"` | `"error"` | 9.1.0. Columnas del origen de un tipo que SQLAlchemy no reconoce y el volcado no sabe leer (p. ej. `SDO_GEOMETRY`). `"skip"`: no se copian; `"as_text"`: se leen como texto (`TO_CHAR`, `CAST … AS NVARCHAR(MAX)`…) |
 | `row_count_mode` | `"exact" \| "estimate"` | `"exact"` | 9.1.0. Con `"estimate"`, `source_rows` (total del progreso y cota de `parallel_pk_ranges="auto"`) sale de las estadísticas del catálogo con [`estimate_row_counts`](metadata_autodoc.md#estimate_row_counts), sin `COUNT(*)`; una tabla sin estadísticas se cuenta. El destino se cuenta siempre: las filas cargadas son exactas |
 | `commit_every_n_chunks` | `int \| None` | `None` | Confirma cada N lotes en lugar de una transacción por tabla (acota el undo/redo log) |
 | `sync_pk_sequences` | `bool` | `True` | Resincronizar contadores PK tras la carga |
@@ -105,7 +112,13 @@ Si falla la introspección lanza `DumpError`.
 Códigos de `DumpPlanWarning.code` (`DumpWarningCode`): `MISSING_TARGET`, `NO_COMMON_COLUMNS`, `SKIPPED_COLUMNS`,
 `REQUIRED_TARGET_COLUMNS` (la carga de la tabla fallará), `GENERATED_TARGET_COLUMNS` (9.1.0: columnas que calcula el
 motor en el destino, calculadas o `rowversion`; no se copian), `OUTSIDE_REFERENCES`, `FK_CYCLE`,
-`CONSTRAINTS_NOT_MANAGED` y `SQLITE_SOURCE`.
+`CONSTRAINTS_NOT_MANAGED`, `SQLITE_SOURCE` y, con `type_check` (9.1.0), `TYPE_NARROWING`, `TYPE_LOB_TO_VARCHAR`,
+`TYPE_TZ_LOSS`, `TYPE_UNSUPPORTED_SOURCE` y `ORACLE_EMPTY_STRING`.
+
+**Proyección en el origen (9.1.0).** Sin opciones, el volcado lee con una expresión SQL los tipos que el driver no
+entrega en un formato que el destino acepte: `money` de PostgreSQL (`::numeric`), `BIT(n>1)` de MySQL/MariaDB (texto de
+bits), `INTERVAL YEAR TO MONTH` de Oracle (`'1 years 2 months'`) y `sql_variant` de SQL Server (`NVARCHAR(4000)`).
+Antes esas tablas fallaban. Las tablas con proyección o políticas de valores no usan `server_side_copy`.
 
 ```python
 from util_bbdd.dump import DumpOrchestrator

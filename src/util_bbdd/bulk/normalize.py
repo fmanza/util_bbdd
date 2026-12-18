@@ -190,7 +190,11 @@ def normalize_records_for_sql(records: Sequence[dict[Any, Any]]) -> list[dict[st
 
 
 def dataframe_to_sql_records(
-    df: pd.DataFrame, *, strip_strings: bool = True, targets: Mapping[str, ColumnTarget] | None = None
+    df: pd.DataFrame,
+    *,
+    strip_strings: bool = True,
+    targets: Mapping[str, ColumnTarget] | None = None,
+    keep_nan: bool = False,
 ) -> list[dict[str, Any]]:
     """Registros normalizados para SQL a partir de un DataFrame, preparados por columnas.
 
@@ -210,13 +214,17 @@ def dataframe_to_sql_records(
     Returns:
         Lista de diccionarios ``{str(columna): valor}``, uno por fila.
     """
-    keys, columns = dataframe_to_sql_columns(df, strip_strings=strip_strings, targets=targets)
+    keys, columns = dataframe_to_sql_columns(df, strip_strings=strip_strings, targets=targets, keep_nan=keep_nan)
     # Sin columnas, zip() no produce filas: igual que to_dict, que devuelve [] aunque haya filas.
     return [dict(zip(keys, row, strict=True)) for row in zip(*columns, strict=True)]
 
 
 def dataframe_to_sql_columns(
-    df: pd.DataFrame, *, strip_strings: bool = True, targets: Mapping[str, ColumnTarget] | None = None
+    df: pd.DataFrame,
+    *,
+    strip_strings: bool = True,
+    targets: Mapping[str, ColumnTarget] | None = None,
+    keep_nan: bool = False,
 ) -> tuple[list[str], list[list[Any]]]:
     """Los mismos valores que :func:`dataframe_to_sql_records`, por columnas y sin construir un diccionario por fila.
 
@@ -226,12 +234,27 @@ def dataframe_to_sql_columns(
     Returns:
         ``(claves, columnas)``: ``str(columna)`` de cada columna y la lista de valores normalizados de cada una, en el
         orden del DataFrame (con los nombres repetidos que tenga).
+
+    Con ``keep_nan=True`` los ``NaN`` de ``float`` del DataFrame vuelven a su sitio tras la normalización, que los
+    convierte en ``None`` (``DumpConfig.nan_policy="keep"``, 9.1.0).
     """
     keys: list[str] = [str(column) for column in df.columns]
     targets = targets or {}
-    return keys, [
-        _normalize_column(df.iloc[:, index], strip_strings, targets.get(key)) for index, key in enumerate(keys)
-    ]
+    columns = [_normalize_column(df.iloc[:, index], strip_strings, targets.get(key)) for index, key in enumerate(keys)]
+    if keep_nan:
+        columns = [_restore_nan(list(df.iloc[:, index]), column) for index, column in enumerate(columns)]
+    return keys, columns
+
+
+def _restore_nan(original: list[Any], normalized: list[Any]) -> list[Any]:
+    """Devuelve a ``normalized`` los ``NaN`` de ``float`` de ``original`` (``keep_nan``); sin ``NaN``, la misma lista."""
+    positions = [i for i, value in enumerate(original) if isinstance(value, (float, np.floating)) and math.isnan(value)]
+    if not positions:
+        return normalized
+    restored = list(normalized)
+    for i in positions:
+        restored[i] = float("nan")
+    return restored
 
 
 def _normalize_column(series: pd.Series, strip_strings: bool = True, target: ColumnTarget | None = None) -> list[Any]:

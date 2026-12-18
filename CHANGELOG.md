@@ -25,6 +25,15 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
   grandes se lee en lotes de `max_chunk_bytes // bytes por fila` filas (muestra de 32 filas), como mucho `chunk_size`.
   BLOB de 4 KB–1 MB con 16 MiB: memoria pico −33 % hacia MariaDB y −36 % hacia PostgreSQL, y −9 % de tiempo. Con él no
   se emite el aviso de `max_allowed_packet`. Por defecto `None` (como antes).
+- Comprobación de tipos y políticas de valores en el volcado (L3.1 y L3.2, TY-01/03/09, D-02). `DumpConfig` gana
+  `type_check` (`"warn"` por defecto: avisos `TYPE_NARROWING`, `TYPE_LOB_TO_VARCHAR`, `TYPE_TZ_LOSS`,
+  `TYPE_UNSUPPORTED_SOURCE` y `ORACLE_EMPTY_STRING` en `plan()`, fuera de la huella; `"strict"` falla antes de
+  escribir con `DUMP_TYPE_CHECK_FAILED`), `profile_data`, `timezone_policy`, `empty_string_policy`, `nan_policy`,
+  `zero_date_policy` y `unsupported_columns`. Sus valores por defecto dejan los datos como antes. El origen se lee con
+  una proyección SQL para `money` de PostgreSQL, `BIT(n)` de MySQL/MariaDB, `INTERVAL YEAR TO MONTH` de Oracle y
+  `sql_variant` de SQL Server, que antes hacían fallar la tabla. `ExecutionOptions(keep_nan=True)` en `BulkCrud`
+  escribe los `NaN` en lugar de `NULL` (lo usa `nan_policy="keep"`). Códigos nuevos: `DUMP_TYPE_CHECK_FAILED`,
+  `DUMP_EMPTY_STRING_TO_ORACLE`, `DUMP_NAN_VALUE` y los `DUMP_*_INVALID` de cada opción.
 - `MigrationPlanner.type_choices()` ofrece más tipos elegibles (L1.5, TY-13 nivel A): texto largo hacia Oracle como
   `VARCHAR2(4000 CHAR)` (en lugar de `CLOB`), hacia SQL Server como `VARCHAR(MAX)` (en lugar de `NVARCHAR(MAX)`),
   `UUID` nativo en MariaDB 10.7+, `JSON` desde `JSONB` hacia MariaDB/MySQL, `JSON` nativo de SQL Server 2025 y
