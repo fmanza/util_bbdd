@@ -140,10 +140,11 @@ class TestResolveMariadbTypeSQLServer:
     def test_bool_maps_to_bit(self) -> None:
         assert resolve_mariadb_type_sqlserver("BOOL").sqlserver_type == "BIT"  # type: ignore[union-attr]
 
-    def test_tinyint_has_warning(self) -> None:
+    def test_tinyint_is_smallint(self) -> None:
         m = resolve_mariadb_type_sqlserver("TINYINT")
         assert m is not None
-        assert m.severity == "WARNING"  # signed vs unsigned
+        assert m.sqlserver_type == "SMALLINT"  # 9.1.0: cubre el rango con signo de MariaDB
+        assert m.severity == "INFO"
 
     def test_blob_maps_to_varbinary_max(self) -> None:
         assert resolve_mariadb_type_sqlserver("BLOB").sqlserver_type == "VARBINARY(MAX)"  # type: ignore[union-attr]

@@ -20,6 +20,10 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
   `INT`/`INTEGER`, con un aviso `INFO` de rango, y sus FK toman el mismo tipo. `NUMBER` sin ninguna restricción no
   cambia. **Cambia el DDL generado**: un plan guardado con 9.0.1 da otra `MigrationPlan.fingerprint()` al volver a
   planificarlo.
+- `MigrationPlanner` de MariaDB/MySQL a SQL Server: `TINYINT` pasa a `SMALLINT`. `TINYINT` de SQL Server es 0–255 y los
+  valores negativos de MariaDB (-128..127) fallaban al cargar; antes solo había un aviso. `TINYINT` sigue disponible con
+  `type_overrides={"TINYINT": "TINYINT"}` (código de elección nuevo `TYPE_CHOICE_NARROWER_RANGE`). **Cambia el DDL
+  generado** y la fixture `tests/fixtures/migrate_type_maps.json` (regenerada a mano: solo cambia esa entrada).
 
 ## [9.0.1] - 2026-12-17
 

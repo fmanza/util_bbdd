@@ -140,6 +140,7 @@ def test_sqlserver_datetime_defaults_to_timestamp_3() -> None:
         ("oracle", "sqlserver", "DATE", "DATETIME2(0)", "DATETIME2(0)"),
         ("mariadb", "postgresql", "timestamp(3)", "TIMESTAMP", "TIMESTAMP(3)"),
         ("mariadb", "sqlserver", "timestamp", "DATETIMEOFFSET", "DATETIMEOFFSET(0)"),
+        ("mariadb", "sqlserver", "tinyint", "TINYINT", "TINYINT"),  # 9.1.0: SMALLINT por defecto
         ("sqlserver", "mariadb", "datetimeoffset(7)", "DATETIME", "DATETIME(6)"),  # acotado al máximo de MariaDB
     ],
 )

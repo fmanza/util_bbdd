@@ -84,6 +84,7 @@ _DATE_HAS_TIME = "TYPE_CHOICE_DATE_HAS_TIME"
 _TIME_ZONE = "TYPE_CHOICE_TIME_ZONE"
 _NATIVE = "TYPE_CHOICE_NATIVE_TYPE"
 _RANGE = "TYPE_CHOICE_SAME_RANGE"
+_NARROWER = "TYPE_CHOICE_NARROWER_RANGE"
 
 _JSON_ORACLE = "Oracle 21c+ tiene tipo JSON nativo; CLOB en versiones anteriores"
 _XML_ORACLE = "Oracle tiene XMLTYPE (valida el XML); CLOB lo guarda como texto"
@@ -201,6 +202,14 @@ _CATALOG: dict[tuple[str, str], dict[str, TypeChoice]] = {
         ),
     },
     ("mariadb", "sqlserver"): {
+        "TINYINT": _choice(
+            "TINYINT",
+            "SMALLINT",
+            ("TINYINT",),
+            _NARROWER,
+            "TINYINT de SQL Server es 0–255: solo vale si la columna no tiene negativos (p. ej. TINYINT UNSIGNED); "
+            "SMALLINT cubre el rango de MariaDB",
+        ),
         "TIMESTAMP": _choice(
             "TIMESTAMP",
             "DATETIME2",

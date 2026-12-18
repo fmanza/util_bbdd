@@ -104,6 +104,7 @@ planner = MigrationPlanner("mariadb", "oracle", type_overrides={"DATETIME": "TIM
 | Oracle → SQL Server | `DATE` | `DATETIME2` | `DATE`, `DATETIME2(0)` |
 | MariaDB/MySQL → PostgreSQL | `TIMESTAMP` | `TIMESTAMPTZ` | `TIMESTAMP` |
 | MariaDB/MySQL → SQL Server | `TIMESTAMP` | `DATETIME2` | `DATETIMEOFFSET` |
+| MariaDB/MySQL → SQL Server | `TINYINT` | `SMALLINT` (9.1.0; antes `TINYINT`, 0–255, y los negativos fallaban) | `TINYINT` (si la columna no tiene negativos) |
 | SQL Server → MariaDB/MySQL | `DATETIMEOFFSET` | `VARCHAR(35)` | `DATETIME` |
 | SQL Server → MariaDB/MySQL | `TINYINT` | `SMALLINT` | `TINYINT UNSIGNED` |
 | Oracle → MariaDB/MySQL | `TIMESTAMP WITH TIME ZONE` | `DATETIME(6)` | `VARCHAR(35)` |

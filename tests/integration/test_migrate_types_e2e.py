@@ -3,6 +3,8 @@
 - ``test_oracle_integer_numbers_are_exact``: TY-02. ``INTEGER`` y ``NUMBER(*,0)`` de Oracle llegan al extractor con
   precisión nula y escala 0 y pasan a un decimal exacto de 38 dígitos; la PK ``NUMBER`` sin precisión pasa a ``BIGINT``.
   El destino guarda ``2**53 + 1`` sin redondear.
+- ``test_mariadb_tinyint_keeps_negative_values``: ``TINYINT`` de MariaDB pasa a ``SMALLINT`` en SQL Server y admite
+  ``-128`` (``TINYINT`` de SQL Server es 0–255).
 
 Usa las conexiones, los espacios de nombres y la limpieza (``ZZVW*`` en Oracle) de ``test_migrate_views_e2e``.
 """
@@ -91,5 +93,24 @@ def test_oracle_integer_numbers_are_exact(pair: tuple[str, str]) -> None:
             conn.execute(text(f"INSERT INTO {name} ({n_int}, {n_star}) VALUES ({BIG}, {BIG})"))
             got = conn.execute(text(f"SELECT {n_int}, {n_star} FROM {name}")).one()
         assert [int(v) for v in got] == [BIG, BIG]
+    finally:
+        engine.dispose()
+
+
+@pytest.mark.parametrize("pair", [("mariadb", "sqlserver")], indirect=True, ids=["mariadb-sqlserver"])
+def test_mariadb_tinyint_keeps_negative_values(pair: tuple[str, str]) -> None:
+    source, target = pair
+    _run(source, SRC, ["CREATE TABLE zzvw_ty_tiny (id INT PRIMARY KEY, t TINYINT)"])
+
+    plan = _plan(source, target)
+
+    table = next(t for t in plan.tables if t.original_name.lower() == "zzvw_ty_tiny")  # type: ignore[attr-defined]
+    assert {c.original_name.lower(): c.target_type for c in table.columns}["t"] == "SMALLINT"
+    _execute(plan, target)
+    engine = _engine(target, DST)
+    try:
+        with engine.connect() as conn:
+            conn.execute(text("INSERT INTO zzvw_ty_tiny (id, t) VALUES (1, -128)"))
+            assert conn.execute(text("SELECT t FROM zzvw_ty_tiny")).scalar_one() == -128
     finally:
         engine.dispose()

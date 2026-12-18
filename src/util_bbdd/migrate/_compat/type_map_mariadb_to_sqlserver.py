@@ -16,15 +16,9 @@ TypeMappingMariaToSQLServer = TypeMapping  # alias (6.0.0): la dataclass común 
 # Clave: DATA_TYPE de INFORMATION_SCHEMA en MAYÚSCULAS, sin parámetros.
 MARIADB_TO_SQLSERVER: dict[str, TypeMappingMariaToSQLServer] = {
     # ── Enteros ──────────────────────────────────────────────────────────────────
-    # TINYINT: MariaDB signed (-128..127) vs SQL Server unsigned (0..255) — aviso
-    "TINYINT": TypeMappingMariaToSQLServer(
-        "TINYINT",
-        "TINYINT",
-        warning_msg="TINYINT MariaDB signed (-128..127) vs SQL Server TINYINT unsigned (0..255); revisar valores negativos",
-        severity="WARNING",
-        ddl_comment="-- AVISO: TINYINT rango distinto (MariaDB signed vs SS unsigned 0-255)",
-        requires_ddl_comment=True,
-    ),
+    # TINYINT: MariaDB signed (-128..127) vs SQL Server unsigned (0..255). SMALLINT cubre los dos rangos (9.1.0; antes
+    # TINYINT con aviso y los negativos fallaban al cargar). TINYINT sigue disponible en type_overrides.
+    "TINYINT": TypeMappingMariaToSQLServer("TINYINT", "SMALLINT"),
     "BOOL": TypeMappingMariaToSQLServer("BOOL", "BIT"),
     "BOOLEAN": TypeMappingMariaToSQLServer("BOOLEAN", "BIT"),
     "SMALLINT": TypeMappingMariaToSQLServer("SMALLINT", "SMALLINT"),

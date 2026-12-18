@@ -114,11 +114,12 @@ class TestColumnTypeMappingSQLServer:
         result = self.t.transform([_table(columns=[col])])[0]
         assert result.columns[0].target_type == "VARBINARY(MAX)"
 
-    def test_tinyint_maps_with_warning(self) -> None:
+    def test_tinyint_maps_to_smallint(self) -> None:
+        # 9.1.0: SMALLINT cubre -128..127 de MariaDB (TINYINT de SQL Server es 0..255 y los negativos fallaban)
         col = _col(mariadb_type="TINYINT", char_length=None)
         result = self.t.transform([_table(columns=[col])])[0]
-        assert result.columns[0].target_type == "TINYINT"
-        assert any(w.severity == "WARNING" for w in result.columns[0].warnings)
+        assert result.columns[0].target_type == "SMALLINT"
+        assert not any(w.severity == "WARNING" for w in result.columns[0].warnings)
 
     def test_binary_maps_to_binary_with_length(self) -> None:
         col = _col(mariadb_type="BINARY", char_length=16)
