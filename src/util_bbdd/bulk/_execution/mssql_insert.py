@@ -14,7 +14,7 @@ import logging
 import threading
 
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, ClassVar
 
 from sqlalchemy import Table, text
 from sqlalchemy.sql.dml import Insert
@@ -37,7 +37,16 @@ class MSSQLOpenJsonInsertStrategy:
     registros no tienen todos las mismas claves, o la base de datos no tiene ``OPENJSON``, ese lote va por
     ``executemany``. Las estrategias del resolver se comparten entre hilos: solo se guarda en caché el texto de la
     sentencia por tabla y columnas.
+
+    H-1 (ola 15): pymssql escribe los binarios como literales hexadecimales en el texto de la sentencia y SQLAlchemy
+    junta las filas del ``executemany`` en un ``INSERT … VALUES`` de varias filas. Un lote de 400 filas con 130 MB de
+    ``VARBINARY(MAX)`` era una sentencia de más de 260 MB y el servidor cortaba la conexión. Por eso un lote que va por
+    ``executemany`` se envía en trozos de :attr:`max_executemany_bytes` de ``bytes`` y ``str`` como mucho (una fila
+    mayor va sola), dentro de la misma transacción.
     """
+
+    #: Bytes de valores ``bytes``/``str`` por llamada a ``executemany`` (H-1).
+    max_executemany_bytes: ClassVar[int] = 16 * 1024 * 1024
 
     def __init__(self) -> None:
         self._sql: dict[tuple[str, tuple[str, ...]], str] = {}
@@ -48,10 +57,28 @@ class MSSQLOpenJsonInsertStrategy:
             return
         payload = self._payload(stmt, records)
         if payload is None or not MSSQLOpenJsonDeleteStrategy._openjson_available(connection):  # noqa: SLF001
-            connection.execute(stmt, list(records))
+            for part in self._byte_bounded(records):
+                connection.execute(stmt, part)
             return
         table, cols, data = payload
         connection.execute(text(self._statement(table, cols, connection.dialect)), {"j": data})
+
+    @classmethod
+    def _byte_bounded(cls, records: Sequence[Mapping[str, Any]]) -> list[list[Mapping[str, Any]]]:
+        """``records`` en trozos consecutivos de :attr:`max_executemany_bytes` como mucho (H-1)."""
+        limit = cls.max_executemany_bytes
+        parts: list[list[Mapping[str, Any]]] = []
+        current: list[Mapping[str, Any]] = []
+        size = 0
+        for record in records:
+            row = sum(len(value) for value in record.values() if isinstance(value, (bytes, str)))
+            if current and size + row > limit:
+                parts.append(current)
+                current, size = [], 0
+            current.append(record)
+            size += row
+        parts.append(current)
+        return parts
 
     @staticmethod
     def _payload(stmt: Any, records: Sequence[Mapping[str, Any]]) -> tuple[Table, tuple[str, ...], str] | None:

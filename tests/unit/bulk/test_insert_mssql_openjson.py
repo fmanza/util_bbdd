@@ -122,6 +122,20 @@ def test_batches_that_would_not_be_exact_go_by_executemany(records: list[dict[st
     connection.execute.assert_called_once_with(stmt, records)
 
 
+def test_large_binary_batches_go_by_executemany_in_byte_bounded_slices(monkeypatch: pytest.MonkeyPatch) -> None:
+    """H-1 (ola 15): pymssql envía los binarios como literales hexadecimales en el texto de la sentencia; un lote de 400
+    filas con 130 MB de BLOB cortaba la conexión. El lote se envía en trozos de ``max_executemany_bytes`` como mucho."""
+    monkeypatch.setattr(MSSQLOpenJsonInsertStrategy, "max_executemany_bytes", 100)
+    connection = _connection()
+    stmt = insert(_ITEMS)
+    records = [{"id": i, "blob": b"x" * size} for i, size in enumerate([60, 30, 20, 150, 10, 10])]
+
+    MSSQLOpenJsonInsertStrategy().execute(connection=connection, stmt=stmt, records=records)
+
+    slices = [call.args[1] for call in connection.execute.call_args_list]
+    assert [[r["id"] for r in part] for part in slices] == [[0, 1], [2], [3], [4, 5]]
+
+
 def test_text_statements_and_old_compatibility_levels_go_by_executemany() -> None:
     stmt = text("INSERT INTO items (id) VALUES (:id)")
     connection = _connection()

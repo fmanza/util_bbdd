@@ -54,7 +54,8 @@ Commits de util_bbdd (rama `feat/ola15-rendimiento-tipos`):
 | L0.1 | `f55a5dd3` | `scripts/bench_dump_wide.py`, guía de benchmarks y `MEDICIONES.md` (línea base) |
 | L1.1 (B1, P-02) | `d88380b5` | INSERT por OPENJSON en SQL Server con pymssql: 200K −91 %, 1M −90 % |
 | L1.3 (test) | `a571382c` | El recuento de excepciones públicas incluye `DumpPlanChangedError` (se escapó en `ebecfc1d`) |
-| L1.2 (D-01) | (este commit, `fix`) | Adaptador de valores por columna y `NUMBER` sin precisión exacto; 5 casos de L0.2 pasan |
+| L1.2 (D-01) | `9eb7d85c` (`fix`) | Adaptador de valores por columna y `NUMBER` sin precisión exacto; 5 casos de L0.2 pasan |
+| H-1 | (este commit) | `executemany` de pymssql en trozos de 16 MB: `oracle:mssql` con LOB pasa de no terminar a ~52 s |
 
 Commits de util_bbdd_web (parte A, API ya publicada):
 

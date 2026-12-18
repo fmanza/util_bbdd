@@ -148,6 +148,21 @@ def test_binary_batches_keep_the_current_path(engine: Engine, pair: tuple[Table,
     assert _rows(engine, pair[0]) == _rows(engine, pair[1])
 
 
+def test_large_binary_batches_are_sent_in_byte_bounded_slices(
+    engine: Engine, pair: tuple[Table, Table], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """H-1: con binarios, el ``executemany`` va en trozos acotados por bytes y la tabla queda igual."""
+    from util_bbdd.bulk._execution.mssql_insert import MSSQLOpenJsonInsertStrategy
+
+    monkeypatch.setattr(MSSQLOpenJsonInsertStrategy, "max_executemany_bytes", 3000)
+    df = _frame(with_binary=True)
+    df["raw"] = [bytes([i]) * 2000 for i in range(4)]
+    seen = _insert_both(engine, pair, df)
+
+    assert sum(sql.lstrip().upper().startswith("INSERT") for sql in seen) == 4  # una fila por trozo
+    assert _rows(engine, pair[0]) == _rows(engine, pair[1])
+
+
 @pytest.mark.parametrize("pair", [True], indirect=True)
 def test_identity_values_are_kept_and_identity_insert_is_turned_off(engine: Engine, pair: tuple[Table, Table]) -> None:
     seen = _insert_both(engine, pair, _frame())

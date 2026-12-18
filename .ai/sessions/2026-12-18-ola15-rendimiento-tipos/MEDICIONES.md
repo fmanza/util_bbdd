@@ -95,3 +95,12 @@ Volcado completo (`bench_dump_wide.py`, 400 filas, 3 rondas alternas; `build/log
 
 Puerta del volcado (−15 %): **no superada**; la preparación de los BLOB no era el cuello de botella (lo son el driver y la
 red). L1.2 se publica como `fix(bulk)` por la fidelidad (5 casos de L0.2 pasan) y la preparación más barata.
+
+## H-1 · LOB hacia SQL Server con pymssql
+
+`bench_dump_wide.py run --pairs oracle:mssql --rows 400` (`build/logs/ola15/wide_h1/`), trozos de 16 MB:
+
+| Versión | OK/n | Total (s) | Escritura (s) | RSS pico |
+|---|---|---|---|---|
+| v9.0.1 y rama F0 (L0.1) | 0/3 | — (corte tras 250–308 s) | — | 1,0–1,3 GB |
+| Rama H-1 | 3/3 | 59,4 · 52,1 · 52,0 | 55,0 · 49,8 · 50,0 | 602 MB |

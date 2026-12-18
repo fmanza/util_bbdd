@@ -33,6 +33,10 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- `BulkCrud` y `DumpOrchestrator` hacia SQL Server con `pymssql` (H-1): un lote con binarios grandes no terminaba (con
+  400 filas y 130 MB de `VARBINARY(MAX)`, el servidor cortaba la conexión tras ~250 s, «Unexpected EOF from the
+  server»). pymssql escribe los binarios como literales hexadecimales en la sentencia; ahora el lote se envía en trozos
+  de 16 MB como mucho, en la misma transacción. El mismo volcado tarda ~52 s con 600 MB de memoria pico.
 - `BulkCrud` y `DumpOrchestrator` hacia Oracle (D-01): un `UUID` o un `datetime.time` hacia una columna de texto
   fallaban con `DPY-3002` y ahora se escriben como texto (`str(uuid)`, ISO 8601); un `UUID` hacia un binario se escribe
   con sus 16 bytes y un `timedelta` hacia un entero, en microsegundos. Un `Decimal` hacia un `NUMBER` sin precisión ya
