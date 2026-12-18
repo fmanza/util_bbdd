@@ -95,6 +95,8 @@ from ._support.secondary_indexes import IndexMode, resolve_index_mode
 from ._support.sql_helpers import (
     SqlColumns,
     build_override_identity_text_stmt,
+    column_targets,
+    exact_numeric_binds,
     generate_delete_sql,
     generate_insert_sql,
     generate_insert_sql_override_identity,
@@ -1435,18 +1437,22 @@ class BulkCrud:
         Antes se convertía todo el DataFrame a registros antes del primer lote: el pico de memoria era 3,8–4,7 veces
         el DataFrame al ejecutar y 8,9–9,5 veces al generar SQL (200K filas).
         """
+        targets = column_targets(tabla, (str(column) for column in df.columns))  # L1.2
         for start in range(0, len(df), size):
             records: list[dict[str, Any]] = dataframe_to_sql_records(
-                df.iloc[start : start + size], strip_strings=self._strip_strings
+                df.iloc[start : start + size], strip_strings=self._strip_strings, targets=targets
             )
             restore_binary_values(records, tabla)  # P-21
             yield records
 
     def __sql_blocks(self, df: pd.DataFrame, tabla: Table, size: int) -> Iterator[SqlColumns]:
         """Como :meth:`__record_blocks`, por columnas, para generar SQL sin un diccionario por fila (P-34)."""
+        targets = column_targets(tabla, (str(column) for column in df.columns))  # L1.2
         for start in range(0, len(df), size):
             block = SqlColumns(
-                *dataframe_to_sql_columns(df.iloc[start : start + size], strip_strings=self._strip_strings)
+                *dataframe_to_sql_columns(
+                    df.iloc[start : start + size], strip_strings=self._strip_strings, targets=targets
+                )
             )
             restore_binary_values(block, tabla)  # P-21
             yield block
@@ -1689,6 +1695,7 @@ class BulkCrud:
         tabla = Table(tabla_normalizada, metadata, schema=schema)
         # Q9: sin leer las FK salvo reflect_foreign_keys=True (metadata.reflection, ADR-003 C5)
         reflect_table(self.engine, tabla, foreign_keys=self._reflect_foreign_keys)
+        exact_numeric_binds(tabla)  # L1.2: NUMBER sin precisión de Oracle, sin pasar el Decimal a float
         self._table_cache[tabla_destino] = tabla
         return tabla
 

@@ -60,3 +60,38 @@ Lectura:
 | SQL Server 2022 | pymssql | insert | 200 000 | 58.909 | 3 395 |
 
 Es la referencia de la puerta de L1.1 (pymssql −80 %).
+
+## L1.1 · INSERT por OPENJSON en SQL Server (pymssql)
+
+`scripts/bench_bulk.py --engines mssql --ops insert`, alternando v9.0.1 (worktree, `PYTHONPATH`) y la rama.
+Logs: `build/logs/ola15/bulk_200k_*` y `build/logs/ola15/bulk_1m_*`.
+
+| Filas | v9.0.1 (s) | Rama L1.1 (s) | Mediana | ¿Solapan? |
+|---:|---|---|---:|---|
+| 200K | 58,65 · 58,91 · 58,97 | 4,78 · 5,07 · 5,38 | −91 % | No |
+| 1M | 272,03 · 275,13 | 27,13 · 25,33 | −90 % | No |
+
+Puerta (−80 % con pymssql, 200K y 1M): **superada**. La puerta de pyodbc no se puede medir en este equipo (solo el
+driver ODBC «SQL Server» heredado); la vía OPENJSON solo se activa con pymssql, así que pyodbc no cambia.
+
+## L1.2 · Adaptador de valores por columna
+
+Preparación de un bloque (`dataframe_to_sql_columns` + `restore_binary_values`), 200 filas con BLOB de 1 MB, mediana
+de 7 (`build/logs/ola15/l12_prep_blob.txt`):
+
+| BLOB | Antes | L1.2 |
+|---|---:|---:|
+| UTF-8 válido | 218,1 ms | 0,1 ms |
+| Aleatorio | 92,8 ms | 0,1 ms |
+
+Volcado completo (`bench_dump_wide.py`, 400 filas, 3 rondas alternas; `build/logs/ola15/wide_l12/`):
+
+| Par | v9.0.1 (s) | Rama L1.2 (s) | Mediana |
+|---|---|---|---:|
+| oracle:mariadb | 9,09 · 9,48 · 9,90 | 8,80 · 9,29 · 9,69 | −2 % |
+| oracle:postgresql | 4,59 · 4,62 · 4,96 | 4,38 · 4,40 · 4,77 | −5 % |
+| mssql:postgresql | 4,33 · 4,48 · 4,84 | 4,37 · 4,42 · 4,55 | −1 % |
+| postgresql:oracle | 10,67 · 10,96 · 11,46 | 10,46 · 11,61 · 12,13 | +6 % |
+
+Puerta del volcado (−15 %): **no superada**; la preparación de los BLOB no era el cuello de botella (lo son el driver y la
+red). L1.2 se publica como `fix(bulk)` por la fidelidad (5 casos de L0.2 pasan) y la preparación más barata.

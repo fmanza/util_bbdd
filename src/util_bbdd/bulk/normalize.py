@@ -20,9 +20,10 @@ import datetime
 import decimal
 import json
 import math
+import uuid
 
-from collections.abc import Iterator, Sequence
-from typing import Any
+from collections.abc import Iterator, Mapping, Sequence
+from typing import Any, Literal
 
 import numpy as np
 import pandas as pd
@@ -33,6 +34,12 @@ from pandas.api.extensions import ExtensionDtype
 # category, fechas con zona...). Se usa para que dataframe_to_sql_records sea idéntica a to_dict + normalizar.
 from pandas.core.dtypes.cast import maybe_box_native  # type: ignore[attr-defined]  # no está en pandas-stubs
 from sqlalchemy import JSON, Boolean, DateTime, Float, Integer, LargeBinary, String, Text
+
+#: Familia del tipo de la columna de destino que decide la conversión de sus valores (L1.2, D-01): ``"binary"``,
+#: ``"text"`` o ``"integer"``. Las demás columnas no llevan entrada y sus valores no cambian.
+ColumnTarget = Literal["binary", "text", "integer"]
+
+_ONE_MICROSECOND = datetime.timedelta(microseconds=1)
 
 
 def _detect_type_from_sample(sample: Any) -> Any:
@@ -182,7 +189,9 @@ def normalize_records_for_sql(records: Sequence[dict[Any, Any]]) -> list[dict[st
     return list(iter_normalize_records(records))
 
 
-def dataframe_to_sql_records(df: pd.DataFrame, *, strip_strings: bool = True) -> list[dict[str, Any]]:
+def dataframe_to_sql_records(
+    df: pd.DataFrame, *, strip_strings: bool = True, targets: Mapping[str, ColumnTarget] | None = None
+) -> list[dict[str, Any]]:
     """Registros normalizados para SQL a partir de un DataFrame, preparados por columnas.
 
     Produce exactamente lo mismo que ``normalize_records_for_sql(df.to_dict(orient="records"))`` (mismas claves, orden,
@@ -194,16 +203,21 @@ def dataframe_to_sql_records(df: pd.DataFrame, *, strip_strings: bool = True) ->
         df: DataFrame con las columnas a enviar.
         strip_strings: Si ``True`` (default), quita los espacios de los extremos de las cadenas, como
             ``normalize_sql_literal``. ``False`` las deja intactas (``dump``: copia fiel del origen, PD-05).
+        targets: Familia del tipo de destino por columna (:data:`ColumnTarget`), que adapta los valores que el
+            driver no convertiría: ``bytes`` sin decodificar hacia un binario, ``UUID`` y ``time`` a texto, ``UUID`` a
+            16 bytes, ``timedelta`` a microsegundos hacia un entero (L1.2). ``None`` (default): sin adaptación.
 
     Returns:
         Lista de diccionarios ``{str(columna): valor}``, uno por fila.
     """
-    keys, columns = dataframe_to_sql_columns(df, strip_strings=strip_strings)
+    keys, columns = dataframe_to_sql_columns(df, strip_strings=strip_strings, targets=targets)
     # Sin columnas, zip() no produce filas: igual que to_dict, que devuelve [] aunque haya filas.
     return [dict(zip(keys, row, strict=True)) for row in zip(*columns, strict=True)]
 
 
-def dataframe_to_sql_columns(df: pd.DataFrame, *, strip_strings: bool = True) -> tuple[list[str], list[list[Any]]]:
+def dataframe_to_sql_columns(
+    df: pd.DataFrame, *, strip_strings: bool = True, targets: Mapping[str, ColumnTarget] | None = None
+) -> tuple[list[str], list[list[Any]]]:
     """Los mismos valores que :func:`dataframe_to_sql_records`, por columnas y sin construir un diccionario por fila.
 
     P-34 (performance-audit de serialización SQL 2026-09-25): la generación de SQL renderiza por columnas, así que el
@@ -214,13 +228,18 @@ def dataframe_to_sql_columns(df: pd.DataFrame, *, strip_strings: bool = True) ->
         orden del DataFrame (con los nombres repetidos que tenga).
     """
     keys: list[str] = [str(column) for column in df.columns]
-    return keys, [_normalize_column(df.iloc[:, index], strip_strings) for index in range(df.shape[1])]
+    targets = targets or {}
+    return keys, [
+        _normalize_column(df.iloc[:, index], strip_strings, targets.get(key)) for index, key in enumerate(keys)
+    ]
 
 
-def _normalize_column(series: pd.Series, strip_strings: bool = True) -> list[Any]:
+def _normalize_column(series: pd.Series, strip_strings: bool = True, target: ColumnTarget | None = None) -> list[Any]:
     """Valores normalizados de una columna, idénticos a los de ``to_dict`` + ``normalize_sql_literal``.
 
-    Con ``strip_strings=False`` las cadenas ``str`` se dejan como están en lugar de aplicarles ``strip()``.
+    Con ``strip_strings=False`` las cadenas ``str`` se dejan como están en lugar de aplicarles ``strip()``. Con
+    ``target`` (L1.2), solo las columnas object o de extensión se adaptan al destino: las numpy numéricas y de fecha no
+    tienen valores que adaptar.
     """
     dtype = series.dtype
     if isinstance(dtype, np.dtype) and dtype.kind in "iub":
@@ -241,13 +260,62 @@ def _normalize_column(series: pd.Series, strip_strings: bool = True) -> list[Any
         # P-33 (performance-audit de serialización SQL): ``to_numpy(dtype=object)`` da los mismos objetos que
         # ``list(series)`` y es ~12 veces más rápido con la dtype ``str`` respaldada por pyarrow.
         values: list[Any] = list(series.to_numpy(dtype=object))
+        if target == "binary" and dtype == np.dtype(object):
+            return _normalize_binary_values(values, strip_strings)
         text: list[Any] | None = _normalize_text_values(values, strip_strings)
         if text is not None:
             return text
         if dtype == np.dtype(object) and _is_passthrough(values):
-            return values
-        return _normalize_values(values, box=True, strip_strings=strip_strings)
-    return _normalize_values(list(series), box=isinstance(dtype, ExtensionDtype), strip_strings=strip_strings)
+            return _adapt_values(values, target)
+        return _adapt_values(_normalize_values(values, box=True, strip_strings=strip_strings), target)
+    return _adapt_values(
+        _normalize_values(list(series), box=isinstance(dtype, ExtensionDtype), strip_strings=strip_strings), target
+    )
+
+
+def _normalize_binary_values(values: list[Any], strip_strings: bool = True) -> list[Any]:
+    """Valores de una columna object con destino binario (L1.2): los ``bytes`` se envían sin decodificar.
+
+    ``normalize_sql_literal`` decodifica a ``str`` los ``bytes`` que son UTF-8 válido y ``restore_binary_values`` los
+    volvía a codificar después: dos copias de cada valor, el coste principal con BLOB grandes. ``bytearray`` y
+    ``memoryview`` → ``bytes``; ``UUID`` → sus 16 bytes; ``str`` como en el resto de columnas (``restore_binary_values``
+    la codifica después); el resto (nulos, numpy…) como ``normalize_sql_literal``.
+    """
+    result: list[Any] = []
+    for value in values:
+        kind = type(value)
+        if kind is bytes or value is None:
+            result.append(value)
+        elif kind is bytearray or kind is memoryview:
+            result.append(bytes(value))
+        elif isinstance(value, uuid.UUID):
+            result.append(value.bytes)
+        elif isinstance(value, str):
+            result.append(value.strip() if strip_strings else str(value))
+        else:
+            result.append(normalize_sql_literal(maybe_box_native(value)))
+    return result
+
+
+def _adapt_values(values: list[Any], target: ColumnTarget | None) -> list[Any]:
+    """Convierte los valores que el driver no aceptaría en una columna de la familia ``target`` (L1.2, D-01).
+
+    - ``"text"``: ``UUID`` → ``str``; ``time`` → ISO 8601 (``oracledb`` rechaza los dos).
+    - ``"binary"``: ``UUID`` → 16 bytes.
+    - ``"integer"``: ``timedelta`` → microsegundos.
+
+    El resto de valores no cambia. Sin ``target``, devuelve ``values`` tal cual.
+    """
+    if target == "text":
+        return [
+            str(value) if isinstance(value, uuid.UUID) else value.isoformat() if type(value) is datetime.time else value
+            for value in values
+        ]
+    if target == "binary":
+        return [value.bytes if isinstance(value, uuid.UUID) else value for value in values]
+    if target == "integer":
+        return [value // _ONE_MICROSECOND if isinstance(value, datetime.timedelta) else value for value in values]
+    return values
 
 
 def _normalize_float_values(values: list[Any]) -> list[Any]:

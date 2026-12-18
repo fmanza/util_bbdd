@@ -26,9 +26,18 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
   `ExecutionOptions(insert_via_openjson=False)`. Los lotes con binarios, `datetime` con zona o columnas distintas por
   fila, y las bases con nivel de compatibilidad < 130, siguen por `executemany`. Efecto visible: las columnas
   `DATETIME2` conservan ahora los microsegundos (pymssql con `executemany` los truncaba a milisegundos).
+- `BulkCrud` adapta los valores de cada columna al tipo del destino, decidido una vez por tabla (L1.2, D-01): hacia un
+  binario, los `bytes` se envían sin decodificar a `str` y volver a codificar (preparación de 200 BLOB de 1 MB, de
+  90–220 ms a menos de 1 ms; sin efecto medible en el volcado completo, dominado por el driver).
+  `dataframe_to_sql_records` y `dataframe_to_sql_columns` aceptan `targets=…`.
 
 ### Fixed
 
+- `BulkCrud` y `DumpOrchestrator` hacia Oracle (D-01): un `UUID` o un `datetime.time` hacia una columna de texto
+  fallaban con `DPY-3002` y ahora se escriben como texto (`str(uuid)`, ISO 8601); un `UUID` hacia un binario se escribe
+  con sus 16 bytes y un `timedelta` hacia un entero, en microsegundos. Un `Decimal` hacia un `NUMBER` sin precisión ya
+  no pierde dígitos (se reflejaba con `asdecimal=False` y se enviaba como `float`: `1.23456789012345678901` llegaba como
+  `1.2345678901234567`).
 - `DumpOrchestrator` y `BulkCrud` ya no escriben en las columnas que calcula el motor del destino (TY-08): columnas
   calculadas (`GENERATED ALWAYS AS`, `AS (…)` de SQL Server, virtuales de Oracle) y `rowversion` de SQL Server. Antes el
   INSERT fallaba («cannot INSERT into generated column»). `BulkCrud` las omite con un `WARNING` en el log y

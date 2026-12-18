@@ -51,7 +51,10 @@ Commits de util_bbdd (rama `feat/ola15-rendimiento-tipos`):
 | L0.6 (TY-04) | `4bb19d6d` | `VARCHAR2(n CHAR)` hacia Oracle |
 | L0.2 | `7f68883d` | Matriz de fidelidad entre motores: 18 casos pasan, 14 `xfail(strict=True)` con su historia |
 | L1.3 (D-04, D-03, D-1) | `ebecfc1d` | `run(expected_fingerprint=…)`, recuentos en paralelo, `estimate_row_counts` y `row_count_mode` |
-| L0.1 | (este commit) | `scripts/bench_dump_wide.py`, guía de benchmarks y `MEDICIONES.md` (línea base) |
+| L0.1 | `f55a5dd3` | `scripts/bench_dump_wide.py`, guía de benchmarks y `MEDICIONES.md` (línea base) |
+| L1.1 (B1, P-02) | `d88380b5` | INSERT por OPENJSON en SQL Server con pymssql: 200K −91 %, 1M −90 % |
+| L1.3 (test) | `a571382c` | El recuento de excepciones públicas incluye `DumpPlanChangedError` (se escapó en `ebecfc1d`) |
+| L1.2 (D-01) | (este commit, `fix`) | Adaptador de valores por columna y `NUMBER` sin precisión exacto; 5 casos de L0.2 pasan |
 
 Commits de util_bbdd_web (parte A, API ya publicada):
 
@@ -89,6 +92,15 @@ Desviaciones del plan:
   completa: depende del orden. No es de esta ola; queda anotado para `/tech-debt`.
 - **Web, suite completa**: 1054 pasados y 1 fallo por carga (`test_previous_documentation_is_checked_on_launch`,
   `worker_crash` con el banco midiendo a la vez); pasa al repetirlo solo.
+- **L1.1**: con OPENJSON, `DATETIME2` conserva los microsegundos; el `executemany` de pymssql los truncaba a
+  milisegundos. El test de integración compara con esa diferencia y el CHANGELOG lo anota como efecto visible.
+- **L1.3 → test**: el commit de L1.3 no actualizó `tests/unit/test_exceptions_public_module.py` (recuento 46 → 47); se
+  corrigió en un commit `test` aparte al ejecutar la suite unitaria completa en L1.2.
+- **L1.2 → `fix(bulk)`**: la preparación de 200 BLOB de 1 MB baja de 90–220 ms a < 1 ms, pero el volcado completo no
+  mejora (±5 %, intervalos solapados; `MEDICIONES.md`): por la regla del plan, el commit es `fix(bulk)`, no `perf`.
+- **L1.2**: el `NUMBER` sin precisión se arregla en la tabla reflejada por `BulkCrud` (`exact_numeric_binds`: copia del
+  tipo con `asdecimal=True`), no en el adaptador de valores: el `float` lo producía el procesador de parámetros de
+  SQLAlchemy, después de la normalización. Las columnas `FLOAT`/`BINARY_DOUBLE` y las de escala 0 no cambian.
 - **Entorno**: solo está instalado el driver ODBC antiguo «SQL Server», sin ODBC 17/18, así que las mediciones con
   pyodbc (puerta de L1.1, P-08 de L1.4) no son representativas. Las de SQL Server usan pymssql.
 
