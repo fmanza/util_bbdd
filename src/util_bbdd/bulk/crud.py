@@ -108,6 +108,7 @@ from ._support.validation import (
     align_dataframe_columns,
     build_update_plan,
     detect_always_identity_columns,
+    generated_column_names,
     get_insert_columns,
     get_pk_columns,
     normalize_dataframe_columns,
@@ -991,6 +992,10 @@ class BulkCrud:
         insert_cols: list[str] = get_insert_columns(
             list(df.columns), tabla, exclude_autoincrement_pk=exclude_autoincrement_pk
         )
+        generated: list[str] = [c for c in generated_column_names(tabla) if c in set(df.columns)]
+        if generated:
+            # TY-08 (9.1.0): el motor las calcula; antes el INSERT fallaba al enviarles un valor
+            self.logger.warning(f"⚠️ Columnas calculadas por el motor en '{tabla.name}', no se insertan: {generated}")
         is_postgres: bool = self.engine.dialect.name == "postgresql"
         always_identity_cols: list[str] = detect_always_identity_columns(insert_cols, tabla) if is_postgres else []
 

@@ -18,6 +18,8 @@ Sin URL de PostgreSQL se saltan todos; sin la del destino, el suyo. Hallazgos cu
 - ``test_orphan_rows_mark_the_foreign_key_as_failed``: PD-04 (validación real de FK en PostgreSQL).
 - ``test_staging_update_with_schema_and_no_default_database``: PD-12 (UPDATE por staging sin BD por defecto).
 - ``test_mssql_fk_references_by_schema_match_the_inspector``: Q9 (FK de todo el esquema en una consulta, SQL Server).
+- ``test_generated_target_columns_are_not_written``: TY-08 (9.1.0), columnas calculadas del destino y ``rowversion`` de
+  SQL Server.
 """
 
 from __future__ import annotations
@@ -40,11 +42,13 @@ from sqlalchemy import (
     URL,
     BigInteger,
     Column,
+    Computed,
     Engine,
     ForeignKey,
     Identity,
     Inspector,
     Integer,
+    LargeBinary,
     MetaData,
     Numeric,
     String,
@@ -668,3 +672,63 @@ def test_cancel_between_batches_restores_constraints_and_indexes(setup: Setup, r
         assert conn.execute(select(parent.c.id).order_by(parent.c.id)).scalars().all() == [1, 2, 3]
         assert conn.execute(select(child.c.id)).scalars().all() == []  # la tabla en curso se deshace
     assert [e.message.lower() for e in events if e.phase == "tables" and e.current] == [parent.name.lower()]
+
+
+@pytest.mark.parametrize("setup", _target_params(), indirect=True)
+def test_generated_target_columns_are_not_written(setup: Setup, request: pytest.FixtureRequest) -> None:
+    """TY-08 (9.1.0): el origen tiene ``total`` (y ``rv``) con valores; en el destino los calcula el motor."""
+    from sqlalchemy.dialects.mssql import ROWVERSION
+
+    source_table = Table(
+        setup.name("gen"),
+        MetaData(),
+        Column("id", Integer, primary_key=True, autoincrement=False),
+        Column("a", Integer),
+        Column("b", Integer),
+        Column("total", Integer),
+        Column("rv", LargeBinary),
+        schema=setup.source_schema,
+    )
+    source_table.create(setup.source)
+    with setup.source.begin() as conn:
+        conn.execute(
+            source_table.insert(),
+            [{"id": 1, "a": 2, "b": 10, "total": 999, "rv": b"x"}, {"id": 2, "a": 3, "b": 5, "total": 999, "rv": b"y"}],
+        )
+    dialect = setup.target.dialect.name
+    extra: list[Column[Any]] = [Column("rv", ROWVERSION)] if dialect == "mssql" else []
+    target_table = _create(
+        request,
+        setup.target,
+        Table(
+            setup.name("gen"),
+            MetaData(),
+            Column("id", Integer, primary_key=True, autoincrement=False),
+            Column("a", Integer),
+            Column("b", Integer),
+            Column("total", Integer, Computed("a * b", persisted=True if dialect == "postgresql" else None)),
+            *extra,
+        ),
+    )
+
+    plan = DumpOrchestrator(
+        DumpConfig(
+            source_engine=setup.source,
+            target_engine=setup.target,
+            source_schema=setup.source_schema,
+            target_schema=setup.target_schema,
+            tables=[setup.name("gen")],
+            output_dir=setup.tmp,
+        )
+    ).plan()
+    generated = [w.message for w in plan.warnings if w.code == "GENERATED_TARGET_COLUMNS"]
+    assert len(generated) == 1
+    assert "total" in generated[0].lower()
+    assert ("rv" in generated[0].lower()) == (dialect == "mssql")
+
+    result = setup.run(["gen"])
+
+    assert [r.status for r in result.table_results] == ["success"], [r.error_msg for r in result.table_results]
+    with setup.target.connect() as conn:
+        got = [tuple(r) for r in conn.execute(select(target_table.c.id, target_table.c.total).order_by("id"))]
+    assert got == [(1, 20), (2, 15)]

@@ -7,6 +7,14 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- `DumpOrchestrator` y `BulkCrud` ya no escriben en las columnas que calcula el motor del destino (TY-08): columnas
+  calculadas (`GENERATED ALWAYS AS`, `AS (…)` de SQL Server, virtuales de Oracle) y `rowversion` de SQL Server. Antes el
+  INSERT fallaba («cannot INSERT into generated column»). `BulkCrud` las omite con un `WARNING` en el log y
+  `DumpOrchestrator.plan()` avisa con el código nuevo `GENERATED_TARGET_COLUMNS`. No cuentan en `skipped_columns`, así
+  que `DumpPlan.fingerprint()` no cambia.
+
 ## [9.0.1] - 2026-12-17
 
 SemVer: **PATCH (9.0.1)**: correcciones (`pool_timeout`, LOB de Oracle async, default de `odbc_driver`) y

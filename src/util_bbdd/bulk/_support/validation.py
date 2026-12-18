@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -12,6 +12,7 @@ from typing import Any
 import pandas as pd
 
 from sqlalchemy import Column, Engine, Table
+from sqlalchemy.dialects.mssql import TIMESTAMP as MSSQL_TIMESTAMP
 
 from util_bbdd._core.exceptions import InvalidArgumentError
 
@@ -99,9 +100,34 @@ def is_identity_pk(column: Column[Any]) -> bool:
     return column.autoincrement is True or getattr(column, "identity", None) is not None
 
 
+def is_generated_column(column: Column[Any] | Mapping[str, Any]) -> bool:
+    """``True`` si el motor calcula la columna y no admite un valor en el INSERT (TY-08, 9.1.0).
+
+    Columnas calculadas (``GENERATED ALWAYS AS``, ``AS (…)`` de SQL Server, virtuales de Oracle) y el ``rowversion``
+    (``timestamp``) de SQL Server. Acepta una ``Column`` reflejada o el diccionario de ``Inspector.get_columns``.
+    """
+    if isinstance(column, Mapping):
+        computed: Any = column.get("computed")
+        col_type: Any = column.get("type")
+    else:
+        computed = column.computed
+        col_type = column.type
+    return bool(computed) or isinstance(col_type, MSSQL_TIMESTAMP)
+
+
+def generated_column_names(table: Table) -> list[str]:
+    """Nombres de las columnas de ``table`` que calcula el motor (:func:`is_generated_column`), en su orden."""
+    return [column.name for column in table.columns if is_generated_column(column)]
+
+
 def get_insert_columns(df_columns: Sequence[str], table: Table, *, exclude_autoincrement_pk: bool = False) -> list[str]:
-    """Obtiene columnas del DataFrame que existen en la tabla destino."""
-    table_columns: set[str] = {column.name for column in table.columns}
+    """Obtiene columnas del DataFrame que existen en la tabla destino.
+
+    Desde 9.1.0 (TY-08) excluye las columnas que calcula el motor (:func:`is_generated_column`): un INSERT con valor
+    en ellas falla en todos los motores.
+    """
+    generated: set[str] = set(generated_column_names(table))
+    table_columns: set[str] = {column.name for column in table.columns} - generated
     columns = [column for column in df_columns if column in table_columns]
     if exclude_autoincrement_pk:
         ai_pk_names: set[str] = {col.name for col in table.primary_key.columns if is_identity_pk(col)}
@@ -186,8 +212,10 @@ __all__: list[str] = [
     "align_dataframe_columns",
     "build_update_plan",
     "detect_always_identity_columns",
+    "generated_column_names",
     "get_insert_columns",
     "get_pk_columns",
+    "is_generated_column",
     "is_identity_pk",
     "normalize_dataframe_columns",
     "normalize_identifier",

@@ -52,6 +52,7 @@ from util_bbdd.bulk._execution.parallel_planner import SINGLE_WRITER_DIALECTS, P
 from util_bbdd.bulk._support.dialect import MYSQL_FAMILY
 from util_bbdd.bulk._support.iterables import close_if_closable
 from util_bbdd.bulk._support.pool import pool_capacity
+from util_bbdd.bulk._support.validation import is_generated_column
 from util_bbdd.bulk.options import (
     AuditOptions,
     BatchOptions,
@@ -317,7 +318,8 @@ class DumpOrchestrator:
             )
             return DumpPlanTable(src_table, None, position, in_cycle, outside_references=outside)
         common, skipped, _ = self._common_columns(src_table, dst_table)
-        source_lower = {c.lower() for c in common + skipped}
+        generated = self._generated_target_columns(src_table, dst_table)
+        source_lower = {c.lower() for c in common + skipped + generated}
         required = tuple(
             c["name"]
             for c in self._side_meta("dst").get("columns", dst_table)
@@ -334,6 +336,14 @@ class DumpOrchestrator:
                 DumpPlanWarning(
                     "SKIPPED_COLUMNS",
                     f"Columnas del origen sin destino (no se copian): {', '.join(skipped)}.",
+                    src_table,
+                )
+            )
+        if generated:
+            warnings.append(
+                DumpPlanWarning(
+                    "GENERATED_TARGET_COLUMNS",
+                    f"Columnas que calcula el motor en el destino (no se copian): {', '.join(generated)}.",
                     src_table,
                 )
             )
@@ -1640,10 +1650,26 @@ class DumpOrchestrator:
         """
         src = [c["name"] for c in self._side_meta("src").get("columns", src_table)]
         dst_by_lower = {c["name"].lower(): c["name"] for c in self._side_meta("dst").get("columns", dst_table)}
-        common = [name for name in src if name.lower() in dst_by_lower]
+        generated = {name.lower() for name in self._generated_target_columns(src_table, dst_table)}
+        common = [name for name in src if name.lower() in dst_by_lower and name.lower() not in generated]
         skipped = [name for name in src if name.lower() not in dst_by_lower]
         name_map = {name: dst_by_lower[name.lower()] for name in common}
         return common, skipped, name_map
+
+    def _generated_target_columns(self, src_table: str, dst_table: str) -> list[str]:
+        """Columnas del origen cuyo destino calcula el motor (TY-08, 9.1.0): no se leen ni se escriben.
+
+        Columnas calculadas y ``rowversion`` del destino (:func:`is_generated_column`). No cuentan como omitidas
+        (``skipped_columns``) para que :meth:`DumpPlan.fingerprint` no cambie.
+        """
+        dst_generated = {
+            c["name"].lower() for c in self._side_meta("dst").get("columns", dst_table) if is_generated_column(c)
+        }
+        if not dst_generated:
+            return []
+        return [
+            c["name"] for c in self._side_meta("src").get("columns", src_table) if c["name"].lower() in dst_generated
+        ]
 
     def _safe_count(self, engine: Engine, table: str, schema: str | None) -> int:
         try:

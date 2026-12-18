@@ -100,8 +100,9 @@ Si falla la introspección lanza `DumpError`.
 | `constraints_managed` | `bool` | `True` si `run()` desactiva las constraints del destino durante la carga |
 
 Códigos de `DumpPlanWarning.code` (`DumpWarningCode`): `MISSING_TARGET`, `NO_COMMON_COLUMNS`, `SKIPPED_COLUMNS`,
-`REQUIRED_TARGET_COLUMNS` (la carga de la tabla fallará), `OUTSIDE_REFERENCES`, `FK_CYCLE`, `CONSTRAINTS_NOT_MANAGED`
-y `SQLITE_SOURCE`.
+`REQUIRED_TARGET_COLUMNS` (la carga de la tabla fallará), `GENERATED_TARGET_COLUMNS` (9.1.0: columnas que calcula el
+motor en el destino, calculadas o `rowversion`; no se copian), `OUTSIDE_REFERENCES`, `FK_CYCLE`,
+`CONSTRAINTS_NOT_MANAGED` y `SQLITE_SOURCE`.
 
 ```python
 from util_bbdd.dump import DumpOrchestrator

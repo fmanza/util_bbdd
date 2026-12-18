@@ -327,6 +327,7 @@ DumpWarningCode = Literal[
     "NO_COMMON_COLUMNS",
     "SKIPPED_COLUMNS",
     "REQUIRED_TARGET_COLUMNS",
+    "GENERATED_TARGET_COLUMNS",
     "OUTSIDE_REFERENCES",
     "FK_CYCLE",
     "CONSTRAINTS_NOT_MANAGED",
@@ -339,6 +340,8 @@ DumpWarningCode = Literal[
 - ``SKIPPED_COLUMNS``: columnas del origen que el destino no tiene; no se copian.
 - ``REQUIRED_TARGET_COLUMNS``: columnas del destino sin nulos ni valor por defecto que el origen no tiene; la carga de
   la tabla fallará.
+- ``GENERATED_TARGET_COLUMNS`` (9.1.0): columnas del origen cuyo destino calcula el motor (calculadas o ``rowversion``
+  de SQL Server); no se copian y no cuentan en ``skipped_columns``.
 - ``OUTSIDE_REFERENCES``: la tabla tiene FK hacia tablas que no se vuelcan; sus filas deben existir ya en el destino.
 - ``FK_CYCLE``: tablas con FK circular; se cargan al final, en el orden del origen.
 - ``CONSTRAINTS_NOT_MANAGED``: el destino no admite desactivar constraints; se carga con ellas activas.
