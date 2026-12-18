@@ -74,6 +74,12 @@ class DumpConfig:
             y destino por tabla para obtener la volumetría real. ``False`` los omite y
             usa ``-1`` como sentinel; útil en volcados de alto volumen donde el conteo
             es costoso (Oracle sin estadísticas actualizadas, tablas muy grandes).
+        server_side_copy: ``"off"`` (default) o ``"auto"`` (9.1.0). Con ``"auto"``, el mismo motor en los dos lados y
+            ``on_error="raise"``, cada tabla se copia dentro del servidor con un ``INSERT … SELECT`` si la conexión del
+            destino ve la tabla del origen (sonda ``WHERE 1=0``): las filas no pasan por Python. Si la sonda o el
+            ``INSERT`` fallan, la tabla va por la vía normal. Los valores los convierte el motor (un ``NaN`` se copia
+            como ``NaN``; la vía normal lo escribe como ``NULL``) y la tabla no tiene registro en la auditoría de
+            ``bulk``; el progreso da una sola actualización por tabla.
         row_count_mode: ``"exact"`` (default) o ``"estimate"`` (9.1.0). Con ``"estimate"`` y ``collect_row_counts``, las
             filas del **origen** (``source_rows``: total del progreso y cota de ``parallel_pk_ranges="auto"``) salen de
             las estadísticas del catálogo (:func:`util_bbdd.metadata.estimate_row_counts`) sin ``COUNT(*)``; una tabla
@@ -197,6 +203,7 @@ class DumpConfig:
     bulk_audit_path: OptionalPathField = OptionalPathField()
     collect_row_counts: bool = True
     row_count_mode: Literal["exact", "estimate"] = "exact"
+    server_side_copy: Literal["off", "auto"] = "off"
     sync_pk_sequences: bool = True
     commit_every_n_chunks: int | None = None
     manage_indexes: bool | IndexMode = False
@@ -219,6 +226,12 @@ class DumpConfig:
                 f"row_count_mode debe ser 'exact' o 'estimate', recibido: {self.row_count_mode!r}",
                 code="DUMP_ROW_COUNT_MODE_INVALID",
                 params={"value": self.row_count_mode},
+            )
+        if self.server_side_copy not in ("off", "auto"):
+            raise InvalidArgumentError(
+                f"server_side_copy debe ser 'off' o 'auto', recibido: {self.server_side_copy!r}",
+                code="DUMP_SERVER_SIDE_COPY_INVALID",
+                params={"value": self.server_side_copy},
             )
         if self.table_filter is not None:
             if not isinstance(self.table_filter, TableFilter):

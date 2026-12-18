@@ -152,3 +152,19 @@ lote del `BulkCrud` (`build/logs/ola15/spike_l22_*`), 200K filas, alternando:
 Puerta (−15 %): **no superada**; es 3–5 veces más lento con lotes del tamaño del volcado (cada carga directa prepara y
 cierra el segmento). Para que compense haría falta una sola carga por tabla, incompatible con el progreso por lote, la
 cancelación y `commit_every_n_chunks`. No se implementa.
+
+## L2.1 · Copia en el servidor (`server_side_copy="auto"`)
+
+`scripts/bench_dump.py` (mismo servidor, `dump_src` → `dump_dst`, 3 tablas con FK), volumen `medium` (850K filas),
+variantes `baseline` y `server_copy` alternadas, 3 rondas (`build/logs/ola15/l21_dump/`). Todas verificadas (COUNT,
+SUM(PK) y sonda de identidad). SQL Server no se midió: `bench_dump.py` usa pyodbc y aquí no hay controlador ODBC.
+
+| Motor | `baseline` (s) | `server_copy` (s) | Mediana |
+|---|---|---|---:|
+| PostgreSQL | 8,40 · 8,56 · 11,00 | 3,12 · 3,43 · 4,96 | −60 % |
+| MariaDB | 14,93 · 15,14 · 15,73 | 5,19 · 5,40 · 6,48 | −64 % |
+| Oracle (otro usuario) | 20,39 · 21,17 · 33,26 | 13,47 · 15,36 · 18,29 | −27 % |
+
+Puerta (−50 % en el mismo servidor): **superada** en PostgreSQL y MariaDB. En Oracle la copia se usa (no hay lectura ni
+escritura en el cliente), pero el `INSERT … SELECT` entre usuarios cuesta en el propio servidor. Opt-in (`"off"` por
+defecto), como decía el plan.

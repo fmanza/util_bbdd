@@ -48,6 +48,7 @@ faltar en uno de ellos: compruébala con `exc.params.get(...)`).
 | `BULK_PARTITION_RANGES_OVERLAP` | `InvalidArgumentError` | `first`, `second` | `util_bbdd.bulk._execution.range_partitioner` |
 | `BULK_PARTITION_RANGE_INVERTED` | `InvalidArgumentError` | `max`, `min` | `util_bbdd.bulk._execution.range_partitioner` |
 | `BULK_PATH_SQL_REQUIRED` | `InvalidArgumentError` | — | `util_bbdd.bulk._support.validation` |
+| `BULK_PG_COPY_FORMAT_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.bulk._execution.insert_strategies` |
 | `BULK_REJECTS_OPTIONS_WITHOUT_ISOLATE` | `InvalidArgumentError` | — | `util_bbdd.bulk._support.rejects` |
 | `BULK_REQUIRE_ATOMIC_NOT_SUPPORTED` | `InvalidArgumentError` | — | `util_bbdd.bulk._execution.parallel_loader` |
 | `BULK_REQUIRE_ATOMIC_WITH_PERIODIC_COMMIT` | `InvalidArgumentError` | — | `util_bbdd.bulk.options` |
@@ -112,6 +113,7 @@ faltar en uno de ellos: compruébala con `exc.params.get(...)`).
 | `DUMP_MANAGE_INDEXES_ALL_WITH_ISOLATE` | `InvalidArgumentError` | — | `util_bbdd.dump._models` |
 | `DUMP_PARALLEL_PK_RANGES_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.dump._models` |
 | `DUMP_ROW_COUNT_MODE_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.dump._models` |
+| `DUMP_SERVER_SIDE_COPY_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.dump._models` |
 | `DUMP_TABLES_AND_TABLE_FILTER` | `InvalidArgumentError` | — | `util_bbdd.dump._models` |
 | `DUMP_TABLE_FILTER_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.dump._models` |
 | `GRAPH_ATTRIBUTE_ORDER_INVALID` | `InvalidArgumentError` | `order`, `supported` | `util_bbdd.analysis.mermaid_er` |

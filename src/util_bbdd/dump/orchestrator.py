@@ -97,6 +97,7 @@ from ._models import (
     PKSyncResult,
     TableDumpResult,
 )
+from ._server_copy import copy_table, same_dialect
 from ._source_reader import (
     _PREFETCH_SOURCE_DIALECTS,
     TemporalParser,
@@ -979,7 +980,11 @@ class DumpOrchestrator:
         dest_table_logical = f"{cfg.target_schema}.{dst_table}" if cfg.target_schema else dst_table
 
         n_ranges: int = getattr(self, "_effective_pk_ranges", 1)
-        if pk_range_col is not None and n_ranges > 1:
+        copied = self._copy_in_server(src_table, common_cols, col_name_map, dest_table_logical, crud, source_rows)
+        error_msgs: list[str]
+        if copied:
+            error_msgs, rows_rejected = [], 0
+        elif pk_range_col is not None and n_ranges > 1:
             error_msgs, rows_rejected = self._load_in_pk_ranges(
                 src_table,
                 common_cols,
@@ -1024,6 +1029,45 @@ class DumpOrchestrator:
             error_msg="; ".join(error_msgs),
             rows_rejected=rows_rejected,
         )
+
+    def _copy_in_server(
+        self,
+        src_table: str,
+        common_cols: list[str],
+        col_name_map: dict[str, str],
+        dest_table_logical: str,
+        crud: BulkCrud,
+        rows_total: int,
+    ) -> bool:
+        """Copia la tabla dentro del servidor (``server_side_copy="auto"``, L2.1); ``False`` si va por la vía normal."""
+        cfg = self._cfg
+        if (
+            cfg.server_side_copy != "auto"
+            or cfg.on_error != "raise"
+            or not same_dialect(cfg.source_engine, cfg.target_engine)
+        ):
+            return False
+        progress = self._reporter()
+        progress.check("rows")
+        table = crud.reflect_table(dest_table_logical)
+        # common_cols ya excluye las columnas que calcula el destino (TY-08).
+        pairs = [(src, col_name_map.get(src, src)) for src in common_cols]
+        pairs = [(src, dst) for src, dst in pairs if dst in table.c]
+        if not pairs:
+            return False
+        rows = copy_table(
+            cfg.target_engine,
+            table,
+            quote_table(src_table, cfg.source_schema, cfg.source_engine),
+            [quote_identifier(src, cfg.source_engine) for src, _dst in pairs],
+            [dst for _src, dst in pairs],
+        )
+        if rows is None:
+            return False
+        self.logger.info("%s: %d filas copiadas en el servidor (server_side_copy)", src_table, rows)
+        written = rows if rows >= 0 else max(rows_total, 0)
+        progress.emit("rows", written, rows_total if rows_total >= 0 else None, src_table)
+        return True
 
     def _load_whole_table(
         self,

@@ -16,6 +16,11 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
   catálogo (`pg_class.reltuples`, `ALL_TABLES.NUM_ROWS`, `sys.partitions`, `information_schema.TABLES`), sin
   `COUNT(*)`; `None` si no hay estadísticas o el motor no las ofrece. `DumpConfig(row_count_mode="estimate")` la usa
   para `source_rows`; los recuentos del destino siguen exactos (D-03).
+- `DumpConfig(server_side_copy="auto")` (L2.1, P-00): con el mismo motor en origen y destino (PostgreSQL,
+  MySQL/MariaDB, SQL Server, Oracle) y `on_error="raise"`, cada tabla se copia dentro del servidor con un
+  `INSERT … SELECT` si la conexión del destino ve la tabla del origen; si no, o si el `INSERT` falla, va por la vía
+  normal. 850K filas en el mismo servidor: PostgreSQL −60 %, MariaDB −64 %, Oracle −27 %. Por defecto `"off"`. Las
+  tablas copiadas así no tienen registro en la auditoría de `bulk`.
 - `MigrationPlanner.type_choices()` ofrece más tipos elegibles (L1.5, TY-13 nivel A): texto largo hacia Oracle como
   `VARCHAR2(4000 CHAR)` (en lugar de `CLOB`), hacia SQL Server como `VARCHAR(MAX)` (en lugar de `NVARCHAR(MAX)`),
   `UUID` nativo en MariaDB 10.7+, `JSON` desde `JSONB` hacia MariaDB/MySQL, `JSON` nativo de SQL Server 2025 y
