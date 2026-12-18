@@ -34,6 +34,10 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
   `ExecutionOptions(insert_via_openjson=False)`. Los lotes con binarios, `datetime` con zona o columnas distintas por
   fila, y las bases con nivel de compatibilidad < 130, siguen por `executemany`. Efecto visible: las columnas
   `DATETIME2` conservan ahora los microsegundos (pymssql con `executemany` los truncaba a milisegundos).
+- `BulkCrud` con PostgreSQL y psycopg envía el COPY en formato binario cuando todas las columnas y valores del lote lo
+  admiten sin cambiar nada, y en texto si no (L2.4, P-05): 1M filas, de 5,2 s a 4,3 s (−18 %). Se desactiva con
+  `ExecutionOptions(pg_copy_format="text")`. Las columnas JSON, arrays, intervalos, enumerados y dominios, y los lotes
+  con tipos mezclados, siguen en texto.
 - `BulkCrud` adapta los valores de cada columna al tipo del destino, decidido una vez por tabla (L1.2, D-01): hacia un
   binario, los `bytes` se envían sin decodificar a `str` y volver a codificar (preparación de 200 BLOB de 1 MB, de
   90–220 ms a menos de 1 ms; sin efecto medible en el volcado completo, dominado por el driver).

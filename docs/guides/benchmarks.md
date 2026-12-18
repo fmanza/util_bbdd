@@ -59,7 +59,7 @@ bulk = BulkCrud(
 
 | Motor | Estrategia | Ganancia típica |
 |---|---|---|
-| PostgreSQL + psycopg3 | `COPY ... FROM STDIN` | La más rápida |
+| PostgreSQL + psycopg3 | `COPY ... FROM STDIN`; desde 9.1.0 en formato binario cuando todas las columnas y valores del lote lo admiten (`ExecutionOptions(pg_copy_format="auto")`, default), y en texto si no (JSON, arrays, tipos mezclados…) | La más rápida; el binario, 1M filas: 5,2 s → 4,3 s (−18 %) |
 | PostgreSQL + psycopg2 | `execute_values` multi-row | 3–5× sobre `executemany` |
 | MySQL / MariaDB + PyMySQL | `executemany` del driver (multi-fila en el cliente) | ~2× sobre la vía multi-fila anterior (medido en MySQL 8.4 y MariaDB 11.4) |
 | MySQL / MariaDB + `mariadbconnector` | `executemany` del driver si los tipos del lote son uniformes; si no, multi-fila | 3,7× sobre la vía multi-fila (500K filas, MariaDB 11.4) |

@@ -332,7 +332,10 @@ class BulkCrud:
             chunk_size=max(self._batch_sizes["insert"], self._batch_sizes["update"]),
             enable_fast_executemany=execution_options.fast_executemany,
             insert_resolver=execution_options.insert_resolver
-            or InsertStrategyResolver(mssql_openjson=execution_options.insert_via_openjson),
+            or InsertStrategyResolver(
+                mssql_openjson=execution_options.insert_via_openjson,
+                pg_copy_format=execution_options.pg_copy_format,
+            ),
             commit_every_n_chunks=commit_every_n_chunks,
             session=self._session,
         )

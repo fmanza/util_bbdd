@@ -157,6 +157,11 @@ class ExecutionOptions:
             valores que OPENJSON no convertiría exactos (binarios, zonas horarias, tipos mezclados…) o con nivel de
             compatibilidad < 130 van por ``executemany``. Con pyodbc no cambia nada (``fast_executemany``). Se ignora
             si se pasa ``insert_resolver``. Default ``True``.
+        pg_copy_format: PostgreSQL con psycopg (9.1.0): ``"auto"`` envía el COPY de cada lote en formato binario cuando
+            todas sus columnas son de tipos con conversión exacta (enteros, ``float``, ``numeric``, texto, ``bytea``,
+            fechas, ``uuid``…) y sus valores del tipo Python que les corresponde; si no (JSON, arrays, tipos
+            mezclados…), en texto, como antes. ``"text"``: siempre texto. Se ignora si se pasa ``insert_resolver``.
+            Default ``"auto"``.
         update_via_staging: MySQL/MariaDB y PostgreSQL: el UPDATE carga cada lote en una tabla temporal y aplica un único
             ``UPDATE`` con join (MySQL/MariaDB ~12,5×, PostgreSQL 2,35×). Sin el privilegio, WARNING y fila a fila.
             SQL Server (7.2.0): un ``UPDATE … JOIN OPENJSON`` por lote, sin tabla temporal; los lotes con valores que
@@ -169,6 +174,7 @@ class ExecutionOptions:
     fast_executemany: bool = True
     insert_resolver: InsertStrategyResolver | None = None
     insert_via_openjson: bool = True
+    pg_copy_format: Literal["text", "auto"] = "auto"
     update_via_staging: bool = True
     strip_strings: bool = True
     reflect_foreign_keys: bool = True

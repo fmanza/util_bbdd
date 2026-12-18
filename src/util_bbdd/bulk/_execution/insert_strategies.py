@@ -5,8 +5,13 @@ Separado de ``batch`` (R10b del refactor de reutilización 2026-09-26) sin cambi
 
 from __future__ import annotations
 
+import datetime
+import decimal
+import threading
+import uuid
+
 from collections.abc import Mapping, Sequence
-from typing import Any, ClassVar, Protocol
+from typing import Any, ClassVar, Literal, Protocol
 
 from sqlalchemy import (
     Insert,
@@ -194,9 +199,153 @@ class PostgresCopyStrategy(_RawInsertStrategy):
     ``Insert`` (p.ej. ``Update`` en ``bulk_update_from_df``, o ``TextClause`` en la
     ruta ``override_identity`` / ``OVERRIDING SYSTEM VALUE``), que no es expresable
     con COPY.
+
+    Con ``copy_format="auto"`` (L2.4 de la ola 15, ``ExecutionOptions.pg_copy_format``), un bloque va en formato
+    binario (``FORMAT BINARY`` con los OID de la tabla) si todas sus columnas y valores lo admiten sin cambiar nada
+    (:meth:`_binary_oids`); si no, en texto. El binario se ahorra el formateo de cada valor a texto en Python.
     """
 
     supports_columns: ClassVar[bool] = True
+
+    #: OID del tipo de PostgreSQL → tipos de Python que el formato binario convierte igual que el de texto (L2.4).
+    _BINARY_SAFE: ClassVar[dict[int, frozenset[type]]] = {
+        16: frozenset({bool}),  # bool
+        20: frozenset({int}),  # int8
+        21: frozenset({int}),  # int2
+        23: frozenset({int}),  # int4
+        700: frozenset({float, int}),  # float4
+        701: frozenset({float, int}),  # float8
+        1700: frozenset({decimal.Decimal}),  # numeric
+        25: frozenset({str}),  # text
+        1042: frozenset({str}),  # bpchar
+        1043: frozenset({str}),  # varchar
+        17: frozenset({bytes}),  # bytea
+        1082: frozenset({datetime.date}),  # date
+        1083: frozenset({datetime.time}),  # time
+        1114: frozenset({datetime.datetime}),  # timestamp (sin zona)
+        1184: frozenset({datetime.datetime}),  # timestamptz (con zona)
+        2950: frozenset({uuid.UUID}),  # uuid
+    }
+
+    def __init__(self, copy_format: Literal["text", "auto"] = "text") -> None:
+        if copy_format not in ("text", "auto"):
+            raise InvalidArgumentError(
+                f"pg_copy_format debe ser 'text' o 'auto', no {copy_format!r}",
+                code="BULK_PG_COPY_FORMAT_INVALID",
+                params={"value": copy_format},
+            )
+        self.copy_format = copy_format
+        self._oids: dict[str, dict[str, int]] = {}
+        self._lock = threading.Lock()
+
+    def execute_columns(self, *, connection: Any, stmt: Insert, block: SqlColumns) -> None:
+        if self.copy_format == "text" or not len(block):
+            super().execute_columns(connection=connection, stmt=stmt, block=block)
+            return
+        cols: list[str] = list(block.keys())
+        preparer = connection.dialect.identifier_preparer
+        self._copy(
+            connection=connection,
+            columns=[block.column(c) or [] for c in cols],
+            cols=cols,
+            quoted_table=preparer.format_table(stmt.table),
+            quoted_cols=", ".join(preparer.quote(c) for c in cols),
+        )
+
+    def _insert(
+        self,
+        *,
+        connection: Any,
+        stmt: Insert,  # NOSONAR
+        records: Sequence[Mapping[str, Any]],
+        cols: list[str],
+        quoted_table: str,
+        quoted_cols: str,
+    ) -> None:
+        if self.copy_format == "text":
+            super()._insert(
+                connection=connection,
+                stmt=stmt,
+                records=records,
+                cols=cols,
+                quoted_table=quoted_table,
+                quoted_cols=quoted_cols,
+            )
+            return
+        self._copy(
+            connection=connection,
+            columns=[[r[c] for r in records] for c in cols],
+            cols=cols,
+            quoted_table=quoted_table,
+            quoted_cols=quoted_cols,
+        )
+
+    def _copy(
+        self, *, connection: Any, columns: list[list[Any]], cols: list[str], quoted_table: str, quoted_cols: str
+    ) -> None:
+        """COPY binario si todas las columnas del bloque lo admiten sin cambiar ningún valor; si no, de texto."""
+        rows = list(zip(*columns, strict=True))
+        oids = self._binary_oids(connection, quoted_table, cols, columns)
+        if oids is None:
+            self._insert_rows(connection=connection, rows=rows, quoted_table=quoted_table, quoted_cols=quoted_cols)
+            return
+        sql = f"COPY {quoted_table} ({quoted_cols}) FROM STDIN (FORMAT BINARY)"
+        _begin_if_needed(connection)
+        raw_cursor = connection.connection.cursor()
+        try:
+            with raw_cursor.copy(sql) as copy:
+                copy.set_types(oids)
+                for row in rows:
+                    copy.write_row(row)
+        except connection.dialect.loaded_dbapi.Error as exc:
+            raise _wrap_driver_error(connection, sql, exc) from exc
+        finally:
+            raw_cursor.close()
+
+    def _binary_oids(
+        self, connection: Any, quoted_table: str, cols: list[str], columns: list[list[Any]]
+    ) -> list[int] | None:
+        """OID de cada columna si el bloque puede ir en binario; ``None`` si alguna columna o valor no lo admite.
+
+        Solo los tipos de :attr:`_BINARY_SAFE` y, en cada columna, solo valores del tipo Python exacto que convierte
+        igual que el COPY de texto (``bool`` no vale como entero, ``float`` no vale como ``numeric``, una fecha con
+        zona no vale en ``timestamp`` ni una sin zona en ``timestamptz``). JSON, arrays, intervalos, enumerados y
+        dominios van siempre por texto.
+        """
+        by_name = self._table_oids(connection, quoted_table)
+        oids: list[int] = []
+        for name, values in zip(cols, columns, strict=True):
+            oid = by_name.get(name)
+            if oid is None:
+                return None
+            allowed = self._BINARY_SAFE.get(oid)
+            if allowed is None:
+                return None
+            kinds = set(map(type, values))
+            kinds.discard(type(None))
+            if not kinds <= allowed:
+                return None
+            if oid in (1083, 1114) and any(v is not None and v.tzinfo is not None for v in values):
+                return None
+            if oid == 1184 and any(v is not None and v.tzinfo is None for v in values):
+                return None
+            oids.append(oid)
+        return oids
+
+    def _table_oids(self, connection: Any, quoted_table: str) -> dict[str, int]:
+        """``{columna: OID del tipo}`` de la tabla, leído una vez por estrategia (como la reflexión de ``BulkCrud``)."""
+        cached = self._oids.get(quoted_table)
+        if cached is not None:
+            return cached
+        result = connection.exec_driver_sql(
+            "SELECT attname, atttypid FROM pg_attribute WHERE attrelid = %(t)s::regclass AND attnum > 0 "
+            "AND NOT attisdropped",
+            {"t": quoted_table},
+        )
+        oids = {str(name): int(oid) for name, oid in result}
+        with self._lock:
+            self._oids[quoted_table] = oids
+        return oids
 
     def _insert_rows(
         self, *, connection: Any, rows: list[tuple[Any, ...]], quoted_table: str, quoted_cols: str
@@ -431,7 +580,8 @@ class InsertStrategyResolver:
     Mapa de resolución:
 
     - ``postgresql`` + ``psycopg2`` → :class:`PostgreSQLExecuteValuesStrategy`.
-    - ``postgresql`` + ``psycopg`` (psycopg3, driver por defecto) → :class:`PostgresCopyStrategy`.
+    - ``postgresql`` + ``psycopg`` (psycopg3, driver por defecto) → :class:`PostgresCopyStrategy` (en binario cuando
+      se puede con ``pg_copy_format="auto"``, 9.1.0).
     - ``mysql`` / ``mariadb`` + ``pymysql`` → :class:`MySQLDriverExecutemanyStrategy`.
     - ``mysql`` / ``mariadb`` + ``mariadbconnector`` → :class:`MariaDBConnectorInsertStrategy` (``executemany`` del
       driver si los tipos del lote son uniformes; si no, multi-fila).
@@ -452,8 +602,11 @@ class InsertStrategyResolver:
         mysql_strategy: InsertExecutionStrategyProtocol | None = None,
         default_strategy: InsertExecutionStrategyProtocol | None = None,
         mssql_openjson: bool = True,
+        pg_copy_format: Literal["text", "auto"] = "text",
     ) -> None:
-        self._pg_copy_strategy: InsertExecutionStrategyProtocol = pg_copy_strategy or PostgresCopyStrategy()
+        self._pg_copy_strategy: InsertExecutionStrategyProtocol = pg_copy_strategy or PostgresCopyStrategy(
+            pg_copy_format
+        )
         self._pg_execute_values_strategy: InsertExecutionStrategyProtocol = (
             pg_execute_values_strategy or PostgreSQLExecuteValuesStrategy()
         )
