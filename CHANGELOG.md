@@ -7,6 +7,31 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [9.1.0] - 2026-12-18
+
+SemVer: **MINOR (9.1.0)**: API pública nueva compatible (rendimiento de `bulk` y `dump`, comprobación de tipos y
+políticas de valores del volcado, tipos elegibles por versión y por columna en `migrate`). Ningún símbolo público se
+retira ni cambia de firma.
+
+### Cambios de comportamiento
+
+Con los mismos argumentos, 9.1.0 hace algunas cosas distinto que 9.0.1:
+
+- **DDL generado por `MigrationPlanner`** (cambia `MigrationPlan.fingerprint()` al volver a planificar): `NUMBER(*,0)`
+  e `INTEGER` de Oracle a `DECIMAL/NUMERIC(38,0)` y PK `NUMBER` sin precisión a `BIGINT` (TY-02); `TINYINT` de
+  MariaDB/MySQL a `SMALLINT` en SQL Server; texto hacia Oracle como `VARCHAR2(n CHAR)` (TY-04; `BYTE` vuelve al de
+  antes con `oracle_length_semantics="BYTE"`); enteros `UNSIGNED` a un tipo que cubre su rango (TY-05); `rowversion` de
+  SQL Server a `BINARY(8)`/`BYTEA`/`RAW(8)` (antes texto).
+- **Más avisos en los planes**: `MigrationPlan.warnings` lleva un `INFO` `TYPE_CHOICE_AVAILABLE` por cada columna con
+  tipos elegibles, se use o no `column_overrides`; `DumpPlan.warnings` lleva los avisos de `type_check="warn"` (por
+  defecto) y `GENERATED_TARGET_COLUMNS`. Ninguno entra en `DumpPlan.fingerprint()`.
+- **Valores escritos**: un `timedelta` hacia texto se escribe como duración ISO 8601; las columnas `DATETIME2` cargadas
+  con pymssql conservan los microsegundos (OPENJSON); un `Decimal` hacia `NUMBER` sin precisión de Oracle ya no pasa
+  por `float`; `UUID` y `time` hacia texto de Oracle se escriben como texto en lugar de fallar.
+- **Columnas que ya no se escriben**: las calculadas y `rowversion` del destino (antes el INSERT fallaba).
+- **Vías de carga por defecto**: SQL Server con pymssql inserta con OPENJSON (`insert_via_openjson=False` para volver a
+  `executemany`) y PostgreSQL envía COPY binario cuando es exacto (`pg_copy_format="text"` para volver a texto).
+
 ### Added
 
 - `DumpOrchestrator.run(expected_fingerprint=…)`: con la huella de la vista previa revisada, `run()` planifica una sola

@@ -73,6 +73,12 @@ Commits de util_bbdd (rama `feat/ola15-rendimiento-tipos`):
 | L3.6 (TY-13 B5) | `ab272240` | `MigrationPlanner(column_overrides=)`, `migrate/_column_overrides.py`, aviso `TYPE_CHOICE_AVAILABLE`, `MigrationPlan.column_overrides` serializado; `test_column_overrides.py` (21) |
 | L3.5 corrección | `d1dea9e6` (`fix`) | `bulk_*_from_chunks(parallel=)` con un plan de un hilo sigue en serie y atómica (antes, una transacción por bloque); hallado al preparar W-B3 |
 
+H7 (release 9.1.0, 2026-12-18): CHANGELOG con la sección «Cambios de comportamiento», versión en `pyproject.toml`,
+README, `docs/index.md`, `docs/roadmap.md` y pie del diagrama de capas (400 ficheros). `ruff`, `mypy` (401 ficheros) y
+`zensical build --strict` limpios; `pytest` 8363 passed, 780 skipped (`build/logs/ola15/pytest_910.txt`);
+`pytest -m integration` 803 passed, 38 skipped, 6 fallos `[pyodbc]` IM002 del entorno
+(`build/logs/ola15/integration_910.txt`); `dist/util_bbdd-9.1.0-py3-none-any.whl` y su `.sha256`. Sin push, PR ni tag.
+
 Commits de util_bbdd_web (parte A, API ya publicada):
 
 | Historia | Commit | Qué |
@@ -223,6 +229,13 @@ Desviaciones del plan:
   política. Una tabla con proyección o política no usa `server_side_copy`. Lógica pura en `dump/_value_policies.py`.
 - **[arquitectura/regla #1]**: cualquier SQL que nombre `pg_attribute`, `all_tab_columns`, `sys.*`… fuera de
   `metadata/` rompe `tests/unit/test_architecture_metadata_rules.py`; ejecuta la suite completa, no solo el módulo.
+- **[release/versión]**: `tests/unit/test_docs_version.py` exige la versión en `pyproject.toml`, CHANGELOG, README
+  (dos sitios), `docs/index.md`, `docs/roadmap.md` y el pie de `docs/architecture.md` (lo da
+  `gen_arquitectura_capas.py`); `.ai/CURRENT_STATE.md` y `SESSIONS_DIGEST.md` van a mano.
+- **[integración/SQL Server]**: los fallos `[pyodbc]` con `IM002` en `pytest -m integration` son del equipo (sin ODBC
+  17/18); los de pymssql sí cuentan.
+- **[web/repartir commits]**: no repartir un diff con `git diff -U0` + `git apply --cached --unidiff-zero`; reconstruir
+  cada fichero desde su versión completa quitando los bloques de la otra historia y regenerar el contrato.
 - **[web/recuentos]**: la estimación de recuentos se descartó «por ahora» en la web (D-4 de
   `2026-12-15-rendimiento-excel-recuentos`); reabrirla es decisión del usuario.
 
