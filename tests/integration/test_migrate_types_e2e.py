@@ -1,0 +1,95 @@
+"""Tipos de la migración DDL contra motores reales (ola 15, util_bbdd 9.1.0).
+
+- ``test_oracle_integer_numbers_are_exact``: TY-02. ``INTEGER`` y ``NUMBER(*,0)`` de Oracle llegan al extractor con
+  precisión nula y escala 0 y pasan a un decimal exacto de 38 dígitos; la PK ``NUMBER`` sin precisión pasa a ``BIGINT``.
+  El destino guarda ``2**53 + 1`` sin redondear.
+
+Usa las conexiones, los espacios de nombres y la limpieza (``ZZVW*`` en Oracle) de ``test_migrate_views_e2e``.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+
+import pytest
+
+from sqlalchemy import text
+
+from .test_migrate_views_e2e import (
+    DST,
+    SRC,
+    MigrationPlanner,
+    _create_namespace,
+    _drop_namespace,
+    _engine,
+    _manager,
+    _run,
+    _source_schema,
+    pytestmark,  # noqa: F401  (integration + skip sin URLs)
+)
+
+BIG = 2**53 + 1
+
+
+@pytest.fixture
+def pair(request: pytest.FixtureRequest) -> Iterator[tuple[str, str]]:
+    source, target = request.param
+    _create_namespace(source, SRC)
+    _create_namespace(target, DST)
+    try:
+        yield source, target
+    finally:
+        _drop_namespace(source, SRC)
+        _drop_namespace(target, DST)
+
+
+def _plan(source: str, target: str) -> object:
+    manager = _manager(source)
+    try:
+        return MigrationPlanner(
+            source_engine=source, target_engine=target, pg_schema=DST if target == "postgresql" else None
+        ).plan(manager, _source_schema(source))
+    finally:
+        manager.close()
+
+
+def _execute(plan: object, target: str) -> None:
+    manager = _manager(target, DST)
+    try:
+        plan.execute(manager)  # type: ignore[attr-defined]
+    finally:
+        manager.close()
+
+
+ORACLE_PAIRS = [("oracle", t) for t in ("postgresql", "sqlserver", "mariadb")]
+EXACT = {"postgresql": "NUMERIC(38,0)", "sqlserver": "NUMERIC(38,0)", "mariadb": "DECIMAL(38,0)"}
+
+
+@pytest.mark.parametrize("pair", ORACLE_PAIRS, indirect=True, ids=[f"{s}-{t}" for s, t in ORACLE_PAIRS])
+def test_oracle_integer_numbers_are_exact(pair: tuple[str, str]) -> None:
+    source, target = pair
+    _run(
+        source,
+        SRC,
+        ["CREATE TABLE zzvw_ty_num (id NUMBER PRIMARY KEY, n_int INTEGER, n_star NUMBER(*,0), n_free NUMBER)"],
+    )
+
+    plan = _plan(source, target)
+
+    table = next(t for t in plan.tables if t.original_name.lower() == "zzvw_ty_num")  # type: ignore[attr-defined]
+    columns = {c.original_name.lower(): c for c in table.columns}
+    assert columns["id"].target_type == "BIGINT"
+    assert columns["n_int"].target_type == EXACT[target]
+    assert columns["n_star"].target_type == EXACT[target]
+    assert columns["n_free"].target_type != EXACT[target]  # NUMBER sin restricción: sigue number_fallback
+    _execute(plan, target)
+    engine = _engine(target, DST)
+    try:
+        q = engine.dialect.identifier_preparer.quote
+        name, n_int, n_star = q(table.name), q(columns["n_int"].name), q(columns["n_star"].name)
+        with engine.connect() as conn:
+            conn.execute(text(f"INSERT INTO {name} ({n_int}, {n_star}) VALUES ({BIG}, {BIG})"))
+            got = conn.execute(text(f"SELECT {n_int}, {n_star} FROM {name}")).one()
+        assert [int(v) for v in got] == [BIG, BIG]
+    finally:
+        engine.dispose()

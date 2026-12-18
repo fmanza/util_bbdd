@@ -72,7 +72,7 @@ Una opción que no corresponde al par se acepta y no tiene efecto.
 | `collation` | Destino MariaDB o MySQL | `utf8mb4_uca1400_ai_ci` | Con destino MySQL, el valor por defecto pasa a `utf8mb4_0900_ai_ci`. El par charset/collation se valida |
 | `engine` | Destino MariaDB o MySQL | `InnoDB` | Motor de almacenamiento (`validate_storage_engine`) |
 | `int_display_width` | Oracle → MariaDB o MySQL | `11` | Ancho de visualización de `INT`. El emitter de MySQL lo quita (obsoleto en MySQL 8) salvo en `TINYINT(1)` |
-| `number_fallback` | Origen Oracle | `DOUBLE` | Tipo para un `NUMBER` sin precisión. Con destino SQL Server, `DOUBLE` se emite como `FLOAT`; con destino PostgreSQL, como `DOUBLE PRECISION` |
+| `number_fallback` | Origen Oracle | `DOUBLE` | Tipo para un `NUMBER` sin precisión ni escala (desde 9.1.0, `NUMBER(*,0)` e `INTEGER` van a un decimal exacto de 38 dígitos y una PK `NUMBER` sin precisión a `BIGINT`). Con destino SQL Server, `DOUBLE` se emite como `FLOAT`; con destino PostgreSQL, como `DOUBLE PRECISION` |
 | `sql_server_collation` | Destino SQL Server | `None` | `COLLATE` en las columnas de texto. Con `None` no se emite y rige la collation de la base de datos |
 | `pg_schema` | Destino PostgreSQL | `None` | Si se indica, el script empieza con `SET search_path = <schema>;` |
 | `oracle_identity_mode` | Destino Oracle | `sequence_trigger` | Acepta `sequence_trigger` o `identity_by_default_on_null`. Otro valor lanza `MIGRATE_ORACLE_IDENTITY_MODE_INVALID` |

@@ -125,9 +125,24 @@ class OracleToPostgreSQLTransformer(BaseTransformer):
         if oracle_base == "NUMBER":
             target_type, ddl_comment = resolve_number_type_postgresql(col.precision, col.scale, self._number_fallback)
             if col.is_primary_key and col.precision is None:
-                # PK con NUMBER sin precisión: forzar INTEGER
-                target_type = "INTEGER"
+                # PK con NUMBER sin precisión: BIGINT (TY-02, 9.1.0; antes INTEGER, que no cabe en claves de secuencias
+                # largas). Las FK que la referencian toman el mismo tipo (_fk_types.py, G28).
+                target_type = "BIGINT"
                 ddl_comment = None
+                new_col.warnings.append(
+                    MigrationWarning(
+                        table=table_name,
+                        column=col.name,
+                        category="TYPE",
+                        source_type=col.source_type,
+                        target_type=target_type,
+                        message=(
+                            "PK NUMBER sin precisión → BIGINT: una clave fuera de ±9,2·10^18 no cabe "
+                            "(elige NUMERIC(38,0) si la secuencia puede llegar ahí)"
+                        ),
+                        severity="INFO",
+                    )
+                )
             new_col.target_type = target_type
             if ddl_comment:
                 new_col.ddl_comment = ddl_comment
@@ -246,11 +261,11 @@ class OracleToPostgreSQLTransformer(BaseTransformer):
 
         base_type = pk_col.target_type.split("(")[0].upper().strip()
         if base_type not in _INT_TYPES_SERIAL:
-            # NUMBER sin precisión en PK → resolver como INTEGER
+            # NUMBER sin precisión en PK → BIGINT (TY-02, 9.1.0)
             oracle_base = pk_col.source_type.upper().split("(")[0].strip()
             if oracle_base != "NUMBER" or pk_col.precision is not None:
                 return
-            pk_col.target_type = "INTEGER"
+            pk_col.target_type = "BIGINT"
             pk_col.ddl_comment = None
             pk_col.warnings = [w for w in pk_col.warnings if w.severity != "WARNING"]
 

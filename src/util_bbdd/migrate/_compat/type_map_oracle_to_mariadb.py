@@ -176,6 +176,10 @@ def resolve_number_type(
     Returns:
         (mariadb_type, optional_ddl_comment)
     """
+    if precision is None and scale == 0:
+        # NUMBER(*,0) e INTEGER de Oracle (precisión nula, escala 0): entero de hasta 38 dígitos. Antes caía en el
+        # fallback de coma flotante y perdía exactitud por encima de 2**53 (TY-02, 9.1.0).
+        return "DECIMAL(38,0)", None
     if precision is None:
         comment = f"-- AVISO: NUMBER sin precisión → {fallback} (pérdida de exactitud posible)"
         return fallback, comment

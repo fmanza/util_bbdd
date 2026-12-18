@@ -275,14 +275,22 @@ class TestPKAutoIncrement:
         result = self.t.transform([table])[0]
         assert any(w.severity == "INFO" and "AUTO_INCREMENT" in w.message for w in result.warnings)
 
-    def test_number_no_precision_pk_maps_to_int_not_double(self) -> None:
-        # is_primary_key NO seteado en la columna: el fix debe funcionar vía table.primary_key
+    def test_number_no_precision_pk_maps_to_bigint_not_double(self) -> None:
+        # is_primary_key NO seteado en la columna: el fix debe funcionar vía table.primary_key. BIGINT desde 9.1.0
+        # (TY-02; antes INT, que no cabe en claves de secuencias largas)
         col = _make_column(name="ID", source_type="NUMBER", precision=None, scale=None, char_length=None)
         table = _make_table(columns=[col], pk=["ID"])
         result = self.t.transform([table])[0]
-        base = result.columns[0].target_type.split("(")[0].upper()
-        assert base == "INT"
+        assert result.columns[0].target_type == "BIGINT"
         assert result.columns[0].auto_increment is True
+
+    def test_number_star_zero_is_exact_decimal(self) -> None:
+        # NUMBER(*,0) e INTEGER de Oracle: precisión nula y escala 0 → DECIMAL(38,0), no DOUBLE (TY-02, 9.1.0)
+        col = _make_column(name="QTY", source_type="NUMBER", precision=None, scale=0, char_length=None)
+        table = _make_table(columns=[col])
+        result = self.t.transform([table])[0]
+        assert result.columns[0].target_type == "DECIMAL(38,0)"
+        assert result.columns[0].warnings == []
 
     def test_number_no_precision_non_pk_still_double(self) -> None:
         col = _make_column(name="AMT", source_type="NUMBER", precision=None, scale=None, char_length=None)

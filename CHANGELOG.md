@@ -14,6 +14,12 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
   INSERT fallaba («cannot INSERT into generated column»). `BulkCrud` las omite con un `WARNING` en el log y
   `DumpOrchestrator.plan()` avisa con el código nuevo `GENERATED_TARGET_COLUMNS`. No cuentan en `skipped_columns`, así
   que `DumpPlan.fingerprint()` no cambia.
+- `MigrationPlanner` con origen Oracle (TY-02): `NUMBER(*,0)` e `INTEGER` (precisión nula y escala 0) pasan a
+  `DECIMAL(38,0)` (MariaDB/MySQL) o `NUMERIC(38,0)` (PostgreSQL, SQL Server). Antes seguían `number_fallback` (coma
+  flotante) y perdían exactitud por encima de 2^53. Una PK `NUMBER` sin precisión pasa a `BIGINT` en lugar de
+  `INT`/`INTEGER`, con un aviso `INFO` de rango, y sus FK toman el mismo tipo. `NUMBER` sin ninguna restricción no
+  cambia. **Cambia el DDL generado**: un plan guardado con 9.0.1 da otra `MigrationPlan.fingerprint()` al volver a
+  planificarlo.
 
 ## [9.0.1] - 2026-12-17
 
