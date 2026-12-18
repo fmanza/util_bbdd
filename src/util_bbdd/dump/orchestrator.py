@@ -110,7 +110,15 @@ from ._source_reader import (
     _sqlite_temporal_parsers,
 )
 from ._sql_utils import error_message, quote_identifier, quote_table
-from ._value_policies import ChunkPolicy, as_text, build_chunk_policy, is_unsupported, projection, type_warnings
+from ._value_policies import (
+    ChunkPolicy,
+    as_text,
+    build_chunk_policy,
+    is_bfile,
+    is_unsupported,
+    projection,
+    type_warnings,
+)
 from .reporters import DumpReporter
 
 if TYPE_CHECKING:
@@ -1108,6 +1116,9 @@ class DumpOrchestrator:
                 name = column["name"]
                 quoted = quote_identifier(name, cfg.source_engine)
                 raw = raw_types.get(name.lower())
+                if cfg.bfile_mode == "skip" and is_bfile(src_dialect, column):
+                    plan.skip.add(name)
+                    continue
                 expr = projection(src_dialect, quoted, column, raw, cfg.timezone_policy)
                 if expr is None and is_unsupported(src_dialect, column, raw):
                     if cfg.unsupported_columns == "skip":
@@ -1129,6 +1140,7 @@ class DumpOrchestrator:
                 empty_string_policy=cfg.empty_string_policy,
                 nan_policy=cfg.nan_policy,
                 zero_date_policy=cfg.zero_date_policy,
+                bfile_mode=cfg.bfile_mode,
             )
             if plan.expressions or plan.skip or plan.policy.transforms:
                 plans[table] = plan
@@ -1143,11 +1155,11 @@ class DumpOrchestrator:
         dst_by_lower = {c["name"].lower(): c for c in self._side_meta("dst").get("columns", dst_table)}
         found: list[DumpPlanWarning] = []
         src_dialect = cfg.source_engine.dialect.name
-        for name, column in src_by_name.items():
-            if (
-                isinstance(column.get("type"), sqltypes.NullType)
-                and projection(src_dialect, "c", column, None, "naive") is None
-            ):
+        unknown = [c for c in src_by_name.values() if isinstance(c.get("type"), sqltypes.NullType)]
+        raw_types = self._source_raw_types(src_table) if unknown else {}
+        for column in unknown:
+            name = column["name"]
+            if is_unsupported(src_dialect, column, raw_types.get(name.lower())):
                 found.append(
                     DumpPlanWarning(
                         "TYPE_UNSUPPORTED_SOURCE",

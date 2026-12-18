@@ -95,6 +95,10 @@ class DumpConfig:
         unsupported_columns: Columnas de un tipo que el volcado no sabe leer (``NullType`` sin proyección, 9.1.0).
             ``"error"`` (default): se leen tal cual, como antes. ``"skip"``: no se leen ni se escriben. ``"as_text"``:
             se leen convertidas a texto en el origen.
+        bfile_mode: Columnas ``BFILE`` de Oracle (9.1.0). ``"path"`` (default): ``DIRECTORIO/fichero`` como texto, el
+            tipo que da ``MigrationPlanner`` (``VARCHAR(512)``/``TEXT``). ``"content"``: los bytes del fichero (el
+            directorio tiene que existir y ser legible por el usuario del origen; destino binario). ``"skip"``: no se
+            copian. Antes la tabla fallaba.
         max_chunk_bytes: Tope aproximado de bytes por lote de lectura (9.1.0; ``None``, default: lotes de
             ``chunk_size`` filas). Con LOB grandes, cada tabla se lee en lotes de ``max_chunk_bytes // bytes por fila``
             filas (estimados con una muestra de 32 filas), como mucho ``chunk_size``. Reduce la memoria pico y evita
@@ -238,6 +242,7 @@ class DumpConfig:
     nan_policy: Literal["null", "error", "keep"] = "null"
     zero_date_policy: Literal["error", "null"] = "error"
     unsupported_columns: Literal["error", "skip", "as_text"] = "error"
+    bfile_mode: Literal["path", "content", "skip"] = "path"
     sync_pk_sequences: bool = True
     commit_every_n_chunks: int | None = None
     manage_indexes: bool | IndexMode = False
@@ -306,6 +311,12 @@ class DumpConfig:
                 f"unsupported_columns debe ser uno de error, skip, as_text; recibido: {self.unsupported_columns!r}",
                 code="DUMP_UNSUPPORTED_COLUMNS_INVALID",
                 params={"value": self.unsupported_columns},
+            )
+        if self.bfile_mode not in ("path", "content", "skip"):
+            raise InvalidArgumentError(
+                f"bfile_mode debe ser uno de path, content, skip; recibido: {self.bfile_mode!r}",
+                code="DUMP_BFILE_MODE_INVALID",
+                params={"value": self.bfile_mode},
             )
         if self.server_side_copy not in ("off", "auto"):
             raise InvalidArgumentError(

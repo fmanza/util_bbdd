@@ -49,6 +49,12 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
   SQL Server (`BIT`, `TINYINT`) y Oracle (`NUMBER(1,0)`, `BOOLEAN` 23ai), y `NVARCHAR(MAX)`/`VARCHAR(MAX)` de SQL
   Server hacia Oracle (`VARCHAR2(4000 CHAR)`). La clave con parámetros gana a la del tipo base. El IR gana
   `CanonicalColumn.display_width`. Los valores por defecto no cambian.
+- Tipos de Oracle y SQL Server que el volcado o la migración no trataban (L3.3d, TY-07, TY-10):
+  `DumpConfig(bfile_mode="path"|"content"|"skip")` para los `BFILE` (por defecto la ruta `DIRECTORIO/fichero`; antes la
+  tabla fallaba; código `DUMP_BFILE_READ_FAILED` si `"content"` no puede leer el fichero), `XMLTYPE` de Oracle se lee
+  con `XMLSERIALIZE` y ya no se avisa como no soportado, y `rowversion` de SQL Server se migra como `BINARY(8)`,
+  `BYTEA` o `RAW(8)` con un aviso INFO (antes `LONGTEXT`/`TEXT`/`CLOB` con aviso de tipo desconocido; cambia el DDL
+  de esas columnas). El aviso `TYPE_UNSUPPORTED_SOURCE` mira el tipo del catálogo de Oracle.
 - `MigrationPlanner(oracle_length_semantics=…, oracle_max_string_size=…)` (L3.3c, TY-13 B3): con `"BYTE"` el texto
   hacia Oracle vuelve a `VARCHAR2(n)` (anterior a 9.1.0); con `32767` (`MAX_STRING_SIZE=EXTENDED`) el texto de hasta
   32767 caracteres va a `VARCHAR2(n CHAR)` en lugar de `CLOB` y `type_overrides` admite `VARCHAR2(32767 CHAR)` para el

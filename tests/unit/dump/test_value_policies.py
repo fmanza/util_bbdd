@@ -288,3 +288,58 @@ def test_invalid_options_are_rejected(tmp_path: Path, field: str, value: str, co
     with pytest.raises(InvalidArgumentError) as info:
         _config(tmp_path, **{field: value})
     assert info.value.code == code
+
+
+# ── BFILE y XMLTYPE (L3.3d) ─────────────────────────────────────────────────────────────────────────────────────
+
+
+class _FakeBfile:
+    def __init__(self, data: bytes | None = None) -> None:
+        self._data = data
+
+    def getfilename(self) -> tuple[str, str]:
+        return ("DIR", "a.txt")
+
+    def read(self) -> bytes:
+        if self._data is None:
+            raise OSError("ORA-22285: non-existent directory or file")
+        return self._data
+
+
+def _bfile_policy(mode: str) -> Any:
+    src = _col("f", oracle.BFILE())
+    return build_chunk_policy(
+        "t", "oracle", "postgresql", [(src, _col("f", sqltypes.Text()))],
+        timezone_policy="naive", empty_string_policy="null", nan_policy="null", zero_date_policy="error",
+        bfile_mode=mode,
+    )  # fmt: skip
+
+
+def test_bfile_path() -> None:
+    assert _apply(_bfile_policy("path"), [_FakeBfile(), None], "f") == ["DIR/a.txt", None]
+
+
+def test_bfile_content() -> None:
+    assert _apply(_bfile_policy("content"), [_FakeBfile(b"abc")], "f") == [b"abc"]
+
+
+def test_bfile_content_that_cannot_be_read() -> None:
+    with pytest.raises(DumpError) as info:
+        _apply(_bfile_policy("content"), [_FakeBfile()], "f")
+    assert info.value.code == "DUMP_BFILE_READ_FAILED"
+
+
+def test_bfile_skip_has_no_transform() -> None:
+    assert _bfile_policy("skip").transforms == {}
+
+
+def test_oracle_xmltype_is_serialized() -> None:
+    column = _col("x", sqltypes.NullType())
+    assert projection("oracle", '"X"', column, "XMLTYPE", "naive") == 'XMLSERIALIZE(CONTENT "X" AS CLOB)'
+    assert not is_unsupported("oracle", column, "XMLTYPE")
+
+
+def test_invalid_bfile_mode(tmp_path: Path) -> None:
+    with pytest.raises(InvalidArgumentError) as info:
+        _config(tmp_path, bfile_mode="url")
+    assert info.value.code == "DUMP_BFILE_MODE_INVALID"

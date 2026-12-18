@@ -107,6 +107,8 @@ faltar en uno de ellos: compruébala con `exc.params.get(...)`).
 | `DOC_WORD_TEMPLATE_MISSING_STYLES` | `DocumentationConfigError` | `file`, `styles` | `util_bbdd.doc.infrastructure.renderers.word_template` |
 | `DOC_WORD_TEMPLATE_NOT_FOUND` | `DocumentationConfigError` | `file` | `util_bbdd.doc.application.use_cases.documentation_orchestrator`, `util_bbdd.doc.infrastructure.renderers.word_generator` |
 | `DRIVER_CONFIG_FILE_INVALID` | `InvalidArgumentError` | `error` | `util_bbdd._drivers._config_loader` |
+| `DUMP_BFILE_MODE_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.dump._models` |
+| `DUMP_BFILE_READ_FAILED` | `DumpError` | `column`, `table` | `util_bbdd.dump._value_policies` |
 | `DUMP_EMPTY_STRING_POLICY_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.dump._models` |
 | `DUMP_EMPTY_STRING_TO_ORACLE` | `DumpError` | `column`, `table` | `util_bbdd.dump._value_policies` |
 | `DUMP_JOURNAL_ENGINE_MISMATCH` | `InvalidArgumentError` | `engine_dialect`, `journal`, `journal_dialect` | `util_bbdd.dump._constraints` |

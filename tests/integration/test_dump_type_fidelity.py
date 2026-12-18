@@ -105,6 +105,11 @@ CASES: list[Case] = [
     Case("ora-binary-double-nan-pg", "oracle", "postgresql", "BINARY_DOUBLE", "DOUBLE PRECISION",
          "BINARY_DOUBLE_NAN", lambda got: got is not None and got != got,
          config={"nan_policy": "keep"}),
+    # TY-07/TY-10 (L3.3d): BFILE como ruta (bfile_mode="path", por defecto) y XMLTYPE como texto.
+    Case("ora-bfile-path-pg", "oracle", "postgresql", "BFILE", "TEXT", "BFILENAME('DATA_PUMP_DIR', 'a.txt')",
+         _same("DATA_PUMP_DIR/a.txt")),
+    Case("ora-xmltype-pg", "oracle", "postgresql", "XMLTYPE", "TEXT", "XMLTYPE('<a>1</a>')",
+         lambda got: got is not None and "<a>1</a>" in got),
     # ── SQL Server como origen ──────────────────────────────────────────────────────────────────────────────────
     Case("ss-time-ora", "mssql", "oracle", "TIME", "VARCHAR2(15)", "CAST('10:20:30' AS TIME)",
          _text("10:20:30")),

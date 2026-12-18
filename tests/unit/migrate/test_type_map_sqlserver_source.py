@@ -231,7 +231,7 @@ class TestResolveSSTypePostgreSQL:
         assert m.severity == "ERROR"
 
     def test_unknown_returns_none(self) -> None:
-        assert resolve_sqlserver_type_postgresql("ROWVERSION") is None
+        assert resolve_sqlserver_type_postgresql("SOME_UNKNOWN_TYPE") is None
 
     def test_all_types_have_source_base_matching_key(self) -> None:
         for key, mapping in SQLSERVER_TO_POSTGRESQL.items():

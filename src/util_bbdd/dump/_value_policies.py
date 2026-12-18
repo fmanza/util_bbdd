@@ -67,6 +67,8 @@ def projection(
             return f"SYS_EXTRACT_UTC({quoted})"
         if timezone_policy == "offset_text":
             return f"TO_CHAR({quoted}, {_ORACLE_TS_TEXT})"
+    if dialect == "oracle" and raw.startswith("XMLTYPE"):
+        return f"XMLSERIALIZE(CONTENT {quoted} AS CLOB)"  # TY-10: el XML como texto, también en modo thick
     if dialect == "mssql" and name == "SQL_VARIANT":
         return f"CAST({quoted} AS NVARCHAR(4000))"
     return None
@@ -118,6 +120,7 @@ def build_chunk_policy(
     empty_string_policy: str,
     nan_policy: str,
     zero_date_policy: str,
+    bfile_mode: str = "path",
 ) -> ChunkPolicy:
     """Política de ``table`` a partir de las parejas ``(columna origen, columna destino)`` de la metadata."""
     policy = ChunkPolicy(table)
@@ -140,6 +143,8 @@ def build_chunk_policy(
             and isinstance(src.get("type"), (sqltypes.Date, sqltypes.DateTime))
         ):
             steps.append(_zero_date_step)
+        if source_dialect == "oracle" and _type_name(src) == "BFILE" and bfile_mode != "skip":
+            steps.append(_bfile_step(bfile_mode, table, name))
         if steps:
             policy.transforms[name] = _chain(steps)
     return policy
@@ -208,6 +213,41 @@ def _nan_error_step(table: str, column: str) -> Callable[[list[Any]], list[Any]]
     return check
 
 
+def is_bfile(dialect: str, column: Mapping[str, Any]) -> bool:
+    """Columna ``BFILE`` de Oracle (``bfile_mode``, TY-07)."""
+    return dialect == "oracle" and _type_name(column) == "BFILE"
+
+
+def _bfile_step(mode: str, table: str, column: str) -> Callable[[list[Any]], list[Any]]:
+    """``BFILE`` (``oracledb.LOB``) → ``DIRECTORIO/fichero`` (``path``) o los bytes del fichero (``content``)."""
+
+    def path(values: list[Any]) -> list[Any]:
+        out: list[Any] = []
+        for value in values:
+            if value is not None and hasattr(value, "getfilename"):
+                directory, file_name = value.getfilename()
+                value = f"{directory}/{file_name}"
+            out.append(value)
+        return out
+
+    def content(values: list[Any]) -> list[Any]:
+        out: list[Any] = []
+        for value in values:
+            if value is not None and hasattr(value, "read"):
+                try:
+                    value = value.read()
+                except Exception as exc:  # oracledb: el fichero o el directorio no existen o no se pueden leer
+                    raise DumpError(
+                        f"{table}.{column}: no se puede leer el BFILE ({exc}); bfile_mode='path' copia la ruta",
+                        code="DUMP_BFILE_READ_FAILED",
+                        params={"table": table, "column": column},
+                    ) from exc
+            out.append(value)
+        return out
+
+    return path if mode == "path" else content
+
+
 def _zero_date_step(values: list[Any]) -> list[Any]:
     return [None if isinstance(v, str) and v.startswith("0000-00-00") else v for v in values]
 
@@ -246,6 +286,7 @@ __all__: list[str] = [
     "ChunkPolicy",
     "as_text",
     "build_chunk_policy",
+    "is_bfile",
     "is_unsupported",
     "projection",
     "type_warnings",

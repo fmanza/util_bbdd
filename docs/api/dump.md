@@ -58,6 +58,7 @@ flowchart TD
 | `nan_policy` | `"null" \| "error" \| "keep"` | `"null"` | 9.1.0. `NaN` de columnas numéricas. `"null"`: como antes; `"error"`: `DumpError` (`DUMP_NAN_VALUE`); `"keep"`: se escribe `NaN` (destinos con `NaN` en `float`: PostgreSQL, Oracle `BINARY_DOUBLE`) |
 | `zero_date_policy` | `"error" \| "null"` | `"error"` | 9.1.0. Fechas cero (`0000-00-00`) de MySQL/MariaDB. `"error"`: como antes (el destino las rechaza); `"null"`: se escriben como `NULL` |
 | `unsupported_columns` | `"error" \| "skip" \| "as_text"` | `"error"` | 9.1.0. Columnas del origen de un tipo que SQLAlchemy no reconoce y el volcado no sabe leer (p. ej. `SDO_GEOMETRY`). `"skip"`: no se copian; `"as_text"`: se leen como texto (`TO_CHAR`, `CAST … AS NVARCHAR(MAX)`…) |
+| `bfile_mode` | `"path" \| "content" \| "skip"` | `"path"` | 9.1.0. Columnas `BFILE` de Oracle. `"path"`: `DIRECTORIO/fichero` como texto (el tipo que da `MigrationPlanner`); `"content"`: los bytes del fichero (el directorio tiene que existir y ser legible; si no, `DumpError` `DUMP_BFILE_READ_FAILED`); `"skip"`: no se copian. Antes la tabla fallaba |
 | `row_count_mode` | `"exact" \| "estimate"` | `"exact"` | 9.1.0. Con `"estimate"`, `source_rows` (total del progreso y cota de `parallel_pk_ranges="auto"`) sale de las estadísticas del catálogo con [`estimate_row_counts`](metadata_autodoc.md#estimate_row_counts), sin `COUNT(*)`; una tabla sin estadísticas se cuenta. El destino se cuenta siempre: las filas cargadas son exactas |
 | `commit_every_n_chunks` | `int \| None` | `None` | Confirma cada N lotes en lugar de una transacción por tabla (acota el undo/redo log) |
 | `sync_pk_sequences` | `bool` | `True` | Resincronizar contadores PK tras la carga |
@@ -117,7 +118,8 @@ motor en el destino, calculadas o `rowversion`; no se copian), `OUTSIDE_REFERENC
 
 **Proyección en el origen (9.1.0).** Sin opciones, el volcado lee con una expresión SQL los tipos que el driver no
 entrega en un formato que el destino acepte: `money` de PostgreSQL (`::numeric`), `BIT(n>1)` de MySQL/MariaDB (texto de
-bits), `INTERVAL YEAR TO MONTH` de Oracle (`'1 years 2 months'`) y `sql_variant` de SQL Server (`NVARCHAR(4000)`).
+bits), `INTERVAL YEAR TO MONTH` de Oracle (`'1 years 2 months'`), `XMLTYPE` de Oracle (`XMLSERIALIZE`) y `sql_variant` de
+SQL Server (`NVARCHAR(4000)`).
 Antes esas tablas fallaban. Las tablas con proyección o políticas de valores no usan `server_side_copy`.
 
 ```python
