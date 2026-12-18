@@ -25,15 +25,13 @@ from ..ir.models import (
     MigrationWarning,
 )
 from ._base_transformer import BaseTransformer
-from ._oracle_strings import varchar2_char
+from ._oracle_strings import OracleTextMixin
 
-# VARCHAR2 limit en Oracle DDL (estándar, sin MAX_STRING_SIZE=EXTENDED)
-_ORACLE_VARCHAR2_MAX: int = 4000
 # RAW limit en Oracle
 _ORACLE_RAW_MAX: int = 2000
 
 
-class MariaDBToOracleTransformer(BaseTransformer):
+class MariaDBToOracleTransformer(OracleTextMixin, BaseTransformer):
     """Transforma IR MariaDB a IR Oracle.
 
     El campo ``CanonicalColumn.source_type`` contiene el tipo fuente MariaDB
@@ -133,7 +131,7 @@ class MariaDBToOracleTransformer(BaseTransformer):
         if mariadb_base == "CHAR":
             return f"CHAR({col.char_length or 1})"
         if mariadb_base == "TINYTEXT":
-            return "VARCHAR2(255 CHAR)"
+            return self._varchar2(table_name, col, 255)
         if mariadb_base == "BINARY":
             return f"RAW({col.char_length or 1})"
         if mariadb_base == "VARBINARY":
@@ -143,7 +141,7 @@ class MariaDBToOracleTransformer(BaseTransformer):
         if mariadb_base == "BIT":
             return self._resolve_bit_type(col)
         if mariadb_base in ("ENUM", "SET"):
-            return "VARCHAR2(255 CHAR)"
+            return self._varchar2(table_name, col, 255)
         if mariadb_base == "DATETIME" and col.fractional_precision:
             # 6.0.0: DATE de Oracle no guarda fracciones de segundo; antes se perdían en silencio (aviso INFO)
             return f"TIMESTAMP({col.fractional_precision})"
@@ -153,10 +151,8 @@ class MariaDBToOracleTransformer(BaseTransformer):
     def _resolve_varchar_type(self, table_name: str, col: CanonicalColumn) -> str:
         """Resuelve VARCHAR a VARCHAR2 o CLOB."""
         length = col.char_length or 255
-        if length > _ORACLE_VARCHAR2_MAX:
-            col.ddl_comment = (
-                f"-- AVISO: VARCHAR({length}) → CLOB (supera límite VARCHAR2 Oracle {_ORACLE_VARCHAR2_MAX})"
-            )
+        if length > self._varchar2_max:
+            col.ddl_comment = f"-- AVISO: VARCHAR({length}) → CLOB (supera límite VARCHAR2 Oracle {self._varchar2_max})"
             col.warnings.append(
                 MigrationWarning(
                     table=table_name,
@@ -164,12 +160,12 @@ class MariaDBToOracleTransformer(BaseTransformer):
                     category="TYPE",
                     source_type=f"VARCHAR({length})",
                     target_type="CLOB",
-                    message=f"VARCHAR({length}) supera límite VARCHAR2 Oracle ({_ORACLE_VARCHAR2_MAX}); mapeado a CLOB",
+                    message=f"VARCHAR({length}) supera límite VARCHAR2 Oracle ({self._varchar2_max}); mapeado a CLOB",
                     severity="WARNING",
                 )
             )
             return "CLOB"
-        return varchar2_char(table_name, col, length)
+        return self._varchar2(table_name, col, length)
 
     def _resolve_varbinary_type(self, table_name: str, col: CanonicalColumn) -> str:
         """Resuelve VARBINARY a RAW o BLOB."""

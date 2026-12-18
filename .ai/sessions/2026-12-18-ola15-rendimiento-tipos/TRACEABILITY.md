@@ -65,7 +65,8 @@ Commits de util_bbdd (rama `feat/ola15-rendimiento-tipos`):
 | L3.1 + L3.2 (TY-01/03/09, D-02) | `e89b60f1` | `type_check`, proyección en el origen y políticas de valores; los 9 `xfail` de L0.2 pasan (32/32) |
 | L3.3a (TY-02, TY-06) | `13a7967f` | `number_fallback="NUMERIC"`, `numeric_fallback` y `*_fallback_choices`; validación en el constructor |
 | L3.3b-1 (TY-05) | `3adabd9f` (`fix`) | Enteros `UNSIGNED` de MariaDB/MySQL a un tipo que cubre el rango; `CanonicalColumn.unsigned`; dorados regenerados |
-| L3.3b-2 (TY-13 B1) | (este commit) | `TINYINT(1)` y `NVARCHAR(MAX)` como elecciones propias; `CanonicalColumn.display_width`; 3 casos nuevos en L0.2 |
+| L3.3b-2 (TY-13 B1) | `f25b18e8` | `TINYINT(1)` y `NVARCHAR(MAX)` como elecciones propias; `CanonicalColumn.display_width`; 3 casos nuevos en L0.2 |
+| L3.3c (TY-13 B3) | (este commit) | `oracle_length_semantics`, `oracle_max_string_size` y `VARCHAR2(32767 CHAR)` elegible |
 
 Commits de util_bbdd_web (parte A, API ya publicada):
 
@@ -139,6 +140,9 @@ Desviaciones del plan:
   MONTH` y `sql_variant` es incondicional: esas tablas antes fallaban. Al pasar la suite completa saltó la regla #1
   de arquitectura (SQL de catálogo fuera de `metadata/`) también para la consulta `pg_attribute` de L2.4
   (`6e9292c6`), que se escapó entonces: ambas lecturas viven ahora en `metadata/column_types.py`.
+- **L3.3c, hallazgo fuera de alcance**: `NVARCHAR(n)` de SQL Server va a `NVARCHAR2(n)`; con el juego nacional
+  `AL16UTF16` y `MAX_STRING_SIZE=STANDARD` el máximo es 2000 caracteres, así que `NVARCHAR(2001..4000)` falla al crear
+  la tabla en Oracle. Es anterior a la ola; queda anotado para una historia propia. El banco de Oracle es `STANDARD`.
 - **Entorno**: solo está instalado el driver ODBC antiguo «SQL Server», sin ODBC 17/18, así que las mediciones con
   pyodbc (puerta de L1.1, P-08 de L1.4) no son representativas. Las de SQL Server usan pymssql.
 

@@ -124,7 +124,7 @@ def test_alternatives_carry_their_min_version() -> None:
     jsonb = _choice("postgresql", "mysql", "JSONB")
     assert jsonb is not None and jsonb.min_version == ("5.7",)
     text = _choice("postgresql", "oracle", "TEXT")
-    assert text is not None and text.min_version == (None,)
+    assert text is not None and text.min_version == (None, None)
 
 
 def test_a_type_the_target_engine_does_not_have_is_not_offered() -> None:

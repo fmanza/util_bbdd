@@ -15,10 +15,12 @@ from ..metadata.table_filter import TableFilter
 from ._compat.default_normalizer import normalize_default
 from ._compat.identifier_rules import check_identifier, find_case_insensitive_collisions
 from ._compat.type_choices import (
+    ORACLE_EXTENDED_VARCHAR2,
     TypeChoice,
     choice_for,
     column_key,
     family,
+    normalize_type,
     resolve_overrides,
     type_choices as _type_choices,
 )
@@ -44,6 +46,7 @@ from .extractors.postgresql import PostgreSQLSchemaExtractor
 from .extractors.sqlserver import SQLServerSchemaExtractor
 from .ir.models import CanonicalTable, CanonicalView, MigrationPlan, MigrationWarning
 from .transformers._fk_types import align_fk_types
+from .transformers._oracle_strings import OracleLengthSemantics, OracleMaxStringSize, OracleTextMixin
 from .transformers.mariadb_to_mysql import MariaDBToMySQLTransformer
 from .transformers.mariadb_to_oracle import MariaDBToOracleTransformer
 from .transformers.mariadb_to_postgresql import MariaDBToPostgreSQLTransformer
@@ -108,6 +111,12 @@ class MigrationPlanner:
             source_engine="postgresql"). ``"DECIMAL(38,10)"`` (por defecto, como antes), ``"NUMERIC"`` (exacto:
             ``NUMBER`` en Oracle, ``DECIMAL(65,30)`` en MariaDB/MySQL, ``NUMERIC(38,10)`` en SQL Server) o
             ``"DOUBLE"``. Ver :meth:`numeric_fallback_choices`.
+        oracle_length_semantics: Destino Oracle (9.1.0). ``"CHAR"`` (por defecto): ``VARCHAR2(n CHAR)``, que cuenta
+            caracteres como el origen. ``"BYTE"``: ``VARCHAR2(n)`` como antes de 9.1.0 (rige ``NLS_LENGTH_SEMANTICS``,
+            bytes por defecto).
+        oracle_max_string_size: Destino Oracle (9.1.0). ``4000`` (``MAX_STRING_SIZE=STANDARD``, por defecto) o
+            ``32767`` (``EXTENDED``): longitud a partir de la que el texto va a ``CLOB``. Con ``32767`` el catálogo
+            de ``type_overrides`` admite ``VARCHAR2(32767 CHAR)`` para el texto largo.
         engine: Motor de almacenamiento (solo aplica cuando target_engine es "mariadb" o "mysql").
         int_display_width: Display width para INT en MariaDB (default: 11).
             Usar 0 para emitir solo ``INT`` sin paréntesis.
@@ -155,6 +164,8 @@ class MigrationPlanner:
         type_overrides: Mapping[str, str] | None = None,
         target_version: str | None = None,
         numeric_fallback: NumericFallback = "DECIMAL(38,10)",
+        oracle_length_semantics: OracleLengthSemantics = "CHAR",
+        oracle_max_string_size: OracleMaxStringSize = 4000,
     ) -> None:
         src = source_engine.strip().lower()
         tgt = target_engine.strip().lower()
@@ -198,8 +209,23 @@ class MigrationPlanner:
                 params={"value": numeric_fallback, "supported": list(_NUMERIC_FALLBACKS)},
             )
 
+        if oracle_length_semantics not in ("CHAR", "BYTE"):
+            raise InvalidArgumentError(
+                f"oracle_length_semantics '{oracle_length_semantics}' no es válido. Valores aceptados: CHAR, BYTE",
+                code="MIGRATE_ORACLE_LENGTH_SEMANTICS_INVALID",
+                params={"value": oracle_length_semantics, "supported": ["CHAR", "BYTE"]},
+            )
+        if oracle_max_string_size not in (4000, 32767):
+            raise InvalidArgumentError(
+                f"oracle_max_string_size {oracle_max_string_size!r} no es válido. Valores aceptados: 4000, 32767",
+                code="MIGRATE_ORACLE_MAX_STRING_SIZE_INVALID",
+                params={"value": oracle_max_string_size, "supported": [4000, 32767]},
+            )
+
         self._source_engine = src
         self._target_engine = tgt
+        self._oracle_length_semantics: OracleLengthSemantics = oracle_length_semantics
+        self._oracle_max_string_size: OracleMaxStringSize = oracle_max_string_size
         self._number_fallback = number_fallback
         self._numeric_fallback = numeric_fallback
         self._engine = validate_storage_engine(engine) if tgt in _MYSQL_FAMILY_TARGETS else engine
@@ -212,6 +238,14 @@ class MigrationPlanner:
         self._type_overrides: dict[str, str] = resolve_overrides(
             src, tgt, type_overrides, target_version=target_version
         )
+        extended = [s for s, t in self._type_overrides.items() if normalize_type(t) == ORACLE_EXTENDED_VARCHAR2]
+        if extended and oracle_max_string_size != 32767:
+            raise InvalidArgumentError(
+                f"type_overrides: {ORACLE_EXTENDED_VARCHAR2} para {', '.join(extended)} exige "
+                "oracle_max_string_size=32767 (MAX_STRING_SIZE=EXTENDED en la base de datos Oracle)",
+                code="MIGRATE_TYPE_OVERRIDE_NEEDS_EXTENDED",
+                params={"source_types": extended, "target_type": ORACLE_EXTENDED_VARCHAR2},
+            )
 
         if tgt == "mariadb":
             self._charset = validate_charset(charset)
@@ -576,6 +610,10 @@ class MigrationPlanner:
         schema: str,
         table_filter: TableFilter | None = None,
     ) -> MigrationPlan:
+        if isinstance(transformer, OracleTextMixin):
+            transformer.configure_oracle_text(
+                length_semantics=self._oracle_length_semantics, max_string_size=self._oracle_max_string_size
+            )
         # H4: DEFAULT del origen en forma canónica (casts PG, paréntesis SQL Server, SYSDATE...) antes de transformar.
         for table in raw_tables:
             for column in table.columns:

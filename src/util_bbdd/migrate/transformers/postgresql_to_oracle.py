@@ -24,13 +24,10 @@ from ..ir.models import (
     MigrationWarning,
 )
 from ._base_transformer import BaseTransformer
-from ._oracle_strings import varchar2_char
-
-# VARCHAR2 / NVARCHAR2 limit en Oracle DDL (sin MAX_STRING_SIZE=EXTENDED)
-_ORACLE_VARCHAR2_MAX: int = 4000
+from ._oracle_strings import OracleTextMixin
 
 
-class PostgreSQLToOracleTransformer(BaseTransformer):
+class PostgreSQLToOracleTransformer(OracleTextMixin, BaseTransformer):
     """Transforma IR PostgreSQL a IR Oracle.
 
     El campo ``CanonicalColumn.source_type`` contiene el tipo fuente PostgreSQL
@@ -115,10 +112,9 @@ class PostgreSQLToOracleTransformer(BaseTransformer):
             # char_length=None indica sin límite explícito → CLOB
             if col.char_length is None:
                 return "CLOB"
-            if col.char_length > _ORACLE_VARCHAR2_MAX:
+            if col.char_length > self._varchar2_max:
                 col.ddl_comment = (
-                    f"-- AVISO: CHARACTER VARYING({col.char_length}) → CLOB "
-                    f"(supera límite Oracle {_ORACLE_VARCHAR2_MAX})"
+                    f"-- AVISO: CHARACTER VARYING({col.char_length}) → CLOB (supera límite Oracle {self._varchar2_max})"
                 )
                 col.warnings.append(
                     MigrationWarning(
@@ -129,13 +125,13 @@ class PostgreSQLToOracleTransformer(BaseTransformer):
                         target_type="CLOB",
                         message=(
                             f"CHARACTER VARYING({col.char_length}) supera límite Oracle "
-                            f"({_ORACLE_VARCHAR2_MAX}); mapeado a CLOB"
+                            f"({self._varchar2_max}); mapeado a CLOB"
                         ),
                         severity="WARNING",
                     )
                 )
                 return "CLOB"
-            return varchar2_char(table_name, col, col.char_length)
+            return self._varchar2(table_name, col, col.char_length)
 
         if pg_base == "CHARACTER":
             length = col.char_length or 1

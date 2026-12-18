@@ -138,6 +138,8 @@ faltar en uno de ellos: compruébala con `exc.params.get(...)`).
 | `MIGRATE_NUMBER_FALLBACK_INVALID` | `InvalidArgumentError` | `supported`, `value` | `util_bbdd.migrate.planner` |
 | `MIGRATE_NUMERIC_FALLBACK_INVALID` | `InvalidArgumentError` | `supported`, `value` | `util_bbdd.migrate.planner` |
 | `MIGRATE_ORACLE_IDENTITY_MODE_INVALID` | `InvalidArgumentError` | `mode`, `supported` | `util_bbdd.migrate.emitters.oracle`, `util_bbdd.migrate.planner` |
+| `MIGRATE_ORACLE_LENGTH_SEMANTICS_INVALID` | `InvalidArgumentError` | `supported`, `value` | `util_bbdd.migrate.planner` |
+| `MIGRATE_ORACLE_MAX_STRING_SIZE_INVALID` | `InvalidArgumentError` | `supported`, `value` | `util_bbdd.migrate.planner` |
 | `MIGRATE_PLAN_EMITTER_NOT_SERIALIZABLE` | `InvalidArgumentTypeError` | `emitter`, `target_engine` | `util_bbdd.migrate.ir._serialization` |
 | `MIGRATE_SAME_ENGINE` | `InvalidArgumentError` | `engine` | `util_bbdd.migrate.planner` |
 | `MIGRATE_SOURCE_ENGINE_UNSUPPORTED` | `InvalidArgumentError` | `engine`, `supported` | `util_bbdd.migrate.planner` |
@@ -146,6 +148,7 @@ faltar en uno de ellos: compruébala con `exc.params.get(...)`).
 | `MIGRATE_TARGET_ENGINE_UNSUPPORTED` | `InvalidArgumentError` | `engine`, `supported` | `util_bbdd.migrate.planner` |
 | `MIGRATE_TARGET_VERSION_INVALID` | `InvalidArgumentError` | `target_version` | `util_bbdd.migrate._compat.type_choices` |
 | `MIGRATE_TYPE_OVERRIDE_INVALID` | `InvalidArgumentError` | `source_engine`, `source_type`, `target_engine`, `target_type`, `valid` | `util_bbdd.migrate._compat.type_choices` |
+| `MIGRATE_TYPE_OVERRIDE_NEEDS_EXTENDED` | `InvalidArgumentError` | `source_types`, `target_type` | `util_bbdd.migrate.planner` |
 | `MIGRATE_TYPE_OVERRIDE_NOT_TEXT` | `InvalidArgumentTypeError` | `source_type`, `target_type` | `util_bbdd.migrate._compat.type_choices` |
 | `MIGRATE_TYPE_OVERRIDE_NO_CHOICES` | `InvalidArgumentError` | `available`, `source_engine`, `source_type`, `target_engine` | `util_bbdd.migrate._compat.type_choices` |
 | `MIGRATE_TYPE_OVERRIDE_UNAVAILABLE` | `InvalidArgumentError` | `min_version`, `source_type`, `target_engine`, `target_type`, `target_version` | `util_bbdd.migrate._compat.type_choices` |

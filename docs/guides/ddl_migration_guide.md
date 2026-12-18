@@ -124,7 +124,7 @@ planner = MigrationPlanner("mariadb", "oracle", type_overrides={"DATETIME": "TIM
 | MariaDB/MySQL → PostgreSQL | `JSON` | `JSONB` | `JSON` |
 | PostgreSQL → MariaDB/MySQL | `JSON` | `LONGTEXT` | `JSON` |
 | SQL Server → PostgreSQL | `MONEY` | `NUMERIC(19,4)` | `MONEY` |
-| PostgreSQL, MariaDB/MySQL, SQL Server → Oracle (9.1.0) | `TEXT`, `MEDIUMTEXT`, `LONGTEXT`, `NTEXT` | `CLOB` | `VARCHAR2(4000 CHAR)` (si todos los valores caben: admite `=`, `GROUP BY` e índice) |
+| PostgreSQL, MariaDB/MySQL, SQL Server → Oracle (9.1.0) | `TEXT`, `MEDIUMTEXT`, `LONGTEXT`, `NTEXT` | `CLOB` | `VARCHAR2(4000 CHAR)` (si todos los valores caben: admite `=`, `GROUP BY` e índice); `VARCHAR2(32767 CHAR)` (solo con `oracle_max_string_size=32767`, `MAX_STRING_SIZE=EXTENDED`) |
 | Oracle, PostgreSQL, MariaDB/MySQL → SQL Server (9.1.0) | `CLOB`, `NCLOB`, `TEXT`, `MEDIUMTEXT`, `LONGTEXT` | `NVARCHAR(MAX)` | `VARCHAR(MAX)` (solo con collation `*_UTF8`, SQL Server 2019+) |
 | PostgreSQL, SQL Server → MariaDB (9.1.0) | `UUID`, `UNIQUEIDENTIFIER` | `CHAR(36)` | `UUID` (MariaDB 10.7+; MySQL no lo tiene) |
 | PostgreSQL → MariaDB/MySQL (9.1.0) | `JSONB` | `LONGTEXT` | `JSON` (MariaDB 10.2+, MySQL 5.7+) |

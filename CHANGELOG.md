@@ -49,6 +49,11 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
   SQL Server (`BIT`, `TINYINT`) y Oracle (`NUMBER(1,0)`, `BOOLEAN` 23ai), y `NVARCHAR(MAX)`/`VARCHAR(MAX)` de SQL
   Server hacia Oracle (`VARCHAR2(4000 CHAR)`). La clave con parámetros gana a la del tipo base. El IR gana
   `CanonicalColumn.display_width`. Los valores por defecto no cambian.
+- `MigrationPlanner(oracle_length_semantics=…, oracle_max_string_size=…)` (L3.3c, TY-13 B3): con `"BYTE"` el texto
+  hacia Oracle vuelve a `VARCHAR2(n)` (anterior a 9.1.0); con `32767` (`MAX_STRING_SIZE=EXTENDED`) el texto de hasta
+  32767 caracteres va a `VARCHAR2(n CHAR)` en lugar de `CLOB` y `type_overrides` admite `VARCHAR2(32767 CHAR)` para el
+  texto largo. Códigos nuevos: `MIGRATE_ORACLE_LENGTH_SEMANTICS_INVALID`, `MIGRATE_ORACLE_MAX_STRING_SIZE_INVALID` y
+  `MIGRATE_TYPE_OVERRIDE_NEEDS_EXTENDED`.
 - `TypeChoice.min_version`: versión mínima del destino de cada alternativa (`None`: cualquiera).
   `type_choices(..., target_version=…)` quita las de versiones posteriores y siempre las que el motor no tiene (`UUID`
   hacia MySQL). `MigrationPlanner(..., target_version=…)` las rechaza en `type_overrides` con el código nuevo

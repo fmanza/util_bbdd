@@ -157,8 +157,11 @@ _INLINE = "TYPE_CHOICE_INLINE_TEXT"
 _SMALLER = "TYPE_CHOICE_SMALLER_STORAGE"
 _TEXT_TO_ORACLE = (
     "CLOB no admite =, GROUP BY, DISTINCT ni índice B-tree y es más lento de leer y escribir; VARCHAR2(4000 CHAR) "
-    "solo si todos los valores caben en 4000 caracteres"
+    "solo si todos los valores caben en 4000 caracteres; VARCHAR2(32767 CHAR) solo con MAX_STRING_SIZE=EXTENDED "
+    "(oracle_max_string_size=32767)"
 )
+#: Alternativa de texto que exige ``MAX_STRING_SIZE=EXTENDED`` en Oracle (``oracle_max_string_size=32767``).
+ORACLE_EXTENDED_VARCHAR2 = "VARCHAR2(32767 CHAR)"
 _TEXT_TO_SQLSERVER = (
     "VARCHAR(MAX) ocupa la mitad con texto latino, pero solo conserva todos los caracteres con una collation *_UTF8 "
     "(SQL Server 2019+) en la base de datos o en sql_server_collation"
@@ -174,7 +177,7 @@ _SQLSERVER_JSON = ({"sqlserver": "17"},)
 
 
 def _text_to_oracle(source_type: str) -> TypeChoice:
-    return _choice(source_type, "CLOB", ("VARCHAR2(4000 CHAR)",), _INLINE, _TEXT_TO_ORACLE)
+    return _choice(source_type, "CLOB", ("VARCHAR2(4000 CHAR)", ORACLE_EXTENDED_VARCHAR2), _INLINE, _TEXT_TO_ORACLE)
 
 
 def _text_to_sqlserver(source_type: str) -> TypeChoice:
@@ -535,6 +538,7 @@ def choice_for(
 
 
 __all__: list[str] = [
+    "ORACLE_EXTENDED_VARCHAR2",
     "TypeChoice",
     "choice_for",
     "column_key",
