@@ -130,13 +130,19 @@ planner = MigrationPlanner("mariadb", "oracle", type_overrides={"DATETIME": "TIM
 | PostgreSQL → MariaDB/MySQL (9.1.0) | `JSONB` | `LONGTEXT` | `JSON` (MariaDB 10.2+, MySQL 5.7+) |
 | PostgreSQL, MariaDB/MySQL → SQL Server (9.1.0) | `JSON`, `JSONB` | `NVARCHAR(MAX)` | `JSON` (SQL Server 2025) |
 | PostgreSQL, SQL Server → Oracle (9.1.0) | `BOOLEAN`, `BIT` | `NUMBER(1,0)` | `BOOLEAN` (Oracle 23ai) |
+| MariaDB/MySQL → PostgreSQL (9.1.0) | `TINYINT(1)` | `SMALLINT` | `BOOLEAN` (si la columna solo guarda 0 y 1) |
+| MariaDB/MySQL → SQL Server (9.1.0) | `TINYINT(1)` | `SMALLINT` | `BIT`, `TINYINT` |
+| MariaDB/MySQL → Oracle (9.1.0) | `TINYINT(1)` | `NUMBER(3,0)` | `NUMBER(1,0)`, `BOOLEAN` (Oracle 23ai) |
+| SQL Server → Oracle (9.1.0) | `NVARCHAR(MAX)`, `VARCHAR(MAX)` | `CLOB` | `VARCHAR2(4000 CHAR)` |
 
 Los `proposals` de los avisos que no están en la tabla piden trabajo manual (`CHECK`, `CREATE TYPE … AS ENUM`, tipos
 espaciales), ya se aplican solos según la longitud (`BIT(1)`, `VARBINARY` > 2000) o exigirían convertir los datos
 (`BOOLEAN` → `CHAR(1)`, `UUID` → `RAW(16)`): siguen siendo solo texto del aviso.
 
 - La elección es por tipo origen, para todas las columnas de ese tipo (una FK y su columna referenciada reciben el
-  mismo tipo). Las claves y los valores no distinguen mayúsculas ni parámetros (`"datetime(3)"` vale como `DATETIME`).
+  mismo tipo). Las claves y los valores no distinguen mayúsculas ni parámetros (`"datetime(3)"` vale como `DATETIME`),
+  salvo las claves con parámetros del catálogo (9.1.0): `TINYINT(1)` y `NVARCHAR(MAX)`/`VARCHAR(MAX)` son elecciones
+  propias y ganan a la del tipo base (`{"TINYINT": "TINYINT"}` no cambia las columnas `tinyint(1)`).
 - Las alternativas con fracciones de segundo (`TIMESTAMP`, `INTERVAL DAY TO SECOND`, `DATETIMEOFFSET`, `DATETIME`)
   llevan la precisión de cada columna origen (`DATETIME(3)` → `TIMESTAMP(3)`), acotada al máximo del destino.
 - Un tipo sin alternativas o una alternativa que no está en la tabla → `ValueError` en el constructor.

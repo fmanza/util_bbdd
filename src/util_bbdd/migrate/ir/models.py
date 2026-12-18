@@ -173,6 +173,9 @@ class CanonicalColumn:
     fractional_precision: int | None = None
     #: Entero ``UNSIGNED`` de MariaDB/MySQL (9.1.0, TY-05): los destinos sin enteros sin signo toman un tipo mayor.
     unsigned: bool = False
+    #: Ancho de visualización de un entero de MariaDB/MySQL (``tinyint(1)`` → 1; 9.1.0, TY-13 B1). Elige las
+    #: alternativas de ``TINYINT(1)`` en lugar de las de ``TINYINT``.
+    display_width: int | None = None
 
 
 @dataclass(slots=True)

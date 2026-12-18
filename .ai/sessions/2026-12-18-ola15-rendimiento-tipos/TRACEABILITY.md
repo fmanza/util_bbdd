@@ -64,7 +64,8 @@ Commits de util_bbdd (rama `feat/ola15-rendimiento-tipos`):
 | L2.5 (P-07) | `a380d15b` | `DumpConfig(max_chunk_bytes=…)`: memoria pico −33/−36 % con LOB |
 | L3.1 + L3.2 (TY-01/03/09, D-02) | `e89b60f1` | `type_check`, proyección en el origen y políticas de valores; los 9 `xfail` de L0.2 pasan (32/32) |
 | L3.3a (TY-02, TY-06) | `13a7967f` | `number_fallback="NUMERIC"`, `numeric_fallback` y `*_fallback_choices`; validación en el constructor |
-| L3.3b-1 (TY-05) | (este commit, `fix`) | Enteros `UNSIGNED` de MariaDB/MySQL a un tipo que cubre el rango; `CanonicalColumn.unsigned`; dorados regenerados |
+| L3.3b-1 (TY-05) | `3adabd9f` (`fix`) | Enteros `UNSIGNED` de MariaDB/MySQL a un tipo que cubre el rango; `CanonicalColumn.unsigned`; dorados regenerados |
+| L3.3b-2 (TY-13 B1) | (este commit) | `TINYINT(1)` y `NVARCHAR(MAX)` como elecciones propias; `CanonicalColumn.display_width`; 3 casos nuevos en L0.2 |
 
 Commits de util_bbdd_web (parte A, API ya publicada):
 

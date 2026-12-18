@@ -51,7 +51,7 @@ def test_type_choices_mariadb_to_oracle() -> None:
     choices = MigrationPlanner.type_choices("mariadb", "oracle")
 
     assert [c.source_type for c in choices] == [
-        "DATETIME", "JSON", "LONGTEXT", "MEDIUMTEXT", "TEXT", "TIME", "TIMESTAMP"
+        "DATETIME", "JSON", "LONGTEXT", "MEDIUMTEXT", "TEXT", "TIME", "TIMESTAMP", "TINYINT(1)"
     ]  # fmt: skip
     datetime = choices[0]
     assert isinstance(datetime, TypeChoice)

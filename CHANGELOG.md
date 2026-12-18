@@ -45,6 +45,10 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
   y `numeric_fallback_choices(destino)` dan el tipo emitido por cada valor. Ambos se validan en el constructor
   (`MIGRATE_NUMBER_FALLBACK_INVALID`, `MIGRATE_NUMERIC_FALLBACK_INVALID`); antes un `number_fallback` desconocido se
   emitía tal cual en el DDL.
+- Elecciones de tipo con parámetros (L3.3b, TY-13 B1): `TINYINT(1)` de MariaDB/MySQL hacia PostgreSQL (`BOOLEAN`),
+  SQL Server (`BIT`, `TINYINT`) y Oracle (`NUMBER(1,0)`, `BOOLEAN` 23ai), y `NVARCHAR(MAX)`/`VARCHAR(MAX)` de SQL
+  Server hacia Oracle (`VARCHAR2(4000 CHAR)`). La clave con parámetros gana a la del tipo base. El IR gana
+  `CanonicalColumn.display_width`. Los valores por defecto no cambian.
 - `TypeChoice.min_version`: versión mínima del destino de cada alternativa (`None`: cualquiera).
   `type_choices(..., target_version=…)` quita las de versiones posteriores y siempre las que el motor no tiene (`UUID`
   hacia MySQL). `MigrationPlanner(..., target_version=…)` las rechaza en `type_overrides` con el código nuevo

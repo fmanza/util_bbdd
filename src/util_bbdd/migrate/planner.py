@@ -14,7 +14,14 @@ from util_bbdd._core.exceptions import InvalidArgumentError
 from ..metadata.table_filter import TableFilter
 from ._compat.default_normalizer import normalize_default
 from ._compat.identifier_rules import check_identifier, find_case_insensitive_collisions
-from ._compat.type_choices import TypeChoice, choice_for, family, resolve_overrides, type_choices as _type_choices
+from ._compat.type_choices import (
+    TypeChoice,
+    choice_for,
+    column_key,
+    family,
+    resolve_overrides,
+    type_choices as _type_choices,
+)
 from .charset import (
     DEFAULT_CHARSET,
     DEFAULT_COLLATION,
@@ -645,7 +652,16 @@ class MigrationPlanner:
         target_family = family(self._target_engine)
         for raw_table, table in zip(raw_tables, transformed, strict=True):
             for raw_column, column in zip(raw_table.columns, table.columns, strict=True):
-                choice = choice_for(self._source_engine, self._target_engine, raw_column.source_type)
+                choice = choice_for(
+                    self._source_engine,
+                    self._target_engine,
+                    raw_column.source_type,
+                    specific=column_key(
+                        raw_column.source_type,
+                        char_length=raw_column.char_length,
+                        display_width=raw_column.display_width,
+                    ),
+                )
                 if choice is None or choice.source_type not in self._type_overrides:
                     continue
                 chosen = self._type_overrides[choice.source_type]

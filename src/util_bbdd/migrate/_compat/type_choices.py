@@ -182,6 +182,11 @@ def _text_to_sqlserver(source_type: str) -> TypeChoice:
 
 
 _XML_ORACLE = "Oracle tiene XMLTYPE (valida el XML); CLOB lo guarda como texto"
+_BOOLEAN = "TYPE_CHOICE_BOOLEAN"
+_TINYINT1 = (
+    "TINYINT(1) es el booleano de MariaDB/MySQL: el tipo lógico del destino solo si la columna guarda 0 y 1 (otro "
+    "valor falla o se convierte en verdadero)"
+)
 
 #: (familia origen, familia destino) → tipo origen → elección.
 _CATALOG: dict[tuple[str, str], dict[str, TypeChoice]] = {
@@ -211,12 +216,17 @@ _CATALOG: dict[tuple[str, str], dict[str, TypeChoice]] = {
         "JSON": _choice("JSON", "CLOB", ("JSON",), _NATIVE, _JSON_ORACLE, _ORACLE_21),
         "LONGTEXT": _text_to_oracle("LONGTEXT"),
         "MEDIUMTEXT": _text_to_oracle("MEDIUMTEXT"),
+        "TINYINT(1)": _choice(
+            "TINYINT(1)", "NUMBER(3,0)", ("NUMBER(1,0)", "BOOLEAN"), _BOOLEAN, _TINYINT1, (None, {"oracle": "23"})
+        ),
         "TEXT": _text_to_oracle("TEXT"),
     },
     ("sqlserver", "oracle"): {
         "BIT": _choice("BIT", "NUMBER(1,0)", ("BOOLEAN",), _NATIVE, _BOOL_ORACLE, _ORACLE_23),
         "NTEXT": _text_to_oracle("NTEXT"),
+        "NVARCHAR(MAX)": _text_to_oracle("NVARCHAR(MAX)"),
         "TEXT": _text_to_oracle("TEXT"),
+        "VARCHAR(MAX)": _text_to_oracle("VARCHAR(MAX)"),
         "DATETIME": _choice(
             "DATETIME",
             "TIMESTAMP(3)",
@@ -323,6 +333,7 @@ _CATALOG: dict[tuple[str, str], dict[str, TypeChoice]] = {
             _TIME_ZONE,
             "TIMESTAMP de MariaDB/MySQL se guarda en UTC (TIMESTAMPTZ); TIMESTAMP si se quiere la hora local tal cual",
         ),
+        "TINYINT(1)": _choice("TINYINT(1)", "SMALLINT", ("BOOLEAN",), _BOOLEAN, _TINYINT1),
     },
     ("mariadb", "sqlserver"): {
         "JSON": _choice("JSON", "NVARCHAR(MAX)", ("JSON",), _NATIVE, _JSON_SQLSERVER, _SQLSERVER_JSON),
@@ -337,6 +348,7 @@ _CATALOG: dict[tuple[str, str], dict[str, TypeChoice]] = {
             "TINYINT de SQL Server es 0–255: solo vale si la columna no tiene negativos (p. ej. TINYINT UNSIGNED); "
             "SMALLINT cubre el rango de MariaDB",
         ),
+        "TINYINT(1)": _choice("TINYINT(1)", "SMALLINT", ("BIT", "TINYINT"), _BOOLEAN, _TINYINT1),
         "TIMESTAMP": _choice(
             "TIMESTAMP",
             "DATETIME2",
@@ -422,7 +434,8 @@ def resolve_overrides(
                 code="MIGRATE_TYPE_OVERRIDE_NOT_TEXT",
                 params={"source_type": repr(raw_source), "target_type": repr(raw_target)},
             )
-        source = normalize_type(raw_source)
+        specific = _source_key(raw_source)
+        source = specific if specific in family_choices else normalize_type(raw_source)
         choice = choices.get(source)
         full = family_choices.get(source)
         if full is not None and full.accepts(raw_target) and (choice is None or not choice.accepts(raw_target)):
@@ -488,14 +501,43 @@ def _raise_unavailable(
     )
 
 
-def choice_for(source_engine: str, target_engine: str, source_type: str) -> TypeChoice | None:
-    """La elección del tipo origen ``source_type`` (con o sin parámetros) en el par, o ``None``."""
-    return _CATALOG.get((family(source_engine), family(target_engine)), {}).get(normalize_type(source_type))
+def column_key(source_type: str, *, char_length: int | None = None, display_width: int | None = None) -> str | None:
+    """Clave con parámetros de una columna (``TINYINT(1)``, ``NVARCHAR(MAX)``), o ``None`` si no la tiene (9.1.0).
+
+    ``char_length`` ``-1`` es el ``(max)`` de SQL Server; ``display_width``, el ancho de un entero de MariaDB/MySQL.
+    """
+    base = normalize_type(source_type)
+    if display_width is not None:
+        return f"{base}({display_width})"
+    if char_length == -1:
+        return f"{base}(MAX)"
+    return None
+
+
+def _source_key(raw: str) -> str:
+    """Tipo origen de ``type_overrides`` en mayúsculas y sin espacios junto a los paréntesis (``tinyint (1)``)."""
+    text = " ".join(raw.upper().split())
+    return re.sub(r"\s*([(),])\s*", r"\1", text)
+
+
+def choice_for(
+    source_engine: str, target_engine: str, source_type: str, *, specific: str | None = None
+) -> TypeChoice | None:
+    """La elección del tipo origen en el par, o ``None``.
+
+    ``specific`` es la clave con parámetros de la columna (:func:`column_key`): si el catálogo la tiene, gana a la del
+    tipo base (``TINYINT(1)`` antes que ``TINYINT``, 9.1.0).
+    """
+    catalog = _CATALOG.get((family(source_engine), family(target_engine)), {})
+    if specific is not None and specific in catalog:
+        return catalog[specific]
+    return catalog.get(normalize_type(source_type))
 
 
 __all__: list[str] = [
     "TypeChoice",
     "choice_for",
+    "column_key",
     "family",
     "normalize_type",
     "parse_version",

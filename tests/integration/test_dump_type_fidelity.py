@@ -138,6 +138,10 @@ CASES: list[Case] = [
     Case("pg-text-ora", "postgresql", "oracle", "TEXT", "CLOB", "'Año ñandú'", _same("Año ñandú")),
     # ── MariaDB como origen ─────────────────────────────────────────────────────────────────────────────────────
     Case("mdb-bit8-pg", "mariadb", "postgresql", "BIT(8)", "BIT(8)", "b'10100101'", _text("10100101")),
+    # TY-13 B1 (L3.3b): TINYINT(1) hacia el tipo lógico elegido con type_overrides.
+    Case("mdb-tinyint1-bool-pg", "mariadb", "postgresql", "TINYINT(1)", "BOOLEAN", "1", _same(True)),
+    Case("mdb-tinyint1-bit-mssql", "mariadb", "mssql", "TINYINT(1)", "BIT", "1", lambda got: got in (True, 1)),
+    Case("mdb-tinyint1-bool-ora", "mariadb", "oracle", "TINYINT(1)", "BOOLEAN", "1", lambda got: got in (True, 1)),
     Case("mdb-int-unsigned-pg", "mariadb", "postgresql", "INT UNSIGNED", "BIGINT", "4000000000", _same(4_000_000_000)),
     Case("mdb-bigint-unsigned-pg", "mariadb", "postgresql", "BIGINT UNSIGNED", "NUMERIC(20,0)",
          "18446744073709551615", _same(18446744073709551615)),
