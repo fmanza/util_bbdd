@@ -94,6 +94,8 @@ def dump_plan(plan: MigrationPlan, format_name: str, format_version: int) -> dic
         "frontier": list(plan.frontier),
         # 6.0.0: opcional
         "type_overrides": dict(plan.type_overrides),
+        # 9.1.0: opcional
+        "column_overrides": dict(plan.column_overrides),
     }
 
 
@@ -117,12 +119,12 @@ def _load_filter(value: Any) -> TableFilter | None:
         raise MigrationPlanValidationError(f"table_filter: {exc}") from exc
 
 
-def _load_overrides(value: Any) -> dict[str, str]:
-    """``type_overrides`` de :func:`dump_plan` (6.0.0); vacío si falta."""
+def _load_overrides(value: Any, name: str = "type_overrides") -> dict[str, str]:
+    """``type_overrides`` (6.0.0) o ``column_overrides`` (9.1.0) de :func:`dump_plan`; vacío si falta."""
     if value is None:
         return {}
     if not isinstance(value, Mapping) or not all(isinstance(k, str) and isinstance(v, str) for k, v in value.items()):
-        raise MigrationPlanValidationError("type_overrides: se espera un objeto de texto a texto")
+        raise MigrationPlanValidationError(f"{name}: se espera un objeto de texto a texto")
     return dict(value)
 
 
@@ -206,6 +208,7 @@ def load_plan[P: MigrationPlan](cls: type[P], data: Any, format_name: str, forma
         table_filter=_load_filter(data.get("table_filter")),
         frontier=_load_value(list[str], data.get("frontier", []), "frontier"),
         type_overrides=_load_overrides(data.get("type_overrides")),
+        column_overrides=_load_overrides(data.get("column_overrides"), "column_overrides"),
     )
     current = plan.statements_sha256()
     if current != data["statements_sha256"]:

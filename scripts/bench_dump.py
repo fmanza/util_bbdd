@@ -98,6 +98,7 @@ VARIANTS: dict[str, dict[str, Any]] = {
     "audit": {"audit": True},
     "audit_history": {"audit": True, "audit_history": True},
     "nocount": {"collect_row_counts": False},
+    "server_copy": {"server_side_copy": "auto"},  # 9.1.0 (L2.1): INSERT … SELECT en el servidor
     "stream": {"stream": True},
     "arraysize": {"arraysize": 5000},
     "chunk20k": {"chunk_size": 20_000},

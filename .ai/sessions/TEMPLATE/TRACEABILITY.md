@@ -1,23 +1,23 @@
-# TRACEABILITY
+# TRAZABILIDAD
 
-## Session metadata
+## Metadatos de la sesión
 - id: YYYY-MM-DD
 - fecha: YYYY-MM-DD
 - rama: <!-- rama activa -->
 - skill: <!-- new_feature | hotfix | refactor | audit_code | security_review | tech_debt | maturity_assessment | performance_audit | documentation | config_review | version_closure -->
 - fase: <!-- fases ejecutadas, p.ej. PLAN + AUDIT_PLAN + IMPLEMENT + AUDIT_CODE -->
 
-## Prompt issued
+## Solicitud recibida
 <!-- Solicitud original tal como llegó al agente, sin editar. -->
 
-## Context supplied
+## Contexto aportado
 <!-- Lista de fuentes de contexto proporcionadas al agente antes de la primera respuesta. -->
 -
 
-## AI output summary
+## Resumen de lo ejecutado por la IA
 <!-- Resumen cronológico de las acciones y decisiones del agente, una línea por acción relevante.
      No inventar; solo documentar lo que realmente se ejecutó y decidió.
-     Incluir: archivos creados/modificados, tests corridos, validaciones realizadas, veredictos emitidos. -->
+     Incluir: archivos creados/modificados, tests ejecutados, validaciones realizadas, veredictos emitidos. -->
 -
 
 ## Artefactos generados

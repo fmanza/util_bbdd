@@ -138,6 +138,19 @@ SQLSERVER_TO_MARIADB: dict[str, TypeMappingSQLServerToMariaDB] = {
     # ── Binarios ─────────────────────────────────────────────────────────────────
     # char_length=-1 indica MAX → LONGBLOB en el transformer
     "BINARY": TypeMappingSQLServerToMariaDB("BINARY", "BINARY"),
+    # rowversion (TIMESTAMP en el catálogo de SQL Server): 8 bytes que el motor cambia en cada UPDATE (9.1.0, TY-07).
+    "ROWVERSION": TypeMappingSQLServerToMariaDB(
+        "ROWVERSION",
+        "BINARY(8)",
+        warning_msg="rowversion de SQL Server → BINARY(8): se copian los 8 bytes, pero el destino no los actualiza solo",
+        severity="INFO",
+    ),
+    "TIMESTAMP": TypeMappingSQLServerToMariaDB(
+        "TIMESTAMP",
+        "BINARY(8)",
+        warning_msg="rowversion de SQL Server → BINARY(8): se copian los 8 bytes, pero el destino no los actualiza solo",
+        severity="INFO",
+    ),
     "VARBINARY": TypeMappingSQLServerToMariaDB("VARBINARY", "VARBINARY"),
     "IMAGE": TypeMappingSQLServerToMariaDB(
         "IMAGE",

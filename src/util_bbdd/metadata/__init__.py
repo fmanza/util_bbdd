@@ -53,6 +53,9 @@ from .model import (
     UniqueMeta,
     ViewMeta,
 )
+
+# Filas estimadas desde las estadísticas del catálogo (9.1.0; vista previa del volcado sin COUNT(*))
+from .row_estimates import estimate_row_counts
 from .snapshot_cache import SnapshotCache
 from .source import AsyncCatalogSource, CatalogSource, SqlAlchemyCatalogExecutor
 
@@ -96,6 +99,7 @@ __all__: list[str] = [
     "SnapshotCache",
     "SqlAlchemyCatalogExecutor",
     "TableFilter",
+    "estimate_row_counts",
     "TableMeta",
     "UniqueMeta",
     "ViewMeta",

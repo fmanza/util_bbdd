@@ -142,6 +142,19 @@ SQLSERVER_TO_POSTGRESQL: dict[str, TypeMappingSQLServerToPostgreSQL] = {
         severity="INFO",
     ),
     "VARBINARY": TypeMappingSQLServerToPostgreSQL("VARBINARY", "BYTEA"),
+    # rowversion (TIMESTAMP en el catálogo de SQL Server): 8 bytes que el motor cambia en cada UPDATE (9.1.0, TY-07).
+    "ROWVERSION": TypeMappingSQLServerToPostgreSQL(
+        "ROWVERSION",
+        "BYTEA",
+        warning_msg="rowversion de SQL Server → BYTEA: se copian los 8 bytes, pero el destino no los actualiza solo",
+        severity="INFO",
+    ),
+    "TIMESTAMP": TypeMappingSQLServerToPostgreSQL(
+        "TIMESTAMP",
+        "BYTEA",
+        warning_msg="rowversion de SQL Server → BYTEA: se copian los 8 bytes, pero el destino no los actualiza solo",
+        severity="INFO",
+    ),
     "IMAGE": TypeMappingSQLServerToPostgreSQL(
         "IMAGE",
         "BYTEA",

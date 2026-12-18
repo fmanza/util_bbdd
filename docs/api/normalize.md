@@ -32,7 +32,7 @@ flowchart TD
 | `normalize_sql_literal` | `(value)` | Normaliza un valor | Valor nativo de Python (o `None`) |
 | `normalize_records_for_sql` | `(records: Sequence[dict])` | Normaliza una lista de diccionarios (claves a `str`) | `list[dict[str, Any]]` |
 | `iter_normalize_records` | `(records: Sequence[dict])` | Igual, perezoso | `Iterator[dict[str, Any]]` |
-| `dataframe_to_sql_records` / `dataframe_to_sql_columns` | `(df, *, strip_strings=True)` | Lo mismo que `normalize_records_for_sql(df.to_dict(orient="records"))`, convirtiendo en bloque las columnas numéricas, booleanas y de fecha; `_columns` lo da por columnas. `strip_strings=False` deja las cadenas intactas | `list[dict[str, Any]]` / `tuple[list[str], list[list[Any]]]` |
+| `dataframe_to_sql_records` / `dataframe_to_sql_columns` | `(df, *, strip_strings=True, targets=None)` | Lo mismo que `normalize_records_for_sql(df.to_dict(orient="records"))`, convirtiendo en bloque las columnas numéricas, booleanas y de fecha; `_columns` lo da por columnas. `strip_strings=False` deja las cadenas intactas. `targets` (9.1.0): familia del tipo de destino por columna, que adapta los valores (ver abajo) | `list[dict[str, Any]]` / `tuple[list[str], list[list[Any]]]` |
 | `pandas_dtype_to_sqlalchemy` | `(series: pd.Series)` | Tipo de columna SQLAlchemy para una serie | Tipo de SQLAlchemy |
 
 ### Contrato de salida
@@ -50,6 +50,17 @@ flowchart TD
 | `bytes` no UTF-8 | `bytes` sin cambios |
 | `np.ndarray` | `bytes` (`tobytes()`) |
 | `decimal.Decimal`, `datetime.date` | Sin cambios |
+
+**Adaptación al tipo de destino** (`targets`, 9.1.0). `BulkCrud` la calcula una vez por tabla con el tipo de cada
+columna reflejada; solo afecta a las columnas `object` o de tipo extensión:
+
+| Familia del destino | Conversión |
+|---|---|
+| `"binary"` (`BLOB`, `BYTEA`, `VARBINARY`…) | `bytes` sin decodificar a `str`; `bytearray`/`memoryview` → `bytes`; `UUID` → sus 16 bytes |
+| `"text"` (`CHAR`, `VARCHAR`, `NVARCHAR`, `CLOB`, `TEXT`…) | `UUID` → `str`; `datetime.time` → ISO 8601 (`"10:20:30"`) |
+| `"integer"` | `datetime.timedelta` → microsegundos (`int`) |
+
+Sin `targets`, la salida es la de `normalize_sql_literal`.
 
 **`pandas_dtype_to_sqlalchemy`**:
 

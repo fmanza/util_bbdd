@@ -139,7 +139,7 @@ class TestCharacterVaryingResolution:
     def test_char_varying_with_length_to_varchar2(self) -> None:
         t = PostgreSQLToOracleTransformer()
         result = t.transform([_table("t", [_col("c", "CHARACTER VARYING", char_length=200)])])
-        assert result[0].columns[0].target_type == "VARCHAR2(200)"
+        assert result[0].columns[0].target_type == "VARCHAR2(200 CHAR)"
 
     def test_char_varying_no_limit_to_clob(self) -> None:
         t = PostgreSQLToOracleTransformer()
@@ -155,7 +155,7 @@ class TestCharacterVaryingResolution:
     def test_char_varying_exactly_4000(self) -> None:
         t = PostgreSQLToOracleTransformer()
         result = t.transform([_table("t", [_col("c", "CHARACTER VARYING", char_length=4000)])])
-        assert result[0].columns[0].target_type == "VARCHAR2(4000)"
+        assert result[0].columns[0].target_type == "VARCHAR2(4000 CHAR)"
 
     def test_character_to_char_n(self) -> None:
         t = PostgreSQLToOracleTransformer()

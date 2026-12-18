@@ -91,7 +91,9 @@ el DataFrame en particiones disjuntas (por PK en UPDATE y DELETE) y las carga en
 |---|---|
 | El plan da más de un hilo | Particiones en paralelo, una transacción por partición: **deja de ser atómica**. Si alguna falla, las demás quedan confirmadas y se lanza `ParallelLoadError` con el resultado |
 | El plan da un hilo (motor que no gana, volumen pequeño, SQLite) | En serie y atómica, como sin `parallel` |
-| `generar_sql=True`, dentro de `bulk_session()` o en `*_from_chunks` | Siempre en serie |
+| `generar_sql=True` o dentro de `bulk_session()` | Siempre en serie |
+| `*_from_chunks` sin `parallel` | En serie y atómica, aunque la instancia tenga `ParallelOptions` |
+| `*_from_chunks(parallel=ParallelOptions(...))` (9.1.0) | Si el plan da más de un hilo, cada bloque en su hilo y su transacción, como mucho `2 × hilos` bloques en memoria; no es atómica (`ParallelLoadError` si un bloque falla). En UPDATE y DELETE los bloques no deben repetir claves. Si da un hilo, en serie y atómica |
 
 ```python
 from util_bbdd.bulk import BulkCrud, ParallelOptions

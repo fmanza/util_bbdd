@@ -24,17 +24,19 @@ from ..ir.models import (
     MigrationWarning,
 )
 from ._base_transformer import BaseTransformer
-
-# VARCHAR2 / NVARCHAR2 limit en Oracle DDL (sin MAX_STRING_SIZE=EXTENDED)
-_ORACLE_VARCHAR2_MAX: int = 4000
+from ._oracle_strings import OracleTextMixin
 
 
-class PostgreSQLToOracleTransformer(BaseTransformer):
+class PostgreSQLToOracleTransformer(OracleTextMixin, BaseTransformer):
     """Transforma IR PostgreSQL a IR Oracle.
 
     El campo ``CanonicalColumn.source_type`` contiene el tipo fuente PostgreSQL
     (DATA_TYPE de INFORMATION_SCHEMA en uppercase); el nombre del campo es histórico.
     """
+
+    def __init__(self, numeric_fallback: str | None = None) -> None:
+        #: Tipo destino del ``NUMERIC`` sin precisión; ``None``: la precisión y escala de siempre (38, 10).
+        self._numeric_fallback = numeric_fallback
 
     MAX_IDENTIFIER_LENGTH = MAX_ORACLE_IDENTIFIER_LENGTH
     _TARGET_DIALECT = "Oracle"
@@ -110,10 +112,9 @@ class PostgreSQLToOracleTransformer(BaseTransformer):
             # char_length=None indica sin límite explícito → CLOB
             if col.char_length is None:
                 return "CLOB"
-            if col.char_length > _ORACLE_VARCHAR2_MAX:
+            if col.char_length > self._varchar2_max:
                 col.ddl_comment = (
-                    f"-- AVISO: CHARACTER VARYING({col.char_length}) → CLOB "
-                    f"(supera límite Oracle {_ORACLE_VARCHAR2_MAX})"
+                    f"-- AVISO: CHARACTER VARYING({col.char_length}) → CLOB (supera límite Oracle {self._varchar2_max})"
                 )
                 col.warnings.append(
                     MigrationWarning(
@@ -124,19 +125,21 @@ class PostgreSQLToOracleTransformer(BaseTransformer):
                         target_type="CLOB",
                         message=(
                             f"CHARACTER VARYING({col.char_length}) supera límite Oracle "
-                            f"({_ORACLE_VARCHAR2_MAX}); mapeado a CLOB"
+                            f"({self._varchar2_max}); mapeado a CLOB"
                         ),
                         severity="WARNING",
                     )
                 )
                 return "CLOB"
-            return f"VARCHAR2({col.char_length})"
+            return self._varchar2(table_name, col, col.char_length)
 
         if pg_base == "CHARACTER":
             length = col.char_length or 1
             return f"CHAR({length})"
 
         if pg_base in ("NUMERIC", "DECIMAL"):
+            if col.precision is None and self._numeric_fallback is not None:
+                return self._numeric_fallback  # NUMERIC sin precisión: numeric_fallback del planificador (9.1.0)
             p = col.precision or 38
             s = col.scale if col.scale is not None else 10
             return f"NUMBER({p},{s})"

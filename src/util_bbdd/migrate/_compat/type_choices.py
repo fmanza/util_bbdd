@@ -6,6 +6,11 @@ un tipo que el emitter puede escribir tal cual. ``{p}`` marca dónde va la preci
 
 Claves de origen: el tipo origen en mayúsculas, sin parámetros y con los espacios normalizados (``DATETIME``,
 ``TIMESTAMP WITH TIME ZONE``). MySQL comparte las tablas de MariaDB, como origen y como destino.
+
+Una alternativa puede exigir una versión mínima del motor destino (9.1.0): ``requires`` da, por motor, la versión desde
+la que existe el tipo; un motor de la familia que no aparece no lo tiene (``UUID`` existe en MariaDB 10.7+ y no en MySQL).
+:func:`type_choices` quita las alternativas que el motor destino no tiene y, con ``target_version``, las que exigen una
+versión mayor.
 """
 
 from __future__ import annotations
@@ -13,7 +18,8 @@ from __future__ import annotations
 import re
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from typing import NoReturn
 
 from util_bbdd._core.exceptions import InvalidArgumentError, InvalidArgumentTypeError
 
@@ -33,6 +39,12 @@ class TypeChoice:
         alternatives: Otros tipos destino que admite ``type_overrides`` (sin el ``default``).
         code: Identificador estable del motivo (para componer el texto en otro idioma).
         reason: Por qué hay elección (en español).
+        min_version: Versión mínima del motor destino de cada alternativa, en el orden de ``alternatives`` (``None``:
+            cualquier versión), p. ej. ``"10.7"`` para ``UUID`` en MariaDB (9.1.0).
+        value_adapters: Conversión de valores que necesita cada alternativa al copiar los datos, en el orden de
+            ``alternatives`` (``None``: ninguna), p. ej. ``"uuid_from_bytes"`` para ``RAW(16)`` → ``UUID`` (9.1.0,
+            TY-13 C). ``BulkCrud`` (y por tanto ``DumpOrchestrator``) la aplica sola según el tipo de la columna
+            destino; el nombre sirve para mostrarla (``util_bbdd.bulk.normalize.VALUE_ADAPTERS``).
     """
 
     source_type: str
@@ -40,8 +52,12 @@ class TypeChoice:
     alternatives: tuple[str, ...]
     code: str
     reason: str
+    min_version: tuple[str | None, ...] = ()
+    value_adapters: tuple[str | None, ...] = ()
     #: Plantillas de ``alternatives`` con ``{p}`` donde va la precisión fraccionaria.
     _templates: tuple[str, ...] = ()
+    #: Por alternativa, ``((motor, versión mínima), ...)``; vacío si cualquier motor de la familia la tiene.
+    _requires: tuple[tuple[tuple[str, str], ...], ...] = ()
 
     def accepts(self, target_type: str) -> bool:
         """``target_type`` (sin distinguir mayúsculas ni espacios) es el ``default`` o una alternativa."""
@@ -67,14 +83,74 @@ def normalize_type(value: str) -> str:
     return " ".join(_PARAMS.sub("", value).upper().split())
 
 
-def _choice(source_type: str, default: str, templates: tuple[str, ...], code: str, reason: str) -> TypeChoice:
+def _choice(
+    source_type: str,
+    default: str,
+    templates: tuple[str, ...],
+    code: str,
+    reason: str,
+    requires: tuple[Mapping[str, str] | None, ...] = (),
+    adapters: tuple[str | None, ...] = (),
+) -> TypeChoice:
+    requires = requires or (None,) * len(templates)
     return TypeChoice(
         source_type=source_type,
         default=default,
         alternatives=tuple(" ".join(t.replace("{p}", "").split()) for t in templates),
         code=code,
         reason=reason,
+        min_version=(None,) * len(templates),
+        value_adapters=adapters or (None,) * len(templates),
         _templates=templates,
+        _requires=tuple(tuple(sorted((r or {}).items())) for r in requires),
+    )
+
+
+_VERSION = re.compile(r"\d+(?:\.\d+)*")
+
+
+def parse_version(value: str) -> tuple[int, ...]:
+    """``"10.11.6-MariaDB"`` → ``(10, 11, 6)``; la primera secuencia de números separados por puntos.
+
+    Raises:
+        InvalidArgumentError: ``value`` no contiene ningún número.
+    """
+    match = _VERSION.search(value)
+    if match is None:
+        raise InvalidArgumentError(
+            f"target_version {value!r} no es una versión (p. ej. '10.11', '19', '15.0')",
+            code="MIGRATE_TARGET_VERSION_INVALID",
+            params={"target_version": value},
+        )
+    return tuple(int(part) for part in match.group().split("."))
+
+
+def _for_engine(choice: TypeChoice, target_engine: str, target_version: str | None) -> TypeChoice | None:
+    """``choice`` con las alternativas que tiene ``target_engine`` (y su versión); ``None`` si no queda ninguna."""
+    version = parse_version(target_version) if target_version is not None else None
+    kept: list[tuple[str, str, str | None, tuple[tuple[str, str], ...], str | None]] = []
+    for alternative, template, requires, adapter in zip(
+        choice.alternatives, choice._templates, choice._requires, choice.value_adapters, strict=True
+    ):
+        minimum: str | None = None
+        if requires:
+            minimum = dict(requires).get(target_engine)
+            if minimum is None:
+                continue  # el motor no tiene el tipo
+            if version is not None and version < parse_version(minimum):
+                continue
+        kept.append((alternative, template, minimum, requires, adapter))
+    if not kept:
+        return None
+    if len(kept) == len(choice.alternatives) and all(k[2] is None for k in kept):
+        return choice
+    return replace(
+        choice,
+        alternatives=tuple(k[0] for k in kept),
+        _templates=tuple(k[1] for k in kept),
+        min_version=tuple(k[2] for k in kept),
+        _requires=tuple(k[3] for k in kept),
+        value_adapters=tuple(k[4] for k in kept),
     )
 
 
@@ -84,9 +160,57 @@ _DATE_HAS_TIME = "TYPE_CHOICE_DATE_HAS_TIME"
 _TIME_ZONE = "TYPE_CHOICE_TIME_ZONE"
 _NATIVE = "TYPE_CHOICE_NATIVE_TYPE"
 _RANGE = "TYPE_CHOICE_SAME_RANGE"
+_NARROWER = "TYPE_CHOICE_NARROWER_RANGE"
 
 _JSON_ORACLE = "Oracle 21c+ tiene tipo JSON nativo; CLOB en versiones anteriores"
+_INLINE = "TYPE_CHOICE_INLINE_TEXT"
+_SMALLER = "TYPE_CHOICE_SMALLER_STORAGE"
+_TEXT_TO_ORACLE = (
+    "CLOB no admite =, GROUP BY, DISTINCT ni índice B-tree y es más lento de leer y escribir; VARCHAR2(4000 CHAR) "
+    "solo si todos los valores caben en 4000 caracteres; VARCHAR2(32767 CHAR) solo con MAX_STRING_SIZE=EXTENDED "
+    "(oracle_max_string_size=32767)"
+)
+#: Alternativa de texto que exige ``MAX_STRING_SIZE=EXTENDED`` en Oracle (``oracle_max_string_size=32767``).
+ORACLE_EXTENDED_VARCHAR2 = "VARCHAR2(32767 CHAR)"
+_TEXT_TO_SQLSERVER = (
+    "VARCHAR(MAX) ocupa la mitad con texto latino, pero solo conserva todos los caracteres con una collation *_UTF8 "
+    "(SQL Server 2019+) en la base de datos o en sql_server_collation"
+)
+_UUID_MARIADB = "MariaDB 10.7+ tiene UUID (16 bytes en lugar de 36); MySQL no lo tiene"
+_JSON_SQLSERVER = "SQL Server 2025 tiene tipo JSON nativo (con validación); NVARCHAR(MAX) en versiones anteriores"
+_BOOL_ORACLE = "Oracle 23ai tiene BOOLEAN nativo; NUMBER(1,0) en versiones anteriores"
+_ORACLE_21 = ({"oracle": "21"},)
+_ORACLE_23 = ({"oracle": "23"},)
+_MARIADB_JSON = ({"mariadb": "10.2", "mysql": "5.7"},)
+_MARIADB_UUID = ({"mariadb": "10.7"},)
+_SQLSERVER_JSON = ({"sqlserver": "17"},)
+
+
+def _text_to_oracle(source_type: str) -> TypeChoice:
+    return _choice(source_type, "CLOB", ("VARCHAR2(4000 CHAR)", ORACLE_EXTENDED_VARCHAR2), _INLINE, _TEXT_TO_ORACLE)
+
+
+def _text_to_sqlserver(source_type: str) -> TypeChoice:
+    return _choice(source_type, "NVARCHAR(MAX)", ("VARCHAR(MAX)",), _SMALLER, _TEXT_TO_SQLSERVER)
+
+
 _XML_ORACLE = "Oracle tiene XMLTYPE (valida el XML); CLOB lo guarda como texto"
+# TY-13 C (9.1.0): alternativas que convierten los valores al copiar (TypeChoice.value_adapters).
+_CONVERTED = "TYPE_CHOICE_VALUE_CONVERSION"
+_RAW16_UUID = (
+    "RAW(16) suele guardar un UUID (SYS_GUID): el tipo UUID del destino lo hace legible; al copiar, los 16 bytes se "
+    "leen en orden RFC 4122"
+)
+_UUID_RAW16 = "RAW(16) ocupa 16 bytes en lugar de 36; al copiar, el UUID se convierte a bytes (orden RFC 4122)"
+_BOOL_CHAR1 = "CHAR(1) con '1'/'0', la convención de Oracle anterior a 23ai; al copiar, el booleano se convierte"
+_INTERVAL_MICROS = "BIGINT en microsegundos permite sumar y comparar; al copiar, el intervalo se convierte"
+_INTERVAL_TEXT = "Texto ISO 8601 (P1DT2H3M4S), legible; al copiar, el intervalo se convierte"
+_UUID_FROM_BYTES = ("uuid_from_bytes",)
+_BOOLEAN = "TYPE_CHOICE_BOOLEAN"
+_TINYINT1 = (
+    "TINYINT(1) es el booleano de MariaDB/MySQL: el tipo lógico del destino solo si la columna guarda 0 y 1 (otro "
+    "valor falla o se convierte en verdadero)"
+)
 
 #: (familia origen, familia destino) → tipo origen → elección.
 _CATALOG: dict[tuple[str, str], dict[str, TypeChoice]] = {
@@ -113,9 +237,31 @@ _CATALOG: dict[tuple[str, str], dict[str, TypeChoice]] = {
             _TIME_ZONE,
             "TIMESTAMP de MariaDB/MySQL se guarda en UTC; WITH LOCAL TIME ZONE conserva ese comportamiento",
         ),
-        "JSON": _choice("JSON", "CLOB", ("JSON",), _NATIVE, _JSON_ORACLE),
+        "JSON": _choice("JSON", "CLOB", ("JSON",), _NATIVE, _JSON_ORACLE, _ORACLE_21),
+        "LONGTEXT": _text_to_oracle("LONGTEXT"),
+        "MEDIUMTEXT": _text_to_oracle("MEDIUMTEXT"),
+        "TINYINT(1)": _choice(
+            "TINYINT(1)", "NUMBER(3,0)", ("NUMBER(1,0)", "BOOLEAN"), _BOOLEAN, _TINYINT1, (None, {"oracle": "23"})
+        ),
+        "TEXT": _text_to_oracle("TEXT"),
     },
     ("sqlserver", "oracle"): {
+        "BIT": _choice(
+            "BIT",
+            "NUMBER(1,0)",
+            ("BOOLEAN", "CHAR(1)"),
+            _NATIVE,
+            f"{_BOOL_ORACLE}; {_BOOL_CHAR1}",
+            (_ORACLE_23[0], None),
+            (None, "bool_to_char"),
+        ),  # fmt: skip
+        "UNIQUEIDENTIFIER": _choice(
+            "UNIQUEIDENTIFIER", "CHAR(36)", ("RAW(16)",), _CONVERTED, _UUID_RAW16, adapters=("uuid_to_bytes",)
+        ),
+        "NTEXT": _text_to_oracle("NTEXT"),
+        "NVARCHAR(MAX)": _text_to_oracle("NVARCHAR(MAX)"),
+        "TEXT": _text_to_oracle("TEXT"),
+        "VARCHAR(MAX)": _text_to_oracle("VARCHAR(MAX)"),
         "DATETIME": _choice(
             "DATETIME",
             "TIMESTAMP(3)",
@@ -133,8 +279,19 @@ _CATALOG: dict[tuple[str, str], dict[str, TypeChoice]] = {
         "XML": _choice("XML", "CLOB", ("XMLTYPE",), _NATIVE, _XML_ORACLE),
     },
     ("postgresql", "oracle"): {
-        "JSON": _choice("JSON", "CLOB", ("JSON",), _NATIVE, _JSON_ORACLE),
-        "JSONB": _choice("JSONB", "CLOB", ("JSON",), _NATIVE, _JSON_ORACLE),
+        "BOOLEAN": _choice(
+            "BOOLEAN",
+            "NUMBER(1,0)",
+            ("BOOLEAN", "CHAR(1)"),
+            _NATIVE,
+            f"{_BOOL_ORACLE}; {_BOOL_CHAR1}",
+            (_ORACLE_23[0], None),
+            (None, "bool_to_char"),
+        ),  # fmt: skip
+        "UUID": _choice("UUID", "CHAR(36)", ("RAW(16)",), _CONVERTED, _UUID_RAW16, adapters=("uuid_to_bytes",)),
+        "JSON": _choice("JSON", "CLOB", ("JSON",), _NATIVE, _JSON_ORACLE, _ORACLE_21),
+        "JSONB": _choice("JSONB", "CLOB", ("JSON",), _NATIVE, _JSON_ORACLE, _ORACLE_21),
+        "TEXT": _text_to_oracle("TEXT"),
         "TIME WITHOUT TIME ZONE": _choice(
             "TIME WITHOUT TIME ZONE",
             "VARCHAR2(15)",
@@ -146,8 +303,33 @@ _CATALOG: dict[tuple[str, str], dict[str, TypeChoice]] = {
     },
     ("postgresql", "mariadb"): {
         "JSON": _choice(
-            "JSON", "LONGTEXT", ("JSON",), _NATIVE, "MariaDB 10.2+ y MySQL 5.7+ tienen JSON (con validación)"
+            "JSON",
+            "LONGTEXT",
+            ("JSON",),
+            _NATIVE,
+            "MariaDB 10.2+ y MySQL 5.7+ tienen JSON (con validación)",
+            _MARIADB_JSON,
         ),
+        "JSONB": _choice(
+            "JSONB",
+            "LONGTEXT",
+            ("JSON",),
+            _NATIVE,
+            "MariaDB 10.2+ y MySQL 5.7+ tienen JSON (con validación)",
+            _MARIADB_JSON,
+        ),
+        "UUID": _choice("UUID", "CHAR(36)", ("UUID",), _NATIVE, _UUID_MARIADB, _MARIADB_UUID),
+        "INTERVAL": _choice(
+            "INTERVAL", "VARCHAR(30)", ("BIGINT",), _CONVERTED, _INTERVAL_MICROS, adapters=("timedelta_to_micros",)
+        ),  # fmt: skip
+    },
+    ("postgresql", "sqlserver"): {
+        "JSON": _choice("JSON", "NVARCHAR(MAX)", ("JSON",), _NATIVE, _JSON_SQLSERVER, _SQLSERVER_JSON),
+        "JSONB": _choice("JSONB", "NVARCHAR(MAX)", ("JSON",), _NATIVE, _JSON_SQLSERVER, _SQLSERVER_JSON),
+        "TEXT": _text_to_sqlserver("TEXT"),
+        "INTERVAL": _choice(
+            "INTERVAL", "VARCHAR(30)", ("BIGINT",), _CONVERTED, _INTERVAL_MICROS, adapters=("timedelta_to_micros",)
+        ),  # fmt: skip
     },
     ("sqlserver", "postgresql"): {
         "MONEY": _choice(
@@ -169,6 +351,17 @@ _CATALOG: dict[tuple[str, str], dict[str, TypeChoice]] = {
             _TIME_ZONE,
             "MariaDB/MySQL no tiene tipo con zona: DATETIME la pierde; texto ISO 8601 la conserva",
         ),
+        "INTERVAL DAY TO SECOND": _choice(
+            "INTERVAL DAY TO SECOND",
+            "BIGINT",
+            ("VARCHAR(30)",),
+            _CONVERTED,
+            _INTERVAL_TEXT,
+            adapters=("timedelta_to_text",),
+        ),  # fmt: skip
+        "RAW(16)": _choice(
+            "RAW(16)", "VARBINARY(16)", ("UUID",), _CONVERTED, _RAW16_UUID, _MARIADB_UUID, _UUID_FROM_BYTES
+        ),
     },
     ("oracle", "postgresql"): {
         "DATE": _choice(
@@ -178,6 +371,7 @@ _CATALOG: dict[tuple[str, str], dict[str, TypeChoice]] = {
             _DATE_HAS_TIME,
             "DATE de Oracle incluye la hora (sin fracciones); DATE de PostgreSQL solo si la columna no la usa",
         ),
+        "RAW(16)": _choice("RAW(16)", "BYTEA", ("UUID",), _CONVERTED, _RAW16_UUID, adapters=_UUID_FROM_BYTES),
         "XMLTYPE": _choice("XMLTYPE", "XML", ("TEXT",), _NATIVE, "XML de PostgreSQL valida el documento; TEXT no"),
     },
     ("oracle", "sqlserver"): {
@@ -187,6 +381,19 @@ _CATALOG: dict[tuple[str, str], dict[str, TypeChoice]] = {
             ("DATE", "DATETIME2(0)"),
             _DATE_HAS_TIME,
             "DATE de Oracle incluye la hora (sin fracciones); DATE de SQL Server solo si la columna no la usa",
+        ),
+        "CLOB": _text_to_sqlserver("CLOB"),
+        "NCLOB": _text_to_sqlserver("NCLOB"),
+        "INTERVAL DAY TO SECOND": _choice(
+            "INTERVAL DAY TO SECOND",
+            "BIGINT",
+            ("VARCHAR(30)",),
+            _CONVERTED,
+            _INTERVAL_TEXT,
+            adapters=("timedelta_to_text",),
+        ),  # fmt: skip
+        "RAW(16)": _choice(
+            "RAW(16)", "VARBINARY(16)", ("UNIQUEIDENTIFIER",), _CONVERTED, _RAW16_UUID, adapters=_UUID_FROM_BYTES
         ),
         "XMLTYPE": _choice("XMLTYPE", "XML", ("NVARCHAR(MAX)",), _NATIVE, "XML de SQL Server valida el documento"),
     },
@@ -199,8 +406,22 @@ _CATALOG: dict[tuple[str, str], dict[str, TypeChoice]] = {
             _TIME_ZONE,
             "TIMESTAMP de MariaDB/MySQL se guarda en UTC (TIMESTAMPTZ); TIMESTAMP si se quiere la hora local tal cual",
         ),
+        "TINYINT(1)": _choice("TINYINT(1)", "SMALLINT", ("BOOLEAN",), _BOOLEAN, _TINYINT1),
     },
     ("mariadb", "sqlserver"): {
+        "JSON": _choice("JSON", "NVARCHAR(MAX)", ("JSON",), _NATIVE, _JSON_SQLSERVER, _SQLSERVER_JSON),
+        "LONGTEXT": _text_to_sqlserver("LONGTEXT"),
+        "MEDIUMTEXT": _text_to_sqlserver("MEDIUMTEXT"),
+        "TEXT": _text_to_sqlserver("TEXT"),
+        "TINYINT": _choice(
+            "TINYINT",
+            "SMALLINT",
+            ("TINYINT",),
+            _NARROWER,
+            "TINYINT de SQL Server es 0–255: solo vale si la columna no tiene negativos (p. ej. TINYINT UNSIGNED); "
+            "SMALLINT cubre el rango de MariaDB",
+        ),
+        "TINYINT(1)": _choice("TINYINT(1)", "SMALLINT", ("BIT", "TINYINT"), _BOOLEAN, _TINYINT1),
         "TIMESTAMP": _choice(
             "TIMESTAMP",
             "DATETIME2",
@@ -217,6 +438,7 @@ _CATALOG: dict[tuple[str, str], dict[str, TypeChoice]] = {
             _TIME_ZONE,
             "MariaDB/MySQL no tiene tipo con zona: texto (conserva el desfase) o DATETIME (lo pierde)",
         ),
+        "UNIQUEIDENTIFIER": _choice("UNIQUEIDENTIFIER", "CHAR(36)", ("UUID",), _NATIVE, _UUID_MARIADB, _MARIADB_UUID),
         "TINYINT": _choice(
             "TINYINT",
             "SMALLINT",
@@ -236,21 +458,47 @@ def family(engine: str) -> str:
     return _FAMILY.get(name, name)
 
 
-def type_choices(source_engine: str, target_engine: str) -> tuple[TypeChoice, ...]:
-    """Elecciones de tipo destino del par, ordenadas por tipo origen (vacío si no hay ninguna)."""
-    choices = _CATALOG.get((family(source_engine), family(target_engine)), {})
+def _engine_choices(source_engine: str, target_engine: str, target_version: str | None) -> dict[str, TypeChoice]:
+    """Elecciones del par con las alternativas que tiene ``target_engine`` (en ``target_version``, si se da)."""
+    engine = target_engine.strip().lower()
+    result: dict[str, TypeChoice] = {}
+    for key, choice in _CATALOG.get((family(source_engine), family(target_engine)), {}).items():
+        available = _for_engine(choice, engine, target_version)
+        if available is not None:
+            result[key] = available
+    return result
+
+
+def type_choices(
+    source_engine: str, target_engine: str, *, target_version: str | None = None
+) -> tuple[TypeChoice, ...]:
+    """Elecciones de tipo destino del par, ordenadas por tipo origen (vacío si no hay ninguna).
+
+    Solo las alternativas que tiene ``target_engine`` y, con ``target_version``, las de esa versión o anteriores.
+    """
+    choices = _engine_choices(source_engine, target_engine, target_version)
     return tuple(choices[key] for key in sorted(choices))
 
 
-def resolve_overrides(source_engine: str, target_engine: str, overrides: Mapping[str, str] | None) -> dict[str, str]:
+def resolve_overrides(
+    source_engine: str,
+    target_engine: str,
+    overrides: Mapping[str, str] | None,
+    *,
+    target_version: str | None = None,
+) -> dict[str, str]:
     """Valida ``overrides`` contra el catálogo del par y lo devuelve con las claves normalizadas.
 
     Raises:
-        ValueError: Un tipo origen sin elección en el par o un tipo destino que no es una de sus alternativas.
+        ValueError: Un tipo origen sin elección en el par, un tipo destino que no es una de sus alternativas o una
+            alternativa que el motor destino (o su ``target_version``) no tiene.
     """
+    if target_version is not None:
+        parse_version(target_version)
     if not overrides:
         return {}
-    choices = _CATALOG.get((family(source_engine), family(target_engine)), {})
+    family_choices = _CATALOG.get((family(source_engine), family(target_engine)), {})
+    choices = _engine_choices(source_engine, target_engine, target_version)
     resolved: dict[str, str] = {}
     for raw_source, raw_target in overrides.items():
         if not isinstance(raw_source, str) or not isinstance(raw_target, str):
@@ -259,8 +507,16 @@ def resolve_overrides(source_engine: str, target_engine: str, overrides: Mapping
                 code="MIGRATE_TYPE_OVERRIDE_NOT_TEXT",
                 params={"source_type": repr(raw_source), "target_type": repr(raw_target)},
             )
-        source = normalize_type(raw_source)
+        specific = _source_key(raw_source)
+        source = specific if specific in family_choices else normalize_type(raw_source)
         choice = choices.get(source)
+        full = family_choices.get(source)
+        if full is not None and full.accepts(raw_target) and (choice is None or not choice.accepts(raw_target)):
+            # Una alternativa del catálogo que este motor o versión no tiene; el default siempre vale.
+            if normalize_type(raw_target) != normalize_type(full.default):
+                raise_unavailable(full, raw_target, target_engine, target_version)
+            resolved[source] = raw_target
+            continue
         if choice is None:
             available = sorted(choices) or ["(ninguno)"]
             raise InvalidArgumentError(
@@ -291,9 +547,84 @@ def resolve_overrides(source_engine: str, target_engine: str, overrides: Mapping
     return resolved
 
 
-def choice_for(source_engine: str, target_engine: str, source_type: str) -> TypeChoice | None:
-    """La elección del tipo origen ``source_type`` (con o sin parámetros) en el par, o ``None``."""
-    return _CATALOG.get((family(source_engine), family(target_engine)), {}).get(normalize_type(source_type))
+def raise_unavailable(
+    choice: TypeChoice,
+    target_type: str,
+    target_engine: str,
+    target_version: str | None,
+    *,
+    option: str = "type_overrides",
+    code: str = "MIGRATE_TYPE_OVERRIDE_UNAVAILABLE",
+) -> NoReturn:
+    """Lanza el error de una alternativa del catálogo que ``target_engine`` (o su ``target_version``) no tiene."""
+    wanted = normalize_type(target_type)
+    requires: dict[str, str] = {}
+    for alternative, req in zip(choice.alternatives, choice._requires, strict=True):
+        if normalize_type(alternative) == wanted:
+            requires = dict(req)
+    minimum = requires.get(target_engine.strip().lower())
+    detail = (
+        f"exige {target_engine} {minimum} o posterior (target_version={target_version!r})"
+        if minimum is not None
+        else f"no existe en {target_engine} (solo en: {', '.join(f'{e} {v}+' for e, v in sorted(requires.items()))})"
+    )
+    raise InvalidArgumentError(
+        f"{option}: {target_type!r} para {choice.source_type} {detail}",
+        code=code,
+        params={
+            "source_type": choice.source_type,
+            "target_type": target_type,
+            "target_engine": target_engine,
+            "target_version": target_version,
+            "min_version": minimum,
+        },
+    )
 
 
-__all__: list[str] = ["TypeChoice", "choice_for", "family", "normalize_type", "resolve_overrides", "type_choices"]
+def column_key(source_type: str, *, char_length: int | None = None, display_width: int | None = None) -> str | None:
+    """Clave con parámetros de una columna (``TINYINT(1)``, ``NVARCHAR(MAX)``), o ``None`` si no la tiene (9.1.0).
+
+    ``char_length`` ``-1`` es el ``(max)`` de SQL Server; ``display_width``, el ancho de un entero de MariaDB/MySQL.
+    """
+    base = normalize_type(source_type)
+    if display_width is not None:
+        return f"{base}({display_width})"
+    if base == "RAW" and char_length:
+        return f"RAW({char_length})"  # RAW(16) de Oracle: UUID (TY-13 C)
+    if char_length == -1:
+        return f"{base}(MAX)"
+    return None
+
+
+def _source_key(raw: str) -> str:
+    """Tipo origen de ``type_overrides`` en mayúsculas y sin espacios junto a los paréntesis (``tinyint (1)``)."""
+    text = " ".join(raw.upper().split())
+    return re.sub(r"\s*([(),])\s*", r"\1", text)
+
+
+def choice_for(
+    source_engine: str, target_engine: str, source_type: str, *, specific: str | None = None
+) -> TypeChoice | None:
+    """La elección del tipo origen en el par, o ``None``.
+
+    ``specific`` es la clave con parámetros de la columna (:func:`column_key`): si el catálogo la tiene, gana a la del
+    tipo base (``TINYINT(1)`` antes que ``TINYINT``, 9.1.0).
+    """
+    catalog = _CATALOG.get((family(source_engine), family(target_engine)), {})
+    if specific is not None and specific in catalog:
+        return catalog[specific]
+    return catalog.get(normalize_type(source_type))
+
+
+__all__: list[str] = [
+    "ORACLE_EXTENDED_VARCHAR2",
+    "TypeChoice",
+    "choice_for",
+    "column_key",
+    "family",
+    "normalize_type",
+    "parse_version",
+    "raise_unavailable",
+    "resolve_overrides",
+    "type_choices",
+]

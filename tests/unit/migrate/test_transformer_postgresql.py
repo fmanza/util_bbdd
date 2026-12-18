@@ -220,14 +220,21 @@ class TestNumberMapping:
         result = self.t.transform([table])[0]
         assert result.columns[0].target_type == "NUMERIC(15,2)"
 
-    def test_number_pk_no_precision_forced_to_integer(self) -> None:
+    def test_number_pk_no_precision_forced_to_bigint(self) -> None:
         col = _make_column(name="ID", source_type="NUMBER", char_length=None, is_primary_key=True)
         table = _make_table(columns=[col], pk=["ID"])
         result = self.t.transform([table])[0]
-        assert result.columns[0].target_type == "INTEGER"
-        # No debe quedar warning de DOUBLE PRECISION
+        assert result.columns[0].target_type == "BIGINT"
+        # No debe quedar warning de DOUBLE PRECISION; sí el aviso de rango (INFO, TY-02 9.1.0)
         warnings_dbl = [w for w in result.columns[0].warnings if "DOUBLE PRECISION" in w.message]
         assert len(warnings_dbl) == 0
+        assert [w.severity for w in result.columns[0].warnings if "BIGINT" in w.message] == ["INFO"]
+
+    def test_number_star_zero_is_numeric_38_0(self) -> None:
+        col = _make_column(name="QTY", source_type="NUMBER", char_length=None, precision=None, scale=0)
+        table = _make_table(columns=[col])
+        result = self.t.transform([table])[0]
+        assert result.columns[0].target_type == "NUMERIC(38,0)"
 
     def test_custom_fallback(self) -> None:
         t = OracleToPostgreSQLTransformer(number_fallback="NUMERIC(38,10)")
@@ -269,7 +276,7 @@ class TestIdentityHandling:
         assert result.columns[0].auto_increment is True
         assert result.columns[0].nullable is False
 
-    def test_pk_number_no_precision_forced_integer_and_serial(self) -> None:
+    def test_pk_number_no_precision_forced_bigint_and_serial(self) -> None:
         col = _make_column(
             name="ID",
             source_type="NUMBER",
@@ -278,7 +285,7 @@ class TestIdentityHandling:
         )
         table = _make_table(columns=[col], pk=["ID"])
         result = self.t.transform([table])[0]
-        assert result.columns[0].target_type == "INTEGER"
+        assert result.columns[0].target_type == "BIGINT"
         assert result.columns[0].auto_increment is True
 
     def test_composite_pk_no_serial(self) -> None:

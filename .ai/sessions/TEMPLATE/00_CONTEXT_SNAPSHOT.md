@@ -1,4 +1,4 @@
-# CONTEXT SNAPSHOT
+# INSTANTÁNEA DEL CONTEXTO
 
 ## Contexto del repositorio revisado
 <!-- Lista de archivos clave leídos antes de la primera fase operativa.
@@ -15,11 +15,11 @@
      - Tests: ¿en verde? ¿cuántos? ¿cobertura?
      - Lint / mypy: ¿limpio?
      - Cambios locales relevantes que no pertenecen a esta sesión
-     - Features en desarrollo o PRs abiertos que puedan afectar el alcance -->
+     - Funcionalidades en desarrollo o PR abiertos que puedan afectar el alcance -->
 
 ## Estado Git relevante
 - Rama activa:
-- Cambios locales pre-existentes: <!-- ninguno | lista si los hay -->
+- Cambios locales preexistentes: <!-- ninguno | lista si los hay -->
 - Último tag / versión publicada:
 
 ## Clasificación metodológica
@@ -27,7 +27,7 @@
 - Estado real de alcance: <!-- acotado | mezclado | pendiente de descomposición -->
 - Consecuencia: <!-- acción a tomar antes de proceder -->
 
-## Gate G0 · Context Ready
+## Control G0 · Contexto listo
 <!-- Veredicto: GO | GO_CONDICIONAL | NO_GO -->
 Veredicto:
 Condiciones pendientes (si aplica):

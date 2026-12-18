@@ -48,6 +48,7 @@ faltar en uno de ellos: compruébala con `exc.params.get(...)`).
 | `BULK_PARTITION_RANGES_OVERLAP` | `InvalidArgumentError` | `first`, `second` | `util_bbdd.bulk._execution.range_partitioner` |
 | `BULK_PARTITION_RANGE_INVERTED` | `InvalidArgumentError` | `max`, `min` | `util_bbdd.bulk._execution.range_partitioner` |
 | `BULK_PATH_SQL_REQUIRED` | `InvalidArgumentError` | — | `util_bbdd.bulk._support.validation` |
+| `BULK_PG_COPY_FORMAT_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.bulk._execution.insert_strategies` |
 | `BULK_REJECTS_OPTIONS_WITHOUT_ISOLATE` | `InvalidArgumentError` | — | `util_bbdd.bulk._support.rejects` |
 | `BULK_REQUIRE_ATOMIC_NOT_SUPPORTED` | `InvalidArgumentError` | — | `util_bbdd.bulk._execution.parallel_loader` |
 | `BULK_REQUIRE_ATOMIC_WITH_PERIODIC_COMMIT` | `InvalidArgumentError` | — | `util_bbdd.bulk.options` |
@@ -106,13 +107,27 @@ faltar en uno de ellos: compruébala con `exc.params.get(...)`).
 | `DOC_WORD_TEMPLATE_MISSING_STYLES` | `DocumentationConfigError` | `file`, `styles` | `util_bbdd.doc.infrastructure.renderers.word_template` |
 | `DOC_WORD_TEMPLATE_NOT_FOUND` | `DocumentationConfigError` | `file` | `util_bbdd.doc.application.use_cases.documentation_orchestrator`, `util_bbdd.doc.infrastructure.renderers.word_generator` |
 | `DRIVER_CONFIG_FILE_INVALID` | `InvalidArgumentError` | `error` | `util_bbdd._drivers._config_loader` |
+| `DUMP_BFILE_MODE_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.dump._models` |
+| `DUMP_BFILE_READ_FAILED` | `DumpError` | `column`, `table` | `util_bbdd.dump._value_policies` |
+| `DUMP_EMPTY_STRING_POLICY_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.dump._models` |
+| `DUMP_EMPTY_STRING_TO_ORACLE` | `DumpError` | `column`, `table` | `util_bbdd.dump._value_policies` |
 | `DUMP_JOURNAL_ENGINE_MISMATCH` | `InvalidArgumentError` | `engine_dialect`, `journal`, `journal_dialect` | `util_bbdd.dump._constraints` |
 | `DUMP_JOURNAL_INVALID` | `InvalidArgumentError` | `error`, `journal` | `util_bbdd.dump._constraints` |
 | `DUMP_MANAGE_INDEXES_ALL_NEEDS_TRUNCATE` | `InvalidArgumentError` | — | `util_bbdd.dump._models` |
 | `DUMP_MANAGE_INDEXES_ALL_WITH_ISOLATE` | `InvalidArgumentError` | — | `util_bbdd.dump._models` |
+| `DUMP_MAX_CHUNK_BYTES_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.dump._models` |
+| `DUMP_NAN_POLICY_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.dump._models` |
+| `DUMP_NAN_VALUE` | `DumpError` | `column`, `table` | `util_bbdd.dump._value_policies` |
 | `DUMP_PARALLEL_PK_RANGES_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.dump._models` |
+| `DUMP_ROW_COUNT_MODE_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.dump._models` |
+| `DUMP_SERVER_SIDE_COPY_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.dump._models` |
 | `DUMP_TABLES_AND_TABLE_FILTER` | `InvalidArgumentError` | — | `util_bbdd.dump._models` |
 | `DUMP_TABLE_FILTER_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.dump._models` |
+| `DUMP_TIMEZONE_POLICY_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.dump._models` |
+| `DUMP_TYPE_CHECK_FAILED` | `DumpError` | `warnings` | `util_bbdd.dump.orchestrator` |
+| `DUMP_TYPE_CHECK_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.dump._models` |
+| `DUMP_UNSUPPORTED_COLUMNS_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.dump._models` |
+| `DUMP_ZERO_DATE_POLICY_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.dump._models` |
 | `GRAPH_ATTRIBUTE_ORDER_INVALID` | `InvalidArgumentError` | `order`, `supported` | `util_bbdd.analysis.mermaid_er` |
 | `GRAPH_COLUMN_MODE_INVALID` | `InvalidArgumentError` | `mode`, `supported` | `util_bbdd.analysis.graphviz_ext`, `util_bbdd.analysis.mermaid_er` |
 | `GRAPH_DIRECTION_INVALID` | `InvalidArgumentError` | `direction`, `supported` | `util_bbdd.analysis.base` |
@@ -121,15 +136,27 @@ faltar en uno de ellos: compruébala con `exc.params.get(...)`).
 | `MIGRATE_COLLATION_CHARSET_MISMATCH` | `InvalidArgumentError` | `charset`, `collation`, `supported` | `util_bbdd.migrate.charset` |
 | `MIGRATE_COLLATION_NOT_IN_MYSQL` | `InvalidArgumentError` | `collation`, `suggested` | `util_bbdd.migrate.charset` |
 | `MIGRATE_COLLATION_UNSUPPORTED` | `InvalidArgumentError` | `collation`, `supported` | `util_bbdd.migrate.charset` |
+| `MIGRATE_COLUMN_OVERRIDE_FK_COLUMN` | `InvalidArgumentError` | `column`, `key`, `table` | `util_bbdd.migrate._column_overrides` |
+| `MIGRATE_COLUMN_OVERRIDE_INVALID` | `InvalidArgumentError` | `key`, `source_type`, `target_type`, `valid` | `util_bbdd.migrate._column_overrides` |
+| `MIGRATE_COLUMN_OVERRIDE_KEY_INVALID` | `InvalidArgumentError` | `key`, `target_type` | `util_bbdd.migrate._column_overrides` |
+| `MIGRATE_COLUMN_OVERRIDE_NOT_TEXT` | `InvalidArgumentTypeError` | `key`, `target_type` | `util_bbdd.migrate._column_overrides` |
+| `MIGRATE_COLUMN_OVERRIDE_NO_CHOICES` | `InvalidArgumentError` | `key`, `source_type` | `util_bbdd.migrate._column_overrides` |
+| `MIGRATE_COLUMN_OVERRIDE_UNKNOWN_COLUMN` | `InvalidArgumentError` | `key`, `schema` | `util_bbdd.migrate._column_overrides` |
 | `MIGRATE_ENGINE_PAIR_UNSUPPORTED` | `InvalidArgumentError` | `source_engine`, `target_engine` | `util_bbdd.migrate.planner` |
+| `MIGRATE_NUMBER_FALLBACK_INVALID` | `InvalidArgumentError` | `supported`, `value` | `util_bbdd.migrate.planner` |
+| `MIGRATE_NUMERIC_FALLBACK_INVALID` | `InvalidArgumentError` | `supported`, `value` | `util_bbdd.migrate.planner` |
 | `MIGRATE_ORACLE_IDENTITY_MODE_INVALID` | `InvalidArgumentError` | `mode`, `supported` | `util_bbdd.migrate.emitters.oracle`, `util_bbdd.migrate.planner` |
+| `MIGRATE_ORACLE_LENGTH_SEMANTICS_INVALID` | `InvalidArgumentError` | `supported`, `value` | `util_bbdd.migrate.planner` |
+| `MIGRATE_ORACLE_MAX_STRING_SIZE_INVALID` | `InvalidArgumentError` | `supported`, `value` | `util_bbdd.migrate.planner` |
 | `MIGRATE_PLAN_EMITTER_NOT_SERIALIZABLE` | `InvalidArgumentTypeError` | `emitter`, `target_engine` | `util_bbdd.migrate.ir._serialization` |
 | `MIGRATE_SAME_ENGINE` | `InvalidArgumentError` | `engine` | `util_bbdd.migrate.planner` |
 | `MIGRATE_SOURCE_ENGINE_UNSUPPORTED` | `InvalidArgumentError` | `engine`, `supported` | `util_bbdd.migrate.planner` |
 | `MIGRATE_SOURCE_WITHOUT_METADATA` | `InvalidArgumentTypeError` | `type` | `util_bbdd.migrate.extractors._snapshot` |
 | `MIGRATE_STORAGE_ENGINE_INVALID` | `InvalidArgumentError` | `engine` | `util_bbdd.migrate.charset` |
 | `MIGRATE_TARGET_ENGINE_UNSUPPORTED` | `InvalidArgumentError` | `engine`, `supported` | `util_bbdd.migrate.planner` |
+| `MIGRATE_TARGET_VERSION_INVALID` | `InvalidArgumentError` | `target_version` | `util_bbdd.migrate._compat.type_choices` |
 | `MIGRATE_TYPE_OVERRIDE_INVALID` | `InvalidArgumentError` | `source_engine`, `source_type`, `target_engine`, `target_type`, `valid` | `util_bbdd.migrate._compat.type_choices` |
+| `MIGRATE_TYPE_OVERRIDE_NEEDS_EXTENDED` | `InvalidArgumentError` | `source_types`, `target_type` | `util_bbdd.migrate.planner` |
 | `MIGRATE_TYPE_OVERRIDE_NOT_TEXT` | `InvalidArgumentTypeError` | `source_type`, `target_type` | `util_bbdd.migrate._compat.type_choices` |
 | `MIGRATE_TYPE_OVERRIDE_NO_CHOICES` | `InvalidArgumentError` | `available`, `source_engine`, `source_type`, `target_engine` | `util_bbdd.migrate._compat.type_choices` |
 | `MIGRATE_VALIDATE_VIEWS_NEEDS_TARGET` | `InvalidArgumentError` | `target_engine` | `util_bbdd.migrate.views.validation` |
@@ -209,6 +236,7 @@ Los `raise` sin `code` llevan el de su clase (`default_code`: el nombre en mayú
 | `DRIVER_NOT_FOUND_ERROR` | `DriverNotFoundError` | `driver` | Driver requerido no está instalado. |
 | `DUMP_CONSTRAINT_ERROR` | `DumpConstraintError` | `other` | Error desactivando o reactivando constraints en la BD destino. |
 | `DUMP_ERROR` | `DumpError` | `other` | Excepción base para errores del módulo de volcado de datos (dump/). |
+| `DUMP_PLAN_CHANGED_ERROR` | `DumpPlanChangedError` | `other` | El volcado ya no es el revisado: ``DumpOrchestrator.run(expected_fingerprint=…)`` con otra huella (9.1.0). |
 | `DUMP_REPORT_ERROR` | `DumpReportError` | `other` | Error generando el informe Excel de auditoría del volcado. |
 | `INDEX_REBUILD_ERROR` | `IndexRebuildError` | `other` | No se pudo reconstruir un índice único o una PK desactivados con ``disable_indexes="all"`` (v3.3.0). |
 | `INVALID_ARGUMENT_ERROR` | `InvalidArgumentError` | `config` | Un argumento o una opción de configuración no es válido (6.0.0). |

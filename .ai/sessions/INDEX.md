@@ -1,4 +1,4 @@
-# SESSION INDEX
+# ÍNDICE DE SESIONES
 
 Inventario de sesiones de trabajo controlado en `.ai/sessions/`.
 Cada sesión sigue la estructura de artefactos definida en `TEMPLATE/`.
@@ -13,7 +13,7 @@ Cada sesión sigue la estructura de artefactos definida en `TEMPLATE/`.
 ```
 .ai/sessions/YYYY-MM-DD/
   00_REQUEST.md           ← solicitud saneada y restricciones
-  00_CONTEXT_SNAPSHOT.md  ← estado del repo y Gate G0
+  00_CONTEXT_SNAPSHOT.md  ← estado del repo y control G0
   NN_<FASE>.md            ← artefactos por fase (PLAN, IMPLEMENT, etc.)
   TRACEABILITY.md         ← resumen de lo ejecutado y veredicto final
 ```
@@ -323,12 +323,14 @@ Cada sesión sigue la estructura de artefactos definida en `TEMPLATE/`.
 | 2026-12-12-ola14-parametros-readiness | **v8.0.0**: ola 14 de huecos de util_bbdd_web (G77–G82): `get_connection_spec`, vocabulario común y `migrate_conn_params`, readiness con `locale`, categorías, propósitos y `readiness_catalog` | feat/ola14-parametros-readiness (PR #34) | new_feature | CLOSED | `2026-12-12-ola14-parametros-readiness/TRACEABILITY.md` |
 | 2026-12-15-hotfix-oracle-client-path | **v8.0.1**: `migrate_conn_params` traduce `oracle_client_path` a `thick` (sin carpeta propia: trazabilidad en la sesión `2026-12-15-hotfix-oracle-client-mode` de util_bbdd_web) | hotfix/oracle-client-path (PR #35) | hotfix | CLOSED | `../../util_bbdd_web/.ai/sessions/2026-12-15-hotfix-oracle-client-mode/TRACEABILITY.md` |
 | 2026-12-15-plan-pendientes | **PLAN + AUDIT_PLAN** de pendientes tras 8.0.1 (B2 spike de Oracle G74 y recuento, B3 UPDATE paralelo de SQL Server, B4 banco completo); sin carpeta propia: el plan está en util_bbdd_web | — | tech_debt | IN_PROGRESS | `../../util_bbdd_web/.ai/sessions/2026-12-15-plan-pendientes/PLAN.md` |
+| 2026-12-17-propuestas-rendimiento-bulk-dump | **Solo propuestas** (sin IMPLEMENT): rendimiento de `bulk` y `dump`, util_bbdd_web y tipos entre motores; §4.1 con los tipos elegibles desde la web y el bug W-13 de la web (`oracle_identity_mode="identity"`); plantilla `TEMPLATE/` y título de este índice y `.ai/standards.md` traducidos al español | develop | performance_audit (propuesta) | CLOSED | `2026-12-17-propuestas-rendimiento-bulk-dump/TRACEABILITY.md` |
+| 2026-12-18-ola15-rendimiento-tipos | **PLAN + AUDIT_PLAN** de la ola 15 (util_bbdd 9.1.0 + web 3.3.0, una sola subida cada una): F0 banco y fidelidad + correcciones de tipos, F1 OPENJSON/adaptador/recuentos/catálogo, F2 spikes con puerta, F3 validación previa y políticas; web parte A (sin API nueva) y parte B (tras la release); GO_CONDICIONAL con D-1 a D-5 | develop | new_feature | IN_PROGRESS | `2026-12-18-ola15-rendimiento-tipos/PLAN_AUDIT_PLAN.md` |
 
 ## Crear nueva sesión
 
 1. Copia `TEMPLATE/` con nombre `YYYY-MM-DD/`.
 2. Rellena `00_REQUEST.md` antes de invocar cualquier agente.
-3. Rellena `00_CONTEXT_SNAPSHOT.md` y obtén veredicto Gate G0.
+3. Rellena `00_CONTEXT_SNAPSHOT.md` y obtén el veredicto del control G0.
 4. Añade esta sesión al índice anterior con estado `IN_PROGRESS`.
 5. Al cerrar, actualiza el estado a `CLOSED` y completa `TRACEABILITY.md`.
 

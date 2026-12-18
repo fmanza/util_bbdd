@@ -86,10 +86,17 @@ for choice in MigrationPlanner.type_choices("mariadb", "oracle"):
     print(choice.source_type, choice.default, choice.alternatives)
 # DATETIME DATE ('TIMESTAMP',)
 # JSON CLOB ('JSON',)
+# LONGTEXT CLOB ('VARCHAR2(4000 CHAR)',)
+# MEDIUMTEXT CLOB ('VARCHAR2(4000 CHAR)',)
+# TEXT CLOB ('VARCHAR2(4000 CHAR)',)
 # TIME VARCHAR2(15) ('INTERVAL DAY TO SECOND',)
 # TIMESTAMP TIMESTAMP ('TIMESTAMP WITH LOCAL TIME ZONE',)
 
 planner = MigrationPlanner("mariadb", "oracle", type_overrides={"DATETIME": "TIMESTAMP"})
+
+# 9.1.0: con la versión del destino, solo las alternativas que existen en ella
+[c.source_type for c in MigrationPlanner.type_choices("postgresql", "oracle", target_version="19")]
+# ['TEXT', 'TIME WITHOUT TIME ZONE', 'XML']   (sin BOOLEAN, de 23ai, ni JSON, de 21c)
 ```
 
 | Par | Tipo origen | Por defecto | Alternativas |
@@ -104,6 +111,7 @@ planner = MigrationPlanner("mariadb", "oracle", type_overrides={"DATETIME": "TIM
 | Oracle → SQL Server | `DATE` | `DATETIME2` | `DATE`, `DATETIME2(0)` |
 | MariaDB/MySQL → PostgreSQL | `TIMESTAMP` | `TIMESTAMPTZ` | `TIMESTAMP` |
 | MariaDB/MySQL → SQL Server | `TIMESTAMP` | `DATETIME2` | `DATETIMEOFFSET` |
+| MariaDB/MySQL → SQL Server | `TINYINT` | `SMALLINT` (9.1.0; antes `TINYINT`, 0–255, y los negativos fallaban) | `TINYINT` (si la columna no tiene negativos) |
 | SQL Server → MariaDB/MySQL | `DATETIMEOFFSET` | `VARCHAR(35)` | `DATETIME` |
 | SQL Server → MariaDB/MySQL | `TINYINT` | `SMALLINT` | `TINYINT UNSIGNED` |
 | Oracle → MariaDB/MySQL | `TIMESTAMP WITH TIME ZONE` | `DATETIME(6)` | `VARCHAR(35)` |
@@ -116,18 +124,59 @@ planner = MigrationPlanner("mariadb", "oracle", type_overrides={"DATETIME": "TIM
 | MariaDB/MySQL → PostgreSQL | `JSON` | `JSONB` | `JSON` |
 | PostgreSQL → MariaDB/MySQL | `JSON` | `LONGTEXT` | `JSON` |
 | SQL Server → PostgreSQL | `MONEY` | `NUMERIC(19,4)` | `MONEY` |
+| PostgreSQL, MariaDB/MySQL, SQL Server → Oracle (9.1.0) | `TEXT`, `MEDIUMTEXT`, `LONGTEXT`, `NTEXT` | `CLOB` | `VARCHAR2(4000 CHAR)` (si todos los valores caben: admite `=`, `GROUP BY` e índice); `VARCHAR2(32767 CHAR)` (solo con `oracle_max_string_size=32767`, `MAX_STRING_SIZE=EXTENDED`) |
+| Oracle, PostgreSQL, MariaDB/MySQL → SQL Server (9.1.0) | `CLOB`, `NCLOB`, `TEXT`, `MEDIUMTEXT`, `LONGTEXT` | `NVARCHAR(MAX)` | `VARCHAR(MAX)` (solo con collation `*_UTF8`, SQL Server 2019+) |
+| PostgreSQL, SQL Server → MariaDB (9.1.0) | `UUID`, `UNIQUEIDENTIFIER` | `CHAR(36)` | `UUID` (MariaDB 10.7+; MySQL no lo tiene) |
+| PostgreSQL → MariaDB/MySQL (9.1.0) | `JSONB` | `LONGTEXT` | `JSON` (MariaDB 10.2+, MySQL 5.7+) |
+| PostgreSQL, MariaDB/MySQL → SQL Server (9.1.0) | `JSON`, `JSONB` | `NVARCHAR(MAX)` | `JSON` (SQL Server 2025) |
+| PostgreSQL, SQL Server → Oracle (9.1.0) | `BOOLEAN`, `BIT` | `NUMBER(1,0)` | `BOOLEAN` (Oracle 23ai) |
+| MariaDB/MySQL → PostgreSQL (9.1.0) | `TINYINT(1)` | `SMALLINT` | `BOOLEAN` (si la columna solo guarda 0 y 1) |
+| MariaDB/MySQL → SQL Server (9.1.0) | `TINYINT(1)` | `SMALLINT` | `BIT`, `TINYINT` |
+| MariaDB/MySQL → Oracle (9.1.0) | `TINYINT(1)` | `NUMBER(3,0)` | `NUMBER(1,0)`, `BOOLEAN` (Oracle 23ai) |
+| SQL Server → Oracle (9.1.0) | `NVARCHAR(MAX)`, `VARCHAR(MAX)` | `CLOB` | `VARCHAR2(4000 CHAR)` |
+| Oracle → PostgreSQL / SQL Server / MariaDB (9.1.0) | `RAW(16)` | `BYTEA` / `VARBINARY(16)` | `UUID` / `UNIQUEIDENTIFIER` / `UUID` (MariaDB 10.7+) ⇄ |
+| PostgreSQL, SQL Server → Oracle (9.1.0) | `UUID`, `UNIQUEIDENTIFIER` | `CHAR(36)` | `RAW(16)` ⇄ |
+| PostgreSQL, SQL Server → Oracle (9.1.0) | `BOOLEAN`, `BIT` | `NUMBER(1,0)` | `CHAR(1)` (`'1'`/`'0'`) ⇄ |
+| Oracle → MariaDB/MySQL, SQL Server (9.1.0) | `INTERVAL DAY TO SECOND` | `BIGINT` (microsegundos) | `VARCHAR(30)` (ISO 8601, `P1DT2H3M4S`) ⇄ |
+| PostgreSQL → MariaDB/MySQL, SQL Server (9.1.0) | `INTERVAL` | `VARCHAR(30)` (ISO 8601) | `BIGINT` (microsegundos) ⇄ |
+
+⇄: la alternativa convierte los valores al copiar los datos (`TypeChoice.value_adapters`, 9.1.0); `BulkCrud` y
+`DumpOrchestrator` lo hacen solos según el tipo de la columna destino. Los 16 bytes de un `RAW(16)` se leen en orden
+RFC 4122 (el de `SYS_GUID()` y el de `uuid.UUID(bytes=…)`).
 
 Los `proposals` de los avisos que no están en la tabla piden trabajo manual (`CHECK`, `CREATE TYPE … AS ENUM`, tipos
-espaciales), ya se aplican solos según la longitud (`BIT(1)`, `VARBINARY` > 2000) o exigirían convertir los datos
-(`BOOLEAN` → `CHAR(1)`, `UUID` → `RAW(16)`): siguen siendo solo texto del aviso.
+espaciales) o ya se aplican solos según la longitud (`BIT(1)`, `VARBINARY` > 2000): siguen siendo solo texto del
+aviso.
 
 - La elección es por tipo origen, para todas las columnas de ese tipo (una FK y su columna referenciada reciben el
-  mismo tipo). Las claves y los valores no distinguen mayúsculas ni parámetros (`"datetime(3)"` vale como `DATETIME`).
+  mismo tipo). Las claves y los valores no distinguen mayúsculas ni parámetros (`"datetime(3)"` vale como `DATETIME`),
+  salvo las claves con parámetros del catálogo (9.1.0): `TINYINT(1)` y `NVARCHAR(MAX)`/`VARCHAR(MAX)` son elecciones
+  propias y ganan a la del tipo base (`{"TINYINT": "TINYINT"}` no cambia las columnas `tinyint(1)`).
 - Las alternativas con fracciones de segundo (`TIMESTAMP`, `INTERVAL DAY TO SECOND`, `DATETIMEOFFSET`, `DATETIME`)
   llevan la precisión de cada columna origen (`DATETIME(3)` → `TIMESTAMP(3)`), acotada al máximo del destino.
 - Un tipo sin alternativas o una alternativa que no está en la tabla → `ValueError` en el constructor.
+- **Versión mínima (9.1.0)**: `TypeChoice.min_version` da, por alternativa, la versión del destino desde la que existe
+  (`None`: cualquiera). `type_choices()` no ofrece las que el motor destino no tiene (`UUID` hacia MySQL) y, con
+  `target_version`, tampoco las de una versión posterior. `MigrationPlanner(..., target_version="10.6")` rechaza esa
+  alternativa en `type_overrides` (`MIGRATE_TYPE_OVERRIDE_UNAVAILABLE`); sin `target_version` solo se comprueba el motor.
 - Cada columna cambiada lleva un aviso `TYPE_OVERRIDDEN` (`INFO`) en lugar del aviso del mapeo; `plan.type_overrides`
   guarda la elección y viaja en `to_dict()`/`from_dict()`.
+- **Por columna (9.1.0)**: `column_overrides={"TABLA.COLUMNA": tipo}` (o `"ESQUEMA.TABLA.COLUMNA"`, con los nombres del
+  origen) elige el tipo de una sola columna y gana a `type_overrides`. Admite las mismas alternativas, las del tipo origen
+  de la columna. La columna se busca en `plan()`, primero con las mayúsculas exactas y si no sin distinguirlas:
+  - una que no existe: `MIGRATE_COLUMN_OVERRIDE_UNKNOWN_COLUMN`;
+  - una FK hacia otra tabla del esquema: `MIGRATE_COLUMN_OVERRIDE_FK_COLUMN`, porque toma el tipo de la columna
+    referenciada (elige el tipo en esa);
+  - una sin alternativas: `MIGRATE_COLUMN_OVERRIDE_NO_CHOICES`;
+  - un tipo que no es una alternativa: `MIGRATE_COLUMN_OVERRIDE_INVALID` o `MIGRATE_COLUMN_OVERRIDE_UNAVAILABLE`.
+
+  Cada columna con alternativas (salvo las FK internas) lleva un aviso `TYPE_CHOICE_AVAILABLE` (`INFO`) con el tipo por
+  defecto y las alternativas en `proposals`, para pintar un selector por columna. `plan.column_overrides` viaja en
+  `to_dict()`/`from_dict()`; sin la opción, el DDL y la huella no cambian.
+
+```python
+planner = MigrationPlanner("mariadb", "oracle", column_overrides={"PEDIDOS.BAJA": "DATE"})
+```
 - **Cambio de comportamiento en 6.0.0**: sin `type_overrides`, `DATETIME(n)` de MariaDB/MySQL con fracciones va a
   `TIMESTAMP(n)` y `DATETIME` de SQL Server a `TIMESTAMP(3)` (hasta 5.10.0 iban a `DATE` y se perdían las fracciones).
 
@@ -285,7 +334,7 @@ Cada aviso (`MigrationWarning`) indica **qué** es con `category` y, cuando trat
 `target_type` es el tipo destino en `TYPE`, el nombre nuevo en `IDENTIFIER` y una etiqueta legible en el resto
 (`"VIEW (reescrita)"`, `"(no body)"`…), cuyo texto puede cambiar. Para filtrar esos avisos en código, usa `code`
 (desde 0.22.0): un subtipo estable dentro de la categoría. Los avisos de tipos e identificadores no llevan código
-(`None`), salvo `TYPE_OVERRIDDEN`.
+(`None`), salvo `TYPE_OVERRIDDEN` y `TYPE_CHOICE_AVAILABLE`.
 
 | `code` | `category` | Qué indica |
 |---|---|---|
@@ -297,7 +346,8 @@ Cada aviso (`MigrationWarning`) indica **qué** es con `category` y, cuando trat
 | `FK_TYPE_ALIGNED` | `FOREIGN_KEY` | La columna FK toma el tipo destino de la columna que referencia (`INFO`, 4.3.0) |
 | `FK_TYPE_UNRESOLVED` | `FOREIGN_KEY` | La columna FK no puede tomar ese tipo: referenciada inexistente u omitida, o dos FK hacia tipos distintos (`ERROR`, 4.3.0) |
 | `INDEX_EXPRESSION_SKIPPED` | `INDEX` | Índice sobre expresiones que no se migra (crearlo a mano) |
-| `TYPE_OVERRIDDEN` | `TYPE` | Tipo destino elegido con `type_overrides` (`INFO`, 6.0.0); el único aviso de tipos con código |
+| `TYPE_CHOICE_AVAILABLE` | `TYPE` | La columna admite otro tipo destino con `column_overrides`; el tipo por defecto y las alternativas van en `proposals` (`INFO`, 9.1.0) |
+| `TYPE_OVERRIDDEN` | `TYPE` | Tipo destino elegido con `type_overrides` o `column_overrides` (`INFO`, 6.0.0) |
 | `VIEW_PASSTHROUGH` | `VIEW` | Vista copiada sin reescribir por la estrategia `"passthrough"` (o sin sqlglot) |
 | `VIEW_NOT_REWRITTEN` | `VIEW` | Vista sin traducción fiable, copiada sin reescribir (motivo en `message`) |
 | `VIEW_REWRITTEN` | `VIEW` | Vista reescrita con sqlglot (`INFO`) |

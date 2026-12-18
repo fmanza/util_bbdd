@@ -19,7 +19,9 @@ Responde a la pregunta "¿cómo paso mi estructura Oracle a otro motor sin reesc
 |---|---|---|
 | Nombres preservados por defecto | Tablas, columnas, índices y FKs conservan el nombre original Oracle | Solo se truncan si superan el límite del motor destino; no se normalizan a minúsculas |
 | Truncado determinista de identificadores | Nombres demasiado largos se recortan con sufijo hash de 4 chars | El sufijo garantiza unicidad; cada truncado queda en el plan como aviso |
-| `NUMBER` sin precisión → tipo configurable | `NUMBER` Oracle sin precisión explícita se mapea según configuración de `number_fallback` | Posible pérdida de exactitud numérica; configurable por el usuario |
+| `NUMBER` sin precisión → tipo configurable | `NUMBER` Oracle sin precisión ni escala se mapea según configuración de `number_fallback` | Posible pérdida de exactitud numérica; configurable por el usuario |
+| `NUMBER(*,0)` e `INTEGER` → decimal exacto (9.1.0) | Precisión nula y escala 0: `DECIMAL(38,0)` (MariaDB/MySQL) o `NUMERIC(38,0)` (PostgreSQL, SQL Server) | Antes seguían `number_fallback` y perdían exactitud por encima de 2^53 |
+| PK `NUMBER` sin precisión → `BIGINT` (9.1.0) | La clave primaria pasa a `BIGINT` autoincremental, con aviso `INFO` de rango; las FK que la referencian toman el mismo tipo | Antes `INT`/`INTEGER`, que no cabe en claves de secuencias largas |
 | Secuencias Oracle → autoincremento | Columnas con DEFAULT de secuencia pasan a AUTO_INCREMENT, IDENTITY o SERIAL según motor destino | La secuencia no se migra como objeto independiente |
 | `ROWID` y `UROWID` omitidos | Estas columnas no tienen equivalente en los motores destino y se excluyen del DDL | El DDL incluye un comentario SQL explicativo en su lugar |
 | FKs circulares al final del script | Las dependencias circulares se emiten como `ALTER TABLE ADD CONSTRAINT` al final | El script completo es ejecutable en orden sin desactivar comprobaciones de FK |
@@ -75,7 +77,7 @@ Derivados de los tests de la migración con Oracle como origen (destino MariaDB 
 
 | ID | Dado | Cuando | Entonces |
 |---|---|---|---|
-| AC-01 | Columnas `NUMBER(10,2)`, `NUMBER(15,0)` y `NUMBER` sin precisión | Se transforma la tabla | Se obtiene `DECIMAL(10,2)`, `BIGINT` y `DOUBLE`; el último con aviso |
+| AC-01 | Columnas `NUMBER(10,2)`, `NUMBER(15,0)`, `NUMBER(*,0)` y `NUMBER` sin precisión | Se transforma la tabla | Se obtiene `DECIMAL(10,2)`, `BIGINT`, `DECIMAL(38,0)` y `DOUBLE`; el último con aviso |
 | AC-02 | Una columna `ROWID` | Se transforma la tabla | La columna se omite del DDL |
 | AC-03 | Una columna de PK con default `MI_SECUENCIA.NEXTVAL` | Se transforma la tabla | Pasa a autoincremento y pierde el default de la secuencia |
 | AC-04 | Un nombre de tabla de más de 64 caracteres | Se transforma | Se recorta a 64 con sufijo hash y queda un aviso de categoría `IDENTIFIER` |

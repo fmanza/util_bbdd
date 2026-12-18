@@ -270,3 +270,4 @@ Para el índice maestro detallado ver `INDEX.md`. Para decisiones tomadas ver `.
 - **Total sesiones activas**: 21 sesiones (May-31 a Jun-05).
 - **Test suite**: creció de ~1800 (Abr) → 3826 (Jun-05) → 3859 passed / 4 skipped (Sep-22).
 - **Versiones**: v0.6.0 (Mar) → v0.6.7 → v0.6.8 (logging) → v0.6.9 → v0.8.0 → v0.9.0 (Jun-01c) → v0.10.0 (Jun-01d).
+| 2026-12-18 | Ola 15: rendimiento de `bulk`/`dump` y selección de tipos entre motores, coordinada con util_bbdd_web → v9.1.0 MINOR (`2026-12-18-ola15-rendimiento-tipos`) | `DumpPlan.fingerprint()` solo cambia en una MAJOR: lo nuevo va a `DumpPlan.warnings`; la web valida la parte B contra la librería local en un venv desechable (ADR-006) y fija la versión después del release; un plan de un hilo deja `bulk_*_from_chunks(parallel=)` en serie y atómica; repartir un diff con `-U0` rompe ficheros: reconstruir desde la versión completa |

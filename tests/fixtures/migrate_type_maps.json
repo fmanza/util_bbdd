@@ -1062,12 +1062,12 @@
   ],
   "TINYINT": [
    "TINYINT",
-   "TINYINT",
-   "TINYINT MariaDB signed (-128..127) vs SQL Server TINYINT unsigned (0..255); revisar valores negativos",
+   "SMALLINT",
+   null,
    [],
-   true,
-   "-- AVISO: TINYINT rango distinto (MariaDB signed vs SS unsigned 0-255)",
-   "WARNING"
+   false,
+   null,
+   "INFO"
   ],
   "TINYTEXT": [
    "TINYTEXT",
@@ -3348,6 +3348,15 @@
    null,
    "INFO"
   ],
+  "ROWVERSION": [
+   "ROWVERSION",
+   "BINARY(8)",
+   "rowversion de SQL Server → BINARY(8): se copian los 8 bytes, pero el destino no los actualiza solo",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
   "SMALLDATETIME": [
    "SMALLDATETIME",
    "DATETIME",
@@ -3388,6 +3397,15 @@
    "TIME",
    "TIME",
    null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "TIMESTAMP": [
+   "TIMESTAMP",
+   "BINARY(8)",
+   "rowversion de SQL Server → BINARY(8): se copian los 8 bytes, pero el destino no los actualiza solo",
    [],
    false,
    null,
@@ -3629,6 +3647,15 @@
    null,
    "INFO"
   ],
+  "ROWVERSION": [
+   "ROWVERSION",
+   "RAW(8)",
+   "rowversion de SQL Server → RAW(8): se copian los 8 bytes, pero el destino no los actualiza solo",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
   "SMALLDATETIME": [
    "SMALLDATETIME",
    "DATE",
@@ -3676,6 +3703,15 @@
    true,
    "-- AVISO: TIME → VARCHAR2(15) [A] | INTERVAL DAY TO SECOND [B]",
    "WARNING"
+  ],
+  "TIMESTAMP": [
+   "TIMESTAMP",
+   "RAW(8)",
+   "rowversion de SQL Server → RAW(8): se copian los 8 bytes, pero el destino no los actualiza solo",
+   [],
+   false,
+   null,
+   "INFO"
   ],
   "TINYINT": [
    "TINYINT",
@@ -3913,6 +3949,15 @@
    null,
    "INFO"
   ],
+  "ROWVERSION": [
+   "ROWVERSION",
+   "BYTEA",
+   "rowversion de SQL Server → BYTEA: se copian los 8 bytes, pero el destino no los actualiza solo",
+   [],
+   false,
+   null,
+   "INFO"
+  ],
   "SMALLDATETIME": [
    "SMALLDATETIME",
    "TIMESTAMP",
@@ -3953,6 +3998,15 @@
    "TIME",
    "TIME",
    null,
+   [],
+   false,
+   null,
+   "INFO"
+  ],
+  "TIMESTAMP": [
+   "TIMESTAMP",
+   "BYTEA",
+   "rowversion de SQL Server → BYTEA: se copian los 8 bytes, pero el destino no los actualiza solo",
    [],
    false,
    null,

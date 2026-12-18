@@ -23,16 +23,15 @@ from ..ir.models import (
     MigrationWarning,
 )
 from ._base_transformer import BaseTransformer
+from ._oracle_strings import OracleTextMixin
 
-# VARCHAR2 / NVARCHAR2 limit en Oracle DDL (sin MAX_STRING_SIZE=EXTENDED)
-_ORACLE_VARCHAR2_MAX: int = 4000
 # RAW limit en Oracle
 _ORACLE_RAW_MAX: int = 2000
 # char_length sentinel de SQL Server para tipos MAX
 _SS_MAX_SENTINEL: int = -1
 
 
-class SQLServerToOracleTransformer(BaseTransformer):
+class SQLServerToOracleTransformer(OracleTextMixin, BaseTransformer):
     """Transforma IR SQL Server a IR Oracle.
 
     El campo ``CanonicalColumn.source_type`` contiene el tipo fuente SQL Server
@@ -129,8 +128,8 @@ class SQLServerToOracleTransformer(BaseTransformer):
         if col.char_length == _SS_MAX_SENTINEL:
             return "CLOB"
         length = col.char_length or 255
-        if length > _ORACLE_VARCHAR2_MAX:
-            col.ddl_comment = f"-- AVISO: {ss_base}({length}) → CLOB (supera límite Oracle {_ORACLE_VARCHAR2_MAX})"
+        if length > self._varchar2_max:
+            col.ddl_comment = f"-- AVISO: {ss_base}({length}) → CLOB (supera límite Oracle {self._varchar2_max})"
             col.warnings.append(
                 MigrationWarning(
                     table=table_name,
@@ -138,13 +137,14 @@ class SQLServerToOracleTransformer(BaseTransformer):
                     category="TYPE",
                     source_type=f"{ss_base}({length})",
                     target_type="CLOB",
-                    message=f"{ss_base}({length}) supera límite Oracle ({_ORACLE_VARCHAR2_MAX}); mapeado a CLOB",
+                    message=f"{ss_base}({length}) supera límite Oracle ({self._varchar2_max}); mapeado a CLOB",
                     severity="WARNING",
                 )
             )
             return "CLOB"
-        base = "NVARCHAR2" if ss_base == "NVARCHAR" else "VARCHAR2"
-        return f"{base}({length})"
+        if ss_base == "NVARCHAR":
+            return f"NVARCHAR2({length})"  # NVARCHAR2 ya cuenta caracteres
+        return self._varchar2(table_name, col, length)
 
     def _resolve_varbinary_type(self, table_name: str, col: CanonicalColumn) -> str:
         """Resuelve VARBINARY a RAW o BLOB."""

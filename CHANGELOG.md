@@ -7,6 +7,162 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [9.1.0] - 2026-12-18
+
+SemVer: **MINOR (9.1.0)**: API pública nueva compatible (rendimiento de `bulk` y `dump`, comprobación de tipos y
+políticas de valores del volcado, tipos elegibles por versión y por columna en `migrate`). Ningún símbolo público se
+retira ni cambia de firma.
+
+### Cambios de comportamiento
+
+Con los mismos argumentos, 9.1.0 hace algunas cosas distinto que 9.0.1:
+
+- **DDL generado por `MigrationPlanner`** (cambia `MigrationPlan.fingerprint()` al volver a planificar): `NUMBER(*,0)`
+  e `INTEGER` de Oracle a `DECIMAL/NUMERIC(38,0)` y PK `NUMBER` sin precisión a `BIGINT` (TY-02); `TINYINT` de
+  MariaDB/MySQL a `SMALLINT` en SQL Server; texto hacia Oracle como `VARCHAR2(n CHAR)` (TY-04; `BYTE` vuelve al de
+  antes con `oracle_length_semantics="BYTE"`); enteros `UNSIGNED` a un tipo que cubre su rango (TY-05); `rowversion` de
+  SQL Server a `BINARY(8)`/`BYTEA`/`RAW(8)` (antes texto).
+- **Más avisos en los planes**: `MigrationPlan.warnings` lleva un `INFO` `TYPE_CHOICE_AVAILABLE` por cada columna con
+  tipos elegibles, se use o no `column_overrides`; `DumpPlan.warnings` lleva los avisos de `type_check="warn"` (por
+  defecto) y `GENERATED_TARGET_COLUMNS`. Ninguno entra en `DumpPlan.fingerprint()`.
+- **Valores escritos**: un `timedelta` hacia texto se escribe como duración ISO 8601; las columnas `DATETIME2` cargadas
+  con pymssql conservan los microsegundos (OPENJSON); un `Decimal` hacia `NUMBER` sin precisión de Oracle ya no pasa
+  por `float`; `UUID` y `time` hacia texto de Oracle se escriben como texto en lugar de fallar.
+- **Columnas que ya no se escriben**: las calculadas y `rowversion` del destino (antes el INSERT fallaba).
+- **Vías de carga por defecto**: SQL Server con pymssql inserta con OPENJSON (`insert_via_openjson=False` para volver a
+  `executemany`) y PostgreSQL envía COPY binario cuando es exacto (`pg_copy_format="text"` para volver a texto).
+
+### Added
+
+- `DumpOrchestrator.run(expected_fingerprint=…)`: con la huella de la vista previa revisada, `run()` planifica una sola
+  vez y, si el volcado cambió, lanza `DumpPlanChangedError` (nueva, `DUMP_PLAN_CHANGED_ERROR`, con `expected` y
+  `actual`) antes de escribir nada. El llamador ya no tiene que repetir `plan()` para comprobarlo (D-04).
+- `util_bbdd.metadata.estimate_row_counts(engine, schema, tables)`: filas estimadas desde las estadísticas del
+  catálogo (`pg_class.reltuples`, `ALL_TABLES.NUM_ROWS`, `sys.partitions`, `information_schema.TABLES`), sin
+  `COUNT(*)`; `None` si no hay estadísticas o el motor no las ofrece. `DumpConfig(row_count_mode="estimate")` la usa
+  para `source_rows`; los recuentos del destino siguen exactos (D-03).
+- `DumpConfig(server_side_copy="auto")` (L2.1, P-00): con el mismo motor en origen y destino (PostgreSQL,
+  MySQL/MariaDB, SQL Server, Oracle) y `on_error="raise"`, cada tabla se copia dentro del servidor con un
+  `INSERT … SELECT` si la conexión del destino ve la tabla del origen; si no, o si el `INSERT` falla, va por la vía
+  normal. 850K filas en el mismo servidor: PostgreSQL −60 %, MariaDB −64 %, Oracle −27 %. Por defecto `"off"`. Las
+  tablas copiadas así no tienen registro en la auditoría de `bulk`.
+- `DumpConfig(max_chunk_bytes=…)` (L2.5, P-07): tope aproximado de bytes por lote de lectura; cada tabla con LOB
+  grandes se lee en lotes de `max_chunk_bytes // bytes por fila` filas (muestra de 32 filas), como mucho `chunk_size`.
+  BLOB de 4 KB–1 MB con 16 MiB: memoria pico −33 % hacia MariaDB y −36 % hacia PostgreSQL, y −9 % de tiempo. Con él no
+  se emite el aviso de `max_allowed_packet`. Por defecto `None` (como antes).
+- Comprobación de tipos y políticas de valores en el volcado (L3.1 y L3.2, TY-01/03/09, D-02). `DumpConfig` gana
+  `type_check` (`"warn"` por defecto: avisos `TYPE_NARROWING`, `TYPE_LOB_TO_VARCHAR`, `TYPE_TZ_LOSS`,
+  `TYPE_UNSUPPORTED_SOURCE` y `ORACLE_EMPTY_STRING` en `plan()`, fuera de la huella; `"strict"` falla antes de
+  escribir con `DUMP_TYPE_CHECK_FAILED`), `profile_data`, `timezone_policy`, `empty_string_policy`, `nan_policy`,
+  `zero_date_policy` y `unsupported_columns`. Sus valores por defecto dejan los datos como antes. El origen se lee con
+  una proyección SQL para `money` de PostgreSQL, `BIT(n)` de MySQL/MariaDB, `INTERVAL YEAR TO MONTH` de Oracle y
+  `sql_variant` de SQL Server, que antes hacían fallar la tabla. `ExecutionOptions(keep_nan=True)` en `BulkCrud`
+  escribe los `NaN` en lugar de `NULL` (lo usa `nan_policy="keep"`). Códigos nuevos: `DUMP_TYPE_CHECK_FAILED`,
+  `DUMP_EMPTY_STRING_TO_ORACLE`, `DUMP_NAN_VALUE` y los `DUMP_*_INVALID` de cada opción.
+- `MigrationPlanner.type_choices()` ofrece más tipos elegibles (L1.5, TY-13 nivel A): texto largo hacia Oracle como
+  `VARCHAR2(4000 CHAR)` (en lugar de `CLOB`), hacia SQL Server como `VARCHAR(MAX)` (en lugar de `NVARCHAR(MAX)`),
+  `UUID` nativo en MariaDB 10.7+, `JSON` desde `JSONB` hacia MariaDB/MySQL, `JSON` nativo de SQL Server 2025 y
+  `BOOLEAN` de Oracle 23ai. Los valores por defecto no cambian.
+- Alternativas de tipo con conversión de valores (L3.4, TY-13 C): `RAW(16)` de Oracle ⇄ `UUID`/`UNIQUEIDENTIFIER`,
+  `BOOLEAN`/`BIT` → `CHAR(1)` (`'1'`/`'0'`) hacia Oracle e `INTERVAL` ⇄ `BIGINT` (microsegundos) o texto ISO 8601.
+  `TypeChoice.value_adapters` nombra la conversión de cada alternativa y `util_bbdd.bulk.normalize.VALUE_ADAPTERS` la
+  aplica: `BulkCrud` convierte 16 bytes a UUID hacia columnas `UUID`, booleanos a `'1'`/`'0'` hacia texto de longitud
+  1 y `timedelta` a duración ISO 8601 hacia texto. **Cambio de comportamiento**: un `timedelta` hacia una columna de
+  texto se escribe como `P1DT2H3M4S` (antes dependía del driver: `'26:03:04'` con MariaDB; error con pymssql).
+- `BulkCrud.bulk_{insert,update,delete}_from_chunks(parallel=ParallelOptions(...))` (L3.5, D-05): cada bloque se
+  carga en su hilo y su transacción, sin juntar la secuencia en un DataFrame; como mucho `2 × hilos` bloques en
+  memoria. Como la ruta paralela de `*_from_df`, deja de ser atómica: si un bloque falla, los demás quedan confirmados
+  y se lanza `ParallelLoadError`. Sin `parallel`, o si el plan da un hilo (SQLite, `require_atomic=True`, combinación
+  sin medición…), sigue en serie y atómico. Por debajo,
+  `ParallelBulkLoader.load_chunks(operation, tabla, chunks)`.
+- `MigrationPlanner(column_overrides={"TABLA.COLUMNA": tipo})` (L3.6, TY-13 B5): tipo destino por columna (también
+  `"ESQUEMA.TABLA.COLUMNA"`), con las alternativas de `type_overrides` para su tipo origen, y gana a éste. Se valida al
+  planificar: códigos `MIGRATE_COLUMN_OVERRIDE_{NOT_TEXT,KEY_INVALID,UNKNOWN_COLUMN,FK_COLUMN,NO_CHOICES,INVALID,
+  UNAVAILABLE}`. Cada columna con alternativas lleva el aviso nuevo `TYPE_CHOICE_AVAILABLE` (`INFO`, código nuevo de
+  `WarningCode`) con ellas en `proposals`, también sin la opción; el DDL y la huella no cambian sin ella.
+  `MigrationPlan.column_overrides` viaja en `to_dict()`/`from_dict()` (vacío en los planes de 9.0.x).
+- `MigrationPlanner(number_fallback="NUMERIC")` (L3.3a, TY-02): el `NUMBER` de Oracle sin precisión va al tipo exacto
+  más amplio del destino (`NUMERIC` en PostgreSQL, `DECIMAL(65,30)` en MariaDB/MySQL, `NUMERIC(38,10)` en SQL
+  Server). `MigrationPlanner(numeric_fallback=…)` (TY-06) elige el tipo del `NUMERIC` sin precisión de PostgreSQL
+  (`"DECIMAL(38,10)"` por defecto, como antes; `"NUMERIC"` exacto; `"DOUBLE"`). `number_fallback_choices(destino)`
+  y `numeric_fallback_choices(destino)` dan el tipo emitido por cada valor. Ambos se validan en el constructor
+  (`MIGRATE_NUMBER_FALLBACK_INVALID`, `MIGRATE_NUMERIC_FALLBACK_INVALID`); antes un `number_fallback` desconocido se
+  emitía tal cual en el DDL.
+- Elecciones de tipo con parámetros (L3.3b, TY-13 B1): `TINYINT(1)` de MariaDB/MySQL hacia PostgreSQL (`BOOLEAN`),
+  SQL Server (`BIT`, `TINYINT`) y Oracle (`NUMBER(1,0)`, `BOOLEAN` 23ai), y `NVARCHAR(MAX)`/`VARCHAR(MAX)` de SQL
+  Server hacia Oracle (`VARCHAR2(4000 CHAR)`). La clave con parámetros gana a la del tipo base. El IR gana
+  `CanonicalColumn.display_width`. Los valores por defecto no cambian.
+- Tipos de Oracle y SQL Server que el volcado o la migración no trataban (L3.3d, TY-07, TY-10):
+  `DumpConfig(bfile_mode="path"|"content"|"skip")` para los `BFILE` (por defecto la ruta `DIRECTORIO/fichero`; antes la
+  tabla fallaba; código `DUMP_BFILE_READ_FAILED` si `"content"` no puede leer el fichero), `XMLTYPE` de Oracle se lee
+  con `XMLSERIALIZE` y ya no se avisa como no soportado, y `rowversion` de SQL Server se migra como `BINARY(8)`,
+  `BYTEA` o `RAW(8)` con un aviso INFO (antes `LONGTEXT`/`TEXT`/`CLOB` con aviso de tipo desconocido; cambia el DDL
+  de esas columnas). El aviso `TYPE_UNSUPPORTED_SOURCE` mira el tipo del catálogo de Oracle.
+- `MigrationPlanner(oracle_length_semantics=…, oracle_max_string_size=…)` (L3.3c, TY-13 B3): con `"BYTE"` el texto
+  hacia Oracle vuelve a `VARCHAR2(n)` (anterior a 9.1.0); con `32767` (`MAX_STRING_SIZE=EXTENDED`) el texto de hasta
+  32767 caracteres va a `VARCHAR2(n CHAR)` en lugar de `CLOB` y `type_overrides` admite `VARCHAR2(32767 CHAR)` para el
+  texto largo. Códigos nuevos: `MIGRATE_ORACLE_LENGTH_SEMANTICS_INVALID`, `MIGRATE_ORACLE_MAX_STRING_SIZE_INVALID` y
+  `MIGRATE_TYPE_OVERRIDE_NEEDS_EXTENDED`.
+- `TypeChoice.min_version`: versión mínima del destino de cada alternativa (`None`: cualquiera).
+  `type_choices(..., target_version=…)` quita las de versiones posteriores y siempre las que el motor no tiene (`UUID`
+  hacia MySQL). `MigrationPlanner(..., target_version=…)` las rechaza en `type_overrides` con el código nuevo
+  `MIGRATE_TYPE_OVERRIDE_UNAVAILABLE`; `MIGRATE_TARGET_VERSION_INVALID` si la versión no tiene números.
+
+### Changed
+
+- `DumpOrchestrator` cuenta las filas de origen y destino de cada tabla a la vez, con una conexión de cada engine (antes,
+  una consulta tras otra). Con el mismo engine en los dos lados o con SQLite, siguen siendo secuenciales (D-03).
+- `BulkCrud` con SQL Server y `pymssql` inserta cada lote con un único `INSERT … SELECT FROM OPENJSON(?)` en lugar de
+  `executemany` (B1): 200K filas, de 58,9 s a 5,1 s (−91 %). Se desactiva con
+  `ExecutionOptions(insert_via_openjson=False)`. Los lotes con binarios, `datetime` con zona o columnas distintas por
+  fila, y las bases con nivel de compatibilidad < 130, siguen por `executemany`. Efecto visible: las columnas
+  `DATETIME2` conservan ahora los microsegundos (pymssql con `executemany` los truncaba a milisegundos).
+- `BulkCrud` con PostgreSQL y psycopg envía el COPY en formato binario cuando todas las columnas y valores del lote lo
+  admiten sin cambiar nada, y en texto si no (L2.4, P-05): 1M filas, de 5,2 s a 4,3 s (−18 %). Se desactiva con
+  `ExecutionOptions(pg_copy_format="text")`. Las columnas JSON, arrays, intervalos, enumerados y dominios, y los lotes
+  con tipos mezclados, siguen en texto.
+- `BulkCrud` adapta los valores de cada columna al tipo del destino, decidido una vez por tabla (L1.2, D-01): hacia un
+  binario, los `bytes` se envían sin decodificar a `str` y volver a codificar (preparación de 200 BLOB de 1 MB, de
+  90–220 ms a menos de 1 ms; sin efecto medible en el volcado completo, dominado por el driver).
+  `dataframe_to_sql_records` y `dataframe_to_sql_columns` aceptan `targets=…`.
+
+### Fixed
+
+- Enteros `UNSIGNED` de MariaDB/MySQL hacia PostgreSQL, SQL Server y Oracle (L3.3b, TY-05): el tipo destino cubre el
+  rango sin signo (`SMALLINT UNSIGNED` → `INTEGER`/`INT`, `INT UNSIGNED` → `BIGINT`, `BIGINT UNSIGNED` →
+  `NUMERIC(20,0)`; hacia Oracle `MEDIUMINT UNSIGNED` → `NUMBER(8,0)` y `BIGINT UNSIGNED` → `NUMBER(20,0)`), con un
+  aviso INFO. Antes los valores altos fallaban al cargar. Cambia el DDL generado de esas columnas.
+  `CanonicalColumn.unsigned` nuevo en el IR.
+- `BulkCrud` y `DumpOrchestrator` hacia SQL Server con `pymssql` (H-1): un lote con binarios grandes no terminaba (con
+  400 filas y 130 MB de `VARBINARY(MAX)`, el servidor cortaba la conexión tras ~250 s, «Unexpected EOF from the
+  server»). pymssql escribe los binarios como literales hexadecimales en la sentencia; ahora el lote se envía en trozos
+  de 16 MB como mucho, en la misma transacción. El mismo volcado tarda ~52 s con 600 MB de memoria pico.
+- `BulkCrud` y `DumpOrchestrator` hacia Oracle (D-01): un `UUID` o un `datetime.time` hacia una columna de texto
+  fallaban con `DPY-3002` y ahora se escriben como texto (`str(uuid)`, ISO 8601); un `UUID` hacia un binario se escribe
+  con sus 16 bytes y un `timedelta` hacia un entero, en microsegundos. Un `Decimal` hacia un `NUMBER` sin precisión ya
+  no pierde dígitos (se reflejaba con `asdecimal=False` y se enviaba como `float`: `1.23456789012345678901` llegaba como
+  `1.2345678901234567`).
+- `DumpOrchestrator` y `BulkCrud` ya no escriben en las columnas que calcula el motor del destino (TY-08): columnas
+  calculadas (`GENERATED ALWAYS AS`, `AS (…)` de SQL Server, virtuales de Oracle) y `rowversion` de SQL Server. Antes el
+  INSERT fallaba («cannot INSERT into generated column»). `BulkCrud` las omite con un `WARNING` en el log y
+  `DumpOrchestrator.plan()` avisa con el código nuevo `GENERATED_TARGET_COLUMNS`. No cuentan en `skipped_columns`, así
+  que `DumpPlan.fingerprint()` no cambia.
+- `MigrationPlanner` con origen Oracle (TY-02): `NUMBER(*,0)` e `INTEGER` (precisión nula y escala 0) pasan a
+  `DECIMAL(38,0)` (MariaDB/MySQL) o `NUMERIC(38,0)` (PostgreSQL, SQL Server). Antes seguían `number_fallback` (coma
+  flotante) y perdían exactitud por encima de 2^53. Una PK `NUMBER` sin precisión pasa a `BIGINT` en lugar de
+  `INT`/`INTEGER`, con un aviso `INFO` de rango, y sus FK toman el mismo tipo. `NUMBER` sin ninguna restricción no
+  cambia. **Cambia el DDL generado**: un plan guardado con 9.0.1 da otra `MigrationPlan.fingerprint()` al volver a
+  planificarlo.
+- `MigrationPlanner` de MariaDB/MySQL a SQL Server: `TINYINT` pasa a `SMALLINT`. `TINYINT` de SQL Server es 0–255 y los
+  valores negativos de MariaDB (-128..127) fallaban al cargar; antes solo había un aviso. `TINYINT` sigue disponible con
+  `type_overrides={"TINYINT": "TINYINT"}` (código de elección nuevo `TYPE_CHOICE_NARROWER_RANGE`). **Cambia el DDL
+  generado** y la fixture `tests/fixtures/migrate_type_maps.json` (regenerada a mano: solo cambia esa entrada).
+- `MigrationPlanner` hacia Oracle (TY-04): el texto de longitud fija en caracteres del origen (`VARCHAR(n)` de PostgreSQL,
+  MariaDB/MySQL y SQL Server; `TINYTEXT`, `ENUM` y `SET` de MariaDB/MySQL) se emite como `VARCHAR2(n CHAR)` en lugar de
+  `VARCHAR2(n)`, que con la semántica por defecto (`BYTE`) no admitía `n` caracteres con tildes o eñes. Con `n > 1000`
+  un aviso `INFO` recuerda el límite de 4000 bytes de `MAX_STRING_SIZE=STANDARD`. `NVARCHAR2` no cambia. **Cambia el
+  DDL generado.**
+
 ## [9.0.1] - 2026-12-17
 
 SemVer: **PATCH (9.0.1)**: correcciones (`pool_timeout`, LOB de Oracle async, default de `odbc_driver`) y

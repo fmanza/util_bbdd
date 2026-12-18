@@ -74,6 +74,47 @@ class DumpConfig:
             y destino por tabla para obtener la volumetría real. ``False`` los omite y
             usa ``-1`` como sentinel; útil en volcados de alto volumen donde el conteo
             es costoso (Oracle sin estadísticas actualizadas, tablas muy grandes).
+        type_check: Avisos de tipos de :meth:`DumpOrchestrator.plan` (9.1.0): ``"warn"`` (default) los añade a
+            ``DumpPlan.warnings`` (``TYPE_NARROWING``, ``TYPE_LOB_TO_VARCHAR``, ``TYPE_TZ_LOSS``,
+            ``TYPE_UNSUPPORTED_SOURCE``, ``ORACLE_EMPTY_STRING``); ``"strict"`` además hace que ``run()`` falle con
+            ``DUMP_TYPE_CHECK_FAILED`` antes de escribir si hay alguno; ``"off"`` no los calcula. Son avisos: la huella
+            del plan no cambia.
+        profile_data: Con ``True`` (9.1.0), un ``TYPE_NARROWING`` de texto solo se avisa si el dato más largo del
+            origen no cabe en el destino (``MAX(LENGTH(...))``: recorre la columna). Default ``False``.
+        timezone_policy: Fechas con zona del origen (9.1.0). ``"naive"`` (default): como antes (Oracle entrega la
+            hora local sin zona). ``"utc"``: el instante en UTC (con zona si el destino la guarda; sin ella, la hora
+            UTC). ``"offset_text"``: texto ISO 8601 con el desfase (``2026-01-01T10:00:00+02:00``), para destinos de
+            texto.
+        empty_string_policy: Cadenas vacías hacia Oracle, que las guarda como NULL (9.1.0). ``"null"`` (default): como
+            antes. ``"space"``: un espacio. ``"error"``: la tabla falla con ``DUMP_EMPTY_STRING_TO_ORACLE``.
+        nan_policy: ``NaN`` en columnas numéricas (9.1.0). ``"null"`` (default): NULL, como antes. ``"error"``: la
+            tabla falla con ``DUMP_NAN_VALUE``. ``"keep"``: se escribe ``NaN`` (destinos que lo admiten: PostgreSQL,
+            ``BINARY_DOUBLE`` de Oracle; en el resto el motor dará error).
+        zero_date_policy: Fechas cero de MariaDB/MySQL (``0000-00-00``, 9.1.0). ``"error"`` (default): como antes, el
+            destino las rechaza. ``"null"``: NULL.
+        unsupported_columns: Columnas de un tipo que el volcado no sabe leer (``NullType`` sin proyección, 9.1.0).
+            ``"error"`` (default): se leen tal cual, como antes. ``"skip"``: no se leen ni se escriben. ``"as_text"``:
+            se leen convertidas a texto en el origen.
+        bfile_mode: Columnas ``BFILE`` de Oracle (9.1.0). ``"path"`` (default): ``DIRECTORIO/fichero`` como texto, el
+            tipo que da ``MigrationPlanner`` (``VARCHAR(512)``/``TEXT``). ``"content"``: los bytes del fichero (el
+            directorio tiene que existir y ser legible por el usuario del origen; destino binario). ``"skip"``: no se
+            copian. Antes la tabla fallaba.
+        max_chunk_bytes: Tope aproximado de bytes por lote de lectura (9.1.0; ``None``, default: lotes de
+            ``chunk_size`` filas). Con LOB grandes, cada tabla se lee en lotes de ``max_chunk_bytes // bytes por fila``
+            filas (estimados con una muestra de 32 filas), como mucho ``chunk_size``. Reduce la memoria pico y evita
+            paquetes demasiado grandes hacia MySQL/MariaDB (sustituye al aviso de ``max_allowed_packet``). Medido con
+            BLOB de 4 KB–1 MB y lotes de ~16 MB: memoria pico −37 % hacia MariaDB y −25 % hacia PostgreSQL.
+        server_side_copy: ``"off"`` (default) o ``"auto"`` (9.1.0). Con ``"auto"``, el mismo motor en los dos lados y
+            ``on_error="raise"``, cada tabla se copia dentro del servidor con un ``INSERT … SELECT`` si la conexión del
+            destino ve la tabla del origen (sonda ``WHERE 1=0``): las filas no pasan por Python. Si la sonda o el
+            ``INSERT`` fallan, la tabla va por la vía normal. Los valores los convierte el motor (un ``NaN`` se copia
+            como ``NaN``; la vía normal lo escribe como ``NULL``) y la tabla no tiene registro en la auditoría de
+            ``bulk``; el progreso da una sola actualización por tabla.
+        row_count_mode: ``"exact"`` (default) o ``"estimate"`` (9.1.0). Con ``"estimate"`` y ``collect_row_counts``, las
+            filas del **origen** (``source_rows``: total del progreso y cota de ``parallel_pk_ranges="auto"``) salen de
+            las estadísticas del catálogo (:func:`util_bbdd.metadata.estimate_row_counts`) sin ``COUNT(*)``; una tabla
+            sin estadísticas se cuenta. Los recuentos del destino siguen siendo exactos, así que las filas cargadas
+            (``target_rows_after - target_rows_before``) no cambian. Útil con orígenes enormes y estadísticas al día.
         sync_pk_sequences: Si ``True`` (default), ejecuta la Fase 6a tras la carga:
             resincroniza los contadores PK (sequence / IDENTITY / AUTO_INCREMENT) en el
             destino para que coincidan con el ``MAX`` real de cada columna. Desactivar
@@ -191,6 +232,17 @@ class DumpConfig:
     truncate_target: bool = False
     bulk_audit_path: OptionalPathField = OptionalPathField()
     collect_row_counts: bool = True
+    row_count_mode: Literal["exact", "estimate"] = "exact"
+    server_side_copy: Literal["off", "auto"] = "off"
+    max_chunk_bytes: int | None = None
+    type_check: Literal["warn", "strict", "off"] = "warn"
+    profile_data: bool = False
+    timezone_policy: Literal["naive", "utc", "offset_text"] = "naive"
+    empty_string_policy: Literal["null", "space", "error"] = "null"
+    nan_policy: Literal["null", "error", "keep"] = "null"
+    zero_date_policy: Literal["error", "null"] = "error"
+    unsupported_columns: Literal["error", "skip", "as_text"] = "error"
+    bfile_mode: Literal["path", "content", "skip"] = "path"
     sync_pk_sequences: bool = True
     commit_every_n_chunks: int | None = None
     manage_indexes: bool | IndexMode = False
@@ -208,6 +260,70 @@ class DumpConfig:
 
     def __post_init__(self) -> None:
         validate_locale(self.locale)
+        if self.row_count_mode not in ("exact", "estimate"):
+            raise InvalidArgumentError(
+                f"row_count_mode debe ser 'exact' o 'estimate', recibido: {self.row_count_mode!r}",
+                code="DUMP_ROW_COUNT_MODE_INVALID",
+                params={"value": self.row_count_mode},
+            )
+        if self.max_chunk_bytes is not None and (
+            isinstance(self.max_chunk_bytes, bool)
+            or not isinstance(self.max_chunk_bytes, int)
+            or self.max_chunk_bytes < 1
+        ):
+            raise InvalidArgumentError(
+                f"max_chunk_bytes debe ser un entero positivo o None, recibido: {self.max_chunk_bytes!r}",
+                code="DUMP_MAX_CHUNK_BYTES_INVALID",
+                params={"value": self.max_chunk_bytes},
+            )
+        if self.type_check not in ("warn", "strict", "off"):
+            raise InvalidArgumentError(
+                f"type_check debe ser uno de warn, strict, off; recibido: {self.type_check!r}",
+                code="DUMP_TYPE_CHECK_INVALID",
+                params={"value": self.type_check},
+            )
+        if self.timezone_policy not in ("naive", "utc", "offset_text"):
+            raise InvalidArgumentError(
+                f"timezone_policy debe ser uno de naive, utc, offset_text; recibido: {self.timezone_policy!r}",
+                code="DUMP_TIMEZONE_POLICY_INVALID",
+                params={"value": self.timezone_policy},
+            )
+        if self.empty_string_policy not in ("null", "space", "error"):
+            raise InvalidArgumentError(
+                f"empty_string_policy debe ser uno de null, space, error; recibido: {self.empty_string_policy!r}",
+                code="DUMP_EMPTY_STRING_POLICY_INVALID",
+                params={"value": self.empty_string_policy},
+            )
+        if self.nan_policy not in ("null", "error", "keep"):
+            raise InvalidArgumentError(
+                f"nan_policy debe ser uno de null, error, keep; recibido: {self.nan_policy!r}",
+                code="DUMP_NAN_POLICY_INVALID",
+                params={"value": self.nan_policy},
+            )
+        if self.zero_date_policy not in ("error", "null"):
+            raise InvalidArgumentError(
+                f"zero_date_policy debe ser uno de error, null; recibido: {self.zero_date_policy!r}",
+                code="DUMP_ZERO_DATE_POLICY_INVALID",
+                params={"value": self.zero_date_policy},
+            )
+        if self.unsupported_columns not in ("error", "skip", "as_text"):
+            raise InvalidArgumentError(
+                f"unsupported_columns debe ser uno de error, skip, as_text; recibido: {self.unsupported_columns!r}",
+                code="DUMP_UNSUPPORTED_COLUMNS_INVALID",
+                params={"value": self.unsupported_columns},
+            )
+        if self.bfile_mode not in ("path", "content", "skip"):
+            raise InvalidArgumentError(
+                f"bfile_mode debe ser uno de path, content, skip; recibido: {self.bfile_mode!r}",
+                code="DUMP_BFILE_MODE_INVALID",
+                params={"value": self.bfile_mode},
+            )
+        if self.server_side_copy not in ("off", "auto"):
+            raise InvalidArgumentError(
+                f"server_side_copy debe ser 'off' o 'auto', recibido: {self.server_side_copy!r}",
+                code="DUMP_SERVER_SIDE_COPY_INVALID",
+                params={"value": self.server_side_copy},
+            )
         if self.table_filter is not None:
             if not isinstance(self.table_filter, TableFilter):
                 raise InvalidArgumentError(
@@ -327,10 +443,16 @@ DumpWarningCode = Literal[
     "NO_COMMON_COLUMNS",
     "SKIPPED_COLUMNS",
     "REQUIRED_TARGET_COLUMNS",
+    "GENERATED_TARGET_COLUMNS",
     "OUTSIDE_REFERENCES",
     "FK_CYCLE",
     "CONSTRAINTS_NOT_MANAGED",
     "SQLITE_SOURCE",
+    "TYPE_NARROWING",
+    "TYPE_LOB_TO_VARCHAR",
+    "TYPE_TZ_LOSS",
+    "TYPE_UNSUPPORTED_SOURCE",
+    "ORACLE_EMPTY_STRING",
 ]
 """Códigos estables de :class:`DumpPlanWarning` (4.4.0):
 
@@ -339,10 +461,20 @@ DumpWarningCode = Literal[
 - ``SKIPPED_COLUMNS``: columnas del origen que el destino no tiene; no se copian.
 - ``REQUIRED_TARGET_COLUMNS``: columnas del destino sin nulos ni valor por defecto que el origen no tiene; la carga de
   la tabla fallará.
+- ``GENERATED_TARGET_COLUMNS`` (9.1.0): columnas del origen cuyo destino calcula el motor (calculadas o ``rowversion``
+  de SQL Server); no se copian y no cuentan en ``skipped_columns``.
 - ``OUTSIDE_REFERENCES``: la tabla tiene FK hacia tablas que no se vuelcan; sus filas deben existir ya en el destino.
 - ``FK_CYCLE``: tablas con FK circular; se cargan al final, en el orden del origen.
 - ``CONSTRAINTS_NOT_MANAGED``: el destino no admite desactivar constraints; se carga con ellas activas.
 - ``SQLITE_SOURCE``: origen SQLite (sin tipos de columna); ver ``DumpOrchestrator``.
+- ``TYPE_NARROWING`` (9.1.0): texto más corto o numérico con menos dígitos en el destino; puede truncar o fallar.
+- ``TYPE_LOB_TO_VARCHAR`` (9.1.0): un LOB del origen va a una columna de longitud fija.
+- ``TYPE_TZ_LOSS`` (9.1.0): una fecha con zona va a una columna sin zona (ver ``timezone_policy``).
+- ``TYPE_UNSUPPORTED_SOURCE`` (9.1.0): columna de un tipo que el volcado no sabe leer (ver ``unsupported_columns``).
+- ``ORACLE_EMPTY_STRING`` (9.1.0): hacia Oracle, una cadena vacía se guarda como NULL y la columna es NOT NULL (ver
+  ``empty_string_policy``).
+
+Los avisos de tipos (``TYPE_*`` y ``ORACLE_EMPTY_STRING``) dependen de ``type_check`` y no entran en la huella.
 """
 
 

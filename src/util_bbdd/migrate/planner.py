@@ -12,9 +12,19 @@ from typing import Any, Literal
 from util_bbdd._core.exceptions import InvalidArgumentError
 
 from ..metadata.table_filter import TableFilter
+from ._column_overrides import internal_fk_columns, parse_column_overrides, resolve_column_overrides
 from ._compat.default_normalizer import normalize_default
 from ._compat.identifier_rules import check_identifier, find_case_insensitive_collisions
-from ._compat.type_choices import TypeChoice, choice_for, family, resolve_overrides, type_choices as _type_choices
+from ._compat.type_choices import (
+    ORACLE_EXTENDED_VARCHAR2,
+    TypeChoice,
+    choice_for,
+    column_key,
+    family,
+    normalize_type,
+    resolve_overrides,
+    type_choices as _type_choices,
+)
 from .charset import (
     DEFAULT_CHARSET,
     DEFAULT_COLLATION,
@@ -37,6 +47,7 @@ from .extractors.postgresql import PostgreSQLSchemaExtractor
 from .extractors.sqlserver import SQLServerSchemaExtractor
 from .ir.models import CanonicalTable, CanonicalView, MigrationPlan, MigrationWarning
 from .transformers._fk_types import align_fk_types
+from .transformers._oracle_strings import OracleLengthSemantics, OracleMaxStringSize, OracleTextMixin
 from .transformers.mariadb_to_mysql import MariaDBToMySQLTransformer
 from .transformers.mariadb_to_oracle import MariaDBToOracleTransformer
 from .transformers.mariadb_to_postgresql import MariaDBToPostgreSQLTransformer
@@ -53,18 +64,34 @@ from .transformers.sqlserver_to_oracle import SQLServerToOracleTransformer
 from .transformers.sqlserver_to_postgresql import SQLServerToPostgreSQLTransformer
 from .views import ViewStrategy, resolve_view_strategy
 
-NumberFallback = Literal["DOUBLE", "DECIMAL(38,10)", "DECIMAL(18,4)"]
+NumberFallback = Literal["DOUBLE", "DECIMAL(38,10)", "DECIMAL(18,4)", "NUMERIC"]
+#: Tipo destino del ``NUMERIC``/``DECIMAL`` sin precisión de PostgreSQL (9.1.0, TY-06).
+NumericFallback = Literal["DECIMAL(38,10)", "NUMERIC", "DOUBLE"]
 
 _SUPPORTED_SOURCE: frozenset[str] = frozenset({"oracle", "mariadb", "mysql", "sqlserver", "postgresql"})
 _SUPPORTED_TARGET: frozenset[str] = frozenset({"mariadb", "mysql", "sqlserver", "postgresql", "oracle"})
 # Destinos de la familia MySQL/MariaDB: comparten los transformers X → MariaDB; cada uno con su emitter.
 _MYSQL_FAMILY_TARGETS: frozenset[str] = frozenset({"mariadb", "mysql"})
 
-# Remapeo de NumberFallback inválido para SQL Server
-_SS_FALLBACK_REMAP: dict[str, str] = {"DOUBLE": "FLOAT"}
+# Tipo que emite cada destino para cada NumberFallback (NUMBER de Oracle sin precisión). "NUMERIC" (9.1.0, TY-02) es el
+# tipo exacto más amplio del destino: NUMERIC sin límites en PostgreSQL; DECIMAL(65,30) en MariaDB/MySQL y
+# NUMERIC(38,10) en SQL Server, que no tienen uno sin límites (redondean más allá de 30 o 10 decimales).
+_NUMBER_FALLBACK_TYPES: dict[str, dict[str, str]] = {
+    "mariadb": {"NUMERIC": "DECIMAL(65,30)"},
+    "mysql": {"NUMERIC": "DECIMAL(65,30)"},
+    "sqlserver": {"DOUBLE": "FLOAT", "NUMERIC": "NUMERIC(38,10)"},
+    "postgresql": {"DOUBLE": "DOUBLE PRECISION"},
+}
+_NUMBER_FALLBACKS: tuple[str, ...] = ("DOUBLE", "DECIMAL(38,10)", "DECIMAL(18,4)", "NUMERIC")
 
-# Remapeo de NumberFallback para PostgreSQL (DOUBLE → DOUBLE PRECISION)
-_PG_FALLBACK_REMAP: dict[str, str] = {"DOUBLE": "DOUBLE PRECISION"}
+# Tipo que emite cada destino para cada NumericFallback (NUMERIC sin precisión de PostgreSQL, 9.1.0, TY-06).
+_NUMERIC_FALLBACK_TYPES: dict[str, dict[str, str]] = {
+    "oracle": {"DECIMAL(38,10)": "NUMBER(38,10)", "NUMERIC": "NUMBER", "DOUBLE": "BINARY_DOUBLE"},
+    "mariadb": {"DECIMAL(38,10)": "DECIMAL(38,10)", "NUMERIC": "DECIMAL(65,30)", "DOUBLE": "DOUBLE"},
+    "mysql": {"DECIMAL(38,10)": "DECIMAL(38,10)", "NUMERIC": "DECIMAL(65,30)", "DOUBLE": "DOUBLE"},
+    "sqlserver": {"DECIMAL(38,10)": "NUMERIC(38,10)", "NUMERIC": "NUMERIC(38,10)", "DOUBLE": "FLOAT"},
+}
+_NUMERIC_FALLBACKS: tuple[str, ...] = ("DECIMAL(38,10)", "NUMERIC", "DOUBLE")
 
 
 class MigrationPlanner:
@@ -78,7 +105,19 @@ class MigrationPlanner:
             valor por defecto (``utf8mb4_uca1400_ai_ci``, exclusivo de MariaDB) se sustituye por
             ``utf8mb4_0900_ai_ci``; una collation que MySQL no tenga lanza ``ValueError``.
         number_fallback: Tipo destino para NUMBER Oracle sin precisión
-            (solo cuando source_engine="oracle").
+            (solo cuando source_engine="oracle"). ``"NUMERIC"`` (9.1.0) es el tipo exacto más amplio del destino
+            (``NUMERIC`` en PostgreSQL, ``DECIMAL(65,30)`` en MariaDB/MySQL, ``NUMERIC(38,10)`` en SQL Server); el
+            tipo emitido por destino lo da :meth:`number_fallback_choices`.
+        numeric_fallback: Tipo destino del ``NUMERIC``/``DECIMAL`` sin precisión de PostgreSQL (9.1.0; solo cuando
+            source_engine="postgresql"). ``"DECIMAL(38,10)"`` (por defecto, como antes), ``"NUMERIC"`` (exacto:
+            ``NUMBER`` en Oracle, ``DECIMAL(65,30)`` en MariaDB/MySQL, ``NUMERIC(38,10)`` en SQL Server) o
+            ``"DOUBLE"``. Ver :meth:`numeric_fallback_choices`.
+        oracle_length_semantics: Destino Oracle (9.1.0). ``"CHAR"`` (por defecto): ``VARCHAR2(n CHAR)``, que cuenta
+            caracteres como el origen. ``"BYTE"``: ``VARCHAR2(n)`` como antes de 9.1.0 (rige ``NLS_LENGTH_SEMANTICS``,
+            bytes por defecto).
+        oracle_max_string_size: Destino Oracle (9.1.0). ``4000`` (``MAX_STRING_SIZE=STANDARD``, por defecto) o
+            ``32767`` (``EXTENDED``): longitud a partir de la que el texto va a ``CLOB``. Con ``32767`` el catálogo
+            de ``type_overrides`` admite ``VARCHAR2(32767 CHAR)`` para el texto largo.
         engine: Motor de almacenamiento (solo aplica cuando target_engine es "mariadb" o "mysql").
         int_display_width: Display width para INT en MariaDB (default: 11).
             Usar 0 para emitir solo ``INT`` sin paréntesis.
@@ -96,13 +135,24 @@ class MigrationPlanner:
             tipos y alternativas de :meth:`type_choices` para el par; una alternativa con precisión fraccionaria
             (``TIMESTAMP``, ``INTERVAL DAY TO SECOND``…) lleva la ``(n)`` de cada columna origen. Las columnas
             cambiadas llevan un aviso ``TYPE_OVERRIDDEN`` (INFO) en lugar del aviso del mapeo.
+        target_version: Versión del motor destino (p. ej. ``"10.11"``, ``"23"``, ``"16.0"``; 9.1.0). Con ella,
+            ``type_overrides`` rechaza una alternativa que exige una versión mayor (``TypeChoice.min_version``). Sin
+            ella no se comprueba la versión, solo que el motor tenga el tipo (MySQL no tiene ``UUID``).
+        column_overrides: Tipo destino elegido por columna (9.1.0), con claves ``"TABLA.COLUMNA"`` o
+            ``"ESQUEMA.TABLA.COLUMNA"`` y los nombres del origen, p. ej. ``{"CLIENTES.ACTIVO": "BOOLEAN"}``. Gana a
+            ``type_overrides``, con las mismas alternativas (las del tipo origen de la columna). La columna se busca al
+            planificar: una que no existe, una FK hacia otra tabla del esquema (toma el tipo de la referenciada) o un
+            tipo que no es una alternativa lanzan ``InvalidArgumentError`` en :meth:`plan`. Cada columna con
+            alternativas lleva un aviso ``TYPE_CHOICE_AVAILABLE`` (INFO) con ellas en ``proposals``, haya o no
+            ``column_overrides``; las cambiadas llevan además ``TYPE_OVERRIDDEN``.
 
     Raises:
         ValueError: Si source_engine o target_engine no están soportados,
                     si source_engine == target_engine, si charset/collation
                     no son válidos para MariaDB, si engine no es un nombre de motor de
                     almacenamiento válido (destino MariaDB/MySQL), si view_strategy no es válida o si
-                    type_overrides tiene un tipo origen sin alternativas o una alternativa que no existe.
+                    type_overrides tiene un tipo origen sin alternativas, una alternativa que no existe o una que
+                    el motor destino (o su target_version) no tiene, o si target_version no es una versión.
         ImportError: Si view_strategy="transpile" y sqlglot no está instalado.
     """
 
@@ -120,6 +170,11 @@ class MigrationPlanner:
         oracle_identity_mode: OracleIdentityMode = "sequence_trigger",
         view_strategy: ViewStrategy = "auto",
         type_overrides: Mapping[str, str] | None = None,
+        target_version: str | None = None,
+        numeric_fallback: NumericFallback = "DECIMAL(38,10)",
+        oracle_length_semantics: OracleLengthSemantics = "CHAR",
+        oracle_max_string_size: OracleMaxStringSize = 4000,
+        column_overrides: Mapping[str, str] | None = None,
     ) -> None:
         src = source_engine.strip().lower()
         tgt = target_engine.strip().lower()
@@ -150,16 +205,58 @@ class MigrationPlanner:
                 params={"mode": oracle_identity_mode, "supported": sorted(_VALID_ORACLE_IDENTITY_MODES)},
             )
 
+        if number_fallback not in _NUMBER_FALLBACKS:
+            raise InvalidArgumentError(
+                f"number_fallback '{number_fallback}' no es válido. Valores aceptados: {list(_NUMBER_FALLBACKS)}",
+                code="MIGRATE_NUMBER_FALLBACK_INVALID",
+                params={"value": number_fallback, "supported": list(_NUMBER_FALLBACKS)},
+            )
+        if numeric_fallback not in _NUMERIC_FALLBACKS:
+            raise InvalidArgumentError(
+                f"numeric_fallback '{numeric_fallback}' no es válido. Valores aceptados: {list(_NUMERIC_FALLBACKS)}",
+                code="MIGRATE_NUMERIC_FALLBACK_INVALID",
+                params={"value": numeric_fallback, "supported": list(_NUMERIC_FALLBACKS)},
+            )
+
+        if oracle_length_semantics not in ("CHAR", "BYTE"):
+            raise InvalidArgumentError(
+                f"oracle_length_semantics '{oracle_length_semantics}' no es válido. Valores aceptados: CHAR, BYTE",
+                code="MIGRATE_ORACLE_LENGTH_SEMANTICS_INVALID",
+                params={"value": oracle_length_semantics, "supported": ["CHAR", "BYTE"]},
+            )
+        if oracle_max_string_size not in (4000, 32767):
+            raise InvalidArgumentError(
+                f"oracle_max_string_size {oracle_max_string_size!r} no es válido. Valores aceptados: 4000, 32767",
+                code="MIGRATE_ORACLE_MAX_STRING_SIZE_INVALID",
+                params={"value": oracle_max_string_size, "supported": [4000, 32767]},
+            )
+
         self._source_engine = src
         self._target_engine = tgt
+        self._oracle_length_semantics: OracleLengthSemantics = oracle_length_semantics
+        self._oracle_max_string_size: OracleMaxStringSize = oracle_max_string_size
         self._number_fallback = number_fallback
+        self._numeric_fallback = numeric_fallback
         self._engine = validate_storage_engine(engine) if tgt in _MYSQL_FAMILY_TARGETS else engine
         self._int_display_width = int_display_width
         self._sql_server_collation = sql_server_collation
         self._pg_schema = pg_schema
         self._oracle_identity_mode: OracleIdentityMode = oracle_identity_mode
         self._view_strategy = resolve_view_strategy(view_strategy)
-        self._type_overrides: dict[str, str] = resolve_overrides(src, tgt, type_overrides)
+        self._target_version = target_version
+        self._type_overrides: dict[str, str] = resolve_overrides(
+            src, tgt, type_overrides, target_version=target_version
+        )
+        self._column_overrides = parse_column_overrides(column_overrides)
+        extended = [s for s, t in self._type_overrides.items() if normalize_type(t) == ORACLE_EXTENDED_VARCHAR2]
+        extended += [o.key for o in self._column_overrides if normalize_type(o.target_type) == ORACLE_EXTENDED_VARCHAR2]
+        if extended and oracle_max_string_size != 32767:
+            raise InvalidArgumentError(
+                f"type_overrides: {ORACLE_EXTENDED_VARCHAR2} para {', '.join(extended)} exige "
+                "oracle_max_string_size=32767 (MAX_STRING_SIZE=EXTENDED en la base de datos Oracle)",
+                code="MIGRATE_TYPE_OVERRIDE_NEEDS_EXTENDED",
+                params={"source_types": extended, "target_type": ORACLE_EXTENDED_VARCHAR2},
+            )
 
         if tgt == "mariadb":
             self._charset = validate_charset(charset)
@@ -205,7 +302,9 @@ class MigrationPlanner:
         return tuple(sorted(_SUPPORTED_TARGET))
 
     @staticmethod
-    def type_choices(source_engine: str, target_engine: str) -> tuple[TypeChoice, ...]:
+    def type_choices(
+        source_engine: str, target_engine: str, *, target_version: str | None = None
+    ) -> tuple[TypeChoice, ...]:
         """Tipos origen del par con alternativas de tipo destino para ``type_overrides`` (6.0.0).
 
         Pensado para pintar un selector por tipo: cada :class:`TypeChoice` da el tipo origen, el destino por defecto,
@@ -214,9 +313,12 @@ class MigrationPlanner:
         Args:
             source_engine: Motor origen (como en el constructor).
             target_engine: Motor destino.
+            target_version: Versión del motor destino (9.1.0). Si se da, quita las alternativas que exigen una
+                versión mayor. Las que el motor no tiene en ninguna versión se quitan siempre.
 
         Returns:
-            Elecciones ordenadas por tipo origen; vacío si el par no tiene ninguna (p. ej. MySQL ↔ MariaDB).
+            Elecciones ordenadas por tipo origen; vacío si el par no tiene ninguna (p. ej. MySQL ↔ MariaDB). Cada
+            alternativa lleva su versión mínima en ``min_version``.
 
         Raises:
             ValueError: Un motor no soportado o el mismo en los dos lados.
@@ -235,7 +337,7 @@ class MigrationPlanner:
                 code="MIGRATE_ENGINE_PAIR_UNSUPPORTED",
                 params={"source_engine": source_engine, "target_engine": target_engine},
             )
-        return _type_choices(src, tgt)
+        return _type_choices(src, tgt, target_version=target_version)
 
     def plan(self, connection: Any, schema: str, *, table_filter: TableFilter | None = None) -> MigrationPlan:
         """Extrae y transforma el esquema origen, produciendo un MigrationPlan.
@@ -279,6 +381,29 @@ class MigrationPlanner:
         else:  # postgresql
             return self._plan_from_postgresql(connection, schema, table_filter)
 
+    @staticmethod
+    def number_fallback_choices(target_engine: str) -> dict[str, str]:
+        """``{valor de number_fallback: tipo que emite target_engine}`` para el ``NUMBER`` de Oracle sin precisión.
+
+        El primero es el valor por defecto (``"DOUBLE"``). Para mostrar las opciones con el tipo real del destino
+        (9.1.0)::
+
+            >>> MigrationPlanner.number_fallback_choices("postgresql")["NUMERIC"]
+            'NUMERIC'
+        """
+        remap = _NUMBER_FALLBACK_TYPES.get(target_engine.strip().lower(), {})
+        return {value: remap.get(value, value) for value in _NUMBER_FALLBACKS}
+
+    @staticmethod
+    def numeric_fallback_choices(target_engine: str) -> dict[str, str]:
+        """``{valor de numeric_fallback: tipo que emite target_engine}`` para el ``NUMERIC`` sin precisión de PG.
+
+        El primero es el valor por defecto (``"DECIMAL(38,10)"``, como antes de 9.1.0). Destino sin entrada (PostgreSQL
+        no es destino de sí mismo): el valor tal cual.
+        """
+        remap = _NUMERIC_FALLBACK_TYPES.get(target_engine.strip().lower(), {})
+        return {value: remap.get(value, value) for value in _NUMERIC_FALLBACKS}
+
     # ─── Pipelines por motor origen ───────────────────────────────────────────
 
     def _mysql_family_emitter(self) -> MariaDBDDLEmitter:
@@ -295,18 +420,20 @@ class MigrationPlanner:
 
         if self._target_engine in _MYSQL_FAMILY_TARGETS:
             transformer: Any = OracleToMariaDBTransformer(
-                number_fallback=self._number_fallback,
+                number_fallback=self.number_fallback_choices(self._target_engine)[self._number_fallback],
                 charset=self._charset,
                 int_display_width=self._int_display_width,
             )
             emitter: Any = self._mysql_family_emitter()
         elif self._target_engine == "sqlserver":
-            ss_fallback = _SS_FALLBACK_REMAP.get(self._number_fallback, self._number_fallback)
-            transformer = OracleToSQLServerTransformer(number_fallback=ss_fallback)
+            transformer = OracleToSQLServerTransformer(
+                number_fallback=self.number_fallback_choices("sqlserver")[self._number_fallback]
+            )
             emitter = SQLServerDDLEmitter(collation=self._sql_server_collation)
         else:  # postgresql
-            pg_fallback = _PG_FALLBACK_REMAP.get(self._number_fallback, self._number_fallback)
-            transformer = OracleToPostgreSQLTransformer(number_fallback=pg_fallback)
+            transformer = OracleToPostgreSQLTransformer(
+                number_fallback=self.number_fallback_choices("postgresql")[self._number_fallback]
+            )
             emitter = PostgreSQLDDLEmitter(pg_schema=self._pg_schema)
 
         return self._build_plan(transformer, emitter, raw_tables, raw_views, raw_routines, schema, table_filter)
@@ -396,14 +523,15 @@ class MigrationPlanner:
         raw_views = extractor.extract_views(schema)
         raw_routines = extractor.extract_routines(schema)
 
+        numeric = self.numeric_fallback_choices(self._target_engine)[self._numeric_fallback]
         if self._target_engine == "oracle":
-            transformer: Any = PostgreSQLToOracleTransformer()
+            transformer: Any = PostgreSQLToOracleTransformer(numeric_fallback=numeric)
             emitter: Any = OracleDDLEmitter(oracle_identity_mode=self._oracle_identity_mode)
         elif self._target_engine in _MYSQL_FAMILY_TARGETS:
-            transformer = PostgreSQLToMariaDBTransformer()
+            transformer = PostgreSQLToMariaDBTransformer(numeric_fallback=numeric)
             emitter = self._mysql_family_emitter()
         else:  # sqlserver
-            transformer = PostgreSQLToSQLServerTransformer()
+            transformer = PostgreSQLToSQLServerTransformer(numeric_fallback=numeric)
             emitter = SQLServerDDLEmitter(collation=self._sql_server_collation)
 
         return self._build_plan(transformer, emitter, raw_tables, raw_views, raw_routines, schema, table_filter)
@@ -493,6 +621,10 @@ class MigrationPlanner:
         schema: str,
         table_filter: TableFilter | None = None,
     ) -> MigrationPlan:
+        if isinstance(transformer, OracleTextMixin):
+            transformer.configure_oracle_text(
+                length_semantics=self._oracle_length_semantics, max_string_size=self._oracle_max_string_size
+            )
         # H4: DEFAULT del origen en forma canónica (casts PG, paréntesis SQL Server, SYSDATE...) antes de transformar.
         for table in raw_tables:
             for column in table.columns:
@@ -503,7 +635,7 @@ class MigrationPlanner:
         # Con filtro se transforman también las tablas y vistas que quedan fuera (y se descartan después): las vistas
         # del plan se reescriben con los nombres y tipos de todo el schema, como sin filtro.
         transformed = transformer.transform(raw_tables)
-        self._apply_type_overrides(raw_tables, transformed)
+        self._apply_type_overrides(raw_tables, transformed, schema)
         # G28 (util_bbdd_web): la FK con el tipo destino de la columna referenciada, o ERROR si no se puede.
         align_fk_types(transformed)
         transformed_views = self._transform_views(transformer, raw_views, raw_tables, transformed, schema)
@@ -555,41 +687,96 @@ class MigrationPlanner:
             table_filter=table_filter,
             frontier=selection.frontier if selection is not None else [],
             type_overrides=dict(self._type_overrides),
+            column_overrides={o.key: o.target_type for o in self._column_overrides},
         )
 
-    def _apply_type_overrides(self, raw_tables: list[CanonicalTable], transformed: list[CanonicalTable]) -> None:
-        """Sustituye el tipo destino de las columnas cuyo tipo origen está en ``type_overrides`` (6.0.0).
+    def _apply_type_overrides(
+        self, raw_tables: list[CanonicalTable], transformed: list[CanonicalTable], schema: str
+    ) -> None:
+        """Aplica ``column_overrides`` y ``type_overrides`` (en ese orden de prioridad) y anota las elecciones posibles.
 
-        Va antes de ``align_fk_types``: como la elección es por tipo origen, la FK y la columna referenciada (del mismo
-        tipo origen) reciben el mismo tipo. El aviso ``TYPE`` del mapeo y su comentario DDL se sustituyen por un aviso
-        ``TYPE_OVERRIDDEN``.
+        Va antes de ``align_fk_types``: con ``type_overrides`` la FK y la columna referenciada (del mismo tipo origen)
+        reciben el mismo tipo, y con ``column_overrides`` la FK toma el de la referenciada (por eso no se admite una
+        FK interna como clave). El aviso ``TYPE`` del mapeo y su comentario DDL se sustituyen por ``TYPE_OVERRIDDEN``.
+        Cada columna con alternativas que no es FK interna lleva ``TYPE_CHOICE_AVAILABLE`` (INFO, 9.1.0).
         """
-        if not self._type_overrides:
+        available = {
+            choice.source_type: choice
+            for choice in _type_choices(self._source_engine, self._target_engine, target_version=self._target_version)
+        }
+        by_column = resolve_column_overrides(
+            self._column_overrides,
+            raw_tables,
+            schema=schema,
+            source_engine=self._source_engine,
+            target_engine=self._target_engine,
+            available=available,
+            target_version=self._target_version,
+        )
+        if not available and not by_column:
             return
         target_family = family(self._target_engine)
-        for raw_table, table in zip(raw_tables, transformed, strict=True):
-            for raw_column, column in zip(raw_table.columns, table.columns, strict=True):
-                choice = choice_for(self._source_engine, self._target_engine, raw_column.source_type)
-                if choice is None or choice.source_type not in self._type_overrides:
-                    continue
-                chosen = self._type_overrides[choice.source_type]
-                new_type = choice.render(chosen, raw_column.fractional_precision, target_family)
-                previous = column.target_type
-                column.target_type = new_type
-                column.ddl_comment = None
-                column.warnings = [w for w in column.warnings if w.category != "TYPE"]
-                column.warnings.append(
-                    MigrationWarning(
-                        table=raw_table.name,
-                        column=raw_column.name,
-                        category="TYPE",
-                        source_type=raw_column.source_type,
-                        target_type=new_type,
-                        code="TYPE_OVERRIDDEN",
-                        message=(f"{raw_column.source_type} → {new_type} por type_overrides (por defecto, {previous})"),
-                        severity="INFO",
-                    )
+        table_names = {table.name.casefold() for table in raw_tables}
+        for t, (raw_table, table) in enumerate(zip(raw_tables, transformed, strict=True)):
+            fk_columns = internal_fk_columns(raw_table, table_names)
+            for c, (raw_column, column) in enumerate(zip(raw_table.columns, table.columns, strict=True)):
+                choice = choice_for(
+                    self._source_engine,
+                    self._target_engine,
+                    raw_column.source_type,
+                    specific=column_key(
+                        raw_column.source_type,
+                        char_length=raw_column.char_length,
+                        display_width=raw_column.display_width,
+                    ),
                 )
+                if choice is None:
+                    continue
+                chosen: str | None = None
+                if (c_override := by_column.get((t, c))) is not None:
+                    chosen, origin = c_override.override.target_type, f"column_overrides[{c_override.override.key!r}]"
+                elif choice.source_type in self._type_overrides:
+                    chosen, origin = self._type_overrides[choice.source_type], "type_overrides"
+                if chosen is not None:
+                    new_type = choice.render(chosen, raw_column.fractional_precision, target_family)
+                    previous = column.target_type
+                    column.target_type = new_type
+                    column.ddl_comment = None
+                    column.warnings = [w for w in column.warnings if w.category != "TYPE"]
+                    column.warnings.append(
+                        MigrationWarning(
+                            table=raw_table.name,
+                            column=raw_column.name,
+                            category="TYPE",
+                            source_type=raw_column.source_type,
+                            target_type=new_type,
+                            code="TYPE_OVERRIDDEN",
+                            message=f"{raw_column.source_type} → {new_type} por {origin} (por defecto, {previous})",
+                            severity="INFO",
+                        )
+                    )
+                engine_choice = available.get(choice.source_type)
+                if (
+                    engine_choice is not None
+                    and engine_choice.alternatives
+                    and raw_column.name.casefold() not in fk_columns
+                ):
+                    column.warnings.append(
+                        MigrationWarning(
+                            table=raw_table.name,
+                            column=raw_column.name,
+                            category="TYPE",
+                            source_type=raw_column.source_type,
+                            target_type=column.target_type,
+                            code="TYPE_CHOICE_AVAILABLE",
+                            message=(
+                                f"{raw_column.source_type} admite otro tipo destino con column_overrides "
+                                f"({engine_choice.reason})"
+                            ),
+                            severity="INFO",
+                            proposals=(engine_choice.default, *engine_choice.alternatives),
+                        )
+                    )
 
 
 class _FilterSelection:
@@ -726,4 +913,5 @@ def _case_collision_warnings(
 __all__: list[str] = [
     "MigrationPlanner",
     "NumberFallback",
+    "NumericFallback",
 ]

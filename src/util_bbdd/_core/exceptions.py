@@ -459,6 +459,37 @@ class DumpConstraintError(DumpError):
     pass
 
 
+class DumpPlanChangedError(DumpError):
+    """El volcado ya no es el revisado: ``DumpOrchestrator.run(expected_fingerprint=…)`` con otra huella (9.1.0).
+
+    Se lanza antes de escribir nada en el destino (ni constraints, ni índices, ni filas): las tablas, columnas, orden de
+    carga o ciclos cambiaron desde la vista previa (:meth:`DumpPlan.fingerprint`). Código ``DUMP_PLAN_CHANGED_ERROR``.
+
+    Attributes:
+        expected: Huella que se pidió.
+        actual: Huella del plan actual.
+
+    Examples:
+        >>> try:
+        ...     DumpOrchestrator(config).run(expected_fingerprint=revisada)  # doctest: +SKIP
+        ... except DumpPlanChangedError as exc:
+        ...     nueva = exc.actual  # repetir la vista previa
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        expected: str = "",
+        actual: str = "",
+        code: str | None = None,
+        params: Mapping[str, object] | None = None,
+    ) -> None:
+        super().__init__(message, code=code, params=params or {"expected": expected, "actual": actual})
+        self.expected: str = expected
+        self.actual: str = actual
+
+
 class DumpReportError(DumpError):
     """Error generando el informe Excel de auditoría del volcado.
 
@@ -744,6 +775,7 @@ __all__ = [
     # Volcado de datos
     "DumpError",
     "DumpConstraintError",
+    "DumpPlanChangedError",
     "DumpReportError",
     # Auditoría de bulk
     "AuditError",

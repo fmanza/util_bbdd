@@ -69,6 +69,17 @@ def information_schema_sizes(col: ColumnMeta) -> tuple[int | None, int | None, i
     return length, precision, scale
 
 
+_INTEGER_TYPES = frozenset({"tinyint", "smallint", "mediumint", "int", "integer", "bigint"})
+
+
+def _display_width(col: ColumnMeta) -> int | None:
+    """Ancho de visualización de un entero (``tinyint(1)`` → 1); ``None`` en el resto o sin ancho (MySQL 8)."""
+    if col.base_type.lower() not in _INTEGER_TYPES:
+        return None
+    match = _PARENS.search(col.data_type)
+    return int(match.group(1)) if match and match.group(1).strip().isdigit() else None
+
+
 class MariaDBSchemaExtractor(SnapshotSchemaExtractor):
     """Extrae el esquema MariaDB hacia el IR canónico.
 
@@ -94,6 +105,8 @@ class MariaDBSchemaExtractor(SnapshotSchemaExtractor):
             precision=precision,
             scale=scale,
             default=default,
+            unsigned="unsigned" in col.data_type.lower(),
+            display_width=_display_width(col),
         )
 
 

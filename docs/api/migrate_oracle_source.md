@@ -52,7 +52,7 @@ flowchart TD
 | `charset` | `str` | CHARACTER SET MariaDB/MySQL | Solo si `target_engine` es `"mariadb"` o `"mysql"` |
 | `collation` | `str` | COLLATE MariaDB/MySQL | Solo si `target_engine` es `"mariadb"` o `"mysql"`; con `"mysql"`, el valor por defecto (`utf8mb4_uca1400_ai_ci`) pasa a `utf8mb4_0900_ai_ci` |
 | `engine` / `int_display_width` | `str` / `int` | Motor de almacenamiento (`"InnoDB"`) y ancho de `INT` (`11`; `0` = sin paréntesis) | Solo destino MariaDB/MySQL (con `"mysql"` el ancho de los enteros se quita, salvo `TINYINT(1)`) |
-| `number_fallback` | `Literal["DOUBLE","DECIMAL(38,10)","DECIMAL(18,4)"]` | Tipo para `NUMBER` Oracle sin precisión | Mapeado al equivalente del motor destino |
+| `number_fallback` | `Literal["DOUBLE","DECIMAL(38,10)","DECIMAL(18,4)","NUMERIC"]` | Tipo para `NUMBER` Oracle sin precisión | Mapeado al equivalente del motor destino (`MigrationPlanner.number_fallback_choices`); `NUMERIC` (9.1.0) es el exacto más amplio |
 | `sql_server_collation` | `str \| None` | COLLATE para SQL Server | Solo si `target_engine="sqlserver"` |
 | `pg_schema` | `str \| None` | Schema PostgreSQL | Solo si `target_engine="postgresql"`; emite `SET search_path` |
 | `view_strategy` | `"auto" \| "transpile" \| "passthrough"` | Reescritura del SQL de las vistas con sqlglot | Ver [Vistas](migrate_views.md) |

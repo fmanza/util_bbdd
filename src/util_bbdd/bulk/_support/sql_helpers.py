@@ -31,12 +31,14 @@ from sqlalchemy import (
     update,
 )
 from sqlalchemy.engine import Dialect, make_url
-from sqlalchemy.sql import operators
+from sqlalchemy.sql import operators, sqltypes
 from sqlalchemy.sql.compiler import SQLCompiler
 from sqlalchemy.sql.sqltypes import _Binary
 from sqlalchemy.types import TypeDecorator, TypeEngine
 
 from util_bbdd._core.exceptions import InvalidArgumentError
+
+from ..normalize import ColumnTarget
 
 SqlRecord = dict[str, Any]
 
@@ -104,6 +106,49 @@ class PreSerializedJSON(TypeDecorator[Any]):
 
     def bind_processor(self, dialect: Dialect) -> None:
         return None
+
+
+def column_targets(table: Table, keys: Iterable[str]) -> dict[str, ColumnTarget]:
+    """Familia del tipo de destino de cada columna de ``keys`` que necesita adaptar sus valores (L1.2, D-01).
+
+    Binarios → ``"binary"``; ``UUID``/``UNIQUEIDENTIFIER`` → ``"uuid"``; cadenas (``CHAR``, ``VARCHAR``, ``NVARCHAR``,
+    ``CLOB``, ``TEXT``…) → ``"text"`` (``"char1"`` las de longitud 1); enteros → ``"integer"``. Las columnas que no están en ``table`` o de otro tipo no llevan entrada.
+    """
+    targets: dict[str, ColumnTarget] = {}
+    for name in keys:
+        if name not in table.c:
+            continue
+        column_type = table.c[name].type
+        if isinstance(column_type, _Binary):
+            targets[name] = "binary"
+        elif isinstance(column_type, sqltypes.Uuid):
+            targets[name] = "uuid"  # 9.1.0, TY-13 C: RAW(16)/BINARY(16) → UUID
+        elif isinstance(column_type, sqltypes.String):
+            targets[name] = "char1" if getattr(column_type, "length", None) == 1 else "text"
+        elif isinstance(column_type, sqltypes.Integer):
+            targets[name] = "integer"
+    return targets
+
+
+def exact_numeric_binds(table: Table) -> None:
+    """Envía como ``Decimal`` exacto los valores de las columnas numéricas sin escala fija (L1.2, D-01).
+
+    Oracle refleja ``NUMBER`` sin precisión (y otros motores, algunos ``NUMERIC`` sin escala) con ``asdecimal=False``:
+    su procesador de parámetros convertía el ``Decimal`` a ``float`` y ``1.23456789012345678901`` llegaba como
+    ``1.2345678901234567``. Cambia el tipo de esas columnas por una copia con ``asdecimal=True``; los ``FLOAT`` y
+    ``BINARY_DOUBLE`` no cambian, y tampoco las de escala 0, que ya se envían sin conversión. Modifica ``table``.
+    """
+    for column in table.columns:
+        column_type = column.type
+        if (
+            isinstance(column_type, sqltypes.Numeric)
+            and not isinstance(column_type, sqltypes.Float)
+            and not column_type.asdecimal
+            and column_type.scale != 0
+        ):
+            exact = column_type.copy()
+            exact.asdecimal = True
+            column.type = exact
 
 
 def restore_binary_values(records: Sequence[SqlRecord], table: Table) -> None:
@@ -727,6 +772,7 @@ __all__: list[str] = [
     "SqlColumns",
     "SqlRecord",
     "build_override_identity_text_stmt",
+    "column_targets",
     "compile_stmt_with_binary_support",
     "format_sql_param_value",
     "generate_delete_sql",
@@ -734,6 +780,7 @@ __all__: list[str] = [
     "generate_insert_sql_override_identity",
     "generate_sql_filename",
     "generate_update_sql",
+    "exact_numeric_binds",
     "iter_identity_insert_sql",
     "json_passthrough_binds",
     "restore_binary_values",

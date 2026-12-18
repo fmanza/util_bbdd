@@ -26,7 +26,7 @@ Ejemplo básico::
     print(f"Tablas cargadas: {len(result.table_results)}")
 """
 
-from .._core.exceptions import DumpConstraintError, DumpError, DumpReportError
+from .._core.exceptions import DumpConstraintError, DumpError, DumpPlanChangedError, DumpReportError
 from ._constraints import ConstraintManager, ConstraintResult, restore_constraints
 from ._indexes import IndexManager
 from ._models import (
@@ -55,6 +55,7 @@ __all__: list[str] = [
     "DumpPlan",
     "DumpPlanTable",
     "DumpPlanWarning",
+    "DumpPlanChangedError",
     "DumpReportError",
     "DumpReporter",
     "DumpResult",

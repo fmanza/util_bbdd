@@ -26,7 +26,7 @@ import time
 import uuid
 
 from collections.abc import Callable, Generator, Iterable, Sequence
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, as_completed, wait
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from typing import ClassVar, Literal
@@ -439,22 +439,71 @@ class ParallelBulkLoader:
         """
         return self._run("delete", tabla_destino, partition_readers, partition_ranges=partition_ranges)
 
+    def load_chunks(
+        self,
+        operation: _Operation,
+        tabla_destino: str,
+        chunks: Iterable[pd.DataFrame],
+        *,
+        override_identity: bool = False,
+        exclude_autoincrement_pk: bool = False,
+        plan: ParallelPlan | None = None,
+    ) -> ParallelLoadResult:
+        """Carga una secuencia de bloques en paralelo: cada bloque es una partición, en su hilo y su transacción (9.1.0).
+
+        Para ``BulkCrud.bulk_*_from_chunks(parallel=...)`` (L3.5, D-05): no junta la secuencia en un DataFrame. Lee los
+        bloques según se libera un hilo y nunca tiene más de ``2 × hilos`` en memoria. Un reintento repite el bloque
+        (la partición lo conserva). Los hilos los decide :class:`ParallelPlanner` como en :meth:`load`, con
+        ``max_workers`` particiones; ``disable_constraints`` y ``disable_indexes`` se aplican una vez, antes de los hilos.
+        En UPDATE y DELETE los bloques no deben repetir claves (dos hilos se bloquearían en la misma fila).
+
+        Args:
+            operation: ``"insert"``, ``"update"`` o ``"delete"``.
+            tabla_destino: Nombre lógico de la tabla (``schema.tabla`` o ``tabla``).
+            chunks: Bloques con el mismo conjunto de columnas (``pandas.read_sql(..., chunksize=N)``, un CSV por partes…).
+            override_identity: Como en :meth:`load`.
+            exclude_autoincrement_pk: Como en :meth:`load`.
+            plan: Plan ya calculado (``BulkCrud`` lo calcula antes para seguir en serie si da un hilo); ``None``: se
+                calcula aquí. Con un hilo, cada bloque sigue yendo en su propia transacción.
+
+        Returns:
+            ``ParallelLoadResult`` con un ``PartitionResult`` por bloque (``index`` = posición del bloque).
+        """
+        readers = ((lambda chunk=chunk: iter((chunk,))) for chunk in chunks if not chunk.empty)
+        return self._run(
+            operation,
+            tabla_destino,
+            readers,
+            override_identity=override_identity,
+            exclude_autoincrement_pk=exclude_autoincrement_pk,
+            partitions_hint=self._max_workers,
+            plan=plan,
+        )
+
     def _run(
         self,
         operation: _Operation,
         tabla_destino: str,
-        partition_readers: Sequence[PartitionReader],
+        partition_readers: Iterable[PartitionReader],
         *,
         partition_ranges: Sequence[tuple[int, int]] | None = None,
         override_identity: bool = False,
         exclude_autoincrement_pk: bool = False,
+        partitions_hint: int | None = None,
+        plan: ParallelPlan | None = None,
     ) -> ParallelLoadResult:
-        """Ejecuta ``operation`` en paralelo sobre las particiones (común a :meth:`load`, :meth:`update`, :meth:`delete`)."""
-        if not partition_readers:
-            return ParallelLoadResult()
+        """Ejecuta ``operation`` en paralelo sobre las particiones (común a :meth:`load`, :meth:`update`, :meth:`delete`).
 
-        if partition_ranges is not None:
-            RangePartitioner.validate_disjoint(partition_ranges, len(partition_readers))
+        ``partition_readers`` puede ser perezoso (:meth:`load_chunks`): entonces ``partitions_hint`` da las particiones
+        para el plan y solo se piden lectores según se liberan hilos (como mucho ``2 × hilos`` pendientes).
+        """
+        if partitions_hint is None:
+            assert isinstance(partition_readers, Sequence)
+            if not partition_readers:
+                return ParallelLoadResult()
+            if partition_ranges is not None:
+                RangePartitioner.validate_disjoint(partition_ranges, len(partition_readers))
+            partitions_hint = len(partition_readers)
 
         audit = self._options.audit
         if not audit.enabled and audit.warn_if_disabled:
@@ -464,7 +513,8 @@ class ParallelBulkLoader:
         # Un run_id por carga (o el recibido); se pasa a cada partición, sin estado compartido entre cargas.
         run_id: str | None = None if audit.sink is None else (audit.run_id or uuid.uuid4().hex)
 
-        plan = self._plan(operation, tabla_destino, len(partition_readers))
+        if plan is None:
+            plan = self._plan(operation, tabla_destino, partitions_hint)
         result = ParallelLoadResult(audit_run_id=run_id, plan=plan)
         t_start = time.perf_counter()
         workers = plan.workers
@@ -484,30 +534,38 @@ class ParallelBulkLoader:
             if index_mode is not None and operation == "insert"
             else contextlib.nullcontext()
         )
+
         # Constraints fuera e índices dentro: se reconstruyen los índices antes de reactivar las constraints (su validación
         # los aprovecha), como en dump y en maintenance_scope.
-        with constraint_ctx as skip_maintenance, index_ctx, ThreadPoolExecutor(max_workers=workers) as pool:
-            futures = [
-                pool.submit(
-                    self._load_partition,
-                    tabla_destino,
-                    reader,
-                    override_identity,
-                    exclude_autoincrement_pk,
-                    index,
-                    skip_maintenance,
-                    operation=operation,
-                    max_retries=retries,
-                    audit_run_id=run_id,
-                )
-                for index, reader in enumerate(partition_readers)
-            ]
-            for future in as_completed(futures):
+        def collect(done: Iterable[Future[PartitionResult]]) -> None:
+            for future in done:
                 pr: PartitionResult = future.result()
                 result.total_rows += pr.rows
                 result.partition_results.append(pr)
                 if pr.error is not None:
                     result.partition_errors.append(pr.error)
+
+        with constraint_ctx as skip_maintenance, index_ctx, ThreadPoolExecutor(max_workers=workers) as pool:
+            pending: set[Future[PartitionResult]] = set()
+            for index, reader in enumerate(partition_readers):
+                if len(pending) >= 2 * workers:  # lectores perezosos: memoria acotada (L3.5)
+                    done, pending = wait(pending, return_when=FIRST_COMPLETED)
+                    collect(done)
+                pending.add(
+                    pool.submit(
+                        self._load_partition,
+                        tabla_destino,
+                        reader,
+                        override_identity,
+                        exclude_autoincrement_pk,
+                        index,
+                        skip_maintenance,
+                        operation=operation,
+                        max_retries=retries,
+                        audit_run_id=run_id,
+                    )
+                )
+            collect(as_completed(pending))
 
         result.elapsed_seconds = time.perf_counter() - t_start
         self._write_load_events(result, tabla_destino, operation)

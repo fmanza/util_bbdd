@@ -59,13 +59,13 @@ bulk = BulkCrud(
 
 | Motor | Estrategia | Ganancia típica |
 |---|---|---|
-| PostgreSQL + psycopg3 | `COPY ... FROM STDIN` | La más rápida |
+| PostgreSQL + psycopg3 | `COPY ... FROM STDIN`; desde 9.1.0 en formato binario cuando todas las columnas y valores del lote lo admiten (`ExecutionOptions(pg_copy_format="auto")`, default), y en texto si no (JSON, arrays, tipos mezclados…) | La más rápida; el binario, 1M filas: 5,2 s → 4,3 s (−18 %) |
 | PostgreSQL + psycopg2 | `execute_values` multi-row | 3–5× sobre `executemany` |
 | MySQL / MariaDB + PyMySQL | `executemany` del driver (multi-fila en el cliente) | ~2× sobre la vía multi-fila anterior (medido en MySQL 8.4 y MariaDB 11.4) |
 | MySQL / MariaDB + `mariadbconnector` | `executemany` del driver si los tipos del lote son uniformes; si no, multi-fila | 3,7× sobre la vía multi-fila (500K filas, MariaDB 11.4) |
 | MySQL / MariaDB + otro driver | INSERT multi-fila sub-loteado | — |
 | SQL Server + pyodbc | `fast_executemany=True` (con ODBC Driver 17/18) | ~12× medido en SQL Server 2022 + ODBC Driver 18 |
-| SQL Server + pymssql | `executemany` estándar (insertmanyvalues) | — (~2.700 filas/s en INSERT; usa pyodbc para cargas masivas) |
+| SQL Server + pymssql | Desde 9.1.0, `INSERT … SELECT FROM OPENJSON` con el lote en un parámetro JSON (`ExecutionOptions(insert_via_openjson=True)`, default); los lotes con binarios, zonas horarias o tipos mezclados, y las bases con nivel de compatibilidad < 130, por `executemany` en trozos de 16 MB como mucho (con LOB grandes, una sentencia mayor cortaba la conexión) | 200K filas: 58,9 s → 5,1 s (−91 %, SQL Server 2022) |
 | Oracle, SQLite, HSQLDB | `executemany` estándar | — |
 
 !!! note "MySQL/MariaDB con el conector `mariadb`"
@@ -355,6 +355,48 @@ python scripts/bench_parallel.py --engines oracle --rows 200000,1000000 --worker
 
 Al cambiar una regla, actualiza su `evidence` en `parallel_planner.py`, la tabla de
 [`ParallelPlanner`](../api/bulk_parallel.md#planificador-parallelplanner-v300) y esta guía.
+
+### Banco del volcado entre motores con tabla ancha (`scripts/bench_dump_wide.py`)
+
+Complementa a `scripts/bench_dump.py`, que vuelca tres tablas con FK dentro del mismo servidor. Este banco vuelca con
+`DumpOrchestrator` una tabla ancha (`zz_wide`) entre **motores distintos** y mide el coste de los LOB y de la conversión
+de tipos. Lo añadió la ola 15 (util_bbdd 9.1.0) para medir L1.2 (adaptador por columna), L1.3 (BLOB en flujo) y L1.5.
+
+| Columna | Tipo según el motor | Contenido |
+|---|---|---|
+| `id` | entero, PK | 1..N |
+| `payload` | BLOB, BYTEA, LONGBLOB o VARBINARY(MAX) | 4 KB, 64 KB, 256 KB y 1 MB, por turnos |
+| `doc` | CLOB, TEXT, LONGTEXT o NVARCHAR(MAX) | unos 4 KB de texto con tildes y eñes |
+| `js` | JSON como texto | ~1 KB |
+| `num` | NUMBER sin precisión, DOUBLE o FLOAT | decimales |
+| `ts`, `guid` | fecha con zona y UUID nativos (solo con `--profile wide_types`) | — |
+
+- **Pares por defecto**: `oracle:postgresql,oracle:mssql,oracle:mariadb,mssql:postgresql,postgresql:oracle`
+  (`--pairs` los cambia).
+- **Conexiones**: las mismas variables `UTIL_BBDD_BENCH_<MOTOR>_URL` del banco anterior.
+- **Aislamiento**: cada medición corre en un subproceso, con su memoria pico propia.
+- **Fases**: el tiempo se desglosa con la instrumentación de `bench_dump.py`. Con destino PostgreSQL o MariaDB, la
+  escritura cuenta dentro de `prep_derived`, porque allí la carga va por la vía nativa (COPY o LOAD DATA).
+- **Verificación**: un hash SHA-256 de todas las filas (`id`, `payload`, `doc` y `js`), en origen y destino. Una
+  medición que no verifica cuenta como error en el resumen (columna `OK/n`).
+
+**Apunta siempre a bases de pruebas**: `setup` y cada medición borran y recrean `zz_wide`.
+
+```bash
+source scripts/bench_env.example.sh
+python scripts/bench_dump_wide.py setup --rows 400
+python scripts/bench_dump_wide.py run --repeat 3 --out build/logs/ola15/wide --label rama
+python scripts/bench_dump_wide.py summarize build/logs/ola15/wide/results.jsonl
+```
+
+Para comparar con una versión anterior, alterna `PYTHONPATH` entre un worktree de la referencia
+(`git worktree add ../util_bbdd_v901 v9.0.1`) y la rama, una medición de cada una por turno. Cada línea de `results.jsonl`
+guarda la ruta y la versión de `util_bbdd` que midió. Criterio de adopción de la ola 15: mediana ≥ 15 % mejor y
+p75 de la rama por debajo del p25 de la referencia.
+
+Con `--profile wide_types`, los pares que hoy pierden el UUID (RAW(16) frente a `uuid` o `CHAR(36)`) no verifican:
+es el comportamiento que corrige la ola 15, no un fallo del banco. La matriz de fidelidad por tipo está en
+`tests/integration/test_dump_type_fidelity.py`.
 
 ### Banco de comparación de esquemas
 

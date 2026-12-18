@@ -1,6 +1,6 @@
-# REQUEST
+# SOLICITUD
 
-## Session metadata
+## Metadatos de la sesión
 - id: YYYY-MM-DD
 - fecha: YYYY-MM-DD
 - rama: <!-- rama activa, p.ej. develop -->

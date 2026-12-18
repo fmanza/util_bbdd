@@ -62,6 +62,7 @@ from ._execution.batch import (
     STAGING_UPDATE_DIALECTS,
     BatchStatementExecutor,
     DeleteBatchExecutor,
+    InsertStrategyResolver,
     PostgresCopyStrategy,
     StagingUpdateStrategy,
 )
@@ -94,6 +95,8 @@ from ._support.secondary_indexes import IndexMode, resolve_index_mode
 from ._support.sql_helpers import (
     SqlColumns,
     build_override_identity_text_stmt,
+    column_targets,
+    exact_numeric_binds,
     generate_delete_sql,
     generate_insert_sql,
     generate_insert_sql_override_identity,
@@ -108,6 +111,7 @@ from ._support.validation import (
     align_dataframe_columns,
     build_update_plan,
     detect_always_identity_columns,
+    generated_column_names,
     get_insert_columns,
     get_pk_columns,
     normalize_dataframe_columns,
@@ -289,6 +293,7 @@ class BulkCrud:
             execution_options.update_via_staging and self.engine.dialect.name in STAGING_UPDATE_DIALECTS
         )
         self._strip_strings: bool = execution_options.strip_strings
+        self._keep_nan: bool = execution_options.keep_nan
         self._reflect_foreign_keys: bool = execution_options.reflect_foreign_keys
         self._prefetch_blocks: bool = options.batch.prefetch_blocks
         #: Resultado de la última carga paralela de un ``bulk_*_from_df`` (None si no hubo).
@@ -327,7 +332,11 @@ class BulkCrud:
             # INSERT y UPDATE le llegan ya en bloques de su tamaño; el ejecutor no debe trocearlos más.
             chunk_size=max(self._batch_sizes["insert"], self._batch_sizes["update"]),
             enable_fast_executemany=execution_options.fast_executemany,
-            insert_resolver=execution_options.insert_resolver,
+            insert_resolver=execution_options.insert_resolver
+            or InsertStrategyResolver(
+                mssql_openjson=execution_options.insert_via_openjson,
+                pg_copy_format=execution_options.pg_copy_format,
+            ),
             commit_every_n_chunks=commit_every_n_chunks,
             session=self._session,
         )
@@ -595,6 +604,7 @@ class BulkCrud:
         on_progress: ProgressCallback | None = None,
         cancel_token: CancellationToken | None = None,
         disable_indexes: bool | Literal["secondary"] = False,
+        parallel: ParallelOptions | None = None,
     ) -> int:
         """Inserta en streaming una secuencia de DataFrames en la tabla destino.
 
@@ -627,7 +637,12 @@ class BulkCrud:
                 resultado). Ante un error o una cancelación se restauran antes de deshacer la sesión. El resultado por
                 índice queda en :attr:`last_maintenance_result`. Mientras dura, PostgreSQL bloquea la tabla
                 (``ACCESS EXCLUSIVE``) y SQL Server con ``Sch-M``; si el proceso muere a mitad, en Oracle los índices
-                quedan ``UNUSABLE``. ``"all"`` no se admite (exige desactivar constraints).
+                quedan ``UNUSABLE``. ``"all"`` no se admite (exige desactivar constraints). Con ``parallel``, se
+                desactivan una vez antes de los hilos (``ParallelOptions.disable_indexes``).
+            parallel: ``ParallelOptions`` (9.1.0, L3.5): reparte los bloques entre hilos, cada bloque en su transacción y
+                con su ``BulkCrud`` (``ParallelBulkLoader.load_chunks``); sin juntar la secuencia y con como mucho
+                ``2 × hilos`` bloques en memoria. **Deja de ser atómica**: si un bloque falla, los demás quedan
+                confirmados y se lanza ``ParallelLoadError``. ``None`` (default): en serie, en una sesión.
 
         Returns:
             Número total de filas insertadas.
@@ -649,6 +664,21 @@ class BulkCrud:
                 code="BULK_CHUNKS_DISABLE_INDEXES_ALL",
                 params={},
             )
+        if parallel is not None:
+            if index_mode is not None:
+                parallel = replace(parallel, disable_indexes=index_mode)
+            loaded = self.__chunks_in_parallel(
+                chunks,
+                tabla_destino,
+                "insert",
+                parallel,
+                on_progress,
+                cancel_token,
+                override_identity=override_identity,
+                exclude_autoincrement_pk=exclude_autoincrement_pk,
+            )
+            if loaded is not None:
+                return loaded
         tabla: Table = self.reflect_table(tabla_destino)
         total: int = 0
         resolved: tuple[Any, list[str]] | None = None
@@ -717,6 +747,7 @@ class BulkCrud:
         *,
         on_progress: ProgressCallback | None = None,
         cancel_token: CancellationToken | None = None,
+        parallel: ParallelOptions | None = None,
     ) -> int:
         """Actualiza en streaming con una secuencia de DataFrames, sin materializar todo el dataset en memoria (B-08).
 
@@ -733,6 +764,7 @@ class BulkCrud:
             tabla_destino: Nombre de la tabla destino (``schema.tabla`` o ``tabla``).
             on_progress: Como en :meth:`bulk_insert_from_chunks` (v4.5.0).
             cancel_token: Como en :meth:`bulk_insert_from_chunks` (v4.5.0).
+            parallel: Como en :meth:`bulk_insert_from_chunks` (9.1.0); los bloques no deben repetir claves.
 
         Returns:
             Número total de filas enviadas.
@@ -740,6 +772,16 @@ class BulkCrud:
         Raises:
             OperationCancelledError: Si ``cancel_token`` se cancela (antes de empezar o entre lotes).
         """
+        if (
+            parallel is not None
+            and (
+                loaded := self.__chunks_in_parallel(
+                    chunks, tabla_destino, "update", parallel, on_progress, cancel_token
+                )
+            )
+            is not None
+        ):
+            return loaded
         return self.__stream_operation(chunks, tabla_destino, "update", on_progress, cancel_token)
 
     @medir_tiempo()
@@ -750,6 +792,7 @@ class BulkCrud:
         *,
         on_progress: ProgressCallback | None = None,
         cancel_token: CancellationToken | None = None,
+        parallel: ParallelOptions | None = None,
     ) -> int:
         """Borra en streaming las filas cuyas PK llegan en una secuencia de DataFrames (B-08).
 
@@ -760,6 +803,7 @@ class BulkCrud:
             tabla_destino: Nombre de la tabla destino (``schema.tabla`` o ``tabla``).
             on_progress: Como en :meth:`bulk_insert_from_chunks` (v4.5.0).
             cancel_token: Como en :meth:`bulk_insert_from_chunks` (v4.5.0).
+            parallel: Como en :meth:`bulk_insert_from_chunks` (9.1.0); los bloques no deben repetir claves.
 
         Returns:
             Número total de filas enviadas.
@@ -767,6 +811,16 @@ class BulkCrud:
         Raises:
             OperationCancelledError: Si ``cancel_token`` se cancela (antes de empezar o entre lotes).
         """
+        if (
+            parallel is not None
+            and (
+                loaded := self.__chunks_in_parallel(
+                    chunks, tabla_destino, "delete", parallel, on_progress, cancel_token
+                )
+            )
+            is not None
+        ):
+            return loaded
         return self.__stream_operation(chunks, tabla_destino, "delete", on_progress, cancel_token)
 
     def __stream_operation(
@@ -991,6 +1045,10 @@ class BulkCrud:
         insert_cols: list[str] = get_insert_columns(
             list(df.columns), tabla, exclude_autoincrement_pk=exclude_autoincrement_pk
         )
+        generated: list[str] = [c for c in generated_column_names(tabla) if c in set(df.columns)]
+        if generated:
+            # TY-08 (9.1.0): el motor las calcula; antes el INSERT fallaba al enviarles un valor
+            self.logger.warning(f"⚠️ Columnas calculadas por el motor en '{tabla.name}', no se insertan: {generated}")
         is_postgres: bool = self.engine.dialect.name == "postgresql"
         always_identity_cols: list[str] = detect_always_identity_columns(insert_cols, tabla) if is_postgres else []
 
@@ -1251,6 +1309,70 @@ class BulkCrud:
             result = loader.update(tabla_destino, readers)
         else:
             result = loader.delete(tabla_destino, readers)
+        self.__record_parallel_result(result, tabla_destino, operation, progress)
+
+    def __chunks_in_parallel(
+        self,
+        chunks: Iterable[pd.DataFrame],
+        tabla_destino: str,
+        operation: Literal["insert", "update", "delete"],
+        parallel: ParallelOptions,
+        on_progress: ProgressCallback | None,
+        cancel_token: CancellationToken | None,
+        *,
+        override_identity: bool = False,
+        exclude_autoincrement_pk: bool = False,
+    ) -> int | None:
+        """``bulk_*_from_chunks(parallel=...)``: cada bloque en su hilo y su transacción (L3.5, D-05).
+
+        Devuelve ``None`` sin leer ningún bloque si el plan da un solo hilo (motor de un escritor, ``require_atomic``,
+        ``mode="off"``, combinación sin medición…): el llamador sigue por la vía en serie, atómica.
+        """
+        # Diferido: parallel_loader importa BulkCrud.
+        from ._execution.parallel_loader import ParallelBulkLoader
+
+        self.__ensure_no_open_session(f"bulk_{operation}_from_chunks")
+        options = self._options
+        loader = ParallelBulkLoader(
+            self.engine,
+            batch=options.batch,
+            audit=replace(options.audit, run_id=self._audit_run_id, warn_if_disabled=False),
+            rejects=options.rejects,
+            execution=options.execution,
+            parallel=parallel,
+        )
+        loader._temp_tables_allowed = self._temp_tables_allowed  # noqa: SLF001 — mismo paquete (bulk)
+        plan = loader._plan(operation, tabla_destino, loader._max_workers)  # noqa: SLF001 — mismo paquete (bulk)
+        if not plan.parallel:
+            self.logger.debug(f"bulk {operation.upper()} por bloques en serie: {'; '.join(plan.reasons)}")
+            return None
+        self._session.rows.start_operation()
+        with (
+            closing_iterable(chunks) as items,
+            self.__progress_scope(tabla_destino, None, on_progress, cancel_token) as progress,
+        ):
+            loader._progress = progress  # noqa: SLF001 — progreso común de los bloques (G1)
+            self.logger.info(f"▶️  bulk {operation.upper()} por bloques en paralelo → {tabla_destino} ({self.db_info}).")
+            result = loader.load_chunks(
+                operation,
+                tabla_destino,
+                items,
+                override_identity=override_identity,
+                exclude_autoincrement_pk=exclude_autoincrement_pk,
+                plan=plan,
+            )
+            self.__record_parallel_result(result, tabla_destino, operation, progress)
+        return result.total_rows
+
+    def __record_parallel_result(
+        self,
+        result: ParallelLoadResult,
+        tabla_destino: str,
+        operation: Literal["insert", "update", "delete"],
+        progress: BatchProgress | None,
+    ) -> None:
+        """Suma el resultado de una carga paralela a los contadores de la instancia; ``ParallelLoadError`` si falló algo."""
+        partitions: int = len(result.partition_results)
         self._last_parallel_result = result
         # G37: cada partición confirmó sus filas en su transacción; cuentan también si otra falló.
         self._session.rows.record_committed(result.total_rows)
@@ -1263,7 +1385,7 @@ class BulkCrud:
         if result.partition_errors:
             raise ParallelLoadError(
                 f"bulk {operation.upper()} en paralelo sobre '{tabla_destino}': fallaron {len(result.partition_errors)} "
-                f"de {len(partitions)} particiones; {result.total_rows} filas quedaron confirmadas. "
+                f"de {partitions} particiones; {result.total_rows} filas quedaron confirmadas. "
                 f"{'; '.join(result.partition_errors)}",
                 result=result,
             )
@@ -1428,18 +1550,28 @@ class BulkCrud:
         Antes se convertía todo el DataFrame a registros antes del primer lote: el pico de memoria era 3,8–4,7 veces
         el DataFrame al ejecutar y 8,9–9,5 veces al generar SQL (200K filas).
         """
+        targets = column_targets(tabla, (str(column) for column in df.columns))  # L1.2
         for start in range(0, len(df), size):
             records: list[dict[str, Any]] = dataframe_to_sql_records(
-                df.iloc[start : start + size], strip_strings=self._strip_strings
+                df.iloc[start : start + size],
+                strip_strings=self._strip_strings,
+                targets=targets,
+                keep_nan=self._keep_nan,
             )
             restore_binary_values(records, tabla)  # P-21
             yield records
 
     def __sql_blocks(self, df: pd.DataFrame, tabla: Table, size: int) -> Iterator[SqlColumns]:
         """Como :meth:`__record_blocks`, por columnas, para generar SQL sin un diccionario por fila (P-34)."""
+        targets = column_targets(tabla, (str(column) for column in df.columns))  # L1.2
         for start in range(0, len(df), size):
             block = SqlColumns(
-                *dataframe_to_sql_columns(df.iloc[start : start + size], strip_strings=self._strip_strings)
+                *dataframe_to_sql_columns(
+                    df.iloc[start : start + size],
+                    strip_strings=self._strip_strings,
+                    targets=targets,
+                    keep_nan=self._keep_nan,
+                )
             )
             restore_binary_values(block, tabla)  # P-21
             yield block
@@ -1682,6 +1814,7 @@ class BulkCrud:
         tabla = Table(tabla_normalizada, metadata, schema=schema)
         # Q9: sin leer las FK salvo reflect_foreign_keys=True (metadata.reflection, ADR-003 C5)
         reflect_table(self.engine, tabla, foreign_keys=self._reflect_foreign_keys)
+        exact_numeric_binds(tabla)  # L1.2: NUMBER sin precisión de Oracle, sin pasar el Decimal a float
         self._table_cache[tabla_destino] = tabla
         return tabla
 

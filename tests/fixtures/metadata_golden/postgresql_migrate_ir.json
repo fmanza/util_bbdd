@@ -133,6 +133,10 @@
     "ROUTINE_PASSTHROUGH:zz_mt_g:None",
     "ROUTINE_PASSTHROUGH:zz_mt_p:None",
     "ROUTINE_PASSTHROUGH:zz_mt_tf:None",
+    "TYPE_CHOICE_AVAILABLE:zz_mt_types:iv",
+    "TYPE_CHOICE_AVAILABLE:zz_mt_types:j",
+    "TYPE_CHOICE_AVAILABLE:zz_mt_types:jb",
+    "TYPE_CHOICE_AVAILABLE:zz_mt_types:u",
     "VIEW_COMMENT_UNSUPPORTED:zz_mt_v:None",
     "VIEW_REWRITTEN:zz_mt_v:None"
    ]
@@ -270,6 +274,9 @@
     "ROUTINE_PASSTHROUGH:zz_mt_g:None",
     "ROUTINE_PASSTHROUGH:zz_mt_p:None",
     "ROUTINE_PASSTHROUGH:zz_mt_tf:None",
+    "TYPE_CHOICE_AVAILABLE:zz_mt_types:iv",
+    "TYPE_CHOICE_AVAILABLE:zz_mt_types:j",
+    "TYPE_CHOICE_AVAILABLE:zz_mt_types:jb",
     "VIEW_COMMENT_UNSUPPORTED:zz_mt_v:None",
     "VIEW_REWRITTEN:zz_mt_v:None"
    ]
@@ -289,8 +296,8 @@
     "    \"R\" BINARY_FLOAT,",
     "    \"D\" BINARY_DOUBLE,",
     "    \"M\" NUMBER(19,4), -- AVISO: MONEY PostgreSQL → NUMBER(19,4); verificar formato de salida",
-    "    \"VC\" VARCHAR2(30) DEFAULT 'x',",
-    "    \"VQ\" VARCHAR2(30) DEFAULT 'it''s',",
+    "    \"VC\" VARCHAR2(30 CHAR) DEFAULT 'x',",
+    "    \"VQ\" VARCHAR2(30 CHAR) DEFAULT 'it''s',",
     "    \"VCU\" CLOB,",
     "    \"CH\" CHAR(3),",
     "    \"T\" CLOB, -- AVISO: TEXT → CLOB Oracle; considerar VARCHAR2 si datos < 4000 chars",
@@ -313,7 +320,7 @@
     "    \"X\" CLOB, -- AVISO: XML → CLOB [A] | XMLType Oracle 12c+ [B]",
     "    \"BT\" CHAR(3), -- AVISO: BIT(n) → CHAR(n); almacena representación textual de bits",
     "    \"VB\" VARCHAR2(5), -- AVISO: BIT VARYING → VARCHAR2(n); representación textual de bits",
-    "    \"DOM\" VARCHAR2(10),",
+    "    \"DOM\" VARCHAR2(10 CHAR),",
     "    \"G\" NUMBER(10,0),",
     "    \"EXT_ID\" NUMBER(10,0),",
     "    CONSTRAINT \"PK_ZZ_MT_TYPES\" PRIMARY KEY (\"ID\")",
@@ -436,6 +443,13 @@
     "ROUTINE_PASSTHROUGH:zz_mt_g:None",
     "ROUTINE_PASSTHROUGH:zz_mt_p:None",
     "ROUTINE_PASSTHROUGH:zz_mt_tf:None",
+    "TYPE_CHOICE_AVAILABLE:zz_mt_types:b",
+    "TYPE_CHOICE_AVAILABLE:zz_mt_types:j",
+    "TYPE_CHOICE_AVAILABLE:zz_mt_types:jb",
+    "TYPE_CHOICE_AVAILABLE:zz_mt_types:t",
+    "TYPE_CHOICE_AVAILABLE:zz_mt_types:tm",
+    "TYPE_CHOICE_AVAILABLE:zz_mt_types:u",
+    "TYPE_CHOICE_AVAILABLE:zz_mt_types:x",
     "VIEW_ORACLE_SEMANTICS:zz_mt_v:None",
     "VIEW_REWRITTEN:zz_mt_v:None"
    ]
@@ -580,6 +594,10 @@
     "ROUTINE_PASSTHROUGH:zz_mt_g:None",
     "ROUTINE_PASSTHROUGH:zz_mt_p:None",
     "ROUTINE_PASSTHROUGH:zz_mt_tf:None",
+    "TYPE_CHOICE_AVAILABLE:zz_mt_types:iv",
+    "TYPE_CHOICE_AVAILABLE:zz_mt_types:j",
+    "TYPE_CHOICE_AVAILABLE:zz_mt_types:jb",
+    "TYPE_CHOICE_AVAILABLE:zz_mt_types:t",
     "VIEW_REWRITTEN:zz_mt_v:None"
    ]
   }
@@ -656,6 +674,7 @@
       "comment": "",
       "ddl_comment": null,
       "default": null,
+      "display_width": null,
       "fractional_precision": null,
       "is_primary_key": true,
       "name": "a",
@@ -667,6 +686,7 @@
       "scale": 0,
       "source_type": "INTEGER",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -675,6 +695,7 @@
       "comment": "",
       "ddl_comment": null,
       "default": null,
+      "display_width": null,
       "fractional_precision": null,
       "is_primary_key": true,
       "name": "b",
@@ -686,6 +707,7 @@
       "scale": 0,
       "source_type": "INTEGER",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -694,6 +716,7 @@
       "comment": "",
       "ddl_comment": null,
       "default": null,
+      "display_width": null,
       "fractional_precision": null,
       "is_primary_key": false,
       "name": "tid",
@@ -705,6 +728,7 @@
       "scale": 0,
       "source_type": "INTEGER",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      }
     ],
@@ -744,6 +768,7 @@
       "comment": "",
       "ddl_comment": null,
       "default": null,
+      "display_width": null,
       "fractional_precision": null,
       "is_primary_key": true,
       "name": "id",
@@ -755,6 +780,7 @@
       "scale": 0,
       "source_type": "INTEGER",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -763,6 +789,7 @@
       "comment": "",
       "ddl_comment": null,
       "default": null,
+      "display_width": null,
       "fractional_precision": null,
       "is_primary_key": false,
       "name": "a",
@@ -774,6 +801,7 @@
       "scale": 0,
       "source_type": "INTEGER",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -782,6 +810,7 @@
       "comment": "",
       "ddl_comment": null,
       "default": null,
+      "display_width": null,
       "fractional_precision": null,
       "is_primary_key": false,
       "name": "b",
@@ -793,6 +822,7 @@
       "scale": 0,
       "source_type": "INTEGER",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      }
     ],
@@ -833,6 +863,7 @@
       "comment": "",
       "ddl_comment": null,
       "default": "nextval('zz_mt_types_id_seq'::regclass)",
+      "display_width": null,
       "fractional_precision": null,
       "is_primary_key": true,
       "name": "id",
@@ -844,6 +875,7 @@
       "scale": 0,
       "source_type": "INTEGER",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -852,6 +884,7 @@
       "comment": "",
       "ddl_comment": null,
       "default": "nextval('zz_mt_types_big_seq'::regclass)",
+      "display_width": null,
       "fractional_precision": null,
       "is_primary_key": false,
       "name": "big",
@@ -863,6 +896,7 @@
       "scale": 0,
       "source_type": "BIGINT",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -871,6 +905,7 @@
       "comment": "",
       "ddl_comment": null,
       "default": null,
+      "display_width": null,
       "fractional_precision": null,
       "is_primary_key": false,
       "name": "ident",
@@ -882,6 +917,7 @@
       "scale": 0,
       "source_type": "BIGINT",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -890,6 +926,7 @@
       "comment": "",
       "ddl_comment": null,
       "default": null,
+      "display_width": null,
       "fractional_precision": null,
       "is_primary_key": false,
       "name": "idd",
@@ -901,6 +938,7 @@
       "scale": 0,
       "source_type": "INTEGER",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -909,6 +947,7 @@
       "comment": "",
       "ddl_comment": null,
       "default": "0",
+      "display_width": null,
       "fractional_precision": null,
       "is_primary_key": false,
       "name": "sm",
@@ -920,6 +959,7 @@
       "scale": 0,
       "source_type": "SMALLINT",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -928,6 +968,7 @@
       "comment": "",
       "ddl_comment": null,
       "default": "42",
+      "display_width": null,
       "fractional_precision": null,
       "is_primary_key": false,
       "name": "i",
@@ -939,6 +980,7 @@
       "scale": 0,
       "source_type": "INTEGER",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -947,6 +989,7 @@
       "comment": "",
       "ddl_comment": null,
       "default": null,
+      "display_width": null,
       "fractional_precision": null,
       "is_primary_key": false,
       "name": "n",
@@ -958,6 +1001,7 @@
       "scale": null,
       "source_type": "NUMERIC",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -966,6 +1010,7 @@
       "comment": "",
       "ddl_comment": null,
       "default": "1.5",
+      "display_width": null,
       "fractional_precision": null,
       "is_primary_key": false,
       "name": "n2",
@@ -977,6 +1022,7 @@
       "scale": 2,
       "source_type": "NUMERIC",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -985,6 +1031,7 @@
       "comment": "",
       "ddl_comment": null,
       "default": null,
+      "display_width": null,
       "fractional_precision": null,
       "is_primary_key": false,
       "name": "n3",
@@ -996,6 +1043,7 @@
       "scale": 0,
       "source_type": "NUMERIC",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1004,6 +1052,7 @@
       "comment": "",
       "ddl_comment": null,
       "default": null,
+      "display_width": null,
       "fractional_precision": null,
       "is_primary_key": false,
       "name": "r",
@@ -1015,6 +1064,7 @@
       "scale": null,
       "source_type": "REAL",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1023,6 +1073,7 @@
       "comment": "",
       "ddl_comment": null,
       "default": null,
+      "display_width": null,
       "fractional_precision": null,
       "is_primary_key": false,
       "name": "d",
@@ -1034,6 +1085,7 @@
       "scale": null,
       "source_type": "DOUBLE PRECISION",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1042,6 +1094,7 @@
       "comment": "",
       "ddl_comment": null,
       "default": null,
+      "display_width": null,
       "fractional_precision": null,
       "is_primary_key": false,
       "name": "m",
@@ -1053,6 +1106,7 @@
       "scale": null,
       "source_type": "MONEY",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1061,6 +1115,7 @@
       "comment": "texto",
       "ddl_comment": null,
       "default": "'x'::character varying",
+      "display_width": null,
       "fractional_precision": null,
       "is_primary_key": false,
       "name": "vc",
@@ -1072,6 +1127,7 @@
       "scale": null,
       "source_type": "CHARACTER VARYING",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1080,6 +1136,7 @@
       "comment": "",
       "ddl_comment": null,
       "default": "'it''s'::character varying",
+      "display_width": null,
       "fractional_precision": null,
       "is_primary_key": false,
       "name": "vq",
@@ -1091,6 +1148,7 @@
       "scale": null,
       "source_type": "CHARACTER VARYING",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1099,6 +1157,7 @@
       "comment": "",
       "ddl_comment": null,
       "default": null,
+      "display_width": null,
       "fractional_precision": null,
       "is_primary_key": false,
       "name": "vcu",
@@ -1110,6 +1169,7 @@
       "scale": null,
       "source_type": "CHARACTER VARYING",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1118,6 +1178,7 @@
       "comment": "",
       "ddl_comment": null,
       "default": null,
+      "display_width": null,
       "fractional_precision": null,
       "is_primary_key": false,
       "name": "ch",
@@ -1129,6 +1190,7 @@
       "scale": null,
       "source_type": "CHARACTER",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1137,6 +1199,7 @@
       "comment": "",
       "ddl_comment": null,
       "default": null,
+      "display_width": null,
       "fractional_precision": null,
       "is_primary_key": false,
       "name": "t",
@@ -1148,6 +1211,7 @@
       "scale": null,
       "source_type": "TEXT",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1156,6 +1220,7 @@
       "comment": "",
       "ddl_comment": null,
       "default": "true",
+      "display_width": null,
       "fractional_precision": null,
       "is_primary_key": false,
       "name": "b",
@@ -1167,6 +1232,7 @@
       "scale": null,
       "source_type": "BOOLEAN",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1175,6 +1241,7 @@
       "comment": "",
       "ddl_comment": null,
       "default": "CURRENT_DATE",
+      "display_width": null,
       "fractional_precision": 0,
       "is_primary_key": false,
       "name": "dt",
@@ -1186,6 +1253,7 @@
       "scale": null,
       "source_type": "DATE",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1194,6 +1262,7 @@
       "comment": "",
       "ddl_comment": null,
       "default": null,
+      "display_width": null,
       "fractional_precision": 6,
       "is_primary_key": false,
       "name": "ts",
@@ -1205,6 +1274,7 @@
       "scale": null,
       "source_type": "TIMESTAMP WITHOUT TIME ZONE",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1213,6 +1283,7 @@
       "comment": "",
       "ddl_comment": null,
       "default": null,
+      "display_width": null,
       "fractional_precision": 3,
       "is_primary_key": false,
       "name": "ts3",
@@ -1224,6 +1295,7 @@
       "scale": null,
       "source_type": "TIMESTAMP WITHOUT TIME ZONE",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1232,6 +1304,7 @@
       "comment": "",
       "ddl_comment": null,
       "default": "now()",
+      "display_width": null,
       "fractional_precision": 6,
       "is_primary_key": false,
       "name": "tz",
@@ -1243,6 +1316,7 @@
       "scale": null,
       "source_type": "TIMESTAMP WITH TIME ZONE",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1251,6 +1325,7 @@
       "comment": "",
       "ddl_comment": null,
       "default": null,
+      "display_width": null,
       "fractional_precision": 6,
       "is_primary_key": false,
       "name": "tm",
@@ -1262,6 +1337,7 @@
       "scale": null,
       "source_type": "TIME WITHOUT TIME ZONE",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1270,6 +1346,7 @@
       "comment": "",
       "ddl_comment": null,
       "default": null,
+      "display_width": null,
       "fractional_precision": 6,
       "is_primary_key": false,
       "name": "tmz",
@@ -1281,6 +1358,7 @@
       "scale": null,
       "source_type": "TIME WITH TIME ZONE",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1289,6 +1367,7 @@
       "comment": "",
       "ddl_comment": null,
       "default": null,
+      "display_width": null,
       "fractional_precision": null,
       "is_primary_key": false,
       "name": "iv",
@@ -1300,6 +1379,7 @@
       "scale": null,
       "source_type": "INTERVAL",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1308,6 +1388,7 @@
       "comment": "",
       "ddl_comment": null,
       "default": null,
+      "display_width": null,
       "fractional_precision": null,
       "is_primary_key": false,
       "name": "by",
@@ -1319,6 +1400,7 @@
       "scale": null,
       "source_type": "BYTEA",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1327,6 +1409,7 @@
       "comment": "",
       "ddl_comment": null,
       "default": null,
+      "display_width": null,
       "fractional_precision": null,
       "is_primary_key": false,
       "name": "j",
@@ -1338,6 +1421,7 @@
       "scale": null,
       "source_type": "JSON",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1346,6 +1430,7 @@
       "comment": "",
       "ddl_comment": null,
       "default": null,
+      "display_width": null,
       "fractional_precision": null,
       "is_primary_key": false,
       "name": "jb",
@@ -1357,6 +1442,7 @@
       "scale": null,
       "source_type": "JSONB",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1365,6 +1451,7 @@
       "comment": "",
       "ddl_comment": null,
       "default": "gen_random_uuid()",
+      "display_width": null,
       "fractional_precision": null,
       "is_primary_key": false,
       "name": "u",
@@ -1376,6 +1463,7 @@
       "scale": null,
       "source_type": "UUID",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1384,6 +1472,7 @@
       "comment": "",
       "ddl_comment": null,
       "default": null,
+      "display_width": null,
       "fractional_precision": null,
       "is_primary_key": false,
       "name": "arr",
@@ -1395,6 +1484,7 @@
       "scale": null,
       "source_type": "ARRAY",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1403,6 +1493,7 @@
       "comment": "",
       "ddl_comment": null,
       "default": null,
+      "display_width": null,
       "fractional_precision": null,
       "is_primary_key": false,
       "name": "tarr",
@@ -1414,6 +1505,7 @@
       "scale": null,
       "source_type": "ARRAY",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1422,6 +1514,7 @@
       "comment": "",
       "ddl_comment": null,
       "default": "'ok'::zz_mt_mood",
+      "display_width": null,
       "fractional_precision": null,
       "is_primary_key": false,
       "name": "e",
@@ -1433,6 +1526,7 @@
       "scale": null,
       "source_type": "USER-DEFINED",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1441,6 +1535,7 @@
       "comment": "",
       "ddl_comment": null,
       "default": null,
+      "display_width": null,
       "fractional_precision": null,
       "is_primary_key": false,
       "name": "ip",
@@ -1452,6 +1547,7 @@
       "scale": null,
       "source_type": "INET",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1460,6 +1556,7 @@
       "comment": "",
       "ddl_comment": null,
       "default": null,
+      "display_width": null,
       "fractional_precision": null,
       "is_primary_key": false,
       "name": "x",
@@ -1471,6 +1568,7 @@
       "scale": null,
       "source_type": "XML",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1479,6 +1577,7 @@
       "comment": "",
       "ddl_comment": null,
       "default": null,
+      "display_width": null,
       "fractional_precision": null,
       "is_primary_key": false,
       "name": "bt",
@@ -1490,6 +1589,7 @@
       "scale": null,
       "source_type": "BIT",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1498,6 +1598,7 @@
       "comment": "",
       "ddl_comment": null,
       "default": null,
+      "display_width": null,
       "fractional_precision": null,
       "is_primary_key": false,
       "name": "vb",
@@ -1509,6 +1610,7 @@
       "scale": null,
       "source_type": "BIT VARYING",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1517,6 +1619,7 @@
       "comment": "",
       "ddl_comment": null,
       "default": null,
+      "display_width": null,
       "fractional_precision": null,
       "is_primary_key": false,
       "name": "dom",
@@ -1528,6 +1631,7 @@
       "scale": null,
       "source_type": "CHARACTER VARYING",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1536,6 +1640,7 @@
       "comment": "",
       "ddl_comment": null,
       "default": null,
+      "display_width": null,
       "fractional_precision": null,
       "is_primary_key": false,
       "name": "g",
@@ -1547,6 +1652,7 @@
       "scale": 0,
       "source_type": "INTEGER",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1555,6 +1661,7 @@
       "comment": "",
       "ddl_comment": null,
       "default": null,
+      "display_width": null,
       "fractional_precision": null,
       "is_primary_key": false,
       "name": "ext_id",
@@ -1566,6 +1673,7 @@
       "scale": 0,
       "source_type": "INTEGER",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      }
     ],

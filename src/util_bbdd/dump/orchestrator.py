@@ -33,6 +33,7 @@ import uuid
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import ExitStack
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Literal
@@ -52,6 +53,7 @@ from util_bbdd.bulk._execution.parallel_planner import SINGLE_WRITER_DIALECTS, P
 from util_bbdd.bulk._support.dialect import MYSQL_FAMILY
 from util_bbdd.bulk._support.iterables import close_if_closable
 from util_bbdd.bulk._support.pool import pool_capacity
+from util_bbdd.bulk._support.validation import is_generated_column
 from util_bbdd.bulk.options import (
     AuditOptions,
     BatchOptions,
@@ -61,10 +63,11 @@ from util_bbdd.bulk.options import (
     RejectOptions,
 )
 
-from .._core.exceptions import AuditError, DumpConstraintError, DumpError, DumpReportError
+from .._core.exceptions import AuditError, DumpConstraintError, DumpError, DumpPlanChangedError, DumpReportError
 from .._core.i18n import Translator
 from ..bulk._support.secondary_indexes import resolve_index_mode
 from ..connection.performance_advisor import EngineReadinessAdvisor
+from ..metadata.column_types import oracle_data_types
 from ..metadata.reflection import (
     MetadataKind,
     TableMetadata,
@@ -72,6 +75,7 @@ from ..metadata.reflection import (
     prefetch_table_metadata,
     table_names,
 )
+from ..metadata.row_estimates import estimate_row_counts
 from ..progress import ProgressReporter
 from . import _audit_summary, _fk_graph
 from ._audit_events import DumpAuditEvents, DumpAuditWriter
@@ -94,6 +98,7 @@ from ._models import (
     PKSyncResult,
     TableDumpResult,
 )
+from ._server_copy import copy_table, same_dialect
 from ._source_reader import (
     _PREFETCH_SOURCE_DIALECTS,
     TemporalParser,
@@ -105,6 +110,15 @@ from ._source_reader import (
     _sqlite_temporal_parsers,
 )
 from ._sql_utils import error_message, quote_identifier, quote_table
+from ._value_policies import (
+    ChunkPolicy,
+    as_text,
+    build_chunk_policy,
+    is_bfile,
+    is_unsupported,
+    projection,
+    type_warnings,
+)
 from .reporters import DumpReporter
 
 if TYPE_CHECKING:
@@ -120,6 +134,34 @@ __all__: list[str] = ["DumpConfig", "DumpOrchestrator", "DumpResult", "TableDump
 # ---------------------------------------------------------------------------
 # Orquestador principal
 # ---------------------------------------------------------------------------
+
+
+@dataclass
+class _ReadPlan:
+    """Lectura de una tabla del origen (L3.1/L3.2): proyecciones, columnas que no se leen y política de valores."""
+
+    expressions: dict[str, str] = field(default_factory=dict)
+    skip: set[str] = field(default_factory=set)
+    policy: ChunkPolicy = field(default_factory=lambda: ChunkPolicy(""))
+
+
+_TYPE_WARNING_CODES = frozenset(
+    {"TYPE_NARROWING", "TYPE_LOB_TO_VARCHAR", "TYPE_TZ_LOSS", "TYPE_UNSUPPORTED_SOURCE", "ORACLE_EMPTY_STRING"}
+)
+
+
+@dataclass(frozen=True)
+class _Analysis:
+    """Fase 1 del volcado (tablas, orden y metadatos), común a :meth:`DumpOrchestrator.plan` y ``run``."""
+
+    src_tables: list[str]
+    dst_lower: dict[str, str]
+    missing_in_dst: list[str]
+    load_order: list[str]
+    cycles: list[list[str]]
+    src_to_dst: dict[str, str]
+    effective_src_order: list[str]
+    effective_dst_order: list[str]
 
 
 class DumpOrchestrator:
@@ -163,8 +205,12 @@ class DumpOrchestrator:
         #: Escritor de ``audit_sink`` del volcado en curso y tablas cuyo evento ya se escribió (G6, 4.4.0).
         self._audit_writer: DumpAuditWriter | None = None
         self._audit_tables_written: set[str] = set()
+        #: Filas estimadas del origen por tabla (``row_count_mode="estimate"``); vacío con el modo exacto.
+        self._source_estimates: dict[str, int | None] = {}
         #: Origen SQLite: columnas de fecha u hora por tabla y su conversión desde texto ISO (G33, 4.4.0).
         self._temporal_parsers: dict[str, dict[str, TemporalParser]] = {}
+        #: Lectura de cada tabla (L3.1/L3.2): expresión por columna, columnas omitidas y política de valores.
+        self._read_plans: dict[str, _ReadPlan] = {}
         #: Progreso y cancelación del ``run()`` en curso (G1, 4.4.0) y tablas terminadas / por cargar.
         self._progress = ProgressReporter("dump")
         self._tables_done = 0
@@ -175,9 +221,18 @@ class DumpOrchestrator:
     # ------------------------------------------------------------------
 
     def run(
-        self, *, on_progress: ProgressCallback | None = None, cancel_token: CancellationToken | None = None
+        self,
+        *,
+        on_progress: ProgressCallback | None = None,
+        cancel_token: CancellationToken | None = None,
+        expected_fingerprint: str | None = None,
     ) -> DumpResult:
         """Ejecuta el volcado completo y retorna el resultado con el informe.
+
+        ``expected_fingerprint`` (9.1.0): la :meth:`DumpPlan.fingerprint` de la vista previa revisada. Si se indica,
+        ``run`` planifica una sola vez (el mismo análisis sirve para comparar y para cargar) y, si la huella cambió,
+        lanza :class:`~util_bbdd.exceptions.DumpPlanChangedError` antes de escribir nada en el destino. Ahorra al
+        llamador repetir ``plan()`` para comprobarlo.
 
         Progreso y cancelación (G1 de util_bbdd_web, 4.4.0), con el contrato de :mod:`util_bbdd.progress`, operación
         ``"dump"``: fase ``"tables"`` (un evento ``0`` de N al empezar la carga y uno por tabla terminada, con su nombre)
@@ -202,19 +257,40 @@ class DumpOrchestrator:
             DumpReportError: Si falla la generación del informe Excel, ya terminada la carga. ``exc.result`` lleva el
                 ``DumpResult`` completo (su ``report`` es la ruta prevista, sin crear).
             OperationCancelledError: Si ``cancel_token`` se canceló (``phase``: ``"tables"`` o ``"rows"``).
+            DumpPlanChangedError: Si ``expected_fingerprint`` no es la huella del plan actual (no se escribe nada).
         """
+        analysis: _Analysis | None = None
+        if expected_fingerprint is not None:
+            analysis = self._analysis()
+            actual = self._plan_from(analysis).fingerprint()
+            if actual != expected_fingerprint:
+                raise DumpPlanChangedError(
+                    "El volcado cambió desde la vista previa (tablas, columnas, orden o ciclos): repite la vista previa.",
+                    expected=expected_fingerprint,
+                    actual=actual,
+                )
+        if self._cfg.type_check == "strict":
+            analysis = analysis or self._analysis()
+            found = [w for w in self._plan_from(analysis).warnings if w.code in _TYPE_WARNING_CODES]
+            if found:
+                raise DumpError(
+                    f"type_check='strict': {len(found)} aviso(s) de tipos; el primero: {found[0].table}: "
+                    f"{found[0].message}",
+                    code="DUMP_TYPE_CHECK_FAILED",
+                    params={"warnings": len(found)},
+                )
         self._progress = ProgressReporter("dump", on_progress, cancel_token, self.logger)
         sink = self._cfg.audit_sink
         self._audit_tables_written = set()
         if sink is None:
             self._audit_run_id = None
             self._audit_writer = None
-            return self._run_dump()
+            return self._run_dump(analysis)
         self._audit_run_id = uuid.uuid4().hex
         writer = self._audit_writer = DumpAuditWriter(sink)
         started = time.perf_counter()
         try:
-            result = self._run_dump()
+            result = self._run_dump(analysis)
         except DumpReportError as exc:
             self._write_dump_events(writer, exc.result, exc, time.perf_counter() - started)
             raise
@@ -243,12 +319,36 @@ class DumpOrchestrator:
             >>> [w.code for w in plan.warnings]  # doctest: +SKIP
             ['MISSING_TARGET']
         """
-        cfg = self._cfg
+        return self._plan_from(self._analysis())
+
+    def _analysis(self) -> _Analysis:
+        """Fase 1: tablas de origen y destino, orden topológico, ciclos y metadatos precargados."""
         src_tables, dst_lower, missing_in_dst, load_order, cycles = self._analyze_dump_phase()
         src_to_dst, effective_src_order, effective_dst_order = self._compute_load_order(
             src_tables, dst_lower, load_order
         )
         self._prefetch_metadata(effective_src_order, effective_dst_order)
+        return _Analysis(
+            src_tables,
+            dst_lower,
+            missing_in_dst,
+            load_order,
+            cycles,
+            src_to_dst,
+            effective_src_order,
+            effective_dst_order,
+        )
+
+    def _plan_from(self, analysis: _Analysis) -> DumpPlan:
+        """:meth:`plan` sobre un análisis ya hecho."""
+        cfg = self._cfg
+        src_tables, missing_in_dst, load_order, cycles = (
+            analysis.src_tables,
+            analysis.missing_in_dst,
+            analysis.load_order,
+            analysis.cycles,
+        )
+        src_to_dst, effective_src_order = analysis.src_to_dst, analysis.effective_src_order
         in_cycle = {t for group in cycles for t in group}
         position_of = {t: i for i, t in enumerate(effective_src_order)}
         warnings: list[DumpPlanWarning] = []
@@ -316,8 +416,11 @@ class DumpOrchestrator:
                 DumpPlanWarning("MISSING_TARGET", "La tabla no existe en el destino: no se carga.", src_table)
             )
             return DumpPlanTable(src_table, None, position, in_cycle, outside_references=outside)
-        common, skipped, _ = self._common_columns(src_table, dst_table)
-        source_lower = {c.lower() for c in common + skipped}
+        common, skipped, name_map = self._common_columns(src_table, dst_table)
+        generated = self._generated_target_columns(src_table, dst_table)
+        if self._cfg.type_check != "off":
+            warnings.extend(self._type_check_warnings(src_table, dst_table, common, name_map))
+        source_lower = {c.lower() for c in common + skipped + generated}
         required = tuple(
             c["name"]
             for c in self._side_meta("dst").get("columns", dst_table)
@@ -334,6 +437,14 @@ class DumpOrchestrator:
                 DumpPlanWarning(
                     "SKIPPED_COLUMNS",
                     f"Columnas del origen sin destino (no se copian): {', '.join(skipped)}.",
+                    src_table,
+                )
+            )
+        if generated:
+            warnings.append(
+                DumpPlanWarning(
+                    "GENERATED_TARGET_COLUMNS",
+                    f"Columnas que calcula el motor en el destino (no se copian): {', '.join(generated)}.",
                     src_table,
                 )
             )
@@ -673,16 +784,26 @@ class DumpOrchestrator:
             written += len(chunk)
             progress.emit("rows", written, total, table)
 
-    def _run_dump(self) -> DumpResult:
-        """Cuerpo de :meth:`run` (mismas excepciones)."""
+    def _run_dump(self, analysis: _Analysis | None = None) -> DumpResult:
+        """Cuerpo de :meth:`run` (mismas excepciones); ``analysis``, el de la comprobación de la huella si la hubo."""
         output_dir, bulk_audit_path, dump_inicio = self._init_dump_run()
         engine_readiness = self._engine_readiness()
-        src_tables, dst_lower, missing_in_dst, load_order, cycles = self._analyze_dump_phase()
-        src_to_dst, effective_src_order, effective_dst_order = self._compute_load_order(
-            src_tables, dst_lower, load_order
+        if analysis is None:
+            analysis = self._analysis()
+        self._source_estimates = self._estimate_source_rows(analysis.effective_src_order)
+        src_tables, missing_in_dst, load_order, cycles = (
+            analysis.src_tables,
+            analysis.missing_in_dst,
+            analysis.load_order,
+            analysis.cycles,
         )
-        self._prefetch_metadata(effective_src_order, effective_dst_order)
+        src_to_dst, effective_src_order, effective_dst_order = (
+            analysis.src_to_dst,
+            analysis.effective_src_order,
+            analysis.effective_dst_order,
+        )
         self._temporal_parsers = self._sqlite_temporal_columns(src_to_dst, effective_src_order)
+        self._read_plans = self._build_read_plans(src_to_dst, effective_src_order)
         self._warn_large_batch_with_lobs(effective_dst_order)
         self.logger.info(
             "Volcado: %d tablas origen, %d en destino, %d faltantes, %d ciclos FK.",
@@ -870,11 +991,13 @@ class DumpOrchestrator:
         particiona por rangos de esa PK entera y se ejecuta en paralelo (Incremento 3b).
         """
         cfg = self._cfg
+        read_plan = getattr(self, "_read_plans", {}).get(src_table)
+        if read_plan is not None and read_plan.skip:
+            common_cols = [c for c in common_cols if c not in read_plan.skip]
 
         if not common_cols:
             if cfg.collect_row_counts:
-                src_count = self._safe_count(cfg.source_engine, src_table, cfg.source_schema)
-                tgt_count = self._safe_count(cfg.target_engine, dst_table, cfg.target_schema)
+                src_count, tgt_count = self._pair_counts(src_table, dst_table)
             else:
                 src_count = tgt_count = -1
             return TableDumpResult(
@@ -889,8 +1012,7 @@ class DumpOrchestrator:
             )
 
         if cfg.collect_row_counts:
-            source_rows = self._safe_count(cfg.source_engine, src_table, cfg.source_schema)
-            target_rows_before = self._safe_count(cfg.target_engine, dst_table, cfg.target_schema)
+            source_rows, target_rows_before = self._pair_counts(src_table, dst_table)
         else:
             source_rows = target_rows_before = -1
 
@@ -900,7 +1022,11 @@ class DumpOrchestrator:
         dest_table_logical = f"{cfg.target_schema}.{dst_table}" if cfg.target_schema else dst_table
 
         n_ranges: int = getattr(self, "_effective_pk_ranges", 1)
-        if pk_range_col is not None and n_ranges > 1:
+        copied = self._copy_in_server(src_table, common_cols, col_name_map, dest_table_logical, crud, source_rows)
+        error_msgs: list[str]
+        if copied:
+            error_msgs, rows_rejected = [], 0
+        elif pk_range_col is not None and n_ranges > 1:
             error_msgs, rows_rejected = self._load_in_pk_ranges(
                 src_table,
                 common_cols,
@@ -946,6 +1072,210 @@ class DumpOrchestrator:
             rows_rejected=rows_rejected,
         )
 
+    def _select_list(self, src_table: str, common_cols: list[str]) -> str:
+        """Columnas del ``SELECT`` del origen: cada una citada o con su proyección (``expr AS columna``, L3.1)."""
+        engine = self._cfg.source_engine
+        expressions = getattr(self, "_read_plans", {}).get(src_table, _ReadPlan()).expressions
+        parts: list[str] = []
+        for column in common_cols:
+            quoted = quote_identifier(column, engine)
+            expr = expressions.get(column)
+            parts.append(f"{expr} AS {quoted}" if expr else quoted)
+        return ", ".join(parts)
+
+    def _source_raw_types(self, src_table: str) -> dict[str, str]:
+        """Tipos del catálogo de Oracle de las columnas que SQLAlchemy no reconoce (``NullType``); vacío en otros."""
+        cfg = self._cfg
+        if cfg.source_engine.dialect.name != "oracle":
+            return {}
+        return oracle_data_types(cfg.source_engine, cfg.source_schema, src_table)
+
+    def _build_read_plans(self, src_to_dst: dict[str, str], tables: list[str]) -> dict[str, _ReadPlan]:
+        """Proyecciones, columnas omitidas y políticas de cada tabla (L3.1/L3.2), en serie (``Inspector``)."""
+        cfg = self._cfg
+        src_dialect = cfg.source_engine.dialect.name
+        dst_dialect = cfg.target_engine.dialect.name
+        plans: dict[str, _ReadPlan] = {}
+        for table in tables:
+            dst_table = src_to_dst.get(table)
+            if dst_table is None:
+                continue
+            try:
+                src_cols = self._side_meta("src").get("columns", table)
+                dst_by_lower = {c["name"].lower(): c for c in self._side_meta("dst").get("columns", dst_table)}
+            except SQLAlchemyError:
+                continue
+            raw_types = (
+                self._source_raw_types(table)
+                if any(isinstance(c.get("type"), sqltypes.NullType) for c in src_cols)
+                else {}
+            )
+            plan = _ReadPlan()
+            pairs: list[tuple[Any, Any]] = []
+            for column in src_cols:
+                name = column["name"]
+                quoted = quote_identifier(name, cfg.source_engine)
+                raw = raw_types.get(name.lower())
+                if cfg.bfile_mode == "skip" and is_bfile(src_dialect, column):
+                    plan.skip.add(name)
+                    continue
+                expr = projection(src_dialect, quoted, column, raw, cfg.timezone_policy)
+                if expr is None and is_unsupported(src_dialect, column, raw):
+                    if cfg.unsupported_columns == "skip":
+                        plan.skip.add(name)
+                        continue
+                    if cfg.unsupported_columns == "as_text":
+                        expr = as_text(src_dialect, quoted)
+                if expr is not None:
+                    plan.expressions[name] = expr
+                target = dst_by_lower.get(name.lower())
+                if target is not None:
+                    pairs.append((column, target))
+            plan.policy = build_chunk_policy(
+                table,
+                src_dialect,
+                dst_dialect,
+                pairs,
+                timezone_policy=cfg.timezone_policy,
+                empty_string_policy=cfg.empty_string_policy,
+                nan_policy=cfg.nan_policy,
+                zero_date_policy=cfg.zero_date_policy,
+                bfile_mode=cfg.bfile_mode,
+            )
+            if plan.expressions or plan.skip or plan.policy.transforms:
+                plans[table] = plan
+        return plans
+
+    def _type_check_warnings(
+        self, src_table: str, dst_table: str, common: list[str], name_map: dict[str, str]
+    ) -> list[DumpPlanWarning]:
+        """Avisos de tipos de la tabla (L3.1): pareja a pareja y, con ``profile_data``, mirando los datos."""
+        cfg = self._cfg
+        src_by_name = {c["name"]: c for c in self._side_meta("src").get("columns", src_table)}
+        dst_by_lower = {c["name"].lower(): c for c in self._side_meta("dst").get("columns", dst_table)}
+        found: list[DumpPlanWarning] = []
+        src_dialect = cfg.source_engine.dialect.name
+        unknown = [c for c in src_by_name.values() if isinstance(c.get("type"), sqltypes.NullType)]
+        raw_types = self._source_raw_types(src_table) if unknown else {}
+        for column in unknown:
+            name = column["name"]
+            if is_unsupported(src_dialect, column, raw_types.get(name.lower())):
+                found.append(
+                    DumpPlanWarning(
+                        "TYPE_UNSUPPORTED_SOURCE",
+                        f"{name}: tipo que el volcado no sabe leer (unsupported_columns='{cfg.unsupported_columns}').",
+                        src_table,
+                    )
+                )
+        for name in common:
+            src, dst = src_by_name.get(name), dst_by_lower.get(name_map.get(name, name).lower())
+            if src is None or dst is None:
+                continue
+            for code, message in type_warnings(
+                src, dst, cfg.target_engine.dialect.name, empty_string_policy=cfg.empty_string_policy
+            ):
+                if code == "TYPE_NARROWING" and cfg.profile_data and self._fits(src_table, name, dst):
+                    continue
+                found.append(DumpPlanWarning(code, f"{message}.", src_table))  # type: ignore[arg-type]
+        return found
+
+    def _fits(self, src_table: str, column: str, dst: Any) -> bool:
+        """``profile_data``: el texto más largo de la columna del origen cabe en la columna del destino."""
+        cfg = self._cfg
+        length = getattr(dst.get("type"), "length", None)
+        if not length:
+            return False
+        fn = "LEN" if cfg.source_engine.dialect.name == "mssql" else "LENGTH"
+        quoted = quote_identifier(column, cfg.source_engine)
+        sql = f"SELECT MAX({fn}({quoted})) FROM {quote_table(src_table, cfg.source_schema, cfg.source_engine)}"
+        try:
+            with cfg.source_engine.connect() as conn:
+                longest = conn.execute(text(sql)).scalar()
+        except SQLAlchemyError:
+            return False
+        return longest is None or int(longest) <= int(length)
+
+    #: Filas de la muestra con que :meth:`_table_chunk_size` estima el tamaño de fila.
+    _CHUNK_SAMPLE_ROWS: ClassVar[int] = 32
+
+    def _table_chunk_size(self, conn: Any, src_table: str, sql: str) -> int:
+        """Filas por lote de lectura de ``src_table``: ``chunk_size`` o, con ``max_chunk_bytes`` (L2.5), las que caben.
+
+        Lee una muestra de :attr:`_CHUNK_SAMPLE_ROWS` filas (``LIMIT``/``TOP``/``FETCH FIRST``) y estima los bytes por
+        fila (longitud de ``bytes`` y ``str``; 8 por cualquier otro valor). El lote de la tabla es
+        ``max_chunk_bytes // bytes_por_fila`` (al menos 1, como mucho ``chunk_size``). Se decide antes de abrir la
+        lectura porque los búferes del driver (``arraysize``, ``max_row_buffer``) se dimensionan con él.
+        """
+        cfg = self._cfg
+        limit = cfg.max_chunk_bytes
+        if limit is None:
+            return cfg.chunk_size
+        n = self._CHUNK_SAMPLE_ROWS
+        dialect = conn.dialect.name
+        if dialect == "mssql":
+            sample_sql = sql.replace("SELECT ", f"SELECT TOP {n} ", 1)
+        elif dialect == "oracle":
+            sample_sql = f"{sql} FETCH FIRST {n} ROWS ONLY"
+        else:
+            sample_sql = f"{sql} LIMIT {n}"
+        try:
+            rows = conn.execute(text(sample_sql)).fetchall()
+        except SQLAlchemyError:
+            self.logger.debug("%s: sin muestra para max_chunk_bytes; chunk_size=%d", src_table, cfg.chunk_size)
+            return cfg.chunk_size
+        if not rows:
+            return cfg.chunk_size
+        sizes = [sum(len(v) if isinstance(v, (bytes, bytearray, memoryview, str)) else 8 for v in row) for row in rows]
+        per_row = max(1, sum(sizes) // len(sizes))
+        size = max(1, min(cfg.chunk_size, limit // per_row))
+        if size < cfg.chunk_size:
+            self.logger.info(
+                "%s: lotes de %d filas (max_chunk_bytes=%d, ~%d bytes por fila)", src_table, size, limit, per_row
+            )
+        return size
+
+    def _copy_in_server(
+        self,
+        src_table: str,
+        common_cols: list[str],
+        col_name_map: dict[str, str],
+        dest_table_logical: str,
+        crud: BulkCrud,
+        rows_total: int,
+    ) -> bool:
+        """Copia la tabla dentro del servidor (``server_side_copy="auto"``, L2.1); ``False`` si va por la vía normal."""
+        cfg = self._cfg
+        if (
+            cfg.server_side_copy != "auto"
+            or cfg.on_error != "raise"
+            or not same_dialect(cfg.source_engine, cfg.target_engine)
+        ):
+            return False
+        read_plan = getattr(self, "_read_plans", {}).get(src_table)
+        if read_plan is not None and (read_plan.expressions or read_plan.policy.transforms):
+            return False  # la tabla necesita proyección o políticas de valores: vía normal
+        progress = self._reporter()
+        progress.check("rows")
+        table = crud.reflect_table(dest_table_logical)
+        # common_cols ya excluye las columnas que calcula el destino (TY-08).
+        pairs = [(src, col_name_map.get(src, src)) for src in common_cols]
+        pairs = [(src, dst) for src, dst in pairs if dst in table.c]
+        if not pairs:
+            return False
+        rows = copy_table(
+            cfg.target_engine,
+            table,
+            quote_table(src_table, cfg.source_schema, cfg.source_engine),
+            [quote_identifier(src, cfg.source_engine) for src, _dst in pairs],
+            [dst for _src, dst in pairs],
+        )
+        if rows is None:
+            return False
+        self.logger.info("%s: %d filas copiadas en el servidor (server_side_copy)", src_table, rows)
+        written = rows if rows >= 0 else max(rows_total, 0)
+        progress.emit("rows", written, rows_total if rows_total >= 0 else None, src_table)
+        return True
+
     def _load_whole_table(
         self,
         src_table: str,
@@ -968,16 +1298,17 @@ class DumpOrchestrator:
         entre lotes (``OperationCancelledError``) no es un error de la tabla: se propaga y la carga se deshace.
         """
         cfg = self._cfg
-        cols_quoted = ", ".join(quote_identifier(c, cfg.source_engine) for c in common_cols)
+        cols_quoted = self._select_list(src_table, common_cols)
         table_quoted = quote_table(src_table, cfg.source_schema, cfg.source_engine)
         sql = f"SELECT {cols_quoted} FROM {table_quoted}"
         error_msgs: list[str] = []
         try:
             with cfg.source_engine.connect() as conn:
-                chunks = self._typed_chunks(src_table, _read_chunks(conn, sql, cfg.chunk_size))
+                chunk_size = self._table_chunk_size(conn, src_table, sql)
+                chunks = self._typed_chunks(src_table, _read_chunks(conn, sql, chunk_size))
                 renamed: Iterator[pd.DataFrame] = (chunk[common_cols].rename(columns=col_name_map) for chunk in chunks)
                 write_batch = self._resolve_write_batch_size()
-                if write_batch > cfg.chunk_size:
+                if write_batch > chunk_size and chunk_size == cfg.chunk_size:
                     renamed = _rebatch(renamed, write_batch)
                 tracked: Iterator[pd.DataFrame] | None = None
                 try:
@@ -1064,8 +1395,11 @@ class DumpOrchestrator:
                 )
                 return errors, worker.rows_rejected - rejected_before
         bounds = DumpOrchestrator._compute_range_bounds(lo, hi, n_ranges)
-        cols_quoted = ", ".join(quote_identifier(c, cfg.source_engine) for c in common_cols)
+        cols_quoted = self._select_list(src_table, common_cols)
         write_batch = self._resolve_write_batch_size()
+        with cfg.source_engine.connect() as probe_conn:
+            chunk_size = self._table_chunk_size(probe_conn, src_table, f"SELECT {cols_quoted} FROM {table_quoted}")
+        rebatch = write_batch > chunk_size and chunk_size == cfg.chunk_size
 
         def _make_reader(low: int, high: int, is_last: bool) -> Callable[[], Iterator[pd.DataFrame]]:
             op = "<=" if is_last else "<"
@@ -1076,10 +1410,10 @@ class DumpOrchestrator:
                     chunks = (
                         chunk[common_cols].rename(columns=col_name_map)
                         for chunk in self._typed_chunks(
-                            src_table, _read_chunks(conn, sql, cfg.chunk_size, {"lo": low, "hi": high})
+                            src_table, _read_chunks(conn, sql, chunk_size, {"lo": low, "hi": high})
                         )
                     )
-                    yield from _rebatch(chunks, write_batch) if write_batch > cfg.chunk_size else chunks
+                    yield from _rebatch(chunks, write_batch) if rebatch else chunks
 
             return _reader
 
@@ -1380,7 +1714,10 @@ class DumpOrchestrator:
             # Fase 4 (sesión 2026-10-01u): filas que el destino no admite, al CSV de rechazos.
             rejects=RejectOptions(on_error=cfg.on_error, csv_path=cfg.rejects_csv_path, max_rejects=cfg.max_rejects),
             # PD-05: copia fiel del origen; Q9: bulk no usa las FK de la tabla destino.
-            execution=ExecutionOptions(strip_strings=False, reflect_foreign_keys=False),
+            # L3.2: nan_policy="keep" escribe los NaN en lugar de NULL.
+            execution=ExecutionOptions(
+                strip_strings=False, reflect_foreign_keys=False, keep_nan=cfg.nan_policy == "keep"
+            ),
         )
 
     def _resolve_write_batch_size(self) -> int:
@@ -1627,7 +1964,11 @@ class DumpOrchestrator:
     def _typed_chunks(self, src_table: str, chunks: Iterator[pd.DataFrame]) -> Iterator[pd.DataFrame]:
         """``chunks`` con las fechas en texto de un origen SQLite convertidas (:meth:`_sqlite_temporal_columns`)."""
         parsers = getattr(self, "_temporal_parsers", {}).get(src_table)
-        return _parse_temporal_text(chunks, parsers) if parsers else chunks
+        typed = _parse_temporal_text(chunks, parsers) if parsers else chunks
+        read_plan = getattr(self, "_read_plans", {}).get(src_table)
+        if read_plan is None or not read_plan.policy.transforms:
+            return typed
+        return (read_plan.policy.apply(chunk) for chunk in typed)
 
     def _common_columns(self, src_table: str, dst_table: str) -> tuple[list[str], list[str], dict[str, str]]:
         """Retorna (columnas_comunes_origen, columnas_omitidas, mapa_origen→destino).
@@ -1640,10 +1981,61 @@ class DumpOrchestrator:
         """
         src = [c["name"] for c in self._side_meta("src").get("columns", src_table)]
         dst_by_lower = {c["name"].lower(): c["name"] for c in self._side_meta("dst").get("columns", dst_table)}
-        common = [name for name in src if name.lower() in dst_by_lower]
+        generated = {name.lower() for name in self._generated_target_columns(src_table, dst_table)}
+        common = [name for name in src if name.lower() in dst_by_lower and name.lower() not in generated]
         skipped = [name for name in src if name.lower() not in dst_by_lower]
         name_map = {name: dst_by_lower[name.lower()] for name in common}
         return common, skipped, name_map
+
+    def _generated_target_columns(self, src_table: str, dst_table: str) -> list[str]:
+        """Columnas del origen cuyo destino calcula el motor (TY-08, 9.1.0): no se leen ni se escriben.
+
+        Columnas calculadas y ``rowversion`` del destino (:func:`is_generated_column`). No cuentan como omitidas
+        (``skipped_columns``) para que :meth:`DumpPlan.fingerprint` no cambie.
+        """
+        dst_generated = {
+            c["name"].lower() for c in self._side_meta("dst").get("columns", dst_table) if is_generated_column(c)
+        }
+        if not dst_generated:
+            return []
+        return [
+            c["name"] for c in self._side_meta("src").get("columns", src_table) if c["name"].lower() in dst_generated
+        ]
+
+    def _pair_counts(self, src_table: str, dst_table: str) -> tuple[int, int]:
+        """``COUNT(*)`` del origen y del destino a la vez (9.1.0, D-03): el del destino en un hilo, con su engine.
+
+        Antes eran dos consultas seguidas por tabla; con motores distintos (o un origen remoto) cada una espera a su
+        servidor. Cada lado usa una conexión de su propio pool. Con el mismo engine en los dos lados o con SQLite (una
+        base en memoria no se comparte entre hilos) se cuentan uno tras otro.
+        """
+        cfg = self._cfg
+        estimate = self._source_estimates.get(src_table)
+        if estimate is not None:
+            return estimate, self._safe_count(cfg.target_engine, dst_table, cfg.target_schema)
+        if cfg.source_engine is cfg.target_engine or "sqlite" in (
+            cfg.source_engine.dialect.name,
+            cfg.target_engine.dialect.name,
+        ):
+            return (
+                self._safe_count(cfg.source_engine, src_table, cfg.source_schema),
+                self._safe_count(cfg.target_engine, dst_table, cfg.target_schema),
+            )
+        with ThreadPoolExecutor(max_workers=1, thread_name_prefix="dump-count") as pool:
+            target = pool.submit(self._safe_count, cfg.target_engine, dst_table, cfg.target_schema)
+            source = self._safe_count(cfg.source_engine, src_table, cfg.source_schema)
+            return source, target.result()
+
+    def _estimate_source_rows(self, tables: list[str]) -> dict[str, int | None]:
+        """Filas estimadas del origen con ``row_count_mode="estimate"`` (una consulta); ``{}`` si no aplica o falla."""
+        cfg = self._cfg
+        if not cfg.collect_row_counts or cfg.row_count_mode != "estimate":
+            return {}
+        try:
+            return estimate_row_counts(cfg.source_engine, cfg.source_schema, tables)
+        except SQLAlchemyError as exc:
+            self.logger.warning("Sin filas estimadas del origen (%s): se cuentan con COUNT(*)", type(exc).__name__)
+            return {}
 
     def _safe_count(self, engine: Engine, table: str, schema: str | None) -> int:
         try:
@@ -1727,8 +2119,8 @@ class DumpOrchestrator:
         tabla tuviera esas columnas (sin ellas, lotes de 5000 no dieron errores).
         """
         engine = self._cfg.target_engine
-        if engine.dialect.name not in MYSQL_FAMILY:
-            return
+        if engine.dialect.name not in MYSQL_FAMILY or self._cfg.max_chunk_bytes is not None:
+            return  # con max_chunk_bytes el lote ya se acota por bytes (L2.5)
         batch = self._resolve_write_batch_size()
         if batch <= 1000:
             return

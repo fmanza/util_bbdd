@@ -152,6 +152,19 @@ SQLSERVER_TO_ORACLE: dict[str, TypeMappingSQLServerToOracle] = {
     # ── Binarios ─────────────────────────────────────────────────────────────────
     # char_length=-1 indica MAX → BLOB en el transformer
     "BINARY": TypeMappingSQLServerToOracle("BINARY", "RAW"),
+    # rowversion (TIMESTAMP en el catálogo de SQL Server): 8 bytes que el motor cambia en cada UPDATE (9.1.0, TY-07).
+    "ROWVERSION": TypeMappingSQLServerToOracle(
+        "ROWVERSION",
+        "RAW(8)",
+        warning_msg="rowversion de SQL Server → RAW(8): se copian los 8 bytes, pero el destino no los actualiza solo",
+        severity="INFO",
+    ),
+    "TIMESTAMP": TypeMappingSQLServerToOracle(
+        "TIMESTAMP",
+        "RAW(8)",
+        warning_msg="rowversion de SQL Server → RAW(8): se copian los 8 bytes, pero el destino no los actualiza solo",
+        severity="INFO",
+    ),
     "VARBINARY": TypeMappingSQLServerToOracle(
         "VARBINARY",
         "RAW",

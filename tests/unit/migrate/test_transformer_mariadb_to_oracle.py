@@ -77,7 +77,7 @@ class TestColumnTypeMappingOracle:
     def test_varchar_maps_to_varchar2_with_length(self) -> None:
         col = _col(mariadb_type="VARCHAR", char_length=200)
         result = self.t.transform([_table(columns=[col])])[0]
-        assert result.columns[0].target_type == "VARCHAR2(200)"
+        assert result.columns[0].target_type == "VARCHAR2(200 CHAR)"
 
     def test_varchar_over_4000_maps_to_clob(self) -> None:
         col = _col(mariadb_type="VARCHAR", char_length=5000)
@@ -123,7 +123,7 @@ class TestColumnTypeMappingOracle:
     def test_tinytext_maps_to_varchar2_255(self) -> None:
         col = _col(mariadb_type="TINYTEXT", char_length=255)
         result = self.t.transform([_table(columns=[col])])[0]
-        assert result.columns[0].target_type == "VARCHAR2(255)"
+        assert result.columns[0].target_type == "VARCHAR2(255 CHAR)"
 
     def test_binary_maps_to_raw_with_length(self) -> None:
         col = _col(mariadb_type="BINARY", char_length=16)
@@ -153,7 +153,7 @@ class TestColumnTypeMappingOracle:
     def test_enum_maps_to_varchar2_255(self) -> None:
         col = _col(mariadb_type="ENUM", char_length=None)
         result = self.t.transform([_table(columns=[col])])[0]
-        assert result.columns[0].target_type == "VARCHAR2(255)"
+        assert result.columns[0].target_type == "VARCHAR2(255 CHAR)"
         assert any(w.severity == "WARNING" for w in result.columns[0].warnings)
 
     def test_unknown_type_maps_to_clob_with_warning(self) -> None:

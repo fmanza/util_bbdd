@@ -1,8 +1,8 @@
 # CURRENT STATE — util_bbdd
 
-**Generado**: 2026-06-05 (cabecera actualizada el 2026-12-17 tras v9.0.1; «Próximos pasos», el 2026-12-17 tras v9.0.1)  
+**Generado**: 2026-06-05 (cabecera actualizada el 2026-12-18 tras v9.1.0; «Próximos pasos», el 2026-12-18 tras v9.1.0)  
 **Fuente**: Sesiones activas Mayo-31–Junio-05 + docs Zenical; `CHANGELOG.md` para `v0.11.0` a `v0.39.1` (la tabla de abajo no recoge todas las versiones intermedias: el detalle está en el CHANGELOG)  
-**Versión**: `v9.0.1` (2026-12-17, PATCH: `pool_timeout` acota la espera de conexión en Oracle sync y en los pools async, LOB de Oracle en `AsyncDatabaseManager`, `odbc_driver` sin default en el catálogo; sesión `2026-12-17-tech-debt-fase-media`). Anteriores: `v9.0.0` (2026-12-17, MAJOR; PR #41, tag `v9.0.0`), `v8.1.0` (2026-12-16, MINOR: bloques B6, B2, B3 y B4 del plan `2026-12-15-plan-pendientes` de util_bbdd_web; PR #36–#39 y release), `v8.0.1` (PR #35, tag `v8.0.1`), `v8.0.0` (PR #34, tag `v8.0.0`), `v7.2.1` (PR #33), `v7.2.0` (PR #31), `v7.1.0`, `v7.0.1`, `v7.0.0`, `v6.1.0`, `v6.0.0`, `v5.10.0`; el detalle de las anteriores, en la tabla de abajo y en el CHANGELOG  
+**Versión**: `v9.1.0` (2026-12-18, MINOR: rendimiento de `bulk` y `dump`, comprobación de tipos y políticas de valores del volcado, tipos elegibles por versión y por columna; sesión `2026-12-18-ola15-rendimiento-tipos`). Anteriores: `v9.0.1` (2026-12-17, PATCH), `v9.0.0` (2026-12-17, MAJOR; PR #41, tag `v9.0.0`), `v8.1.0` (2026-12-16, MINOR: bloques B6, B2, B3 y B4 del plan `2026-12-15-plan-pendientes` de util_bbdd_web; PR #36–#39 y release), `v8.0.1` (PR #35, tag `v8.0.1`), `v8.0.0` (PR #34, tag `v8.0.0`), `v7.2.1` (PR #33), `v7.2.0` (PR #31), `v7.1.0`, `v7.0.1`, `v7.0.0`, `v6.1.0`, `v6.0.0`, `v5.10.0`; el detalle de las anteriores, en la tabla de abajo y en el CHANGELOG  
 **Rama activa**: `develop`
 
 ---
@@ -88,6 +88,7 @@
 | `v8.1.0` | 2026-12-16 — **MINOR**: `query_timeout`/`lock_timeout` en MySQL y MariaDB (`init_command` de la librería) y corte en el servidor de `execute_custom_result`; recuento de coincidencias de Oracle con colección `SYS.ODCI*LIST` (−97 %); UPDATE paralelo de SQL Server desde 200K; `tls_ca` de Oracle (thin) y banco completo (TCPS, MariaDB con CA propia, HSQLDB); `pytest` completo 7995 passed, 705 skipped | ✅ |
 | `v9.0.0` | 2026-12-17 — **MAJOR**: se retiran `BulkCrud.get_columna_may_min()`/`obtener_valor_max_columna()` y `bulk/_support/table_utils.py`; `AsyncDatabaseManager(queries_file=...)`; `max_overflow` solo en los pools que cierran las conexiones extra (Oracle y PostgreSQL sync/async crecen hasta `pool_size + max_overflow`; SQL Server async, tamaño fijo); revisión completa de la documentación (`migrate_matrix.md`, `migrate_oracle_source.md`, release por PR con commit de merge) y de la configuración IA; `pytest` completo 8007 passed, 705 skipped | ✅ |
 | `v9.0.1` | 2026-12-17 — **PATCH**: `pool_timeout` acota la espera de conexión con el pool agotado en Oracle sync (`POOL_GETMODE_TIMEDWAIT`) y en los pools async (`connection/_pool_acquire.py`), antes sin límite; CLOB/BLOB de Oracle en `AsyncDatabaseManager` con su contenido (antes una corrutina); `odbc_driver` sin default en `get_connection_spec` (G83); quick wins y fase media de `/tech-debt` (mixin de executors, listas de motores de una sola fuente, código muerto retirado); `pytest` completo 8110 passed, 710 skipped | ✅ |
+| `v9.1.0` | 2026-12-18 — **MINOR**: INSERT por OPENJSON en SQL Server con pymssql (−91 %), COPY binario en PostgreSQL (−18 %), `server_side_copy` (−60 % en el mismo motor), `max_chunk_bytes`, `bulk_*_from_chunks(parallel=)`, `run(expected_fingerprint=)` y `estimate_row_counts`; `type_check` y políticas de valores en `DumpConfig`; `TypeChoice.min_version`/`value_adapters`, `target_version`, `column_overrides`; cambia el DDL de algunos tipos (CHANGELOG «Cambios de comportamiento»); `pytest` completo 8363 passed, 780 skipped | ✅ |
 | `v7.2.1` | 2026-12-12 — **PATCH**: el volcado copia en PostgreSQL las tablas con identity `GENERATED ALWAYS` (antes quedaban en error sin cargar nada); `pytest` completo 7734 passed, 684 skipped |
 | `v7.2.0` | 2026-12-11 — **MINOR**: rendimiento de la carga bulk de util_bbdd_web (G71-G73, G75, G76; G74 descartada por medición): `count_matches` con una consulta por motor, `BulkPreview.update_strategy`, `bulk_insert_from_chunks(disable_indexes=...)` y `last_maintenance_result`, COPY con `override_identity` en PostgreSQL, UPDATE de SQL Server por OPENJSON (rama `feat/ola13-carga-bulk`, commits locales) |
 | `v6.1.0` | 2026-11-30 — MINOR: `code` y `params` propios en los errores de configuración de la documentación (plantillas Word/Excel, mapa de trazabilidad con cada error por separado, documentación anterior, Mermaid); cierra G58 de util_bbdd_web |
@@ -122,7 +123,7 @@
 PR #18 (`MySQLVariableValidator`): su código (`9a71e056`) está en `main` y `develop`; el estado de la PR en GitHub no se ha comprobado (sin `gh`) — cerrarla si sigue abierta.  
 PR #19 (`migrate/zenical-pure`): fusionada.  
 
-**Tests actuales** (v9.0.1, 2026-12-17): Windows, Python 3.15.3: `pytest` completo 8110 passed, 710 skipped, 0 failed; mypy sin errores en 393 ficheros; `zensical build --strict` sin avisos. La integración con motores reales (`tests/integration/test_pool_overflow_engines.py`) pasó con PostgreSQL 17 y MySQL 8.4 antes del hotfix B2; tras el fix no se ha repetido (Docker no disponible).
+**Tests actuales** (v9.1.0, 2026-12-18): Windows, Python 3.15.3: `pytest` completo 8363 passed, 780 skipped, 0 failed (con `--deselect` del test inestable `test_same_engine_no_regression`, que depende del orden); mypy sin errores en 401 ficheros; `zensical build --strict` sin avisos; `pytest -m integration` contra el banco Docker 803 passed, 38 skipped y 6 fallos `[pyodbc]` del entorno (sin ODBC 17/18 instalado).
 
 ---
 
@@ -155,6 +156,8 @@ en `zensical.toml`, sin `mkdocs.yml` ni plugins de MkDocs; el ZIP offline lo hac
 ---
 
 ## Próximos pasos
+
+**Tras v9.1.0** (2026-12-18): publicar la release (PR a `main`, tag `v9.1.0` y wheel con su `.sha256`) cuando el usuario lo pida; después, util_bbdd_web fija 9.1.0 y sale la 3.3.0 (H8–H9 de `2026-12-18-ola15-rendimiento-tipos`). Fuera de alcance, anotado: `NVARCHAR(2001..4000)` de SQL Server → `NVARCHAR2(n)` falla en Oracle con `MAX_STRING_SIZE=STANDARD`; L1.4 (pyodbc con `(max)`) pendiente de un equipo con ODBC 18; test inestable `test_same_engine_no_regression` para `/tech-debt`.
 
 **Tras v9.0.1** (2026-12-17): sin pendientes abiertos de la sesión `2026-12-17-tech-debt-fase-media`. Queda repetir `tests/integration/test_pool_overflow_engines.py` contra motores reales para confirmar el hotfix B2 (`pool_timeout`), y lo que salga del próximo `/tech-debt` (FM3 descartado).
 

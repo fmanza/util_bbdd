@@ -281,12 +281,12 @@ class TestPKIdentity:
         result = self.t.transform([table])[0]
         assert all(not c.auto_increment for c in result.columns)
 
-    def test_number_no_precision_pk_becomes_int_identity(self) -> None:
+    def test_number_no_precision_pk_becomes_bigint_identity(self) -> None:
         col = _make_column("ID", source_type="NUMBER", precision=None, scale=None, char_length=None)
         table = _make_table(columns=[col], pk=["ID"])
         result = self.t.transform([table])[0]
         pk_col = result.columns[0]
-        assert pk_col.target_type == "INT"
+        assert pk_col.target_type == "BIGINT"
         assert pk_col.auto_increment is True
 
     def test_already_identity_not_doubled(self) -> None:
