@@ -71,7 +71,7 @@ Commits de util_bbdd (rama `feat/ola15-rendimiento-tipos`):
 | L3.4 (TY-13 C) | `ea82cb85` | `TypeChoice.value_adapters`, `VALUE_ADAPTERS` en `bulk`, 8 alternativas con conversión; 8 casos nuevos en L0.2 (45/45) |
 | L3.5 (D-05) | `03a2b759` | `bulk_*_from_chunks(parallel=)` y `ParallelBulkLoader.load_chunks`: un bloque por partición, envío acotado a `2 × hilos`; `test_chunks_parallel.py` (6) |
 | L3.6 (TY-13 B5) | `ab272240` | `MigrationPlanner(column_overrides=)`, `migrate/_column_overrides.py`, aviso `TYPE_CHOICE_AVAILABLE`, `MigrationPlan.column_overrides` serializado; `test_column_overrides.py` (21) |
-| L3.5 corrección | (este commit) | `bulk_*_from_chunks(parallel=)` con un plan de un hilo sigue en serie y atómica (antes, una transacción por bloque); hallado al preparar W-B3 |
+| L3.5 corrección | `d1dea9e6` (`fix`) | `bulk_*_from_chunks(parallel=)` con un plan de un hilo sigue en serie y atómica (antes, una transacción por bloque); hallado al preparar W-B3 |
 
 Commits de util_bbdd_web (parte A, API ya publicada):
 
@@ -85,6 +85,26 @@ Commits de util_bbdd_web (parte A, API ya publicada):
 | W-A5 (W-05) | `5b76213`, `35d8946` | `dump_apply` y `bulk_apply` con 6 h; el segundo corrige un test del worker que suponía 1 h |
 | W-A7 (W-10) | `102458d` | SHA-256 de los artefactos una sola vez |
 | W-A6 (W-04) | `ff426c3` | Opciones de rendimiento del volcado: `manage_indexes="all"`, `parallel_pk_ranges`, `commit_every_n_chunks` |
+
+Commits de util_bbdd_web, parte B (H6: rama local `wip/ola15`, contra la librería local en un entorno desechable;
+`pyproject.toml` y `uv.lock` sin tocar, ADR-006). Los hashes cambian al llevarlos a `feat/ola15-rendimiento-tipos`
+en H8, detrás del pin W-B0:
+
+| Historia | Commit (wip) | Qué |
+|---|---|---|
+| W-B1 (G84) | `e79a589` | `run_dump(reviewed=…)` usa la huella de util_bbdd guardada en la vista previa: aplicar no replanifica |
+| W-B2 (G85) | `e3ae4de` | `row_count` exacto o estimado en la vista previa; «≈» en la tabla y en el total |
+| W-B3 (G86) | `6c609b6` | Insert en paralelo con `_stream(parallel=…)` sin concatenar; «Desactivar índices» con «Paralelo» |
+| W-B4 (G87) | `a16d40b` | `target_version`, `min_version`/`value_adapters`, `numeric_fallback`, `oracle_length_semantics`, `oracle_max_string_size` |
+| W-B5 (G88) | `44fa10b` | Grupo «Datos y tipos», `server_side_copy`, `max_chunk_mb`, avisos del plan en la vista previa, opciones por motor |
+| W-B6 (G89) | `b924ed8` | `column_overrides`, pestaña «Tipos elegibles» y «Replanificar» |
+| W-B7 | `1a6a3cc` | GAPS G84-G89, cabecera (9.1.0) y registro en `UTIL_BBDD_GAPS_PLAN.md` |
+
+Cierre de H6 (2026-12-18), sobre `1a6a3cc`: backend `ruff format --check`, `ruff check`, `mypy` y
+`export_openapi --check` limpios; `pytest` 1093 pasados y 111 saltados (los del banco sin contraseña). Frontend
+`typecheck`, `eslint`, `format:check` y `build` limpios; `vitest` 361 de 361 con `--maxWorkers=6`. `test:coverage` con
+los workers por defecto da timeouts de 5 s por carga; con `--maxWorkers=4` queda uno, «envía los parámetros tipados y
+abre el detalle» (5,07 s), que solo tarda 3–4 s, igual que en la base `ff426c3`: no es una regresión.
 
 Desviaciones del plan:
 
@@ -160,6 +180,17 @@ Desviaciones del plan:
 - **L3.3c, hallazgo fuera de alcance**: `NVARCHAR(n)` de SQL Server va a `NVARCHAR2(n)`; con el juego nacional
   `AL16UTF16` y `MAX_STRING_SIZE=STANDARD` el máximo es 2000 caracteres, así que `NVARCHAR(2001..4000)` falla al crear
   la tabla en Oracle. Es anterior a la ola; queda anotado para una historia propia. El banco de Oracle es `STANDARD`.
+- **W-B5**: las opciones que solo aplican a un motor (`PARAM_ENGINES` en `launchLayout.ts`) se ocultan **y no se
+  envían**; antes, las de origen Oracle de la migración se ocultaban pero viajaban con su valor por defecto. La vista
+  previa muestra los avisos del plan que la web no cubría (`SHOWN_PLAN_WARNINGS` excluye los que ya tenían su propio
+  aviso); con origen SQLite aparece el aviso general `SQLITE_SOURCE` de util_bbdd (se ajustó el test de la API que
+  exigía que no hubiera ninguno).
+- **W-B6**: «Replanificar» lanza otro `migrate_plan` con los parámetros del plan y `column_overrides`; las elecciones
+  que no casan con ninguna columna listada (p. ej. con schema) se conservan. El patrón del parámetro va sin `{1,4000}`
+  (con `\w` Unicode, pydantic-core supera su límite de tamaño de regex) y el tope pasa a `max_length=4000`.
+- **W-B5/W-B6, separación de commits**: repartir fragmentos con `git diff -U0` + `git apply --cached --unidiff-zero`
+  rompió `jobs.py` y desordenó `operations.py`. Se reconstruyeron los ficheros compartidos desde la versión completa
+  (stash) quitando los bloques de W-B6, y el contrato se regeneró desde el código.
 - **Entorno**: solo está instalado el driver ODBC antiguo «SQL Server», sin ODBC 17/18, así que las mediciones con
   pyodbc (puerta de L1.1, P-08 de L1.4) no son representativas. Las de SQL Server usan pymssql.
 
