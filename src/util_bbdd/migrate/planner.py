@@ -12,6 +12,7 @@ from typing import Any, Literal
 from util_bbdd._core.exceptions import InvalidArgumentError
 
 from ..metadata.table_filter import TableFilter
+from ._column_overrides import internal_fk_columns, parse_column_overrides, resolve_column_overrides
 from ._compat.default_normalizer import normalize_default
 from ._compat.identifier_rules import check_identifier, find_case_insensitive_collisions
 from ._compat.type_choices import (
@@ -137,6 +138,13 @@ class MigrationPlanner:
         target_version: Versión del motor destino (p. ej. ``"10.11"``, ``"23"``, ``"16.0"``; 9.1.0). Con ella,
             ``type_overrides`` rechaza una alternativa que exige una versión mayor (``TypeChoice.min_version``). Sin
             ella no se comprueba la versión, solo que el motor tenga el tipo (MySQL no tiene ``UUID``).
+        column_overrides: Tipo destino elegido por columna (9.1.0), con claves ``"TABLA.COLUMNA"`` o
+            ``"ESQUEMA.TABLA.COLUMNA"`` y los nombres del origen, p. ej. ``{"CLIENTES.ACTIVO": "BOOLEAN"}``. Gana a
+            ``type_overrides``, con las mismas alternativas (las del tipo origen de la columna). La columna se busca al
+            planificar: una que no existe, una FK hacia otra tabla del esquema (toma el tipo de la referenciada) o un
+            tipo que no es una alternativa lanzan ``InvalidArgumentError`` en :meth:`plan`. Cada columna con
+            alternativas lleva un aviso ``TYPE_CHOICE_AVAILABLE`` (INFO) con ellas en ``proposals``, haya o no
+            ``column_overrides``; las cambiadas llevan además ``TYPE_OVERRIDDEN``.
 
     Raises:
         ValueError: Si source_engine o target_engine no están soportados,
@@ -166,6 +174,7 @@ class MigrationPlanner:
         numeric_fallback: NumericFallback = "DECIMAL(38,10)",
         oracle_length_semantics: OracleLengthSemantics = "CHAR",
         oracle_max_string_size: OracleMaxStringSize = 4000,
+        column_overrides: Mapping[str, str] | None = None,
     ) -> None:
         src = source_engine.strip().lower()
         tgt = target_engine.strip().lower()
@@ -238,7 +247,9 @@ class MigrationPlanner:
         self._type_overrides: dict[str, str] = resolve_overrides(
             src, tgt, type_overrides, target_version=target_version
         )
+        self._column_overrides = parse_column_overrides(column_overrides)
         extended = [s for s, t in self._type_overrides.items() if normalize_type(t) == ORACLE_EXTENDED_VARCHAR2]
+        extended += [o.key for o in self._column_overrides if normalize_type(o.target_type) == ORACLE_EXTENDED_VARCHAR2]
         if extended and oracle_max_string_size != 32767:
             raise InvalidArgumentError(
                 f"type_overrides: {ORACLE_EXTENDED_VARCHAR2} para {', '.join(extended)} exige "
@@ -624,7 +635,7 @@ class MigrationPlanner:
         # Con filtro se transforman también las tablas y vistas que quedan fuera (y se descartan después): las vistas
         # del plan se reescriben con los nombres y tipos de todo el schema, como sin filtro.
         transformed = transformer.transform(raw_tables)
-        self._apply_type_overrides(raw_tables, transformed)
+        self._apply_type_overrides(raw_tables, transformed, schema)
         # G28 (util_bbdd_web): la FK con el tipo destino de la columna referenciada, o ERROR si no se puede.
         align_fk_types(transformed)
         transformed_views = self._transform_views(transformer, raw_views, raw_tables, transformed, schema)
@@ -676,20 +687,39 @@ class MigrationPlanner:
             table_filter=table_filter,
             frontier=selection.frontier if selection is not None else [],
             type_overrides=dict(self._type_overrides),
+            column_overrides={o.key: o.target_type for o in self._column_overrides},
         )
 
-    def _apply_type_overrides(self, raw_tables: list[CanonicalTable], transformed: list[CanonicalTable]) -> None:
-        """Sustituye el tipo destino de las columnas cuyo tipo origen está en ``type_overrides`` (6.0.0).
+    def _apply_type_overrides(
+        self, raw_tables: list[CanonicalTable], transformed: list[CanonicalTable], schema: str
+    ) -> None:
+        """Aplica ``column_overrides`` y ``type_overrides`` (en ese orden de prioridad) y anota las elecciones posibles.
 
-        Va antes de ``align_fk_types``: como la elección es por tipo origen, la FK y la columna referenciada (del mismo
-        tipo origen) reciben el mismo tipo. El aviso ``TYPE`` del mapeo y su comentario DDL se sustituyen por un aviso
-        ``TYPE_OVERRIDDEN``.
+        Va antes de ``align_fk_types``: con ``type_overrides`` la FK y la columna referenciada (del mismo tipo origen)
+        reciben el mismo tipo, y con ``column_overrides`` la FK toma el de la referenciada (por eso no se admite una
+        FK interna como clave). El aviso ``TYPE`` del mapeo y su comentario DDL se sustituyen por ``TYPE_OVERRIDDEN``.
+        Cada columna con alternativas que no es FK interna lleva ``TYPE_CHOICE_AVAILABLE`` (INFO, 9.1.0).
         """
-        if not self._type_overrides:
+        available = {
+            choice.source_type: choice
+            for choice in _type_choices(self._source_engine, self._target_engine, target_version=self._target_version)
+        }
+        by_column = resolve_column_overrides(
+            self._column_overrides,
+            raw_tables,
+            schema=schema,
+            source_engine=self._source_engine,
+            target_engine=self._target_engine,
+            available=available,
+            target_version=self._target_version,
+        )
+        if not available and not by_column:
             return
         target_family = family(self._target_engine)
-        for raw_table, table in zip(raw_tables, transformed, strict=True):
-            for raw_column, column in zip(raw_table.columns, table.columns, strict=True):
+        table_names = {table.name.casefold() for table in raw_tables}
+        for t, (raw_table, table) in enumerate(zip(raw_tables, transformed, strict=True)):
+            fk_columns = internal_fk_columns(raw_table, table_names)
+            for c, (raw_column, column) in enumerate(zip(raw_table.columns, table.columns, strict=True)):
                 choice = choice_for(
                     self._source_engine,
                     self._target_engine,
@@ -700,26 +730,53 @@ class MigrationPlanner:
                         display_width=raw_column.display_width,
                     ),
                 )
-                if choice is None or choice.source_type not in self._type_overrides:
+                if choice is None:
                     continue
-                chosen = self._type_overrides[choice.source_type]
-                new_type = choice.render(chosen, raw_column.fractional_precision, target_family)
-                previous = column.target_type
-                column.target_type = new_type
-                column.ddl_comment = None
-                column.warnings = [w for w in column.warnings if w.category != "TYPE"]
-                column.warnings.append(
-                    MigrationWarning(
-                        table=raw_table.name,
-                        column=raw_column.name,
-                        category="TYPE",
-                        source_type=raw_column.source_type,
-                        target_type=new_type,
-                        code="TYPE_OVERRIDDEN",
-                        message=(f"{raw_column.source_type} → {new_type} por type_overrides (por defecto, {previous})"),
-                        severity="INFO",
+                chosen: str | None = None
+                if (c_override := by_column.get((t, c))) is not None:
+                    chosen, origin = c_override.override.target_type, f"column_overrides[{c_override.override.key!r}]"
+                elif choice.source_type in self._type_overrides:
+                    chosen, origin = self._type_overrides[choice.source_type], "type_overrides"
+                if chosen is not None:
+                    new_type = choice.render(chosen, raw_column.fractional_precision, target_family)
+                    previous = column.target_type
+                    column.target_type = new_type
+                    column.ddl_comment = None
+                    column.warnings = [w for w in column.warnings if w.category != "TYPE"]
+                    column.warnings.append(
+                        MigrationWarning(
+                            table=raw_table.name,
+                            column=raw_column.name,
+                            category="TYPE",
+                            source_type=raw_column.source_type,
+                            target_type=new_type,
+                            code="TYPE_OVERRIDDEN",
+                            message=f"{raw_column.source_type} → {new_type} por {origin} (por defecto, {previous})",
+                            severity="INFO",
+                        )
                     )
-                )
+                engine_choice = available.get(choice.source_type)
+                if (
+                    engine_choice is not None
+                    and engine_choice.alternatives
+                    and raw_column.name.casefold() not in fk_columns
+                ):
+                    column.warnings.append(
+                        MigrationWarning(
+                            table=raw_table.name,
+                            column=raw_column.name,
+                            category="TYPE",
+                            source_type=raw_column.source_type,
+                            target_type=column.target_type,
+                            code="TYPE_CHOICE_AVAILABLE",
+                            message=(
+                                f"{raw_column.source_type} admite otro tipo destino con column_overrides "
+                                f"({engine_choice.reason})"
+                            ),
+                            severity="INFO",
+                            proposals=(engine_choice.default, *engine_choice.alternatives),
+                        )
+                    )
 
 
 class _FilterSelection:

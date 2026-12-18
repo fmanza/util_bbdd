@@ -161,6 +161,22 @@ aviso.
   alternativa en `type_overrides` (`MIGRATE_TYPE_OVERRIDE_UNAVAILABLE`); sin `target_version` solo se comprueba el motor.
 - Cada columna cambiada lleva un aviso `TYPE_OVERRIDDEN` (`INFO`) en lugar del aviso del mapeo; `plan.type_overrides`
   guarda la elección y viaja en `to_dict()`/`from_dict()`.
+- **Por columna (9.1.0)**: `column_overrides={"TABLA.COLUMNA": tipo}` (o `"ESQUEMA.TABLA.COLUMNA"`, con los nombres del
+  origen) elige el tipo de una sola columna y gana a `type_overrides`. Admite las mismas alternativas, las del tipo origen
+  de la columna. La columna se busca en `plan()`, primero con las mayúsculas exactas y si no sin distinguirlas:
+  - una que no existe: `MIGRATE_COLUMN_OVERRIDE_UNKNOWN_COLUMN`;
+  - una FK hacia otra tabla del esquema: `MIGRATE_COLUMN_OVERRIDE_FK_COLUMN`, porque toma el tipo de la columna
+    referenciada (elige el tipo en esa);
+  - una sin alternativas: `MIGRATE_COLUMN_OVERRIDE_NO_CHOICES`;
+  - un tipo que no es una alternativa: `MIGRATE_COLUMN_OVERRIDE_INVALID` o `MIGRATE_COLUMN_OVERRIDE_UNAVAILABLE`.
+
+  Cada columna con alternativas (salvo las FK internas) lleva un aviso `TYPE_CHOICE_AVAILABLE` (`INFO`) con el tipo por
+  defecto y las alternativas en `proposals`, para pintar un selector por columna. `plan.column_overrides` viaja en
+  `to_dict()`/`from_dict()`; sin la opción, el DDL y la huella no cambian.
+
+```python
+planner = MigrationPlanner("mariadb", "oracle", column_overrides={"PEDIDOS.BAJA": "DATE"})
+```
 - **Cambio de comportamiento en 6.0.0**: sin `type_overrides`, `DATETIME(n)` de MariaDB/MySQL con fracciones va a
   `TIMESTAMP(n)` y `DATETIME` de SQL Server a `TIMESTAMP(3)` (hasta 5.10.0 iban a `DATE` y se perdían las fracciones).
 
@@ -318,7 +334,7 @@ Cada aviso (`MigrationWarning`) indica **qué** es con `category` y, cuando trat
 `target_type` es el tipo destino en `TYPE`, el nombre nuevo en `IDENTIFIER` y una etiqueta legible en el resto
 (`"VIEW (reescrita)"`, `"(no body)"`…), cuyo texto puede cambiar. Para filtrar esos avisos en código, usa `code`
 (desde 0.22.0): un subtipo estable dentro de la categoría. Los avisos de tipos e identificadores no llevan código
-(`None`), salvo `TYPE_OVERRIDDEN`.
+(`None`), salvo `TYPE_OVERRIDDEN` y `TYPE_CHOICE_AVAILABLE`.
 
 | `code` | `category` | Qué indica |
 |---|---|---|
@@ -330,7 +346,8 @@ Cada aviso (`MigrationWarning`) indica **qué** es con `category` y, cuando trat
 | `FK_TYPE_ALIGNED` | `FOREIGN_KEY` | La columna FK toma el tipo destino de la columna que referencia (`INFO`, 4.3.0) |
 | `FK_TYPE_UNRESOLVED` | `FOREIGN_KEY` | La columna FK no puede tomar ese tipo: referenciada inexistente u omitida, o dos FK hacia tipos distintos (`ERROR`, 4.3.0) |
 | `INDEX_EXPRESSION_SKIPPED` | `INDEX` | Índice sobre expresiones que no se migra (crearlo a mano) |
-| `TYPE_OVERRIDDEN` | `TYPE` | Tipo destino elegido con `type_overrides` (`INFO`, 6.0.0); el único aviso de tipos con código |
+| `TYPE_CHOICE_AVAILABLE` | `TYPE` | La columna admite otro tipo destino con `column_overrides`; el tipo por defecto y las alternativas van en `proposals` (`INFO`, 9.1.0) |
+| `TYPE_OVERRIDDEN` | `TYPE` | Tipo destino elegido con `type_overrides` o `column_overrides` (`INFO`, 6.0.0) |
 | `VIEW_PASSTHROUGH` | `VIEW` | Vista copiada sin reescribir por la estrategia `"passthrough"` (o sin sqlglot) |
 | `VIEW_NOT_REWRITTEN` | `VIEW` | Vista sin traducción fiable, copiada sin reescribir (motivo en `message`) |
 | `VIEW_REWRITTEN` | `VIEW` | Vista reescrita con sqlglot (`INFO`) |

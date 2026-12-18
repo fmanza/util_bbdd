@@ -81,6 +81,7 @@ Una opción que no corresponde al par se acepta y no tiene efecto.
 | `oracle_identity_mode` | Destino Oracle | `sequence_trigger` | Acepta `sequence_trigger` o `identity_by_default_on_null`. Otro valor lanza `MIGRATE_ORACLE_IDENTITY_MODE_INVALID` |
 | `view_strategy` | Todos los pares | `auto` | Acepta `auto`, `transpile` o `passthrough`. Ver [API Vistas](migrate_views.md) |
 | `type_overrides` | Todos los pares | `None` | Las alternativas válidas de cada par las da `MigrationPlanner.type_choices(origen, destino)`. MySQL ↔ MariaDB no tiene ninguna |
+| `column_overrides` | Todos los pares | `None` | 9.1.0. Tipo destino por columna (`"TABLA.COLUMNA"` o `"ESQUEMA.TABLA.COLUMNA"`), con las alternativas de su tipo origen; gana a `type_overrides`. Se valida en `plan()` (`MIGRATE_COLUMN_OVERRIDE_*`). Las columnas elegibles llevan el aviso `TYPE_CHOICE_AVAILABLE` |
 
 ### Rutinas
 

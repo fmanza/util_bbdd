@@ -49,6 +49,12 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
   memoria. Como la ruta paralela de `*_from_df`, deja de ser atómica: si un bloque falla, los demás quedan confirmados
   y se lanza `ParallelLoadError`. Sin `parallel`, todo sigue en serie y atómico. Por debajo,
   `ParallelBulkLoader.load_chunks(operation, tabla, chunks)`.
+- `MigrationPlanner(column_overrides={"TABLA.COLUMNA": tipo})` (L3.6, TY-13 B5): tipo destino por columna (también
+  `"ESQUEMA.TABLA.COLUMNA"`), con las alternativas de `type_overrides` para su tipo origen, y gana a éste. Se valida al
+  planificar: códigos `MIGRATE_COLUMN_OVERRIDE_{NOT_TEXT,KEY_INVALID,UNKNOWN_COLUMN,FK_COLUMN,NO_CHOICES,INVALID,
+  UNAVAILABLE}`. Cada columna con alternativas lleva el aviso nuevo `TYPE_CHOICE_AVAILABLE` (`INFO`, código nuevo de
+  `WarningCode`) con ellas en `proposals`, también sin la opción; el DDL y la huella no cambian sin ella.
+  `MigrationPlan.column_overrides` viaja en `to_dict()`/`from_dict()` (vacío en los planes de 9.0.x).
 - `MigrationPlanner(number_fallback="NUMERIC")` (L3.3a, TY-02): el `NUMBER` de Oracle sin precisión va al tipo exacto
   más amplio del destino (`NUMERIC` en PostgreSQL, `DECIMAL(65,30)` en MariaDB/MySQL, `NUMERIC(38,10)` en SQL
   Server). `MigrationPlanner(numeric_fallback=…)` (TY-06) elige el tipo del `NUMERIC` sin precisión de PostgreSQL

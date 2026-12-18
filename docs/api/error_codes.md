@@ -136,6 +136,12 @@ faltar en uno de ellos: compruébala con `exc.params.get(...)`).
 | `MIGRATE_COLLATION_CHARSET_MISMATCH` | `InvalidArgumentError` | `charset`, `collation`, `supported` | `util_bbdd.migrate.charset` |
 | `MIGRATE_COLLATION_NOT_IN_MYSQL` | `InvalidArgumentError` | `collation`, `suggested` | `util_bbdd.migrate.charset` |
 | `MIGRATE_COLLATION_UNSUPPORTED` | `InvalidArgumentError` | `collation`, `supported` | `util_bbdd.migrate.charset` |
+| `MIGRATE_COLUMN_OVERRIDE_FK_COLUMN` | `InvalidArgumentError` | `column`, `key`, `table` | `util_bbdd.migrate._column_overrides` |
+| `MIGRATE_COLUMN_OVERRIDE_INVALID` | `InvalidArgumentError` | `key`, `source_type`, `target_type`, `valid` | `util_bbdd.migrate._column_overrides` |
+| `MIGRATE_COLUMN_OVERRIDE_KEY_INVALID` | `InvalidArgumentError` | `key`, `target_type` | `util_bbdd.migrate._column_overrides` |
+| `MIGRATE_COLUMN_OVERRIDE_NOT_TEXT` | `InvalidArgumentTypeError` | `key`, `target_type` | `util_bbdd.migrate._column_overrides` |
+| `MIGRATE_COLUMN_OVERRIDE_NO_CHOICES` | `InvalidArgumentError` | `key`, `source_type` | `util_bbdd.migrate._column_overrides` |
+| `MIGRATE_COLUMN_OVERRIDE_UNKNOWN_COLUMN` | `InvalidArgumentError` | `key`, `schema` | `util_bbdd.migrate._column_overrides` |
 | `MIGRATE_ENGINE_PAIR_UNSUPPORTED` | `InvalidArgumentError` | `source_engine`, `target_engine` | `util_bbdd.migrate.planner` |
 | `MIGRATE_NUMBER_FALLBACK_INVALID` | `InvalidArgumentError` | `supported`, `value` | `util_bbdd.migrate.planner` |
 | `MIGRATE_NUMERIC_FALLBACK_INVALID` | `InvalidArgumentError` | `supported`, `value` | `util_bbdd.migrate.planner` |
@@ -153,7 +159,6 @@ faltar en uno de ellos: compruébala con `exc.params.get(...)`).
 | `MIGRATE_TYPE_OVERRIDE_NEEDS_EXTENDED` | `InvalidArgumentError` | `source_types`, `target_type` | `util_bbdd.migrate.planner` |
 | `MIGRATE_TYPE_OVERRIDE_NOT_TEXT` | `InvalidArgumentTypeError` | `source_type`, `target_type` | `util_bbdd.migrate._compat.type_choices` |
 | `MIGRATE_TYPE_OVERRIDE_NO_CHOICES` | `InvalidArgumentError` | `available`, `source_engine`, `source_type`, `target_engine` | `util_bbdd.migrate._compat.type_choices` |
-| `MIGRATE_TYPE_OVERRIDE_UNAVAILABLE` | `InvalidArgumentError` | `min_version`, `source_type`, `target_engine`, `target_type`, `target_version` | `util_bbdd.migrate._compat.type_choices` |
 | `MIGRATE_VALIDATE_VIEWS_NEEDS_TARGET` | `InvalidArgumentError` | `target_engine` | `util_bbdd.migrate.views.validation` |
 | `MIGRATE_VIEW_STRATEGY_INVALID` | `InvalidArgumentError` | `strategy`, `supported` | `util_bbdd.migrate.views._dialects` |
 | `OPTION_NOT_A_PATH` | `InvalidArgumentError` | `option`, `type` | `util_bbdd._core.validation.paths` |

@@ -77,6 +77,7 @@ WarningCode = Literal[
     "TABLE_NO_COLUMNS",
     "INDEX_EXPRESSION_SKIPPED",
     "TYPE_OVERRIDDEN",
+    "TYPE_CHOICE_AVAILABLE",
 ]
 """Subtipo estable de un aviso dentro de su categoría (0.22.0, E1).
 
@@ -131,7 +132,8 @@ class MigrationWarning:
         source_type: Tipo de datos en el origen, cuando el aviso trata de uno (``TYPE``, ``DEFAULT``, ``AUTO_INCREMENT``).
         proposals: Alternativas propuestas.
         code: Subtipo estable del aviso (:data:`WarningCode`, 0.22.0); ``None`` en los de tipos e identificadores,
-            salvo ``TYPE_OVERRIDDEN`` (tipo destino elegido con ``type_overrides``, 6.0.0).
+            salvo ``TYPE_OVERRIDDEN`` (tipo destino elegido con ``type_overrides`` o ``column_overrides``, 6.0.0) y
+            ``TYPE_CHOICE_AVAILABLE`` (columna con alternativas para ``column_overrides`` en ``proposals``, 9.1.0).
     """
 
     table: str
@@ -367,6 +369,8 @@ class MigrationPlan:
     frontier: list[str] = field(default_factory=list)
     #: Tipos destino elegidos por tipo origen (``MigrationPlanner(type_overrides=...)``, 6.0.0), ya validados.
     type_overrides: dict[str, str] = field(default_factory=dict)
+    #: Tipos destino elegidos por columna (``MigrationPlanner(column_overrides=...)``, 9.1.0), ya validados.
+    column_overrides: dict[str, str] = field(default_factory=dict)
 
     #: Identificador y versión del formato de :meth:`to_dict`. La versión sube solo si un lector de la anterior dejaría
     #: de entenderlo (campo renombrado o quitado, valor con otro significado); añadir un campo opcional no la sube.

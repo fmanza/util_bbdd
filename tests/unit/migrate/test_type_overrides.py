@@ -224,7 +224,10 @@ def test_override_changes_the_ddl(source: str, target: str, data_type: str, over
     column = next(c for c in plan.tables[0].columns if c.original_name == "F")
     assert column.target_type == expected
     assert column.ddl_comment is None
-    assert [(w.code, w.severity) for w in column.warnings if w.category == "TYPE"] == [("TYPE_OVERRIDDEN", "INFO")]
+    assert [(w.code, w.severity) for w in column.warnings if w.category == "TYPE"] == [
+        ("TYPE_OVERRIDDEN", "INFO"),
+        ("TYPE_CHOICE_AVAILABLE", "INFO"),  # 9.1.0 (L3.6)
+    ]
     assert any(expected in statement for statement in plan.emit_statements())
     assert plan.type_overrides == {source_key: override}
 

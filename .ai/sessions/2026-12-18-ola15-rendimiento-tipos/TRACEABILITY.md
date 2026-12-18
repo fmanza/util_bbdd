@@ -69,7 +69,8 @@ Commits de util_bbdd (rama `feat/ola15-rendimiento-tipos`):
 | L3.3c (TY-13 B3) | `0de8fe89` | `oracle_length_semantics`, `oracle_max_string_size` y `VARCHAR2(32767 CHAR)` elegible |
 | L3.3d (TY-07, TY-10) | `877a7657` | `bfile_mode`, `XMLTYPE` con `XMLSERIALIZE`, `rowversion` → `BINARY(8)`/`BYTEA`/`RAW(8)`; 2 casos nuevos en L0.2 |
 | L3.4 (TY-13 C) | `ea82cb85` | `TypeChoice.value_adapters`, `VALUE_ADAPTERS` en `bulk`, 8 alternativas con conversión; 8 casos nuevos en L0.2 (45/45) |
-| L3.5 (D-05) | (este commit) | `bulk_*_from_chunks(parallel=)` y `ParallelBulkLoader.load_chunks`: un bloque por partición, envío acotado a `2 × hilos`; `test_chunks_parallel.py` (6) |
+| L3.5 (D-05) | `03a2b759` | `bulk_*_from_chunks(parallel=)` y `ParallelBulkLoader.load_chunks`: un bloque por partición, envío acotado a `2 × hilos`; `test_chunks_parallel.py` (6) |
+| L3.6 (TY-13 B5) | (este commit) | `MigrationPlanner(column_overrides=)`, `migrate/_column_overrides.py`, aviso `TYPE_CHOICE_AVAILABLE`, `MigrationPlan.column_overrides` serializado; `test_column_overrides.py` (21) |
 
 Commits de util_bbdd_web (parte A, API ya publicada):
 
@@ -150,6 +151,11 @@ Desviaciones del plan:
   único del plan. La conversión no viaja con el plan: `bulk` la deduce del tipo de la columna destino (`UUID`,
   texto de longitud 1, texto, entero), así que también vale para un DDL creado a mano. Cambio de comportamiento:
   `timedelta` hacia texto pasa a ISO 8601 (9.0.1 escribía `'26:03:04'` hacia MariaDB y fallaba hacia SQL Server).
+- **L3.6**: una FK interna como clave se rechaza (`MIGRATE_COLUMN_OVERRIDE_FK_COLUMN`) en lugar de aceptarla:
+  `align_fk_types` le daría después el tipo de la referenciada y la elección se perdería sin aviso. Por lo mismo, esas
+  columnas no llevan `TYPE_CHOICE_AVAILABLE`. El aviso sale también sin `column_overrides` (el selector de la web lo
+  necesita en el primer plan): los planes de 9.1.0 tienen más avisos `INFO` que los de 9.0.1 (a anotar en H7). La
+  validación contra el esquema va en `plan()`, no en el constructor, que no conoce las tablas.
 - **L3.3c, hallazgo fuera de alcance**: `NVARCHAR(n)` de SQL Server va a `NVARCHAR2(n)`; con el juego nacional
   `AL16UTF16` y `MAX_STRING_SIZE=STANDARD` el máximo es 2000 caracteres, así que `NVARCHAR(2001..4000)` falla al crear
   la tabla en Oracle. Es anterior a la ola; queda anotado para una historia propia. El banco de Oracle es `STANDARD`.

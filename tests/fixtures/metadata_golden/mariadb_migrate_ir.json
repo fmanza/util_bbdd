@@ -233,6 +233,14 @@
     "ROUTINE_PASSTHROUGH:zz_mt_f:None",
     "ROUTINE_PASSTHROUGH:zz_mt_p:None",
     "ROUTINE_PASSTHROUGH:zz_mt_same:None",
+    "TYPE_CHOICE_AVAILABLE:zz_mt_types:bo",
+    "TYPE_CHOICE_AVAILABLE:zz_mt_types:dt",
+    "TYPE_CHOICE_AVAILABLE:zz_mt_types:js",
+    "TYPE_CHOICE_AVAILABLE:zz_mt_types:lt",
+    "TYPE_CHOICE_AVAILABLE:zz_mt_types:mt",
+    "TYPE_CHOICE_AVAILABLE:zz_mt_types:tm",
+    "TYPE_CHOICE_AVAILABLE:zz_mt_types:ts",
+    "TYPE_CHOICE_AVAILABLE:zz_mt_types:tx",
     "VIEW_ORACLE_SEMANTICS:zz_mt_v:None",
     "VIEW_REWRITTEN:zz_mt_v:None"
    ]
@@ -346,6 +354,8 @@
     "ROUTINE_PASSTHROUGH:zz_mt_f:None",
     "ROUTINE_PASSTHROUGH:zz_mt_p:None",
     "ROUTINE_PASSTHROUGH:zz_mt_same:None",
+    "TYPE_CHOICE_AVAILABLE:zz_mt_types:bo",
+    "TYPE_CHOICE_AVAILABLE:zz_mt_types:ts",
     "VIEW_REWRITTEN:zz_mt_v:None"
    ]
   },
@@ -462,6 +472,13 @@
     "ROUTINE_PASSTHROUGH:zz_mt_f:None",
     "ROUTINE_PASSTHROUGH:zz_mt_p:None",
     "ROUTINE_PASSTHROUGH:zz_mt_same:None",
+    "TYPE_CHOICE_AVAILABLE:zz_mt_types:bo",
+    "TYPE_CHOICE_AVAILABLE:zz_mt_types:js",
+    "TYPE_CHOICE_AVAILABLE:zz_mt_types:lt",
+    "TYPE_CHOICE_AVAILABLE:zz_mt_types:mt",
+    "TYPE_CHOICE_AVAILABLE:zz_mt_types:ti",
+    "TYPE_CHOICE_AVAILABLE:zz_mt_types:ts",
+    "TYPE_CHOICE_AVAILABLE:zz_mt_types:tx",
     "VIEW_REWRITTEN:zz_mt_v:None"
    ]
   }

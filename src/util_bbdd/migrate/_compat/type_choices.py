@@ -514,7 +514,7 @@ def resolve_overrides(
         if full is not None and full.accepts(raw_target) and (choice is None or not choice.accepts(raw_target)):
             # Una alternativa del catálogo que este motor o versión no tiene; el default siempre vale.
             if normalize_type(raw_target) != normalize_type(full.default):
-                _raise_unavailable(full, raw_target, target_engine, target_version)
+                raise_unavailable(full, raw_target, target_engine, target_version)
             resolved[source] = raw_target
             continue
         if choice is None:
@@ -547,9 +547,16 @@ def resolve_overrides(
     return resolved
 
 
-def _raise_unavailable(
-    choice: TypeChoice, target_type: str, target_engine: str, target_version: str | None
+def raise_unavailable(
+    choice: TypeChoice,
+    target_type: str,
+    target_engine: str,
+    target_version: str | None,
+    *,
+    option: str = "type_overrides",
+    code: str = "MIGRATE_TYPE_OVERRIDE_UNAVAILABLE",
 ) -> NoReturn:
+    """Lanza el error de una alternativa del catálogo que ``target_engine`` (o su ``target_version``) no tiene."""
     wanted = normalize_type(target_type)
     requires: dict[str, str] = {}
     for alternative, req in zip(choice.alternatives, choice._requires, strict=True):
@@ -562,8 +569,8 @@ def _raise_unavailable(
         else f"no existe en {target_engine} (solo en: {', '.join(f'{e} {v}+' for e, v in sorted(requires.items()))})"
     )
     raise InvalidArgumentError(
-        f"type_overrides: {target_type!r} para {choice.source_type} {detail}",
-        code="MIGRATE_TYPE_OVERRIDE_UNAVAILABLE",
+        f"{option}: {target_type!r} para {choice.source_type} {detail}",
+        code=code,
         params={
             "source_type": choice.source_type,
             "target_type": target_type,
@@ -617,6 +624,7 @@ __all__: list[str] = [
     "family",
     "normalize_type",
     "parse_version",
+    "raise_unavailable",
     "resolve_overrides",
     "type_choices",
 ]
