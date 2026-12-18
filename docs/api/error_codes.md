@@ -111,6 +111,7 @@ faltar en uno de ellos: compruébala con `exc.params.get(...)`).
 | `DUMP_JOURNAL_INVALID` | `InvalidArgumentError` | `error`, `journal` | `util_bbdd.dump._constraints` |
 | `DUMP_MANAGE_INDEXES_ALL_NEEDS_TRUNCATE` | `InvalidArgumentError` | — | `util_bbdd.dump._models` |
 | `DUMP_MANAGE_INDEXES_ALL_WITH_ISOLATE` | `InvalidArgumentError` | — | `util_bbdd.dump._models` |
+| `DUMP_MAX_CHUNK_BYTES_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.dump._models` |
 | `DUMP_PARALLEL_PK_RANGES_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.dump._models` |
 | `DUMP_ROW_COUNT_MODE_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.dump._models` |
 | `DUMP_SERVER_SIDE_COPY_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.dump._models` |

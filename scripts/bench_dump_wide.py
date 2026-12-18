@@ -181,6 +181,11 @@ def run_one(pair: str, profile: str, label: str) -> dict[str, Any]:
             tables=[TABLE],
             output_dir=work_dir,
             truncate_target=True,
+            # L2.5: tamaño de lote del volcado (por defecto el de DumpConfig) para medir memoria con lotes pequeños.
+            chunk_size=int(os.environ.get("BENCH_WIDE_CHUNK_SIZE", "5000")),
+            max_chunk_bytes=int(os.environ["BENCH_WIDE_MAX_CHUNK_BYTES"])
+            if "BENCH_WIDE_MAX_CHUNK_BYTES" in os.environ
+            else None,
         )
         result = DumpOrchestrator(cfg).run()
         record["total_s"] = round(perf_counter() - t0, 3)

@@ -21,6 +21,10 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
   `INSERT … SELECT` si la conexión del destino ve la tabla del origen; si no, o si el `INSERT` falla, va por la vía
   normal. 850K filas en el mismo servidor: PostgreSQL −60 %, MariaDB −64 %, Oracle −27 %. Por defecto `"off"`. Las
   tablas copiadas así no tienen registro en la auditoría de `bulk`.
+- `DumpConfig(max_chunk_bytes=…)` (L2.5, P-07): tope aproximado de bytes por lote de lectura; cada tabla con LOB
+  grandes se lee en lotes de `max_chunk_bytes // bytes por fila` filas (muestra de 32 filas), como mucho `chunk_size`.
+  BLOB de 4 KB–1 MB con 16 MiB: memoria pico −33 % hacia MariaDB y −36 % hacia PostgreSQL, y −9 % de tiempo. Con él no
+  se emite el aviso de `max_allowed_packet`. Por defecto `None` (como antes).
 - `MigrationPlanner.type_choices()` ofrece más tipos elegibles (L1.5, TY-13 nivel A): texto largo hacia Oracle como
   `VARCHAR2(4000 CHAR)` (en lugar de `CLOB`), hacia SQL Server como `VARCHAR(MAX)` (en lugar de `NVARCHAR(MAX)`),
   `UUID` nativo en MariaDB 10.7+, `JSON` desde `JSONB` hacia MariaDB/MySQL, `JSON` nativo de SQL Server 2025 y

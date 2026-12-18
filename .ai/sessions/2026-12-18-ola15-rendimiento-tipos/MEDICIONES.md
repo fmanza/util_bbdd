@@ -168,3 +168,17 @@ SUM(PK) y sonda de identidad). SQL Server no se midió: `bench_dump.py` usa pyod
 Puerta (−50 % en el mismo servidor): **superada** en PostgreSQL y MariaDB. En Oracle la copia se usa (no hay lectura ni
 escritura en el cliente), pero el `INSERT … SELECT` entre usuarios cuesta en el propio servidor. Opt-in (`"off"` por
 defecto), como decía el plan.
+
+## L2.5 · Lotes de lectura acotados por bytes (`max_chunk_bytes`)
+
+Spike (`build/logs/ola15/l25_wide/`): tabla ancha (400 filas, BLOB de 4 KB a 1 MB), `chunk_size` 5000 frente a 48 filas:
+memoria pico 435 → 275 MB hacia MariaDB (−37 %) y 434 → 323 MB hacia PostgreSQL (−25 %), sin errores.
+
+Implementación (`build/logs/ola15/l25_impl/`), 3 rondas alternas, por defecto frente a `max_chunk_bytes=16 MiB`:
+
+| Par | Por defecto: s · RSS MB | 16 MiB: s · RSS MB | Memoria | Tiempo |
+|---|---|---|---:|---:|
+| oracle:mariadb | 10,02–10,73 · 434 | 8,87–9,57 · 293 | −33 % | −9 % |
+| oracle:postgresql | 4,52–4,70 · 434 | 4,19–4,27 · 278 | −36 % | −9 % |
+
+Puerta (sin errores de paquete con LOB de 1 MB; memoria pico −30 %): **superada**. Opt-in (`None` por defecto).

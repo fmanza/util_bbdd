@@ -1030,6 +1030,45 @@ class DumpOrchestrator:
             rows_rejected=rows_rejected,
         )
 
+    #: Filas de la muestra con que :meth:`_table_chunk_size` estima el tamaño de fila.
+    _CHUNK_SAMPLE_ROWS: ClassVar[int] = 32
+
+    def _table_chunk_size(self, conn: Any, src_table: str, sql: str) -> int:
+        """Filas por lote de lectura de ``src_table``: ``chunk_size`` o, con ``max_chunk_bytes`` (L2.5), las que caben.
+
+        Lee una muestra de :attr:`_CHUNK_SAMPLE_ROWS` filas (``LIMIT``/``TOP``/``FETCH FIRST``) y estima los bytes por
+        fila (longitud de ``bytes`` y ``str``; 8 por cualquier otro valor). El lote de la tabla es
+        ``max_chunk_bytes // bytes_por_fila`` (al menos 1, como mucho ``chunk_size``). Se decide antes de abrir la
+        lectura porque los búferes del driver (``arraysize``, ``max_row_buffer``) se dimensionan con él.
+        """
+        cfg = self._cfg
+        limit = cfg.max_chunk_bytes
+        if limit is None:
+            return cfg.chunk_size
+        n = self._CHUNK_SAMPLE_ROWS
+        dialect = conn.dialect.name
+        if dialect == "mssql":
+            sample_sql = sql.replace("SELECT ", f"SELECT TOP {n} ", 1)
+        elif dialect == "oracle":
+            sample_sql = f"{sql} FETCH FIRST {n} ROWS ONLY"
+        else:
+            sample_sql = f"{sql} LIMIT {n}"
+        try:
+            rows = conn.execute(text(sample_sql)).fetchall()
+        except SQLAlchemyError:
+            self.logger.debug("%s: sin muestra para max_chunk_bytes; chunk_size=%d", src_table, cfg.chunk_size)
+            return cfg.chunk_size
+        if not rows:
+            return cfg.chunk_size
+        sizes = [sum(len(v) if isinstance(v, (bytes, bytearray, memoryview, str)) else 8 for v in row) for row in rows]
+        per_row = max(1, sum(sizes) // len(sizes))
+        size = max(1, min(cfg.chunk_size, limit // per_row))
+        if size < cfg.chunk_size:
+            self.logger.info(
+                "%s: lotes de %d filas (max_chunk_bytes=%d, ~%d bytes por fila)", src_table, size, limit, per_row
+            )
+        return size
+
     def _copy_in_server(
         self,
         src_table: str,
@@ -1097,10 +1136,11 @@ class DumpOrchestrator:
         error_msgs: list[str] = []
         try:
             with cfg.source_engine.connect() as conn:
-                chunks = self._typed_chunks(src_table, _read_chunks(conn, sql, cfg.chunk_size))
+                chunk_size = self._table_chunk_size(conn, src_table, sql)
+                chunks = self._typed_chunks(src_table, _read_chunks(conn, sql, chunk_size))
                 renamed: Iterator[pd.DataFrame] = (chunk[common_cols].rename(columns=col_name_map) for chunk in chunks)
                 write_batch = self._resolve_write_batch_size()
-                if write_batch > cfg.chunk_size:
+                if write_batch > chunk_size and chunk_size == cfg.chunk_size:
                     renamed = _rebatch(renamed, write_batch)
                 tracked: Iterator[pd.DataFrame] | None = None
                 try:
@@ -1189,6 +1229,9 @@ class DumpOrchestrator:
         bounds = DumpOrchestrator._compute_range_bounds(lo, hi, n_ranges)
         cols_quoted = ", ".join(quote_identifier(c, cfg.source_engine) for c in common_cols)
         write_batch = self._resolve_write_batch_size()
+        with cfg.source_engine.connect() as probe_conn:
+            chunk_size = self._table_chunk_size(probe_conn, src_table, f"SELECT {cols_quoted} FROM {table_quoted}")
+        rebatch = write_batch > chunk_size and chunk_size == cfg.chunk_size
 
         def _make_reader(low: int, high: int, is_last: bool) -> Callable[[], Iterator[pd.DataFrame]]:
             op = "<=" if is_last else "<"
@@ -1199,10 +1242,10 @@ class DumpOrchestrator:
                     chunks = (
                         chunk[common_cols].rename(columns=col_name_map)
                         for chunk in self._typed_chunks(
-                            src_table, _read_chunks(conn, sql, cfg.chunk_size, {"lo": low, "hi": high})
+                            src_table, _read_chunks(conn, sql, chunk_size, {"lo": low, "hi": high})
                         )
                     )
-                    yield from _rebatch(chunks, write_batch) if write_batch > cfg.chunk_size else chunks
+                    yield from _rebatch(chunks, write_batch) if rebatch else chunks
 
             return _reader
 
@@ -1901,8 +1944,8 @@ class DumpOrchestrator:
         tabla tuviera esas columnas (sin ellas, lotes de 5000 no dieron errores).
         """
         engine = self._cfg.target_engine
-        if engine.dialect.name not in MYSQL_FAMILY:
-            return
+        if engine.dialect.name not in MYSQL_FAMILY or self._cfg.max_chunk_bytes is not None:
+            return  # con max_chunk_bytes el lote ya se acota por bytes (L2.5)
         batch = self._resolve_write_batch_size()
         if batch <= 1000:
             return
