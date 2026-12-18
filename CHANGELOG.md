@@ -47,7 +47,8 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 - `BulkCrud.bulk_{insert,update,delete}_from_chunks(parallel=ParallelOptions(...))` (L3.5, D-05): cada bloque se
   carga en su hilo y su transacción, sin juntar la secuencia en un DataFrame; como mucho `2 × hilos` bloques en
   memoria. Como la ruta paralela de `*_from_df`, deja de ser atómica: si un bloque falla, los demás quedan confirmados
-  y se lanza `ParallelLoadError`. Sin `parallel`, todo sigue en serie y atómico. Por debajo,
+  y se lanza `ParallelLoadError`. Sin `parallel`, o si el plan da un hilo (SQLite, `require_atomic=True`, combinación
+  sin medición…), sigue en serie y atómico. Por debajo,
   `ParallelBulkLoader.load_chunks(operation, tabla, chunks)`.
 - `MigrationPlanner(column_overrides={"TABLA.COLUMNA": tipo})` (L3.6, TY-13 B5): tipo destino por columna (también
   `"ESQUEMA.TABLA.COLUMNA"`), con las alternativas de `type_overrides` para su tipo origen, y gana a éste. Se valida al

@@ -104,6 +104,29 @@ class TestChunksInParallel:
         assert crud.last_parallel_result is None
 
 
+class TestSerialWhenThePlanGivesOneThread:
+    """Con un hilo (SQLite, ``require_atomic``, ``mode="off"``…) la vía por bloques sigue en serie y atómica."""
+
+    @pytest.mark.parametrize(
+        "options",
+        [ParallelOptions(max_workers=2), ParallelOptions(max_workers=2, require_atomic=True)],
+        ids=["un_escritor", "require_atomic"],
+    )
+    def test_a_failing_chunk_rolls_back_the_whole_sequence(
+        self, engine: Engine, options: ParallelOptions, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        if options.require_atomic:  # que el motor no sea el motivo
+            monkeypatch.setattr(parallel_planner, "SINGLE_WRITER_DIALECTS", frozenset())
+        crud = _crud(engine)
+        crud.bulk_insert_from_chunks(iter([_items([5])]), "items")
+        with pytest.raises(Exception) as info:
+            crud.bulk_insert_from_chunks(_chunks(1, 13, 4), "items", parallel=options)
+
+        assert not isinstance(info.value, ParallelLoadError)
+        assert [row[0] for row in _rows(engine)] == [5]
+        assert crud.last_parallel_result is None
+
+
 class TestBoundedReading:
     def test_never_reads_more_than_twice_the_workers_ahead(
         self, engine: Engine, monkeypatch: pytest.MonkeyPatch

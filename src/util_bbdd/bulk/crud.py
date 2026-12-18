@@ -667,7 +667,7 @@ class BulkCrud:
         if parallel is not None:
             if index_mode is not None:
                 parallel = replace(parallel, disable_indexes=index_mode)
-            return self.__chunks_in_parallel(
+            loaded = self.__chunks_in_parallel(
                 chunks,
                 tabla_destino,
                 "insert",
@@ -677,6 +677,8 @@ class BulkCrud:
                 override_identity=override_identity,
                 exclude_autoincrement_pk=exclude_autoincrement_pk,
             )
+            if loaded is not None:
+                return loaded
         tabla: Table = self.reflect_table(tabla_destino)
         total: int = 0
         resolved: tuple[Any, list[str]] | None = None
@@ -770,8 +772,16 @@ class BulkCrud:
         Raises:
             OperationCancelledError: Si ``cancel_token`` se cancela (antes de empezar o entre lotes).
         """
-        if parallel is not None:
-            return self.__chunks_in_parallel(chunks, tabla_destino, "update", parallel, on_progress, cancel_token)
+        if (
+            parallel is not None
+            and (
+                loaded := self.__chunks_in_parallel(
+                    chunks, tabla_destino, "update", parallel, on_progress, cancel_token
+                )
+            )
+            is not None
+        ):
+            return loaded
         return self.__stream_operation(chunks, tabla_destino, "update", on_progress, cancel_token)
 
     @medir_tiempo()
@@ -801,8 +811,16 @@ class BulkCrud:
         Raises:
             OperationCancelledError: Si ``cancel_token`` se cancela (antes de empezar o entre lotes).
         """
-        if parallel is not None:
-            return self.__chunks_in_parallel(chunks, tabla_destino, "delete", parallel, on_progress, cancel_token)
+        if (
+            parallel is not None
+            and (
+                loaded := self.__chunks_in_parallel(
+                    chunks, tabla_destino, "delete", parallel, on_progress, cancel_token
+                )
+            )
+            is not None
+        ):
+            return loaded
         return self.__stream_operation(chunks, tabla_destino, "delete", on_progress, cancel_token)
 
     def __stream_operation(
@@ -1304,14 +1322,17 @@ class BulkCrud:
         *,
         override_identity: bool = False,
         exclude_autoincrement_pk: bool = False,
-    ) -> int:
-        """``bulk_*_from_chunks(parallel=...)``: cada bloque en su hilo y su transacción (L3.5, D-05)."""
+    ) -> int | None:
+        """``bulk_*_from_chunks(parallel=...)``: cada bloque en su hilo y su transacción (L3.5, D-05).
+
+        Devuelve ``None`` sin leer ningún bloque si el plan da un solo hilo (motor de un escritor, ``require_atomic``,
+        ``mode="off"``, combinación sin medición…): el llamador sigue por la vía en serie, atómica.
+        """
         # Diferido: parallel_loader importa BulkCrud.
         from ._execution.parallel_loader import ParallelBulkLoader
 
         self.__ensure_no_open_session(f"bulk_{operation}_from_chunks")
         options = self._options
-        self._session.rows.start_operation()
         loader = ParallelBulkLoader(
             self.engine,
             batch=options.batch,
@@ -1321,6 +1342,11 @@ class BulkCrud:
             parallel=parallel,
         )
         loader._temp_tables_allowed = self._temp_tables_allowed  # noqa: SLF001 — mismo paquete (bulk)
+        plan = loader._plan(operation, tabla_destino, loader._max_workers)  # noqa: SLF001 — mismo paquete (bulk)
+        if not plan.parallel:
+            self.logger.debug(f"bulk {operation.upper()} por bloques en serie: {'; '.join(plan.reasons)}")
+            return None
+        self._session.rows.start_operation()
         with (
             closing_iterable(chunks) as items,
             self.__progress_scope(tabla_destino, None, on_progress, cancel_token) as progress,
@@ -1333,6 +1359,7 @@ class BulkCrud:
                 items,
                 override_identity=override_identity,
                 exclude_autoincrement_pk=exclude_autoincrement_pk,
+                plan=plan,
             )
             self.__record_parallel_result(result, tabla_destino, operation, progress)
         return result.total_rows

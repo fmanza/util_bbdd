@@ -447,6 +447,7 @@ class ParallelBulkLoader:
         *,
         override_identity: bool = False,
         exclude_autoincrement_pk: bool = False,
+        plan: ParallelPlan | None = None,
     ) -> ParallelLoadResult:
         """Carga una secuencia de bloques en paralelo: cada bloque es una partición, en su hilo y su transacción (9.1.0).
 
@@ -462,6 +463,8 @@ class ParallelBulkLoader:
             chunks: Bloques con el mismo conjunto de columnas (``pandas.read_sql(..., chunksize=N)``, un CSV por partes…).
             override_identity: Como en :meth:`load`.
             exclude_autoincrement_pk: Como en :meth:`load`.
+            plan: Plan ya calculado (``BulkCrud`` lo calcula antes para seguir en serie si da un hilo); ``None``: se
+                calcula aquí. Con un hilo, cada bloque sigue yendo en su propia transacción.
 
         Returns:
             ``ParallelLoadResult`` con un ``PartitionResult`` por bloque (``index`` = posición del bloque).
@@ -474,6 +477,7 @@ class ParallelBulkLoader:
             override_identity=override_identity,
             exclude_autoincrement_pk=exclude_autoincrement_pk,
             partitions_hint=self._max_workers,
+            plan=plan,
         )
 
     def _run(
@@ -486,6 +490,7 @@ class ParallelBulkLoader:
         override_identity: bool = False,
         exclude_autoincrement_pk: bool = False,
         partitions_hint: int | None = None,
+        plan: ParallelPlan | None = None,
     ) -> ParallelLoadResult:
         """Ejecuta ``operation`` en paralelo sobre las particiones (común a :meth:`load`, :meth:`update`, :meth:`delete`).
 
@@ -508,7 +513,8 @@ class ParallelBulkLoader:
         # Un run_id por carga (o el recibido); se pasa a cada partición, sin estado compartido entre cargas.
         run_id: str | None = None if audit.sink is None else (audit.run_id or uuid.uuid4().hex)
 
-        plan = self._plan(operation, tabla_destino, partitions_hint)
+        if plan is None:
+            plan = self._plan(operation, tabla_destino, partitions_hint)
         result = ParallelLoadResult(audit_run_id=run_id, plan=plan)
         t_start = time.perf_counter()
         workers = plan.workers

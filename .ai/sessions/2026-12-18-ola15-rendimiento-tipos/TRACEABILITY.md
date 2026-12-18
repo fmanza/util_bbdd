@@ -70,7 +70,8 @@ Commits de util_bbdd (rama `feat/ola15-rendimiento-tipos`):
 | L3.3d (TY-07, TY-10) | `877a7657` | `bfile_mode`, `XMLTYPE` con `XMLSERIALIZE`, `rowversion` → `BINARY(8)`/`BYTEA`/`RAW(8)`; 2 casos nuevos en L0.2 |
 | L3.4 (TY-13 C) | `ea82cb85` | `TypeChoice.value_adapters`, `VALUE_ADAPTERS` en `bulk`, 8 alternativas con conversión; 8 casos nuevos en L0.2 (45/45) |
 | L3.5 (D-05) | `03a2b759` | `bulk_*_from_chunks(parallel=)` y `ParallelBulkLoader.load_chunks`: un bloque por partición, envío acotado a `2 × hilos`; `test_chunks_parallel.py` (6) |
-| L3.6 (TY-13 B5) | (este commit) | `MigrationPlanner(column_overrides=)`, `migrate/_column_overrides.py`, aviso `TYPE_CHOICE_AVAILABLE`, `MigrationPlan.column_overrides` serializado; `test_column_overrides.py` (21) |
+| L3.6 (TY-13 B5) | `ab272240` | `MigrationPlanner(column_overrides=)`, `migrate/_column_overrides.py`, aviso `TYPE_CHOICE_AVAILABLE`, `MigrationPlan.column_overrides` serializado; `test_column_overrides.py` (21) |
+| L3.5 corrección | (este commit) | `bulk_*_from_chunks(parallel=)` con un plan de un hilo sigue en serie y atómica (antes, una transacción por bloque); hallado al preparar W-B3 |
 
 Commits de util_bbdd_web (parte A, API ya publicada):
 
