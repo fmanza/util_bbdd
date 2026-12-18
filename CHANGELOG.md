@@ -24,6 +24,11 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
   valores negativos de MariaDB (-128..127) fallaban al cargar; antes solo había un aviso. `TINYINT` sigue disponible con
   `type_overrides={"TINYINT": "TINYINT"}` (código de elección nuevo `TYPE_CHOICE_NARROWER_RANGE`). **Cambia el DDL
   generado** y la fixture `tests/fixtures/migrate_type_maps.json` (regenerada a mano: solo cambia esa entrada).
+- `MigrationPlanner` hacia Oracle (TY-04): el texto de longitud fija en caracteres del origen (`VARCHAR(n)` de PostgreSQL,
+  MariaDB/MySQL y SQL Server; `TINYTEXT`, `ENUM` y `SET` de MariaDB/MySQL) se emite como `VARCHAR2(n CHAR)` en lugar de
+  `VARCHAR2(n)`, que con la semántica por defecto (`BYTE`) no admitía `n` caracteres con tildes o eñes. Con `n > 1000`
+  un aviso `INFO` recuerda el límite de 4000 bytes de `MAX_STRING_SIZE=STANDARD`. `NVARCHAR2` no cambia. **Cambia el
+  DDL generado.**
 
 ## [9.0.1] - 2026-12-17
 

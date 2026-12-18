@@ -24,6 +24,7 @@ from ..ir.models import (
     MigrationWarning,
 )
 from ._base_transformer import BaseTransformer
+from ._oracle_strings import varchar2_char
 
 # VARCHAR2 / NVARCHAR2 limit en Oracle DDL (sin MAX_STRING_SIZE=EXTENDED)
 _ORACLE_VARCHAR2_MAX: int = 4000
@@ -130,7 +131,7 @@ class PostgreSQLToOracleTransformer(BaseTransformer):
                     )
                 )
                 return "CLOB"
-            return f"VARCHAR2({col.char_length})"
+            return varchar2_char(table_name, col, col.char_length)
 
         if pg_base == "CHARACTER":
             length = col.char_length or 1

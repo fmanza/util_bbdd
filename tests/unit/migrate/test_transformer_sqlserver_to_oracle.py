@@ -88,7 +88,7 @@ class TestColumnTypeMappingOracle:
     def test_varchar_with_length(self) -> None:
         col = _col(ss_type="VARCHAR", char_length=200)
         result = self.t.transform([_table(columns=[col])])[0]
-        assert result.columns[0].target_type == "VARCHAR2(200)"
+        assert result.columns[0].target_type == "VARCHAR2(200 CHAR)"
 
     def test_nvarchar_with_length(self) -> None:
         col = _col(ss_type="NVARCHAR", char_length=100)

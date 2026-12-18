@@ -18,6 +18,7 @@ El flujo de trabajo es idéntico al de otros motores origen: leer los metadatos 
 | Regla | Descripción | Impacto si se viola |
 |---|---|---|
 | Detección de SERIAL como autoincremento | Columnas SERIAL/BIGSERIAL/SMALLSERIAL se detectan por su `COLUMN_DEFAULT` de tipo `nextval(...)` | Sin detección, la columna se genera sin autoincremento en el destino |
+| Texto hacia Oracle en caracteres (9.1.0) | `character varying(n)` se emite como `VARCHAR2(n CHAR)`: cuenta caracteres, como el origen; con `n > 1000` un aviso `INFO` recuerda que un valor no puede pasar de 4000 bytes (`MAX_STRING_SIZE=STANDARD`) | Antes `VARCHAR2(n)` (bytes por defecto): un texto con tildes o eñes de `n` caracteres no cabía en Oracle |
 | `CHARACTER VARYING` sin límite → LOB | `character varying` sin longitud produce tipo LOB en el destino (CLOB, LONGTEXT o NVARCHAR(MAX)) | Posible cambio de semántica de almacenamiento; aviso incluido en el plan |
 | Índices no-PK via pg_catalog | Los índices secundarios se obtienen de `pg_catalog.pg_index`, no de `INFORMATION_SCHEMA` | Sin este paso, los índices secundarios no se incluyen en el DDL generado |
 | Vistas reescritas al destino | El SQL de las vistas se reescribe al dialecto destino con sqlglot (ver [reescritura de vistas](migrate_views.md)); sin sqlglot se emite sin traducir | Aviso de revisión por cada vista |

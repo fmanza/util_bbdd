@@ -24,6 +24,7 @@ from ..ir.models import (
     MigrationWarning,
 )
 from ._base_transformer import BaseTransformer
+from ._oracle_strings import varchar2_char
 
 # VARCHAR2 limit en Oracle DDL (estándar, sin MAX_STRING_SIZE=EXTENDED)
 _ORACLE_VARCHAR2_MAX: int = 4000
@@ -117,7 +118,7 @@ class MariaDBToOracleTransformer(BaseTransformer):
         if mariadb_base == "CHAR":
             return f"CHAR({col.char_length or 1})"
         if mariadb_base == "TINYTEXT":
-            return "VARCHAR2(255)"
+            return "VARCHAR2(255 CHAR)"
         if mariadb_base == "BINARY":
             return f"RAW({col.char_length or 1})"
         if mariadb_base == "VARBINARY":
@@ -127,7 +128,7 @@ class MariaDBToOracleTransformer(BaseTransformer):
         if mariadb_base == "BIT":
             return self._resolve_bit_type(col)
         if mariadb_base in ("ENUM", "SET"):
-            return "VARCHAR2(255)"
+            return "VARCHAR2(255 CHAR)"
         if mariadb_base == "DATETIME" and col.fractional_precision:
             # 6.0.0: DATE de Oracle no guarda fracciones de segundo; antes se perdían en silencio (aviso INFO)
             return f"TIMESTAMP({col.fractional_precision})"
@@ -153,7 +154,7 @@ class MariaDBToOracleTransformer(BaseTransformer):
                 )
             )
             return "CLOB"
-        return f"VARCHAR2({length})"
+        return varchar2_char(table_name, col, length)
 
     def _resolve_varbinary_type(self, table_name: str, col: CanonicalColumn) -> str:
         """Resuelve VARBINARY a RAW o BLOB."""

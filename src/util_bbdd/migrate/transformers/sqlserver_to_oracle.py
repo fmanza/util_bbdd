@@ -23,6 +23,7 @@ from ..ir.models import (
     MigrationWarning,
 )
 from ._base_transformer import BaseTransformer
+from ._oracle_strings import varchar2_char
 
 # VARCHAR2 / NVARCHAR2 limit en Oracle DDL (sin MAX_STRING_SIZE=EXTENDED)
 _ORACLE_VARCHAR2_MAX: int = 4000
@@ -143,8 +144,9 @@ class SQLServerToOracleTransformer(BaseTransformer):
                 )
             )
             return "CLOB"
-        base = "NVARCHAR2" if ss_base == "NVARCHAR" else "VARCHAR2"
-        return f"{base}({length})"
+        if ss_base == "NVARCHAR":
+            return f"NVARCHAR2({length})"  # NVARCHAR2 ya cuenta caracteres
+        return varchar2_char(table_name, col, length)
 
     def _resolve_varbinary_type(self, table_name: str, col: CanonicalColumn) -> str:
         """Resuelve VARBINARY a RAW o BLOB."""

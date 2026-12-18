@@ -18,6 +18,7 @@ El flujo de trabajo es idéntico al de otros motores origen: leer los metadatos 
 | Regla | Descripción | Impacto si se viola |
 |---|---|---|
 | Tipos MAX (char_length = -1) | SQL Server usa `-1` como sentinel para `VARCHAR(MAX)`, `NVARCHAR(MAX)` y `VARBINARY(MAX)` | Sin detección, el tipo LOB no se genera correctamente en el destino |
+| Texto hacia Oracle en caracteres (9.1.0) | `VARCHAR(n)` se emite como `VARCHAR2(n CHAR)` (`NVARCHAR(n)` sigue como `NVARCHAR2(n)`, que ya cuenta caracteres): cuenta caracteres, como el origen; con `n > 1000` un aviso `INFO` recuerda que un valor no puede pasar de 4000 bytes (`MAX_STRING_SIZE=STANDARD`) | Antes `VARCHAR2(n)` (bytes por defecto): un texto con tildes o eñes de `n` caracteres no cabía en Oracle |
 | Columnas IDENTITY detectadas en el catálogo | La detección de columnas IDENTITY usa el catálogo del sistema (`sys.*`) | Sin detección, la columna se genera sin autoincremento en el destino |
 | Vistas reescritas al destino | El SQL de las vistas se reescribe al dialecto destino con sqlglot (ver [reescritura de vistas](migrate_views.md)); sin sqlglot se emite sin traducir | Aviso de revisión por cada vista |
 | Definiciones completas | Vistas y rutinas se leen con `OBJECT_DEFINITION` (sin el límite de 4000 caracteres de `INFORMATION_SCHEMA.VIEW_DEFINITION`); una vista cifrada (`WITH ENCRYPTION`) o sin permiso `VIEW DEFINITION` no tiene definición | Aviso `VIEW_DEFINITION_UNAVAILABLE` y la vista no se emite |

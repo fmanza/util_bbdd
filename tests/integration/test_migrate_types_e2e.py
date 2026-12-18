@@ -5,6 +5,8 @@
   El destino guarda ``2**53 + 1`` sin redondear.
 - ``test_mariadb_tinyint_keeps_negative_values``: ``TINYINT`` de MariaDB pasa a ``SMALLINT`` en SQL Server y admite
   ``-128`` (``TINYINT`` de SQL Server es 0–255).
+- ``test_text_to_oracle_counts_characters``: TY-04. ``VARCHAR(5)`` de PostgreSQL pasa a ``VARCHAR2(5 CHAR)`` y admite
+  ``ñáéíó`` (10 bytes en ``AL32UTF8``).
 
 Usa las conexiones, los espacios de nombres y la limpieza (``ZZVW*`` en Oracle) de ``test_migrate_views_e2e``.
 """
@@ -112,5 +114,24 @@ def test_mariadb_tinyint_keeps_negative_values(pair: tuple[str, str]) -> None:
         with engine.connect() as conn:
             conn.execute(text("INSERT INTO zzvw_ty_tiny (id, t) VALUES (1, -128)"))
             assert conn.execute(text("SELECT t FROM zzvw_ty_tiny")).scalar_one() == -128
+    finally:
+        engine.dispose()
+
+
+@pytest.mark.parametrize("pair", [("postgresql", "oracle")], indirect=True, ids=["postgresql-oracle"])
+def test_text_to_oracle_counts_characters(pair: tuple[str, str]) -> None:
+    source, target = pair
+    _run(source, SRC, ["CREATE TABLE zzvw_ty_txt (id INT PRIMARY KEY, v VARCHAR(5))"])
+
+    plan = _plan(source, target)
+
+    table = next(t for t in plan.tables if t.original_name.lower() == "zzvw_ty_txt")  # type: ignore[attr-defined]
+    assert {c.original_name.lower(): c.target_type for c in table.columns}["v"] == "VARCHAR2(5 CHAR)"
+    _execute(plan, target)
+    engine = _engine(target, DST)
+    try:
+        with engine.connect() as conn:
+            conn.execute(text("INSERT INTO zzvw_ty_txt (id, v) VALUES (1, :v)"), {"v": "ñáéíó"})
+            assert conn.execute(text("SELECT v FROM zzvw_ty_txt")).scalar_one() == "ñáéíó"
     finally:
         engine.dispose()
