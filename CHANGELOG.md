@@ -21,6 +21,11 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 - `DumpOrchestrator` cuenta las filas de origen y destino de cada tabla a la vez, con una conexión de cada engine (antes,
   una consulta tras otra). Con el mismo engine en los dos lados o con SQLite, siguen siendo secuenciales (D-03).
+- `BulkCrud` con SQL Server y `pymssql` inserta cada lote con un único `INSERT … SELECT FROM OPENJSON(?)` en lugar de
+  `executemany` (B1): 200K filas, de 58,9 s a 5,1 s (−91 %). Se desactiva con
+  `ExecutionOptions(insert_via_openjson=False)`. Los lotes con binarios, `datetime` con zona o columnas distintas por
+  fila, y las bases con nivel de compatibilidad < 130, siguen por `executemany`. Efecto visible: las columnas
+  `DATETIME2` conservan ahora los microsegundos (pymssql con `executemany` los truncaba a milisegundos).
 
 ### Fixed
 

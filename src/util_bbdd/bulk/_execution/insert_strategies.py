@@ -18,6 +18,7 @@ from util_bbdd._core.exceptions import InvalidArgumentError
 from .._support.dialect import MYSQL_FAMILY
 from .._support.sql_helpers import SqlColumns
 from ._driver_quirks import _MYSQL_MAX_STATEMENT_PARAMS, _begin_if_needed, _wrap_driver_error
+from .mssql_insert import MSSQLOpenJsonInsertStrategy
 
 
 class InsertExecutionStrategyProtocol(Protocol):
@@ -436,8 +437,11 @@ class InsertStrategyResolver:
       driver si los tipos del lote son uniformes; si no, multi-fila).
     - ``mysql`` / ``mariadb`` con otro driver → :class:`MySQLMultiRowInsertStrategy`.
     - ``mysql_strategy`` explícito → se usa para mysql/mariadb con cualquier driver.
-    - resto (Oracle, SQL Server, SQLite, HSQLDB) → :class:`DefaultInsertStrategy`
-      (``executemany``; en SQL Server acelerado por ``fast_executemany``).
+    - ``mssql`` + ``pymssql`` con ``mssql_openjson=True`` (9.1.0, por defecto) →
+      :class:`~util_bbdd.bulk._execution.mssql_insert.MSSQLOpenJsonInsertStrategy` (un ``INSERT … SELECT FROM
+      OPENJSON`` por lote; los lotes que no van exactos, por ``executemany``).
+    - resto (Oracle, SQL Server con pyodbc, SQLite, HSQLDB) → :class:`DefaultInsertStrategy`
+      (``executemany``; en SQL Server con pyodbc acelerado por ``fast_executemany``).
     """
 
     def __init__(
@@ -447,6 +451,7 @@ class InsertStrategyResolver:
         pg_execute_values_strategy: InsertExecutionStrategyProtocol | None = None,
         mysql_strategy: InsertExecutionStrategyProtocol | None = None,
         default_strategy: InsertExecutionStrategyProtocol | None = None,
+        mssql_openjson: bool = True,
     ) -> None:
         self._pg_copy_strategy: InsertExecutionStrategyProtocol = pg_copy_strategy or PostgresCopyStrategy()
         self._pg_execute_values_strategy: InsertExecutionStrategyProtocol = (
@@ -457,6 +462,9 @@ class InsertStrategyResolver:
         self._mysql_multirow_strategy: InsertExecutionStrategyProtocol = MySQLMultiRowInsertStrategy()
         self._mariadb_connector_strategy: InsertExecutionStrategyProtocol = MariaDBConnectorInsertStrategy()
         self._default_strategy: InsertExecutionStrategyProtocol = default_strategy or DefaultInsertStrategy()
+        self._mssql_openjson_strategy: InsertExecutionStrategyProtocol | None = (
+            MSSQLOpenJsonInsertStrategy() if mssql_openjson else None
+        )
 
     def resolve(self, dialect_name: str, drivername: str) -> InsertExecutionStrategyProtocol:
         """Devuelve la estrategia adecuada para el dialecto y driver indicados."""
@@ -474,6 +482,9 @@ class InsertStrategyResolver:
             if "mariadbconnector" in drivername:
                 return self._mariadb_connector_strategy
             return self._mysql_multirow_strategy
+        # Con pyodbc el executemany va acelerado por fast_executemany (ODBC Driver 17/18); OPENJSON solo con pymssql.
+        if dialect_name == "mssql" and "pymssql" in drivername and self._mssql_openjson_strategy is not None:
+            return self._mssql_openjson_strategy
         return self._default_strategy
 
 

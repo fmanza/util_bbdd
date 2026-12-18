@@ -65,7 +65,7 @@ bulk = BulkCrud(
 | MySQL / MariaDB + `mariadbconnector` | `executemany` del driver si los tipos del lote son uniformes; si no, multi-fila | 3,7× sobre la vía multi-fila (500K filas, MariaDB 11.4) |
 | MySQL / MariaDB + otro driver | INSERT multi-fila sub-loteado | — |
 | SQL Server + pyodbc | `fast_executemany=True` (con ODBC Driver 17/18) | ~12× medido en SQL Server 2022 + ODBC Driver 18 |
-| SQL Server + pymssql | `executemany` estándar (insertmanyvalues) | — (~2.700 filas/s en INSERT; usa pyodbc para cargas masivas) |
+| SQL Server + pymssql | Desde 9.1.0, `INSERT … SELECT FROM OPENJSON` con el lote en un parámetro JSON (`ExecutionOptions(insert_via_openjson=True)`, default); los lotes con binarios, zonas horarias o tipos mezclados, y las bases con nivel de compatibilidad < 130, por `executemany` | 200K filas: 58,9 s → 5,1 s (−91 %, SQL Server 2022) |
 | Oracle, SQLite, HSQLDB | `executemany` estándar | — |
 
 !!! note "MySQL/MariaDB con el conector `mariadb`"

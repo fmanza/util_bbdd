@@ -62,6 +62,7 @@ from ._execution.batch import (
     STAGING_UPDATE_DIALECTS,
     BatchStatementExecutor,
     DeleteBatchExecutor,
+    InsertStrategyResolver,
     PostgresCopyStrategy,
     StagingUpdateStrategy,
 )
@@ -328,7 +329,8 @@ class BulkCrud:
             # INSERT y UPDATE le llegan ya en bloques de su tamaño; el ejecutor no debe trocearlos más.
             chunk_size=max(self._batch_sizes["insert"], self._batch_sizes["update"]),
             enable_fast_executemany=execution_options.fast_executemany,
-            insert_resolver=execution_options.insert_resolver,
+            insert_resolver=execution_options.insert_resolver
+            or InsertStrategyResolver(mssql_openjson=execution_options.insert_via_openjson),
             commit_every_n_chunks=commit_every_n_chunks,
             session=self._session,
         )
