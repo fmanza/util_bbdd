@@ -53,18 +53,34 @@ from .transformers.sqlserver_to_oracle import SQLServerToOracleTransformer
 from .transformers.sqlserver_to_postgresql import SQLServerToPostgreSQLTransformer
 from .views import ViewStrategy, resolve_view_strategy
 
-NumberFallback = Literal["DOUBLE", "DECIMAL(38,10)", "DECIMAL(18,4)"]
+NumberFallback = Literal["DOUBLE", "DECIMAL(38,10)", "DECIMAL(18,4)", "NUMERIC"]
+#: Tipo destino del ``NUMERIC``/``DECIMAL`` sin precisión de PostgreSQL (9.1.0, TY-06).
+NumericFallback = Literal["DECIMAL(38,10)", "NUMERIC", "DOUBLE"]
 
 _SUPPORTED_SOURCE: frozenset[str] = frozenset({"oracle", "mariadb", "mysql", "sqlserver", "postgresql"})
 _SUPPORTED_TARGET: frozenset[str] = frozenset({"mariadb", "mysql", "sqlserver", "postgresql", "oracle"})
 # Destinos de la familia MySQL/MariaDB: comparten los transformers X → MariaDB; cada uno con su emitter.
 _MYSQL_FAMILY_TARGETS: frozenset[str] = frozenset({"mariadb", "mysql"})
 
-# Remapeo de NumberFallback inválido para SQL Server
-_SS_FALLBACK_REMAP: dict[str, str] = {"DOUBLE": "FLOAT"}
+# Tipo que emite cada destino para cada NumberFallback (NUMBER de Oracle sin precisión). "NUMERIC" (9.1.0, TY-02) es el
+# tipo exacto más amplio del destino: NUMERIC sin límites en PostgreSQL; DECIMAL(65,30) en MariaDB/MySQL y
+# NUMERIC(38,10) en SQL Server, que no tienen uno sin límites (redondean más allá de 30 o 10 decimales).
+_NUMBER_FALLBACK_TYPES: dict[str, dict[str, str]] = {
+    "mariadb": {"NUMERIC": "DECIMAL(65,30)"},
+    "mysql": {"NUMERIC": "DECIMAL(65,30)"},
+    "sqlserver": {"DOUBLE": "FLOAT", "NUMERIC": "NUMERIC(38,10)"},
+    "postgresql": {"DOUBLE": "DOUBLE PRECISION"},
+}
+_NUMBER_FALLBACKS: tuple[str, ...] = ("DOUBLE", "DECIMAL(38,10)", "DECIMAL(18,4)", "NUMERIC")
 
-# Remapeo de NumberFallback para PostgreSQL (DOUBLE → DOUBLE PRECISION)
-_PG_FALLBACK_REMAP: dict[str, str] = {"DOUBLE": "DOUBLE PRECISION"}
+# Tipo que emite cada destino para cada NumericFallback (NUMERIC sin precisión de PostgreSQL, 9.1.0, TY-06).
+_NUMERIC_FALLBACK_TYPES: dict[str, dict[str, str]] = {
+    "oracle": {"DECIMAL(38,10)": "NUMBER(38,10)", "NUMERIC": "NUMBER", "DOUBLE": "BINARY_DOUBLE"},
+    "mariadb": {"DECIMAL(38,10)": "DECIMAL(38,10)", "NUMERIC": "DECIMAL(65,30)", "DOUBLE": "DOUBLE"},
+    "mysql": {"DECIMAL(38,10)": "DECIMAL(38,10)", "NUMERIC": "DECIMAL(65,30)", "DOUBLE": "DOUBLE"},
+    "sqlserver": {"DECIMAL(38,10)": "NUMERIC(38,10)", "NUMERIC": "NUMERIC(38,10)", "DOUBLE": "FLOAT"},
+}
+_NUMERIC_FALLBACKS: tuple[str, ...] = ("DECIMAL(38,10)", "NUMERIC", "DOUBLE")
 
 
 class MigrationPlanner:
@@ -78,7 +94,13 @@ class MigrationPlanner:
             valor por defecto (``utf8mb4_uca1400_ai_ci``, exclusivo de MariaDB) se sustituye por
             ``utf8mb4_0900_ai_ci``; una collation que MySQL no tenga lanza ``ValueError``.
         number_fallback: Tipo destino para NUMBER Oracle sin precisión
-            (solo cuando source_engine="oracle").
+            (solo cuando source_engine="oracle"). ``"NUMERIC"`` (9.1.0) es el tipo exacto más amplio del destino
+            (``NUMERIC`` en PostgreSQL, ``DECIMAL(65,30)`` en MariaDB/MySQL, ``NUMERIC(38,10)`` en SQL Server); el
+            tipo emitido por destino lo da :meth:`number_fallback_choices`.
+        numeric_fallback: Tipo destino del ``NUMERIC``/``DECIMAL`` sin precisión de PostgreSQL (9.1.0; solo cuando
+            source_engine="postgresql"). ``"DECIMAL(38,10)"`` (por defecto, como antes), ``"NUMERIC"`` (exacto:
+            ``NUMBER`` en Oracle, ``DECIMAL(65,30)`` en MariaDB/MySQL, ``NUMERIC(38,10)`` en SQL Server) o
+            ``"DOUBLE"``. Ver :meth:`numeric_fallback_choices`.
         engine: Motor de almacenamiento (solo aplica cuando target_engine es "mariadb" o "mysql").
         int_display_width: Display width para INT en MariaDB (default: 11).
             Usar 0 para emitir solo ``INT`` sin paréntesis.
@@ -125,6 +147,7 @@ class MigrationPlanner:
         view_strategy: ViewStrategy = "auto",
         type_overrides: Mapping[str, str] | None = None,
         target_version: str | None = None,
+        numeric_fallback: NumericFallback = "DECIMAL(38,10)",
     ) -> None:
         src = source_engine.strip().lower()
         tgt = target_engine.strip().lower()
@@ -155,9 +178,23 @@ class MigrationPlanner:
                 params={"mode": oracle_identity_mode, "supported": sorted(_VALID_ORACLE_IDENTITY_MODES)},
             )
 
+        if number_fallback not in _NUMBER_FALLBACKS:
+            raise InvalidArgumentError(
+                f"number_fallback '{number_fallback}' no es válido. Valores aceptados: {list(_NUMBER_FALLBACKS)}",
+                code="MIGRATE_NUMBER_FALLBACK_INVALID",
+                params={"value": number_fallback, "supported": list(_NUMBER_FALLBACKS)},
+            )
+        if numeric_fallback not in _NUMERIC_FALLBACKS:
+            raise InvalidArgumentError(
+                f"numeric_fallback '{numeric_fallback}' no es válido. Valores aceptados: {list(_NUMERIC_FALLBACKS)}",
+                code="MIGRATE_NUMERIC_FALLBACK_INVALID",
+                params={"value": numeric_fallback, "supported": list(_NUMERIC_FALLBACKS)},
+            )
+
         self._source_engine = src
         self._target_engine = tgt
         self._number_fallback = number_fallback
+        self._numeric_fallback = numeric_fallback
         self._engine = validate_storage_engine(engine) if tgt in _MYSQL_FAMILY_TARGETS else engine
         self._int_display_width = int_display_width
         self._sql_server_collation = sql_server_collation
@@ -292,6 +329,29 @@ class MigrationPlanner:
         else:  # postgresql
             return self._plan_from_postgresql(connection, schema, table_filter)
 
+    @staticmethod
+    def number_fallback_choices(target_engine: str) -> dict[str, str]:
+        """``{valor de number_fallback: tipo que emite target_engine}`` para el ``NUMBER`` de Oracle sin precisión.
+
+        El primero es el valor por defecto (``"DOUBLE"``). Para mostrar las opciones con el tipo real del destino
+        (9.1.0)::
+
+            >>> MigrationPlanner.number_fallback_choices("postgresql")["NUMERIC"]
+            'NUMERIC'
+        """
+        remap = _NUMBER_FALLBACK_TYPES.get(target_engine.strip().lower(), {})
+        return {value: remap.get(value, value) for value in _NUMBER_FALLBACKS}
+
+    @staticmethod
+    def numeric_fallback_choices(target_engine: str) -> dict[str, str]:
+        """``{valor de numeric_fallback: tipo que emite target_engine}`` para el ``NUMERIC`` sin precisión de PG.
+
+        El primero es el valor por defecto (``"DECIMAL(38,10)"``, como antes de 9.1.0). Destino sin entrada (PostgreSQL
+        no es destino de sí mismo): el valor tal cual.
+        """
+        remap = _NUMERIC_FALLBACK_TYPES.get(target_engine.strip().lower(), {})
+        return {value: remap.get(value, value) for value in _NUMERIC_FALLBACKS}
+
     # ─── Pipelines por motor origen ───────────────────────────────────────────
 
     def _mysql_family_emitter(self) -> MariaDBDDLEmitter:
@@ -308,18 +368,20 @@ class MigrationPlanner:
 
         if self._target_engine in _MYSQL_FAMILY_TARGETS:
             transformer: Any = OracleToMariaDBTransformer(
-                number_fallback=self._number_fallback,
+                number_fallback=self.number_fallback_choices(self._target_engine)[self._number_fallback],
                 charset=self._charset,
                 int_display_width=self._int_display_width,
             )
             emitter: Any = self._mysql_family_emitter()
         elif self._target_engine == "sqlserver":
-            ss_fallback = _SS_FALLBACK_REMAP.get(self._number_fallback, self._number_fallback)
-            transformer = OracleToSQLServerTransformer(number_fallback=ss_fallback)
+            transformer = OracleToSQLServerTransformer(
+                number_fallback=self.number_fallback_choices("sqlserver")[self._number_fallback]
+            )
             emitter = SQLServerDDLEmitter(collation=self._sql_server_collation)
         else:  # postgresql
-            pg_fallback = _PG_FALLBACK_REMAP.get(self._number_fallback, self._number_fallback)
-            transformer = OracleToPostgreSQLTransformer(number_fallback=pg_fallback)
+            transformer = OracleToPostgreSQLTransformer(
+                number_fallback=self.number_fallback_choices("postgresql")[self._number_fallback]
+            )
             emitter = PostgreSQLDDLEmitter(pg_schema=self._pg_schema)
 
         return self._build_plan(transformer, emitter, raw_tables, raw_views, raw_routines, schema, table_filter)
@@ -409,14 +471,15 @@ class MigrationPlanner:
         raw_views = extractor.extract_views(schema)
         raw_routines = extractor.extract_routines(schema)
 
+        numeric = self.numeric_fallback_choices(self._target_engine)[self._numeric_fallback]
         if self._target_engine == "oracle":
-            transformer: Any = PostgreSQLToOracleTransformer()
+            transformer: Any = PostgreSQLToOracleTransformer(numeric_fallback=numeric)
             emitter: Any = OracleDDLEmitter(oracle_identity_mode=self._oracle_identity_mode)
         elif self._target_engine in _MYSQL_FAMILY_TARGETS:
-            transformer = PostgreSQLToMariaDBTransformer()
+            transformer = PostgreSQLToMariaDBTransformer(numeric_fallback=numeric)
             emitter = self._mysql_family_emitter()
         else:  # sqlserver
-            transformer = PostgreSQLToSQLServerTransformer()
+            transformer = PostgreSQLToSQLServerTransformer(numeric_fallback=numeric)
             emitter = SQLServerDDLEmitter(collation=self._sql_server_collation)
 
         return self._build_plan(transformer, emitter, raw_tables, raw_views, raw_routines, schema, table_filter)
@@ -739,4 +802,5 @@ def _case_collision_warnings(
 __all__: list[str] = [
     "MigrationPlanner",
     "NumberFallback",
+    "NumericFallback",
 ]

@@ -178,6 +178,8 @@ def resolve_number_type_postgresql(
         # NUMBER(*,0) e INTEGER de Oracle (precisión nula, escala 0): entero de hasta 38 dígitos. Antes caía en el
         # fallback de coma flotante y perdía exactitud por encima de 2**53 (TY-02, 9.1.0).
         return "NUMERIC(38,0)", None
+    if precision is None and fallback == "NUMERIC":
+        return "NUMERIC", None  # NUMERIC sin límites de PostgreSQL: exacto, sin pérdida (9.1.0)
     if precision is None:
         comment = f"-- AVISO: NUMBER sin precisión → {fallback} (pérdida de exactitud posible)"
         return fallback, comment

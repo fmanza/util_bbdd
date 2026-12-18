@@ -62,7 +62,8 @@ Commits de util_bbdd (rama `feat/ola15-rendimiento-tipos`):
 | L2.2, L2.3 | — | Spikes descartados (no pasan la puerta) |
 | L2.1 (P-00) | `408764ac` | `DumpConfig(server_side_copy="auto")`: `INSERT … SELECT` en el servidor; PG −60 %, MariaDB −64 % |
 | L2.5 (P-07) | `a380d15b` | `DumpConfig(max_chunk_bytes=…)`: memoria pico −33/−36 % con LOB |
-| L3.1 + L3.2 (TY-01/03/09, D-02) | (este commit) | `type_check`, proyección en el origen y políticas de valores; los 9 `xfail` de L0.2 pasan (32/32) |
+| L3.1 + L3.2 (TY-01/03/09, D-02) | `e89b60f1` | `type_check`, proyección en el origen y políticas de valores; los 9 `xfail` de L0.2 pasan (32/32) |
+| L3.3a (TY-02, TY-06) | (este commit) | `number_fallback="NUMERIC"`, `numeric_fallback` y `*_fallback_choices`; validación en el constructor |
 
 Commits de util_bbdd_web (parte A, API ya publicada):
 

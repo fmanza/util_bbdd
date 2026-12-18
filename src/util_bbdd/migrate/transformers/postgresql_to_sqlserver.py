@@ -35,6 +35,10 @@ class PostgreSQLToSQLServerTransformer(BaseTransformer):
     (DATA_TYPE de INFORMATION_SCHEMA en uppercase); el nombre del campo es histórico.
     """
 
+    def __init__(self, numeric_fallback: str | None = None) -> None:
+        #: Tipo destino del ``NUMERIC`` sin precisión; ``None``: la precisión y escala de siempre (38, 10).
+        self._numeric_fallback = numeric_fallback
+
     MAX_IDENTIFIER_LENGTH = MAX_SQLSERVER_IDENTIFIER_LENGTH
     _TARGET_DIALECT = "SQL Server"
 
@@ -166,6 +170,8 @@ class PostgreSQLToSQLServerTransformer(BaseTransformer):
             return f"NCHAR({col.char_length or 1})"
 
         if pg_base in ("NUMERIC", "DECIMAL"):
+            if col.precision is None and self._numeric_fallback is not None:
+                return self._numeric_fallback  # NUMERIC sin precisión: numeric_fallback del planificador (9.1.0)
             p = col.precision or 38
             s = col.scale if col.scale is not None else 10
             return f"NUMERIC({p},{s})"

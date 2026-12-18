@@ -135,6 +135,8 @@ faltar en uno de ellos: compruébala con `exc.params.get(...)`).
 | `MIGRATE_COLLATION_NOT_IN_MYSQL` | `InvalidArgumentError` | `collation`, `suggested` | `util_bbdd.migrate.charset` |
 | `MIGRATE_COLLATION_UNSUPPORTED` | `InvalidArgumentError` | `collation`, `supported` | `util_bbdd.migrate.charset` |
 | `MIGRATE_ENGINE_PAIR_UNSUPPORTED` | `InvalidArgumentError` | `source_engine`, `target_engine` | `util_bbdd.migrate.planner` |
+| `MIGRATE_NUMBER_FALLBACK_INVALID` | `InvalidArgumentError` | `supported`, `value` | `util_bbdd.migrate.planner` |
+| `MIGRATE_NUMERIC_FALLBACK_INVALID` | `InvalidArgumentError` | `supported`, `value` | `util_bbdd.migrate.planner` |
 | `MIGRATE_ORACLE_IDENTITY_MODE_INVALID` | `InvalidArgumentError` | `mode`, `supported` | `util_bbdd.migrate.emitters.oracle`, `util_bbdd.migrate.planner` |
 | `MIGRATE_PLAN_EMITTER_NOT_SERIALIZABLE` | `InvalidArgumentTypeError` | `emitter`, `target_engine` | `util_bbdd.migrate.ir._serialization` |
 | `MIGRATE_SAME_ENGINE` | `InvalidArgumentError` | `engine` | `util_bbdd.migrate.planner` |

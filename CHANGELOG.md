@@ -38,6 +38,13 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
   `VARCHAR2(4000 CHAR)` (en lugar de `CLOB`), hacia SQL Server como `VARCHAR(MAX)` (en lugar de `NVARCHAR(MAX)`),
   `UUID` nativo en MariaDB 10.7+, `JSON` desde `JSONB` hacia MariaDB/MySQL, `JSON` nativo de SQL Server 2025 y
   `BOOLEAN` de Oracle 23ai. Los valores por defecto no cambian.
+- `MigrationPlanner(number_fallback="NUMERIC")` (L3.3a, TY-02): el `NUMBER` de Oracle sin precisión va al tipo exacto
+  más amplio del destino (`NUMERIC` en PostgreSQL, `DECIMAL(65,30)` en MariaDB/MySQL, `NUMERIC(38,10)` en SQL
+  Server). `MigrationPlanner(numeric_fallback=…)` (TY-06) elige el tipo del `NUMERIC` sin precisión de PostgreSQL
+  (`"DECIMAL(38,10)"` por defecto, como antes; `"NUMERIC"` exacto; `"DOUBLE"`). `number_fallback_choices(destino)`
+  y `numeric_fallback_choices(destino)` dan el tipo emitido por cada valor. Ambos se validan en el constructor
+  (`MIGRATE_NUMBER_FALLBACK_INVALID`, `MIGRATE_NUMERIC_FALLBACK_INVALID`); antes un `number_fallback` desconocido se
+  emitía tal cual en el DDL.
 - `TypeChoice.min_version`: versión mínima del destino de cada alternativa (`None`: cualquiera).
   `type_choices(..., target_version=…)` quita las de versiones posteriores y siempre las que el motor no tiene (`UUID`
   hacia MySQL). `MigrationPlanner(..., target_version=…)` las rechaza en `type_overrides` con el código nuevo
