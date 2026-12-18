@@ -63,7 +63,8 @@ Commits de util_bbdd (rama `feat/ola15-rendimiento-tipos`):
 | L2.1 (P-00) | `408764ac` | `DumpConfig(server_side_copy="auto")`: `INSERT … SELECT` en el servidor; PG −60 %, MariaDB −64 % |
 | L2.5 (P-07) | `a380d15b` | `DumpConfig(max_chunk_bytes=…)`: memoria pico −33/−36 % con LOB |
 | L3.1 + L3.2 (TY-01/03/09, D-02) | `e89b60f1` | `type_check`, proyección en el origen y políticas de valores; los 9 `xfail` de L0.2 pasan (32/32) |
-| L3.3a (TY-02, TY-06) | (este commit) | `number_fallback="NUMERIC"`, `numeric_fallback` y `*_fallback_choices`; validación en el constructor |
+| L3.3a (TY-02, TY-06) | `13a7967f` | `number_fallback="NUMERIC"`, `numeric_fallback` y `*_fallback_choices`; validación en el constructor |
+| L3.3b-1 (TY-05) | (este commit, `fix`) | Enteros `UNSIGNED` de MariaDB/MySQL a un tipo que cubre el rango; `CanonicalColumn.unsigned`; dorados regenerados |
 
 Commits de util_bbdd_web (parte A, API ya publicada):
 

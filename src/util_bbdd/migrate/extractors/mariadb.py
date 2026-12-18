@@ -94,6 +94,7 @@ class MariaDBSchemaExtractor(SnapshotSchemaExtractor):
             precision=precision,
             scale=scale,
             default=default,
+            unsigned="unsigned" in col.data_type.lower(),
         )
 
 

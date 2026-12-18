@@ -244,7 +244,7 @@
     "    \"ti\" SMALLINT NULL DEFAULT 1,",
     "    \"si\" SMALLINT NULL DEFAULT NULL,",
     "    \"mi\" INTEGER NULL DEFAULT NULL,",
-    "    \"iu\" INTEGER NOT NULL DEFAULT 0,",
+    "    \"iu\" BIGINT NOT NULL DEFAULT 0,",
     "    \"dec2\" NUMERIC(12,2) NULL DEFAULT 1.50,",
     "    \"fl\" REAL NULL DEFAULT NULL,",
     "    \"db\" DOUBLE PRECISION NULL DEFAULT NULL,",
@@ -338,6 +338,7 @@
     "None:zz_mt_types:bi",
     "None:zz_mt_types:bo",
     "None:zz_mt_types:en",
+    "None:zz_mt_types:iu",
     "None:zz_mt_types:st",
     "None:zz_mt_types:ti",
     "None:zz_mt_types:ts",
@@ -355,7 +356,7 @@
     "    [ti] SMALLINT NULL DEFAULT 1,",
     "    [si] SMALLINT NULL DEFAULT NULL,",
     "    [mi] INT NULL DEFAULT NULL,",
-    "    [iu] INT NOT NULL DEFAULT 0,",
+    "    [iu] BIGINT NOT NULL DEFAULT 0,",
     "    [dec2] DECIMAL(12,2) NULL DEFAULT 1.50,",
     "    [fl] REAL NULL DEFAULT NULL,",
     "    [db] FLOAT(53) NULL DEFAULT NULL,",
@@ -451,6 +452,7 @@
     "None:zz_mt_types:bt",
     "None:zz_mt_types:ch",
     "None:zz_mt_types:en",
+    "None:zz_mt_types:iu",
     "None:zz_mt_types:st",
     "None:zz_mt_types:ts",
     "None:zz_mt_types:vc",
@@ -535,6 +537,7 @@
       "scale": 0,
       "source_type": "INT",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -554,6 +557,7 @@
       "scale": 0,
       "source_type": "BIGINT",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      }
     ],
@@ -612,6 +616,7 @@
       "scale": 0,
       "source_type": "BIGINT",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -631,6 +636,7 @@
       "scale": 0,
       "source_type": "TINYINT",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -650,6 +656,7 @@
       "scale": 0,
       "source_type": "SMALLINT",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -669,6 +676,7 @@
       "scale": 0,
       "source_type": "MEDIUMINT",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -688,6 +696,7 @@
       "scale": 0,
       "source_type": "INT",
       "target_type": "",
+      "unsigned": true,
       "warnings": []
      },
      {
@@ -707,6 +716,7 @@
       "scale": 2,
       "source_type": "DECIMAL",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -726,6 +736,7 @@
       "scale": null,
       "source_type": "FLOAT",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -745,6 +756,7 @@
       "scale": null,
       "source_type": "DOUBLE",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -764,6 +776,7 @@
       "scale": null,
       "source_type": "BIT",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -783,6 +796,7 @@
       "scale": 0,
       "source_type": "TINYINT",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -802,6 +816,7 @@
       "scale": null,
       "source_type": "CHAR",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -821,6 +836,7 @@
       "scale": null,
       "source_type": "VARCHAR",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -840,6 +856,7 @@
       "scale": null,
       "source_type": "VARCHAR",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -859,6 +876,7 @@
       "scale": null,
       "source_type": "VARCHAR",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -878,6 +896,7 @@
       "scale": null,
       "source_type": "TINYTEXT",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -897,6 +916,7 @@
       "scale": null,
       "source_type": "TEXT",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -916,6 +936,7 @@
       "scale": null,
       "source_type": "MEDIUMTEXT",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -935,6 +956,7 @@
       "scale": null,
       "source_type": "LONGTEXT",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -954,6 +976,7 @@
       "scale": null,
       "source_type": "BLOB",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -973,6 +996,7 @@
       "scale": null,
       "source_type": "LONGBLOB",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -992,6 +1016,7 @@
       "scale": null,
       "source_type": "BINARY",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1011,6 +1036,7 @@
       "scale": null,
       "source_type": "VARBINARY",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1030,6 +1056,7 @@
       "scale": null,
       "source_type": "ENUM",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1049,6 +1076,7 @@
       "scale": null,
       "source_type": "SET",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1068,6 +1096,7 @@
       "scale": null,
       "source_type": "DATE",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1087,6 +1116,7 @@
       "scale": null,
       "source_type": "DATETIME",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1106,6 +1136,7 @@
       "scale": null,
       "source_type": "TIMESTAMP",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1125,6 +1156,7 @@
       "scale": null,
       "source_type": "TIME",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1144,6 +1176,7 @@
       "scale": null,
       "source_type": "YEAR",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1163,6 +1196,7 @@
       "scale": null,
       "source_type": "LONGTEXT",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1182,6 +1216,7 @@
       "scale": 0,
       "source_type": "INT",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1201,6 +1236,7 @@
       "scale": 0,
       "source_type": "INT",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      }
     ],
@@ -1336,6 +1372,7 @@
       "scale": 0,
       "source_type": "int(11)",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1355,6 +1392,7 @@
       "scale": 0,
       "source_type": "bigint(20)",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      }
     ],
@@ -1413,6 +1451,7 @@
       "scale": 0,
       "source_type": "bigint(20)",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1432,6 +1471,7 @@
       "scale": 0,
       "source_type": "tinyint(4)",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1451,6 +1491,7 @@
       "scale": 0,
       "source_type": "smallint(6)",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1470,6 +1511,7 @@
       "scale": 0,
       "source_type": "mediumint(9)",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1489,6 +1531,7 @@
       "scale": 0,
       "source_type": "int(10) unsigned",
       "target_type": "",
+      "unsigned": true,
       "warnings": []
      },
      {
@@ -1508,6 +1551,7 @@
       "scale": 2,
       "source_type": "decimal(12,2)",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1527,6 +1571,7 @@
       "scale": null,
       "source_type": "float",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1546,6 +1591,7 @@
       "scale": null,
       "source_type": "double",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1565,6 +1611,7 @@
       "scale": null,
       "source_type": "bit(3)",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1584,6 +1631,7 @@
       "scale": 0,
       "source_type": "tinyint(1)",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1603,6 +1651,7 @@
       "scale": null,
       "source_type": "char(3)",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1622,6 +1671,7 @@
       "scale": null,
       "source_type": "varchar(30)",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1641,6 +1691,7 @@
       "scale": null,
       "source_type": "varchar(30)",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1660,6 +1711,7 @@
       "scale": null,
       "source_type": "varchar(10)",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1679,6 +1731,7 @@
       "scale": null,
       "source_type": "tinytext",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1698,6 +1751,7 @@
       "scale": null,
       "source_type": "text",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1717,6 +1771,7 @@
       "scale": null,
       "source_type": "mediumtext",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1736,6 +1791,7 @@
       "scale": null,
       "source_type": "longtext",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1755,6 +1811,7 @@
       "scale": null,
       "source_type": "blob",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1774,6 +1831,7 @@
       "scale": null,
       "source_type": "longblob",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1793,6 +1851,7 @@
       "scale": null,
       "source_type": "binary(4)",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1812,6 +1871,7 @@
       "scale": null,
       "source_type": "varbinary(16)",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1831,6 +1891,7 @@
       "scale": null,
       "source_type": "enum('a','b')",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1850,6 +1911,7 @@
       "scale": null,
       "source_type": "set('x','y')",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1869,6 +1931,7 @@
       "scale": null,
       "source_type": "date",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1888,6 +1951,7 @@
       "scale": null,
       "source_type": "datetime(3)",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1907,6 +1971,7 @@
       "scale": null,
       "source_type": "timestamp",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1926,6 +1991,7 @@
       "scale": null,
       "source_type": "time",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1945,6 +2011,7 @@
       "scale": null,
       "source_type": "year(4)",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1964,6 +2031,7 @@
       "scale": null,
       "source_type": "longtext",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1983,6 +2051,7 @@
       "scale": 0,
       "source_type": "int(11)",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -2002,6 +2071,7 @@
       "scale": 0,
       "source_type": "int(11)",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      }
     ],

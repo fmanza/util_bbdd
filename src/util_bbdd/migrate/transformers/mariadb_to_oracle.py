@@ -17,6 +17,7 @@ from copy import deepcopy
 
 from .._compat.identifier_rules import MAX_ORACLE_IDENTIFIER_LENGTH
 from .._compat.type_map_mariadb_to_oracle import resolve_mariadb_type_oracle
+from .._compat.unsigned_ints import unsigned_target
 from ..ir.models import (
     CanonicalColumn,
     CanonicalFK,
@@ -83,6 +84,20 @@ class MariaDBToOracleTransformer(BaseTransformer):
 
         # Tipos con parámetros dinámicos
         target_type = self._resolve_oracle_type(table_name, new_col, mariadb_base, mapping.target_type)
+        if col.unsigned and (wider := unsigned_target("oracle", mariadb_base)):
+            # TY-05 (9.1.0): el tipo base no cubre el rango sin signo; antes los valores altos fallaban al cargar.
+            new_col.warnings.append(
+                MigrationWarning(
+                    table=table_name,
+                    column=col.name,
+                    category="TYPE",
+                    source_type=f"{mariadb_base} UNSIGNED",
+                    target_type=wider,
+                    message=f"{mariadb_base} UNSIGNED → {wider}: cubre el rango sin signo (en lugar de {target_type})",
+                    severity="INFO",
+                )
+            )
+            target_type = wider
 
         new_col.target_type = target_type
 

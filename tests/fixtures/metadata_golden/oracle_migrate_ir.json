@@ -621,6 +621,7 @@
       "scale": 0,
       "source_type": "NUMBER",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -640,6 +641,7 @@
       "scale": 0,
       "source_type": "NUMBER",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -659,6 +661,7 @@
       "scale": 0,
       "source_type": "NUMBER",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      }
     ],
@@ -719,6 +722,7 @@
       "scale": 0,
       "source_type": "NUMBER",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -738,6 +742,7 @@
       "scale": 0,
       "source_type": "NUMBER",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -757,6 +762,7 @@
       "scale": 0,
       "source_type": "NUMBER",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      }
     ],
@@ -817,6 +823,7 @@
       "scale": 0,
       "source_type": "NUMBER",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -836,6 +843,7 @@
       "scale": null,
       "source_type": "NUMBER",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -855,6 +863,7 @@
       "scale": 0,
       "source_type": "NUMBER",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -874,6 +883,7 @@
       "scale": 2,
       "source_type": "NUMBER",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -893,6 +903,7 @@
       "scale": 0,
       "source_type": "NUMBER",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -912,6 +923,7 @@
       "scale": null,
       "source_type": "FLOAT",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -931,6 +943,7 @@
       "scale": null,
       "source_type": "FLOAT",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -950,6 +963,7 @@
       "scale": null,
       "source_type": "BINARY_FLOAT",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -969,6 +983,7 @@
       "scale": null,
       "source_type": "BINARY_DOUBLE",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -988,6 +1003,7 @@
       "scale": null,
       "source_type": "VARCHAR2",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1007,6 +1023,7 @@
       "scale": null,
       "source_type": "VARCHAR2",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1026,6 +1043,7 @@
       "scale": null,
       "source_type": "NVARCHAR2",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1045,6 +1063,7 @@
       "scale": null,
       "source_type": "CHAR",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1064,6 +1083,7 @@
       "scale": null,
       "source_type": "NCHAR",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1083,6 +1103,7 @@
       "scale": null,
       "source_type": "CLOB",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1102,6 +1123,7 @@
       "scale": null,
       "source_type": "NCLOB",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1121,6 +1143,7 @@
       "scale": null,
       "source_type": "BLOB",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1140,6 +1163,7 @@
       "scale": null,
       "source_type": "RAW",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1159,6 +1183,7 @@
       "scale": null,
       "source_type": "DATE",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1178,6 +1203,7 @@
       "scale": 6,
       "source_type": "TIMESTAMP(6)",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1197,6 +1223,7 @@
       "scale": 3,
       "source_type": "TIMESTAMP(3)",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1216,6 +1243,7 @@
       "scale": 6,
       "source_type": "TIMESTAMP(6) WITH TIME ZONE",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1235,6 +1263,7 @@
       "scale": 6,
       "source_type": "TIMESTAMP(6) WITH LOCAL TIME ZONE",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1254,6 +1283,7 @@
       "scale": 0,
       "source_type": "INTERVAL YEAR(2) TO MONTH",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1273,6 +1303,7 @@
       "scale": 6,
       "source_type": "INTERVAL DAY(2) TO SECOND(6)",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1292,6 +1323,7 @@
       "scale": null,
       "source_type": "ROWID",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -1311,6 +1343,7 @@
       "scale": null,
       "source_type": "NUMBER",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      }
     ],

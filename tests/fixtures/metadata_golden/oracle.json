@@ -46,6 +46,7 @@
       "scale": 0,
       "source_type": "NUMBER",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -65,6 +66,7 @@
       "scale": 0,
       "source_type": "NUMBER",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -84,6 +86,7 @@
       "scale": null,
       "source_type": "VARCHAR2",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      }
     ],
@@ -150,6 +153,7 @@
       "scale": 0,
       "source_type": "NUMBER",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -169,6 +173,7 @@
       "scale": 0,
       "source_type": "NUMBER",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -188,6 +193,7 @@
       "scale": null,
       "source_type": "VARCHAR2",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      }
     ],
@@ -232,6 +238,7 @@
       "scale": 0,
       "source_type": "NUMBER",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -251,6 +258,7 @@
       "scale": null,
       "source_type": "VARCHAR2",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      }
     ],
@@ -293,6 +301,7 @@
       "scale": 0,
       "source_type": "NUMBER",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -312,6 +321,7 @@
       "scale": null,
       "source_type": "VARCHAR2",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -331,6 +341,7 @@
       "scale": null,
       "source_type": "VARCHAR2",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -350,6 +361,7 @@
       "scale": 2,
       "source_type": "NUMBER",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -369,6 +381,7 @@
       "scale": null,
       "source_type": "DATE",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      }
     ],
@@ -419,6 +432,7 @@
       "scale": 0,
       "source_type": "NUMBER",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -438,6 +452,7 @@
       "scale": 0,
       "source_type": "NUMBER",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      },
      {
@@ -457,6 +472,7 @@
       "scale": 0,
       "source_type": "NUMBER",
       "target_type": "",
+      "unsigned": false,
       "warnings": []
      }
     ],

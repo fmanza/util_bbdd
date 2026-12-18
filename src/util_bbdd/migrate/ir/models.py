@@ -171,6 +171,8 @@ class CanonicalColumn:
     #: Decimales de segundo de las columnas de fecha y hora del origen (``DATETIME(3)`` → 3); ``None`` en el resto.
     #: Lo usan ``MigrationPlanner(type_overrides=...)`` y el ``TIMESTAMP(n)`` de MariaDB/MySQL → Oracle (6.0.0).
     fractional_precision: int | None = None
+    #: Entero ``UNSIGNED`` de MariaDB/MySQL (9.1.0, TY-05): los destinos sin enteros sin signo toman un tipo mayor.
+    unsigned: bool = False
 
 
 @dataclass(slots=True)

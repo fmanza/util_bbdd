@@ -70,6 +70,11 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Enteros `UNSIGNED` de MariaDB/MySQL hacia PostgreSQL, SQL Server y Oracle (L3.3b, TY-05): el tipo destino cubre el
+  rango sin signo (`SMALLINT UNSIGNED` → `INTEGER`/`INT`, `INT UNSIGNED` → `BIGINT`, `BIGINT UNSIGNED` →
+  `NUMERIC(20,0)`; hacia Oracle `MEDIUMINT UNSIGNED` → `NUMBER(8,0)` y `BIGINT UNSIGNED` → `NUMBER(20,0)`), con un
+  aviso INFO. Antes los valores altos fallaban al cargar. Cambia el DDL generado de esas columnas.
+  `CanonicalColumn.unsigned` nuevo en el IR.
 - `BulkCrud` y `DumpOrchestrator` hacia SQL Server con `pymssql` (H-1): un lote con binarios grandes no terminaba (con
   400 filas y 130 MB de `VARBINARY(MAX)`, el servidor cortaba la conexión tras ~250 s, «Unexpected EOF from the
   server»). pymssql escribe los binarios como literales hexadecimales en la sentencia; ahora el lote se envía en trozos
