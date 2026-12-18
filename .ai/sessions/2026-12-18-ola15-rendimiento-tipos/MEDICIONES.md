@@ -104,3 +104,51 @@ red). L1.2 se publica como `fix(bulk)` por la fidelidad (5 casos de L0.2 pasan) 
 |---|---|---|---|---|
 | v9.0.1 y rama F0 (L0.1) | 0/3 | — (corte tras 250–308 s) | — | 1,0–1,3 GB |
 | Rama H-1 | 3/3 | 59,4 · 52,1 · 52,0 | 55,0 · 49,8 · 50,0 | 602 MB |
+
+## L2.4 · COPY binario en PostgreSQL (spike con puerta)
+
+Spike (`build/logs/ola15/spike_l24_copy_binary.txt`): COPY de psycopg directo, texto frente a binario, −27 % con 1M filas
+mixtas y con 2000 BLOB de 64 KB. Cota superior de extremo a extremo (parche sin comprobaciones): 5,13 / 5,45 s → 4,04 /
+3,82 s.
+
+`scripts/bench_bulk.py --engines postgresql --ops insert --sizes 1000000`, alternando v9.0.1 y la rama
+(`build/logs/ola15/l24_*`):
+
+| v9.0.1 (s) | Rama L2.4 (s) | Mediana | p75 rama < p25 ref |
+|---|---|---:|---|
+| 5,07 · 5,21 · 6,01 | 4,13 · 4,26 · 5,29 | −18 % | Sí (4,77 < 5,14) |
+
+Volcado con tabla ancha hacia PostgreSQL (`build/logs/ola15/wide_l24/`, 3 rondas alternas):
+
+| Par | v9.0.1 (s) | Rama L2.4 (s) | Mediana |
+|---|---|---|---:|
+| mssql:postgresql | 4,57 · 4,74 · 4,78 | 3,82 · 3,95 · 4,07 | −17 % |
+| oracle:postgresql | 4,78 · 5,00 · 5,37 | 4,59 · 4,68 · 4,71 | −6 % |
+
+Puerta (−15 %): **superada** en el INSERT de 1M y en `mssql:postgresql`; con origen Oracle domina la lectura. Se adopta
+con `pg_copy_format="auto"` por defecto.
+
+## L2.3 · `bulk_copy` de pymssql (spike, descartado)
+
+Cota superior: `MSSQLOpenJsonInsertStrategy.execute` parcheada con `Connection.bulk_copy` de pymssql 2.4.8, sin
+comprobar la exactitud de los tipos (`build/logs/ola15/spike_l23_*`), 200K filas, alternando:
+
+| OPENJSON (L1.1) (s) | `bulk_copy` (s) | Mediana |
+|---|---|---:|
+| 5,27 · 5,13 | 4,72 · 4,42 | −12 % |
+
+Puerta (−15 % frente a L1.1): **no superada**, y faltaría verificar `DATE`, `datetime2`, `datetimeoffset`, `(max)` y
+NULL con DEFAULT. No se implementa.
+
+## L2.2 · Direct path de python-oracledb (spike, descartado)
+
+Cota superior: `Connection.direct_path_load` (oracledb 26.2, thin) en lugar de `executemany`, un `direct_path_load` por
+lote del `BulkCrud` (`build/logs/ola15/spike_l22_*`), 200K filas, alternando:
+
+| `executemany` (s) | Direct path (s) |
+|---|---|
+| 5,44 · 3,25 | 16,26 · 17,27 |
+
+Puerta (−15 %): **no superada**; es 3–5 veces más lento con lotes del tamaño del volcado (cada carga directa prepara y
+cierra el segmento). Para que compense haría falta una sola carga por tabla, incompatible con el progreso por lote, la
+cancelación y `commit_every_n_chunks`. No se implementa.

@@ -56,7 +56,10 @@ Commits de util_bbdd (rama `feat/ola15-rendimiento-tipos`):
 | L1.3 (test) | `a571382c` | El recuento de excepciones públicas incluye `DumpPlanChangedError` (se escapó en `ebecfc1d`) |
 | L1.2 (D-01) | `9eb7d85c` (`fix`) | Adaptador de valores por columna y `NUMBER` sin precisión exacto; 5 casos de L0.2 pasan |
 | H-1 | `6bc325c9` | `executemany` de pymssql en trozos de 16 MB: `oracle:mssql` con LOB pasa de no terminar a ~52 s |
-| L1.5 (TY-13 A + B4) | (este commit) | Seis grupos de tipos elegibles nuevos y `TypeChoice.min_version` / `target_version` |
+| L1.5 (TY-13 A + B4) | `daec4fe6` | Seis grupos de tipos elegibles nuevos y `TypeChoice.min_version` / `target_version` |
+| (test) | `639ffc79` | Dorados de caracterización de migrate con el DDL de L0.4–L0.6 |
+| L2.4 (P-05) | `6e9292c6` | COPY binario en PostgreSQL (`pg_copy_format="auto"`): 1M −18 %, `mssql:postgresql` −17 % |
+| L2.2, L2.3 | — | Spikes descartados (no pasan la puerta) |
 
 Commits de util_bbdd_web (parte A, API ya publicada):
 
@@ -111,6 +114,12 @@ Desviaciones del plan:
   la del motor destino pedido. Se comprobó en el banco que `UUID` (MariaDB 11.4) y `BOOLEAN` (Oracle 23.26) reciben los
   valores de `BulkCrud` sin conversión; `JSON` de SQL Server 2025 no (el banco es 2022). `VARCHAR(MAX)` hacia SQL Server
   no lleva versión mínima: existe en todas, la condición es la collation UTF-8 (va en el motivo).
+- **L2.4**: `pg_copy_format` admite `"text"` y `"auto"`, no `"binary"` como decía el plan: forzar binario en un lote
+  con JSON o tipos mezclados fallaría o cambiaría valores; `"auto"` ya usa binario siempre que es exacto.
+- **Dorados de caracterización** (`tests/fixtures/metadata_golden/*_migrate_ir.json`): L0.4–L0.6 no los regeneraron
+  (solo corren con el banco); se regeneraron en un commit `test` aparte tras revisar que el diff es el DDL previsto.
+- **F2, spikes descartados**: L2.3 (`bulk_copy` de pymssql, −12 % frente a L1.1) y L2.2 (direct path de Oracle, 3–5
+  veces más lento por lote). Cifras en `MEDICIONES.md`. No proponer de nuevo salvo con una carga por tabla completa.
 - **Entorno**: solo está instalado el driver ODBC antiguo «SQL Server», sin ODBC 17/18, así que las mediciones con
   pyodbc (puerta de L1.1, P-08 de L1.4) no son representativas. Las de SQL Server usan pymssql.
 
