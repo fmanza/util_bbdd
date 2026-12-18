@@ -55,7 +55,8 @@ Commits de util_bbdd (rama `feat/ola15-rendimiento-tipos`):
 | L1.1 (B1, P-02) | `d88380b5` | INSERT por OPENJSON en SQL Server con pymssql: 200K −91 %, 1M −90 % |
 | L1.3 (test) | `a571382c` | El recuento de excepciones públicas incluye `DumpPlanChangedError` (se escapó en `ebecfc1d`) |
 | L1.2 (D-01) | `9eb7d85c` (`fix`) | Adaptador de valores por columna y `NUMBER` sin precisión exacto; 5 casos de L0.2 pasan |
-| H-1 | (este commit) | `executemany` de pymssql en trozos de 16 MB: `oracle:mssql` con LOB pasa de no terminar a ~52 s |
+| H-1 | `6bc325c9` | `executemany` de pymssql en trozos de 16 MB: `oracle:mssql` con LOB pasa de no terminar a ~52 s |
+| L1.5 (TY-13 A + B4) | (este commit) | Seis grupos de tipos elegibles nuevos y `TypeChoice.min_version` / `target_version` |
 
 Commits de util_bbdd_web (parte A, API ya publicada):
 
@@ -102,6 +103,14 @@ Desviaciones del plan:
 - **L1.2**: el `NUMBER` sin precisión se arregla en la tabla reflejada por `BulkCrud` (`exact_numeric_binds`: copia del
   tipo con `asdecimal=True`), no en el adaptador de valores: el `float` lo producía el procesador de parámetros de
   SQLAlchemy, después de la normalización. Las columnas `FLOAT`/`BINARY_DOUBLE` y las de escala 0 no cambian.
+- **L1.4 descartada**: la puerta (pyodbc con columnas `(max)`, −15 %) no se puede medir en este equipo (solo el driver
+  ODBC «SQL Server» heredado, sin `fast_executemany`); según el plan, sin puerta superada se descarta. Queda para una ola
+  con ODBC 18 instalado.
+- **L1.5**: las alternativas llevan requisitos por motor (`{"mariadb": "10.7"}`), no una versión única: MySQL comparte
+  las tablas de MariaDB y no tiene `UUID`, y `JSON` exige versiones distintas (10.2 / 5.7). `TypeChoice.min_version` es
+  la del motor destino pedido. Se comprobó en el banco que `UUID` (MariaDB 11.4) y `BOOLEAN` (Oracle 23.26) reciben los
+  valores de `BulkCrud` sin conversión; `JSON` de SQL Server 2025 no (el banco es 2022). `VARCHAR(MAX)` hacia SQL Server
+  no lleva versión mínima: existe en todas, la condición es la collation UTF-8 (va en el motivo).
 - **Entorno**: solo está instalado el driver ODBC antiguo «SQL Server», sin ODBC 17/18, así que las mediciones con
   pyodbc (puerta de L1.1, P-08 de L1.4) no son representativas. Las de SQL Server usan pymssql.
 

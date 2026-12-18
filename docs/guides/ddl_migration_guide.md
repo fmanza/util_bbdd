@@ -86,10 +86,17 @@ for choice in MigrationPlanner.type_choices("mariadb", "oracle"):
     print(choice.source_type, choice.default, choice.alternatives)
 # DATETIME DATE ('TIMESTAMP',)
 # JSON CLOB ('JSON',)
+# LONGTEXT CLOB ('VARCHAR2(4000 CHAR)',)
+# MEDIUMTEXT CLOB ('VARCHAR2(4000 CHAR)',)
+# TEXT CLOB ('VARCHAR2(4000 CHAR)',)
 # TIME VARCHAR2(15) ('INTERVAL DAY TO SECOND',)
 # TIMESTAMP TIMESTAMP ('TIMESTAMP WITH LOCAL TIME ZONE',)
 
 planner = MigrationPlanner("mariadb", "oracle", type_overrides={"DATETIME": "TIMESTAMP"})
+
+# 9.1.0: con la versión del destino, solo las alternativas que existen en ella
+[c.source_type for c in MigrationPlanner.type_choices("postgresql", "oracle", target_version="19")]
+# ['TEXT', 'TIME WITHOUT TIME ZONE', 'XML']   (sin BOOLEAN, de 23ai, ni JSON, de 21c)
 ```
 
 | Par | Tipo origen | Por defecto | Alternativas |
@@ -117,6 +124,12 @@ planner = MigrationPlanner("mariadb", "oracle", type_overrides={"DATETIME": "TIM
 | MariaDB/MySQL → PostgreSQL | `JSON` | `JSONB` | `JSON` |
 | PostgreSQL → MariaDB/MySQL | `JSON` | `LONGTEXT` | `JSON` |
 | SQL Server → PostgreSQL | `MONEY` | `NUMERIC(19,4)` | `MONEY` |
+| PostgreSQL, MariaDB/MySQL, SQL Server → Oracle (9.1.0) | `TEXT`, `MEDIUMTEXT`, `LONGTEXT`, `NTEXT` | `CLOB` | `VARCHAR2(4000 CHAR)` (si todos los valores caben: admite `=`, `GROUP BY` e índice) |
+| Oracle, PostgreSQL, MariaDB/MySQL → SQL Server (9.1.0) | `CLOB`, `NCLOB`, `TEXT`, `MEDIUMTEXT`, `LONGTEXT` | `NVARCHAR(MAX)` | `VARCHAR(MAX)` (solo con collation `*_UTF8`, SQL Server 2019+) |
+| PostgreSQL, SQL Server → MariaDB (9.1.0) | `UUID`, `UNIQUEIDENTIFIER` | `CHAR(36)` | `UUID` (MariaDB 10.7+; MySQL no lo tiene) |
+| PostgreSQL → MariaDB/MySQL (9.1.0) | `JSONB` | `LONGTEXT` | `JSON` (MariaDB 10.2+, MySQL 5.7+) |
+| PostgreSQL, MariaDB/MySQL → SQL Server (9.1.0) | `JSON`, `JSONB` | `NVARCHAR(MAX)` | `JSON` (SQL Server 2025) |
+| PostgreSQL, SQL Server → Oracle (9.1.0) | `BOOLEAN`, `BIT` | `NUMBER(1,0)` | `BOOLEAN` (Oracle 23ai) |
 
 Los `proposals` de los avisos que no están en la tabla piden trabajo manual (`CHECK`, `CREATE TYPE … AS ENUM`, tipos
 espaciales), ya se aplican solos según la longitud (`BIT(1)`, `VARBINARY` > 2000) o exigirían convertir los datos
@@ -127,6 +140,10 @@ espaciales), ya se aplican solos según la longitud (`BIT(1)`, `VARBINARY` > 200
 - Las alternativas con fracciones de segundo (`TIMESTAMP`, `INTERVAL DAY TO SECOND`, `DATETIMEOFFSET`, `DATETIME`)
   llevan la precisión de cada columna origen (`DATETIME(3)` → `TIMESTAMP(3)`), acotada al máximo del destino.
 - Un tipo sin alternativas o una alternativa que no está en la tabla → `ValueError` en el constructor.
+- **Versión mínima (9.1.0)**: `TypeChoice.min_version` da, por alternativa, la versión del destino desde la que existe
+  (`None`: cualquiera). `type_choices()` no ofrece las que el motor destino no tiene (`UUID` hacia MySQL) y, con
+  `target_version`, tampoco las de una versión posterior. `MigrationPlanner(..., target_version="10.6")` rechaza esa
+  alternativa en `type_overrides` (`MIGRATE_TYPE_OVERRIDE_UNAVAILABLE`); sin `target_version` solo se comprueba el motor.
 - Cada columna cambiada lleva un aviso `TYPE_OVERRIDDEN` (`INFO`) en lugar del aviso del mapeo; `plan.type_overrides`
   guarda la elección y viaja en `to_dict()`/`from_dict()`.
 - **Cambio de comportamiento en 6.0.0**: sin `type_overrides`, `DATETIME(n)` de MariaDB/MySQL con fracciones va a

@@ -96,13 +96,17 @@ class MigrationPlanner:
             tipos y alternativas de :meth:`type_choices` para el par; una alternativa con precisión fraccionaria
             (``TIMESTAMP``, ``INTERVAL DAY TO SECOND``…) lleva la ``(n)`` de cada columna origen. Las columnas
             cambiadas llevan un aviso ``TYPE_OVERRIDDEN`` (INFO) en lugar del aviso del mapeo.
+        target_version: Versión del motor destino (p. ej. ``"10.11"``, ``"23"``, ``"16.0"``; 9.1.0). Con ella,
+            ``type_overrides`` rechaza una alternativa que exige una versión mayor (``TypeChoice.min_version``). Sin
+            ella no se comprueba la versión, solo que el motor tenga el tipo (MySQL no tiene ``UUID``).
 
     Raises:
         ValueError: Si source_engine o target_engine no están soportados,
                     si source_engine == target_engine, si charset/collation
                     no son válidos para MariaDB, si engine no es un nombre de motor de
                     almacenamiento válido (destino MariaDB/MySQL), si view_strategy no es válida o si
-                    type_overrides tiene un tipo origen sin alternativas o una alternativa que no existe.
+                    type_overrides tiene un tipo origen sin alternativas, una alternativa que no existe o una que
+                    el motor destino (o su target_version) no tiene, o si target_version no es una versión.
         ImportError: Si view_strategy="transpile" y sqlglot no está instalado.
     """
 
@@ -120,6 +124,7 @@ class MigrationPlanner:
         oracle_identity_mode: OracleIdentityMode = "sequence_trigger",
         view_strategy: ViewStrategy = "auto",
         type_overrides: Mapping[str, str] | None = None,
+        target_version: str | None = None,
     ) -> None:
         src = source_engine.strip().lower()
         tgt = target_engine.strip().lower()
@@ -159,7 +164,10 @@ class MigrationPlanner:
         self._pg_schema = pg_schema
         self._oracle_identity_mode: OracleIdentityMode = oracle_identity_mode
         self._view_strategy = resolve_view_strategy(view_strategy)
-        self._type_overrides: dict[str, str] = resolve_overrides(src, tgt, type_overrides)
+        self._target_version = target_version
+        self._type_overrides: dict[str, str] = resolve_overrides(
+            src, tgt, type_overrides, target_version=target_version
+        )
 
         if tgt == "mariadb":
             self._charset = validate_charset(charset)
@@ -205,7 +213,9 @@ class MigrationPlanner:
         return tuple(sorted(_SUPPORTED_TARGET))
 
     @staticmethod
-    def type_choices(source_engine: str, target_engine: str) -> tuple[TypeChoice, ...]:
+    def type_choices(
+        source_engine: str, target_engine: str, *, target_version: str | None = None
+    ) -> tuple[TypeChoice, ...]:
         """Tipos origen del par con alternativas de tipo destino para ``type_overrides`` (6.0.0).
 
         Pensado para pintar un selector por tipo: cada :class:`TypeChoice` da el tipo origen, el destino por defecto,
@@ -214,9 +224,12 @@ class MigrationPlanner:
         Args:
             source_engine: Motor origen (como en el constructor).
             target_engine: Motor destino.
+            target_version: Versión del motor destino (9.1.0). Si se da, quita las alternativas que exigen una
+                versión mayor. Las que el motor no tiene en ninguna versión se quitan siempre.
 
         Returns:
-            Elecciones ordenadas por tipo origen; vacío si el par no tiene ninguna (p. ej. MySQL ↔ MariaDB).
+            Elecciones ordenadas por tipo origen; vacío si el par no tiene ninguna (p. ej. MySQL ↔ MariaDB). Cada
+            alternativa lleva su versión mínima en ``min_version``.
 
         Raises:
             ValueError: Un motor no soportado o el mismo en los dos lados.
@@ -235,7 +248,7 @@ class MigrationPlanner:
                 code="MIGRATE_ENGINE_PAIR_UNSUPPORTED",
                 params={"source_engine": source_engine, "target_engine": target_engine},
             )
-        return _type_choices(src, tgt)
+        return _type_choices(src, tgt, target_version=target_version)
 
     def plan(self, connection: Any, schema: str, *, table_filter: TableFilter | None = None) -> MigrationPlan:
         """Extrae y transforma el esquema origen, produciendo un MigrationPlan.

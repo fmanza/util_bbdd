@@ -16,6 +16,14 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
   catálogo (`pg_class.reltuples`, `ALL_TABLES.NUM_ROWS`, `sys.partitions`, `information_schema.TABLES`), sin
   `COUNT(*)`; `None` si no hay estadísticas o el motor no las ofrece. `DumpConfig(row_count_mode="estimate")` la usa
   para `source_rows`; los recuentos del destino siguen exactos (D-03).
+- `MigrationPlanner.type_choices()` ofrece más tipos elegibles (L1.5, TY-13 nivel A): texto largo hacia Oracle como
+  `VARCHAR2(4000 CHAR)` (en lugar de `CLOB`), hacia SQL Server como `VARCHAR(MAX)` (en lugar de `NVARCHAR(MAX)`),
+  `UUID` nativo en MariaDB 10.7+, `JSON` desde `JSONB` hacia MariaDB/MySQL, `JSON` nativo de SQL Server 2025 y
+  `BOOLEAN` de Oracle 23ai. Los valores por defecto no cambian.
+- `TypeChoice.min_version`: versión mínima del destino de cada alternativa (`None`: cualquiera).
+  `type_choices(..., target_version=…)` quita las de versiones posteriores y siempre las que el motor no tiene (`UUID`
+  hacia MySQL). `MigrationPlanner(..., target_version=…)` las rechaza en `type_overrides` con el código nuevo
+  `MIGRATE_TYPE_OVERRIDE_UNAVAILABLE`; `MIGRATE_TARGET_VERSION_INVALID` si la versión no tiene números.
 
 ### Changed
 

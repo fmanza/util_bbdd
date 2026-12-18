@@ -50,7 +50,9 @@ def _target_type(plan: MigrationPlan, column: str) -> str:
 def test_type_choices_mariadb_to_oracle() -> None:
     choices = MigrationPlanner.type_choices("mariadb", "oracle")
 
-    assert [c.source_type for c in choices] == ["DATETIME", "JSON", "TIME", "TIMESTAMP"]
+    assert [c.source_type for c in choices] == [
+        "DATETIME", "JSON", "LONGTEXT", "MEDIUMTEXT", "TEXT", "TIME", "TIMESTAMP"
+    ]  # fmt: skip
     datetime = choices[0]
     assert isinstance(datetime, TypeChoice)
     assert (datetime.default, datetime.alternatives) == ("DATE", ("TIMESTAMP",))
@@ -108,6 +110,59 @@ def test_override_on_a_pair_without_choices_is_rejected() -> None:
         MigrationPlanner("mysql", "mariadb", type_overrides={"DATETIME": "DATETIME"})
 
 
+# ── Versión mínima y motor destino (9.1.0) ──────────────────────────────────
+
+
+def _choice(source: str, target: str, source_type: str, **kw: Any) -> TypeChoice | None:
+    return next((c for c in MigrationPlanner.type_choices(source, target, **kw) if c.source_type == source_type), None)
+
+
+def test_alternatives_carry_their_min_version() -> None:
+    uuid = _choice("postgresql", "mariadb", "UUID")
+    assert uuid is not None
+    assert (uuid.default, uuid.alternatives, uuid.min_version) == ("CHAR(36)", ("UUID",), ("10.7",))
+    jsonb = _choice("postgresql", "mysql", "JSONB")
+    assert jsonb is not None and jsonb.min_version == ("5.7",)
+    text = _choice("postgresql", "oracle", "TEXT")
+    assert text is not None and text.min_version == (None,)
+
+
+def test_a_type_the_target_engine_does_not_have_is_not_offered() -> None:
+    assert _choice("postgresql", "mysql", "UUID") is None
+    assert _choice("sqlserver", "mysql", "UNIQUEIDENTIFIER") is None
+    assert _choice("sqlserver", "mariadb", "UNIQUEIDENTIFIER") is not None
+
+
+@pytest.mark.parametrize(("version", "offered"), [("19", False), ("21.3.0", False), ("23.4", True), ("23", True)])
+def test_target_version_filters_the_alternatives(version: str, offered: bool) -> None:
+    assert (_choice("postgresql", "oracle", "BOOLEAN", target_version=version) is not None) is offered
+    json_choice = _choice("postgresql", "oracle", "JSON", target_version=version)
+    assert (json_choice is not None) is (version != "19")
+
+
+def test_override_the_target_engine_does_not_have_is_rejected() -> None:
+    with pytest.raises(ValueError, match="no existe en mysql") as info:
+        MigrationPlanner("postgresql", "mysql", type_overrides={"UUID": "UUID"})
+    assert info.value.code == "MIGRATE_TYPE_OVERRIDE_UNAVAILABLE"  # type: ignore[attr-defined]
+
+
+def test_override_that_needs_a_newer_version_is_rejected() -> None:
+    with pytest.raises(ValueError, match="exige mariadb 10.7 o posterior"):
+        MigrationPlanner("postgresql", "mariadb", type_overrides={"UUID": "UUID"}, target_version="10.6.15-MariaDB")
+    MigrationPlanner("postgresql", "mariadb", type_overrides={"UUID": "UUID"}, target_version="10.11")
+    MigrationPlanner("postgresql", "mariadb", type_overrides={"UUID": "UUID"})  # sin versión no se comprueba
+
+
+def test_the_default_is_accepted_even_when_no_alternative_is_available() -> None:
+    planner = MigrationPlanner("postgresql", "mysql", type_overrides={"UUID": "CHAR(36)"})
+    assert planner._type_overrides == {"UUID": "CHAR(36)"}
+
+
+def test_invalid_target_version_is_rejected() -> None:
+    with pytest.raises(ValueError, match="no es una versión"):
+        MigrationPlanner("postgresql", "oracle", target_version="latest")
+
+
 # ── DDL ──────────────────────────────────────────────────────────────────────
 
 
@@ -142,6 +197,20 @@ def test_sqlserver_datetime_defaults_to_timestamp_3() -> None:
         ("mariadb", "sqlserver", "timestamp", "DATETIMEOFFSET", "DATETIMEOFFSET(0)"),
         ("mariadb", "sqlserver", "tinyint", "TINYINT", "TINYINT"),  # 9.1.0: SMALLINT por defecto
         ("sqlserver", "mariadb", "datetimeoffset(7)", "DATETIME", "DATETIME(6)"),  # acotado al máximo de MariaDB
+        # 9.1.0 (L1.5, TY-13 nivel A)
+        ("postgresql", "oracle", "text", "VARCHAR2(4000 CHAR)", "VARCHAR2(4000 CHAR)"),
+        ("mariadb", "oracle", "longtext", "VARCHAR2(4000 CHAR)", "VARCHAR2(4000 CHAR)"),
+        ("sqlserver", "oracle", "ntext", "VARCHAR2(4000 CHAR)", "VARCHAR2(4000 CHAR)"),
+        ("oracle", "sqlserver", "CLOB", "VARCHAR(MAX)", "VARCHAR(MAX)"),
+        ("postgresql", "sqlserver", "text", "VARCHAR(MAX)", "VARCHAR(MAX)"),
+        ("mariadb", "sqlserver", "mediumtext", "VARCHAR(MAX)", "VARCHAR(MAX)"),
+        ("postgresql", "mariadb", "uuid", "UUID", "UUID"),
+        ("sqlserver", "mariadb", "uniqueidentifier", "UUID", "UUID"),
+        ("postgresql", "mariadb", "jsonb", "JSON", "JSON"),
+        ("postgresql", "sqlserver", "jsonb", "JSON", "JSON"),
+        ("mariadb", "sqlserver", "json", "JSON", "JSON"),
+        ("postgresql", "oracle", "boolean", "BOOLEAN", "BOOLEAN"),
+        ("sqlserver", "oracle", "bit", "BOOLEAN", "BOOLEAN"),
     ],
 )
 def test_override_changes_the_ddl(source: str, target: str, data_type: str, override: str, expected: str) -> None:
