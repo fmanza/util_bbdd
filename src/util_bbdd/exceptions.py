@@ -31,6 +31,7 @@ from ._core.exceptions import (
     DriverNotFoundError,
     DumpConstraintError,
     DumpError,
+    DumpPlanChangedError,
     DumpReportError,
     ErrorCategory as ErrorCategory,  # alias de tipo (7.1.0): fuera de __all__
     GraphvizRenderError,
@@ -108,6 +109,7 @@ __all__: list[str] = [
     # Volcado de datos
     "DumpError",
     "DumpConstraintError",
+    "DumpPlanChangedError",
     "DumpReportError",
     # Auditoría
     "AuditError",

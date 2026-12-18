@@ -26,6 +26,19 @@ con los tipos de objeto (`Kind`) pedidos. Referencia curada: [Lectura de Metadat
 
 ---
 
+## estimate_row_counts
+
+Filas estimadas por tabla desde las estadísticas del catálogo, sin `COUNT(*)` (9.1.0). Lo usa
+`DumpConfig(row_count_mode="estimate")` y sirve para mostrar «≈ N filas» en una vista previa; no para verificar una
+carga.
+
+::: util_bbdd.metadata.row_estimates.estimate_row_counts
+    options:
+      show_source: false
+      heading_level: 3
+
+---
+
 ## TableFilter
 
 Filtro de tablas y vistas por patrones *glob* (5.9.0 en `util_bbdd.metadata`). Lo usan la documentación

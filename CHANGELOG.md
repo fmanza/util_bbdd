@@ -7,6 +7,21 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `DumpOrchestrator.run(expected_fingerprint=…)`: con la huella de la vista previa revisada, `run()` planifica una sola
+  vez y, si el volcado cambió, lanza `DumpPlanChangedError` (nueva, `DUMP_PLAN_CHANGED_ERROR`, con `expected` y
+  `actual`) antes de escribir nada. El llamador ya no tiene que repetir `plan()` para comprobarlo (D-04).
+- `util_bbdd.metadata.estimate_row_counts(engine, schema, tables)`: filas estimadas desde las estadísticas del
+  catálogo (`pg_class.reltuples`, `ALL_TABLES.NUM_ROWS`, `sys.partitions`, `information_schema.TABLES`), sin
+  `COUNT(*)`; `None` si no hay estadísticas o el motor no las ofrece. `DumpConfig(row_count_mode="estimate")` la usa
+  para `source_rows`; los recuentos del destino siguen exactos (D-03).
+
+### Changed
+
+- `DumpOrchestrator` cuenta las filas de origen y destino de cada tabla a la vez, con una conexión de cada engine (antes,
+  una consulta tras otra). Con el mismo engine en los dos lados o con SQLite, siguen siendo secuenciales (D-03).
+
 ### Fixed
 
 - `DumpOrchestrator` y `BulkCrud` ya no escriben en las columnas que calcula el motor del destino (TY-08): columnas

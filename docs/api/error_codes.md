@@ -111,6 +111,7 @@ faltar en uno de ellos: compruébala con `exc.params.get(...)`).
 | `DUMP_MANAGE_INDEXES_ALL_NEEDS_TRUNCATE` | `InvalidArgumentError` | — | `util_bbdd.dump._models` |
 | `DUMP_MANAGE_INDEXES_ALL_WITH_ISOLATE` | `InvalidArgumentError` | — | `util_bbdd.dump._models` |
 | `DUMP_PARALLEL_PK_RANGES_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.dump._models` |
+| `DUMP_ROW_COUNT_MODE_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.dump._models` |
 | `DUMP_TABLES_AND_TABLE_FILTER` | `InvalidArgumentError` | — | `util_bbdd.dump._models` |
 | `DUMP_TABLE_FILTER_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.dump._models` |
 | `GRAPH_ATTRIBUTE_ORDER_INVALID` | `InvalidArgumentError` | `order`, `supported` | `util_bbdd.analysis.mermaid_er` |
@@ -209,6 +210,7 @@ Los `raise` sin `code` llevan el de su clase (`default_code`: el nombre en mayú
 | `DRIVER_NOT_FOUND_ERROR` | `DriverNotFoundError` | `driver` | Driver requerido no está instalado. |
 | `DUMP_CONSTRAINT_ERROR` | `DumpConstraintError` | `other` | Error desactivando o reactivando constraints en la BD destino. |
 | `DUMP_ERROR` | `DumpError` | `other` | Excepción base para errores del módulo de volcado de datos (dump/). |
+| `DUMP_PLAN_CHANGED_ERROR` | `DumpPlanChangedError` | `other` | El volcado ya no es el revisado: ``DumpOrchestrator.run(expected_fingerprint=…)`` con otra huella (9.1.0). |
 | `DUMP_REPORT_ERROR` | `DumpReportError` | `other` | Error generando el informe Excel de auditoría del volcado. |
 | `INDEX_REBUILD_ERROR` | `IndexRebuildError` | `other` | No se pudo reconstruir un índice único o una PK desactivados con ``disable_indexes="all"`` (v3.3.0). |
 | `INVALID_ARGUMENT_ERROR` | `InvalidArgumentError` | `config` | Un argumento o una opción de configuración no es válido (6.0.0). |

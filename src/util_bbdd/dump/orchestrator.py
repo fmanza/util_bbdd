@@ -33,6 +33,7 @@ import uuid
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import ExitStack
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Literal
@@ -62,7 +63,7 @@ from util_bbdd.bulk.options import (
     RejectOptions,
 )
 
-from .._core.exceptions import AuditError, DumpConstraintError, DumpError, DumpReportError
+from .._core.exceptions import AuditError, DumpConstraintError, DumpError, DumpPlanChangedError, DumpReportError
 from .._core.i18n import Translator
 from ..bulk._support.secondary_indexes import resolve_index_mode
 from ..connection.performance_advisor import EngineReadinessAdvisor
@@ -73,6 +74,7 @@ from ..metadata.reflection import (
     prefetch_table_metadata,
     table_names,
 )
+from ..metadata.row_estimates import estimate_row_counts
 from ..progress import ProgressReporter
 from . import _audit_summary, _fk_graph
 from ._audit_events import DumpAuditEvents, DumpAuditWriter
@@ -123,6 +125,20 @@ __all__: list[str] = ["DumpConfig", "DumpOrchestrator", "DumpResult", "TableDump
 # ---------------------------------------------------------------------------
 
 
+@dataclass(frozen=True)
+class _Analysis:
+    """Fase 1 del volcado (tablas, orden y metadatos), común a :meth:`DumpOrchestrator.plan` y ``run``."""
+
+    src_tables: list[str]
+    dst_lower: dict[str, str]
+    missing_in_dst: list[str]
+    load_order: list[str]
+    cycles: list[list[str]]
+    src_to_dst: dict[str, str]
+    effective_src_order: list[str]
+    effective_dst_order: list[str]
+
+
 class DumpOrchestrator:
     """Orquesta el volcado de datos de un esquema/base de datos a otro.
 
@@ -164,6 +180,8 @@ class DumpOrchestrator:
         #: Escritor de ``audit_sink`` del volcado en curso y tablas cuyo evento ya se escribió (G6, 4.4.0).
         self._audit_writer: DumpAuditWriter | None = None
         self._audit_tables_written: set[str] = set()
+        #: Filas estimadas del origen por tabla (``row_count_mode="estimate"``); vacío con el modo exacto.
+        self._source_estimates: dict[str, int | None] = {}
         #: Origen SQLite: columnas de fecha u hora por tabla y su conversión desde texto ISO (G33, 4.4.0).
         self._temporal_parsers: dict[str, dict[str, TemporalParser]] = {}
         #: Progreso y cancelación del ``run()`` en curso (G1, 4.4.0) y tablas terminadas / por cargar.
@@ -176,9 +194,18 @@ class DumpOrchestrator:
     # ------------------------------------------------------------------
 
     def run(
-        self, *, on_progress: ProgressCallback | None = None, cancel_token: CancellationToken | None = None
+        self,
+        *,
+        on_progress: ProgressCallback | None = None,
+        cancel_token: CancellationToken | None = None,
+        expected_fingerprint: str | None = None,
     ) -> DumpResult:
         """Ejecuta el volcado completo y retorna el resultado con el informe.
+
+        ``expected_fingerprint`` (9.1.0): la :meth:`DumpPlan.fingerprint` de la vista previa revisada. Si se indica,
+        ``run`` planifica una sola vez (el mismo análisis sirve para comparar y para cargar) y, si la huella cambió,
+        lanza :class:`~util_bbdd.exceptions.DumpPlanChangedError` antes de escribir nada en el destino. Ahorra al
+        llamador repetir ``plan()`` para comprobarlo.
 
         Progreso y cancelación (G1 de util_bbdd_web, 4.4.0), con el contrato de :mod:`util_bbdd.progress`, operación
         ``"dump"``: fase ``"tables"`` (un evento ``0`` de N al empezar la carga y uno por tabla terminada, con su nombre)
@@ -203,19 +230,30 @@ class DumpOrchestrator:
             DumpReportError: Si falla la generación del informe Excel, ya terminada la carga. ``exc.result`` lleva el
                 ``DumpResult`` completo (su ``report`` es la ruta prevista, sin crear).
             OperationCancelledError: Si ``cancel_token`` se canceló (``phase``: ``"tables"`` o ``"rows"``).
+            DumpPlanChangedError: Si ``expected_fingerprint`` no es la huella del plan actual (no se escribe nada).
         """
+        analysis: _Analysis | None = None
+        if expected_fingerprint is not None:
+            analysis = self._analysis()
+            actual = self._plan_from(analysis).fingerprint()
+            if actual != expected_fingerprint:
+                raise DumpPlanChangedError(
+                    "El volcado cambió desde la vista previa (tablas, columnas, orden o ciclos): repite la vista previa.",
+                    expected=expected_fingerprint,
+                    actual=actual,
+                )
         self._progress = ProgressReporter("dump", on_progress, cancel_token, self.logger)
         sink = self._cfg.audit_sink
         self._audit_tables_written = set()
         if sink is None:
             self._audit_run_id = None
             self._audit_writer = None
-            return self._run_dump()
+            return self._run_dump(analysis)
         self._audit_run_id = uuid.uuid4().hex
         writer = self._audit_writer = DumpAuditWriter(sink)
         started = time.perf_counter()
         try:
-            result = self._run_dump()
+            result = self._run_dump(analysis)
         except DumpReportError as exc:
             self._write_dump_events(writer, exc.result, exc, time.perf_counter() - started)
             raise
@@ -244,12 +282,36 @@ class DumpOrchestrator:
             >>> [w.code for w in plan.warnings]  # doctest: +SKIP
             ['MISSING_TARGET']
         """
-        cfg = self._cfg
+        return self._plan_from(self._analysis())
+
+    def _analysis(self) -> _Analysis:
+        """Fase 1: tablas de origen y destino, orden topológico, ciclos y metadatos precargados."""
         src_tables, dst_lower, missing_in_dst, load_order, cycles = self._analyze_dump_phase()
         src_to_dst, effective_src_order, effective_dst_order = self._compute_load_order(
             src_tables, dst_lower, load_order
         )
         self._prefetch_metadata(effective_src_order, effective_dst_order)
+        return _Analysis(
+            src_tables,
+            dst_lower,
+            missing_in_dst,
+            load_order,
+            cycles,
+            src_to_dst,
+            effective_src_order,
+            effective_dst_order,
+        )
+
+    def _plan_from(self, analysis: _Analysis) -> DumpPlan:
+        """:meth:`plan` sobre un análisis ya hecho."""
+        cfg = self._cfg
+        src_tables, missing_in_dst, load_order, cycles = (
+            analysis.src_tables,
+            analysis.missing_in_dst,
+            analysis.load_order,
+            analysis.cycles,
+        )
+        src_to_dst, effective_src_order = analysis.src_to_dst, analysis.effective_src_order
         in_cycle = {t for group in cycles for t in group}
         position_of = {t: i for i, t in enumerate(effective_src_order)}
         warnings: list[DumpPlanWarning] = []
@@ -683,15 +745,24 @@ class DumpOrchestrator:
             written += len(chunk)
             progress.emit("rows", written, total, table)
 
-    def _run_dump(self) -> DumpResult:
-        """Cuerpo de :meth:`run` (mismas excepciones)."""
+    def _run_dump(self, analysis: _Analysis | None = None) -> DumpResult:
+        """Cuerpo de :meth:`run` (mismas excepciones); ``analysis``, el de la comprobación de la huella si la hubo."""
         output_dir, bulk_audit_path, dump_inicio = self._init_dump_run()
         engine_readiness = self._engine_readiness()
-        src_tables, dst_lower, missing_in_dst, load_order, cycles = self._analyze_dump_phase()
-        src_to_dst, effective_src_order, effective_dst_order = self._compute_load_order(
-            src_tables, dst_lower, load_order
+        if analysis is None:
+            analysis = self._analysis()
+        self._source_estimates = self._estimate_source_rows(analysis.effective_src_order)
+        src_tables, missing_in_dst, load_order, cycles = (
+            analysis.src_tables,
+            analysis.missing_in_dst,
+            analysis.load_order,
+            analysis.cycles,
         )
-        self._prefetch_metadata(effective_src_order, effective_dst_order)
+        src_to_dst, effective_src_order, effective_dst_order = (
+            analysis.src_to_dst,
+            analysis.effective_src_order,
+            analysis.effective_dst_order,
+        )
         self._temporal_parsers = self._sqlite_temporal_columns(src_to_dst, effective_src_order)
         self._warn_large_batch_with_lobs(effective_dst_order)
         self.logger.info(
@@ -883,8 +954,7 @@ class DumpOrchestrator:
 
         if not common_cols:
             if cfg.collect_row_counts:
-                src_count = self._safe_count(cfg.source_engine, src_table, cfg.source_schema)
-                tgt_count = self._safe_count(cfg.target_engine, dst_table, cfg.target_schema)
+                src_count, tgt_count = self._pair_counts(src_table, dst_table)
             else:
                 src_count = tgt_count = -1
             return TableDumpResult(
@@ -899,8 +969,7 @@ class DumpOrchestrator:
             )
 
         if cfg.collect_row_counts:
-            source_rows = self._safe_count(cfg.source_engine, src_table, cfg.source_schema)
-            target_rows_before = self._safe_count(cfg.target_engine, dst_table, cfg.target_schema)
+            source_rows, target_rows_before = self._pair_counts(src_table, dst_table)
         else:
             source_rows = target_rows_before = -1
 
@@ -1670,6 +1739,41 @@ class DumpOrchestrator:
         return [
             c["name"] for c in self._side_meta("src").get("columns", src_table) if c["name"].lower() in dst_generated
         ]
+
+    def _pair_counts(self, src_table: str, dst_table: str) -> tuple[int, int]:
+        """``COUNT(*)`` del origen y del destino a la vez (9.1.0, D-03): el del destino en un hilo, con su engine.
+
+        Antes eran dos consultas seguidas por tabla; con motores distintos (o un origen remoto) cada una espera a su
+        servidor. Cada lado usa una conexión de su propio pool. Con el mismo engine en los dos lados o con SQLite (una
+        base en memoria no se comparte entre hilos) se cuentan uno tras otro.
+        """
+        cfg = self._cfg
+        estimate = self._source_estimates.get(src_table)
+        if estimate is not None:
+            return estimate, self._safe_count(cfg.target_engine, dst_table, cfg.target_schema)
+        if cfg.source_engine is cfg.target_engine or "sqlite" in (
+            cfg.source_engine.dialect.name,
+            cfg.target_engine.dialect.name,
+        ):
+            return (
+                self._safe_count(cfg.source_engine, src_table, cfg.source_schema),
+                self._safe_count(cfg.target_engine, dst_table, cfg.target_schema),
+            )
+        with ThreadPoolExecutor(max_workers=1, thread_name_prefix="dump-count") as pool:
+            target = pool.submit(self._safe_count, cfg.target_engine, dst_table, cfg.target_schema)
+            source = self._safe_count(cfg.source_engine, src_table, cfg.source_schema)
+            return source, target.result()
+
+    def _estimate_source_rows(self, tables: list[str]) -> dict[str, int | None]:
+        """Filas estimadas del origen con ``row_count_mode="estimate"`` (una consulta); ``{}`` si no aplica o falla."""
+        cfg = self._cfg
+        if not cfg.collect_row_counts or cfg.row_count_mode != "estimate":
+            return {}
+        try:
+            return estimate_row_counts(cfg.source_engine, cfg.source_schema, tables)
+        except SQLAlchemyError as exc:
+            self.logger.warning("Sin filas estimadas del origen (%s): se cuentan con COUNT(*)", type(exc).__name__)
+            return {}
 
     def _safe_count(self, engine: Engine, table: str, schema: str | None) -> int:
         try:

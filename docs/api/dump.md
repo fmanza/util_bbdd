@@ -48,7 +48,8 @@ flowchart TD
 | `write_batch_size` | `int \| None` | `None` | Filas por lote de escritura. `None`: 20 000 con destino PostgreSQL (`COPY`; −31 % a 3,5M filas) y `chunk_size` en el resto (en SQL Server los lotes grandes son más lentos); con `commit_every_n_chunks`, siempre `chunk_size`. Un entero fija el lote en todos los motores |
 | `output_dir` | `str \| Path` | `Path()` | Directorio donde guardar el informe Excel; se guarda como `Path` (desde v1.1.0 también `str`). Las tres rutas se leen siempre como `Path`, también para mypy, y se validan al reasignarlas (un tipo que no es ruta da `ValueError` en el acto) |
 | `truncate_target` | `bool` | `False` | `False` (default desde 5.0.0; hasta 4.x era `True`, ver [Migración a la API 5.0](../guides/api_5_0_migration.md)) = modo append, no se borra nada del destino. `True` = vaciar destino antes de cargar: `TRUNCATE TABLE`; en PostgreSQL, un único `TRUNCATE` con todas las tablas del volcado (tabla a tabla si falla); `DELETE FROM` en SQLite (no tiene `TRUNCATE`) y en las tablas de SQL Server referenciadas por FK |
-| `collect_row_counts` | `bool` | `True` | `COUNT(*)` en origen y destino por tabla para la volumetría del informe; `False` los omite (`-1`, «—» en el Excel) |
+| `collect_row_counts` | `bool` | `True` | `COUNT(*)` en origen y destino por tabla para la volumetría del informe; `False` los omite (`-1`, «—» en el Excel). Desde 9.1.0 los dos recuentos de cada tabla van a la vez, con una conexión de cada engine (uno tras otro si es el mismo engine o SQLite) |
+| `row_count_mode` | `"exact" \| "estimate"` | `"exact"` | 9.1.0. Con `"estimate"`, `source_rows` (total del progreso y cota de `parallel_pk_ranges="auto"`) sale de las estadísticas del catálogo con [`estimate_row_counts`](metadata_autodoc.md#estimate_row_counts), sin `COUNT(*)`; una tabla sin estadísticas se cuenta. El destino se cuenta siempre: las filas cargadas son exactas |
 | `commit_every_n_chunks` | `int \| None` | `None` | Confirma cada N lotes en lugar de una transacción por tabla (acota el undo/redo log) |
 | `sync_pk_sequences` | `bool` | `True` | Resincronizar contadores PK tras la carga |
 | `manage_indexes` | `bool \| "secondary" \| "all"` | `False` | Deshabilitar/reconstruir índices secundarios no únicos; misma estrategia que `BulkCrud.maintenance_scope(disable_indexes=...)` (desde v3.2.0 también MySQL/MariaDB: InnoDB `DROP`→`ADD INDEX` sin los que necesita una FK, MyISAM/Aria `DISABLE KEYS`). Medido a 3,5M filas con 2 índices secundarios: Oracle −14 %, SQL Server −8 %, PostgreSQL sin ganancia; compensa más con muchos índices. `"all"` (v3.3.0): también índices únicos y PK/UNIQUE con sus FK entrantes, sin control de duplicados durante la carga (solo para datos validados); exige `truncate_target=True` y no admite `on_error="isolate"`; un único que no se reconstruye queda `"failed"` con sus claves duplicadas en `error_msg` |
@@ -112,6 +113,24 @@ for warning in plan.warnings:
     print(warning.code, warning.table, warning.message)
 if not any(w.code == "REQUIRED_TARGET_COLUMNS" for w in plan.warnings):
     result = DumpOrchestrator(config).run()
+```
+
+#### Huella revisada: `run(expected_fingerprint=)` (9.1.0)
+
+Con la `DumpPlan.fingerprint()` de la vista previa que se revisó, `run()` planifica **una sola vez** (el mismo análisis
+sirve para comparar y para cargar) y, si las tablas, columnas, orden o ciclos cambiaron, lanza `DumpPlanChangedError`
+(código `DUMP_PLAN_CHANGED_ERROR`, con `expected` y `actual`) antes de escribir nada: ni constraints, ni índices, ni
+filas, ni informe. El llamador no necesita repetir `plan()` para comprobarlo.
+
+```python
+from util_bbdd.dump import DumpOrchestrator, DumpPlanChangedError
+
+revisada = DumpOrchestrator(config).plan().fingerprint()  # vista previa
+...
+try:
+    result = DumpOrchestrator(config).run(expected_fingerprint=revisada)
+except DumpPlanChangedError as exc:
+    print("Repite la vista previa:", exc.actual)
 ```
 
 #### Progreso y cancelación: `run(on_progress=, cancel_token=)` (4.4.0)
@@ -194,10 +213,11 @@ except DumpReportError as exc:
 | Error | Cuándo ocurre |
 |---|---|
 | `SQLAlchemyError` | Al crear el `DumpOrchestrator`, si no se puede conectar al origen o al destino |
-| `ValueError` | Al crear `DumpConfig`: `chunk_size`, `commit_every_n_chunks`, `write_batch_size` o la combinación `on_error`/`rejects_csv_path`/`max_rejects` no válidos, o `tables` y `table_filter` a la vez (5.9.0), o `locale` no soportado (5.10.0) |
+| `ValueError` | Al crear `DumpConfig`: `chunk_size`, `commit_every_n_chunks`, `write_batch_size` o la combinación `on_error`/`rejects_csv_path`/`max_rejects` no válidos, o `tables` y `table_filter` a la vez (5.9.0), o `locale` no soportado (5.10.0), o `row_count_mode` distinto de `"exact"` y `"estimate"` (9.1.0) |
 | `DumpError` | En `run()` y `plan()`, si falla la lectura de las tablas de origen o destino (con el `SQLAlchemyError` en `__cause__`), o si ninguna tabla del origen casa con `table_filter` (5.9.0) |
 | `DumpConstraintError` (subclase de `DumpError`) | En `run()`, si no se pueden desactivar las constraints del destino, si no se puede escribir el diario o si ya hay uno pendiente en `output_dir` (4.4.0). Un fallo al reactivarlas no se lanza: se registra como ERROR en el log |
 | `ValueError` en `restore_constraints` | El fichero no es un diario válido o es de otro motor que el engine |
+| `DumpPlanChangedError` (subclase de `DumpError`, 9.1.0) | En `run(expected_fingerprint=…)`, si la huella del plan actual es otra. No se ha escrito nada |
 | `DumpReportError` | No se pudo generar el informe Excel (directorio, permisos, fichero abierto, disco lleno). La carga ya terminó: `exc.result` lleva el `DumpResult` |
 | Error capturado en `TableDumpResult.error_msg` | Fallo en carga de una tabla individual; el resto continúa. Desde 4.4.0 (seguridad), `error_msg` de tablas y constraints y `constraint_reactivation_error` llevan solo la primera línea del error: sin la sentencia ni sus parámetros (filas del origen), sin URL y con los valores que MySQL/MariaDB (`Duplicate entry '…'`), SQL Server (`duplicate key value is (…)`) y PostgreSQL (`invalid input syntax …: "…"`) ponen en ella enmascarados. La traza completa sigue en el log |
 | Origen SQLite (WARNING al crear el orquestador) | SQLite no tiene tipos de columna: los DECIMAL se leen como `float` y pueden perder precisión. Desde 4.4.0 el texto ISO de las columnas declaradas `DATE`, `DATETIME`/`TIMESTAMP` y `TIME` se convierte al leer en `date`, `datetime` y `time` si la columna del destino es de fecha u hora (`TIME` solo hacia `TIME`); antes, con destino SQLite, esas tablas terminaban en `error`. Hacia una columna de texto, o con un valor que no es ISO, llega texto como antes: un destino servidor lo intenta convertir y uno SQLite lo rechaza |

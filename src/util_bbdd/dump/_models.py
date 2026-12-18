@@ -74,6 +74,11 @@ class DumpConfig:
             y destino por tabla para obtener la volumetría real. ``False`` los omite y
             usa ``-1`` como sentinel; útil en volcados de alto volumen donde el conteo
             es costoso (Oracle sin estadísticas actualizadas, tablas muy grandes).
+        row_count_mode: ``"exact"`` (default) o ``"estimate"`` (9.1.0). Con ``"estimate"`` y ``collect_row_counts``, las
+            filas del **origen** (``source_rows``: total del progreso y cota de ``parallel_pk_ranges="auto"``) salen de
+            las estadísticas del catálogo (:func:`util_bbdd.metadata.estimate_row_counts`) sin ``COUNT(*)``; una tabla
+            sin estadísticas se cuenta. Los recuentos del destino siguen siendo exactos, así que las filas cargadas
+            (``target_rows_after - target_rows_before``) no cambian. Útil con orígenes enormes y estadísticas al día.
         sync_pk_sequences: Si ``True`` (default), ejecuta la Fase 6a tras la carga:
             resincroniza los contadores PK (sequence / IDENTITY / AUTO_INCREMENT) en el
             destino para que coincidan con el ``MAX`` real de cada columna. Desactivar
@@ -191,6 +196,7 @@ class DumpConfig:
     truncate_target: bool = False
     bulk_audit_path: OptionalPathField = OptionalPathField()
     collect_row_counts: bool = True
+    row_count_mode: Literal["exact", "estimate"] = "exact"
     sync_pk_sequences: bool = True
     commit_every_n_chunks: int | None = None
     manage_indexes: bool | IndexMode = False
@@ -208,6 +214,12 @@ class DumpConfig:
 
     def __post_init__(self) -> None:
         validate_locale(self.locale)
+        if self.row_count_mode not in ("exact", "estimate"):
+            raise InvalidArgumentError(
+                f"row_count_mode debe ser 'exact' o 'estimate', recibido: {self.row_count_mode!r}",
+                code="DUMP_ROW_COUNT_MODE_INVALID",
+                params={"value": self.row_count_mode},
+            )
         if self.table_filter is not None:
             if not isinstance(self.table_filter, TableFilter):
                 raise InvalidArgumentError(
