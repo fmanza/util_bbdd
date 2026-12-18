@@ -22,7 +22,7 @@ import json
 import math
 import uuid
 
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from typing import Any, Literal
 
 import numpy as np
@@ -37,7 +37,7 @@ from sqlalchemy import JSON, Boolean, DateTime, Float, Integer, LargeBinary, Str
 
 #: Familia del tipo de la columna de destino que decide la conversión de sus valores (L1.2, D-01): ``"binary"``,
 #: ``"text"`` o ``"integer"``. Las demás columnas no llevan entrada y sus valores no cambian.
-ColumnTarget = Literal["binary", "text", "integer"]
+ColumnTarget = Literal["binary", "text", "integer", "uuid", "char1"]
 
 _ONE_MICROSECOND = datetime.timedelta(microseconds=1)
 
@@ -320,24 +320,81 @@ def _normalize_binary_values(values: list[Any], strip_strings: bool = True) -> l
     return result
 
 
+def _uuid_from_bytes(value: Any) -> Any:
+    """16 bytes (``RAW(16)``, ``BINARY(16)``) → texto del UUID (orden RFC 4122); otro valor, tal cual."""
+    return str(uuid.UUID(bytes=bytes(value))) if isinstance(value, (bytes, bytearray)) and len(value) == 16 else value
+
+
+def _uuid_to_bytes(value: Any) -> Any:
+    """``UUID`` → sus 16 bytes."""
+    return value.bytes if isinstance(value, uuid.UUID) else value
+
+
+def _bool_to_char(value: Any) -> Any:
+    """Booleano → ``'1'``/``'0'`` (``CHAR(1)``)."""
+    return ("1" if value else "0") if isinstance(value, (bool, np.bool_)) else value
+
+
+def _timedelta_to_micros(value: Any) -> Any:
+    """``timedelta`` → microsegundos (entero)."""
+    return value // _ONE_MICROSECOND if isinstance(value, datetime.timedelta) else value
+
+
+def _timedelta_to_text(value: Any) -> Any:
+    """``timedelta`` → duración ISO 8601 (``P1DT2H3M4.5S``, ``-P0DT0H0M1S``); hasta 28 caracteres."""
+    if not isinstance(value, datetime.timedelta):
+        return value
+    micros = value // _ONE_MICROSECOND
+    sign, micros = ("-" if micros < 0 else ""), abs(micros)
+    days, micros = divmod(micros, 86_400_000_000)
+    hours, micros = divmod(micros, 3_600_000_000)
+    minutes, micros = divmod(micros, 60_000_000)
+    seconds, micros = divmod(micros, 1_000_000)
+    second_text = f"{seconds}.{micros:06d}".rstrip("0") if micros else str(seconds)
+    return f"{sign}P{days}DT{hours}H{minutes}M{second_text}S"
+
+
+#: Conversiones de valores por nombre (9.1.0, TY-13 C). ``TypeChoice.value_adapters`` de ``migrate`` usa estos
+#: nombres; :func:`_adapt_values` las aplica según la familia del tipo de la columna destino.
+VALUE_ADAPTERS: dict[str, Callable[[Any], Any]] = {
+    "uuid_from_bytes": _uuid_from_bytes,
+    "uuid_to_bytes": _uuid_to_bytes,
+    "bool_to_char": _bool_to_char,
+    "timedelta_to_micros": _timedelta_to_micros,
+    "timedelta_to_text": _timedelta_to_text,
+}
+
+
+def _text_value(value: Any) -> Any:
+    if isinstance(value, uuid.UUID):
+        return str(value)
+    if type(value) is datetime.time:
+        return value.isoformat()
+    return _timedelta_to_text(value)
+
+
 def _adapt_values(values: list[Any], target: ColumnTarget | None) -> list[Any]:
     """Convierte los valores que el driver no aceptaría en una columna de la familia ``target`` (L1.2, D-01).
 
-    - ``"text"``: ``UUID`` → ``str``; ``time`` → ISO 8601 (``oracledb`` rechaza los dos).
+    - ``"text"``: ``UUID`` → ``str``; ``time`` → ISO 8601 (``oracledb`` rechaza los dos); ``timedelta`` → duración
+      ISO 8601 (9.1.0).
+    - ``"char1"`` (texto de longitud 1, 9.1.0): lo de ``"text"`` y booleano → ``'1'``/``'0'``.
     - ``"binary"``: ``UUID`` → 16 bytes.
     - ``"integer"``: ``timedelta`` → microsegundos.
+    - ``"uuid"`` (9.1.0): 16 bytes → UUID.
 
     El resto de valores no cambia. Sin ``target``, devuelve ``values`` tal cual.
     """
     if target == "text":
-        return [
-            str(value) if isinstance(value, uuid.UUID) else value.isoformat() if type(value) is datetime.time else value
-            for value in values
-        ]
+        return [_text_value(value) for value in values]
+    if target == "char1":
+        return [_text_value(_bool_to_char(value)) for value in values]
     if target == "binary":
-        return [value.bytes if isinstance(value, uuid.UUID) else value for value in values]
+        return [_uuid_to_bytes(value) for value in values]
     if target == "integer":
-        return [value // _ONE_MICROSECOND if isinstance(value, datetime.timedelta) else value for value in values]
+        return [_timedelta_to_micros(value) for value in values]
+    if target == "uuid":
+        return [_uuid_from_bytes(value) for value in values]
     return values
 
 

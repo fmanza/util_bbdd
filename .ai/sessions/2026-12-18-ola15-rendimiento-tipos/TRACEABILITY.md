@@ -67,7 +67,8 @@ Commits de util_bbdd (rama `feat/ola15-rendimiento-tipos`):
 | L3.3b-1 (TY-05) | `3adabd9f` (`fix`) | Enteros `UNSIGNED` de MariaDB/MySQL a un tipo que cubre el rango; `CanonicalColumn.unsigned`; dorados regenerados |
 | L3.3b-2 (TY-13 B1) | `f25b18e8` | `TINYINT(1)` y `NVARCHAR(MAX)` como elecciones propias; `CanonicalColumn.display_width`; 3 casos nuevos en L0.2 |
 | L3.3c (TY-13 B3) | `0de8fe89` | `oracle_length_semantics`, `oracle_max_string_size` y `VARCHAR2(32767 CHAR)` elegible |
-| L3.3d (TY-07, TY-10) | (este commit) | `bfile_mode`, `XMLTYPE` con `XMLSERIALIZE`, `rowversion` → `BINARY(8)`/`BYTEA`/`RAW(8)`; 2 casos nuevos en L0.2 |
+| L3.3d (TY-07, TY-10) | `877a7657` | `bfile_mode`, `XMLTYPE` con `XMLSERIALIZE`, `rowversion` → `BINARY(8)`/`BYTEA`/`RAW(8)`; 2 casos nuevos en L0.2 |
+| L3.4 (TY-13 C) | (este commit) | `TypeChoice.value_adapters`, `VALUE_ADAPTERS` en `bulk`, 8 alternativas con conversión; 8 casos nuevos en L0.2 (45/45) |
 
 Commits de util_bbdd_web (parte A, API ya publicada):
 
@@ -144,6 +145,10 @@ Desviaciones del plan:
 - **L3.3d**: sin `udt_name` de PostgreSQL: los dominios ya se resuelven a su tipo base en `metadata/postgresql/catalog.py`
   y los `USER-DEFINED` restantes (enum, compuestos, extensiones) siguen yendo a texto con aviso. JSON (21c) y BOOLEAN
   (23ai) de Oracle según la versión ya llegaron en L1.5 (`target_version`).
+- **L3.4**: `TypeChoice.value_adapters` (una por alternativa, como `min_version`) en lugar del `value_adapter: str`
+  único del plan. La conversión no viaja con el plan: `bulk` la deduce del tipo de la columna destino (`UUID`,
+  texto de longitud 1, texto, entero), así que también vale para un DDL creado a mano. Cambio de comportamiento:
+  `timedelta` hacia texto pasa a ISO 8601 (9.0.1 escribía `'26:03:04'` hacia MariaDB y fallaba hacia SQL Server).
 - **L3.3c, hallazgo fuera de alcance**: `NVARCHAR(n)` de SQL Server va a `NVARCHAR2(n)`; con el juego nacional
   `AL16UTF16` y `MAX_STRING_SIZE=STANDARD` el máximo es 2000 caracteres, así que `NVARCHAR(2001..4000)` falla al crear
   la tabla en Oracle. Es anterior a la ola; queda anotado para una historia propia. El banco de Oracle es `STANDARD`.

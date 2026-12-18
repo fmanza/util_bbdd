@@ -62,7 +62,9 @@ def test_type_choices_mariadb_to_oracle() -> None:
 
 def test_mysql_shares_the_mariadb_choices_and_mysql_mariadb_has_none() -> None:
     assert MigrationPlanner.type_choices("mysql", "oracle") == MigrationPlanner.type_choices("mariadb", "oracle")
-    assert MigrationPlanner.type_choices("oracle", "mysql") == MigrationPlanner.type_choices("oracle", "mariadb")
+    # 9.1.0: RAW(16) → UUID solo existe en MariaDB 10.7+ (MySQL no tiene UUID).
+    to_mariadb = [c for c in MigrationPlanner.type_choices("oracle", "mariadb") if c.source_type != "RAW(16)"]
+    assert MigrationPlanner.type_choices("oracle", "mysql") == tuple(to_mariadb)
     assert MigrationPlanner.type_choices("mysql", "mariadb") == ()
     assert MigrationPlanner.type_choices("mariadb", "mysql") == ()
 
@@ -135,7 +137,9 @@ def test_a_type_the_target_engine_does_not_have_is_not_offered() -> None:
 
 @pytest.mark.parametrize(("version", "offered"), [("19", False), ("21.3.0", False), ("23.4", True), ("23", True)])
 def test_target_version_filters_the_alternatives(version: str, offered: bool) -> None:
-    assert (_choice("postgresql", "oracle", "BOOLEAN", target_version=version) is not None) is offered
+    boolean = _choice("postgresql", "oracle", "BOOLEAN", target_version=version)
+    # 9.1.0: CHAR(1) (con conversión) vale en cualquier versión; BOOLEAN solo desde 23ai.
+    assert boolean is not None and ("BOOLEAN" in boolean.alternatives) is offered
     json_choice = _choice("postgresql", "oracle", "JSON", target_version=version)
     assert (json_choice is not None) is (version != "19")
 

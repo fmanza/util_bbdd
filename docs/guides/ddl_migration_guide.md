@@ -134,10 +134,19 @@ planner = MigrationPlanner("mariadb", "oracle", type_overrides={"DATETIME": "TIM
 | MariaDB/MySQL → SQL Server (9.1.0) | `TINYINT(1)` | `SMALLINT` | `BIT`, `TINYINT` |
 | MariaDB/MySQL → Oracle (9.1.0) | `TINYINT(1)` | `NUMBER(3,0)` | `NUMBER(1,0)`, `BOOLEAN` (Oracle 23ai) |
 | SQL Server → Oracle (9.1.0) | `NVARCHAR(MAX)`, `VARCHAR(MAX)` | `CLOB` | `VARCHAR2(4000 CHAR)` |
+| Oracle → PostgreSQL / SQL Server / MariaDB (9.1.0) | `RAW(16)` | `BYTEA` / `VARBINARY(16)` | `UUID` / `UNIQUEIDENTIFIER` / `UUID` (MariaDB 10.7+) ⇄ |
+| PostgreSQL, SQL Server → Oracle (9.1.0) | `UUID`, `UNIQUEIDENTIFIER` | `CHAR(36)` | `RAW(16)` ⇄ |
+| PostgreSQL, SQL Server → Oracle (9.1.0) | `BOOLEAN`, `BIT` | `NUMBER(1,0)` | `CHAR(1)` (`'1'`/`'0'`) ⇄ |
+| Oracle → MariaDB/MySQL, SQL Server (9.1.0) | `INTERVAL DAY TO SECOND` | `BIGINT` (microsegundos) | `VARCHAR(30)` (ISO 8601, `P1DT2H3M4S`) ⇄ |
+| PostgreSQL → MariaDB/MySQL, SQL Server (9.1.0) | `INTERVAL` | `VARCHAR(30)` (ISO 8601) | `BIGINT` (microsegundos) ⇄ |
+
+⇄: la alternativa convierte los valores al copiar los datos (`TypeChoice.value_adapters`, 9.1.0); `BulkCrud` y
+`DumpOrchestrator` lo hacen solos según el tipo de la columna destino. Los 16 bytes de un `RAW(16)` se leen en orden
+RFC 4122 (el de `SYS_GUID()` y el de `uuid.UUID(bytes=…)`).
 
 Los `proposals` de los avisos que no están en la tabla piden trabajo manual (`CHECK`, `CREATE TYPE … AS ENUM`, tipos
-espaciales), ya se aplican solos según la longitud (`BIT(1)`, `VARBINARY` > 2000) o exigirían convertir los datos
-(`BOOLEAN` → `CHAR(1)`, `UUID` → `RAW(16)`): siguen siendo solo texto del aviso.
+espaciales) o ya se aplican solos según la longitud (`BIT(1)`, `VARBINARY` > 2000): siguen siendo solo texto del
+aviso.
 
 - La elección es por tipo origen, para todas las columnas de ese tipo (una FK y su columna referenciada reciben el
   mismo tipo). Las claves y los valores no distinguen mayúsculas ni parámetros (`"datetime(3)"` vale como `DATETIME`),

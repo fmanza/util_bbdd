@@ -38,6 +38,12 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
   `VARCHAR2(4000 CHAR)` (en lugar de `CLOB`), hacia SQL Server como `VARCHAR(MAX)` (en lugar de `NVARCHAR(MAX)`),
   `UUID` nativo en MariaDB 10.7+, `JSON` desde `JSONB` hacia MariaDB/MySQL, `JSON` nativo de SQL Server 2025 y
   `BOOLEAN` de Oracle 23ai. Los valores por defecto no cambian.
+- Alternativas de tipo con conversión de valores (L3.4, TY-13 C): `RAW(16)` de Oracle ⇄ `UUID`/`UNIQUEIDENTIFIER`,
+  `BOOLEAN`/`BIT` → `CHAR(1)` (`'1'`/`'0'`) hacia Oracle e `INTERVAL` ⇄ `BIGINT` (microsegundos) o texto ISO 8601.
+  `TypeChoice.value_adapters` nombra la conversión de cada alternativa y `util_bbdd.bulk.normalize.VALUE_ADAPTERS` la
+  aplica: `BulkCrud` convierte 16 bytes a UUID hacia columnas `UUID`, booleanos a `'1'`/`'0'` hacia texto de longitud
+  1 y `timedelta` a duración ISO 8601 hacia texto. **Cambio de comportamiento**: un `timedelta` hacia una columna de
+  texto se escribe como `P1DT2H3M4S` (antes dependía del driver: `'26:03:04'` con MariaDB; error con pymssql).
 - `MigrationPlanner(number_fallback="NUMERIC")` (L3.3a, TY-02): el `NUMBER` de Oracle sin precisión va al tipo exacto
   más amplio del destino (`NUMERIC` en PostgreSQL, `DECIMAL(65,30)` en MariaDB/MySQL, `NUMERIC(38,10)` en SQL
   Server). `MigrationPlanner(numeric_fallback=…)` (TY-06) elige el tipo del `NUMERIC` sin precisión de PostgreSQL

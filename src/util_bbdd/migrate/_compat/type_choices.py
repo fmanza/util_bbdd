@@ -41,6 +41,10 @@ class TypeChoice:
         reason: Por qué hay elección (en español).
         min_version: Versión mínima del motor destino de cada alternativa, en el orden de ``alternatives`` (``None``:
             cualquier versión), p. ej. ``"10.7"`` para ``UUID`` en MariaDB (9.1.0).
+        value_adapters: Conversión de valores que necesita cada alternativa al copiar los datos, en el orden de
+            ``alternatives`` (``None``: ninguna), p. ej. ``"uuid_from_bytes"`` para ``RAW(16)`` → ``UUID`` (9.1.0,
+            TY-13 C). ``BulkCrud`` (y por tanto ``DumpOrchestrator``) la aplica sola según el tipo de la columna
+            destino; el nombre sirve para mostrarla (``util_bbdd.bulk.normalize.VALUE_ADAPTERS``).
     """
 
     source_type: str
@@ -49,6 +53,7 @@ class TypeChoice:
     code: str
     reason: str
     min_version: tuple[str | None, ...] = ()
+    value_adapters: tuple[str | None, ...] = ()
     #: Plantillas de ``alternatives`` con ``{p}`` donde va la precisión fraccionaria.
     _templates: tuple[str, ...] = ()
     #: Por alternativa, ``((motor, versión mínima), ...)``; vacío si cualquier motor de la familia la tiene.
@@ -85,6 +90,7 @@ def _choice(
     code: str,
     reason: str,
     requires: tuple[Mapping[str, str] | None, ...] = (),
+    adapters: tuple[str | None, ...] = (),
 ) -> TypeChoice:
     requires = requires or (None,) * len(templates)
     return TypeChoice(
@@ -94,6 +100,7 @@ def _choice(
         code=code,
         reason=reason,
         min_version=(None,) * len(templates),
+        value_adapters=adapters or (None,) * len(templates),
         _templates=templates,
         _requires=tuple(tuple(sorted((r or {}).items())) for r in requires),
     )
@@ -121,8 +128,10 @@ def parse_version(value: str) -> tuple[int, ...]:
 def _for_engine(choice: TypeChoice, target_engine: str, target_version: str | None) -> TypeChoice | None:
     """``choice`` con las alternativas que tiene ``target_engine`` (y su versión); ``None`` si no queda ninguna."""
     version = parse_version(target_version) if target_version is not None else None
-    kept: list[tuple[str, str, str | None, tuple[tuple[str, str], ...]]] = []
-    for alternative, template, requires in zip(choice.alternatives, choice._templates, choice._requires, strict=True):
+    kept: list[tuple[str, str, str | None, tuple[tuple[str, str], ...], str | None]] = []
+    for alternative, template, requires, adapter in zip(
+        choice.alternatives, choice._templates, choice._requires, choice.value_adapters, strict=True
+    ):
         minimum: str | None = None
         if requires:
             minimum = dict(requires).get(target_engine)
@@ -130,10 +139,10 @@ def _for_engine(choice: TypeChoice, target_engine: str, target_version: str | No
                 continue  # el motor no tiene el tipo
             if version is not None and version < parse_version(minimum):
                 continue
-        kept.append((alternative, template, minimum, requires))
+        kept.append((alternative, template, minimum, requires, adapter))
     if not kept:
         return None
-    if len(kept) == len(choice.alternatives) and all(minimum is None for _a, _t, minimum, _r in kept):
+    if len(kept) == len(choice.alternatives) and all(k[2] is None for k in kept):
         return choice
     return replace(
         choice,
@@ -141,6 +150,7 @@ def _for_engine(choice: TypeChoice, target_engine: str, target_version: str | No
         _templates=tuple(k[1] for k in kept),
         min_version=tuple(k[2] for k in kept),
         _requires=tuple(k[3] for k in kept),
+        value_adapters=tuple(k[4] for k in kept),
     )
 
 
@@ -185,6 +195,17 @@ def _text_to_sqlserver(source_type: str) -> TypeChoice:
 
 
 _XML_ORACLE = "Oracle tiene XMLTYPE (valida el XML); CLOB lo guarda como texto"
+# TY-13 C (9.1.0): alternativas que convierten los valores al copiar (TypeChoice.value_adapters).
+_CONVERTED = "TYPE_CHOICE_VALUE_CONVERSION"
+_RAW16_UUID = (
+    "RAW(16) suele guardar un UUID (SYS_GUID): el tipo UUID del destino lo hace legible; al copiar, los 16 bytes se "
+    "leen en orden RFC 4122"
+)
+_UUID_RAW16 = "RAW(16) ocupa 16 bytes en lugar de 36; al copiar, el UUID se convierte a bytes (orden RFC 4122)"
+_BOOL_CHAR1 = "CHAR(1) con '1'/'0', la convención de Oracle anterior a 23ai; al copiar, el booleano se convierte"
+_INTERVAL_MICROS = "BIGINT en microsegundos permite sumar y comparar; al copiar, el intervalo se convierte"
+_INTERVAL_TEXT = "Texto ISO 8601 (P1DT2H3M4S), legible; al copiar, el intervalo se convierte"
+_UUID_FROM_BYTES = ("uuid_from_bytes",)
 _BOOLEAN = "TYPE_CHOICE_BOOLEAN"
 _TINYINT1 = (
     "TINYINT(1) es el booleano de MariaDB/MySQL: el tipo lógico del destino solo si la columna guarda 0 y 1 (otro "
@@ -225,7 +246,18 @@ _CATALOG: dict[tuple[str, str], dict[str, TypeChoice]] = {
         "TEXT": _text_to_oracle("TEXT"),
     },
     ("sqlserver", "oracle"): {
-        "BIT": _choice("BIT", "NUMBER(1,0)", ("BOOLEAN",), _NATIVE, _BOOL_ORACLE, _ORACLE_23),
+        "BIT": _choice(
+            "BIT",
+            "NUMBER(1,0)",
+            ("BOOLEAN", "CHAR(1)"),
+            _NATIVE,
+            f"{_BOOL_ORACLE}; {_BOOL_CHAR1}",
+            (_ORACLE_23[0], None),
+            (None, "bool_to_char"),
+        ),  # fmt: skip
+        "UNIQUEIDENTIFIER": _choice(
+            "UNIQUEIDENTIFIER", "CHAR(36)", ("RAW(16)",), _CONVERTED, _UUID_RAW16, adapters=("uuid_to_bytes",)
+        ),
         "NTEXT": _text_to_oracle("NTEXT"),
         "NVARCHAR(MAX)": _text_to_oracle("NVARCHAR(MAX)"),
         "TEXT": _text_to_oracle("TEXT"),
@@ -247,7 +279,16 @@ _CATALOG: dict[tuple[str, str], dict[str, TypeChoice]] = {
         "XML": _choice("XML", "CLOB", ("XMLTYPE",), _NATIVE, _XML_ORACLE),
     },
     ("postgresql", "oracle"): {
-        "BOOLEAN": _choice("BOOLEAN", "NUMBER(1,0)", ("BOOLEAN",), _NATIVE, _BOOL_ORACLE, _ORACLE_23),
+        "BOOLEAN": _choice(
+            "BOOLEAN",
+            "NUMBER(1,0)",
+            ("BOOLEAN", "CHAR(1)"),
+            _NATIVE,
+            f"{_BOOL_ORACLE}; {_BOOL_CHAR1}",
+            (_ORACLE_23[0], None),
+            (None, "bool_to_char"),
+        ),  # fmt: skip
+        "UUID": _choice("UUID", "CHAR(36)", ("RAW(16)",), _CONVERTED, _UUID_RAW16, adapters=("uuid_to_bytes",)),
         "JSON": _choice("JSON", "CLOB", ("JSON",), _NATIVE, _JSON_ORACLE, _ORACLE_21),
         "JSONB": _choice("JSONB", "CLOB", ("JSON",), _NATIVE, _JSON_ORACLE, _ORACLE_21),
         "TEXT": _text_to_oracle("TEXT"),
@@ -278,11 +319,17 @@ _CATALOG: dict[tuple[str, str], dict[str, TypeChoice]] = {
             _MARIADB_JSON,
         ),
         "UUID": _choice("UUID", "CHAR(36)", ("UUID",), _NATIVE, _UUID_MARIADB, _MARIADB_UUID),
+        "INTERVAL": _choice(
+            "INTERVAL", "VARCHAR(30)", ("BIGINT",), _CONVERTED, _INTERVAL_MICROS, adapters=("timedelta_to_micros",)
+        ),  # fmt: skip
     },
     ("postgresql", "sqlserver"): {
         "JSON": _choice("JSON", "NVARCHAR(MAX)", ("JSON",), _NATIVE, _JSON_SQLSERVER, _SQLSERVER_JSON),
         "JSONB": _choice("JSONB", "NVARCHAR(MAX)", ("JSON",), _NATIVE, _JSON_SQLSERVER, _SQLSERVER_JSON),
         "TEXT": _text_to_sqlserver("TEXT"),
+        "INTERVAL": _choice(
+            "INTERVAL", "VARCHAR(30)", ("BIGINT",), _CONVERTED, _INTERVAL_MICROS, adapters=("timedelta_to_micros",)
+        ),  # fmt: skip
     },
     ("sqlserver", "postgresql"): {
         "MONEY": _choice(
@@ -304,6 +351,17 @@ _CATALOG: dict[tuple[str, str], dict[str, TypeChoice]] = {
             _TIME_ZONE,
             "MariaDB/MySQL no tiene tipo con zona: DATETIME la pierde; texto ISO 8601 la conserva",
         ),
+        "INTERVAL DAY TO SECOND": _choice(
+            "INTERVAL DAY TO SECOND",
+            "BIGINT",
+            ("VARCHAR(30)",),
+            _CONVERTED,
+            _INTERVAL_TEXT,
+            adapters=("timedelta_to_text",),
+        ),  # fmt: skip
+        "RAW(16)": _choice(
+            "RAW(16)", "VARBINARY(16)", ("UUID",), _CONVERTED, _RAW16_UUID, _MARIADB_UUID, _UUID_FROM_BYTES
+        ),
     },
     ("oracle", "postgresql"): {
         "DATE": _choice(
@@ -313,6 +371,7 @@ _CATALOG: dict[tuple[str, str], dict[str, TypeChoice]] = {
             _DATE_HAS_TIME,
             "DATE de Oracle incluye la hora (sin fracciones); DATE de PostgreSQL solo si la columna no la usa",
         ),
+        "RAW(16)": _choice("RAW(16)", "BYTEA", ("UUID",), _CONVERTED, _RAW16_UUID, adapters=_UUID_FROM_BYTES),
         "XMLTYPE": _choice("XMLTYPE", "XML", ("TEXT",), _NATIVE, "XML de PostgreSQL valida el documento; TEXT no"),
     },
     ("oracle", "sqlserver"): {
@@ -325,6 +384,17 @@ _CATALOG: dict[tuple[str, str], dict[str, TypeChoice]] = {
         ),
         "CLOB": _text_to_sqlserver("CLOB"),
         "NCLOB": _text_to_sqlserver("NCLOB"),
+        "INTERVAL DAY TO SECOND": _choice(
+            "INTERVAL DAY TO SECOND",
+            "BIGINT",
+            ("VARCHAR(30)",),
+            _CONVERTED,
+            _INTERVAL_TEXT,
+            adapters=("timedelta_to_text",),
+        ),  # fmt: skip
+        "RAW(16)": _choice(
+            "RAW(16)", "VARBINARY(16)", ("UNIQUEIDENTIFIER",), _CONVERTED, _RAW16_UUID, adapters=_UUID_FROM_BYTES
+        ),
         "XMLTYPE": _choice("XMLTYPE", "XML", ("NVARCHAR(MAX)",), _NATIVE, "XML de SQL Server valida el documento"),
     },
     ("mariadb", "postgresql"): {
@@ -512,6 +582,8 @@ def column_key(source_type: str, *, char_length: int | None = None, display_widt
     base = normalize_type(source_type)
     if display_width is not None:
         return f"{base}({display_width})"
+    if base == "RAW" and char_length:
+        return f"RAW({char_length})"  # RAW(16) de Oracle: UUID (TY-13 C)
     if char_length == -1:
         return f"{base}(MAX)"
     return None
