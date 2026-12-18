@@ -68,7 +68,8 @@ Commits de util_bbdd (rama `feat/ola15-rendimiento-tipos`):
 | L3.3b-2 (TY-13 B1) | `f25b18e8` | `TINYINT(1)` y `NVARCHAR(MAX)` como elecciones propias; `CanonicalColumn.display_width`; 3 casos nuevos en L0.2 |
 | L3.3c (TY-13 B3) | `0de8fe89` | `oracle_length_semantics`, `oracle_max_string_size` y `VARCHAR2(32767 CHAR)` elegible |
 | L3.3d (TY-07, TY-10) | `877a7657` | `bfile_mode`, `XMLTYPE` con `XMLSERIALIZE`, `rowversion` → `BINARY(8)`/`BYTEA`/`RAW(8)`; 2 casos nuevos en L0.2 |
-| L3.4 (TY-13 C) | (este commit) | `TypeChoice.value_adapters`, `VALUE_ADAPTERS` en `bulk`, 8 alternativas con conversión; 8 casos nuevos en L0.2 (45/45) |
+| L3.4 (TY-13 C) | `ea82cb85` | `TypeChoice.value_adapters`, `VALUE_ADAPTERS` en `bulk`, 8 alternativas con conversión; 8 casos nuevos en L0.2 (45/45) |
+| L3.5 (D-05) | (este commit) | `bulk_*_from_chunks(parallel=)` y `ParallelBulkLoader.load_chunks`: un bloque por partición, envío acotado a `2 × hilos`; `test_chunks_parallel.py` (6) |
 
 Commits de util_bbdd_web (parte A, API ya publicada):
 

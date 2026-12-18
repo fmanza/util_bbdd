@@ -44,6 +44,11 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
   aplica: `BulkCrud` convierte 16 bytes a UUID hacia columnas `UUID`, booleanos a `'1'`/`'0'` hacia texto de longitud
   1 y `timedelta` a duración ISO 8601 hacia texto. **Cambio de comportamiento**: un `timedelta` hacia una columna de
   texto se escribe como `P1DT2H3M4S` (antes dependía del driver: `'26:03:04'` con MariaDB; error con pymssql).
+- `BulkCrud.bulk_{insert,update,delete}_from_chunks(parallel=ParallelOptions(...))` (L3.5, D-05): cada bloque se
+  carga en su hilo y su transacción, sin juntar la secuencia en un DataFrame; como mucho `2 × hilos` bloques en
+  memoria. Como la ruta paralela de `*_from_df`, deja de ser atómica: si un bloque falla, los demás quedan confirmados
+  y se lanza `ParallelLoadError`. Sin `parallel`, todo sigue en serie y atómico. Por debajo,
+  `ParallelBulkLoader.load_chunks(operation, tabla, chunks)`.
 - `MigrationPlanner(number_fallback="NUMERIC")` (L3.3a, TY-02): el `NUMBER` de Oracle sin precisión va al tipo exacto
   más amplio del destino (`NUMERIC` en PostgreSQL, `DECIMAL(65,30)` en MariaDB/MySQL, `NUMERIC(38,10)` en SQL
   Server). `MigrationPlanner(numeric_fallback=…)` (TY-06) elige el tipo del `NUMERIC` sin precisión de PostgreSQL

@@ -56,6 +56,7 @@ Exportadas desde `util_bbdd.bulk`. Generan listas de particiones disjuntas para 
 | `load` | `(tabla_destino, partition_readers, *, partition_ranges?, override_identity?, exclude_autoincrement_pk?)` | Inserta todas las particiones en paralelo | `ParallelLoadResult` |
 | `update` | `(tabla_destino, partition_readers, *, partition_ranges?)` | Actualiza en paralelo (`bulk_update_from_chunks` por partición). Particiones disjuntas por PK. En PostgreSQL sin privilegio `TEMP` (o con `execution.update_via_staging=False`) usa un solo hilo (WARNING) | `ParallelLoadResult` |
 | `delete` | `(tabla_destino, partition_readers, *, partition_ranges?)` | Borra en paralelo (`bulk_delete_from_chunks` por partición). Particiones disjuntas por PK | `ParallelLoadResult` |
+| `load_chunks` | `(operation, tabla_destino, chunks, *, override_identity?, exclude_autoincrement_pk?)` | Carga una secuencia de DataFrames: cada bloque es una partición (`index` = posición del bloque). Lee los bloques según se libera un hilo, como mucho `2 × hilos` pendientes; los bloques vacíos se omiten. En UPDATE y DELETE los bloques no deben repetir claves (9.1.0) | `ParallelLoadResult` |
 
 ### Planificador `ParallelPlanner` (v3.0.0)
 

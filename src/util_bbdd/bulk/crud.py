@@ -604,6 +604,7 @@ class BulkCrud:
         on_progress: ProgressCallback | None = None,
         cancel_token: CancellationToken | None = None,
         disable_indexes: bool | Literal["secondary"] = False,
+        parallel: ParallelOptions | None = None,
     ) -> int:
         """Inserta en streaming una secuencia de DataFrames en la tabla destino.
 
@@ -636,7 +637,12 @@ class BulkCrud:
                 resultado). Ante un error o una cancelación se restauran antes de deshacer la sesión. El resultado por
                 índice queda en :attr:`last_maintenance_result`. Mientras dura, PostgreSQL bloquea la tabla
                 (``ACCESS EXCLUSIVE``) y SQL Server con ``Sch-M``; si el proceso muere a mitad, en Oracle los índices
-                quedan ``UNUSABLE``. ``"all"`` no se admite (exige desactivar constraints).
+                quedan ``UNUSABLE``. ``"all"`` no se admite (exige desactivar constraints). Con ``parallel``, se
+                desactivan una vez antes de los hilos (``ParallelOptions.disable_indexes``).
+            parallel: ``ParallelOptions`` (9.1.0, L3.5): reparte los bloques entre hilos, cada bloque en su transacción y
+                con su ``BulkCrud`` (``ParallelBulkLoader.load_chunks``); sin juntar la secuencia y con como mucho
+                ``2 × hilos`` bloques en memoria. **Deja de ser atómica**: si un bloque falla, los demás quedan
+                confirmados y se lanza ``ParallelLoadError``. ``None`` (default): en serie, en una sesión.
 
         Returns:
             Número total de filas insertadas.
@@ -657,6 +663,19 @@ class BulkCrud:
                 "constraints): usa bulk_session() + maintenance_scope(disable_indexes='all') con bulk_insert_from_df.",
                 code="BULK_CHUNKS_DISABLE_INDEXES_ALL",
                 params={},
+            )
+        if parallel is not None:
+            if index_mode is not None:
+                parallel = replace(parallel, disable_indexes=index_mode)
+            return self.__chunks_in_parallel(
+                chunks,
+                tabla_destino,
+                "insert",
+                parallel,
+                on_progress,
+                cancel_token,
+                override_identity=override_identity,
+                exclude_autoincrement_pk=exclude_autoincrement_pk,
             )
         tabla: Table = self.reflect_table(tabla_destino)
         total: int = 0
@@ -726,6 +745,7 @@ class BulkCrud:
         *,
         on_progress: ProgressCallback | None = None,
         cancel_token: CancellationToken | None = None,
+        parallel: ParallelOptions | None = None,
     ) -> int:
         """Actualiza en streaming con una secuencia de DataFrames, sin materializar todo el dataset en memoria (B-08).
 
@@ -742,6 +762,7 @@ class BulkCrud:
             tabla_destino: Nombre de la tabla destino (``schema.tabla`` o ``tabla``).
             on_progress: Como en :meth:`bulk_insert_from_chunks` (v4.5.0).
             cancel_token: Como en :meth:`bulk_insert_from_chunks` (v4.5.0).
+            parallel: Como en :meth:`bulk_insert_from_chunks` (9.1.0); los bloques no deben repetir claves.
 
         Returns:
             Número total de filas enviadas.
@@ -749,6 +770,8 @@ class BulkCrud:
         Raises:
             OperationCancelledError: Si ``cancel_token`` se cancela (antes de empezar o entre lotes).
         """
+        if parallel is not None:
+            return self.__chunks_in_parallel(chunks, tabla_destino, "update", parallel, on_progress, cancel_token)
         return self.__stream_operation(chunks, tabla_destino, "update", on_progress, cancel_token)
 
     @medir_tiempo()
@@ -759,6 +782,7 @@ class BulkCrud:
         *,
         on_progress: ProgressCallback | None = None,
         cancel_token: CancellationToken | None = None,
+        parallel: ParallelOptions | None = None,
     ) -> int:
         """Borra en streaming las filas cuyas PK llegan en una secuencia de DataFrames (B-08).
 
@@ -769,6 +793,7 @@ class BulkCrud:
             tabla_destino: Nombre de la tabla destino (``schema.tabla`` o ``tabla``).
             on_progress: Como en :meth:`bulk_insert_from_chunks` (v4.5.0).
             cancel_token: Como en :meth:`bulk_insert_from_chunks` (v4.5.0).
+            parallel: Como en :meth:`bulk_insert_from_chunks` (9.1.0); los bloques no deben repetir claves.
 
         Returns:
             Número total de filas enviadas.
@@ -776,6 +801,8 @@ class BulkCrud:
         Raises:
             OperationCancelledError: Si ``cancel_token`` se cancela (antes de empezar o entre lotes).
         """
+        if parallel is not None:
+            return self.__chunks_in_parallel(chunks, tabla_destino, "delete", parallel, on_progress, cancel_token)
         return self.__stream_operation(chunks, tabla_destino, "delete", on_progress, cancel_token)
 
     def __stream_operation(
@@ -1264,6 +1291,61 @@ class BulkCrud:
             result = loader.update(tabla_destino, readers)
         else:
             result = loader.delete(tabla_destino, readers)
+        self.__record_parallel_result(result, tabla_destino, operation, progress)
+
+    def __chunks_in_parallel(
+        self,
+        chunks: Iterable[pd.DataFrame],
+        tabla_destino: str,
+        operation: Literal["insert", "update", "delete"],
+        parallel: ParallelOptions,
+        on_progress: ProgressCallback | None,
+        cancel_token: CancellationToken | None,
+        *,
+        override_identity: bool = False,
+        exclude_autoincrement_pk: bool = False,
+    ) -> int:
+        """``bulk_*_from_chunks(parallel=...)``: cada bloque en su hilo y su transacción (L3.5, D-05)."""
+        # Diferido: parallel_loader importa BulkCrud.
+        from ._execution.parallel_loader import ParallelBulkLoader
+
+        self.__ensure_no_open_session(f"bulk_{operation}_from_chunks")
+        options = self._options
+        self._session.rows.start_operation()
+        loader = ParallelBulkLoader(
+            self.engine,
+            batch=options.batch,
+            audit=replace(options.audit, run_id=self._audit_run_id, warn_if_disabled=False),
+            rejects=options.rejects,
+            execution=options.execution,
+            parallel=parallel,
+        )
+        loader._temp_tables_allowed = self._temp_tables_allowed  # noqa: SLF001 — mismo paquete (bulk)
+        with (
+            closing_iterable(chunks) as items,
+            self.__progress_scope(tabla_destino, None, on_progress, cancel_token) as progress,
+        ):
+            loader._progress = progress  # noqa: SLF001 — progreso común de los bloques (G1)
+            self.logger.info(f"▶️  bulk {operation.upper()} por bloques en paralelo → {tabla_destino} ({self.db_info}).")
+            result = loader.load_chunks(
+                operation,
+                tabla_destino,
+                items,
+                override_identity=override_identity,
+                exclude_autoincrement_pk=exclude_autoincrement_pk,
+            )
+            self.__record_parallel_result(result, tabla_destino, operation, progress)
+        return result.total_rows
+
+    def __record_parallel_result(
+        self,
+        result: ParallelLoadResult,
+        tabla_destino: str,
+        operation: Literal["insert", "update", "delete"],
+        progress: BatchProgress | None,
+    ) -> None:
+        """Suma el resultado de una carga paralela a los contadores de la instancia; ``ParallelLoadError`` si falló algo."""
+        partitions: int = len(result.partition_results)
         self._last_parallel_result = result
         # G37: cada partición confirmó sus filas en su transacción; cuentan también si otra falló.
         self._session.rows.record_committed(result.total_rows)
@@ -1276,7 +1358,7 @@ class BulkCrud:
         if result.partition_errors:
             raise ParallelLoadError(
                 f"bulk {operation.upper()} en paralelo sobre '{tabla_destino}': fallaron {len(result.partition_errors)} "
-                f"de {len(partitions)} particiones; {result.total_rows} filas quedaron confirmadas. "
+                f"de {partitions} particiones; {result.total_rows} filas quedaron confirmadas. "
                 f"{'; '.join(result.partition_errors)}",
                 result=result,
             )
