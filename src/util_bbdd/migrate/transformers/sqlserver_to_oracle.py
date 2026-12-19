@@ -111,8 +111,8 @@ class SQLServerToOracleTransformer(OracleTextMixin, BaseTransformer):
         if ss_base in ("VARCHAR", "NVARCHAR"):
             return self._resolve_varchar_type(table_name, col, ss_base)
         if ss_base in ("CHAR", "NCHAR"):
-            base = "NCHAR" if ss_base == "NCHAR" else "CHAR"
-            return f"{base}({col.char_length or 1})"
+            length = col.char_length or 1
+            return self._fixed_char(table_name, col, length, f"{ss_base}({length})", national=ss_base == "NCHAR")
         if ss_base == "BINARY":
             return f"RAW({col.char_length or 1})"
         if ss_base == "VARBINARY":
@@ -143,7 +143,7 @@ class SQLServerToOracleTransformer(OracleTextMixin, BaseTransformer):
             )
             return "CLOB"
         if ss_base == "NVARCHAR":
-            return f"NVARCHAR2({length})"  # NVARCHAR2 ya cuenta caracteres
+            return self._nvarchar2(table_name, col, length, f"NVARCHAR({length})")  # cuenta caracteres
         return self._varchar2(table_name, col, length)
 
     def _resolve_varbinary_type(self, table_name: str, col: CanonicalColumn) -> str:

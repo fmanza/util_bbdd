@@ -74,6 +74,25 @@ Logs: `build/logs/ola15/bulk_200k_*` y `build/logs/ola15/bulk_1m_*`.
 Puerta (−80 % con pymssql, 200K y 1M): **superada**. La puerta de pyodbc no se puede medir en este equipo (solo el
 driver ODBC «SQL Server» heredado); la vía OPENJSON solo se activa con pymssql, así que pyodbc no cambia.
 
+## L1.4 · pyodbc y columnas `(max)` (P-08), medida el 2026-12-19
+
+Con ODBC Driver 18 for SQL Server instalado (pyodbc 5.5.0, `fast_executemany`). Spike fuera de `src/`
+(`l14_spike.py` en el scratchpad de la sesión): `BulkCrud.bulk_insert_from_df` de 200K filas en una tabla
+`id INT, txt NVARCHAR(MAX), bin VARBINARY(MAX)` (~200 caracteres con tildes y 512 bytes por fila). A = código actual; B =
+lo mismo con `cursor.setinputsizes((SQL_WVARCHAR, 0, 0) / (SQL_VARBINARY, 0, 0))` en las columnas `(max)` de cada
+`executemany` (40 llamadas por carga). Cada ejecución en su proceso; memoria = `PeakWorkingSetSize`; datos verificados
+(recuento, longitudes y una fila). 10 rondas alternadas. Log: `build/logs/ola15/l14_results.jsonl`.
+
+| | Mediana (s) | Mín–máx (s) | Memoria pico (MB) |
+|---|---:|---|---:|
+| A (actual) | 7,10 | 6,36–11,28 | 293,0 |
+| B (`setinputsizes`) | 7,27 | 6,67–8,71 | 293,1 |
+
+Puerta (−15 % de tiempo o de memoria pico): **no superada** (+2,4 % de tiempo, misma memoria). Las 4 primeras rondas
+daban −16,6 %, por las primeras ejecuciones de A (11,3 y 9,3 s); con 10 rondas desaparece. L1.4 se descarta. Con estos
+valores, pyodbc 5.5 no paga el *data-at-execution* que describían las issues #617 y #867; no proponerlo de nuevo salvo
+con LOB grandes (MB por fila).
+
 ## L1.2 · Adaptador de valores por columna
 
 Preparación de un bloque (`dataframe_to_sql_columns` + `restore_binary_values`), 200 filas con BLOB de 1 MB, mediana
