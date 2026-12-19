@@ -112,6 +112,23 @@ Cierre de H6 (2026-12-18), sobre `1a6a3cc`: backend `ruff format --check`, `ruff
 los workers por defecto da timeouts de 5 s por carga; con `--maxWorkers=4` queda uno, «envía los parámetros tipados y
 abre el detalle» (5,07 s), que solo tarda 3–4 s, igual que en la base `ff426c3`: no es una regresión.
 
+Publicación de util_bbdd 9.1.0 (2026-12-18): PR #44 a `main` con la CI en verde, fusionada (`9ad97368`); tag `v9.1.0`
+sobre la fusión; release con las notas del CHANGELOG, wheel y `.sha256` (el ZIP de la documentación lo adjunta el
+workflow «Docs Release ZIP» al subir el tag); `develop` avanzada hasta `main`.
+
+H8 y H9 en util_bbdd_web (rama `feat/ola15-rendimiento-tipos`, 2026-12-19):
+
+| Historia | Commit | Qué |
+|---|---|---|
+| W-B0 | `e0e4a7f` | Pin util_bbdd 9.1.0 (solo cambia util-bbdd en `uv.lock`, uv 0.13.13; hash = `.sha256` de la release) |
+| W-B1…W-B7 | `44e7003`, `fc15a56`, `8035af4`, `97db5f2`, `f8d3c9a`, `1e08ace`, `c5f8ee3` | Cherry-pick de `wip/ola15`; los conflictos del CHANGELOG (dos entradas al principio de `### Changed`) se resolvieron conservando las dos |
+| release | `0e197e1` | util_bbdd_web **3.3.0** (7 sitios de versión y CHANGELOG) |
+
+Verificación con el wheel publicado: backend 1093 passed, 111 skipped; integración contra el banco 99 passed, 10
+saltados por motor; frontend 361 tests, `build`, `format:check`, `lint` y `typecheck`; `zensical build --strict` y
+`uv lock --check`. La primera pasada de integración falló en 9 tests de migración por tablas y vistas `zz_` que
+dejaron los bancos de esta ola en los esquemas del banco (`zz_wide`, `zz_h1ms_*`, `zz_bf`): se borraron y pasa.
+
 Desviaciones del plan:
 
 - **L0.1**: el banco de tabla ancha es un script nuevo, `scripts/bench_dump_wide.py`, en lugar de ampliar
@@ -236,6 +253,9 @@ Desviaciones del plan:
   17/18); los de pymssql sí cuentan.
 - **[web/repartir commits]**: no repartir un diff con `git diff -U0` + `git apply --cached --unidiff-zero`; reconstruir
   cada fichero desde su versión completa quitando los bloques de la otra historia y regenerar el contrato.
+- **[banco/limpieza]**: los scripts de benchmark (`bench_dump_wide.py`, pruebas de H-1) dejan tablas `zz_*` en los
+  esquemas del banco y los tests de migración de la web las meten en sus planes; bórralas (y las vistas `zz_*` que
+  deje un plan aplicado) antes de `pytest tests/integration` en la web.
 - **[web/recuentos]**: la estimación de recuentos se descartó «por ahora» en la web (D-4 de
   `2026-12-15-rendimiento-excel-recuentos`); reabrirla es decisión del usuario.
 
