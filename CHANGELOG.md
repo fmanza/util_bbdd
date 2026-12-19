@@ -7,6 +7,29 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [9.1.1] - 2026-12-19
+
+SemVer: **PATCH (9.1.1)**: corrección del DDL de `MigrationPlanner` hacia Oracle; la API pública no cambia.
+
+### Corregido
+
+- **Longitudes de texto hacia Oracle que Oracle rechazaba (ORA-00910)**. `NVARCHAR2` admite 2000 caracteres
+  (`AL16UTF16`) con `MAX_STRING_SIZE=STANDARD` y 16383 con `EXTENDED`; `NCHAR` 1000 y `CHAR` 2000 con cualquiera. Desde
+  SQL Server, `NVARCHAR(n)` por encima del límite pasa a `NCLOB`; `NCHAR(n > 1000)` a `NVARCHAR2(n)` si cabe y si no a
+  `NCLOB`; `CHAR(n > 2000)` a `VARCHAR2(n CHAR)` si cabe y si no a `CLOB`. Desde PostgreSQL, igual `CHARACTER(n)` y
+  `BIT(n)`, y `BIT VARYING(n > 4000)` pasa a `CLOB`. Cada caso deja un aviso `WARNING` y un comentario en el DDL.
+
+### Cambios de comportamiento
+
+- **DDL generado por `MigrationPlanner`** (cambia `MigrationPlan.fingerprint()` al volver a planificar), solo en las
+  columnas anteriores, cuyo DDL fallaba en Oracle: el tipo de texto fijo pasa a variable y pierde el relleno con
+  espacios, y un `NCLOB`/`CLOB` no se puede indexar ni comparar como un `VARCHAR2`.
+
+### Tests
+
+- `test_same_engine_no_regression` (dump) ya no depende del orden de ejecución: solo pasaba si otro test había
+  importado antes `sqlalchemy.orm`, que registra un inspector para cualquier objeto.
+
 ## [9.1.0] - 2026-12-18
 
 SemVer: **MINOR (9.1.0)**: API pública nueva compatible (rendimiento de `bulk` y `dump`, comprobación de tipos y

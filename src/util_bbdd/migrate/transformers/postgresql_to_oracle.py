@@ -135,7 +135,7 @@ class PostgreSQLToOracleTransformer(OracleTextMixin, BaseTransformer):
 
         if pg_base == "CHARACTER":
             length = col.char_length or 1
-            return f"CHAR({length})"
+            return self._fixed_char(table_name, col, length, f"CHARACTER({length})", national=False)
 
         if pg_base in ("NUMERIC", "DECIMAL"):
             if col.precision is None and self._numeric_fallback is not None:
@@ -147,10 +147,14 @@ class PostgreSQLToOracleTransformer(OracleTextMixin, BaseTransformer):
         if pg_base == "BIT":
             # char_length = número de bits → CHAR(n) almacena la cadena de bits
             length = col.char_length or 1
-            return f"CHAR({length})"
+            return self._fixed_char(table_name, col, length, f"BIT({length})", national=False)
 
         if pg_base == "BIT VARYING":
             length = col.char_length or 1
+            if length > self._varchar2_max:
+                return self._overflow(
+                    table_name, col, f"BIT VARYING({length})", "CLOB", f"supera límite Oracle ({self._varchar2_max})"
+                )
             return f"VARCHAR2({length})"
 
         # Tipos fijos (oracle_base ya contiene el tipo Oracle completo)
