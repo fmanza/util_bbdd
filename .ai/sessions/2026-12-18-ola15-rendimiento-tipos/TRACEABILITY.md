@@ -161,9 +161,9 @@ Desviaciones del plan:
 - **L1.2**: el `NUMBER` sin precisión se arregla en la tabla reflejada por `BulkCrud` (`exact_numeric_binds`: copia del
   tipo con `asdecimal=True`), no en el adaptador de valores: el `float` lo producía el procesador de parámetros de
   SQLAlchemy, después de la normalización. Las columnas `FLOAT`/`BINARY_DOUBLE` y las de escala 0 no cambian.
-- **L1.4 descartada**: la puerta (pyodbc con columnas `(max)`, −15 %) no se puede medir en este equipo (solo el driver
-  ODBC «SQL Server» heredado, sin `fast_executemany`); según el plan, sin puerta superada se descarta. Queda para una ola
-  con ODBC 18 instalado.
+- **L1.4 descartada**: primero no se pudo medir (solo el driver ODBC «SQL Server» heredado). El 2026-12-19, con ODBC
+  Driver 18, se midió: `setinputsizes` en las columnas `(max)` no mejora (+2,4 % de tiempo, misma memoria pico; 10
+  rondas, 200K filas; `MEDICIONES.md`). Puerta no superada: descartada.
 - **L1.5**: las alternativas llevan requisitos por motor (`{"mariadb": "10.7"}`), no una versión única: MySQL comparte
   las tablas de MariaDB y no tiene `UUID`, y `JSON` exige versiones distintas (10.2 / 5.7). `TypeChoice.min_version` es
   la del motor destino pedido. Se comprobó en el banco que `UUID` (MariaDB 11.4) y `BOOLEAN` (Oracle 23.26) reciben los

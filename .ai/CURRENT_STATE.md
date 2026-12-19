@@ -157,7 +157,7 @@ en `zensical.toml`, sin `mkdocs.yml` ni plugins de MkDocs; el ZIP offline lo hac
 
 ## Próximos pasos
 
-**Tras v9.1.0** (2026-12-18): publicar la release (PR a `main`, tag `v9.1.0` y wheel con su `.sha256`) cuando el usuario lo pida; después, util_bbdd_web fija 9.1.0 y sale la 3.3.0 (H8–H9 de `2026-12-18-ola15-rendimiento-tipos`). Fuera de alcance, anotado: `NVARCHAR(2001..4000)` de SQL Server → `NVARCHAR2(n)` falla en Oracle con `MAX_STRING_SIZE=STANDARD`; L1.4 (pyodbc con `(max)`) pendiente de un equipo con ODBC 18; test inestable `test_same_engine_no_regression` para `/tech-debt`.
+**Tras v9.1.0** (2026-12-18): publicar la release (PR a `main`, tag `v9.1.0` y wheel con su `.sha256`) cuando el usuario lo pida; después, util_bbdd_web fija 9.1.0 y sale la 3.3.0 (H8–H9 de `2026-12-18-ola15-rendimiento-tipos`). Fuera de alcance, anotado: `NVARCHAR(2001..4000)` de SQL Server → `NVARCHAR2(n)` falla en Oracle con `MAX_STRING_SIZE=STANDARD`; L1.4 (pyodbc con `(max)`) medida con ODBC 18 el 2026-12-19 y descartada (sin mejora); test inestable `test_same_engine_no_regression` para `/tech-debt`.
 
 **Tras v9.0.1** (2026-12-17): sin pendientes abiertos de la sesión `2026-12-17-tech-debt-fase-media`. Queda repetir `tests/integration/test_pool_overflow_engines.py` contra motores reales para confirmar el hotfix B2 (`pool_timeout`), y lo que salga del próximo `/tech-debt` (FM3 descartado).
 
