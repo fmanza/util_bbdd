@@ -8,6 +8,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from sqlalchemy import Column, Integer, MetaData, Table
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.sql import sqltypes
 
@@ -37,6 +38,15 @@ def _make_engine(dialect_name: str = "postgresql") -> MagicMock:
     engine.connect.return_value = conn
     engine.begin.return_value = conn
     return engine
+
+
+def _reflected_table(name: str) -> Table:
+    """Table reflejada falsa con PK ``id``.
+
+    Sin ella, ``BulkCrud.reflect_table`` llamaría a ``sa.inspect()`` sobre el engine MagicMock, que solo funciona si
+    otro test importó antes ``sqlalchemy.orm`` (registra un inspector para ``object``): el test dependía del orden.
+    """
+    return Table(name, MetaData(), Column("id", Integer, primary_key=True))
 
 
 def _make_inspector(
@@ -1536,7 +1546,8 @@ class TestCrossEngineTableMatching:
     @patch("util_bbdd.dump.orchestrator.ConstraintManager")
     @patch("util_bbdd.dump.reporters.DumpReporter.generate", return_value=Path("r.xlsx"))
     @patch("util_bbdd.dump.orchestrator._read_chunks", return_value=iter([]))
-    def test_same_engine_no_regression(self, mock_read_sql, mock_report, mock_mgr_cls):
+    @patch("util_bbdd.bulk.crud.BulkCrud.reflect_table", side_effect=_reflected_table)
+    def test_same_engine_no_regression(self, mock_reflect, mock_read_sql, mock_report, mock_mgr_cls):
         """Mismo motor (mismo case en nombres) no introduce regresiÃ³n."""
         mock_mgr = MagicMock()
         mock_mgr.__enter__ = MagicMock(return_value=mock_mgr)
