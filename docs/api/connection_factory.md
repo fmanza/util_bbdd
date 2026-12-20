@@ -33,7 +33,7 @@ flowchart TD
 | `ConnectionFactory` | — | Factory de solo métodos estáticos; no se instancia. Se importa de `util_bbdd.factory` (o `util_bbdd.connection`) | — |
 | `register_async_connection` | `(db_type, builder)` *(estático)* | Registra builder async para un motor | `None` |
 | `create_async_connection` | `async (db_type, conn_params, **kwargs)` *(estático)* | Crea conexión async con lazy loading | `Any` |
-| `create_connection` | `(db_type, conn_params, db_validator=None, sql_server_driver="pymssql", found_rows=False)` *(estático)* | Crea conexión sync nativa del motor. `sql_server_driver`: `"pymssql"` o `"pyodbc"` (los managers pasan el suyo); `found_rows`: `CLIENT.FOUND_ROWS` en MariaDB/MySQL | `Any` |
+| `create_connection` | `(db_type, conn_params, db_validator=None, sql_server_driver="pymssql", found_rows=False)` *(estático)* | Crea conexión sync nativa del motor. `sql_server_driver`: `"pymssql"`, `"pyodbc"` o `"mssql_python"` (9.3.0) (los managers pasan el suyo); `found_rows`: `CLIENT.FOUND_ROWS` en MariaDB/MySQL | `Any` |
 
 ### Contrato de entrada
 

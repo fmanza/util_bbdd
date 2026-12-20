@@ -1,4 +1,4 @@
-"""Pool de conexiones para SQL Server (pymssql/pyodbc)."""
+"""Pool de conexiones para SQL Server (pymssql/pyodbc/mssql_python)."""
 
 import logging
 
@@ -13,7 +13,7 @@ from ..sqlserver.connection_sqlserver import SQLServerConnection
 
 
 class PoolConnection(SyncPoolCloseMixin):
-    """Pool de conexiones nativo para SQL Server (pymssql/pyodbc).
+    """Pool de conexiones nativo para SQL Server (pymssql/pyodbc/mssql_python).
 
     Extrae configuración del pool desde conn_params:
     - driver (str, default: 'pymssql'): Driver a usar
@@ -32,7 +32,7 @@ class PoolConnection(SyncPoolCloseMixin):
                 - password (str): Contraseña
                 - database (str): Nombre de base de datos
                 - port (int, optional): Puerto (default: 1433)
-                - driver (str, optional): 'pymssql' o 'pyodbc' (default: pymssql)
+                - driver (str, optional): 'pymssql', 'pyodbc' o 'mssql_python' (default: pymssql)
                 - driver_name (str, optional): Driver ODBC si usa pyodbc (default desde 5.7.0: el «ODBC Driver NN for
                   SQL Server» más reciente instalado; si no hay ninguno, ODBC Driver 17 for SQL Server)
                 - pool_size (int, optional): Min conexiones en pool (default: 5)

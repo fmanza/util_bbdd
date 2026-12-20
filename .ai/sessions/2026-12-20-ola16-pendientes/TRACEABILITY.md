@@ -42,7 +42,11 @@
 - H-2: `../2026-12-20-h2-version-antigua/`. Cerrada: en el mismo entorno, `develop` es más rápida que v0.16.1 en los 5
   motores (−8 % a −33 %); la diferencia con Q8 es del entorno.
 - B-4 (P-04), spike: `../2026-12-20-p04-mssql-python/`. Dialecto verificado; `bulkcopy` −21 % pero fuera de la
-  transacción; OPENJSON sobre `mssql-python` −14 %. Decisión del usuario pendiente.
+  transacción; OPENJSON sobre `mssql-python` −14 %. Decisión del usuario: b) admitir `mssql_python` con OPENJSON.
+- B-4 (P-04), implementación: driver `mssql_python` (extra `sqlserver-mssql-python`; pymssql sigue por defecto). Con el
+  código real, −6 % en 1M filas frente a pymssql (6 rondas alternas; el −14 % del spike era variación entre tandas).
+  Hallazgo: UPDATE/DELETE por PK `DATETIME` con milisegundos que no acaban en 0 fallan con pyodbc y mssql_python
+  (previo, pendiente).
 
 ## Artefactos generados
 | Artefacto | Ruta | Estado |
@@ -52,6 +56,7 @@
 | I-2 | `tests/integration/test_migrate_oracle_extended_e2e.py`, `docker-compose.bench-oracle-extended.yml`, `scripts/bench_oracle_extended/10-extended.sh` | completado |
 | B-2 | `.ai/sessions/2026-12-20-d06-ruta-sin-pandas/` | completado (D-06 cerrada) |
 | B-3 | `.ai/sessions/2026-12-20-p09-oracle-tuplas/` | completado (en `[Unreleased]`, 9.3.0) |
+| B-4 | `.ai/sessions/2026-12-20-p04-mssql-python/` | completado (en `[Unreleased]`, 9.3.0) |
 
 ## Veredicto final
 Veredicto: GO (aprobado el 2026-12-20; D-1 = b, D-2 a D-6 según recomendación)

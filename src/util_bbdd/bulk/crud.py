@@ -370,7 +370,7 @@ class BulkCrud:
         }
 
     def __detectar_sqlserver_driver(self) -> None:
-        """Detecta el driver específico de SQL Server (pymssql o pyodbc) y actualiza db_info."""
+        """Detecta el driver específico de SQL Server (pymssql, pyodbc o mssql-python) y actualiza db_info."""
         sqlserver_driver: str = ""
         if self.engine.dialect.name == "mssql":
             driver_name: str = str(self.engine.url.drivername).lower()
@@ -378,6 +378,8 @@ class BulkCrud:
                 sqlserver_driver = "pymssql"
             elif "pyodbc" in driver_name:
                 sqlserver_driver = "pyodbc"
+            elif "mssqlpython" in driver_name:
+                sqlserver_driver = "mssql_python"
             else:
                 sqlserver_driver = "mssql"  # Dialecto genérico
             # Actualizar db_info con el driver específico

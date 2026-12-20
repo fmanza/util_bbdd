@@ -102,7 +102,7 @@ class ConnectionFactory:
                     'hsqldb', 'sqlserver', 'sqlite')
             conn_params: Parámetros de conexión filtrados
             db_validator: Validador de tipos de BD (opcional)
-            sql_server_driver: Driver SQL Server a usar ('pymssql' o 'pyodbc')
+            sql_server_driver: Driver SQL Server a usar ('pymssql', 'pyodbc' o 'mssql_python')
             found_rows: MariaDB/MySQL: ``CLIENT.FOUND_ROWS`` como lo activa SQLAlchemy (``creator`` de los Engine);
                 se ignora en el resto de motores
 

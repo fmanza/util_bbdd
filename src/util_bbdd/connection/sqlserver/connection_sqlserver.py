@@ -1,6 +1,7 @@
 """Conexión raw al driver SQL Server."""
 
 import logging
+import threading
 
 from typing import Any, ClassVar
 
@@ -19,6 +20,9 @@ class SQLServerConnection:
     #: ``encryption`` de la librería → ``encryption`` de pymssql (FreeTDS). ``optional`` no se envía.
     _PYMSSQL_ENCRYPTION: ClassVar[dict[str, str]] = {"mandatory": "require", "off": "off"}
     _ENCRYPT_OPTION_SQL: ClassVar[str] = "SELECT encrypt_option FROM sys.dm_exec_connections WHERE session_id = @@SPID"
+    #: ``True`` cuando ya se desactivó el pool interno de mssql-python en este proceso (B-4, 9.3.0).
+    _mssql_python_pooling_off: ClassVar[bool] = False
+    _mssql_python_lock: ClassVar[threading.Lock] = threading.Lock()
 
     @staticmethod
     def odbc_encrypt(encryption: Any) -> str:
@@ -32,11 +36,11 @@ class SQLServerConnection:
     @staticmethod
     def connect(conn_params: dict[str, Any], driver: str = "pymssql") -> Any:
         """
-        Establece conexión raw a SQL Server usando pymssql o pyodbc.
+        Establece conexión raw a SQL Server usando pymssql, pyodbc o mssql-python.
 
         Args:
             conn_params: Parámetros de conexión validados.
-            driver: Driver a usar ('pymssql' o 'pyodbc'). Por defecto 'pymssql'.
+            driver: Driver a usar ('pymssql', 'pyodbc' o 'mssql_python', 9.3.0). Por defecto 'pymssql'.
 
         Returns:
             Conexión a SQL Server.
@@ -59,6 +63,8 @@ class SQLServerConnection:
                 return SQLServerConnection._connect_pymssql(sanitized_conn_params)
             elif driver == "pyodbc":
                 return SQLServerConnection._connect_pyodbc(sanitized_conn_params)
+            elif driver == "mssql_python":
+                return SQLServerConnection._connect_mssql_python(sanitized_conn_params)
             else:
                 raise ConnectionError(f"Driver SQL Server no reconocido: {driver}", db_type="sqlserver")
         except ConnectionError:
@@ -215,6 +221,79 @@ class SQLServerConnection:
             raise ConnectionError("Módulo pyodbc no disponible", db_type="sqlserver", details=str(e)) from e
         except Exception as e:
             SQLServerConnection.logger.exception(f"❌ Error conectando a SQL Server (pyodbc): {e}")
+            raise ConnectionError(
+                f"Error conectando a SQL Server: {str(e)}", db_type="sqlserver", details=str(e)
+            ) from e
+
+    @staticmethod
+    def mssql_python_connection_string(conn_params: dict[str, Any]) -> str:
+        """Cadena de conexión de mssql-python: la de pyodbc sin ``Driver=`` (B-4, 9.3.0).
+
+        mssql-python trae su propio controlador y rechaza en la cadena ``Driver``, ``MARS_Connection`` y los tiempos de
+        espera (medido con 1.20.0): el de login va en ``connect(timeout=)`` y el de consulta en ``Connection.timeout``.
+        ``Encrypt`` y ``TrustServerCertificate`` siguen las reglas de pyodbc (``verify-full`` valida el certificado). Los
+        valores van entre ``{}`` (:meth:`_escape_odbc_value`), sin inyección de atributos.
+        """
+        esc = SQLServerConnection._escape_odbc_value
+        host = conn_params.get("host", "localhost")
+        port = conn_params.get("port", 1433)
+        return (
+            f"Server={esc(f'{host},{port}')};"
+            f"Database={esc(conn_params.get('database', 'master'))};"
+            f"UID={esc(conn_params.get('user', 'sa'))};"
+            f"PWD={esc(conn_params.get('password', ''))};"
+            f"Encrypt={SQLServerConnection.odbc_encrypt(conn_params.get('encryption', 'optional'))};"
+            f"TrustServerCertificate={'yes' if conn_params.get('trust_cert', False) else 'no'};"
+        )
+
+    @staticmethod
+    def _disable_mssql_python_pooling(module: Any) -> None:
+        """Desactiva una vez por proceso el pool interno de mssql-python: el pool lo gestiona la librería.
+
+        El dialecto de SQLAlchemy hace lo mismo al crear un engine; aquí cubre el pool nativo sin engine.
+        """
+        if SQLServerConnection._mssql_python_pooling_off:
+            return
+        with SQLServerConnection._mssql_python_lock:
+            if not SQLServerConnection._mssql_python_pooling_off:
+                module.pooling(enabled=False)
+                SQLServerConnection._mssql_python_pooling_off = True
+
+    @staticmethod
+    def _connect_mssql_python(conn_params: dict[str, Any]) -> Any:
+        """Crea una conexión raw a SQL Server con mssql-python, el driver oficial de Microsoft (B-4, 9.3.0).
+
+        Args:
+            conn_params: Parámetros filtrados de conexión.
+
+        Returns:
+            Conexión de mssql-python (``autocommit`` desactivado, como pyodbc).
+
+        Raises:
+            ConnectionError: Si el módulo no está instalado o la conexión falla.
+        """
+        try:
+            import mssql_python
+
+            SQLServerConnection._disable_mssql_python_pooling(mssql_python)
+            host = conn_params.get("host", "localhost")
+            port = conn_params.get("port", 1433)
+            database = conn_params.get("database", "master")
+            SQLServerConnection.logger.debug(f"🔗 Conectando a SQL Server (mssql-python) a {host}:{port}/{database}")
+            conn: Any = mssql_python.connect(
+                SQLServerConnection.mssql_python_connection_string(conn_params),
+                timeout=int(conn_params.get("login_timeout", 20) or 0),
+            )
+            # ``timeout`` de connect es el de login (medido); el de consulta es ``Connection.timeout`` (query_timeout).
+            if conn_params.get("timeout"):
+                conn.timeout = int(conn_params["timeout"])
+            SQLServerConnection.logger.info("✅ Conexión SQL Server (mssql-python) establecida")
+            return conn
+        except ImportError as e:
+            SQLServerConnection.logger.error("❌ Error: módulo mssql_python no disponible")
+            raise ConnectionError("Módulo mssql_python no disponible", db_type="sqlserver", details=str(e)) from e
+        except Exception as e:
+            SQLServerConnection.logger.exception(f"❌ Error conectando a SQL Server (mssql-python): {e}")
             raise ConnectionError(
                 f"Error conectando a SQL Server: {str(e)}", db_type="sqlserver", details=str(e)
             ) from e

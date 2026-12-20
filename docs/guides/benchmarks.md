@@ -66,6 +66,7 @@ bulk = BulkCrud(
 | MySQL / MariaDB + otro driver | INSERT multi-fila sub-loteado | — |
 | SQL Server + pyodbc | `fast_executemany=True` (con ODBC Driver 17/18) | ~12× medido en SQL Server 2022 + ODBC Driver 18 |
 | SQL Server + pymssql | Desde 9.1.0, `INSERT … SELECT FROM OPENJSON` con el lote en un parámetro JSON (`ExecutionOptions(insert_via_openjson=True)`, default); los lotes con binarios, zonas horarias o tipos mezclados, y las bases con nivel de compatibilidad < 130, por `executemany` en trozos de 16 MB como mucho (con LOB grandes, una sentencia mayor cortaba la conexión) | 200K filas: 58,9 s → 5,1 s (−91 %, SQL Server 2022) |
+| SQL Server + mssql-python | Desde 9.3.0 (`driver="mssql_python"`), el mismo `INSERT … SELECT FROM OPENJSON` que con pymssql y las mismas excepciones; en los lotes por `executemany`, los `datetime` de columnas `DATETIME` van en milisegundos | 1M filas: 26,86 s → 25,29 s (−6 %, mediana de 6 rondas alternas frente a pymssql, SQL Server 2022) |
 | Oracle + oracledb | Desde 9.3.0, tuplas al `executemany` del driver con las conversiones de tipo y `setinputsizes` de SQLAlchemy (`ExecutionOptions(insert_via_tuples_oracle=True)`, default); las tablas con LOB, `JSON` o intervalos, por el `executemany` de SQLAlchemy | 1M filas: 15,52 s → 11,97 s (−23 %, Oracle 23 Free) |
 | Oracle + cx_Oracle, SQLite, HSQLDB | `executemany` estándar | — |
 

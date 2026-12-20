@@ -66,7 +66,7 @@ class SQLAlchemyEngineFactory:
             db_type: Tipo de base de datos ('mariadb', 'oracle', 'postgresql', etc.)
             conn_params: Parámetros de conexión validados
             database: Nombre de la base de datos
-            sql_server_driver: Driver para SQL Server ('pymssql' o 'pyodbc')
+            sql_server_driver: Driver para SQL Server ('pymssql', 'pyodbc' o 'mssql_python')
 
         Returns:
             Engine de SQLAlchemy configurado
@@ -191,8 +191,11 @@ class SQLAlchemyEngineFactory:
         database: str | None,
         sql_server_driver: str = "pymssql",
     ) -> str:
-        """URL de SQL Server (``mssql+pymssql`` o ``mssql+pyodbc``); semántica común en ``factory/_url.py::server_url``."""
-        drivername = "mssql+pyodbc" if sql_server_driver == "pyodbc" else "mssql+pymssql"
+        """URL de SQL Server (``mssql+pymssql``, ``mssql+pyodbc`` o ``mssql+mssqlpython``); semántica común en
+        ``factory/_url.py::server_url``."""
+        drivername = {"pyodbc": "mssql+pyodbc", "mssql_python": "mssql+mssqlpython"}.get(
+            sql_server_driver, "mssql+pymssql"
+        )
         return server_url("sqlserver", drivername, conn_params, database)
 
     @staticmethod

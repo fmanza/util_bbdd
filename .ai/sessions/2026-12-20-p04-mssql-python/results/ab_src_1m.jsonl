@@ -1,0 +1,12 @@
+{"variant": "pymssql", "rows": 1000000, "seconds": 27.58, "count": 1000000, "sum_ok": true, "strategy": "MSSQLOpenJsonInsertStrategy", "db_info": "MSSQL (pymssql)"}
+{"variant": "mssql_python", "rows": 1000000, "seconds": 26.489, "count": 1000000, "sum_ok": true, "strategy": "MSSQLOpenJsonInsertStrategy", "db_info": "MSSQL (mssql_python)"}
+{"variant": "mssql_python", "rows": 1000000, "seconds": 24.891, "count": 1000000, "sum_ok": true, "strategy": "MSSQLOpenJsonInsertStrategy", "db_info": "MSSQL (mssql_python)"}
+{"variant": "pymssql", "rows": 1000000, "seconds": 25.473, "count": 1000000, "sum_ok": true, "strategy": "MSSQLOpenJsonInsertStrategy", "db_info": "MSSQL (pymssql)"}
+{"variant": "pymssql", "rows": 1000000, "seconds": 24.947, "count": 1000000, "sum_ok": true, "strategy": "MSSQLOpenJsonInsertStrategy", "db_info": "MSSQL (pymssql)"}
+{"variant": "mssql_python", "rows": 1000000, "seconds": 23.534, "count": 1000000, "sum_ok": true, "strategy": "MSSQLOpenJsonInsertStrategy", "db_info": "MSSQL (mssql_python)"}
+{"variant": "pymssql", "rows": 1000000, "seconds": 33.091, "count": 1000000, "sum_ok": true, "strategy": "MSSQLOpenJsonInsertStrategy", "db_info": "MSSQL (pymssql)"}
+{"variant": "mssql_python", "rows": 1000000, "seconds": 26.422, "count": 1000000, "sum_ok": true, "strategy": "MSSQLOpenJsonInsertStrategy", "db_info": "MSSQL (mssql_python)"}
+{"variant": "mssql_python", "rows": 1000000, "seconds": 25.148, "count": 1000000, "sum_ok": true, "strategy": "MSSQLOpenJsonInsertStrategy", "db_info": "MSSQL (mssql_python)"}
+{"variant": "pymssql", "rows": 1000000, "seconds": 26.883, "count": 1000000, "sum_ok": true, "strategy": "MSSQLOpenJsonInsertStrategy", "db_info": "MSSQL (pymssql)"}
+{"variant": "pymssql", "rows": 1000000, "seconds": 26.828, "count": 1000000, "sum_ok": true, "strategy": "MSSQLOpenJsonInsertStrategy", "db_info": "MSSQL (pymssql)"}
+{"variant": "mssql_python", "rows": 1000000, "seconds": 25.42, "count": 1000000, "sum_ok": true, "strategy": "MSSQLOpenJsonInsertStrategy", "db_info": "MSSQL (mssql_python)"}

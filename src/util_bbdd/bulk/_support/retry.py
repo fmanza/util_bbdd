@@ -10,7 +10,8 @@ del servidor o del driver:
   apagado o reinicio del servidor ``57P01``–``57P03`` y la clase de conexión ``08``.
 - MySQL/MariaDB (errno): lock wait timeout 1205, deadlock 1213, servidor desaparecido 2006, conexión perdida 2013.
 - SQL Server: pyodbc por SQLSTATE (timeout ``HYT00``/``HYT01``, enlace ``08S01``…) o el error nativo 1205 (víctima de
-  deadlock) en el mensaje; pymssql por número (1205).
+  deadlock) en el mensaje; pymssql por número (1205); mssql-python (9.3.0) con los SQLSTATE de pyodbc (atributo
+  ``sqlstate``) o el 1205 en ``ddbc_error``.
 - Oracle (``code``): deadlock 60, fin de canal 3113/3114/3135, sin listener 12541 y ``DPY-4011`` (conexión cerrada).
 """
 
@@ -54,6 +55,10 @@ def _driver_error_is_retriable(orig: Any) -> bool:
     errno = getattr(orig, "errno", None)  # conector mariadb
     if isinstance(errno, int) and not isinstance(errno, bool):
         return errno in _RETRIABLE_ERRNOS
+    ddbc_error = getattr(orig, "ddbc_error", None)  # mssql-python (9.3.0): sqlstate ODBC y mensaje del servidor
+    if isinstance(ddbc_error, str):
+        sqlstate_odbc = getattr(orig, "sqlstate", None)
+        return sqlstate_odbc in _ODBC_RETRIABLE_SQLSTATES or bool(_MSSQL_NATIVE_IN_MESSAGE.search(ddbc_error))
     sqlstate = getattr(orig, "sqlstate", None) or getattr(orig, "pgcode", None)  # psycopg 3 / psycopg2
     if isinstance(sqlstate, str):
         return sqlstate in _PG_RETRIABLE_SQLSTATES or sqlstate.startswith(_PG_RETRIABLE_CLASSES)

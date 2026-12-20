@@ -1,7 +1,7 @@
 """INSERT masivo de SQL Server con el lote en un parámetro JSON (L1.1 de la ola 15, P-02).
 
 ``INSERT INTO t (cols) SELECT cols FROM OPENJSON(:j) WITH (…)``: una sentencia y un parámetro por lote, en lugar de un
-viaje por fila del ``executemany`` de pymssql. Reutiliza la conversión exacta del UPDATE por OPENJSON
+viaje por fila del ``executemany`` de pymssql o de mssql-python (9.3.0). Reutiliza la conversión exacta del UPDATE por OPENJSON
 (:mod:`~util_bbdd.bulk._execution.mssql_update`): un lote cuyos valores OPENJSON no convertiría igual que el driver
 (binarios, zonas horarias, tipos mezclados…) o una base de datos con nivel de compatibilidad < 130 van por el
 ``executemany`` de siempre.
@@ -20,7 +20,7 @@ from sqlalchemy import Table, text
 from sqlalchemy.sql.dml import Insert
 
 from .delete_strategies import MSSQLOpenJsonDeleteStrategy
-from .mssql_update import _json_column, _with_type
+from .mssql_update import _json_column, _with_type, legacy_datetimes_as_driver
 
 _log = logging.getLogger("util_bbdd.bulk._execution.batch")
 
@@ -57,6 +57,10 @@ class MSSQLOpenJsonInsertStrategy:
             return
         payload = self._payload(stmt, records)
         if payload is None or not MSSQLOpenJsonDeleteStrategy._openjson_available(connection):  # noqa: SLF001
+            # D-3 (9.3.0): DATETIME como lo envían pymssql y pyodbc, también con mssql-python.
+            table = stmt.table if isinstance(stmt, Insert) else None
+            if isinstance(table, Table):
+                records = legacy_datetimes_as_driver(table, records, connection.dialect)
             for part in self._byte_bounded(records):
                 connection.execute(stmt, part)
             return

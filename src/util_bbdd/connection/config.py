@@ -757,25 +757,25 @@ class SQLServerConnectionConfig:
     password: str = field(repr=False)  # fuera de repr: tracebacks, depuradores, Sentry
     database: str
     port: int = 1433
-    #: Segundos de espera al conectar (``login_timeout`` de pymssql, ``timeout`` de ``pyodbc.connect``) (8.0.0; antes
-    #: ``login_timeout``, que pymssql descartaba).
+    #: Segundos de espera al conectar (``login_timeout`` de pymssql, ``timeout`` de ``pyodbc.connect`` y de
+    #: ``mssql_python.connect``) (8.0.0; antes ``login_timeout``, que pymssql descartaba).
     connect_timeout: int = 20
-    #: Segundos máximos de una consulta (``timeout`` de pymssql, ``Connection.timeout`` de pyodbc); 0 = sin límite
-    #: (8.0.0; antes ``timeout``, con 30 por defecto y sin efecto con pyodbc).
+    #: Segundos máximos de una consulta (``timeout`` de pymssql, ``Connection.timeout`` de pyodbc y mssql-python);
+    #: 0 = sin límite (8.0.0; antes ``timeout``, con 30 por defecto y sin efecto con pyodbc).
     query_timeout: int = 0
     charset: str = "UTF-8"
     #: TLS (8.0.0; antes ``encryption`` + ``trust_cert``): ``disable``, ``prefer``, ``require`` o ``verify-full`` (este,
-    #: solo con pyodbc/aioodbc: pymssql delega la validación del certificado en FreeTDS).
+    #: solo con pyodbc/aioodbc/mssql_python: pymssql delega la validación del certificado en FreeTDS).
     tls_mode: TlsMode = "prefer"
     use_mars: bool = True
-    #: Driver sync: ``pymssql`` o ``pyodbc`` (8.0.0; antes ``sql_server_driver``).
+    #: Driver sync: ``pymssql``, ``pyodbc`` o ``mssql_python`` (9.3.0) (8.0.0; antes ``sql_server_driver``).
     driver: str = "pymssql"
     #: Driver ODBC (solo pyodbc/aioodbc). Sin indicarlo, el más reciente instalado (5.7.0; antes ``driver_name``).
     odbc_driver: str = FALLBACK_ODBC_DRIVER
     #: Schema por defecto de los metadatos; no se envía al driver.
     schema: str = "dbo"
 
-    #: Modos TLS que admite SQL Server (``verify-full`` solo con pyodbc/aioodbc).
+    #: Modos TLS que admite SQL Server (``verify-full`` solo con pyodbc/aioodbc/mssql_python).
     TLS_MODES: ClassVar[tuple[TlsMode, ...]] = ("disable", "prefer", "require", "verify-full")
     #: ``tls_mode`` → (``encryption`` de la librería, ``trust_cert``) que consumen los módulos de conexión.
     _TLS_TO_DRIVER: ClassVar[dict[str, tuple[str, bool]]] = {
@@ -789,7 +789,7 @@ class SQLServerConnectionConfig:
     def from_params(cls, params: dict[str, Any], driver: str | None = None) -> SQLServerConnectionConfig:
         db_type: str = "sqlserver"
         selected_driver: str = str(driver or params.get("driver") or "pymssql").lower()
-        if selected_driver not in {"pymssql", "pyodbc"}:
+        if selected_driver not in {"pymssql", "pyodbc", "mssql_python"}:
             raise InvalidArgumentError(
                 f"Driver invalido para SQL Server: {selected_driver}",
                 code="CONNECTION_PARAM_INVALID",

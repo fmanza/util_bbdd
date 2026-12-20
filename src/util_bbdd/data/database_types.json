@@ -158,7 +158,8 @@
       "default_port": 1433,
       "drivers": [
         "pymssql",
-        "pyodbc"
+        "pyodbc",
+        "mssql_python"
       ],
       "url_docs": "https://learn.microsoft.com/en-us/sql/",
       "supported_features": [
@@ -221,6 +222,27 @@
             "Mayor consumo de memoria"
           ],
           "recommended_for": "Producción, mejor rendimiento, autenticación Windows"
+        },
+        {
+          "name": "mssql_python",
+          "pip_package": "mssql-python",
+          "import_name": "mssql_python",
+          "install_command": "pip install \"util_bbdd[sqlserver-mssql-python]\"  (o: pip install mssql-python)",
+          "system_requirements": [
+            "Windows: ninguno (trae su propio controlador)",
+            "Linux: libltdl (y OpenSSL) según la documentación de Microsoft",
+            "macOS: OpenSSL según la documentación de Microsoft"
+          ],
+          "pros": [
+            "Driver oficial de Microsoft, sin instalar un ODBC Driver aparte",
+            "INSERT por OPENJSON en BulkCrud (1M filas: −6 % frente a pymssql)",
+            "Valida el certificado TLS (verify-full)"
+          ],
+          "cons": [
+            "Solo síncrono: el manager async sigue usando pyodbc + aioodbc",
+            "Más reciente que pymssql y pyodbc"
+          ],
+          "recommended_for": "Cargas masivas en SQL Server sin instalar FreeTDS ni un ODBC Driver"
         }
       ]
     },

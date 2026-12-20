@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parents[2]
 EXPECTED: dict[str, set[str]] = {
     "sqlserver": {"pymssql"},
     "sqlserver-odbc": {"pyodbc", "aioodbc"},
+    "sqlserver-mssql-python": {"mssql-python"},
     "hsqldb": {"jaydebeapi"},
     "sqlite-async": {"aiosqlite"},
 }
@@ -41,7 +42,12 @@ def test_extra_declares_the_engine_drivers(extra: str, packages: set[str]) -> No
 
 @pytest.mark.parametrize(
     ("db_type", "driver", "extra"),
-    [("sqlserver", "pymssql", "sqlserver"), ("sqlserver", "pyodbc", "sqlserver-odbc"), ("hsqldb", None, "hsqldb")],
+    [
+        ("sqlserver", "pymssql", "sqlserver"),
+        ("sqlserver", "pyodbc", "sqlserver-odbc"),
+        ("sqlserver", "mssql_python", "sqlserver-mssql-python"),
+        ("hsqldb", None, "hsqldb"),
+    ],
 )
 def test_install_command_names_the_extra(db_type: str, driver: str | None, extra: str) -> None:
     driver_info = get_database_validator().get_db_type_info(db_type)["driver_info"]

@@ -61,7 +61,7 @@ class MSSQLOpenJsonUpdateStrategy:
             return
         payload = self._payload(records)
         if payload is None or not MSSQLOpenJsonDeleteStrategy._openjson_available(connection):
-            connection.execute(stmt, list(records))
+            connection.execute(stmt, legacy_datetimes_as_driver(self._table, records, connection.dialect))
             return
         connection.execute(text(self._statement(connection.dialect)), {"j": payload})
 
@@ -100,6 +100,42 @@ class MSSQLOpenJsonUpdateStrategy:
                 f"JOIN OPENJSON(:j) WITH ({with_clause}) AS {_SOURCE} ON {on}"
             )
         return self._sql
+
+
+def legacy_datetimes_as_driver(table: Table, records: Sequence[Mapping[str, Any]], dialect: Any) -> list[Any]:
+    """``records`` con los ``datetime`` de columnas ``DATETIME``/``SMALLDATETIME`` truncados a milisegundos con mssql-python.
+
+    B-4 (9.3.0, D-3): pymssql y pyodbc envían esos parámetros truncados a milisegundos, y OPENJSON hace lo mismo
+    (:func:`_json_column`); mssql-python envía los microsegundos y SQL Server redondea desde ellos a 1/300 s
+    (``.998999`` → segundo siguiente, ``.997`` con los otros). Así el valor guardado no depende de si el lote fue por
+    OPENJSON o por ``executemany``, ni del driver. Las claves ``pk_<columna>`` (alias del WHERE del UPDATE) cuentan
+    como su columna. Con otros drivers devuelve los registros tal cual.
+
+    No resuelve la comparación del WHERE: con mssql-python, como con pyodbc, el parámetro llega como ``datetime2`` y no
+    coincide con un ``DATETIME`` guardado cuyos milisegundos no acaban en 0 (``.997`` es ``.9966667``); pymssql lo
+    envía como texto y sí coincide (medido en la sesión ``2026-12-20-p04-mssql-python``, pendiente aparte).
+    """
+    if getattr(dialect, "driver", None) != "mssqlpython" or not records:
+        return list(records)
+    legacy = [column.name for column in table.c if _is_legacy_datetime(column.type)]
+    if not legacy:
+        return list(records)
+
+    def is_legacy(key: str) -> bool:
+        return key in legacy or any(key == f"pk_{name}" or key.startswith(f"pk_{name}_") for name in legacy)
+
+    keys = [key for key in records[0] if is_legacy(key)]
+    if not keys:
+        return list(records)
+    result: list[Any] = []
+    for record in records:
+        row = dict(record)
+        for key in keys:
+            value = row.get(key)
+            if isinstance(value, datetime.datetime) and value.microsecond % 1000:
+                row[key] = value.replace(microsecond=value.microsecond // 1000 * 1000)
+        result.append(row)
+    return result
 
 
 def _is_legacy_datetime(column_type: Any) -> bool:

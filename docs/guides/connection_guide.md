@@ -28,7 +28,7 @@ HSQLDB**. HSQLDB solo dispone de modo **síncrono** (sus factorías async lanzan
 | `mariadb` | `mariadb` (MariaDB Connector/Python) | `aiomysql` | extra `mariadb` |
 | `mysql` | `pymysql` | `aiomysql` | extra `mysql` |
 | `oracle` | `oracledb` | `oracledb` | extra `oracle` |
-| `sqlserver` | `pymssql` (por defecto) / `pyodbc` | `aioodbc` | `pip install pymssql` o `pip install pyodbc`; async: `pip install aioodbc`. `pyodbc` y `aioodbc` necesitan el ODBC Driver de Microsoft |
+| `sqlserver` | `pymssql` (por defecto) / `pyodbc` / `mssql_python` (9.3.0) | `aioodbc` | `pip install pymssql` o `pip install pyodbc`; `mssql_python`: extra `sqlserver-mssql-python`; async: `pip install aioodbc`. `pyodbc` y `aioodbc` necesitan el ODBC Driver de Microsoft; `mssql_python` trae el suyo |
 | `sqlite` | `sqlite3` (stdlib) | `aiosqlite` | `pip install aiosqlite` |
 | `hsqldb` | `jaydebeapi` | N/A (sin async) | `pip install jaydebeapi` + Java |
 
@@ -46,7 +46,8 @@ print(get_engine_capabilities("hsqldb").bulk)  # False: sin dialecto de SQLAlche
 
 La ficha del motor (`SyncDatabaseManager.get_db_type_info_static(db_type)`) trae `default_driver` desde v4.6.0: el
 driver predeterminado con la misma forma en todos los motores (`name`, `pip_package`, `install_command`,
-`system_requirements`…). `driver_info` no cambia: en SQL Server sigue siendo la lista de opciones (`pymssql`, `pyodbc`).
+`system_requirements`…). `driver_info` no cambia: en SQL Server sigue siendo la lista de opciones (`pymssql`, `pyodbc` y, desde 9.3.0,
+`mssql_python`).
 
 Cada parámetro tiene una clase (`kind` de cada parámetro en `get_connection_spec`, 8.0.0): `secret` (`password`), `host`,
 `port`, `path` (certificados, socket, JAR, el fichero de SQLite), `blocked` (`init_command`, que ejecuta SQL al
@@ -143,7 +144,7 @@ un diccionario de 7.x, `migrate_conn_params` ([Migración a la API 8.0](api_8_0_
 | `mariadb` | `host`, `user`, `password`, `database` | `port`=3306, `unix_socket`, `charset`=utf8mb4, `init_command`=`"SET NAMES utf8mb4"`, `catalog_charset_mode`=`"auto"`, `autocommit`, `connect_timeout`, `read_timeout`, `write_timeout`, `query_timeout`, `lock_timeout` (ver [tiempos](#mysql-y-mariadb-query_timeout-y-lock_timeout)), pool, `tls_mode`=`disable` + `tls_ca`/`tls_cert`/`tls_key` (ver [TLS](#tls-tls_mode)) |
 | `mysql` | `host`, `user`, `password`, `database` | `port`=3306, `unix_socket`, `charset`, `autocommit`, `connect_timeout`, `read_timeout`, `write_timeout`, `query_timeout`, `lock_timeout` (ver [tiempos](#mysql-y-mariadb-query_timeout-y-lock_timeout)), pool, `tls_mode`=`prefer` + `tls_ca`/`tls_cert`/`tls_key` (`verify-full` exige `tls_ca`) |
 | `oracle` | `user`, `password` + **uno de** `service_name` / `sid` / `dsn` | `host`=localhost, `port`=1521, `tls_mode`=`disable` (TCPS; sin `dsn`), `tls_ca` (thin; 8.1.0), `connect_timeout`, `query_timeout`, `oracle_client_mode` (`thin`/`thick`), `oracle_client_path` (con `thick`), pool, `schema` (owner por defecto de los metadatos; sin él, el usuario; no cambia `CURRENT_SCHEMA`) |
-| `sqlserver` | `host`, `user`, `password`, `database` | `port`=1433, `schema`=`dbo`, `driver` (`pymssql`/`pyodbc`), `odbc_driver` (pyodbc; sin indicarlo, el «ODBC Driver NN for SQL Server» más reciente instalado y, si no hay ninguno, el 17), `tls_mode`=`prefer`, `connect_timeout`, `query_timeout`, `charset`, `use_mars` (pyodbc/aioodbc), pool |
+| `sqlserver` | `host`, `user`, `password`, `database` | `port`=1433, `schema`=`dbo`, `driver` (`pymssql`/`pyodbc`/`mssql_python`), `odbc_driver` (pyodbc; sin indicarlo, el «ODBC Driver NN for SQL Server» más reciente instalado y, si no hay ninguno, el 17), `tls_mode`=`prefer`, `connect_timeout`, `query_timeout`, `charset`, `use_mars` (pyodbc/aioodbc), pool |
 | `sqlite` | `database` (ruta al fichero) | `lock_timeout`=5, `isolation_level` (`""`/`DEFERRED`/`IMMEDIATE`/`EXCLUSIVE`) |
 | `hsqldb` | `user`, `jdbc_url`, `jdbc_jar` | `password`, `jdbc_driver`, `connection_properties` (propiedades JDBC). Sin Engine de SQLAlchemy ni pool: conexión nativa única |
 
@@ -182,7 +183,7 @@ con `CONNECTION_TLS_MODE_UNSUPPORTED`, que lista los admitidos en `supported`.
 | MySQL (PyMySQL, aiomysql) | `prefer` | los cinco | `verify-full` exige `tls_ca`. `prefer` es lo que hacía PyMySQL 2.x sin opciones: cifra si el servidor lo ofrece, sin validar; `disable` lo apaga |
 | MariaDB sync (Connector/Python) | `disable` | `disable`, `require`, `verify-ca` | `verify-ca` comprueba también el host (salvo conectando como `localhost`): el conector no tiene `ssl_verify_identity` |
 | MariaDB async (aiomysql) | `disable` | `disable`, `require`, `verify-ca`, `verify-full` | — |
-| SQL Server (pyodbc, aioodbc) | `prefer` | `disable`, `prefer`, `require`, `verify-full` | `require` → `Encrypt=yes;TrustServerCertificate=yes`; `verify-full` → `Encrypt=yes;TrustServerCertificate=no` |
+| SQL Server (pyodbc, aioodbc, mssql_python) | `prefer` | `disable`, `prefer`, `require`, `verify-full` | `require` → `Encrypt=yes;TrustServerCertificate=yes`; `verify-full` → `Encrypt=yes;TrustServerCertificate=no` |
 | SQL Server (pymssql) | `prefer` | `disable`, `prefer`, `require` | La validación del certificado la decide FreeTDS (`freetds.conf`); con `require` la librería comprueba que la sesión va cifrada (requiere `VIEW SERVER STATE`; sin él solo avisa) |
 | Oracle (python-oracledb) | `disable` | `disable`, `verify-ca` (solo thin), `verify-full` | TCPS; sin `dsn`. `tls_ca` (8.1.0) solo en thin; en thick, error: la CA va en el wallet de `sqlnet.ora`. `verify-full` compara el host con el CN y los SAN de tipo DNS del certificado, no con los de IP: conectar por nombre |
 

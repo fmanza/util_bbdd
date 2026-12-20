@@ -717,7 +717,7 @@ class InsertStrategyResolver:
       driver si los tipos del lote son uniformes; si no, multi-fila).
     - ``mysql`` / ``mariadb`` con otro driver → :class:`MySQLMultiRowInsertStrategy`.
     - ``mysql_strategy`` explícito → se usa para mysql/mariadb con cualquier driver.
-    - ``mssql`` + ``pymssql`` con ``mssql_openjson=True`` (9.1.0, por defecto) →
+    - ``mssql`` + ``pymssql`` o ``mssqlpython`` (9.3.0) con ``mssql_openjson=True`` (9.1.0, por defecto) →
       :class:`~util_bbdd.bulk._execution.mssql_insert.MSSQLOpenJsonInsertStrategy` (un ``INSERT … SELECT FROM
       OPENJSON`` por lote; los lotes que no van exactos, por ``executemany``).
     - ``oracle`` + ``oracledb`` con ``oracle_tuples=True`` (9.3.0, por defecto) → :class:`OracleTuplesInsertStrategy`
@@ -772,8 +772,10 @@ class InsertStrategyResolver:
             if "mariadbconnector" in drivername:
                 return self._mariadb_connector_strategy
             return self._mysql_multirow_strategy
-        # Con pyodbc el executemany va acelerado por fast_executemany (ODBC Driver 17/18); OPENJSON solo con pymssql.
-        if dialect_name == "mssql" and "pymssql" in drivername and self._mssql_openjson_strategy is not None:
+        # Con pyodbc el executemany va acelerado por fast_executemany (ODBC Driver 17/18); OPENJSON con pymssql y con
+        # mssql-python (B-4, 9.3.0: su executemany es ~18× más lento que OPENJSON).
+        openjson_driver: bool = "pymssql" in drivername or "mssqlpython" in drivername
+        if dialect_name == "mssql" and openjson_driver and self._mssql_openjson_strategy is not None:
             return self._mssql_openjson_strategy
         # ``oracle://`` sin driver es python-oracledb en SQLAlchemy 2.x; ``cx_oracle`` sigue por la vía de hoy.
         oracledb: bool = "oracledb" in drivername or drivername == "oracle"

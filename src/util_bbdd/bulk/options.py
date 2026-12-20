@@ -152,10 +152,10 @@ class ExecutionOptions:
         insert_resolver: Estrategia INSERT propia. ``None``: la resolución automática por motor y driver. En una carga
             paralela la misma instancia se comparte entre hilos: debe ser thread-safe (las estrategias incluidas no
             guardan estado por ejecución).
-        insert_via_openjson: SQL Server con pymssql (9.1.0): el INSERT envía cada lote en un parámetro JSON y lo inserta
-            con un ``INSERT … SELECT FROM OPENJSON`` (una sentencia por lote en lugar de un viaje por fila). Los lotes con
-            valores que OPENJSON no convertiría exactos (binarios, zonas horarias, tipos mezclados…) o con nivel de
-            compatibilidad < 130 van por ``executemany``. Con pyodbc no cambia nada (``fast_executemany``). Se ignora
+        insert_via_openjson: SQL Server con pymssql (9.1.0) o mssql-python (9.3.0): el INSERT envía cada lote en un
+            parámetro JSON y lo inserta con un ``INSERT … SELECT FROM OPENJSON`` (una sentencia por lote en lugar de un
+            viaje por fila). Los lotes con valores que OPENJSON no convertiría exactos (binarios, zonas horarias, tipos
+            mezclados…) o con nivel de compatibilidad < 130 van por ``executemany``. Con pyodbc no cambia nada (``fast_executemany``). Se ignora
             si se pasa ``insert_resolver``. Default ``True``.
         pg_copy_format: PostgreSQL con psycopg (9.1.0): ``"auto"`` envía el COPY de cada lote en formato binario cuando
             todas sus columnas son de tipos con conversión exacta (enteros, ``float``, ``numeric``, texto, ``bytea``,

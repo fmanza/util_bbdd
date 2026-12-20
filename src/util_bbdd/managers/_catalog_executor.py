@@ -50,6 +50,7 @@ _KNOWN_STYLES: dict[str, ParamStyle] = {
     "oracledb": "named",
     "cx_Oracle": "named",
     "pymssql": "pyformat",
+    "mssql_python": "pyformat",  # B-4 (9.3.0): mssql_python.paramstyle
     "pyodbc": "qmark",
     "aioodbc": "qmark",
     "mariadb": "qmark",
@@ -165,9 +166,10 @@ def _in_transaction(connection: Any) -> bool | None:
     (``transaction_in_progress``), sqlite3/aiosqlite (``in_transaction``), asyncpg (``is_in_transaction()``) y
     PyMySQL/aiomysql (``server_status``). El resto (pyodbc, pymssql, jaydebeapi…) devuelve ``None``.
 
-    SQL Server (H1-MS, v0.42.1): pymssql, pyodbc y aioodbc tienen ``@@TRANCOUNT = 1`` desde que conectan, así que
-    ``@@TRANCOUNT`` tampoco distingue una transacción del usuario; no se hace ``rollback``. Con READ COMMITTED la lectura
-    no retiene bloqueos y el DDL de otra sesión se ve tras ``clear_cache()`` (``test_catalog_transaction_end.py``).
+    SQL Server (H1-MS, v0.42.1): pymssql, pyodbc, aioodbc y mssql-python tienen ``@@TRANCOUNT = 1`` desde que
+    conectan, así que ``@@TRANCOUNT`` tampoco distingue una transacción del usuario; no se hace ``rollback``. Con READ
+    COMMITTED la lectura no retiene bloqueos y el DDL de otra sesión se ve tras ``clear_cache()``
+    (``test_catalog_transaction_end.py``).
     """
     # Solo valores int/bool reales: un atributo con otro tipo (p. ej. un Mock) no informa del estado.
     status = getattr(getattr(connection, "info", None), "transaction_status", None)

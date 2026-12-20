@@ -29,7 +29,7 @@
   "param.connection_properties.label": "Connection properties",
   "param.database.help": "Database name",
   "param.database.label": "Database",
-  "param.driver.help": "Python driver: pymssql or pyodbc",
+  "param.driver.help": "Python driver: pymssql, pyodbc or mssql_python",
   "param.driver.label": "Driver",
   "param.dsn.help": "Data source name (host:port/service_name or a full descriptor)",
   "param.dsn.label": "DSN",
