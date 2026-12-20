@@ -1,0 +1,3 @@
+postgresql         customers    rows=  500000 fetch=  1.25 df= 2.35 rebatch= 0.06 records= 0.61 | pandas= 3.03 tuples= 0.26 ahorro= 2.77s
+postgresql         orders       rows= 1000000 fetch=  2.18 df= 4.62 rebatch= 0.09 records= 1.09 | pandas= 5.80 tuples= 0.67 ahorro= 5.13s
+postgresql         order_items  rows= 2000000 fetch=  4.08 df= 9.59 rebatch= 0.21 records= 2.59 | pandas=12.38 tuples= 1.17 ahorro=11.22s

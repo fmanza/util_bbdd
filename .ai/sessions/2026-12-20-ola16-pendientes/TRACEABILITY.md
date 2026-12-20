@@ -29,6 +29,11 @@
   `utl32k.sql` (sin ORA-); `VARCHAR2(5000 CHAR)`, `RAW(3000)` y `BLOB` aplicados y leídos iguales: 1 passed; sin URL
   se salta.
 - Pasada final: 9 passed (`build/logs/ola16_pendientes_integracion.txt`); `zensical build --strict` limpio.
+- R-0 (`2726a526`): inventario de tipos en `../2026-12-20-r0-inventario-tipos/` (22 contradicciones reales). De ahí
+  salió el hotfix 9.2.1 de C-1 y C-3 (`../2026-12-20-hotfix-921-oracle-tz-interval/`, publicado: PR #47, tag `v9.2.1`).
+- B-1 (W-07, util_bbdd_web): medido y cerrado sin cambios en la imagen por decisión del usuario.
+- B-2 (D-06): `../2026-12-20-d06-ruta-sin-pandas/`. D-06 cerrada; hallazgos H-1 (tuplas antes del DataFrame, −17 % en
+  MariaDB y SQL Server) y H-2 (totales 2–3× Q8) pendientes de decisión.
 
 ## Artefactos generados
 | Artefacto | Ruta | Estado |
@@ -36,6 +41,7 @@
 | PLAN + AUDIT_PLAN | `.ai/sessions/2026-12-20-ola16-pendientes/PLAN_AUDIT_PLAN.md` | aprobado |
 | I-1 | `tests/integration/test_migrate_types_e2e.py` | completado |
 | I-2 | `tests/integration/test_migrate_oracle_extended_e2e.py`, `docker-compose.bench-oracle-extended.yml`, `scripts/bench_oracle_extended/10-extended.sh` | completado |
+| B-2 | `.ai/sessions/2026-12-20-d06-ruta-sin-pandas/` | completado (D-06 cerrada) |
 
 ## Veredicto final
 Veredicto: GO (aprobado el 2026-12-20; D-1 = b, D-2 a D-6 según recomendación)
