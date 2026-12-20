@@ -39,7 +39,9 @@
   quedan en `[Unreleased]` hasta una única publicación; con la opción pública de B-3 (D-1 = a) será **9.3.0**.
 - B-3 (P-09): `../2026-12-20-p09-oracle-tuplas/`. INSERT de Oracle con tuplas, −23 % en 1M filas con los mismos datos;
   opción `ExecutionOptions.insert_via_tuples_oracle`. Oracle 11 sin probar (sin Instant Client).
-- Siguiente: H-2 (versión antigua frente a la actual en la misma tanda).
+- H-2: `../2026-12-20-h2-version-antigua/`. Cerrada: en el mismo entorno, `develop` es más rápida que v0.16.1 en los 5
+  motores (−8 % a −33 %); la diferencia con Q8 es del entorno.
+- Siguiente: B-4 (P-04, driver `mssql-python`).
 
 ## Artefactos generados
 | Artefacto | Ruta | Estado |

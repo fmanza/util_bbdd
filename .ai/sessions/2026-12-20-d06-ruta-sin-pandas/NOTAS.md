@@ -104,7 +104,7 @@ llevarla a las 4 estrategias de INSERT, a `ParallelBulkLoader` y a los tests de 
   (`pd.DataFrame(list(map(tuple, rows)), columns=keys, dtype=object)`) da el mismo DataFrame y, medido en A/B válido,
   baja el volcado completo −33 % en PostgreSQL, −20 % en MariaDB, −16 % en Oracle y −9 % en MySQL; en SQL Server, sin
   cambio. Implementado en su propia sesión (`../2026-12-20-h1-dataframe-tuplas/`).
-- **Pregunta abierta (H-2)**: los totales son 2–3 veces los de Q8. Con lo medido, se explica en parte por el entorno
+- **H-2 (cerrada el 2026-12-20, `../2026-12-20-h2-version-antigua/`: sin regresión; la diferencia es del entorno)**: los totales son 2–3 veces los de Q8. Con lo medido, se explica en parte por el entorno
   (CPU pura de Python 1,5–1,9×, lectura 1,0–6,6× según motor) y en parte por H-1, pero no se ha descartado otra
   regresión de la librería entre v0.16.1 y 9.2.1. Para separarlo: medir un tag antiguo compatible con Python 3.15 y la
   versión actual en el mismo entorno y la misma tanda, alternando.
