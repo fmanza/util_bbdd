@@ -6,7 +6,7 @@
 - rama: `feat/ola16-plan-migracion-tipos` en los dos repositorios (util_bbdd desde `ef89d96d`, 9.1.1; web desde
   `develop` tras W-0)
 - skill: new_feature, coordinada con util_bbdd_web
-- fase: IMPLEMENT (H1, H2 y H3 en curso)
+- fase: IMPLEMENT (H1–H4 hechos; siguiente H5)
 
 ## Solicitud recibida
 1. «Queremos inlcuir mejoras en "Plan de migración DDL" con los utiomos cambio introducidos con los tipo de datos. Dame
@@ -17,6 +17,8 @@
    recomendación del plan).
 5. (2026-12-20) «Subir .ai/sessions/2026-12-17-propuestas-rendimiento-bulk-dump/PROPUESTAS_MEJORA.md» → «subelo todo»:
    push de las ramas de la ola 16 de los dos repositorios y de `develop` de la web.
+6. (2026-12-20) «sigue con L3» → L3, L5 y W-2.
+7. (2026-12-20) «súbelo todo y sigue con H4»: push de L3, L5 y W-2 (`cf9a4598` y `f473244` en origin) y H4.
 
 ## Contexto aportado
 - `CLAUDE.md` y `.github/SHARED_INSTRUCTIONS.md` (importado)
@@ -55,11 +57,14 @@
 | (usuario) `PROPUESTAS_MEJORA.md` | librería | `ac6874f8` | — |
 | L4 `BINARY`/`RAW` hacia Oracle | librería | `d2e4a2cc` | suite: 8429 passed, 780 skipped (`build/logs/ola16_l4_pytest.txt`); dorados sin cambios |
 | L3 `NVARCHAR(>2000)`/`NCHAR(>2000)` | librería | `6b0959b1` | suite: 8458 passed + 1 fallo del test genérico del catálogo (no sabía construir claves por desbordamiento), adaptado; `tests/unit/migrate` 2061 passed (`build/logs/ola16_l3_pytest.txt`) |
-| L5 `ENUM` con `CHECK` | librería | (este commit) | suite: 8478 passed, 781 skipped (`build/logs/ola16_l5_pytest.txt`); dorados sin cambios |
+| L5 `ENUM` con `CHECK` | librería | `cf9a4598` | suite: 8478 passed, 781 skipped (`build/logs/ola16_l5_pytest.txt`); dorados sin cambios |
 | W-0 + Z-3 | web | `26ba317` (en `develop`) | — |
 | Z-2 | web | `e1492af` | — |
 | W-1 conversión y versión mínima | web | `edaa157` | vitest de migrate y tipos en verde |
-| W-2 tipo real de los *fallback* | web | pendiente | backend: 3 tests nuevos; vitest de migrate 16 passed; `tsc` y `eslint` limpios |
+| W-2 tipo real de los *fallback* | web | `f473244` | backend: 3 tests nuevos, suite 1096 passed, 111 skipped; vitest de migrate 16 passed; `tsc` y `eslint` limpios |
+| H4 · W-4 tipos según `MAX_STRING_SIZE` | web (`wip/ola16`, local) | `c4d29b7` | contra la librería local; test de API (4000/32767/422) y vitest (quitar y avisar); contrato regenerado |
+| H4 · W-5 aviso de longitud traducido | web (`wip/ola16`, local) | `1cddfdb` | plan real MariaDB → Oracle con `code` y `proposals` (texto `VARCHAR2(5000 CHAR)`, binario `RAW(3000)`, sin propuesta por encima de 32767) |
+| H4 · W-6 motivos y ayuda | web (`wip/ola16`, local) | `e7e3c8f` | Suites de H4 con la librería local: backend 1098 passed, 111 skipped (`util_bbdd_web/build/logs/ola16_h4_backend_pytest.txt`); frontend 366 passed + 6 *timeouts* por carga, que pasan al repetirlos (44 passed); `zensical build --strict` limpio. W-6: replanificación con `VARCHAR2(n CHAR) CHECK` y `VARCHAR2(n CHAR)` → DDL con `CHECK (... IN ('a', 'bb'))` y `VARCHAR2(3000 CHAR)` |
 
 Decisiones y hallazgos de IMPLEMENT:
 
@@ -77,6 +82,14 @@ Decisiones y hallazgos de IMPLEMENT:
 - **L5, integración**: `test_mariadb_enum_with_check_rejects_other_values` (MariaDB → PostgreSQL) escrito pero no
   ejecutado: en esta sesión no hay `UTIL_BBDD_TEST_*_URL`.
 - **L4, EXTENDED**: no verificable contra el banco de Oracle (es `STANDARD`).
+- **H4, entorno**: venv desechable en el scratchpad (`UV_PROJECT_ENVIRONMENT=… uv sync --frozen --all-extras` y
+  `uv pip install --no-deps -e ../util_bbdd`); `pyproject.toml`, `uv.lock` y `.venv` de la web intactos (ADR-006).
+  W-4–W-6 van en la rama local `wip/ola16` (sin publicar): con 9.1.1 fijada, `type_choices(oracle_max_string_size=)`
+  no existe. En H6 se rebasa sobre W-3.
+- **H4, hallazgo de presentación**: las `proposals` de `TYPE_CHOICE_AVAILABLE` llevan la plantilla (`VARCHAR2(n CHAR)`,
+  `VARCHAR2(n CHAR) CHECK`), no la longitud de la columna. Se deja así en la librería: es lo que acepta
+  `column_overrides` y lo que casa con el catálogo (W-1). La web explica `n` en la etiqueta (W-6).
+- **H4, sin fallos en la librería**: W-4–W-6 no han necesitado cambios en util_bbdd; H5 puede seguir.
 - **Web, frontend**: en la ejecución completa hubo 6 *timeouts* por carga de la máquina. `runs.test.tsx` «envía los
   parámetros tipados y abre el detalle» también da *timeout* sin los cambios de la ola (previo);
   `markdown.test.tsx` ronda los 5 s con y sin W-1 (límite, no regresión).
@@ -121,5 +134,5 @@ Decisiones y hallazgos de IMPLEMENT:
 ## Veredicto final
 Veredicto: IN_PROGRESS
 Pendientes:
-- Commit de L5 (librería) y de W-2 (web) tras sus suites completas.
-- H4 (validación cruzada W-4–W-6 con la librería local), H5 (VERSION 9.2.0), H6 (W-3–W-7), H7 (web 3.4.0).
+- H5 (VERSION 9.2.0; tag y publicación con aprobación), H6 (W-3 y rebase de `wip/ola16`; W-7), H7 (web 3.4.0).
+- Integración de L5 y caso `EXTENDED` de L4 sin ejecutar (sin URLs de bancos; Oracle del banco en `STANDARD`).
