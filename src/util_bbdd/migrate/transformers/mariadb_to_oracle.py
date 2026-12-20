@@ -162,6 +162,8 @@ class MariaDBToOracleTransformer(OracleTextMixin, BaseTransformer):
                     target_type="CLOB",
                     message=f"VARCHAR({length}) supera límite VARCHAR2 Oracle ({self._varchar2_max}); mapeado a CLOB",
                     severity="WARNING",
+                    code="ORACLE_LENGTH_EXCEEDED",
+                    proposals=self._extended_proposals("text", length, "CLOB"),
                 )
             )
             return "CLOB"
@@ -181,6 +183,8 @@ class MariaDBToOracleTransformer(OracleTextMixin, BaseTransformer):
                     target_type="BLOB",
                     message=f"VARBINARY({length}) supera límite RAW Oracle ({_ORACLE_RAW_MAX}); mapeado a BLOB",
                     severity="WARNING",
+                    code="ORACLE_LENGTH_EXCEEDED",
+                    proposals=self._extended_proposals("binary", length, "BLOB"),
                 )
             )
             return "BLOB"

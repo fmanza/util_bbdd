@@ -128,6 +128,8 @@ class PostgreSQLToOracleTransformer(OracleTextMixin, BaseTransformer):
                             f"({self._varchar2_max}); mapeado a CLOB"
                         ),
                         severity="WARNING",
+                        code="ORACLE_LENGTH_EXCEEDED",
+                        proposals=self._extended_proposals("text", col.char_length, "CLOB"),
                     )
                 )
                 return "CLOB"
@@ -153,7 +155,13 @@ class PostgreSQLToOracleTransformer(OracleTextMixin, BaseTransformer):
             length = col.char_length or 1
             if length > self._varchar2_max:
                 return self._overflow(
-                    table_name, col, f"BIT VARYING({length})", "CLOB", f"supera límite Oracle ({self._varchar2_max})"
+                    table_name,
+                    col,
+                    f"BIT VARYING({length})",
+                    "CLOB",
+                    f"supera límite Oracle ({self._varchar2_max})",
+                    kind="bits",
+                    length=length,
                 )
             return f"VARCHAR2({length})"
 

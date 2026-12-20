@@ -334,7 +334,7 @@ Cada aviso (`MigrationWarning`) indica **qué** es con `category` y, cuando trat
 `target_type` es el tipo destino en `TYPE`, el nombre nuevo en `IDENTIFIER` y una etiqueta legible en el resto
 (`"VIEW (reescrita)"`, `"(no body)"`…), cuyo texto puede cambiar. Para filtrar esos avisos en código, usa `code`
 (desde 0.22.0): un subtipo estable dentro de la categoría. Los avisos de tipos e identificadores no llevan código
-(`None`), salvo `TYPE_OVERRIDDEN` y `TYPE_CHOICE_AVAILABLE`.
+(`None`), salvo `TYPE_OVERRIDDEN`, `TYPE_CHOICE_AVAILABLE` y `ORACLE_LENGTH_EXCEEDED`.
 
 | `code` | `category` | Qué indica |
 |---|---|---|
@@ -346,6 +346,7 @@ Cada aviso (`MigrationWarning`) indica **qué** es con `category` y, cuando trat
 | `FK_TYPE_ALIGNED` | `FOREIGN_KEY` | La columna FK toma el tipo destino de la columna que referencia (`INFO`, 4.3.0) |
 | `FK_TYPE_UNRESOLVED` | `FOREIGN_KEY` | La columna FK no puede tomar ese tipo: referenciada inexistente u omitida, o dos FK hacia tipos distintos (`ERROR`, 4.3.0) |
 | `INDEX_EXPRESSION_SKIPPED` | `INDEX` | Índice sobre expresiones que no se migra (crearlo a mano) |
+| `ORACLE_LENGTH_EXCEEDED` | `TYPE` | Longitud de texto o binario que no cabe en el tipo en línea de Oracle (`VARCHAR2`, `NVARCHAR2`, `CHAR`, `NCHAR`, `RAW`): `target_type` es el tipo que cabe (otro en línea o un LOB) y, con `oracle_max_string_size=4000`, `proposals` lleva el que tendría con `32767` si así no fuera LOB (`WARNING`, 9.2.0) |
 | `TYPE_CHOICE_AVAILABLE` | `TYPE` | La columna admite otro tipo destino con `column_overrides`; el tipo por defecto y las alternativas van en `proposals` (`INFO`, 9.1.0) |
 | `TYPE_OVERRIDDEN` | `TYPE` | Tipo destino elegido con `type_overrides` o `column_overrides` (`INFO`, 6.0.0) |
 | `VIEW_PASSTHROUGH` | `VIEW` | Vista copiada sin reescribir por la estrategia `"passthrough"` (o sin sqlglot) |

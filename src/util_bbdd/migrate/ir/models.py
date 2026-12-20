@@ -78,6 +78,7 @@ WarningCode = Literal[
     "INDEX_EXPRESSION_SKIPPED",
     "TYPE_OVERRIDDEN",
     "TYPE_CHOICE_AVAILABLE",
+    "ORACLE_LENGTH_EXCEEDED",
 ]
 """Subtipo estable de un aviso dentro de su categoría (0.22.0, E1).
 
@@ -114,6 +115,11 @@ salvo los de las categorías ``TYPE``, ``DEFAULT``, ``IDENTIFIER``, ``IDENTIFIER
 - ``VIEW_COMMENT_UNSUPPORTED`` (``COMMENT``): comentario de vista que MySQL/MariaDB no guardan.
 - ``TABLE_NO_COLUMNS`` (``TABLE``, ``ERROR``): tabla sin columnas activas.
 - ``INDEX_EXPRESSION_SKIPPED`` (``INDEX``): índice sobre expresiones que no se migra (crearlo a mano).
+- ``TYPE_OVERRIDDEN`` (``TYPE``, ``INFO``): tipo destino elegido con ``type_overrides`` o ``column_overrides``.
+- ``TYPE_CHOICE_AVAILABLE`` (``TYPE``, ``INFO``): columna con alternativas para ``column_overrides`` en ``proposals``.
+- ``ORACLE_LENGTH_EXCEEDED`` (``TYPE``, ``WARNING``; 9.2.0): longitud de texto o binario que no cabe en el tipo en línea
+  de Oracle (``VARCHAR2``, ``NVARCHAR2``, ``CHAR``, ``NCHAR``, ``RAW``); ``target_type`` es el tipo que cabe (otro en
+  línea o un LOB) y ``proposals`` el que tendría con ``oracle_max_string_size=32767`` si así no fuera LOB.
 """
 
 
@@ -132,8 +138,9 @@ class MigrationWarning:
         source_type: Tipo de datos en el origen, cuando el aviso trata de uno (``TYPE``, ``DEFAULT``, ``AUTO_INCREMENT``).
         proposals: Alternativas propuestas.
         code: Subtipo estable del aviso (:data:`WarningCode`, 0.22.0); ``None`` en los de tipos e identificadores,
-            salvo ``TYPE_OVERRIDDEN`` (tipo destino elegido con ``type_overrides`` o ``column_overrides``, 6.0.0) y
-            ``TYPE_CHOICE_AVAILABLE`` (columna con alternativas para ``column_overrides`` en ``proposals``, 9.1.0).
+            salvo ``TYPE_OVERRIDDEN`` (tipo destino elegido con ``type_overrides`` o ``column_overrides``, 6.0.0),
+            ``TYPE_CHOICE_AVAILABLE`` (columna con alternativas para ``column_overrides`` en ``proposals``, 9.1.0) y
+            ``ORACLE_LENGTH_EXCEEDED`` (longitud que no cabe en el tipo en línea de Oracle, 9.2.0).
     """
 
     table: str

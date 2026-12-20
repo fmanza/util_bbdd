@@ -7,6 +7,18 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **`ORACLE_LENGTH_EXCEEDED`** (`WarningCode`, L1): los avisos de longitud de texto o binario que no cabe en el tipo
+  en línea de Oracle (`NVARCHAR2`, `NCHAR`, `CHAR`, `VARCHAR2`, `RAW`) llevan este código. Con
+  `oracle_max_string_size=4000`, `proposals` da el tipo que tendría la columna con `32767` si así no fuera un LOB (p. ej.
+  `NVARCHAR(3000)` → `NCLOB`, propuesta `NVARCHAR2(3000)`).
+
+### Cambios de comportamiento
+
+- **Avisos de `MigrationPlanner` hacia Oracle**: los de longitud (`TYPE`, `WARNING`) pasan de `code=None` a
+  `ORACLE_LENGTH_EXCEEDED` y pueden llevar `proposals`. El mensaje, el comentario DDL, el DDL y la huella no cambian.
+
 ## [9.1.1] - 2026-12-19
 
 SemVer: **PATCH (9.1.1)**: corrección del DDL de `MigrationPlanner` hacia Oracle; la API pública no cambia.

@@ -139,6 +139,8 @@ class SQLServerToOracleTransformer(OracleTextMixin, BaseTransformer):
                     target_type="CLOB",
                     message=f"{ss_base}({length}) supera límite Oracle ({self._varchar2_max}); mapeado a CLOB",
                     severity="WARNING",
+                    code="ORACLE_LENGTH_EXCEEDED",
+                    proposals=self._extended_proposals("national" if ss_base == "NVARCHAR" else "text", length, "CLOB"),
                 )
             )
             return "CLOB"
@@ -162,6 +164,8 @@ class SQLServerToOracleTransformer(OracleTextMixin, BaseTransformer):
                     target_type="BLOB",
                     message=f"VARBINARY({length}) supera límite RAW Oracle ({_ORACLE_RAW_MAX}); mapeado a BLOB",
                     severity="WARNING",
+                    code="ORACLE_LENGTH_EXCEEDED",
+                    proposals=self._extended_proposals("binary", length, "BLOB"),
                 )
             )
             return "BLOB"
