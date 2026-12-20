@@ -39,8 +39,13 @@
   el error es el Oracle EXTENDED (contenedor parado) y el fallo, `test_metadata_matches_golden[oracle]`, falla igual
   sin los cambios (dorado `oracle.json` sin `check_values`, campo de la IR desde 9.2.0). A/B con el código real:
   −23 % (`NOTAS.md` § 5).
-- Oracle 11: **no verificado**. oracledb necesita el modo thick (Instant Client) con 11.2 y este equipo no lo tiene. La
-  estrategia usa `executemany`, `setinputsizes` y `batcherrors`, que existen igual en modo thick.
+- Oracle 11.2 (2026-12-20, «Monta el contenedor Linux con Instant Client 19c»): contenedor de pruebas
+  `scripts/oracle11/` (Python 3.15, Instant Client 19.33 basiclite, SHA-256 `b431fa63…e203`, mismas versiones que el
+  venv; repo montado en solo lectura; usuario SYSTEM de `util_bbdd_bench_oracle11`). `test_bulk_oracle_tuples_e2e.py`
+  en modo thick: 2 passed (tabla ancha idéntica; aislamiento con `batcherrors`), 1 failed **previo a B-3**: la tabla con
+  `CLOB` falla al cargar la referencia (`insert_via_tuples_oracle=False`, `executemany` de SQLAlchemy) con ORA-24816
+  («Expanded non LONG bind data supplied after actual LONG or LOB column»): en Oracle 11 un CLOB de más de 4000
+  caracteres seguido de otra columna no se inserta. B-3 no envía tablas con LOB por la vía nueva.
 
 ## Artefactos generados
 
@@ -51,11 +56,12 @@
 | Código | `src/util_bbdd/bulk/_execution/insert_strategies.py`, `executors.py`, `_support/rejects.py`, `_support/oracle_batch_errors.py`, `options.py`, `crud.py` | completado |
 | Tests | `tests/unit/bulk/test_oracle_tuples_insert.py`, `tests/integration/test_bulk_oracle_tuples_e2e.py` | completado |
 | Docs | `CHANGELOG.md`, `docs/api/bulk_crud.md`, `docs/guides/benchmarks.md` | completado |
+| Contenedor Oracle 11 | `scripts/oracle11/` (`Dockerfile`, `run_thick.py`, `run.sh`) | completado |
 | A/B con `src/` | `scripts/bench_src.py`, `scripts/ab_src.sh`, `results/src/` | completado |
 
 ## Pendientes que deja la sesión
 
-- Oracle 11 con modo thick (Instant Client) sin probar.
+- **Hallazgo nuevo (previo)**: INSERT en Oracle 11 de una tabla con `CLOB` > 4000 caracteres seguido de otras columnas → ORA-24816 (`executemany` de SQLAlchemy). Pendiente de su propia sesión.
 - Dorado `tests/fixtures/metadata_golden/oracle.json` desactualizado desde 9.2.0 (previo; arreglo aparte, `test:`).
 
 ## Directrices para Futuras IAs
