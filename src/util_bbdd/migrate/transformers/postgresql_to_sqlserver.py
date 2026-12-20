@@ -23,6 +23,7 @@ from ..ir.models import (
     MigrationWarning,
 )
 from ._base_transformer import BaseTransformer
+from ._sqlserver_limits import VARBINARY_MAX as _SS_VARBINARY_MAX, too_long
 
 # NVARCHAR máximo en SQL Server sin MAX
 _SS_NVARCHAR_MAX: int = 4000
@@ -167,7 +168,11 @@ class PostgreSQLToSQLServerTransformer(BaseTransformer):
             return f"NVARCHAR({col.char_length})"
 
         if pg_base == "CHARACTER":
-            return f"NCHAR({col.char_length or 1})"
+            length = col.char_length or 1
+            if length > _SS_NVARCHAR_MAX:
+                # NCHAR admite hasta 4000: hasta 9.2.x, CHARACTER(5000) daba DDL inválido (§ 3.3 de R-0, 9.3.0)
+                return self._too_long(table_name, col, f"CHARACTER({length})", "NVARCHAR(MAX)", _SS_NVARCHAR_MAX)
+            return f"NCHAR({length})"
 
         if pg_base in ("NUMERIC", "DECIMAL"):
             if col.precision is None and self._numeric_fallback is not None:
@@ -177,13 +182,21 @@ class PostgreSQLToSQLServerTransformer(BaseTransformer):
             return f"NUMERIC({p},{s})"
 
         if pg_base == "BIT VARYING":
-            # VARBINARY(ceil(n/8)); mínimo 1 byte
+            # VARBINARY(ceil(n/8)); mínimo 1 byte; por encima de 8000 bytes, VARBINARY(MAX) (C-10 de R-0, 9.3.0)
             length = col.char_length or 1
             byte_len = max(1, (length + 7) // 8)
+            if byte_len > _SS_VARBINARY_MAX:
+                return self._too_long(table_name, col, f"BIT VARYING({length})", "VARBINARY(MAX)", _SS_VARBINARY_MAX)
             return f"VARBINARY({byte_len})"
 
         # Tipos fijos (ss_base ya contiene el tipo completo, ej. "NVARCHAR(MAX)", "DATETIME2(6)")
         return ss_base
+
+    @staticmethod
+    def _too_long(table_name: str, col: CanonicalColumn, source: str, target: str, limit: int) -> str:
+        """``target`` con su aviso y comentario: ``source`` supera ``limit`` en SQL Server."""
+        col.ddl_comment = f"-- AVISO: {source} → {target} (supera el límite de SQL Server {limit})"
+        return too_long(table_name, col.original_name, source, target, limit, col.warnings)
 
 
 __all__: list[str] = ["PostgreSQLToSQLServerTransformer"]

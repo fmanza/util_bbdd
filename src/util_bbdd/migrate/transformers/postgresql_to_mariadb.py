@@ -22,9 +22,7 @@ from ..ir.models import (
     MigrationWarning,
 )
 from ._base_transformer import BaseTransformer
-
-# VARCHAR máximo práctico en MariaDB (limitado por row size de 65535 bytes)
-_MARIADB_VARCHAR_MAX: int = 65535
+from ._mariadb_limits import text_type
 
 
 class PostgreSQLToMariaDBTransformer(BaseTransformer):
@@ -32,11 +30,16 @@ class PostgreSQLToMariaDBTransformer(BaseTransformer):
 
     El campo ``CanonicalColumn.source_type`` contiene el tipo fuente PostgreSQL
     (DATA_TYPE de INFORMATION_SCHEMA en uppercase); el nombre del campo es histórico.
+
+    Args:
+        numeric_fallback: Tipo destino del ``NUMERIC`` sin precisión.
+        charset: Charset MariaDB de la tabla; fija la longitud máxima de ``VARCHAR`` (9.3.0).
     """
 
-    def __init__(self, numeric_fallback: str | None = None) -> None:
+    def __init__(self, numeric_fallback: str | None = None, charset: str = "utf8mb4") -> None:
         #: Tipo destino del ``NUMERIC`` sin precisión; ``None``: la precisión y escala de siempre (38, 10).
         self._numeric_fallback = numeric_fallback
+        self._charset = charset
 
     MAX_IDENTIFIER_LENGTH = MAX_MARIADB_IDENTIFIER_LENGTH
     _TARGET_DIALECT = "MariaDB"
@@ -109,24 +112,8 @@ class PostgreSQLToMariaDBTransformer(BaseTransformer):
             )
             return new_col
 
-        target_type = self._resolve_mariadb_type(pg_base, mapping.target_type, col)
+        target_type = self._resolve_mariadb_type(pg_base, mapping.target_type, col, table_name, new_col.warnings)
         new_col.target_type = target_type
-
-        if pg_base == "CHARACTER VARYING" and col.char_length is not None and col.char_length > _MARIADB_VARCHAR_MAX:
-            new_col.warnings.append(
-                MigrationWarning(
-                    table=table_name,
-                    column=col.name,
-                    category="TYPE",
-                    source_type=col.source_type,
-                    target_type="LONGTEXT",
-                    message=(
-                        f"CHARACTER VARYING({col.char_length}) supera el límite MariaDB de "
-                        f"{_MARIADB_VARCHAR_MAX} bytes por fila; mapeado a LONGTEXT"
-                    ),
-                    severity="WARNING",
-                )
-            )
 
         if mapping.requires_ddl_comment and mapping.ddl_comment:
             new_col.ddl_comment = mapping.ddl_comment
@@ -152,19 +139,24 @@ class PostgreSQLToMariaDBTransformer(BaseTransformer):
         pg_base: str,
         mariadb_base: str,
         col: CanonicalColumn,
+        table_name: str,
+        warnings: list[MigrationWarning],
     ) -> str:
-        """Construye el tipo MariaDB con parámetros según el tipo PostgreSQL fuente."""
-        if pg_base == "CHARACTER VARYING":
+        """Construye el tipo MariaDB con parámetros según el tipo PostgreSQL fuente (avisos en ``warnings``)."""
+        if pg_base in ("CHARACTER VARYING", "CHARACTER"):
             # char_length=None indica sin límite → LONGTEXT
-            if col.char_length is None:
+            if pg_base == "CHARACTER VARYING" and col.char_length is None:
                 return "LONGTEXT"
-            # Supera el límite práctico de fila MariaDB (65535 bytes) → LONGTEXT
-            if col.char_length > _MARIADB_VARCHAR_MAX:
-                return "LONGTEXT"
-            return f"VARCHAR({col.char_length})"
-
-        if pg_base == "CHARACTER":
-            return f"CHAR({col.char_length or 1})"
+            # Límite en caracteres según el charset (16383 en utf8mb4) y CHAR hasta 255; hasta 9.2.x se comparaba con
+            # 65535 y VARCHAR(20000) o CHAR(300) daban DDL inválido (C-9 y § 3.3 de R-0, 9.3.0)
+            return text_type(
+                col.char_length or 1,
+                fixed=pg_base == "CHARACTER",
+                charset=self._charset,
+                table=table_name,
+                column=col,
+                warnings=warnings,
+            )
 
         if pg_base in ("NUMERIC", "DECIMAL"):
             if col.precision is None and self._numeric_fallback is not None:

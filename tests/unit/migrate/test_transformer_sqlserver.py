@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from util_bbdd.migrate._compat.identifier_rules import MAX_SQLSERVER_IDENTIFIER_LENGTH
 from util_bbdd.migrate.ir.models import (
     CanonicalColumn,
@@ -153,22 +155,16 @@ class TestColumnTypeMapping:
         assert any(w.severity == "WARNING" for w in rcol.warnings)
         assert any("sin precisión" in w.message for w in rcol.warnings)
 
-    def test_number_1_0_maps_to_tinyint_with_unsigned_warning(self) -> None:
-        """CMP-01 (AUDIT_CODE 2026-09-22): NUMBER(1,0)/(2,0) Oracle es con signo, TINYINT SQL
-        Server es unsigned (0-255); debe emitirse un aviso, no quedar en silencio."""
-        col = _make_column(name="ID", source_type="NUMBER", precision=1, scale=0, char_length=None)
+    @pytest.mark.parametrize("precision", [1, 2])
+    def test_small_number_maps_to_smallint(self, precision: int) -> None:
+        """C-5 de R-0 (9.3.0): NUMBER(1..2,0) tiene signo y TINYINT de SQL Server es 0-255: SMALLINT, sin aviso
+        (hasta 9.2.x, TINYINT con aviso y un negativo fallaba al cargar)."""
+        col = _make_column(name="ID", source_type="NUMBER", precision=precision, scale=0, char_length=None)
         table = _make_table(columns=[col])
-        result = self.t.transform([table])[0]
-        rcol = result.columns[0]
-        assert rcol.target_type == "TINYINT"
-        assert rcol.ddl_comment is not None
-        assert "unsigned" in rcol.ddl_comment
-        assert any(w.severity == "WARNING" for w in rcol.warnings)
-        assert any("unsigned" in w.message for w in rcol.warnings)
-        # El mensaje no debe ser el hardcodeado de la rama "sin precisión" (bug distinto ya
-        # corregido: el texto del warning reflejaba siempre esa rama sin importar cuál disparó
-        # el ddl_comment).
-        assert not any("sin precisión" in w.message for w in rcol.warnings)
+        rcol = self.t.transform([table])[0].columns[0]
+        assert rcol.target_type == "SMALLINT"
+        assert rcol.ddl_comment is None
+        assert rcol.warnings == []
 
     def test_rowid_column_omitted(self) -> None:
         col = _make_column(source_type="ROWID", char_length=None)

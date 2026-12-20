@@ -119,6 +119,10 @@ class SQLServerToOracleTransformer(OracleTextMixin, BaseTransformer):
         if ss_base in ("DECIMAL", "NUMERIC"):
             s = col.scale if col.scale is not None else 0
             return f"NUMBER({col.precision or 18},{s})"
+        if ss_base == "DATETIME2" and col.fractional_precision is not None:
+            # TIMESTAMP(n) con las fracciones del origen (Oracle admite 9); hasta 9.2.x, TIMESTAMP (6) truncaba el 7.º
+            # dígito de DATETIME2(7) (C-7 de R-0, 9.3.0)
+            return f"TIMESTAMP({col.fractional_precision})"
         # Tipos fijos (oracle_base ya contiene el tipo Oracle completo)
         return oracle_base
 

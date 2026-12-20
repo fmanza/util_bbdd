@@ -515,7 +515,7 @@ class MigrationPlanner:
             transformer: Any = SQLServerToOracleTransformer()
             emitter: Any = OracleDDLEmitter(oracle_identity_mode=self._oracle_identity_mode)
         elif self._target_engine in _MYSQL_FAMILY_TARGETS:
-            transformer = SQLServerToMariaDBTransformer()
+            transformer = SQLServerToMariaDBTransformer(charset=self._charset)
             emitter = self._mysql_family_emitter()
         else:  # postgresql
             transformer = SQLServerToPostgreSQLTransformer()
@@ -537,7 +537,7 @@ class MigrationPlanner:
             transformer: Any = PostgreSQLToOracleTransformer(numeric_fallback=numeric)
             emitter: Any = OracleDDLEmitter(oracle_identity_mode=self._oracle_identity_mode)
         elif self._target_engine in _MYSQL_FAMILY_TARGETS:
-            transformer = PostgreSQLToMariaDBTransformer(numeric_fallback=numeric)
+            transformer = PostgreSQLToMariaDBTransformer(numeric_fallback=numeric, charset=self._charset)
             emitter = self._mysql_family_emitter()
         else:  # sqlserver
             transformer = PostgreSQLToSQLServerTransformer(numeric_fallback=numeric)

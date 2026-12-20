@@ -3015,11 +3015,11 @@
   ],
   "OID": [
    "OID",
-   "INT",
-   "OID PostgreSQL (object identifier interno) mapeado a INT SQL Server; verificar uso",
+   "BIGINT",
+   "OID PostgreSQL (object identifier interno) mapeado a BIGINT SQL Server; verificar uso",
    [],
    true,
-   "-- AVISO: OID → INT; OID es identificador interno de PostgreSQL",
+   "-- AVISO: OID → BIGINT; OID es identificador interno de PostgreSQL",
    "WARNING"
   ],
   "PATH": [
@@ -3212,7 +3212,7 @@
   ],
   "DATETIME": [
    "DATETIME",
-   "DATETIME",
+   "DATETIME(3)",
    null,
    [],
    false,
@@ -3518,7 +3518,7 @@
   "DATETIME2": [
    "DATETIME2",
    "TIMESTAMP",
-   "DATETIME2 SQL Server mapeado a TIMESTAMP Oracle; hasta 7 decimales → Oracle soporta 9",
+   "DATETIME2 SQL Server mapeado a TIMESTAMP Oracle con las mismas fracciones (hasta 7; Oracle admite 9)",
    [],
    false,
    null,

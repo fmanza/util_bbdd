@@ -132,9 +132,10 @@ class TestColumnTypeMappingMariaDB:
         result = self.t.transform([_table(columns=[col])])[0]
         assert result.columns[0].target_type == "LONGBLOB"
 
-    def test_datetime_maps_to_datetime(self) -> None:
+    def test_datetime_maps_to_datetime3(self) -> None:
+        """C-6 de R-0 (9.3.0): DATETIME de SQL Server tiene milisegundos; DATETIME los perdía."""
         result = self.t.transform([_table(columns=[_col(ss_type="DATETIME")])])[0]
-        assert result.columns[0].target_type == "DATETIME"
+        assert result.columns[0].target_type == "DATETIME(3)"
 
     def test_datetime2_maps_to_datetime6(self) -> None:
         result = self.t.transform([_table(columns=[_col(ss_type="DATETIME2")])])[0]

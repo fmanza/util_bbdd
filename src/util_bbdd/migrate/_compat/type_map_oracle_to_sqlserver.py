@@ -199,15 +199,8 @@ def resolve_number_type_sqlserver(
         return f"NUMERIC({precision},{effective_scale})", None
 
     # scale == 0: tipo entero según precisión
-    if precision <= 2:
-        # NUMBER(1,0)/NUMBER(2,0) Oracle es con signo (rango con signo, p. ej. -99..99);
-        # TINYINT de SQL Server es unsigned (0..255) — un valor negativo real desborda
-        # silenciosamente sin este aviso (ver AUDIT_CODE CMP-01, 2026-09-22).
-        comment = (
-            f"-- AVISO: NUMBER({precision},0) Oracle con signo → TINYINT SQL Server "
-            "unsigned (0-255); revisar valores negativos"
-        )
-        return "TINYINT", comment
+    # NUMBER(1..4,0): SMALLINT. NUMBER(1,0)/NUMBER(2,0) tienen signo (-99..99) y TINYINT de SQL Server es 0..255: hasta
+    # 9.2.x salían como TINYINT con un aviso y un negativo fallaba al cargar (C-5 de R-0, 9.3.0; como desde MariaDB).
     if precision <= 4:
         return "SMALLINT", None
     if precision <= 9:

@@ -16,6 +16,7 @@ Usa las conexiones, los espacios de nombres y la limpieza (``ZZVW*`` en Oracle) 
 from __future__ import annotations
 
 from collections.abc import Iterator
+from typing import Any
 
 import pytest
 
@@ -188,5 +189,116 @@ def test_mariadb_enum_with_check_rejects_other_values(pair: tuple[str, str]) -> 
         for bad in ("z", "x"):
             with pytest.raises(IntegrityError), engine.connect() as conn:
                 conn.execute(insert, {"id": 3, "e": bad})
+    finally:
+        engine.dispose()
+
+
+def _plan_table(source: str, target: str, name: str) -> tuple[Any, dict[str, Any]]:
+    """Planifica, ejecuta el DDL en el destino y devuelve la tabla ``name`` con sus columnas por nombre de origen."""
+    plan = _plan(source, target)
+    table = next(t for t in plan.tables if t.original_name.lower() == name)  # type: ignore[attr-defined]
+    _execute(plan, target)
+    return table, {c.original_name.lower(): c for c in table.columns}
+
+
+@pytest.mark.parametrize("pair", [("oracle", "sqlserver")], indirect=True, ids=["oracle-sqlserver"])
+def test_oracle_small_number_keeps_negative_values(pair: tuple[str, str]) -> None:
+    """C-5 de R-0 (9.3.0): ``NUMBER(2,0)`` pasa a ``SMALLINT`` (``TINYINT`` es 0–255 y rechazaba los negativos)."""
+    source, target = pair
+    _run(source, SRC, ["CREATE TABLE zzvw_ty_n2 (id NUMBER(9) PRIMARY KEY, n NUMBER(2,0))"])
+
+    table, columns = _plan_table(source, target, "zzvw_ty_n2")
+
+    assert columns["n"].target_type == "SMALLINT"
+    engine = _engine(target, DST)
+    try:
+        q = engine.dialect.identifier_preparer.quote
+        name, n = q(table.name), q(columns["n"].name)  # la PK entera pasa a IDENTITY: no se inserta
+        with engine.connect() as conn:
+            conn.execute(text(f"INSERT INTO {name} ({n}) VALUES (-99)"))
+            assert conn.execute(text(f"SELECT {n} FROM {name}")).scalar_one() == -99
+    finally:
+        engine.dispose()
+
+
+@pytest.mark.parametrize("pair", [("sqlserver", "mariadb")], indirect=True, ids=["sqlserver-mariadb"])
+def test_sqlserver_to_mariadb_keeps_milliseconds_and_long_fixed_types(pair: tuple[str, str]) -> None:
+    """C-6 y § 3.3 de R-0 (9.3.0): ``DATETIME`` → ``DATETIME(3)``; ``CHAR(1500)``/``BINARY(300)`` → ``VARCHAR``/
+    ``VARBINARY`` (MariaDB admite hasta 255 en ``CHAR`` y ``BINARY``: antes el DDL fallaba)."""
+    source, target = pair
+    _run(source, SRC, ["CREATE TABLE zzvw_ty_ss (id INT PRIMARY KEY, dt DATETIME, c CHAR(1500), b BINARY(300))"])
+
+    table, columns = _plan_table(source, target, "zzvw_ty_ss")
+
+    assert [columns[k].target_type for k in ("dt", "c", "b")] == ["DATETIME(3)", "VARCHAR(1500)", "VARBINARY(300)"]
+    engine = _engine(target, DST)
+    try:
+        with engine.connect() as conn:
+            conn.execute(text("INSERT INTO zzvw_ty_ss (id, dt) VALUES (1, '2026-01-02 03:04:05.997')"))
+            assert conn.execute(text("SELECT dt FROM zzvw_ty_ss")).scalar_one().microsecond == 997000
+    finally:
+        engine.dispose()
+
+
+@pytest.mark.parametrize("pair", [("postgresql", "mariadb")], indirect=True, ids=["postgresql-mariadb"])
+def test_postgresql_long_text_fits_mariadb(pair: tuple[str, str]) -> None:
+    """C-9 y § 3.3 de R-0 (9.3.0): ``VARCHAR(20000)`` → ``LONGTEXT`` (16383 en utf8mb4) y ``CHAR(300)`` →
+    ``VARCHAR(300)``; antes la tabla no se creaba (error 1074)."""
+    source, target = pair
+    _run(source, SRC, ["CREATE TABLE zzvw_ty_pgtxt (id INT PRIMARY KEY, v VARCHAR(20000), c CHAR(300))"])
+
+    table, columns = _plan_table(source, target, "zzvw_ty_pgtxt")
+
+    assert [columns[k].target_type for k in ("v", "c")] == ["LONGTEXT", "VARCHAR(300)"]
+    engine = _engine(target, DST)
+    try:
+        with engine.connect() as conn:
+            conn.execute(text("INSERT INTO zzvw_ty_pgtxt (id, v) VALUES (1, :v)"), {"v": "ñ" * 20000})
+            assert len(conn.execute(text("SELECT v FROM zzvw_ty_pgtxt")).scalar_one()) == 20000
+    finally:
+        engine.dispose()
+
+
+@pytest.mark.parametrize("pair", [("postgresql", "sqlserver")], indirect=True, ids=["postgresql-sqlserver"])
+def test_postgresql_long_types_fit_sqlserver(pair: tuple[str, str]) -> None:
+    """C-10 y § 3.3 de R-0 (9.3.0): ``CHARACTER(5000)`` → ``NVARCHAR(MAX)``, ``BIT VARYING(64008)`` →
+    ``VARBINARY(MAX)`` y ``OID`` → ``BIGINT`` (antes DDL inválido, o desbordaba por encima de 2^31 - 1)."""
+    source, target = pair
+    _run(
+        source, SRC, ["CREATE TABLE zzvw_ty_pgss (id INT PRIMARY KEY, c CHARACTER(5000), bv BIT VARYING(64008), o OID)"]
+    )
+
+    table, columns = _plan_table(source, target, "zzvw_ty_pgss")
+
+    assert [columns[k].target_type for k in ("c", "bv", "o")] == ["NVARCHAR(MAX)", "VARBINARY(MAX)", "BIGINT"]
+    engine = _engine(target, DST)
+    try:
+        q = engine.dialect.identifier_preparer.quote
+        name, ident, o = q(table.name), q(columns["id"].name), q(columns["o"].name)
+        with engine.connect() as conn:
+            conn.execute(text(f"INSERT INTO {name} ({ident}, {o}) VALUES (1, 4294967295)"))
+            assert conn.execute(text(f"SELECT {o} FROM {name}")).scalar_one() == 4294967295
+    finally:
+        engine.dispose()
+
+
+@pytest.mark.parametrize("pair", [("sqlserver", "oracle")], indirect=True, ids=["sqlserver-oracle"])
+def test_sqlserver_datetime2_keeps_seven_digits_in_oracle(pair: tuple[str, str]) -> None:
+    """C-7 de R-0 (9.3.0): ``DATETIME2(7)`` → ``TIMESTAMP(7)``; ``TIMESTAMP`` (6) truncaba el 7.º dígito."""
+    source, target = pair
+    _run(source, SRC, ["CREATE TABLE zzvw_ty_dt7 (id INT PRIMARY KEY, dt DATETIME2(7))"])
+
+    table, columns = _plan_table(source, target, "zzvw_ty_dt7")
+
+    assert columns["dt"].target_type == "TIMESTAMP(7)"
+    engine = _engine(target, DST)
+    try:
+        q = engine.dialect.identifier_preparer.quote
+        name, ident, dt = q(table.name), q(columns["id"].name), q(columns["dt"].name)
+        with engine.connect() as conn:
+            conn.execute(
+                text(f"INSERT INTO {name} ({ident}, {dt}) VALUES (1, TIMESTAMP '2026-01-02 03:04:05.1234567')")
+            )
+            assert conn.execute(text(f"SELECT TO_CHAR({dt}, 'FF7') FROM {name}")).scalar_one() == "1234567"
     finally:
         engine.dispose()

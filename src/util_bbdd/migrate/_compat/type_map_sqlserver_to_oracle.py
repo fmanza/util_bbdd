@@ -132,7 +132,7 @@ SQLSERVER_TO_ORACLE: dict[str, TypeMappingSQLServerToOracle] = {
     "DATETIME2": TypeMappingSQLServerToOracle(
         "DATETIME2",
         "TIMESTAMP",
-        warning_msg="DATETIME2 SQL Server mapeado a TIMESTAMP Oracle; hasta 7 decimales → Oracle soporta 9",
+        warning_msg="DATETIME2 SQL Server mapeado a TIMESTAMP Oracle con las mismas fracciones (hasta 7; Oracle admite 9)",
         severity="INFO",
     ),
     "SMALLDATETIME": TypeMappingSQLServerToOracle(

@@ -23,6 +23,7 @@ from ..ir.models import (
     MigrationWarning,
 )
 from ._base_transformer import BaseTransformer, source_base_type
+from ._sqlserver_limits import VARBINARY_MAX as _SS_VARBINARY_MAX, too_long
 from ._view_rewriter import rewrite_oracle_view
 
 _NEXTVAL_RE = re.compile(r"\b(\w+)\.NEXTVAL\b", re.IGNORECASE)
@@ -149,7 +150,7 @@ class OracleToSQLServerTransformer(BaseTransformer):
             if ddl_comment:
                 new_col.ddl_comment = ddl_comment
                 # El mensaje del warning refleja el aviso real (p. ej. "NUMBER sin precisión" o
-                # "TINYINT unsigned"), no un texto fijo que no aplicaría a todas las ramas de
+                # "PK NUMBER sin precisión"), no un texto fijo que no aplicaría a todas las ramas de
                 # resolve_number_type_sqlserver() (ver AUDIT_CODE CMP-01, 2026-09-22).
                 warning_message = ddl_comment.removeprefix("-- AVISO: ").strip()
                 new_col.warnings.append(
@@ -206,6 +207,15 @@ class OracleToSQLServerTransformer(BaseTransformer):
 
         target_type = self._build_target_type(mapping.target_type, oracle_base, col)
         new_col.target_type = target_type
+        if oracle_base == "RAW" and target_type == "VARBINARY(MAX)":
+            too_long(
+                table_name,
+                col.name,
+                f"{col.source_type}({col.char_length})",
+                target_type,
+                _SS_VARBINARY_MAX,
+                new_col.warnings,
+            )
 
         if mapping.requires_ddl_comment and mapping.ddl_comment:
             new_col.ddl_comment = mapping.ddl_comment
@@ -246,10 +256,11 @@ class OracleToSQLServerTransformer(BaseTransformer):
             s = col.scale or 0
             return f"{sqlserver_base}({p},{s})"
 
-        # RAW con longitud → VARBINARY(n)
+        # RAW con longitud → VARBINARY(n); por encima de 8000 (RAW(32767) con EXTENDED), VARBINARY(MAX): hasta 9.2.x
+        # daba DDL inválido (C-10 de R-0, 9.3.0)
         if oracle_base == "RAW":
             length = col.char_length or 255
-            return f"VARBINARY({length})"
+            return f"VARBINARY({length})" if length <= _SS_VARBINARY_MAX else "VARBINARY(MAX)"
 
         # TIMESTAMP con precision (scale en Oracle, max 7 en SQL Server)
         if oracle_base == "TIMESTAMP":

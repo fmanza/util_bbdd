@@ -134,8 +134,8 @@ class TestResolveSSTypeMariaDB:
         assert m.mariadb_type == "LONGTEXT"
         assert m.severity == "WARNING"
 
-    def test_datetime_maps_to_datetime(self) -> None:
-        assert resolve_sqlserver_type_mariadb("DATETIME").mariadb_type == "DATETIME"  # type: ignore[union-attr]
+    def test_datetime_maps_to_datetime3(self) -> None:
+        assert resolve_sqlserver_type_mariadb("DATETIME").mariadb_type == "DATETIME(3)"  # type: ignore[union-attr]
 
     def test_datetime2_maps_to_datetime6(self) -> None:
         assert resolve_sqlserver_type_mariadb("DATETIME2").mariadb_type == "DATETIME(6)"  # type: ignore[union-attr]

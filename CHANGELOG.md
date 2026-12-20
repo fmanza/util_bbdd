@@ -26,6 +26,28 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 - **`BulkCrud` en SQL Server: UPDATE y DELETE por una PK de fecha.** Con pyodbc y mssql-python, `bulk_update_from_df` y `bulk_delete_from_df` no encontraban las filas cuya PK `DATETIME`/`SMALLDATETIME` tenía milisegundos que no acaban en 0 (`.997`, `.123`): el driver envía el valor como `datetime2` y SQL Server lo comparaba sin redondearlo al valor guardado (`.997` es `.9966667`). Ahora la PK se compara truncada a milisegundos y convertida al tipo de la columna en el servidor (`CAST(… AS DATETIME)`, sobre el parámetro: se sigue buscando por el índice), por OPENJSON y por la vía fila a fila, con los tres drivers. Además, el UPDATE y el DELETE por OPENJSON admiten PK de fecha (antes iban fila a fila) y el DELETE de pymssql con PK `DATETIME2` de microsegundos (que pymssql cortaba a milisegundos en el `IN`) y con PK `SMALLDATETIME` encuentra todas las filas. Medido: 24 combinaciones (3 drivers × 4 formas de PK × 2 vías); antes fallaban 14. Sesión `2026-12-20-fix-mssql-pk-datetime`.
 - **`BulkCrud` en Oracle 11.2 (modo thick): ORA-24816 con LOB de más de 4000.** Una tabla con un `CLOB`, `NCLOB` o `BLOB` de más de 4000 caracteres/bytes seguido de un `NVARCHAR2`, `CHAR` o `NCHAR` no se podía insertar ni actualizar (ni volcar hacia ella): Oracle 11 no admite un texto ligado por tipo detrás de un LOB, y SQLAlchemy liga así los `NVARCHAR2` y sigue el orden de la tabla. Ahora, en Oracle, el INSERT lleva las columnas LOB al final y el UPDATE también en el `SET` (el orden de las columnas no cambia el resultado; sin cambios en tablas sin LOB ni en otros motores). Sigue fallando en Oracle 11 el UPDATE de una columna LOB cuando la PK es `NVARCHAR2`, `CHAR` o `NCHAR` (el `WHERE` va detrás del `SET`; ver la guía de problemas frecuentes). Oracle 12 y posteriores no tienen la restricción. Verificado en Oracle 11.2 (Instant Client 19c) y Oracle 23. Sesión `2026-12-20-fix-oracle11-clob`.
 
+- **`MigrationPlanner`: tipos que el destino rechaza o con pérdida de datos** (ola 1 de las contradicciones de tipos
+  de R-0; sesión `2026-12-21-r0-contradicciones`). Límites medidos en MariaDB 11.4, MySQL 8.4 y SQL Server:
+  - **Hacia MariaDB/MySQL**:
+    - `CHAR(n)`/`BINARY(n)` con `n > 255` desde Oracle, SQL Server o PostgreSQL daban DDL inválido. Ahora pasan a
+      `VARCHAR(n)`/`VARBINARY(n)` con aviso.
+    - `VARCHAR2(n)` de Oracle, y `CHARACTER VARYING(n)` de PostgreSQL entre 16384 y 65535, daban `VARCHAR(n)`
+      inválido. PostgreSQL comparaba con 65535 bytes, y el límite real son caracteres: `(65535 - 3) / bytes por
+      carácter` del `charset` (16383 en `utf8mb4`). Ahora pasan a `LONGTEXT` con aviso.
+    - El tipo desconocido de Oracle pasa a `LONGTEXT` (antes `TEXT`, 64 KB).
+  - **Hacia SQL Server**:
+    - `RAW(n > 8000)` de Oracle (`EXTENDED`) y `BIT VARYING` de PostgreSQL de más de 8000 bytes pasan a
+      `VARBINARY(MAX)`, con el mismo aviso que ahora lleva también el de MariaDB.
+    - `CHARACTER(n > 4000)` de PostgreSQL pasa a `NVARCHAR(MAX)` (antes `NCHAR(n)`, inválido).
+    - `OID` de PostgreSQL pasa a `BIGINT` (antes `INT`, que desbordaba por encima de 2^31 − 1).
+  - **Pérdida de rango o de fracciones**:
+    - `NUMBER(1,0)`/`NUMBER(2,0)` de Oracle → SQL Server pasa a `SMALLINT` (antes `TINYINT`, 0–255, y un negativo
+      fallaba al cargar).
+    - `DATETIME` de SQL Server → MariaDB/MySQL pasa a `DATETIME(3)` (antes perdía los milisegundos sin aviso).
+    - `DATETIME2(n)` de SQL Server → Oracle pasa a `TIMESTAMP(n)` (antes `TIMESTAMP`, que truncaba el 7.º dígito).
+  - Tabla en `docs/guides/ddl_migration_guide.md` § 3.2. Cambia el DDL generado en esos casos; el resto no cambia.
+  - Queda sin comprobar el límite de 65535 bytes por **fila** de MariaDB/MySQL.
+
 ### Security
 
 - **MariaDB (Connector/Python, sync y pool): `local_infile` desactivado siempre.** El conector anuncia por defecto la

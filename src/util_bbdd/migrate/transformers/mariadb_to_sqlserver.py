@@ -21,6 +21,7 @@ from ..ir.models import (
     MigrationWarning,
 )
 from ._base_transformer import BaseTransformer
+from ._sqlserver_limits import VARBINARY_MAX as _SS_VARBINARY_MAX, too_long
 
 # NVARCHAR max en SQL Server sin (MAX): 4000 caracteres Unicode
 _SS_NVARCHAR_MAX: int = 4000
@@ -73,6 +74,16 @@ class MariaDBToSQLServerTransformer(BaseTransformer):
             return new_col
 
         target_type = self._resolve_ss_type(mariadb_base, mapping.target_type, col)
+        if mariadb_base == "VARBINARY" and target_type == "VARBINARY(MAX)":
+            # El mismo aviso desde Oracle, MariaDB y PostgreSQL (C-10 de R-0, 9.3.0)
+            too_long(
+                table_name,
+                col.name,
+                f"{col.source_type}({col.char_length})",
+                target_type,
+                _SS_VARBINARY_MAX,
+                new_col.warnings,
+            )
         if col.unsigned and (wider := unsigned_target("sqlserver", mariadb_base)):
             # TY-05 (9.1.0): el tipo base no cubre el rango sin signo; antes los valores altos fallaban al cargar.
             new_col.warnings.append(
@@ -124,7 +135,7 @@ class MariaDBToSQLServerTransformer(BaseTransformer):
 
         if mariadb_base == "VARBINARY":
             length = col.char_length or 255
-            if length > 8000:
+            if length > _SS_VARBINARY_MAX:
                 return "VARBINARY(MAX)"
             return f"VARBINARY({length})"
 

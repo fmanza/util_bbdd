@@ -204,6 +204,25 @@ planner = MigrationPlanner("mariadb", "oracle", column_overrides={"PEDIDOS.BAJA"
 ```
 - **Cambio de comportamiento en 6.0.0**: sin `type_overrides`, `DATETIME(n)` de MariaDB/MySQL con fracciones va a
   `TIMESTAMP(n)` y `DATETIME` de SQL Server a `TIMESTAMP(3)` (hasta 5.10.0 iban a `DATE` y se perdían las fracciones).
+- **Límites de longitud del destino (9.3.0)**: el plan ya no emite tipos que el destino rechaza. Cada cambio lleva un
+  aviso `WARNING` con el límite.
+  - **MariaDB/MySQL**: `CHAR(n)`/`BINARY(n)` por encima de 255 pasan a `VARCHAR(n)`/`VARBINARY(n)`, y se pierde el
+    relleno con espacios. Un `VARCHAR(n)` que no cabe pasa a `LONGTEXT`. El límite es `(65535 - 3) / bytes por
+    carácter` del `charset` del planificador: 16383 en `utf8mb4`, 21844 en `utf8` y 65532 en `latin1`. Lo cumplen
+    Oracle, SQL Server y PostgreSQL como origen.
+  - **Límite por fila**: MariaDB y MySQL limitan también la **fila** a 65535 bytes (suma de las columnas `VARCHAR`), y
+    eso no se comprueba. Una tabla con muchas columnas de texto largas puede necesitar que elijas `TEXT` en algunas.
+  - **SQL Server**: `VARBINARY(n)` por encima de 8000 pasa a `VARBINARY(MAX)`, venga de Oracle (`RAW` con `EXTENDED`),
+    MariaDB o PostgreSQL (`BIT VARYING`). `CHARACTER(n)` de PostgreSQL por encima de 4000 pasa a `NVARCHAR(MAX)`.
+- **Otros cambios de tipo por defecto en 9.3.0**:
+
+  | Par | Origen | Hasta 9.2.x | Desde 9.3.0 | Motivo |
+  |---|---|---|---|---|
+  | Oracle → SQL Server | `NUMBER(1,0)`, `NUMBER(2,0)` | `TINYINT` (con aviso) | `SMALLINT` | `TINYINT` es 0–255 y un negativo fallaba al cargar |
+  | SQL Server → MariaDB/MySQL | `DATETIME` | `DATETIME` | `DATETIME(3)` | Se perdían los milisegundos |
+  | SQL Server → Oracle | `DATETIME2(n)` | `TIMESTAMP` (6) | `TIMESTAMP(n)` | Truncaba el 7.º dígito |
+  | Oracle → MariaDB/MySQL | Tipo desconocido | `TEXT` (64 KB) | `LONGTEXT` | Truncaba; como desde SQL Server y PostgreSQL |
+  | PostgreSQL → SQL Server | `OID` | `INT` | `BIGINT` | `OID` es de 32 bits sin signo |
 
 ### 3.3 Generar el plan
 

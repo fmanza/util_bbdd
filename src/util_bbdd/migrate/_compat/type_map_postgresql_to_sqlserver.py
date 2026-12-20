@@ -177,12 +177,13 @@ POSTGRESQL_TO_SQLSERVER: dict[str, TypeMappingPostgreSQLToSQLServer] = {
         requires_ddl_comment=True,
     ),
     # ── OID ───────────────────────────────────────────────────────────────────────
+    # OID es un entero de 32 bits sin signo: BIGINT; INT desbordaba por encima de 2^31 - 1 (§ 3.3 de R-0, 9.3.0)
     "OID": TypeMappingPostgreSQLToSQLServer(
         "OID",
-        "INT",
-        warning_msg="OID PostgreSQL (object identifier interno) mapeado a INT SQL Server; verificar uso",
+        "BIGINT",
+        warning_msg="OID PostgreSQL (object identifier interno) mapeado a BIGINT SQL Server; verificar uso",
         severity="WARNING",
-        ddl_comment="-- AVISO: OID → INT; OID es identificador interno de PostgreSQL",
+        ddl_comment="-- AVISO: OID → BIGINT; OID es identificador interno de PostgreSQL",
         requires_ddl_comment=True,
     ),
     # ── Full-text search ─────────────────────────────────────────────────────────

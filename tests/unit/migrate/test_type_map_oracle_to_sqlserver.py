@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from util_bbdd.migrate._compat.type_map_oracle_to_sqlserver import (
     ORACLE_TO_SQLSERVER,
     resolve_number_type_sqlserver,
@@ -118,21 +120,10 @@ class TestResolveNumberTypeSQLServer:
         assert t == "NUMERIC(38,10)"
         assert comment is not None
 
-    def test_number_1_0_returns_tinyint_with_unsigned_warning(self) -> None:
-        """CMP-01 (AUDIT_CODE 2026-09-22): NUMBER(1,0) Oracle es con signo (-9..9), TINYINT
-        SQL Server es unsigned (0-255); sin aviso, un valor negativo desborda silenciosamente."""
-        t, comment = resolve_number_type_sqlserver(1, 0)
-        assert t == "TINYINT"
-        assert comment is not None
-        assert "unsigned" in comment
-        assert "negativos" in comment
-
-    def test_number_2_0_returns_tinyint_with_unsigned_warning(self) -> None:
-        t, comment = resolve_number_type_sqlserver(2, 0)
-        assert t == "TINYINT"
-        assert comment is not None
-        assert "unsigned" in comment
-        assert "negativos" in comment
+    @pytest.mark.parametrize("precision", [1, 2])
+    def test_small_number_returns_smallint(self, precision: int) -> None:
+        """C-5 de R-0 (9.3.0): NUMBER(1..2,0) tiene signo (-99..99) y TINYINT de SQL Server es 0-255."""
+        assert resolve_number_type_sqlserver(precision, 0) == ("SMALLINT", None)
 
     def test_number_3_0_returns_smallint(self) -> None:
         t, comment = resolve_number_type_sqlserver(3, 0)

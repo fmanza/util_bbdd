@@ -23,6 +23,7 @@ from ..ir.models import (
     MigrationWarning,
 )
 from ._base_transformer import BaseTransformer, source_base_type
+from ._mariadb_limits import binary_type, text_type
 from ._view_rewriter import rewrite_oracle_view
 
 _NEXTVAL_RE = re.compile(r"\b(\w+)\.NEXTVAL\b", re.IGNORECASE)
@@ -178,16 +179,17 @@ class OracleToMariaDBTransformer(BaseTransformer):
         mapping = resolve_oracle_type(oracle_base)
 
         if mapping is None:
-            new_col.target_type = "TEXT"
-            new_col.ddl_comment = f"-- AVISO: tipo Oracle '{col.source_type}' desconocido → TEXT"
+            # LONGTEXT como desde SQL Server y PostgreSQL; hasta 9.2.x, TEXT (64 KB) truncaba (C-16 de R-0, 9.3.0)
+            new_col.target_type = "LONGTEXT"
+            new_col.ddl_comment = f"-- AVISO: tipo Oracle '{col.source_type}' desconocido → LONGTEXT"
             new_col.warnings.append(
                 MigrationWarning(
                     table=table_name,
                     column=col.name,
                     category="TYPE",
                     source_type=col.source_type,
-                    target_type="TEXT",
-                    message=f"Tipo Oracle '{col.source_type}' no reconocido; mapeado a TEXT",
+                    target_type="LONGTEXT",
+                    message=f"Tipo Oracle '{col.source_type}' no reconocido; mapeado a LONGTEXT",
                     severity="WARNING",
                 )
             )
@@ -214,7 +216,7 @@ class OracleToMariaDBTransformer(BaseTransformer):
                 )
             return new_col
 
-        target_type = self._build_target_type(mapping.target_type, oracle_base, col)
+        target_type = self._build_target_type(mapping.target_type, oracle_base, col, table_name, new_col.warnings)
         new_col.target_type = target_type
 
         if mapping.requires_ddl_comment and mapping.ddl_comment:
@@ -236,15 +238,28 @@ class OracleToMariaDBTransformer(BaseTransformer):
 
         return new_col
 
-    def _build_target_type(self, mariadb_base: str, oracle_base: str, col: CanonicalColumn) -> str:
-        """Construye el tipo MariaDB con parámetros según el tipo Oracle."""
-        # Tipos con longitud de carácter
+    def _build_target_type(
+        self,
+        mariadb_base: str,
+        oracle_base: str,
+        col: CanonicalColumn,
+        table_name: str,
+        warnings: list[MigrationWarning],
+    ) -> str:
+        """Construye el tipo MariaDB con parámetros según el tipo Oracle (avisos en ``warnings``)."""
+        # Tipos con longitud de carácter, dentro de los límites de MariaDB/MySQL: CHAR(2000) o VARCHAR2(32767) con
+        # EXTENDED daban DDL inválido hasta 9.2.x (C-9 y § 3.3 de R-0, 9.3.0)
         if oracle_base in ("VARCHAR2", "VARCHAR", "NVARCHAR2", "CHAR", "NCHAR"):
-            length = col.char_length or 255
-            base = mariadb_base  # "VARCHAR" o "CHAR"
-            if oracle_base in _NVARCHAR_CHARSETS:
-                return f"{base}({length}) CHARACTER SET utf8mb4"
-            return f"{base}({length})"
+            national = oracle_base in _NVARCHAR_CHARSETS
+            target = text_type(
+                col.char_length or 255,
+                fixed=mariadb_base == "CHAR",
+                charset="utf8mb4" if national else self._charset,
+                table=table_name,
+                column=col,
+                warnings=warnings,
+            )
+            return f"{target} CHARACTER SET utf8mb4" if national else target
 
         # DECIMAL/NUMERIC con precision/scale
         if oracle_base in ("NUMERIC", "DECIMAL"):
@@ -254,8 +269,7 @@ class OracleToMariaDBTransformer(BaseTransformer):
 
         # RAW con longitud
         if oracle_base == "RAW":
-            length = col.char_length or 255
-            return f"VARBINARY({length})"
+            return binary_type(col.char_length or 255, fixed=False, table=table_name, column=col, warnings=warnings)
 
         # TIMESTAMP con precision (scale en Oracle): default Oracle = 6 dígitos fraccionarios
         if oracle_base == "TIMESTAMP":
