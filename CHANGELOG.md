@@ -17,12 +17,24 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
   alternativas que exigen `MAX_STRING_SIZE=EXTENDED` (`VARCHAR2(32767 CHAR)`); `None` (por defecto) o `32767`, todas.
   Otro valor: `MIGRATE_ORACLE_MAX_STRING_SIZE_INVALID`.
 
+### Corregido
+
+- **`BINARY(n > 2000)` de SQL Server hacia Oracle** (L4): pasa a `BLOB` con aviso `ORACLE_LENGTH_EXCEEDED`; antes se
+  emitía `RAW(n)`, que Oracle rechaza por encima de 2000 bytes con `MAX_STRING_SIZE=STANDARD`.
+- **Límite de `RAW` según `oracle_max_string_size`** (L4): `VARBINARY(n)` de SQL Server y MariaDB/MySQL, y `BINARY(n)`
+  de SQL Server, van a `RAW(n)` hasta 2000 bytes con `4000` y hasta 32767 con `32767` (antes siempre 2000); por encima,
+  `BLOB`.
+
 ### Cambios de comportamiento
 
 - **Avisos de `MigrationPlanner` hacia Oracle**: los de longitud (`TYPE`, `WARNING`) pasan de `code=None` a
   `ORACLE_LENGTH_EXCEEDED` y pueden llevar `proposals`. El mensaje, el comentario DDL, el DDL y la huella no cambian.
 - **`TYPE_CHOICE_AVAILABLE` hacia Oracle**: con `oracle_max_string_size=4000` (el valor por defecto) sus `proposals` ya
   no incluyen `VARCHAR2(32767 CHAR)`, que el planificador rechazaba con ese valor. El DDL y la huella no cambian.
+- **DDL hacia Oracle de binarios largos** (cambia `MigrationPlan.fingerprint()` al volver a planificar, solo en esas
+  columnas): `BINARY(n > 2000)` de SQL Server pasa de `RAW(n)` (DDL que fallaba) a `BLOB`; con
+  `oracle_max_string_size=32767`, `VARBINARY`/`BINARY` de 2001 a 32767 bytes pasan de `BLOB` a `RAW(n)`. El comentario
+  genérico del mapeo de `VARBINARY` («máx 2000 bytes») no cambia; el aviso del plan da el límite real.
 
 ## [9.1.1] - 2026-12-19
 

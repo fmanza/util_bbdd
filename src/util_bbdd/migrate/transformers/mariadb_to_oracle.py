@@ -27,9 +27,6 @@ from ..ir.models import (
 from ._base_transformer import BaseTransformer
 from ._oracle_strings import OracleTextMixin
 
-# RAW limit en Oracle
-_ORACLE_RAW_MAX: int = 2000
-
 
 class MariaDBToOracleTransformer(OracleTextMixin, BaseTransformer):
     """Transforma IR MariaDB a IR Oracle.
@@ -172,8 +169,8 @@ class MariaDBToOracleTransformer(OracleTextMixin, BaseTransformer):
     def _resolve_varbinary_type(self, table_name: str, col: CanonicalColumn) -> str:
         """Resuelve VARBINARY a RAW o BLOB."""
         length = col.char_length or 255
-        if length > _ORACLE_RAW_MAX:
-            col.ddl_comment = f"-- AVISO: VARBINARY({length}) → BLOB (supera límite RAW Oracle {_ORACLE_RAW_MAX})"
+        if length > self._raw_max:
+            col.ddl_comment = f"-- AVISO: VARBINARY({length}) → BLOB (supera límite RAW Oracle {self._raw_max})"
             col.warnings.append(
                 MigrationWarning(
                     table=table_name,
@@ -181,7 +178,7 @@ class MariaDBToOracleTransformer(OracleTextMixin, BaseTransformer):
                     category="TYPE",
                     source_type=f"VARBINARY({length})",
                     target_type="BLOB",
-                    message=f"VARBINARY({length}) supera límite RAW Oracle ({_ORACLE_RAW_MAX}); mapeado a BLOB",
+                    message=f"VARBINARY({length}) supera límite RAW Oracle ({self._raw_max}); mapeado a BLOB",
                     severity="WARNING",
                     code="ORACLE_LENGTH_EXCEEDED",
                     proposals=self._extended_proposals("binary", length, "BLOB"),

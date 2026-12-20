@@ -162,6 +162,8 @@ aviso.
 - **`MAX_STRING_SIZE` (9.2.0)**: `type_choices(..., oracle_max_string_size=4000)` no ofrece `VARCHAR2(32767 CHAR)`, que
   exige `MAX_STRING_SIZE=EXTENDED`; sin el argumento (o con `32767`) se ofrece. El aviso `TYPE_CHOICE_AVAILABLE` del plan
   sigue el `oracle_max_string_size` del planificador. Elegirla con `4000` sigue dando `MIGRATE_TYPE_OVERRIDE_NEEDS_EXTENDED`.
+- **Binarios hacia Oracle (9.2.0)**: `VARBINARY(n)`/`BINARY(n)` van a `RAW(n)` mientras quepan (2000 bytes con
+  `oracle_max_string_size=4000`, 32767 con `32767`) y si no a `BLOB`, con aviso `ORACLE_LENGTH_EXCEEDED`.
 - **Versión mínima (9.1.0)**: `TypeChoice.min_version` da, por alternativa, la versión del destino desde la que existe
   (`None`: cualquiera). `type_choices()` no ofrece las que el motor destino no tiene (`UUID` hacia MySQL) y, con
   `target_version`, tampoco las de una versión posterior. `MigrationPlanner(..., target_version="10.6")` rechaza esa

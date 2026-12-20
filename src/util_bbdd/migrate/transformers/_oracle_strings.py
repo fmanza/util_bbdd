@@ -20,6 +20,8 @@ ORACLE_VARCHAR2_MAX_BYTES: int = 4000
 ORACLE_CHAR_MAX: int = 2000
 #: Bytes de un carácter nacional (``AL16UTF16``, el juego nacional por defecto): ``NCHAR``/``NVARCHAR2`` cuentan doble.
 _NATIONAL_BYTES_PER_CHAR: int = 2
+#: Bytes máximos de ``RAW`` con ``MAX_STRING_SIZE=STANDARD`` (con ``EXTENDED``, :data:`ORACLE_EXTENDED_MAX_BYTES`).
+ORACLE_RAW_MAX_BYTES: int = 2000
 #: Bytes máximos de ``VARCHAR2``, ``NVARCHAR2`` y ``RAW`` con ``MAX_STRING_SIZE=EXTENDED`` (9.2.0).
 ORACLE_EXTENDED_MAX_BYTES: int = 32767
 #: Tipo de longitud de un aviso ``ORACLE_LENGTH_EXCEEDED``: decide el tipo de ``proposals`` (9.2.0).
@@ -76,6 +78,25 @@ class OracleTextMixin:
         self._length_semantics = length_semantics
         self._varchar2_max = max_string_size
         return self
+
+    @property
+    def _raw_max(self) -> int:
+        """Bytes máximos de ``RAW``: 2000 con ``MAX_STRING_SIZE=STANDARD`` y 32767 con ``EXTENDED`` (9.2.0)."""
+        return ORACLE_RAW_MAX_BYTES if self._varchar2_max == ORACLE_VARCHAR2_MAX_BYTES else ORACLE_EXTENDED_MAX_BYTES
+
+    def _raw(self, table_name: str, col: CanonicalColumn, length: int, source: str) -> str:
+        """``RAW(n)`` o, por encima de :attr:`_raw_max`, ``BLOB`` con aviso ``ORACLE_LENGTH_EXCEEDED`` (9.2.0)."""
+        if length <= self._raw_max:
+            return f"RAW({length})"
+        return self._overflow(
+            table_name,
+            col,
+            source,
+            "BLOB",
+            f"supera el límite de RAW en Oracle ({self._raw_max})",
+            kind="binary",
+            length=length,
+        )
 
     def _varchar2(self, table_name: str, col: CanonicalColumn, length: int) -> str:
         """``VARCHAR2(n CHAR)`` (aviso si puede pasar del límite en bytes) o, con ``BYTE``, ``VARCHAR2(n)`` como antes."""
@@ -184,6 +205,7 @@ class OracleTextMixin:
 __all__: list[str] = [
     "ORACLE_CHAR_MAX",
     "ORACLE_EXTENDED_MAX_BYTES",
+    "ORACLE_RAW_MAX_BYTES",
     "ORACLE_VARCHAR2_MAX_BYTES",
     "OracleLengthKind",
     "OracleLengthSemantics",
