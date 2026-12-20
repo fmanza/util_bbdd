@@ -7,6 +7,8 @@
   ``-128`` (``TINYINT`` de SQL Server es 0–255).
 - ``test_text_to_oracle_counts_characters``: TY-04. ``VARCHAR(5)`` de PostgreSQL pasa a ``VARCHAR2(5 CHAR)`` y admite
   ``ñáéíó`` (10 bytes en ``AL32UTF8``).
+- ``test_mariadb_enum_with_check_rejects_other_values``: L5 (9.2.0). ``ENUM`` de MariaDB con la alternativa con
+  ``CHECK`` de PostgreSQL, SQL Server y Oracle solo admite sus valores (con comilla y con coma).
 
 Usa las conexiones, los espacios de nombres y la limpieza (``ZZVW*`` en Oracle) de ``test_migrate_views_e2e``.
 """
@@ -137,30 +139,54 @@ def test_text_to_oracle_counts_characters(pair: tuple[str, str]) -> None:
         engine.dispose()
 
 
-@pytest.mark.parametrize("pair", [("mariadb", "postgresql")], indirect=True, ids=["mariadb-postgresql"])
+ENUM_PAIRS = [("mariadb", t) for t in ("postgresql", "sqlserver", "oracle")]
+ENUM_CHECK = {
+    "postgresql": ("VARCHAR(n) CHECK", "VARCHAR(3)"),
+    "sqlserver": ("NVARCHAR(n) CHECK", "NVARCHAR(3)"),
+    "oracle": ("VARCHAR2(n CHAR) CHECK", "VARCHAR2(3 CHAR)"),
+}
+
+
+@pytest.mark.parametrize("pair", ENUM_PAIRS, indirect=True, ids=[f"{s}-{t}" for s, t in ENUM_PAIRS])
 def test_mariadb_enum_with_check_rejects_other_values(pair: tuple[str, str]) -> None:
-    """9.2.0 (L5): ``ENUM`` con la alternativa ``VARCHAR(n) CHECK`` restringe la columna a sus valores."""
+    """9.2.0 (L5): ``ENUM`` con la alternativa con ``CHECK`` de cada destino restringe la columna a sus valores.
+
+    Valores con comilla y con coma: el emitter los escribe como literales escapados dentro de ``IN (...)``.
+    """
     from sqlalchemy.exc import IntegrityError
 
     source, target = pair
-    _run(source, SRC, ["CREATE TABLE zzvw_ty_enum (id INT PRIMARY KEY, e ENUM('a', 'b''c'))"])
+    choice, expected_type = ENUM_CHECK[target]
+    _run(source, SRC, ["CREATE TABLE zzvw_ty_enum (id INT PRIMARY KEY, e ENUM('a', 'b''c', 'x,y'))"])
     manager = _manager(source)
     try:
         plan = MigrationPlanner(
-            source_engine=source, target_engine=target, pg_schema=DST, type_overrides={"ENUM": "VARCHAR(n) CHECK"}
+            source_engine=source,
+            target_engine=target,
+            pg_schema=DST if target == "postgresql" else None,
+            type_overrides={"ENUM": choice},
         ).plan(manager, _source_schema(source))
     finally:
         manager.close()
 
     table = next(t for t in plan.tables if t.original_name.lower() == "zzvw_ty_enum")
     column = next(c for c in table.columns if c.original_name.lower() == "e")
-    assert (column.target_type, column.check_values) == ("VARCHAR(3)", ["a", "b'c"])
+    assert (column.target_type, column.check_values) == (expected_type, ["a", "b'c", "x,y"])
     _execute(plan, target)
     engine = _engine(target, DST)
     try:
-        with engine.begin() as conn:
-            conn.execute(text("INSERT INTO zzvw_ty_enum (id, e) VALUES (1, 'b''c')"))
-        with pytest.raises(IntegrityError), engine.begin() as conn:
-            conn.execute(text("INSERT INTO zzvw_ty_enum (id, e) VALUES (2, 'z')"))
+        q = engine.dialect.identifier_preparer.quote
+        name, ident, col = (
+            q(table.name),
+            q(next(c.name for c in table.columns if c.original_name.lower() == "id")),
+            q(column.name),
+        )
+        insert = text(f"INSERT INTO {name} ({ident}, {col}) VALUES (:id, :e)")
+        with engine.connect() as conn:
+            conn.execute(insert, [{"id": 1, "e": "b'c"}, {"id": 2, "e": "x,y"}])
+            assert sorted(conn.execute(text(f"SELECT {col} FROM {name}")).scalars()) == ["b'c", "x,y"]
+        for bad in ("z", "x"):
+            with pytest.raises(IntegrityError), engine.connect() as conn:
+                conn.execute(insert, {"id": 3, "e": bad})
     finally:
         engine.dispose()
