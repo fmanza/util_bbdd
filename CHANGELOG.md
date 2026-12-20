@@ -7,6 +7,8 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [9.2.0] - 2026-12-20
+
 ### Added
 
 - **`ORACLE_LENGTH_EXCEEDED`** (`WarningCode`, L1): los avisos de longitud de texto o binario que no cabe en el tipo

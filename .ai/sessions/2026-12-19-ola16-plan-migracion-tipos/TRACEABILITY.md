@@ -6,7 +6,7 @@
 - rama: `feat/ola16-plan-migracion-tipos` en los dos repositorios (util_bbdd desde `ef89d96d`, 9.1.1; web desde
   `develop` tras W-0)
 - skill: new_feature, coordinada con util_bbdd_web
-- fase: IMPLEMENT (H1–H4 hechos; siguiente H5)
+- fase: VERSION (H5: commit de release 9.2.0; publicación pendiente de confirmar)
 
 ## Solicitud recibida
 1. «Queremos inlcuir mejoras en "Plan de migración DDL" con los utiomos cambio introducidos con los tipo de datos. Dame
@@ -19,6 +19,10 @@
    push de las ramas de la ola 16 de los dos repositorios y de `develop` de la web.
 6. (2026-12-20) «sigue con L3» → L3, L5 y W-2.
 7. (2026-12-20) «súbelo todo y sigue con H4»: push de L3, L5 y W-2 (`cf9a4598` y `f473244` en origin) y H4.
+8. (2026-12-20) «súbelo todo»: push de las trazabilidades (`9c1a3f8b`, `f4d9620`); `wip/ola16` sigue local.
+9. (2026-12-20) Ejecución de volcado `01MA8FB271SWHTMV7SE24DW4Y6` (web 3.3.1, util_bbdd 9.1.1): «Constraints que no se
+   reactivaron» y segunda columna cortada → «Haz el hotfix ahora en la librería y la web». Respuestas: alcance mínimo;
+   dentro de 9.2.0 (sin versiones de parche); publicar las dos (util_bbdd 9.2.0 y web 3.4.0).
 
 ## Contexto aportado
 - `CLAUDE.md` y `.github/SHARED_INSTRUCTIONS.md` (importado)
@@ -62,6 +66,8 @@
 | Z-2 | web | `e1492af` | — |
 | W-1 conversión y versión mínima | web | `edaa157` | vitest de migrate y tipos en verde |
 | W-2 tipo real de los *fallback* | web | `f473244` | backend: 3 tests nuevos, suite 1096 passed, 111 skipped; vitest de migrate 16 passed; `tsc` y `eslint` limpios |
+| Hotfix `validate_fks_after` | librería | `c65cdbb7` | test que reproduce la cascada (falla sin el arreglo); SQLAlchemy real: tras `invalidate()` da «Can't reconnect until invalid transaction is rolled back» y `rollback()` lo resuelve; suite 8479 passed, 781 skipped (`build/logs/ola16_hotfix_pytest.txt`) |
+| Hotfix `Badge` recortado | web | `a73a0c0` | test con el estilo en línea de `NO_CLIP_BADGE` (falla sin el arreglo); vitest de `dump` 14 passed |
 | H4 · W-4 tipos según `MAX_STRING_SIZE` | web (`wip/ola16`, local) | `c4d29b7` | contra la librería local; test de API (4000/32767/422) y vitest (quitar y avisar); contrato regenerado |
 | H4 · W-5 aviso de longitud traducido | web (`wip/ola16`, local) | `1cddfdb` | plan real MariaDB → Oracle con `code` y `proposals` (texto `VARCHAR2(5000 CHAR)`, binario `RAW(3000)`, sin propuesta por encima de 32767) |
 | H4 · W-6 motivos y ayuda | web (`wip/ola16`, local) | `e7e3c8f` | Suites de H4 con la librería local: backend 1098 passed, 111 skipped (`util_bbdd_web/build/logs/ola16_h4_backend_pytest.txt`); frontend 366 passed + 6 *timeouts* por carga, que pasan al repetirlos (44 passed); `zensical build --strict` limpio. W-6: replanificación con `VARCHAR2(n CHAR) CHECK` y `VARCHAR2(n CHAR)` → DDL con `CHECK (... IN ('a', 'bb'))` y `VARCHAR2(3000 CHAR)` |
@@ -90,6 +96,15 @@ Decisiones y hallazgos de IMPLEMENT:
   `VARCHAR2(n CHAR) CHECK`), no la longitud de la columna. Se deja así en la librería: es lo que acepta
   `column_overrides` y lo que casa con el catálogo (W-1). La web explica `n` en la etiqueta (W-6).
 - **H4, sin fallos en la librería**: W-4–W-6 no han necesitado cambios en util_bbdd; H5 puede seguir.
+- **Hotfix, RCA**: en la ejecución `01MA8FB2…` (destino MariaDB remoto, sin `read_timeout` propio) la comprobación de
+  huérfanos de `SURVEY_ESTADISTICARESPUEST.SURVEY_ESTADISTICAPREG_FK1` (13,2 M filas contra otra de 13,2 M) superó los
+  30 s de `read_timeout` por defecto (`connection/config.py:200`) y el driver cortó. `_validate_fks_mariadb` seguía con
+  la misma conexión sin `rollback()`: 18 FK más quedaron `unverified` sin comprobarse (21 `enabled`, 19 `unverified`).
+  Los datos se cargaron completos (47.965.798 filas, 0 rechazadas) y las FK siguen definidas. Fuera del alcance mínimo
+  (decisión del usuario): comprobar sin `read_timeout`.
+- **Hotfix web**: el `Badge` de estado de «Constraints que no se reactivaron» no llevaba `NO_CLIP_BADGE` (ADR-016,
+  regla 6). En jsdom `toHaveStyle({overflow: 'visible'})` pasa sin el arreglo (no hay CSS de Mantine): se comprueba el
+  estilo en línea de la raíz.
 - **Web, frontend**: en la ejecución completa hubo 6 *timeouts* por carga de la máquina. `runs.test.tsx` «envía los
   parámetros tipados y abre el detalle» también da *timeout* sin los cambios de la ola (previo);
   `markdown.test.tsx` ronda los 5 s con y sin W-1 (límite, no regresión).
@@ -128,11 +143,18 @@ Decisiones y hallazgos de IMPLEMENT:
   con `{n}` hay que comparar sin quitarlos (`TypeChoice._length_match`).
 - **[sesiones/ola 15]**: publicada (9.1.0 y web 3.3.0) sin cerrar la trazabilidad; la sesión de la web no tiene
   `TRACEABILITY.md`. Z-1 y Z-2 de la ola 16 la cierran.
+- **[dump/MariaDB FK]**: `validate_fks_after` usa una conexión para todas las FK; tras un `SQLAlchemyError` hay que
+  hacer `rollback()` (`_rollback_quietly`) o, si la conexión se invalidó, todo lo siguiente falla en cadena. La consulta
+  `NOT EXISTS … LIMIT 1` no devuelve nada hasta recorrer la tabla hija: con millones de filas supera el `read_timeout`
+  de 30 s por defecto de MariaDB/MySQL.
+- **[web/tests de Badge]**: para probar `NO_CLIP_BADGE` en jsdom, mirar el atributo `style` de `.mantine-Badge-root`
+  (`max-width: none`), no `toHaveStyle`.
 - **[web/errores]**: la web traduce los códigos de error de `MigrationPlanner` en
   `util_bbdd_web/backend/app/jobs/operations/migrate.py`; mirar allí antes de proponer traducir uno.
 
 ## Veredicto final
-Veredicto: IN_PROGRESS
+Veredicto: GO (util_bbdd 9.2.0 lista para publicar)
 Pendientes:
-- H5 (VERSION 9.2.0; tag y publicación con aprobación), H6 (W-3 y rebase de `wip/ola16`; W-7), H7 (web 3.4.0).
+- Publicación de 9.2.0 (PR `release/9.2.0` → `main`, tag, wheel) tras la confirmación del usuario.
+- H6 (W-3 y rebase de `wip/ola16`; W-7) y H7 (web 3.4.0).
 - Integración de L5 y caso `EXTENDED` de L4 sin ejecutar (sin URLs de bancos; Oracle del banco en `STANDARD`).
