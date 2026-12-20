@@ -41,7 +41,8 @@
   opción `ExecutionOptions.insert_via_tuples_oracle`. Oracle 11 sin probar (sin Instant Client).
 - H-2: `../2026-12-20-h2-version-antigua/`. Cerrada: en el mismo entorno, `develop` es más rápida que v0.16.1 en los 5
   motores (−8 % a −33 %); la diferencia con Q8 es del entorno.
-- Siguiente: B-4 (P-04, driver `mssql-python`).
+- B-4 (P-04), spike: `../2026-12-20-p04-mssql-python/`. Dialecto verificado; `bulkcopy` −21 % pero fuera de la
+  transacción; OPENJSON sobre `mssql-python` −14 %. Decisión del usuario pendiente.
 
 ## Artefactos generados
 | Artefacto | Ruta | Estado |
