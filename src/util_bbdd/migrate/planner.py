@@ -23,6 +23,7 @@ from ._compat.type_choices import (
     family,
     normalize_type,
     resolve_overrides,
+    split_check,
     type_choices as _type_choices,
 )
 from .charset import (
@@ -754,9 +755,13 @@ class MigrationPlanner:
                 elif choice.source_type in self._type_overrides:
                     chosen, origin = self._type_overrides[choice.source_type], "type_overrides"
                 if chosen is not None:
-                    new_type = choice.render(
-                        chosen, raw_column.fractional_precision, target_family, char_length=raw_column.char_length
+                    new_type, with_check = split_check(
+                        choice.render(
+                            chosen, raw_column.fractional_precision, target_family, char_length=raw_column.char_length
+                        )
                     )
+                    # 9.2.0: la alternativa «… CHECK» de un ENUM restringe la columna a sus valores.
+                    column.check_values = list(raw_column.enum_values or []) if with_check else None
                     previous = column.target_type
                     column.target_type = new_type
                     column.ddl_comment = None

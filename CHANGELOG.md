@@ -23,6 +23,12 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
   `AL32UTF8` y texto de varios bytes puede pasar de 4000 bytes; conviene perfilar antes (`profile_data=True`). Con
   `32767` no hay elección (la columna ya es `NVARCHAR2(n)`). `TypeChoice.render(..., char_length=)` y
   `TypeChoice.requested_length()`.
+- **`ENUM` de MariaDB/MySQL con sus valores en el destino** (L5): el IR guarda los valores
+  (`CanonicalColumn.enum_values`, también en `SET`) y `ENUM` admite hacia PostgreSQL, SQL Server y Oracle la alternativa
+  `VARCHAR(n) CHECK`/`NVARCHAR(n) CHECK`/`VARCHAR2(n CHAR) CHECK` (motivo `TYPE_CHOICE_ENUM_CHECK`): texto del largo
+  del valor más largo con `CHECK (columna IN (...))`, que rechaza otro valor. Los emitters de los tres destinos escriben
+  el `CHECK` de `CanonicalColumn.check_values`. `SET` no tiene elección. Un plan guardado con 9.1 se sigue leyendo
+  (campos opcionales).
 
 ### Corregido
 
@@ -41,6 +47,9 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 - **`TYPE_CHOICE_AVAILABLE` en `NVARCHAR`/`NCHAR` largos de SQL Server hacia Oracle** (L3): las columnas de 2001 a
   4000 caracteres ganan este aviso (`INFO`) con `proposals=("NCLOB", "VARCHAR2(n CHAR)")`. El DDL y la huella no
   cambian.
+- **`TYPE_CHOICE_AVAILABLE` en `ENUM` de MariaDB/MySQL hacia PostgreSQL, SQL Server y Oracle** (L5): esas columnas
+  ganan este aviso (`INFO`). `MigrationPlan.to_dict()` lleva dos claves nuevas por columna (`enum_values`,
+  `check_values`). El DDL y la huella no cambian sin elección.
 - **DDL hacia Oracle de binarios largos** (cambia `MigrationPlan.fingerprint()` al volver a planificar, solo en esas
   columnas): `BINARY(n > 2000)` de SQL Server pasa de `RAW(n)` (DDL que fallaba) a `BLOB`; con
   `oracle_max_string_size=32767`, `VARBINARY`/`BINARY` de 2001 a 32767 bytes pasan de `BLOB` a `RAW(n)`. El comentario

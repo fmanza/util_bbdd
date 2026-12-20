@@ -185,6 +185,11 @@ class CanonicalColumn:
     #: Ancho de visualización de un entero de MariaDB/MySQL (``tinyint(1)`` → 1; 9.1.0, TY-13 B1). Elige las
     #: alternativas de ``TINYINT(1)`` en lugar de las de ``TINYINT``.
     display_width: int | None = None
+    #: Valores de un ``ENUM``/``SET`` de MariaDB/MySQL, en el orden declarado (9.2.0, TY-13 B6); ``None`` en el resto.
+    enum_values: list[str] | None = None
+    #: Valores que admite la columna en el destino: el emitter añade ``CHECK (columna IN (...))`` (9.2.0). Lo fija la
+    #: alternativa ``... CHECK`` de un ``ENUM`` (``type_overrides``/``column_overrides``); ``None``: sin ``CHECK``.
+    check_values: list[str] | None = None
 
 
 @dataclass(slots=True)

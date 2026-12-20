@@ -3,15 +3,20 @@
 ## Metadatos de la sesión
 - id: 2026-12-19-ola16-plan-migracion-tipos
 - fecha: 2026-12-19
-- rama: `develop` (util_bbdd `ef89d96d`, 9.1.1); web `develop` (3.3.0)
+- rama: `feat/ola16-plan-migracion-tipos` en los dos repositorios (util_bbdd desde `ef89d96d`, 9.1.1; web desde
+  `develop` tras W-0)
 - skill: new_feature, coordinada con util_bbdd_web
-- fase: PLAN + AUDIT_PLAN
+- fase: IMPLEMENT (H1, H2 y H3 en curso)
 
 ## Solicitud recibida
 1. «Queremos inlcuir mejoras en "Plan de migración DDL" con los utiomos cambio introducidos con los tipo de datos. Dame
    solo información de que hacer.»
 2. «Sí, prepara el PLAN y AUDIT_PLAN de esta ola»
 3. (2026-12-20) «que huecos quedan pendientes» → «Añadelo todo al PLAN»
+4. (2026-12-20) «Sí, apruebo con tus recomendaciones y autorizo modificar util_bbdd_web» (D-2 a D-7 con la
+   recomendación del plan).
+5. (2026-12-20) «Subir .ai/sessions/2026-12-17-propuestas-rendimiento-bulk-dump/PROPUESTAS_MEJORA.md» → «subelo todo»:
+   push de las ramas de la ola 16 de los dos repositorios y de `develop` de la web.
 
 ## Contexto aportado
 - `CLAUDE.md` y `.github/SHARED_INSTRUCTIONS.md` (importado)
@@ -38,7 +43,43 @@
   - L5 (TY-13 B6, `ENUM` con `CHECK`);
   - W-6 y W-7 (huecos G90–G93), Fase R (TY-11) y Fase B (P-04, P-06, P-09, D-06, W-07, W-11, W-12) con su puerta.
 - El código del aviso pasa a llamarse `ORACLE_LENGTH_EXCEEDED` (cubre texto y binario). Decisiones nuevas D-5 a D-7.
-- Sin cambios en `src/`, tests ni util_bbdd_web. Sin commits. Sin tests ejecutados (fase de solo lectura).
+- Hasta aquí, fase de solo lectura: sin cambios en `src/`, tests ni util_bbdd_web.
+
+### IMPLEMENT (2026-12-20)
+
+| Historia | Repositorio | Commit | Verificación |
+|---|---|---|---|
+| Z-1 | librería | `408748d9` | — |
+| L1 `ORACLE_LENGTH_EXCEEDED` | librería | `710c5b09` | suite: 8409 passed, 780 skipped; dorados sin cambios |
+| L2 `type_choices(oracle_max_string_size=)` | librería | `ebeb1b70` | suite: 1 fallo (`error_codes.md` sin regenerar), corregido; `test_error_codes` 100 passed |
+| (usuario) `PROPUESTAS_MEJORA.md` | librería | `ac6874f8` | — |
+| L4 `BINARY`/`RAW` hacia Oracle | librería | `d2e4a2cc` | suite: 8429 passed, 780 skipped (`build/logs/ola16_l4_pytest.txt`); dorados sin cambios |
+| L3 `NVARCHAR(>2000)`/`NCHAR(>2000)` | librería | `6b0959b1` | suite: 8458 passed + 1 fallo del test genérico del catálogo (no sabía construir claves por desbordamiento), adaptado; `tests/unit/migrate` 2061 passed (`build/logs/ola16_l3_pytest.txt`) |
+| L5 `ENUM` con `CHECK` | librería | (este commit) | suite: 8478 passed, 781 skipped (`build/logs/ola16_l5_pytest.txt`); dorados sin cambios |
+| W-0 + Z-3 | web | `26ba317` (en `develop`) | — |
+| Z-2 | web | `e1492af` | — |
+| W-1 conversión y versión mínima | web | `edaa157` | vitest de migrate y tipos en verde |
+| W-2 tipo real de los *fallback* | web | pendiente | backend: 3 tests nuevos; vitest de migrate 16 passed; `tsc` y `eslint` limpios |
+
+Decisiones y hallazgos de IMPLEMENT:
+
+- **L3**: las claves `NVARCHAR(>2000)` y `NCHAR(>2000)` solo existen de SQL Server a Oracle. Es el único caso con
+  alternativa en línea: con `STANDARD`, `VARCHAR2(n CHAR)` llega a 4000 y `NVARCHAR`/`NCHAR` de SQL Server no pasan
+  de 4000; con `EXTENDED` (`NVARCHAR2` hasta 16383) esas columnas ya no acaban en LOB. Otros desbordamientos
+  (`VARCHAR(n > 4000)` de MariaDB o PostgreSQL) no tienen tipo en línea con `STANDARD`: siguen con la `proposal` de L1.
+- **L3/L5, plantilla `{n}`**: la longitud de la columna entra en la alternativa (`VARCHAR2({n} CHAR)`); se escribe `n`
+  o la longitud exacta en `column_overrides`, solo `n` en `type_overrides` (una longitud fija no vale para todas las
+  columnas). `TypeChoice.render(..., char_length=)` y `requested_length()`.
+- **L4**: el comentario DDL de `VARBINARY` sale del mapa genérico («máx 2000 bytes») aunque el límite sea 32767; no
+  se cambió porque alteraría el DDL y la huella de todas esas columnas. El aviso del plan sí da el límite real.
+- **L5**: alternativa `<tipo>(n) CHECK` (D-5: solo `CHECK`, sin `CREATE TYPE`), `n` = largo del valor más largo. El
+  IR gana `enum_values` y `check_values` (campos opcionales: un plan de 9.1 se sigue leyendo). `SET` sin elección.
+- **L5, integración**: `test_mariadb_enum_with_check_rejects_other_values` (MariaDB → PostgreSQL) escrito pero no
+  ejecutado: en esta sesión no hay `UTIL_BBDD_TEST_*_URL`.
+- **L4, EXTENDED**: no verificable contra el banco de Oracle (es `STANDARD`).
+- **Web, frontend**: en la ejecución completa hubo 6 *timeouts* por carga de la máquina. `runs.test.tsx` «envía los
+  parámetros tipados y abre el detalle» también da *timeout* sin los cambios de la ola (previo);
+  `markdown.test.tsx` ronda los 5 s con y sin W-1 (límite, no regresión).
 
 ## Artefactos generados
 
@@ -46,7 +87,7 @@
 |---|---|---|
 | Solicitud | `.ai/sessions/2026-12-19-ola16-plan-migracion-tipos/00_REQUEST.md` | emitido |
 | Instantánea | `.ai/sessions/2026-12-19-ola16-plan-migracion-tipos/00_CONTEXT_SNAPSHOT.md` | emitido |
-| PLAN + AUDIT_PLAN | `.ai/sessions/2026-12-19-ola16-plan-migracion-tipos/PLAN_AUDIT_PLAN.md` | emitido, pendiente de aprobación |
+| PLAN + AUDIT_PLAN | `.ai/sessions/2026-12-19-ola16-plan-migracion-tipos/PLAN_AUDIT_PLAN.md` | aprobado (2026-12-20) |
 
 ## Directrices para Futuras IAs
 - **[migrate/huella]**: `MigrationPlan.fingerprint()` es `statements_sha256()` del DDL; cambiar avisos (`code`,
@@ -54,9 +95,12 @@
   que el DDL no cambió.
 - **[migrate/avisos de tipo]**: hasta 9.1.1 los avisos `TYPE` iban sin `code` salvo `TYPE_OVERRIDDEN` y
   `TYPE_CHOICE_AVAILABLE`; `test_warning_codes.py` acepta un aviso sin código si su `target_type` es un tipo SQL.
-- **[migrate/catálogo]**: `type_choices()` filtra por motor y `target_version` (`_for_engine`), pero no por
-  `oracle_max_string_size`; la única barrera contra `VARCHAR2(32767 CHAR)` con `4000` es `planner.py:251-259`
-  (`MIGRATE_TYPE_OVERRIDE_NEEDS_EXTENDED`).
+- **[migrate/catálogo]**: desde L2, `type_choices()` filtra por motor, `target_version` y `oracle_max_string_size`
+  (`4000` quita `VARCHAR2(32767 CHAR)`; `32767` quita las claves por desbordamiento). `planner.py` sigue rechazando
+  `VARCHAR2(32767 CHAR)` con `4000` (`MIGRATE_TYPE_OVERRIDE_NEEDS_EXTENDED`).
+- **[migrate/claves por desbordamiento]**: `TIPO(>N)` en `_CATALOG` (`is_overflow_key`); `choice_for(...,
+  char_length=, oracle_max_string_size=)` las elige tras la clave específica y antes del tipo base. Un test genérico que
+  recorra el catálogo debe construir esas columnas con longitud > N (`test_type_overrides._plan`).
 - **[migrate/claves con parámetros]**: la clave específica de una columna (`TINYINT(1)`, `RAW(16)`, `NVARCHAR(MAX)`)
   sale de `column_key(source_type, char_length=…, display_width=…)`; `MigrationWarning.source_type` no lleva esos
   parámetros. Para casar un aviso `TYPE_CHOICE_AVAILABLE` con su `TypeChoice`, comparar `proposals` con
@@ -64,14 +108,18 @@
 - **[migrate/Oracle RAW]**: `_ORACLE_RAW_MAX` (2000) es fijo y no sigue `oracle_max_string_size`, aunque `RAW` llega a
   32767 con `MAX_STRING_SIZE=EXTENDED`. Además, `BINARY(n)` de SQL Server se emite `RAW(n)` sin comprobar el límite.
   Los dos se corrigen en L4 de la ola 16.
-- **[migrate/ENUM]**: el extractor de MariaDB solo guarda la longitud de `ENUM`/`SET` (`information_schema_sizes`), no
-  sus valores. El IR y los emitters no tienen `CHECK`: L5 los añade.
+- **[migrate/ENUM]**: desde L5, `CanonicalColumn.enum_values` (extractor MariaDB/MySQL) y `check_values`; el `CHECK`
+  lo escribe `emitters/_check.py:check_in` en PostgreSQL, SQL Server (literales `N'...'` con `NVARCHAR`) y Oracle. El
+  comentario DDL del mapa de `ENUM` ya contiene la palabra «CHECK»: un test debe buscar `CHECK (`.
+- **[migrate/normalize_type]**: quita los parámetros numéricos (`varchar(4)` → `VARCHAR`); para casar una plantilla
+  con `{n}` hay que comparar sin quitarlos (`TypeChoice._length_match`).
 - **[sesiones/ola 15]**: publicada (9.1.0 y web 3.3.0) sin cerrar la trazabilidad; la sesión de la web no tiene
   `TRACEABILITY.md`. Z-1 y Z-2 de la ola 16 la cierran.
 - **[web/errores]**: la web traduce los códigos de error de `MigrationPlanner` en
   `util_bbdd_web/backend/app/jobs/operations/migrate.py`; mirar allí antes de proponer traducir uno.
 
 ## Veredicto final
-Veredicto: GO_CONDICIONAL
-Pendientes al cierre:
-- Decisiones D-2 a D-7 del usuario (D-1 tomada: L3 dentro) y aprobación del PLAN antes de IMPLEMENT.
+Veredicto: IN_PROGRESS
+Pendientes:
+- Commit de L5 (librería) y de W-2 (web) tras sus suites completas.
+- H4 (validación cruzada W-4–W-6 con la librería local), H5 (VERSION 9.2.0), H6 (W-3–W-7), H7 (web 3.4.0).

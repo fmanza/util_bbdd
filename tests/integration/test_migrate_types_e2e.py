@@ -135,3 +135,32 @@ def test_text_to_oracle_counts_characters(pair: tuple[str, str]) -> None:
             assert conn.execute(text("SELECT v FROM zzvw_ty_txt")).scalar_one() == "ñáéíó"
     finally:
         engine.dispose()
+
+
+@pytest.mark.parametrize("pair", [("mariadb", "postgresql")], indirect=True, ids=["mariadb-postgresql"])
+def test_mariadb_enum_with_check_rejects_other_values(pair: tuple[str, str]) -> None:
+    """9.2.0 (L5): ``ENUM`` con la alternativa ``VARCHAR(n) CHECK`` restringe la columna a sus valores."""
+    from sqlalchemy.exc import IntegrityError
+
+    source, target = pair
+    _run(source, SRC, ["CREATE TABLE zzvw_ty_enum (id INT PRIMARY KEY, e ENUM('a', 'b''c'))"])
+    manager = _manager(source)
+    try:
+        plan = MigrationPlanner(
+            source_engine=source, target_engine=target, pg_schema=DST, type_overrides={"ENUM": "VARCHAR(n) CHECK"}
+        ).plan(manager, _source_schema(source))
+    finally:
+        manager.close()
+
+    table = next(t for t in plan.tables if t.original_name.lower() == "zzvw_ty_enum")
+    column = next(c for c in table.columns if c.original_name.lower() == "e")
+    assert (column.target_type, column.check_values) == ("VARCHAR(3)", ["a", "b'c"])
+    _execute(plan, target)
+    engine = _engine(target, DST)
+    try:
+        with engine.begin() as conn:
+            conn.execute(text("INSERT INTO zzvw_ty_enum (id, e) VALUES (1, 'b''c')"))
+        with pytest.raises(IntegrityError), engine.begin() as conn:
+            conn.execute(text("INSERT INTO zzvw_ty_enum (id, e) VALUES (2, 'z')"))
+    finally:
+        engine.dispose()

@@ -143,10 +143,17 @@ planner = MigrationPlanner("mariadb", "oracle", type_overrides={"DATETIME": "TIM
 | PostgreSQL, SQL Server → Oracle (9.1.0) | `BOOLEAN`, `BIT` | `NUMBER(1,0)` | `CHAR(1)` (`'1'`/`'0'`) ⇄ |
 | Oracle → MariaDB/MySQL, SQL Server (9.1.0) | `INTERVAL DAY TO SECOND` | `BIGINT` (microsegundos) | `VARCHAR(30)` (ISO 8601, `P1DT2H3M4S`) ⇄ |
 | PostgreSQL → MariaDB/MySQL, SQL Server (9.1.0) | `INTERVAL` | `VARCHAR(30)` (ISO 8601) | `BIGINT` (microsegundos) ⇄ |
+| SQL Server → Oracle (9.2.0) | `NVARCHAR(>2000)`, `NCHAR(>2000)` | `NCLOB` | `VARCHAR2(n CHAR)` (solo con `oracle_max_string_size=4000`; hasta 4000 bytes) |
+| MariaDB/MySQL → PostgreSQL / SQL Server / Oracle (9.2.0) | `ENUM` | `TEXT` / `NVARCHAR(255)` / `VARCHAR2(255 CHAR)` | `VARCHAR(n) CHECK` / `NVARCHAR(n) CHECK` / `VARCHAR2(n CHAR) CHECK` |
 
 ⇄: la alternativa convierte los valores al copiar los datos (`TypeChoice.value_adapters`, 9.1.0); `BulkCrud` y
 `DumpOrchestrator` lo hacen solos según el tipo de la columna destino. Los 16 bytes de un `RAW(16)` se leen en orden
 RFC 4122 (el de `SYS_GUID()` y el de `uuid.UUID(bytes=…)`).
+
+`n` es la longitud de cada columna: la declarada (`NVARCHAR(3000)`) o, en un `ENUM`, la de su valor más largo. La
+alternativa `... CHECK` de un `ENUM` (9.2.0) añade `CHECK (columna IN (...))` con sus valores, que rechaza cualquier otro;
+`CanonicalColumn.enum_values` guarda los valores del origen y `check_values` los del `CHECK`. `SET` no tiene elección (un
+`CHECK` de conjuntos no es fiable) y sigue como texto.
 
 Los `proposals` de los avisos que no están en la tabla piden trabajo manual (`CHECK`, `CREATE TYPE … AS ENUM`, tipos
 espaciales) o ya se aplican solos según la longitud (`BIT(1)`, `VARBINARY` > 2000): siguen siendo solo texto del

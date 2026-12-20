@@ -35,6 +35,8 @@ _PARAMS = re.compile(r"\(\s*\d+\s*(?:,\s*\d+\s*)?\)")
 _LENGTH = "{n}"
 #: Clave por desbordamiento: ``TIPO(>N)``, columnas de más de ``N`` (9.2.0).
 _OVERFLOW_KEY = re.compile(r"(.+)\(>(\d+)\)")
+#: Sufijo de una alternativa que añade ``CHECK (columna IN (...))`` con los valores de un ``ENUM`` (9.2.0).
+CHECK_SUFFIX = " CHECK"
 #: Longitud máxima de ``VARCHAR2(n CHAR)`` con ``MAX_STRING_SIZE=STANDARD``.
 _ORACLE_STANDARD_MAX = 4000
 
@@ -85,7 +87,7 @@ class TypeChoice:
 
     def _length_match(self, target_type: str) -> tuple[str, str] | None:
         """``(plantilla, longitud)`` de la alternativa con ``{n}`` que es ``target_type`` (longitud ``"N"`` o cifras)."""
-        wanted = normalize_type(target_type)
+        wanted = " ".join(target_type.upper().split())  # sin quitar los parámetros: ``(4)`` es la longitud
         for template in self._templates:
             if _LENGTH in template:
                 pattern = re.escape(normalize_type(template.replace(_LENGTH, "@"))).replace("@", r"(N|\d+)")
@@ -105,7 +107,9 @@ class TypeChoice:
         ``char_length`` es la longitud de la columna origen, para las plantillas con ``{n}`` (9.2.0).
         """
         if (by_length := self._length_match(target_type)) is not None:
-            return by_length[0].replace(_LENGTH, str(char_length)) if char_length else self.default
+            if char_length is None:
+                return self.default
+            return by_length[0].replace(_LENGTH, str(max(char_length, 1)))
         wanted = normalize_type(target_type)
         for alternative, template in zip(self.alternatives, self._templates, strict=True):
             if wanted == normalize_type(alternative):
@@ -243,6 +247,24 @@ def _national_overflow(source_type: str) -> TypeChoice:
     return _choice(source_type, "NCLOB", (f"VARCHAR2({_LENGTH} CHAR)",), _INLINE_MAY_NOT_FIT, _NATIONAL_TO_VARCHAR2)
 
 
+_ENUM_CHECK = "TYPE_CHOICE_ENUM_CHECK"
+_ENUM_REASON = (
+    "ENUM de MariaDB/MySQL solo admite sus valores; el destino no tiene ENUM: texto sin restricción (por defecto) o "
+    "texto del largo del valor más largo con CHECK (columna IN (...)), que rechaza otro valor"
+)
+
+
+def _enum_check(default: str, template: str) -> TypeChoice:
+    return _choice("ENUM", default, (f"{template}{CHECK_SUFFIX}",), _ENUM_CHECK, _ENUM_REASON)
+
+
+def split_check(target_type: str) -> tuple[str, bool]:
+    """``("VARCHAR(10)", True)`` para ``"VARCHAR(10) CHECK"`` (9.2.0); el tipo tal cual y ``False`` sin el sufijo."""
+    if target_type.upper().endswith(CHECK_SUFFIX):
+        return target_type[: -len(CHECK_SUFFIX)].rstrip(), True
+    return target_type, False
+
+
 def _text_to_sqlserver(source_type: str) -> TypeChoice:
     return _choice(source_type, "NVARCHAR(MAX)", ("VARCHAR(MAX)",), _SMALLER, _TEXT_TO_SQLSERVER)
 
@@ -268,6 +290,7 @@ _TINYINT1 = (
 #: (familia origen, familia destino) → tipo origen → elección.
 _CATALOG: dict[tuple[str, str], dict[str, TypeChoice]] = {
     ("mariadb", "oracle"): {
+        "ENUM": _enum_check("VARCHAR2(255 CHAR)", f"VARCHAR2({_LENGTH} CHAR)"),
         "DATETIME": _choice(
             "DATETIME",
             "DATE",
@@ -453,6 +476,7 @@ _CATALOG: dict[tuple[str, str], dict[str, TypeChoice]] = {
         "XMLTYPE": _choice("XMLTYPE", "XML", ("NVARCHAR(MAX)",), _NATIVE, "XML de SQL Server valida el documento"),
     },
     ("mariadb", "postgresql"): {
+        "ENUM": _enum_check("TEXT", f"VARCHAR({_LENGTH})"),
         "JSON": _choice("JSON", "JSONB", ("JSON",), _NATIVE, "JSONB (binario, indexable) o JSON (conserva el texto)"),
         "TIMESTAMP": _choice(
             "TIMESTAMP",
@@ -464,6 +488,7 @@ _CATALOG: dict[tuple[str, str], dict[str, TypeChoice]] = {
         "TINYINT(1)": _choice("TINYINT(1)", "SMALLINT", ("BOOLEAN",), _BOOLEAN, _TINYINT1),
     },
     ("mariadb", "sqlserver"): {
+        "ENUM": _enum_check("NVARCHAR(255)", f"NVARCHAR({_LENGTH})"),
         "JSON": _choice("JSON", "NVARCHAR(MAX)", ("JSON",), _NATIVE, _JSON_SQLSERVER, _SQLSERVER_JSON),
         "LONGTEXT": _text_to_sqlserver("LONGTEXT"),
         "MEDIUMTEXT": _text_to_sqlserver("MEDIUMTEXT"),
@@ -748,6 +773,7 @@ def choice_for(
 
 
 __all__: list[str] = [
+    "CHECK_SUFFIX",
     "ORACLE_EXTENDED_VARCHAR2",
     "TypeChoice",
     "choice_for",
@@ -758,6 +784,7 @@ __all__: list[str] = [
     "parse_version",
     "raise_unavailable",
     "resolve_overrides",
+    "split_check",
     "type_choices",
     "validate_max_string_size",
 ]

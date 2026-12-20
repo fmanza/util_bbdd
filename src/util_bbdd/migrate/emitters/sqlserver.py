@@ -17,6 +17,7 @@ import re
 
 from .._compat.identifier_rules import MAX_SQLSERVER_IDENTIFIER_LENGTH, truncate_identifier
 from ..ir.models import CanonicalColumn, CanonicalFK, CanonicalRoutine, CanonicalTable, CanonicalView
+from ._check import check_in
 from ._comment_limits import SQLSERVER_COMMENT, fit_comment
 from ._default_fallback import default_fallback_warning
 from ._trailing_comment import external_fk_reason, join_definitions, one_line, with_trailing_comment
@@ -311,6 +312,10 @@ class SQLServerDDLEmitter:
             )
             if fallback_warning is not None and fallback_warning not in col.warnings:
                 col.warnings.append(fallback_warning)
+
+        national = col.target_type.strip().upper().startswith(("NVARCHAR", "NCHAR"))
+        if (check := check_in(_br(col.name), col.check_values, national=national)) is not None:
+            parts.append(check)
 
         line = " ".join(parts)
 
