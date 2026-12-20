@@ -48,6 +48,10 @@
   Hallazgo: UPDATE/DELETE por PK `DATETIME` con milisegundos que no acaban en 0 fallan con pyodbc y mssql_python.
 - Fix de ese hallazgo: `../2026-12-20-fix-mssql-pk-datetime/`. PK de fecha comparada en ms con `CAST`, por OPENJSON y
   por la vía fila a fila; 24/24 combinaciones con los tres drivers (antes fallaban 14).
+- Golden de metadatos (`tests/fixtures/metadata_golden/{postgresql,mysql,mariadb,sqlserver,oracle}.json`): fallaban los
+  cinco desde 9.2.0 porque el IR de `migrate` ganó `enum_values` y `check_values` (L5, `cf9a4598`) sin regenerarlos.
+  Regenerados con `UTIL_BBDD_UPDATE_GOLDEN=1` tras comprobar por programa que, sin esos dos campos, son idénticos a los
+  anteriores y que los dos valen `None` en todas las columnas (el esquema de prueba no tiene `ENUM`). 46 passed.
 
 ## Artefactos generados
 | Artefacto | Ruta | Estado |
