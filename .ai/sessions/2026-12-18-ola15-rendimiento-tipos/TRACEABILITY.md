@@ -258,6 +258,13 @@ Desviaciones del plan:
   deje un plan aplicado) antes de `pytest tests/integration` en la web.
 - **[web/recuentos]**: la estimación de recuentos se descartó «por ahora» en la web (D-4 de
   `2026-12-15-rendimiento-excel-recuentos`); reabrirla es decisión del usuario.
+- **[tests/sqlalchemy.inspect]**: `sqlalchemy.orm` registra al importarse un inspector para `object`
+  (`orm/base.py`, `@inspection._inspects(object)`); desde entonces `sa.inspect()` acepta un MagicMock. Un test con
+  engine falso que llegue a `BulkCrud.reflect_table` pasa o falla según el orden: parchea `reflect_table` (caso
+  `test_same_engine_no_regression`, `15a0e844`).
+- **[migrate/Oracle texto]**: los límites de `NVARCHAR2`, `NCHAR` y `CHAR` están en `OracleTextMixin`
+  (`migrate/transformers/_oracle_strings.py`: `_nvarchar2`, `_fixed_char`, `_overflow`); un transformer `* → Oracle`
+  nuevo los usa en lugar de emitir `NCHAR(n)`/`CHAR(n)` sin límite.
 
 ## Cierre (2026-12-20)
 
