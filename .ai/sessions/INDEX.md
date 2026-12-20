@@ -343,3 +343,5 @@ Cada sesión sigue la estructura de artefactos definida en `TEMPLATE/`.
 | `CLOSED`     | Sesión cerrada con trazabilidad completa            |
 | `ABANDONED`  | Sesión interrumpida; puede tener artefactos parciales |
 | 2026-12-20-r0-inventario-tipos | **R-0 de TY-11** (solo lectura): matriz de tipos por par, 22 contradicciones reales y 12 justificadas (C-1 Oracle `TIMESTAMP WITH TIME ZONE` pierde la zona, C-3 `INTERVAL` como tipo desconocido, C-4 decimal sin precisión, C-5 `TINYINT` en SQL Server, C-6 `DATETIME` a MariaDB sin fracciones), capacidades por motor y huecos G-1–G-4 de la puerta de equivalencia | develop | refactor (R-0) | DONE | `2026-12-20-r0-inventario-tipos/TRACEABILITY.md` |
+
+| 2026-12-20-hotfix-921-oracle-tz-interval | **Hotfix 9.2.1**: Oracle `TIMESTAMP WITH [LOCAL] TIME ZONE` e `INTERVAL` con parámetros en medio usan su entrada del mapa (C-1, C-3 de R-0; antes la zona se perdía en silencio y los intervalos eran «tipo desconocido»); `TYPE_TZ_LOSS` con Oracle y `timezone_policy="naive"`; dorados de migrate regenerados | develop | hotfix | IN_PROGRESS | `2026-12-20-hotfix-921-oracle-tz-interval/TRACEABILITY.md` |

@@ -191,6 +191,23 @@ class TestTypeWarnings:
         src, dst = _col("c", postgresql.TIMESTAMP(timezone=True)), _col("c", sqltypes.DateTime())
         assert _codes(src, dst) == ["TYPE_TZ_LOSS"]
 
+    def test_oracle_zone_read_naive_into_zone_column(self) -> None:
+        """Hotfix 9.2.1: Oracle entrega la fecha con zona sin ella; con ``"naive"`` el destino con zona la reinterpreta."""
+        src = _col("c", oracle.TIMESTAMP(timezone=True))
+        dst = _col("c", postgresql.TIMESTAMP(timezone=True))
+
+        def codes(source: str, policy: str) -> list[str]:
+            return [
+                code
+                for code, _ in type_warnings(
+                    src, dst, "postgresql", empty_string_policy="null", source_dialect=source, timezone_policy=policy
+                )
+            ]
+
+        assert codes("oracle", "naive") == ["TYPE_TZ_LOSS"]
+        assert codes("oracle", "utc") == []
+        assert codes("postgresql", "naive") == []
+
     def test_oracle_empty_string_on_not_null(self) -> None:
         src, dst = _col("c", sqltypes.String(10)), _col("c", sqltypes.String(10), nullable=False)
         assert _codes(src, dst, target="oracle") == ["ORACLE_EMPTY_STRING"]

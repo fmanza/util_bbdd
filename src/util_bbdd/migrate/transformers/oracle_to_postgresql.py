@@ -22,7 +22,7 @@ from ..ir.models import (
     CanonicalView,
     MigrationWarning,
 )
-from ._base_transformer import BaseTransformer
+from ._base_transformer import BaseTransformer, source_base_type
 from ._view_rewriter import rewrite_oracle_view
 
 _NEXTVAL_RE = re.compile(r"\b(\w+)\.NEXTVAL\b", re.IGNORECASE)
@@ -120,7 +120,9 @@ class OracleToPostgreSQLTransformer(BaseTransformer):
                 )
             )
 
-        oracle_base = col.source_type.upper().split("(")[0].strip()
+        # Sin los parámetros pero con lo que va detrás: «TIMESTAMP(6) WITH TIME ZONE» → «TIMESTAMP WITH TIME ZONE» e
+        # «INTERVAL DAY(2) TO SECOND(6)» → «INTERVAL DAY TO SECOND» (hotfix 9.2.1; antes se cortaba en el primer «(»)
+        oracle_base = source_base_type(col.source_type)
 
         if oracle_base == "NUMBER":
             target_type, ddl_comment = resolve_number_type_postgresql(col.precision, col.scale, self._number_fallback)
