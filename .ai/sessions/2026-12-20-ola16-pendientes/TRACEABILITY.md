@@ -32,8 +32,9 @@
 - R-0 (`2726a526`): inventario de tipos en `../2026-12-20-r0-inventario-tipos/` (22 contradicciones reales). De ahí
   salió el hotfix 9.2.1 de C-1 y C-3 (`../2026-12-20-hotfix-921-oracle-tz-interval/`, publicado: PR #47, tag `v9.2.1`).
 - B-1 (W-07, util_bbdd_web): medido y cerrado sin cambios en la imagen por decisión del usuario.
-- B-2 (D-06): `../2026-12-20-d06-ruta-sin-pandas/`. D-06 cerrada; hallazgos H-1 (tuplas antes del DataFrame, −17 % en
-  MariaDB y SQL Server) y H-2 (totales 2–3× Q8) pendientes de decisión.
+- B-2 (D-06): `../2026-12-20-d06-ruta-sin-pandas/`. D-06 cerrada; H-1 (tuplas antes del DataFrame) implementado en
+  `../2026-12-20-h1-dataframe-tuplas/` (−33 % PostgreSQL, −20 % MariaDB, −16 % Oracle, −9 % MySQL); H-2 (totales 2–3× Q8)
+  pendiente de decisión.
 
 ## Artefactos generados
 | Artefacto | Ruta | Estado |

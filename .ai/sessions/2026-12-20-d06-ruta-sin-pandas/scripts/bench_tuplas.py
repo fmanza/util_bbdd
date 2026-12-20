@@ -1,4 +1,8 @@
-"""B-2: bench_dump con _read_chunks construyendo el DataFrame desde tuplas (parche en proceso; src/ sin tocar)."""
+"""B-2: bench_dump con _read_chunks construyendo el DataFrame desde tuplas (parche en proceso; src/ sin tocar).
+
+NO FUNCIONA: ``run`` lanza un subproceso ``one`` por medición y el parche no llega a él. Corregido en
+``../../2026-12-20-h1-dataframe-tuplas/scripts/bench_antes.py`` (envoltorio de ``one`` con contador).
+"""
 import sys
 import pandas as pd
 sys.path.insert(0, "scripts")

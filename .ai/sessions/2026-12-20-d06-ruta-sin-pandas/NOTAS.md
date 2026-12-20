@@ -7,19 +7,35 @@ pandas 3.1.2, numpy 2.5.5, SQLAlchemy 2.1.10. Mismos datos y método que Q8
 
 ## 1. Volcado completo
 
-Mediana de 2 repeticiones; 20/20 con verificación (COUNT y SUM(PK)) e identidad correctas. «Con tuplas» es el mismo
-banco con el lector construyendo el DataFrame desde tuplas (§ 3), parcheado en el proceso del banco
-(`scripts/bench_tuplas.py`); `src/` no se ha tocado.
+> **Corrección (2026-12-20, sesión `../2026-12-20-h1-dataframe-tuplas/`)**: la primera versión de estas notas daba
+> una columna «con tuplas» (−17 % en MariaDB y SQL Server) medida con `scripts/bench_tuplas.py`. Esa medición **no
+> aplicaba el parche**: `bench_dump.py run` lanza un subproceso `one` por medición, que importa la librería sin el
+> parche. Las dos tandas midieron el mismo código, así que su diferencia es solo variación entre tandas. El A/B
+> válido, con el parche dentro de cada medición y alternado en la misma tanda, está abajo.
 
-| Motor | Q8 (v0.16.1, 2026-09) | Hoy | Hoy, con tuplas | Δ con tuplas | Repeticiones (hoy / con tuplas) |
-|---|---|---|---|---|---|
-| PostgreSQL | 12,6 s | 36,4 s | 35,7 s | −2 % (ruido) | 36,3 · 36,5 / 37,2 · 34,2 |
-| MariaDB | 30,6 s | 76,9 s | 63,7 s | **−17 %** | 78,5 · 75,3 / 64,3 · 63,2 |
-| MySQL | 39,0 s | 72,5 s | 68,3 s | −6 % (ruido) | 74,9 · 70,2 / 65,5 · 71,0 |
-| SQL Server (pymssql) | 59,1 s | 112,7 s | 93,8 s | **−17 %** | 117,2 · 108,2 / 95,9 · 91,8 |
-| Oracle | 43,1 s | 96,0 s | 93,9 s | −2 % (ruido) | 96,6 · 95,5 / 96,3 · 91,4 |
+Mediana de 2 repeticiones; todas con verificación (COUNT y SUM(PK)) e identidad correctas.
 
-«Ruido»: los intervalos de las dos repeticiones se solapan. En MariaDB y SQL Server no se solapan.
+| Motor | Q8 (v0.16.1, 2026-09) | Hoy, tanda 1 | Hoy, tanda 2 (mismo código) | Diferencia entre tandas |
+|---|---|---|---|---|
+| PostgreSQL | 12,6 s | 36,4 s | 35,7 s | −2 % |
+| MariaDB | 30,6 s | 76,9 s | 63,7 s | −17 % |
+| MySQL | 39,0 s | 72,5 s | 68,3 s | −6 % |
+| SQL Server (pymssql) | 59,1 s | 112,7 s | 93,8 s | −17 % |
+| Oracle | 43,1 s | 96,0 s | 93,9 s | −2 % |
+
+El mismo código varía hasta un 17 % de una tanda a otra en este banco: solo vale comparar dentro de la misma tanda,
+alternando.
+
+**A/B válido de H-1** (`../2026-12-20-h1-dataframe-tuplas/`, misma tanda, alternado por motor y repetición; en cada
+medición «antes» el parche confirma que pasaron por él los 700 lotes):
+
+| Motor | Antes (filas `Row`) | Después (tuplas) | Δ | Repeticiones (antes / después) |
+|---|---|---|---|---|
+| PostgreSQL | 33,8 s | 22,6 s | **−33 %** | 34,1 · 33,5 / 23,5 · 21,8 |
+| MariaDB | 65,6 s | 52,5 s | **−20 %** | 64,3 · 67,0 / 51,5 · 53,5 |
+| Oracle | 93,6 s | 78,7 s | **−16 %** | 95,6 · 91,6 / 81,3 · 76,2 |
+| MySQL | 67,6 s | 61,3 s | **−9 %** | 69,6 · 65,5 / 61,0 · 61,7 |
+| SQL Server (pymssql) | 91,8 s | 91,2 s | ≈ 0 (ruido) | 92,7 · 91,0 / 89,9 · 92,6 |
 
 Los totales de hoy son 2–3 veces los de Q8. No es comparable en absoluto: cambian Python (3.12 → 3.15), SQLAlchemy
 (2.0 → 2.1) y la carga de Docker (8 contenedores del banco en una VM de 7,6 GiB). En § 2, la parte que es CPU pura de
@@ -65,31 +81,30 @@ filas en `src/`.
 ## 4. Cota de la ruta sin pandas (D-06), con las tuplas ya aplicadas
 
 Lo que quedaría por quitar con una ruta sin DataFrame, para las 3 tablas (3,5M filas): `df` desde tuplas (≈ 1,0 s),
-`rebatch` (0,2–0,4 s) y `records − tuples`:
+`rebatch` (0,2–0,4 s) y `records − tuples`, frente al total «después» del A/B de § 1:
 
 | Motor | Total con tuplas | Cota de la ganancia | % |
 |---|---|---|---|
-| PostgreSQL | 35,7 s | ≈ 3,7 s | ≈ 10 % |
-| MariaDB | 63,7 s | ≈ 3,5 s | ≈ 5 % |
-| MySQL | 68,3 s | ≈ 3,1 s | ≈ 5 % |
-| SQL Server | 93,8 s | ≈ 2,8 s | ≈ 3 % |
-| Oracle | 93,9 s | ≈ 2,7 s | ≈ 3 % |
+| PostgreSQL | 22,6 s | ≈ 3,7 s | ≈ 16 % |
+| MariaDB | 52,5 s | ≈ 3,5 s | ≈ 7 % |
+| MySQL | 61,3 s | ≈ 3,1 s | ≈ 5 % |
+| SQL Server | 91,2 s | ≈ 2,8 s | ≈ 3 % |
+| Oracle | 78,7 s | ≈ 2,7 s | ≈ 3 % |
 
-Es una cota superior, como en Q8: suma CPU como si todo estuviera en el camino crítico. En PostgreSQL, quitar 17 s de
-CPU de `df` no movió el total (§ 1), así que el camino crítico allí no es la preparación. La ruta sin pandas seguiría
+Es una cota superior, como en Q8: suma CPU como si todo estuviera en el camino crítico. La ruta sin pandas seguiría
 teniendo que alinear columnas, quitar la PK autoincremental, restaurar binarios y normalizar valores, y habría que
 llevarla a las 4 estrategias de INSERT, a `ParallelBulkLoader` y a los tests de fidelidad (riesgo medio-alto, Q8 § 3).
 
 ## 5. Conclusión
 
-- **D-06 se cierra**: la condición de salida del plan (mejora clara sobre Q8: ≈ 15 % en PostgreSQL, 3–7 % en el resto)
-  no se cumple. La cota es ≈ 10 % en PostgreSQL, donde además la preparación no es el camino crítico, y 3–5 % en el
-  resto.
+- **D-06 se cierra**: la condición de salida del plan era una mejora clara sobre Q8 (≈ 15 % en PostgreSQL, 3–7 % en el
+  resto). La cota, con H-1 aplicado, es la misma que la de Q8 (≈ 16 % en PostgreSQL, 3–7 % en el resto), no mayor, y
+  sigue siendo una cota superior con el mismo esfuerzo y riesgo.
 - **Hallazgo nuevo (H-1)**: convertir las filas a tuplas antes del DataFrame en `_read_chunks`
-  (`pd.DataFrame(list(map(tuple, rows)), columns=keys, dtype=object)`) da el mismo DataFrame y mide −17 % en el
-  volcado a MariaDB y a SQL Server; en PostgreSQL, MySQL y Oracle, dentro del ruido. Es un cambio de una línea en un
-  punto; como cambio de rendimiento va por su propia sesión (`perf(dump)`), con test de equivalencia del DataFrame.
-- **Pregunta abierta (H-2)**: los totales son 2–3 veces los de Q8. Con lo medido, se explica sobre todo por el
-  entorno (CPU pura de Python 1,5–1,9×, lectura 1,0–6,6× según motor), pero no se ha descartado una regresión de la
-  librería entre v0.16.1 y 9.2.1. Para separarlo: medir un tag antiguo compatible con Python 3.15 y `v9.2.1` en el
-  mismo entorno y la misma tanda.
+  (`pd.DataFrame(list(map(tuple, rows)), columns=keys, dtype=object)`) da el mismo DataFrame y, medido en A/B válido,
+  baja el volcado completo −33 % en PostgreSQL, −20 % en MariaDB, −16 % en Oracle y −9 % en MySQL; en SQL Server, sin
+  cambio. Implementado en su propia sesión (`../2026-12-20-h1-dataframe-tuplas/`).
+- **Pregunta abierta (H-2)**: los totales son 2–3 veces los de Q8. Con lo medido, se explica en parte por el entorno
+  (CPU pura de Python 1,5–1,9×, lectura 1,0–6,6× según motor) y en parte por H-1, pero no se ha descartado otra
+  regresión de la librería entre v0.16.1 y 9.2.1. Para separarlo: medir un tag antiguo compatible con Python 3.15 y la
+  versión actual en el mismo entorno y la misma tanda, alternando.
