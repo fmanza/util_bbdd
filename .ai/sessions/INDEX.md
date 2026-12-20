@@ -342,3 +342,4 @@ Cada sesión sigue la estructura de artefactos definida en `TEMPLATE/`.
 | `IN_PROGRESS`| Sesión activa; al menos una fase en ejecución      |
 | `CLOSED`     | Sesión cerrada con trazabilidad completa            |
 | `ABANDONED`  | Sesión interrumpida; puede tener artefactos parciales |
+| 2026-12-20-r0-inventario-tipos | **R-0 de TY-11** (solo lectura): matriz de tipos por par, 22 contradicciones reales y 12 justificadas (C-1 Oracle `TIMESTAMP WITH TIME ZONE` pierde la zona, C-3 `INTERVAL` como tipo desconocido, C-4 decimal sin precisión, C-5 `TINYINT` en SQL Server, C-6 `DATETIME` a MariaDB sin fracciones), capacidades por motor y huecos G-1–G-4 de la puerta de equivalencia | develop | refactor (R-0) | DONE | `2026-12-20-r0-inventario-tipos/TRACEABILITY.md` |
