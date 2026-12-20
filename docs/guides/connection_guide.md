@@ -311,6 +311,11 @@ conn_params = {"host": "localhost", "user": "app", "password": "pwd", "database"
 
 El cifrado de MariaDB se configura con `tls_mode` (ver [TLS](#tls-tls_mode)).
 
+Desde 9.3.0 las conexiones MariaDB (sync, pool y async) se abren siempre con `local_infile=False`, y `conn_params` no
+puede cambiarlo: con la capacidad activa, durante un `LOAD DATA LOCAL INFILE` el servidor puede pedir cualquier otro
+fichero del cliente. Un `LOAD DATA LOCAL INFILE` propio a través de la librería falla con «local infile capability».
+MySQL (PyMySQL y aiomysql) ya lo dejaba desactivado.
+
 #### **`encoding_errors`** (retirado en 5.0.0)
 
 Ningún driver de MariaDB lo admite: MariaDB Connector/Python 1.1.14 (la última versión) rechaza `encoding_errors`

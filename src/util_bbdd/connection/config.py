@@ -189,6 +189,14 @@ def _session_timeouts(db_type: str, query_timeout: int, lock_timeout: int) -> tu
 
 @dataclass(frozen=True)
 class MariaDBConnectionConfig:
+    """Parámetros de conexión MariaDB para ``mariadb.connect`` / ``ConnectionPool`` y aiomysql (lista blanca).
+
+    ``to_driver_kwargs`` envía siempre ``local_infile=False`` (9.3.0): MariaDB Connector/Python lo deja activo por
+    defecto, y con él un servidor hostil (o un atacante en la red, sin TLS) puede llevarse otro fichero del cliente
+    cuando se ejecuta un ``LOAD DATA LOCAL INFILE``. ``local_infile`` y ``client_flag`` no se aceptan en
+    ``conn_params``.
+    """
+
     host: str
     user: str
     password: str = field(repr=False)  # fuera de repr: tracebacks, depuradores, Sentry
@@ -308,6 +316,8 @@ class MariaDBConnectionConfig:
             "charset": self.charset,
             # SET NAMES utf8mb4 por defecto (SQL de conn_params: frontera de confianza) más los tiempos (8.1.0)
             "init_command": self.session_init_command,
+            # Connector/Python anuncia CLIENT_LOCAL_FILES por defecto: se apaga siempre (security-review de B-5, S-1)
+            "local_infile": False,
         }
         if self.unix_socket:
             payload["unix_socket"] = self.unix_socket

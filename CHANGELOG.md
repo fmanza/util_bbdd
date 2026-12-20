@@ -26,6 +26,18 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 - **`BulkCrud` en SQL Server: UPDATE y DELETE por una PK de fecha.** Con pyodbc y mssql-python, `bulk_update_from_df` y `bulk_delete_from_df` no encontraban las filas cuya PK `DATETIME`/`SMALLDATETIME` tenía milisegundos que no acaban en 0 (`.997`, `.123`): el driver envía el valor como `datetime2` y SQL Server lo comparaba sin redondearlo al valor guardado (`.997` es `.9966667`). Ahora la PK se compara truncada a milisegundos y convertida al tipo de la columna en el servidor (`CAST(… AS DATETIME)`, sobre el parámetro: se sigue buscando por el índice), por OPENJSON y por la vía fila a fila, con los tres drivers. Además, el UPDATE y el DELETE por OPENJSON admiten PK de fecha (antes iban fila a fila) y el DELETE de pymssql con PK `DATETIME2` de microsegundos (que pymssql cortaba a milisegundos en el `IN`) y con PK `SMALLDATETIME` encuentra todas las filas. Medido: 24 combinaciones (3 drivers × 4 formas de PK × 2 vías); antes fallaban 14. Sesión `2026-12-20-fix-mssql-pk-datetime`.
 - **`BulkCrud` en Oracle 11.2 (modo thick): ORA-24816 con LOB de más de 4000.** Una tabla con un `CLOB`, `NCLOB` o `BLOB` de más de 4000 caracteres/bytes seguido de un `NVARCHAR2`, `CHAR` o `NCHAR` no se podía insertar ni actualizar (ni volcar hacia ella): Oracle 11 no admite un texto ligado por tipo detrás de un LOB, y SQLAlchemy liga así los `NVARCHAR2` y sigue el orden de la tabla. Ahora, en Oracle, el INSERT lleva las columnas LOB al final y el UPDATE también en el `SET` (el orden de las columnas no cambia el resultado; sin cambios en tablas sin LOB ni en otros motores). Sigue fallando en Oracle 11 el UPDATE de una columna LOB cuando la PK es `NVARCHAR2`, `CHAR` o `NCHAR` (el `WHERE` va detrás del `SET`; ver la guía de problemas frecuentes). Oracle 12 y posteriores no tienen la restricción. Verificado en Oracle 11.2 (Instant Client 19c) y Oracle 23. Sesión `2026-12-20-fix-oracle11-clob`.
 
+### Security
+
+- **MariaDB (Connector/Python, sync y pool): `local_infile` desactivado siempre.** El conector anuncia por defecto la
+  capacidad de enviar ficheros del cliente (`CLIENT_LOCAL_FILES`) y la librería no la apagaba: un
+  `LOAD DATA LOCAL INFILE` ejecutado con la conexión de la librería subía el fichero, y un servidor hostil (o un atacante
+  en la red; MariaDB usa `tls_mode="disable"` por defecto) podía pedir **otro** fichero del cliente en su lugar.
+  Ahora `MariaDBConnectionConfig` envía `local_infile=False` a `mariadb.connect`, `mariadb.ConnectionPool` y aiomysql,
+  y `conn_params` no puede activarlo. Las consultas normales no estaban expuestas (el conector rechaza peticiones de
+  fichero fuera de un `LOAD DATA LOCAL`). MySQL (PyMySQL/aiomysql) ya lo tenía desactivado. Cambio de comportamiento:
+  un `LOAD DATA LOCAL INFILE` propio contra MariaDB a través de la librería falla ahora («local infile capability»).
+  Sesión `2026-12-20-p06-load-data-local` (S-1 del `/security-review` de B-5).
+
 ## [9.2.1] - 2026-12-20
 
 ### Corregido

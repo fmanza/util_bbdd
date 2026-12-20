@@ -380,7 +380,9 @@ de tipos. Lo añadió la ola 15 (util_bbdd 9.1.0) para medir L1.2 (adaptador por
 - **Conexiones**: las mismas variables `UTIL_BBDD_BENCH_<MOTOR>_URL` del banco anterior.
 - **Aislamiento**: cada medición corre en un subproceso, con su memoria pico propia.
 - **Fases**: el tiempo se desglosa con la instrumentación de `bench_dump.py`. Con destino PostgreSQL o MariaDB, la
-  escritura cuenta dentro de `prep_derived`, porque allí la carga va por la vía nativa (COPY o LOAD DATA).
+  escritura cuenta dentro de `prep_derived`: `write` mide `BatchStatementExecutor.execute`, y allí la carga va por la
+  estrategia nativa del driver, fuera de él (COPY en PostgreSQL; `executemany` de MariaDB Connector/Python en
+  MariaDB).
 - **Verificación**: un hash SHA-256 de todas las filas (`id`, `payload`, `doc` y `js`), en origen y destino. Una
   medición que no verifica cuenta como error en el resumen (columna `OK/n`).
 
