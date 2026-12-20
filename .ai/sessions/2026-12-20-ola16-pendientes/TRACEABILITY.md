@@ -10,6 +10,7 @@
 ## Solicitud recibida
 1. (2026-12-20) «Pendiene de la ola 16. PLAN y AUDIT_PLAN»
 2. (2026-12-20) «Incluir Backlog con condición de entrada (Fase B), una sesión por elemento:»
+3. (2026-12-20) «Sí, apruebo con tus recomendaciones y súbelo. D-1, URLs de los motores de prueba: las sacas tu»
 
 ## Contexto aportado
 - Ver `00_CONTEXT_SNAPSHOT.md`.
@@ -26,7 +27,7 @@
 | PLAN + AUDIT_PLAN | `.ai/sessions/2026-12-20-ola16-pendientes/PLAN_AUDIT_PLAN.md` | emitido |
 
 ## Veredicto final
-Veredicto: GO_CONDICIONAL (pendiente de aprobación de D-1 a D-6)
+Veredicto: GO (aprobado el 2026-12-20; D-1 = b, D-2 a D-6 según recomendación)
 
 ## Directrices para Futuras IAs
 - **[migrate/TY-11]**: la puerta de equivalencia v1 = v2 compara DDL, avisos, `type_choices`, `value_adapters` y huella,

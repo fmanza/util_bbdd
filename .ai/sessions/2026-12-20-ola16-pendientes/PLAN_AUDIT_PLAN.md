@@ -8,7 +8,9 @@
   - I: commits `test:` sin versión;
   - R: `/refactor`;
   - B: un spike o `/new-feature` por elemento.
-- **Estado**: pendiente de aprobación (decisiones D-1 a D-6 en § 5).
+- **Estado**: **aprobado** por el usuario el 2026-12-20 con las recomendaciones de D-2 a D-6. D-1 = b): las URLs
+  se componen desde `docker-compose.bench.yml` (contenedores de prueba locales), solo en variables de entorno de la
+  sesión, nunca en el repositorio. IMPLEMENT del bloque I en curso.
 
 ---
 
