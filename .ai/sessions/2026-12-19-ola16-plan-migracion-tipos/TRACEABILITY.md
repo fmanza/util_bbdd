@@ -165,5 +165,5 @@ Veredicto: GO, publicado.
 - Ejecución de volcado `01MA9618P32211HDB02H0NWH1J` (web 3.3.1, util_bbdd 9.1.1, con más `read_timeout`): 40 de 40
   constraints activas; confirma la causa del hotfix.
 
-Pendientes:
-- Integración de L5 y caso `EXTENDED` de L4 sin ejecutar (sin URLs de bancos; Oracle del banco en `STANDARD`).
+Pendientes: ninguno. La integración de L5 (PostgreSQL, SQL Server y Oracle) y el caso `EXTENDED` de L4 se ejecutaron el
+2026-12-20 en la sesión `2026-12-20-ola16-pendientes` (I-1 `5edb6ff0`, I-2 `60c27aba`; 9 passed).

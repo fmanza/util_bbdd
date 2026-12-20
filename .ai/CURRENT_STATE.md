@@ -159,7 +159,7 @@ en `zensical.toml`, sin `mkdocs.yml` ni plugins de MkDocs; el ZIP offline lo hac
 
 ## Próximos pasos
 
-**Tras v9.2.0** (2026-12-20): ola 16 (`2026-12-19-ola16-plan-migracion-tipos`). Publicada con util_bbdd_web 3.4.0 (H6 y H7 hechos el mismo día; desplegada en el servidor local). Pendiente: Fase R (TY-11, `/refactor`) y Fase B con su propia sesión; ejecutar la integración de L5 y el caso `EXTENDED` de L4 cuando haya banco.
+**Tras v9.2.0** (2026-12-20): ola 16 (`2026-12-19-ola16-plan-migracion-tipos`). Publicada con util_bbdd_web 3.4.0 (H6 y H7 hechos el mismo día; desplegada en el servidor local). Pendiente: Fase R (TY-11, `/refactor`) y Fase B con su propia sesión. Integración de L5 y caso `EXTENDED` de L4 hechos (sesión `2026-12-20-ola16-pendientes`, bloque I: 9 passed contra el banco; Oracle `EXTENDED` aparte en `docker-compose.bench-oracle-extended.yml`).
 
 **Tras v9.1.1** (2026-12-20): publicadas util_bbdd 9.1.1 (PR #45, tag `v9.1.1`, wheel con su `.sha256`) y util_bbdd_web 3.3.1, que la fija (tag `v3.3.1`, desplegada en local). Resueltos: `NVARCHAR(2001..4000)` → Oracle y el test inestable `test_same_engine_no_regression`; L1.4 (pyodbc con `(max)`) medida con ODBC 18 el 2026-12-19 y descartada. Siguiente: ola 16 (`2026-12-19-ola16-plan-migracion-tipos`).
 
