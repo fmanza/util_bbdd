@@ -54,6 +54,8 @@
   anteriores y que los dos valen `None` en todas las columnas (el esquema de prueba no tiene `ENUM`). 46 passed.
 - ORA-24816 en Oracle 11: `../2026-12-20-fix-oracle11-clob/`. Los LOB van al final del INSERT y del `SET` en Oracle;
   verificado en Oracle 11.2 thick y 23. Hallazgo previo: 7 tests de `bulk` no pasan en Oracle 11 (pendiente aparte).
+- B-5 (P-06): `../2026-12-20-p06-load-data-local/`. `/security-review`: S-1 (MariaDB con `local_infile` activo por
+  defecto) remediado en `security(connection)`. Spike: 1M filas, mejor cota −28 % (corte −30 %) → cerrado sin código.
 
 ## Artefactos generados
 | Artefacto | Ruta | Estado |
@@ -66,6 +68,7 @@
 | B-4 | `.ai/sessions/2026-12-20-p04-mssql-python/` | completado (en `[Unreleased]`, 9.3.0) |
 | Fix PK de fecha (SQL Server) | `.ai/sessions/2026-12-20-fix-mssql-pk-datetime/` | completado (en `[Unreleased]`, 9.3.0) |
 | Fix ORA-24816 (Oracle 11) | `.ai/sessions/2026-12-20-fix-oracle11-clob/` | completado (en `[Unreleased]`, 9.3.0) |
+| B-5 (P-06) `LOAD DATA LOCAL` | `.ai/sessions/2026-12-20-p06-load-data-local/` | S-1 remediado (9.3.0); B-5 cerrado sin código |
 
 ## Veredicto final
 Veredicto: GO (aprobado el 2026-12-20; D-1 = b, D-2 a D-6 según recomendación)

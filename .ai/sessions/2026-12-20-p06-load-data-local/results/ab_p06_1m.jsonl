@@ -1,0 +1,18 @@
+{"tanda": 1, "ronda": 1, "variant": "connector", "rows": 1000000, "seconds": 13.006, "count": 1000000, "sum_ok": true, "strategy": "MariaDBConnectorInsertStrategy"}
+{"tanda": 1, "ronda": 1, "variant": "load_local", "rows": 1000000, "seconds": 13.45, "count": 1000000, "sum_ok": true, "strategy": "LOAD DATA LOCAL (b\u00fafer), avisos=0"}
+{"tanda": 1, "ronda": 1, "variant": "load_local_1lote", "rows": 1000000, "seconds": 13.791, "count": 1000000, "sum_ok": true, "strategy": "LOAD DATA LOCAL (b\u00fafer), avisos=0"}
+{"tanda": 1, "ronda": 2, "variant": "connector", "rows": 1000000, "seconds": 10.763, "count": 1000000, "sum_ok": true, "strategy": "MariaDBConnectorInsertStrategy"}
+{"tanda": 1, "ronda": 2, "variant": "load_local", "rows": 1000000, "seconds": 13.607, "count": 1000000, "sum_ok": true, "strategy": "LOAD DATA LOCAL (b\u00fafer), avisos=0"}
+{"tanda": 1, "ronda": 2, "variant": "load_local_1lote", "rows": 1000000, "seconds": 13.509, "count": 1000000, "sum_ok": true, "strategy": "LOAD DATA LOCAL (b\u00fafer), avisos=0"}
+{"tanda": 1, "ronda": 3, "variant": "connector", "rows": 1000000, "seconds": 10.209, "count": 1000000, "sum_ok": true, "strategy": "MariaDBConnectorInsertStrategy"}
+{"tanda": 1, "ronda": 3, "variant": "load_local", "rows": 1000000, "seconds": 13.265, "count": 1000000, "sum_ok": true, "strategy": "LOAD DATA LOCAL (b\u00fafer), avisos=0"}
+{"tanda": 1, "ronda": 3, "variant": "load_local_1lote", "rows": 1000000, "seconds": 13.745, "count": 1000000, "sum_ok": true, "strategy": "LOAD DATA LOCAL (b\u00fafer), avisos=0"}
+{"tanda": 2, "ronda": 1, "variant": "connector", "rows": 1000000, "seconds": 10.372, "count": 1000000, "sum_ok": true, "strategy": "MariaDBConnectorInsertStrategy"}
+{"tanda": 2, "ronda": 1, "variant": "load_local", "rows": 1000000, "seconds": 15.57, "count": 1000000, "sum_ok": true, "strategy": "LOAD DATA LOCAL (b\u00fafer), avisos=0"}
+{"tanda": 2, "ronda": 1, "variant": "load_local_1lote", "rows": 1000000, "seconds": 18.274, "count": 1000000, "sum_ok": true, "strategy": "LOAD DATA LOCAL (b\u00fafer), avisos=0"}
+{"tanda": 2, "ronda": 2, "variant": "connector", "rows": 1000000, "seconds": 10.26, "count": 1000000, "sum_ok": true, "strategy": "MariaDBConnectorInsertStrategy"}
+{"tanda": 2, "ronda": 2, "variant": "load_local", "rows": 1000000, "seconds": 12.969, "count": 1000000, "sum_ok": true, "strategy": "LOAD DATA LOCAL (b\u00fafer), avisos=0"}
+{"tanda": 2, "ronda": 2, "variant": "load_local_1lote", "rows": 1000000, "seconds": 15.66, "count": 1000000, "sum_ok": true, "strategy": "LOAD DATA LOCAL (b\u00fafer), avisos=0"}
+{"tanda": 2, "ronda": 3, "variant": "connector", "rows": 1000000, "seconds": 10.476, "count": 1000000, "sum_ok": true, "strategy": "MariaDBConnectorInsertStrategy"}
+{"tanda": 2, "ronda": 3, "variant": "load_local", "rows": 1000000, "seconds": 14.026, "count": 1000000, "sum_ok": true, "strategy": "LOAD DATA LOCAL (b\u00fafer), avisos=0"}
+{"tanda": 2, "ronda": 3, "variant": "load_local_1lote", "rows": 1000000, "seconds": 13.622, "count": 1000000, "sum_ok": true, "strategy": "LOAD DATA LOCAL (b\u00fafer), avisos=0"}
