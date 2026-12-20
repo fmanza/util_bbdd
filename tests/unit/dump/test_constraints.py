@@ -261,6 +261,70 @@ class TestConstraintManagerMariaDB:
         assert "NOT EXISTS" in sql
         assert sql.endswith("LIMIT 1")
 
+    def test_lost_connection_does_not_leave_the_other_fks_unverified(self) -> None:
+        """Hotfix (ejecución 01MA8FB2… de util_bbdd_web): una consulta de huérfanos que supera ``read_timeout`` pierde
+        la conexión; sin ``rollback()`` las FK siguientes fallaban en cadena («Can't reconnect until invalid
+        transaction is rolled back») y quedaban ``unverified`` sin comprobarse."""
+        from sqlalchemy.exc import InterfaceError, PendingRollbackError
+
+        class _Conn:
+            """Como un ``Connection`` de SQLAlchemy tras invalidarse: rechaza todo hasta ``rollback()``."""
+
+            def __init__(self) -> None:
+                self.invalid = False
+                self.calls = 0
+
+            def __enter__(self) -> _Conn:
+                return self
+
+            def __exit__(self, *_: object) -> bool:
+                return False
+
+            def execute(self, _sql: object) -> MagicMock:
+                self.calls += 1
+                if self.invalid:
+                    raise PendingRollbackError("Can't reconnect until invalid transaction is rolled back.")
+                if self.calls == 1:
+                    self.invalid = True
+                    raise InterfaceError(
+                        "SELECT 1 …",
+                        {},
+                        Exception("Lost connection to server during query"),
+                        connection_invalidated=True,
+                    )
+                result = MagicMock()
+                result.first.return_value = None
+                return result
+
+            def rollback(self) -> None:
+                self.invalid = False
+
+        engine = _make_engine("mariadb")
+        engine.dialect.identifier_preparer.quote_identifier.side_effect = lambda name: name
+        engine.connect.return_value = _Conn()
+        fks = {
+            "big": [SimpleNamespace(name="fk_big", columns=["a"], ref_schema=None, ref_table="p", ref_columns=["id"])],
+            "small": [
+                SimpleNamespace(name=f"fk_{i}", columns=["b"], ref_schema=None, ref_table="q", ref_columns=["id"])
+                for i in range(2)
+            ],
+        }
+        snapshot = SimpleNamespace(foreign_keys=lambda table: fks.get(table, []))
+        with (
+            patch("util_bbdd.dump._constraints.event"),
+            patch.object(ConstraintManager, "_snapshot", return_value=snapshot),
+        ):
+            mgr = ConstraintManager(engine, validate_fks_after=True)
+            mgr.disable_all(tables=["big", "small"])
+            results = mgr.enable_all()
+
+        assert [(r.constraint_name, r.status) for r in results] == [
+            ("fk_big", "unverified"),
+            ("fk_0", "enabled"),
+            ("fk_1", "enabled"),
+        ]
+        assert "read_timeout" in (results[0].error_msg or "")
+
     def test_enable_without_prior_disable_returns_empty(self):
         engine = _make_engine("mariadb")
         with patch("util_bbdd.dump._constraints.event"):

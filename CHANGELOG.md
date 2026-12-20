@@ -37,6 +37,11 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 - **Límite de `RAW` según `oracle_max_string_size`** (L4): `VARBINARY(n)` de SQL Server y MariaDB/MySQL, y `BINARY(n)`
   de SQL Server, van a `RAW(n)` hasta 2000 bytes con `4000` y hasta 32767 con `32767` (antes siempre 2000); por encima,
   `BLOB`.
+- **Volcado a MariaDB/MySQL, `validate_fks_after`** (hotfix): si la comprobación de huérfanos de una FK perdía la
+  conexión (p. ej. una tabla grande que tarda más que el `read_timeout` de 30 s por defecto), las FK siguientes
+  quedaban `"unverified"` en cadena («Can't reconnect until invalid transaction is rolled back») sin comprobarse. Ahora
+  se hace `rollback()` y se siguen comprobando; el mensaje de la FK afectada dice que suba `read_timeout` o la compruebe
+  a mano.
 
 ### Cambios de comportamiento
 
