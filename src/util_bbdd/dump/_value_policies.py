@@ -253,9 +253,20 @@ def _zero_date_step(values: list[Any]) -> list[Any]:
 
 
 def type_warnings(
-    src: Mapping[str, Any], dst: Mapping[str, Any], target_dialect: str, *, empty_string_policy: str
+    src: Mapping[str, Any],
+    dst: Mapping[str, Any],
+    target_dialect: str,
+    *,
+    empty_string_policy: str,
+    source_dialect: str = "",
+    timezone_policy: str = "naive",
 ) -> list[tuple[str, str]]:
-    """``[(código, mensaje)]`` de la pareja de columnas (L3.1). No consulta datos."""
+    """``[(código, mensaje)]`` de la pareja de columnas (L3.1). No consulta datos.
+
+    ``TYPE_TZ_LOSS`` también sale con una fecha con zona de Oracle hacia una columna con zona si ``timezone_policy`` es
+    ``"naive"``: Oracle la entrega sin zona (hotfix 9.2.1, desde que ``migrate`` crea ``TIMESTAMPTZ``/``DATETIMEOFFSET``
+    para ``TIMESTAMP WITH TIME ZONE``).
+    """
     found: list[tuple[str, str]] = []
     st, tt = src.get("type"), dst.get("type")
     name = src["name"]
@@ -272,6 +283,14 @@ def type_warnings(
         found.append(("TYPE_LOB_TO_VARCHAR", f"{name}: LOB a una columna de {dst_len}"))
     if _has_timezone(src) and isinstance(tt, sqltypes.DateTime) and not _has_timezone(dst):
         found.append(("TYPE_TZ_LOSS", f"{name}: fecha con zona a una columna sin zona"))
+    elif source_dialect == "oracle" and timezone_policy == "naive" and _has_timezone(src) and _has_timezone(dst):
+        found.append(
+            (
+                "TYPE_TZ_LOSS",
+                f"{name}: Oracle entrega la fecha con zona sin ella (timezone_policy='naive'); el destino la guarda en la "
+                "zona de su sesión. timezone_policy='utc' conserva el instante",
+            )
+        )
     if (
         target_dialect == "oracle"
         and empty_string_policy == "null"

@@ -6,7 +6,7 @@
 - rama: `feat/ola16-plan-migracion-tipos` en los dos repositorios (util_bbdd desde `ef89d96d`, 9.1.1; web desde
   `develop` tras W-0)
 - skill: new_feature, coordinada con util_bbdd_web
-- fase: VERSION (H5: commit de release 9.2.0; publicación pendiente de confirmar)
+- fase: VERSION cerrada (util_bbdd 9.2.0 y web 3.4.0 publicadas y desplegada la web en local, 2026-12-20)
 
 ## Solicitud recibida
 1. «Queremos inlcuir mejoras en "Plan de migración DDL" con los utiomos cambio introducidos con los tipo de datos. Dame
@@ -68,9 +68,9 @@
 | W-2 tipo real de los *fallback* | web | `f473244` | backend: 3 tests nuevos, suite 1096 passed, 111 skipped; vitest de migrate 16 passed; `tsc` y `eslint` limpios |
 | Hotfix `validate_fks_after` | librería | `c65cdbb7` | test que reproduce la cascada (falla sin el arreglo); SQLAlchemy real: tras `invalidate()` da «Can't reconnect until invalid transaction is rolled back» y `rollback()` lo resuelve; suite 8479 passed, 781 skipped (`build/logs/ola16_hotfix_pytest.txt`) |
 | Hotfix `Badge` recortado | web | `a73a0c0` | test con el estilo en línea de `NO_CLIP_BADGE` (falla sin el arreglo); vitest de `dump` 14 passed |
-| H4 · W-4 tipos según `MAX_STRING_SIZE` | web (`wip/ola16`, local) | `c4d29b7` | contra la librería local; test de API (4000/32767/422) y vitest (quitar y avisar); contrato regenerado |
-| H4 · W-5 aviso de longitud traducido | web (`wip/ola16`, local) | `1cddfdb` | plan real MariaDB → Oracle con `code` y `proposals` (texto `VARCHAR2(5000 CHAR)`, binario `RAW(3000)`, sin propuesta por encima de 32767) |
-| H4 · W-6 motivos y ayuda | web (`wip/ola16`, local) | `e7e3c8f` | Suites de H4 con la librería local: backend 1098 passed, 111 skipped (`util_bbdd_web/build/logs/ola16_h4_backend_pytest.txt`); frontend 366 passed + 6 *timeouts* por carga, que pasan al repetirlos (44 passed); `zensical build --strict` limpio. W-6: replanificación con `VARCHAR2(n CHAR) CHECK` y `VARCHAR2(n CHAR)` → DDL con `CHECK (... IN ('a', 'bb'))` y `VARCHAR2(3000 CHAR)` |
+| H4 · W-4 tipos según `MAX_STRING_SIZE` | web | `eb59157` | contra la librería local; test de API (4000/32767/422) y vitest (quitar y avisar); contrato regenerado |
+| H4 · W-5 aviso de longitud traducido | web | `85307d3` | plan real MariaDB → Oracle con `code` y `proposals` (texto `VARCHAR2(5000 CHAR)`, binario `RAW(3000)`, sin propuesta por encima de 32767) |
+| H4 · W-6 motivos y ayuda | web | `31efa70` | Suites de H4 con la librería local: backend 1098 passed, 111 skipped (`util_bbdd_web/build/logs/ola16_h4_backend_pytest.txt`); frontend 366 passed + 6 *timeouts* por carga, que pasan al repetirlos (44 passed); `zensical build --strict` limpio. W-6: replanificación con `VARCHAR2(n CHAR) CHECK` y `VARCHAR2(n CHAR)` → DDL con `CHECK (... IN ('a', 'bb'))` y `VARCHAR2(3000 CHAR)` |
 
 Decisiones y hallazgos de IMPLEMENT:
 
@@ -153,8 +153,17 @@ Decisiones y hallazgos de IMPLEMENT:
   `util_bbdd_web/backend/app/jobs/operations/migrate.py`; mirar allí antes de proponer traducir uno.
 
 ## Veredicto final
-Veredicto: GO (util_bbdd 9.2.0 lista para publicar)
-Pendientes:
-- Publicación de 9.2.0 (PR `release/9.2.0` → `main`, tag, wheel) tras la confirmación del usuario.
-- H6 (W-3 y rebase de `wip/ola16`; W-7) y H7 (web 3.4.0).
-- Integración de L5 y caso `EXTENDED` de L4 sin ejecutar (sin URLs de bancos; Oracle del banco en `STANDARD`).
+Veredicto: GO, publicado.
+
+- H5: util_bbdd 9.2.0 (PR #46, merge `6572928c`, tag `v9.2.0`, release *Latest* con wheel, `.sha256` y ZIP de docs;
+  checksum del wheel descargado OK).
+- H6: web W-3 `87b2cf6` (hash de `uv.lock` = `.sha256`), W-4 `eb59157`, W-5 `85307d3`, W-6 `31efa70`, W-7 `e754448`.
+  Backend 1098 passed, 111 skipped; frontend 359 + 13 *timeouts* por carga que pasan al repetirlos; `zensical build
+  --strict` limpio; CI de `develop` en verde (backend, frontend, docs, audit, image, e2e).
+- H7: web 3.4.0 (`c10f0f6`, tag `v3.4.0`, release). Desplegada en el servidor local (puerto 8081): `/api/health` da
+  3.4.0 y util_bbdd 9.2.0; copia previa `ubw-backup-20261220T101205Z`.
+- Ejecución de volcado `01MA9618P32211HDB02H0NWH1J` (web 3.3.1, util_bbdd 9.1.1, con más `read_timeout`): 40 de 40
+  constraints activas; confirma la causa del hotfix.
+
+Pendientes: ninguno. La integración de L5 (PostgreSQL, SQL Server y Oracle) y el caso `EXTENDED` de L4 se ejecutaron el
+2026-12-20 en la sesión `2026-12-20-ola16-pendientes` (I-1 `5edb6ff0`, I-2 `60c27aba`; 9 passed).

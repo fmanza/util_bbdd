@@ -118,7 +118,7 @@ planner = MigrationPlanner("mariadb", "oracle", type_overrides={"DATETIME": "TIM
 | MariaDB/MySQL → SQL Server | `TINYINT` | `SMALLINT` (9.1.0; antes `TINYINT`, 0–255, y los negativos fallaban) | `TINYINT` (si la columna no tiene negativos) |
 | SQL Server → MariaDB/MySQL | `DATETIMEOFFSET` | `VARCHAR(35)` | `DATETIME` |
 | SQL Server → MariaDB/MySQL | `TINYINT` | `SMALLINT` | `TINYINT UNSIGNED` |
-| Oracle → MariaDB/MySQL | `TIMESTAMP WITH TIME ZONE` | `DATETIME(6)` | `VARCHAR(35)` |
+| Oracle → MariaDB/MySQL | `TIMESTAMP WITH TIME ZONE` | `DATETIME(6)` (hasta 9.2.0 también hacia PostgreSQL y SQL Server, sin aviso; desde 9.2.1, `TIMESTAMPTZ` y `DATETIMEOFFSET`) | `VARCHAR(35)` |
 | MariaDB/MySQL → Oracle | `JSON` | `CLOB` | `JSON` (Oracle 21c+) |
 | PostgreSQL → Oracle | `JSON`, `JSONB` | `CLOB` | `JSON` (Oracle 21c+) |
 | PostgreSQL → Oracle | `TIME WITHOUT TIME ZONE` | `VARCHAR2(15)` | `INTERVAL DAY TO SECOND` |
@@ -163,6 +163,9 @@ aviso.
   mismo tipo). Las claves y los valores no distinguen mayúsculas ni parámetros (`"datetime(3)"` vale como `DATETIME`),
   salvo las claves con parámetros del catálogo (9.1.0): `TINYINT(1)` y `NVARCHAR(MAX)`/`VARCHAR(MAX)` son elecciones
   propias y ganan a la del tipo base (`{"TINYINT": "TINYINT"}` no cambia las columnas `tinyint(1)`).
+- **Fechas con zona de Oracle al volcar (9.2.1)**: `python-oracledb` entrega `TIMESTAMP WITH TIME ZONE` sin zona. Para
+  copiarlo a `TIMESTAMPTZ` o `DATETIMEOFFSET` conservando el instante, usa `DumpConfig(timezone_policy="utc")`; con
+  `"naive"` (por defecto) la vista previa avisa con `TYPE_TZ_LOSS`.
 - Las alternativas con fracciones de segundo (`TIMESTAMP`, `INTERVAL DAY TO SECOND`, `DATETIMEOFFSET`, `DATETIME`)
   llevan la precisión de cada columna origen (`DATETIME(3)` → `TIMESTAMP(3)`), acotada al máximo del destino.
 - Un tipo sin alternativas o una alternativa que no está en la tabla → `ValueError` en el constructor.

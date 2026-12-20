@@ -1172,7 +1172,12 @@ class DumpOrchestrator:
             if src is None or dst is None:
                 continue
             for code, message in type_warnings(
-                src, dst, cfg.target_engine.dialect.name, empty_string_policy=cfg.empty_string_policy
+                src,
+                dst,
+                cfg.target_engine.dialect.name,
+                empty_string_policy=cfg.empty_string_policy,
+                source_dialect=src_dialect,
+                timezone_policy=cfg.timezone_policy,
             ):
                 if code == "TYPE_NARROWING" and cfg.profile_data and self._fits(src_table, name, dst):
                     continue

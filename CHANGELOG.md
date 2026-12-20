@@ -7,6 +7,32 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [9.2.1] - 2026-12-20
+
+### Corregido
+
+- **Oracle como origen de `MigrationPlanner`: tipos con parámetros en medio** (hotfix; C-1 y C-3 del inventario R-0 de
+  TY-11). El extractor entrega `TIMESTAMP(6) WITH TIME ZONE`, `TIMESTAMP(6) WITH LOCAL TIME ZONE`,
+  `INTERVAL DAY(2) TO SECOND(6)` e `INTERVAL YEAR(2) TO MONTH`, y los transformers cortaban el tipo en el primer `(`:
+  - `TIMESTAMP WITH TIME ZONE` se trataba como `TIMESTAMP` y **perdía la zona sin aviso** hacia PostgreSQL
+    (`TIMESTAMP(6)`), SQL Server (`DATETIME2(6)`) y MariaDB/MySQL (`DATETIME(6)`). Ahora usa su entrada del mapa:
+    `TIMESTAMPTZ`, `DATETIMEOFFSET` y, hacia MariaDB/MySQL (sin tipo con zona), `DATETIME(6)` con aviso `WARNING` y la
+    alternativa `VARCHAR(35)`. `TIMESTAMP WITH LOCAL TIME ZONE` pasa a `TIMESTAMP`/`DATETIME2`/`DATETIME(6)` con su
+    aviso `WARNING`.
+  - Los intervalos caían en «tipo Oracle no reconocido» (`TEXT`/`NVARCHAR(MAX)`), aunque `type_choices` anunciaba
+    `BIGINT` por defecto. Ahora `INTERVAL DAY TO SECOND` → `INTERVAL` (PostgreSQL) o `BIGINT` en microsegundos (SQL
+    Server, MariaDB/MySQL, como dice la guía desde 9.1.0) e `INTERVAL YEAR TO MONTH` → `INTERVAL` o `VARCHAR(30)`.
+- **Volcado (`type_check`)**: `TYPE_TZ_LOSS` también avisa cuando una fecha con zona de Oracle va a una columna con
+  zona y `timezone_policy="naive"` (el valor por defecto): Oracle la entrega sin zona y el destino la guardaría en la
+  zona de su sesión. `timezone_policy="utc"` conserva el instante.
+
+### Cambios de comportamiento
+
+- **DDL desde Oracle** (cambia `MigrationPlan.fingerprint()` al volver a planificar, solo en esas columnas): las de
+  `TIMESTAMP WITH [LOCAL] TIME ZONE` e `INTERVAL ...` cambian de tipo como se describe arriba y ganan sus avisos. Para
+  volcar `TIMESTAMP WITH TIME ZONE` a `TIMESTAMPTZ`/`DATETIMEOFFSET` conservando el instante, usa
+  `DumpConfig(timezone_policy="utc")`.
+
 ## [9.2.0] - 2026-12-20
 
 ### Added

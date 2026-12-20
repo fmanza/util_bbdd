@@ -1,0 +1,52 @@
+# TRAZABILIDAD
+
+## Metadatos de la sesión
+- id: 2026-12-20-ola16-pendientes
+- fecha: 2026-12-20
+- rama: develop
+- skill: new_feature (planificación)
+- fase: PLAN + AUDIT_PLAN + IMPLEMENT (bloque I)
+
+## Solicitud recibida
+1. (2026-12-20) «Pendiene de la ola 16. PLAN y AUDIT_PLAN»
+2. (2026-12-20) «Incluir Backlog con condición de entrada (Fase B), una sesión por elemento:»
+3. (2026-12-20) «Sí, apruebo con tus recomendaciones y súbelo. D-1, URLs de los motores de prueba: las sacas tu»
+
+## Contexto aportado
+- Ver `00_CONTEXT_SNAPSHOT.md`.
+
+## Resumen de lo ejecutado por la IA
+- Contraste con el código: tamaño de mapas (12 ficheros, 2793 líneas) y transformers (14, 2609); integración de L5 solo
+  MariaDB → PostgreSQL; Oracle del banco en `STANDARD`; la condición de entrada de D-06 ya se cumple.
+- PLAN_AUDIT_PLAN emitido: bloques I (integración), R (TY-11 por etapas R-0 a R-5) y B (Fase B, una sesión por
+  elemento, B-1 a B-7); decisiones D-1 a D-6.
+
+- D-1 = b): URLs compuestas en tiempo de ejecución desde las variables de los contenedores del banco (script en el
+  scratchpad de la sesión; la clave no se escribe ni se muestra).
+- Línea base: `test_migrate_types_e2e.py` 6 passed (`build/logs/ola16_pendientes_integracion_base.txt`).
+- I-1 `5edb6ff0`: L5 parametrizado a PostgreSQL, SQL Server y Oracle con valores con comilla y coma: 3 passed.
+- I-2 `60c27aba`: Oracle 23.26 aparte (`util_bbdd_bench_oracle_ext`, 51523) convertido a `EXTENDED` en el PDB con
+  `utl32k.sql` (sin ORA-); `VARCHAR2(5000 CHAR)`, `RAW(3000)` y `BLOB` aplicados y leídos iguales: 1 passed; sin URL
+  se salta.
+- Pasada final: 9 passed (`build/logs/ola16_pendientes_integracion.txt`); `zensical build --strict` limpio.
+
+## Artefactos generados
+| Artefacto | Ruta | Estado |
+|---|---|---|
+| PLAN + AUDIT_PLAN | `.ai/sessions/2026-12-20-ola16-pendientes/PLAN_AUDIT_PLAN.md` | aprobado |
+| I-1 | `tests/integration/test_migrate_types_e2e.py` | completado |
+| I-2 | `tests/integration/test_migrate_oracle_extended_e2e.py`, `docker-compose.bench-oracle-extended.yml`, `scripts/bench_oracle_extended/10-extended.sh` | completado |
+
+## Veredicto final
+Veredicto: GO (aprobado el 2026-12-20; D-1 = b, D-2 a D-6 según recomendación)
+
+## Directrices para Futuras IAs
+- **[migrate/TY-11]**: la puerta de equivalencia v1 = v2 compara DDL, avisos, `type_choices`, `value_adapters` y huella,
+  no solo el DDL: `type_choices.py` y `_oracle_strings.py` comparten reglas con los mapas.
+- **[banco/Oracle]**: `MAX_STRING_SIZE=EXTENDED` es irreversible en una base; usar un contenedor y un volumen propios.
+- **[banco/Oracle EXTENDED]**: en la imagen gvenzl *slim* basta convertir el PDB (`CLOSE`, `OPEN UPGRADE`,
+  `MAX_STRING_SIZE=EXTENDED`, `utl32k.sql`, `OPEN`, `SAVE STATE`) desde `/container-entrypoint-initdb.d`; tarda unos
+  2 minutos y no hace falta tocar el CDB.
+- **[tests/integración]**: los helpers de `test_migrate_views_e2e` leen la URL del entorno en cada llamada; para otro
+  servidor del mismo motor basta `monkeypatch.setenv` dentro del test.
+- **[Fase B]**: una sesión por elemento, abierta solo cuando se cumple su condición de entrada (§ 4 del plan).

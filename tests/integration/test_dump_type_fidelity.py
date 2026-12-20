@@ -118,6 +118,11 @@ CASES: list[Case] = [
          _text(str(UUID_1))),
     Case("ora-intervalds-text-mssql", "oracle", "mssql", "INTERVAL DAY TO SECOND", "VARCHAR(30)",
          "INTERVAL '1 02:03:04' DAY TO SECOND", _same("P1DT2H3M4S")),
+    # Hotfix 9.2.1: el tipo por defecto de migrate para INTERVAL DAY TO SECOND hacia SQL Server y MariaDB (microsegundos).
+    Case("ora-intervalds-bigint-mssql", "oracle", "mssql", "INTERVAL DAY TO SECOND", "BIGINT",
+         "INTERVAL '1 02:03:04.5' DAY TO SECOND", _same(93_784_500_000)),
+    Case("ora-intervalds-bigint-mdb", "oracle", "mariadb", "INTERVAL DAY TO SECOND", "BIGINT",
+         "INTERVAL '1 02:03:04.5' DAY TO SECOND", _same(93_784_500_000)),
     # ── SQL Server como origen ──────────────────────────────────────────────────────────────────────────────────
     Case("ss-time-ora", "mssql", "oracle", "TIME", "VARCHAR2(15)", "CAST('10:20:30' AS TIME)",
          _text("10:20:30")),
