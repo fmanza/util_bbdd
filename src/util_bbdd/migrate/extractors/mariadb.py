@@ -107,6 +107,7 @@ class MariaDBSchemaExtractor(SnapshotSchemaExtractor):
             default=default,
             unsigned="unsigned" in col.data_type.lower(),
             display_width=_display_width(col),
+            enum_values=_members(col.data_type) if col.base_type.lower() in ("enum", "set") else None,
         )
 
 

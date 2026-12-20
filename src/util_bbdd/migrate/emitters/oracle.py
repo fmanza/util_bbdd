@@ -40,6 +40,7 @@ from util_bbdd._core.exceptions import InvalidArgumentError
 
 from .._compat.identifier_rules import MAX_ORACLE_IDENTIFIER_LENGTH, truncate_identifier
 from ..ir.models import CanonicalColumn, CanonicalFK, CanonicalRoutine, CanonicalTable, CanonicalView, MigrationWarning
+from ._check import check_in
 from ._comment_limits import ORACLE_COMMENT, fit_comment
 from ._default_fallback import default_fallback_warning
 from ._index_names import claim_index_name
@@ -304,6 +305,8 @@ class OracleDDLEmitter:
 
         if not col.nullable:
             parts.append("NOT NULL")
+        if (check := check_in(_dq(col.name), col.check_values)) is not None:
+            parts.append(check)
 
         line = " ".join(parts)
 

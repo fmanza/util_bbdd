@@ -86,11 +86,15 @@ for choice in MigrationPlanner.type_choices("mariadb", "oracle"):
     print(choice.source_type, choice.default, choice.alternatives)
 # DATETIME DATE ('TIMESTAMP',)
 # JSON CLOB ('JSON',)
-# LONGTEXT CLOB ('VARCHAR2(4000 CHAR)',)
-# MEDIUMTEXT CLOB ('VARCHAR2(4000 CHAR)',)
-# TEXT CLOB ('VARCHAR2(4000 CHAR)',)
+# LONGTEXT CLOB ('VARCHAR2(4000 CHAR)', 'VARCHAR2(32767 CHAR)')
+# MEDIUMTEXT CLOB ('VARCHAR2(4000 CHAR)', 'VARCHAR2(32767 CHAR)')
+# TEXT CLOB ('VARCHAR2(4000 CHAR)', 'VARCHAR2(32767 CHAR)')
 # TIME VARCHAR2(15) ('INTERVAL DAY TO SECOND',)
 # TIMESTAMP TIMESTAMP ('TIMESTAMP WITH LOCAL TIME ZONE',)
+# TINYINT(1) NUMBER(3,0) ('NUMBER(1,0)', 'BOOLEAN')
+
+# 9.2.0: con el MAX_STRING_SIZE de la BD Oracle destino, sin lo que exige EXTENDED
+MigrationPlanner.type_choices("mariadb", "oracle", oracle_max_string_size=4000)  # TEXT: ('VARCHAR2(4000 CHAR)',)
 
 planner = MigrationPlanner("mariadb", "oracle", type_overrides={"DATETIME": "TIMESTAMP"})
 
@@ -139,10 +143,17 @@ planner = MigrationPlanner("mariadb", "oracle", type_overrides={"DATETIME": "TIM
 | PostgreSQL, SQL Server → Oracle (9.1.0) | `BOOLEAN`, `BIT` | `NUMBER(1,0)` | `CHAR(1)` (`'1'`/`'0'`) ⇄ |
 | Oracle → MariaDB/MySQL, SQL Server (9.1.0) | `INTERVAL DAY TO SECOND` | `BIGINT` (microsegundos) | `VARCHAR(30)` (ISO 8601, `P1DT2H3M4S`) ⇄ |
 | PostgreSQL → MariaDB/MySQL, SQL Server (9.1.0) | `INTERVAL` | `VARCHAR(30)` (ISO 8601) | `BIGINT` (microsegundos) ⇄ |
+| SQL Server → Oracle (9.2.0) | `NVARCHAR(>2000)`, `NCHAR(>2000)` | `NCLOB` | `VARCHAR2(n CHAR)` (solo con `oracle_max_string_size=4000`; hasta 4000 bytes) |
+| MariaDB/MySQL → PostgreSQL / SQL Server / Oracle (9.2.0) | `ENUM` | `TEXT` / `NVARCHAR(255)` / `VARCHAR2(255 CHAR)` | `VARCHAR(n) CHECK` / `NVARCHAR(n) CHECK` / `VARCHAR2(n CHAR) CHECK` |
 
 ⇄: la alternativa convierte los valores al copiar los datos (`TypeChoice.value_adapters`, 9.1.0); `BulkCrud` y
 `DumpOrchestrator` lo hacen solos según el tipo de la columna destino. Los 16 bytes de un `RAW(16)` se leen en orden
 RFC 4122 (el de `SYS_GUID()` y el de `uuid.UUID(bytes=…)`).
+
+`n` es la longitud de cada columna: la declarada (`NVARCHAR(3000)`) o, en un `ENUM`, la de su valor más largo. La
+alternativa `... CHECK` de un `ENUM` (9.2.0) añade `CHECK (columna IN (...))` con sus valores, que rechaza cualquier otro;
+`CanonicalColumn.enum_values` guarda los valores del origen y `check_values` los del `CHECK`. `SET` no tiene elección (un
+`CHECK` de conjuntos no es fiable) y sigue como texto.
 
 Los `proposals` de los avisos que no están en la tabla piden trabajo manual (`CHECK`, `CREATE TYPE … AS ENUM`, tipos
 espaciales) o ya se aplican solos según la longitud (`BIT(1)`, `VARBINARY` > 2000): siguen siendo solo texto del
@@ -155,6 +166,17 @@ aviso.
 - Las alternativas con fracciones de segundo (`TIMESTAMP`, `INTERVAL DAY TO SECOND`, `DATETIMEOFFSET`, `DATETIME`)
   llevan la precisión de cada columna origen (`DATETIME(3)` → `TIMESTAMP(3)`), acotada al máximo del destino.
 - Un tipo sin alternativas o una alternativa que no está en la tabla → `ValueError` en el constructor.
+- **`MAX_STRING_SIZE` (9.2.0)**: `type_choices(..., oracle_max_string_size=4000)` no ofrece `VARCHAR2(32767 CHAR)`, que
+  exige `MAX_STRING_SIZE=EXTENDED`; sin el argumento (o con `32767`) se ofrece. El aviso `TYPE_CHOICE_AVAILABLE` del plan
+  sigue el `oracle_max_string_size` del planificador. Elegirla con `4000` sigue dando `MIGRATE_TYPE_OVERRIDE_NEEDS_EXTENDED`.
+- **Texto nacional largo hacia Oracle (9.2.0)**: de SQL Server con `oracle_max_string_size=4000`, `NVARCHAR(n)` y
+  `NCHAR(n)` de 2001 a 4000 caracteres van a `NCLOB`; las claves `NVARCHAR(>2000)` y `NCHAR(>2000)` ofrecen
+  `VARCHAR2(n CHAR)` (en línea: admite `=`, `GROUP BY` e índice). `n` es la longitud de cada columna: en
+  `column_overrides` se escribe `"VARCHAR2(n CHAR)"` o esa longitud (`"VARCHAR2(3000 CHAR)"`), y en `type_overrides`
+  solo `n`. Sigue limitado a 4000 bytes: con `AL32UTF8` y texto con caracteres de varios bytes puede no caber, así que
+  conviene perfilar antes (`DumpConfig(profile_data=True)`). Con `32767` no hay elección: la columna ya es `NVARCHAR2(n)`.
+- **Binarios hacia Oracle (9.2.0)**: `VARBINARY(n)`/`BINARY(n)` van a `RAW(n)` mientras quepan (2000 bytes con
+  `oracle_max_string_size=4000`, 32767 con `32767`) y si no a `BLOB`, con aviso `ORACLE_LENGTH_EXCEEDED`.
 - **Versión mínima (9.1.0)**: `TypeChoice.min_version` da, por alternativa, la versión del destino desde la que existe
   (`None`: cualquiera). `type_choices()` no ofrece las que el motor destino no tiene (`UUID` hacia MySQL) y, con
   `target_version`, tampoco las de una versión posterior. `MigrationPlanner(..., target_version="10.6")` rechaza esa
@@ -334,7 +356,7 @@ Cada aviso (`MigrationWarning`) indica **qué** es con `category` y, cuando trat
 `target_type` es el tipo destino en `TYPE`, el nombre nuevo en `IDENTIFIER` y una etiqueta legible en el resto
 (`"VIEW (reescrita)"`, `"(no body)"`…), cuyo texto puede cambiar. Para filtrar esos avisos en código, usa `code`
 (desde 0.22.0): un subtipo estable dentro de la categoría. Los avisos de tipos e identificadores no llevan código
-(`None`), salvo `TYPE_OVERRIDDEN` y `TYPE_CHOICE_AVAILABLE`.
+(`None`), salvo `TYPE_OVERRIDDEN`, `TYPE_CHOICE_AVAILABLE` y `ORACLE_LENGTH_EXCEEDED`.
 
 | `code` | `category` | Qué indica |
 |---|---|---|
@@ -346,6 +368,7 @@ Cada aviso (`MigrationWarning`) indica **qué** es con `category` y, cuando trat
 | `FK_TYPE_ALIGNED` | `FOREIGN_KEY` | La columna FK toma el tipo destino de la columna que referencia (`INFO`, 4.3.0) |
 | `FK_TYPE_UNRESOLVED` | `FOREIGN_KEY` | La columna FK no puede tomar ese tipo: referenciada inexistente u omitida, o dos FK hacia tipos distintos (`ERROR`, 4.3.0) |
 | `INDEX_EXPRESSION_SKIPPED` | `INDEX` | Índice sobre expresiones que no se migra (crearlo a mano) |
+| `ORACLE_LENGTH_EXCEEDED` | `TYPE` | Longitud de texto o binario que no cabe en el tipo en línea de Oracle (`VARCHAR2`, `NVARCHAR2`, `CHAR`, `NCHAR`, `RAW`): `target_type` es el tipo que cabe (otro en línea o un LOB) y, con `oracle_max_string_size=4000`, `proposals` lleva el que tendría con `32767` si así no fuera LOB (`WARNING`, 9.2.0) |
 | `TYPE_CHOICE_AVAILABLE` | `TYPE` | La columna admite otro tipo destino con `column_overrides`; el tipo por defecto y las alternativas van en `proposals` (`INFO`, 9.1.0) |
 | `TYPE_OVERRIDDEN` | `TYPE` | Tipo destino elegido con `type_overrides` o `column_overrides` (`INFO`, 6.0.0) |
 | `VIEW_PASSTHROUGH` | `VIEW` | Vista copiada sin reescribir por la estrategia `"passthrough"` (o sin sqlglot) |

@@ -147,7 +147,7 @@ faltar en uno de ellos: compruébala con `exc.params.get(...)`).
 | `MIGRATE_NUMERIC_FALLBACK_INVALID` | `InvalidArgumentError` | `supported`, `value` | `util_bbdd.migrate.planner` |
 | `MIGRATE_ORACLE_IDENTITY_MODE_INVALID` | `InvalidArgumentError` | `mode`, `supported` | `util_bbdd.migrate.emitters.oracle`, `util_bbdd.migrate.planner` |
 | `MIGRATE_ORACLE_LENGTH_SEMANTICS_INVALID` | `InvalidArgumentError` | `supported`, `value` | `util_bbdd.migrate.planner` |
-| `MIGRATE_ORACLE_MAX_STRING_SIZE_INVALID` | `InvalidArgumentError` | `supported`, `value` | `util_bbdd.migrate.planner` |
+| `MIGRATE_ORACLE_MAX_STRING_SIZE_INVALID` | `InvalidArgumentError` | `supported`, `value` | `util_bbdd.migrate._compat.type_choices`, `util_bbdd.migrate.planner` |
 | `MIGRATE_PLAN_EMITTER_NOT_SERIALIZABLE` | `InvalidArgumentTypeError` | `emitter`, `target_engine` | `util_bbdd.migrate.ir._serialization` |
 | `MIGRATE_SAME_ENGINE` | `InvalidArgumentError` | `engine` | `util_bbdd.migrate.planner` |
 | `MIGRATE_SOURCE_ENGINE_UNSUPPORTED` | `InvalidArgumentError` | `engine`, `supported` | `util_bbdd.migrate.planner` |

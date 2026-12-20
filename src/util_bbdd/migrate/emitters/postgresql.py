@@ -17,6 +17,7 @@ import re
 
 from .._compat.identifier_rules import MAX_POSTGRESQL_IDENTIFIER_LENGTH, truncate_identifier
 from ..ir.models import CanonicalColumn, CanonicalFK, CanonicalRoutine, CanonicalTable, CanonicalView
+from ._check import check_in
 from ._default_fallback import default_fallback_warning
 from ._index_names import claim_index_name
 from ._trailing_comment import external_fk_reason, join_definitions, one_line, with_trailing_comment
@@ -258,6 +259,8 @@ class PostgreSQLDDLEmitter:
 
         if col.default is not None:
             self._handle_column_default(col, table_name, parts)
+        if (check := check_in(_dq(col.name), col.check_values)) is not None:
+            parts.append(check)
 
         line = " ".join(parts)
         trailing_items = self._build_trailing_items(col)

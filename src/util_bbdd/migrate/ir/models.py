@@ -78,6 +78,7 @@ WarningCode = Literal[
     "INDEX_EXPRESSION_SKIPPED",
     "TYPE_OVERRIDDEN",
     "TYPE_CHOICE_AVAILABLE",
+    "ORACLE_LENGTH_EXCEEDED",
 ]
 """Subtipo estable de un aviso dentro de su categoría (0.22.0, E1).
 
@@ -114,6 +115,11 @@ salvo los de las categorías ``TYPE``, ``DEFAULT``, ``IDENTIFIER``, ``IDENTIFIER
 - ``VIEW_COMMENT_UNSUPPORTED`` (``COMMENT``): comentario de vista que MySQL/MariaDB no guardan.
 - ``TABLE_NO_COLUMNS`` (``TABLE``, ``ERROR``): tabla sin columnas activas.
 - ``INDEX_EXPRESSION_SKIPPED`` (``INDEX``): índice sobre expresiones que no se migra (crearlo a mano).
+- ``TYPE_OVERRIDDEN`` (``TYPE``, ``INFO``): tipo destino elegido con ``type_overrides`` o ``column_overrides``.
+- ``TYPE_CHOICE_AVAILABLE`` (``TYPE``, ``INFO``): columna con alternativas para ``column_overrides`` en ``proposals``.
+- ``ORACLE_LENGTH_EXCEEDED`` (``TYPE``, ``WARNING``; 9.2.0): longitud de texto o binario que no cabe en el tipo en línea
+  de Oracle (``VARCHAR2``, ``NVARCHAR2``, ``CHAR``, ``NCHAR``, ``RAW``); ``target_type`` es el tipo que cabe (otro en
+  línea o un LOB) y ``proposals`` el que tendría con ``oracle_max_string_size=32767`` si así no fuera LOB.
 """
 
 
@@ -132,8 +138,9 @@ class MigrationWarning:
         source_type: Tipo de datos en el origen, cuando el aviso trata de uno (``TYPE``, ``DEFAULT``, ``AUTO_INCREMENT``).
         proposals: Alternativas propuestas.
         code: Subtipo estable del aviso (:data:`WarningCode`, 0.22.0); ``None`` en los de tipos e identificadores,
-            salvo ``TYPE_OVERRIDDEN`` (tipo destino elegido con ``type_overrides`` o ``column_overrides``, 6.0.0) y
-            ``TYPE_CHOICE_AVAILABLE`` (columna con alternativas para ``column_overrides`` en ``proposals``, 9.1.0).
+            salvo ``TYPE_OVERRIDDEN`` (tipo destino elegido con ``type_overrides`` o ``column_overrides``, 6.0.0),
+            ``TYPE_CHOICE_AVAILABLE`` (columna con alternativas para ``column_overrides`` en ``proposals``, 9.1.0) y
+            ``ORACLE_LENGTH_EXCEEDED`` (longitud que no cabe en el tipo en línea de Oracle, 9.2.0).
     """
 
     table: str
@@ -178,6 +185,11 @@ class CanonicalColumn:
     #: Ancho de visualización de un entero de MariaDB/MySQL (``tinyint(1)`` → 1; 9.1.0, TY-13 B1). Elige las
     #: alternativas de ``TINYINT(1)`` en lugar de las de ``TINYINT``.
     display_width: int | None = None
+    #: Valores de un ``ENUM``/``SET`` de MariaDB/MySQL, en el orden declarado (9.2.0, TY-13 B6); ``None`` en el resto.
+    enum_values: list[str] | None = None
+    #: Valores que admite la columna en el destino: el emitter añade ``CHECK (columna IN (...))`` (9.2.0). Lo fija la
+    #: alternativa ``... CHECK`` de un ``ENUM`` (``type_overrides``/``column_overrides``); ``None``: sin ``CHECK``.
+    check_values: list[str] | None = None
 
 
 @dataclass(slots=True)

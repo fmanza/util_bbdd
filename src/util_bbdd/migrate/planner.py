@@ -23,6 +23,7 @@ from ._compat.type_choices import (
     family,
     normalize_type,
     resolve_overrides,
+    split_check,
     type_choices as _type_choices,
 )
 from .charset import (
@@ -303,7 +304,11 @@ class MigrationPlanner:
 
     @staticmethod
     def type_choices(
-        source_engine: str, target_engine: str, *, target_version: str | None = None
+        source_engine: str,
+        target_engine: str,
+        *,
+        target_version: str | None = None,
+        oracle_max_string_size: OracleMaxStringSize | None = None,
     ) -> tuple[TypeChoice, ...]:
         """Tipos origen del par con alternativas de tipo destino para ``type_overrides`` (6.0.0).
 
@@ -315,13 +320,17 @@ class MigrationPlanner:
             target_engine: Motor destino.
             target_version: Versión del motor destino (9.1.0). Si se da, quita las alternativas que exigen una
                 versión mayor. Las que el motor no tiene en ninguna versión se quitan siempre.
+            oracle_max_string_size: Destino Oracle (9.2.0), como en el constructor. Con ``4000`` quita las alternativas
+                que exigen ``MAX_STRING_SIZE=EXTENDED`` (``VARCHAR2(32767 CHAR)``); ``None`` (por defecto) o ``32767``,
+                todas. Con otro destino no cambia nada.
 
         Returns:
             Elecciones ordenadas por tipo origen; vacío si el par no tiene ninguna (p. ej. MySQL ↔ MariaDB). Cada
             alternativa lleva su versión mínima en ``min_version``.
 
         Raises:
-            ValueError: Un motor no soportado o el mismo en los dos lados.
+            ValueError: Un motor no soportado o el mismo en los dos lados, o un ``oracle_max_string_size`` que no es
+                ``4000`` ni ``32767`` (``MIGRATE_ORACLE_MAX_STRING_SIZE_INVALID``).
 
         Example:
             >>> tuple(c.source_type for c in MigrationPlanner.type_choices("mariadb", "oracle"))
@@ -337,7 +346,7 @@ class MigrationPlanner:
                 code="MIGRATE_ENGINE_PAIR_UNSUPPORTED",
                 params={"source_engine": source_engine, "target_engine": target_engine},
             )
-        return _type_choices(src, tgt, target_version=target_version)
+        return _type_choices(src, tgt, target_version=target_version, oracle_max_string_size=oracle_max_string_size)
 
     def plan(self, connection: Any, schema: str, *, table_filter: TableFilter | None = None) -> MigrationPlan:
         """Extrae y transforma el esquema origen, produciendo un MigrationPlan.
@@ -702,7 +711,12 @@ class MigrationPlanner:
         """
         available = {
             choice.source_type: choice
-            for choice in _type_choices(self._source_engine, self._target_engine, target_version=self._target_version)
+            for choice in _type_choices(
+                self._source_engine,
+                self._target_engine,
+                target_version=self._target_version,
+                oracle_max_string_size=self._oracle_max_string_size,
+            )
         }
         by_column = resolve_column_overrides(
             self._column_overrides,
@@ -712,6 +726,7 @@ class MigrationPlanner:
             target_engine=self._target_engine,
             available=available,
             target_version=self._target_version,
+            oracle_max_string_size=self._oracle_max_string_size,
         )
         if not available and not by_column:
             return
@@ -729,6 +744,8 @@ class MigrationPlanner:
                         char_length=raw_column.char_length,
                         display_width=raw_column.display_width,
                     ),
+                    char_length=raw_column.char_length,
+                    oracle_max_string_size=self._oracle_max_string_size,
                 )
                 if choice is None:
                     continue
@@ -738,7 +755,13 @@ class MigrationPlanner:
                 elif choice.source_type in self._type_overrides:
                     chosen, origin = self._type_overrides[choice.source_type], "type_overrides"
                 if chosen is not None:
-                    new_type = choice.render(chosen, raw_column.fractional_precision, target_family)
+                    new_type, with_check = split_check(
+                        choice.render(
+                            chosen, raw_column.fractional_precision, target_family, char_length=raw_column.char_length
+                        )
+                    )
+                    # 9.2.0: la alternativa «… CHECK» de un ENUM restringe la columna a sus valores.
+                    column.check_values = list(raw_column.enum_values or []) if with_check else None
                     previous = column.target_type
                     column.target_type = new_type
                     column.ddl_comment = None

@@ -574,7 +574,12 @@ class ConstraintManager:
                     try:
                         orphan = conn.execute(text(sql)).first()
                     except SQLAlchemyError as exc:
-                        results.append(ConstraintResult(table, name, self._dialect, "unverified", error_message(exc)))
+                        results.append(
+                            ConstraintResult(table, name, self._dialect, "unverified", self._orphan_check_error(exc))
+                        )
+                        # Sin rollback, una conexión perdida deja las FK siguientes en «Can't reconnect until invalid
+                        # transaction is rolled back» sin comprobarse (hotfix 9.2.0); con él, la siguiente reconecta.
+                        self._rollback_quietly(conn)
                         continue
                     if orphan is None:
                         results.append(ConstraintResult(table, name, self._dialect, "enabled"))
@@ -583,6 +588,24 @@ class ConstraintManager:
                     self.logger.warning(msg)
                     results.append(ConstraintResult(table, name, self._dialect, "failed", msg))
         return results
+
+    @staticmethod
+    def _orphan_check_error(exc: SQLAlchemyError) -> str:
+        """Mensaje de una comprobación de huérfanos fallida; si se perdió la conexión, la causa probable y qué hacer."""
+        message = error_message(exc)
+        if not getattr(exc, "connection_invalidated", False):
+            return message
+        return (
+            f"{message}. La comprobación de huérfanos tardó más que el read_timeout de la conexión (30 s por defecto "
+            "en MariaDB/MySQL): súbelo en conn_params (read_timeout) o comprueba esta FK a mano con un NOT EXISTS."
+        )
+
+    def _rollback_quietly(self, conn: Any) -> None:
+        """``rollback()`` tras un error para que la conexión vuelva a ser usable; si falla, solo se registra."""
+        try:
+            conn.rollback()
+        except SQLAlchemyError as exc:
+            self.logger.warning("No se pudo deshacer la comprobación de huérfanos fallida: %s", exc)
 
     # ------------------------------------------------------------------
     # Helpers de quoting

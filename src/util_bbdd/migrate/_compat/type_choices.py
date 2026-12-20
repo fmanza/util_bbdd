@@ -7,6 +7,10 @@ un tipo que el emitter puede escribir tal cual. ``{p}`` marca dónde va la preci
 Claves de origen: el tipo origen en mayúsculas, sin parámetros y con los espacios normalizados (``DATETIME``,
 ``TIMESTAMP WITH TIME ZONE``). MySQL comparte las tablas de MariaDB, como origen y como destino.
 
+Claves por desbordamiento (9.2.0): ``NVARCHAR(>2000)`` es un ``NVARCHAR(n)`` de más de 2000 caracteres, que hacia
+Oracle con ``MAX_STRING_SIZE=STANDARD`` acaba en ``NCLOB``. ``{n}`` marca dónde va la longitud de la columna
+(``VARCHAR2({n} CHAR)``); en ``type_overrides``/``column_overrides`` se escribe ``n`` o la longitud de la columna.
+
 Una alternativa puede exigir una versión mínima del motor destino (9.1.0): ``requires`` da, por motor, la versión desde
 la que existe el tipo; un motor de la familia que no aparece no lo tiene (``UUID`` existe en MariaDB 10.7+ y no en MySQL).
 :func:`type_choices` quita las alternativas que el motor destino no tiene y, con ``target_version``, las que exigen una
@@ -27,6 +31,14 @@ from util_bbdd._core.exceptions import InvalidArgumentError, InvalidArgumentType
 _MAX_FSP: dict[str, int] = {"oracle": 9, "mariadb": 6, "postgresql": 6, "sqlserver": 7}
 
 _PARAMS = re.compile(r"\(\s*\d+\s*(?:,\s*\d+\s*)?\)")
+#: Marca de la longitud de la columna origen en una plantilla (9.2.0).
+_LENGTH = "{n}"
+#: Clave por desbordamiento: ``TIPO(>N)``, columnas de más de ``N`` (9.2.0).
+_OVERFLOW_KEY = re.compile(r"(.+)\(>(\d+)\)")
+#: Sufijo de una alternativa que añade ``CHECK (columna IN (...))`` con los valores de un ``ENUM`` (9.2.0).
+CHECK_SUFFIX = " CHECK"
+#: Longitud máxima de ``VARCHAR2(n CHAR)`` con ``MAX_STRING_SIZE=STANDARD``.
+_ORACLE_STANDARD_MAX = 4000
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,10 +74,42 @@ class TypeChoice:
     def accepts(self, target_type: str) -> bool:
         """``target_type`` (sin distinguir mayúsculas ni espacios) es el ``default`` o una alternativa."""
         wanted = normalize_type(target_type)
-        return wanted == normalize_type(self.default) or any(wanted == normalize_type(a) for a in self.alternatives)
+        return (
+            wanted == normalize_type(self.default)
+            or any(wanted == normalize_type(a) for a in self.alternatives)
+            or self._length_match(target_type) is not None
+        )
 
-    def render(self, target_type: str, fractional_precision: int | None, target_family: str) -> str:
-        """Tipo destino que se emite para la alternativa ``target_type``, con ``(n)`` si su plantilla lo lleva."""
+    def requested_length(self, target_type: str) -> int | None:
+        """Longitud escrita en una alternativa con ``{n}`` (``VARCHAR2(3000 CHAR)`` → 3000); ``None`` con ``n`` u otra."""
+        match = self._length_match(target_type)
+        return None if match is None or match[1] == "N" else int(match[1])
+
+    def _length_match(self, target_type: str) -> tuple[str, str] | None:
+        """``(plantilla, longitud)`` de la alternativa con ``{n}`` que es ``target_type`` (longitud ``"N"`` o cifras)."""
+        wanted = " ".join(target_type.upper().split())  # sin quitar los parámetros: ``(4)`` es la longitud
+        for template in self._templates:
+            if _LENGTH in template:
+                pattern = re.escape(normalize_type(template.replace(_LENGTH, "@"))).replace("@", r"(N|\d+)")
+                if (match := re.fullmatch(pattern, wanted)) is not None:
+                    return template, match.group(1)
+        return None
+
+    def render(
+        self,
+        target_type: str,
+        fractional_precision: int | None,
+        target_family: str,
+        char_length: int | None = None,
+    ) -> str:
+        """Tipo destino que se emite para la alternativa ``target_type``, con ``(n)`` si su plantilla lo lleva.
+
+        ``char_length`` es la longitud de la columna origen, para las plantillas con ``{n}`` (9.2.0).
+        """
+        if (by_length := self._length_match(target_type)) is not None:
+            if char_length is None:
+                return self.default
+            return by_length[0].replace(_LENGTH, str(max(char_length, 1)))
         wanted = normalize_type(target_type)
         for alternative, template in zip(self.alternatives, self._templates, strict=True):
             if wanted == normalize_type(alternative):
@@ -96,7 +140,7 @@ def _choice(
     return TypeChoice(
         source_type=source_type,
         default=default,
-        alternatives=tuple(" ".join(t.replace("{p}", "").split()) for t in templates),
+        alternatives=tuple(" ".join(t.replace("{p}", "").replace(_LENGTH, "n").split()) for t in templates),
         code=code,
         reason=reason,
         min_version=(None,) * len(templates),
@@ -190,6 +234,37 @@ def _text_to_oracle(source_type: str) -> TypeChoice:
     return _choice(source_type, "CLOB", ("VARCHAR2(4000 CHAR)", ORACLE_EXTENDED_VARCHAR2), _INLINE, _TEXT_TO_ORACLE)
 
 
+_INLINE_MAY_NOT_FIT = "TYPE_CHOICE_INLINE_TEXT_MAY_NOT_FIT"
+_NATIONAL_TO_VARCHAR2 = (
+    "NVARCHAR2 admite 2000 caracteres con MAX_STRING_SIZE=STANDARD y por encima va a NCLOB; VARCHAR2(n CHAR) lo guarda "
+    "en línea (admite =, GROUP BY e índice) con el juego de caracteres de la base de datos, pero sigue limitado a 4000 "
+    "bytes: con AL32UTF8 y texto con acentos u otros caracteres de varios bytes puede no caber. Perfila antes los datos "
+    "(DumpConfig(profile_data=True))"
+)
+
+
+def _national_overflow(source_type: str) -> TypeChoice:
+    return _choice(source_type, "NCLOB", (f"VARCHAR2({_LENGTH} CHAR)",), _INLINE_MAY_NOT_FIT, _NATIONAL_TO_VARCHAR2)
+
+
+_ENUM_CHECK = "TYPE_CHOICE_ENUM_CHECK"
+_ENUM_REASON = (
+    "ENUM de MariaDB/MySQL solo admite sus valores; el destino no tiene ENUM: texto sin restricción (por defecto) o "
+    "texto del largo del valor más largo con CHECK (columna IN (...)), que rechaza otro valor"
+)
+
+
+def _enum_check(default: str, template: str) -> TypeChoice:
+    return _choice("ENUM", default, (f"{template}{CHECK_SUFFIX}",), _ENUM_CHECK, _ENUM_REASON)
+
+
+def split_check(target_type: str) -> tuple[str, bool]:
+    """``("VARCHAR(10)", True)`` para ``"VARCHAR(10) CHECK"`` (9.2.0); el tipo tal cual y ``False`` sin el sufijo."""
+    if target_type.upper().endswith(CHECK_SUFFIX):
+        return target_type[: -len(CHECK_SUFFIX)].rstrip(), True
+    return target_type, False
+
+
 def _text_to_sqlserver(source_type: str) -> TypeChoice:
     return _choice(source_type, "NVARCHAR(MAX)", ("VARCHAR(MAX)",), _SMALLER, _TEXT_TO_SQLSERVER)
 
@@ -215,6 +290,7 @@ _TINYINT1 = (
 #: (familia origen, familia destino) → tipo origen → elección.
 _CATALOG: dict[tuple[str, str], dict[str, TypeChoice]] = {
     ("mariadb", "oracle"): {
+        "ENUM": _enum_check("VARCHAR2(255 CHAR)", f"VARCHAR2({_LENGTH} CHAR)"),
         "DATETIME": _choice(
             "DATETIME",
             "DATE",
@@ -258,7 +334,9 @@ _CATALOG: dict[tuple[str, str], dict[str, TypeChoice]] = {
         "UNIQUEIDENTIFIER": _choice(
             "UNIQUEIDENTIFIER", "CHAR(36)", ("RAW(16)",), _CONVERTED, _UUID_RAW16, adapters=("uuid_to_bytes",)
         ),
+        "NCHAR(>2000)": _national_overflow("NCHAR(>2000)"),
         "NTEXT": _text_to_oracle("NTEXT"),
+        "NVARCHAR(>2000)": _national_overflow("NVARCHAR(>2000)"),
         "NVARCHAR(MAX)": _text_to_oracle("NVARCHAR(MAX)"),
         "TEXT": _text_to_oracle("TEXT"),
         "VARCHAR(MAX)": _text_to_oracle("VARCHAR(MAX)"),
@@ -398,6 +476,7 @@ _CATALOG: dict[tuple[str, str], dict[str, TypeChoice]] = {
         "XMLTYPE": _choice("XMLTYPE", "XML", ("NVARCHAR(MAX)",), _NATIVE, "XML de SQL Server valida el documento"),
     },
     ("mariadb", "postgresql"): {
+        "ENUM": _enum_check("TEXT", f"VARCHAR({_LENGTH})"),
         "JSON": _choice("JSON", "JSONB", ("JSON",), _NATIVE, "JSONB (binario, indexable) o JSON (conserva el texto)"),
         "TIMESTAMP": _choice(
             "TIMESTAMP",
@@ -409,6 +488,7 @@ _CATALOG: dict[tuple[str, str], dict[str, TypeChoice]] = {
         "TINYINT(1)": _choice("TINYINT(1)", "SMALLINT", ("BOOLEAN",), _BOOLEAN, _TINYINT1),
     },
     ("mariadb", "sqlserver"): {
+        "ENUM": _enum_check("NVARCHAR(255)", f"NVARCHAR({_LENGTH})"),
         "JSON": _choice("JSON", "NVARCHAR(MAX)", ("JSON",), _NATIVE, _JSON_SQLSERVER, _SQLSERVER_JSON),
         "LONGTEXT": _text_to_sqlserver("LONGTEXT"),
         "MEDIUMTEXT": _text_to_sqlserver("MEDIUMTEXT"),
@@ -469,14 +549,58 @@ def _engine_choices(source_engine: str, target_engine: str, target_version: str 
     return result
 
 
+def _without_extended(choice: TypeChoice) -> TypeChoice | None:
+    """``choice`` sin las alternativas que exigen ``MAX_STRING_SIZE=EXTENDED``; ``None`` si no queda ninguna."""
+    keep = [i for i, a in enumerate(choice.alternatives) if normalize_type(a) != ORACLE_EXTENDED_VARCHAR2]
+    if len(keep) == len(choice.alternatives):
+        return choice
+    if not keep:
+        return None
+
+    def pick[T](values: tuple[T, ...]) -> tuple[T, ...]:
+        return tuple(values[i] for i in keep) if values else values
+
+    return replace(
+        choice,
+        alternatives=pick(choice.alternatives),
+        _templates=pick(choice._templates),
+        min_version=pick(choice.min_version),
+        _requires=pick(choice._requires),
+        value_adapters=pick(choice.value_adapters),
+    )
+
+
+def validate_max_string_size(value: int | None) -> None:
+    """Lanza ``MIGRATE_ORACLE_MAX_STRING_SIZE_INVALID`` si ``value`` no es ``None``, ``4000`` ni ``32767``."""
+    if value is not None and value not in (4000, 32767):
+        raise InvalidArgumentError(
+            f"oracle_max_string_size {value!r} no es válido. Valores aceptados: 4000, 32767",
+            code="MIGRATE_ORACLE_MAX_STRING_SIZE_INVALID",
+            params={"value": value, "supported": [4000, 32767]},
+        )
+
+
 def type_choices(
-    source_engine: str, target_engine: str, *, target_version: str | None = None
+    source_engine: str,
+    target_engine: str,
+    *,
+    target_version: str | None = None,
+    oracle_max_string_size: int | None = None,
 ) -> tuple[TypeChoice, ...]:
     """Elecciones de tipo destino del par, ordenadas por tipo origen (vacío si no hay ninguna).
 
-    Solo las alternativas que tiene ``target_engine`` y, con ``target_version``, las de esa versión o anteriores.
+    Solo las alternativas que tiene ``target_engine`` y, con ``target_version``, las de esa versión o anteriores. Con
+    destino Oracle y ``oracle_max_string_size=4000`` (9.2.0), sin las que exigen ``MAX_STRING_SIZE=EXTENDED``
+    (``VARCHAR2(32767 CHAR)``); con ``32767``, sin las claves por desbordamiento (``NVARCHAR(>2000)``), que con
+    ``EXTENDED`` no acaban en LOB; ``None``, todas.
     """
+    validate_max_string_size(oracle_max_string_size)
     choices = _engine_choices(source_engine, target_engine, target_version)
+    if oracle_max_string_size == 4000 and family(target_engine) == "oracle":
+        filtered = {key: _without_extended(choice) for key, choice in choices.items()}
+        choices = {key: choice for key, choice in filtered.items() if choice is not None}
+    if oracle_max_string_size == 32767 and family(target_engine) == "oracle":
+        choices = {key: choice for key, choice in choices.items() if not is_overflow_key(key)}
     return tuple(choices[key] for key in sorted(choices))
 
 
@@ -528,6 +652,19 @@ def resolve_overrides(
                     "source_engine": source_engine,
                     "target_engine": target_engine,
                     "available": sorted(choices),
+                },
+            )
+        if choice.accepts(raw_target) and choice.requested_length(raw_target) is not None:
+            raise InvalidArgumentError(
+                f"type_overrides: {raw_target!r} para {source} fija una longitud; la da cada columna: escribe "
+                f"{', '.join(choice.alternatives)}",
+                code="MIGRATE_TYPE_OVERRIDE_INVALID",
+                params={
+                    "source_type": source,
+                    "target_type": raw_target,
+                    "source_engine": source_engine,
+                    "target_engine": target_engine,
+                    "valid": [choice.default, *choice.alternatives],
                 },
             )
         if not choice.accepts(raw_target):
@@ -602,29 +739,52 @@ def _source_key(raw: str) -> str:
     return re.sub(r"\s*([(),])\s*", r"\1", text)
 
 
+def is_overflow_key(key: str) -> bool:
+    """``key`` es una clave por desbordamiento (``NVARCHAR(>2000)``, 9.2.0)."""
+    return _OVERFLOW_KEY.fullmatch(key) is not None
+
+
 def choice_for(
-    source_engine: str, target_engine: str, source_type: str, *, specific: str | None = None
+    source_engine: str,
+    target_engine: str,
+    source_type: str,
+    *,
+    specific: str | None = None,
+    char_length: int | None = None,
+    oracle_max_string_size: int | None = None,
 ) -> TypeChoice | None:
     """La elección del tipo origen en el par, o ``None``.
 
     ``specific`` es la clave con parámetros de la columna (:func:`column_key`): si el catálogo la tiene, gana a la del
-    tipo base (``TINYINT(1)`` antes que ``TINYINT``, 9.1.0).
+    tipo base (``TINYINT(1)`` antes que ``TINYINT``, 9.1.0). Después, con ``char_length``, una clave por desbordamiento
+    (``NVARCHAR(>2000)`` para ``NVARCHAR(3000)``, 9.2.0), solo si la alternativa en línea cabe (hasta 4000) y salvo con
+    ``oracle_max_string_size=32767``, con el que la columna no acaba en LOB.
     """
     catalog = _CATALOG.get((family(source_engine), family(target_engine)), {})
     if specific is not None and specific in catalog:
         return catalog[specific]
+    if char_length is not None and 0 < char_length <= _ORACLE_STANDARD_MAX and oracle_max_string_size != 32767:
+        base = normalize_type(source_type)
+        for key, choice in catalog.items():
+            match = _OVERFLOW_KEY.fullmatch(key)
+            if match is not None and match[1] == base and char_length > int(match[2]):
+                return choice
     return catalog.get(normalize_type(source_type))
 
 
 __all__: list[str] = [
+    "CHECK_SUFFIX",
     "ORACLE_EXTENDED_VARCHAR2",
     "TypeChoice",
     "choice_for",
     "column_key",
     "family",
+    "is_overflow_key",
     "normalize_type",
     "parse_version",
     "raise_unavailable",
     "resolve_overrides",
+    "split_check",
     "type_choices",
+    "validate_max_string_size",
 ]

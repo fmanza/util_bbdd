@@ -25,8 +25,6 @@ from ..ir.models import (
 from ._base_transformer import BaseTransformer
 from ._oracle_strings import OracleTextMixin
 
-# RAW limit en Oracle
-_ORACLE_RAW_MAX: int = 2000
 # char_length sentinel de SQL Server para tipos MAX
 _SS_MAX_SENTINEL: int = -1
 
@@ -114,7 +112,8 @@ class SQLServerToOracleTransformer(OracleTextMixin, BaseTransformer):
             length = col.char_length or 1
             return self._fixed_char(table_name, col, length, f"{ss_base}({length})", national=ss_base == "NCHAR")
         if ss_base == "BINARY":
-            return f"RAW({col.char_length or 1})"
+            length = col.char_length or 1  # 9.2.0: BINARY(n > 2000) daba RAW(n), que Oracle rechaza con STANDARD
+            return self._raw(table_name, col, length, f"BINARY({length})")
         if ss_base == "VARBINARY":
             return self._resolve_varbinary_type(table_name, col)
         if ss_base in ("DECIMAL", "NUMERIC"):
@@ -139,6 +138,8 @@ class SQLServerToOracleTransformer(OracleTextMixin, BaseTransformer):
                     target_type="CLOB",
                     message=f"{ss_base}({length}) supera límite Oracle ({self._varchar2_max}); mapeado a CLOB",
                     severity="WARNING",
+                    code="ORACLE_LENGTH_EXCEEDED",
+                    proposals=self._extended_proposals("national" if ss_base == "NVARCHAR" else "text", length, "CLOB"),
                 )
             )
             return "CLOB"
@@ -151,8 +152,8 @@ class SQLServerToOracleTransformer(OracleTextMixin, BaseTransformer):
         if col.char_length == _SS_MAX_SENTINEL:
             return "BLOB"
         length = col.char_length or 255
-        if length > _ORACLE_RAW_MAX:
-            col.ddl_comment = f"-- AVISO: VARBINARY({length}) → BLOB (supera límite RAW Oracle {_ORACLE_RAW_MAX})"
+        if length > self._raw_max:
+            col.ddl_comment = f"-- AVISO: VARBINARY({length}) → BLOB (supera límite RAW Oracle {self._raw_max})"
             col.warnings.append(
                 MigrationWarning(
                     table=table_name,
@@ -160,8 +161,10 @@ class SQLServerToOracleTransformer(OracleTextMixin, BaseTransformer):
                     category="TYPE",
                     source_type=f"VARBINARY({length})",
                     target_type="BLOB",
-                    message=f"VARBINARY({length}) supera límite RAW Oracle ({_ORACLE_RAW_MAX}); mapeado a BLOB",
+                    message=f"VARBINARY({length}) supera límite RAW Oracle ({self._raw_max}); mapeado a BLOB",
                     severity="WARNING",
+                    code="ORACLE_LENGTH_EXCEEDED",
+                    proposals=self._extended_proposals("binary", length, "BLOB"),
                 )
             )
             return "BLOB"

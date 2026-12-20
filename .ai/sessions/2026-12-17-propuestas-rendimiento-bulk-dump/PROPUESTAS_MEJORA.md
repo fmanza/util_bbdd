@@ -30,9 +30,6 @@ Las 10 propuestas con más retorno:
 | 9 | **P-07** Lotes acotados por bytes además de por filas (lectura y escritura) | bulk, dump | Estabilidad con LOB (paquetes, buffers de 2 GB, memoria) | documentado | Medio | Bajo |
 | 10 | **W-04 / W-05** Exponer `parallel_pk_ranges="auto"` y `manage_indexes="all"` en la web y subir el límite de 1 h de `dump_apply`/`bulk_apply` | web | SQL Server −37 % con rangos; sin volcados cortados a la hora | documentado / verificado | Bajo | Bajo |
 
-Qué tipos se podrían elegir desde la web, y cuáles no deben poder elegirse: §4.1 (TY-13). Bug encontrado en esa
-revisión: W-13 (la opción «IDENTITY» del plan de migración hacia Oracle falla siempre).
-
 ---
 
 ## 1. Fuentes y método
@@ -464,7 +461,6 @@ Cada paso con su propia sesión y medición A/B alternada en la misma franja hor
 | 1.3 | D-03 + D-04 | `/new-feature` | Recuentos estimados y `run(plan=…)`; la web (W-02, W-03) los usa |
 | 1.4 | P-08 | `/refactor` (`perf:`) | SQL Server + pyodbc con `nvarchar(max)`/`varbinary(max)`: memoria pico y tiempo, A/B |
 | 1.5 | W-04, W-08, W-09, W-10 | web | Opciones expuestas y conexiones sobrantes retiradas |
-| 1.6 | TY-13 nivel A (salvo zona horaria) | `/new-feature` (MINOR: `TINYINT` → `SMALLINT` cambia el DDL por defecto) | Cada elección nueva con su test en `type_choices`; la web las muestra sin cambios de código |
 
 ### Fase 2: spikes con medición (decidir con datos)
 
@@ -485,7 +481,6 @@ Cada paso con su propia sesión y medición A/B alternada en la misma franja hor
 | 3.3 | TY-11 | `/refactor` progresivo tras `type_engine="v2"` |
 | 3.4 | D-05 → W-06 | `/new-feature` en la librería y adopción en la web |
 | 3.5 | P-04, P-06 | Solo si las fases 1 y 2 dejan SQL Server o MySQL como cuello de botella |
-| 3.6 | TY-13 niveles B–D | `/new-feature` en la librería (B1 tras TY-05, B2 con TY-02, C con D-01, D con TY-01/TY-03/TY-09) y adopción en la web (B4, B5, grupo «Datos» del volcado) |
 
 ---
 

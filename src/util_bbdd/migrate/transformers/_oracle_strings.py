@@ -20,6 +20,12 @@ ORACLE_VARCHAR2_MAX_BYTES: int = 4000
 ORACLE_CHAR_MAX: int = 2000
 #: Bytes de un carácter nacional (``AL16UTF16``, el juego nacional por defecto): ``NCHAR``/``NVARCHAR2`` cuentan doble.
 _NATIONAL_BYTES_PER_CHAR: int = 2
+#: Bytes máximos de ``RAW`` con ``MAX_STRING_SIZE=STANDARD`` (con ``EXTENDED``, :data:`ORACLE_EXTENDED_MAX_BYTES`).
+ORACLE_RAW_MAX_BYTES: int = 2000
+#: Bytes máximos de ``VARCHAR2``, ``NVARCHAR2`` y ``RAW`` con ``MAX_STRING_SIZE=EXTENDED`` (9.2.0).
+ORACLE_EXTENDED_MAX_BYTES: int = 32767
+#: Tipo de longitud de un aviso ``ORACLE_LENGTH_EXCEEDED``: decide el tipo de ``proposals`` (9.2.0).
+OracleLengthKind = Literal["text", "national", "bits", "binary"]
 #: Bytes máximos de un carácter en ``AL32UTF8``: por encima de ``4000 / 4`` caracteres un valor puede no caber.
 _MAX_BYTES_PER_CHAR: int = 4
 
@@ -73,6 +79,25 @@ class OracleTextMixin:
         self._varchar2_max = max_string_size
         return self
 
+    @property
+    def _raw_max(self) -> int:
+        """Bytes máximos de ``RAW``: 2000 con ``MAX_STRING_SIZE=STANDARD`` y 32767 con ``EXTENDED`` (9.2.0)."""
+        return ORACLE_RAW_MAX_BYTES if self._varchar2_max == ORACLE_VARCHAR2_MAX_BYTES else ORACLE_EXTENDED_MAX_BYTES
+
+    def _raw(self, table_name: str, col: CanonicalColumn, length: int, source: str) -> str:
+        """``RAW(n)`` o, por encima de :attr:`_raw_max`, ``BLOB`` con aviso ``ORACLE_LENGTH_EXCEEDED`` (9.2.0)."""
+        if length <= self._raw_max:
+            return f"RAW({length})"
+        return self._overflow(
+            table_name,
+            col,
+            source,
+            "BLOB",
+            f"supera el límite de RAW en Oracle ({self._raw_max})",
+            kind="binary",
+            length=length,
+        )
+
     def _varchar2(self, table_name: str, col: CanonicalColumn, length: int) -> str:
         """``VARCHAR2(n CHAR)`` (aviso si puede pasar del límite en bytes) o, con ``BYTE``, ``VARCHAR2(n)`` como antes."""
         if self._length_semantics == "BYTE":
@@ -89,7 +114,15 @@ class OracleTextMixin:
         limit = self._varchar2_max // _NATIONAL_BYTES_PER_CHAR
         if length <= limit:
             return f"NVARCHAR2({length})"
-        return self._overflow(table_name, col, source, "NCLOB", f"supera el límite de NVARCHAR2 en Oracle ({limit})")
+        return self._overflow(
+            table_name,
+            col,
+            source,
+            "NCLOB",
+            f"supera el límite de NVARCHAR2 en Oracle ({limit})",
+            kind="national",
+            length=length,
+        )
 
     def _fixed_char(self, table_name: str, col: CanonicalColumn, length: int, source: str, *, national: bool) -> str:
         """``CHAR(n)``/``NCHAR(n)`` o, por encima de su límite (2000 bytes), el tipo variable que cabe (9.1.1).
@@ -102,18 +135,56 @@ class OracleTextMixin:
         if length <= limit:
             return f"{base}({length})"
         reason = f"supera el límite de {base} en Oracle ({limit}); sin relleno con espacios"
+        kind: OracleLengthKind = "national" if national else "text"
         if national:
             if length <= self._varchar2_max // _NATIONAL_BYTES_PER_CHAR:
-                return self._overflow(table_name, col, source, f"NVARCHAR2({length})", reason)
-            return self._overflow(table_name, col, source, "NCLOB", reason)
-        if length <= self._varchar2_max:
+                target = f"NVARCHAR2({length})"
+            else:
+                target = "NCLOB"
+        elif length <= self._varchar2_max:
             target = f"VARCHAR2({length})" if self._length_semantics == "BYTE" else f"VARCHAR2({length} CHAR)"
-            return self._overflow(table_name, col, source, target, reason)
-        return self._overflow(table_name, col, source, "CLOB", reason)
+        else:
+            target = "CLOB"
+        return self._overflow(table_name, col, source, target, reason, kind=kind, length=length)
 
-    @staticmethod
-    def _overflow(table_name: str, col: CanonicalColumn, source: str, target: str, reason: str) -> str:
-        """Devuelve ``target`` dejando el comentario DDL y el aviso ``WARNING`` de un tipo que no cabe en Oracle."""
+    def _extended_proposals(self, kind: OracleLengthKind, length: int, emitted: str) -> tuple[str, ...]:
+        """Tipo que tendría la columna con ``oracle_max_string_size=32767``, para ``proposals`` (9.2.0).
+
+        Solo si el plan usa ``MAX_STRING_SIZE=STANDARD`` (4000), el tipo cabe con ``EXTENDED`` y es distinto de
+        ``emitted``; si no, ``()``. ``kind``: ``text`` (``VARCHAR2``), ``national`` (``NVARCHAR2``), ``bits``
+        (``VARCHAR2`` sin ``CHAR``, cadena de bits) o ``binary`` (``RAW``).
+        """
+        if self._varchar2_max != ORACLE_VARCHAR2_MAX_BYTES:
+            return ()
+        if kind == "national":
+            limit = ORACLE_EXTENDED_MAX_BYTES // _NATIONAL_BYTES_PER_CHAR
+            target = f"NVARCHAR2({length})"
+        else:
+            limit = ORACLE_EXTENDED_MAX_BYTES
+            if kind == "binary":
+                target = f"RAW({length})"
+            elif kind == "bits" or self._length_semantics == "BYTE":
+                target = f"VARCHAR2({length})"
+            else:
+                target = f"VARCHAR2({length} CHAR)"
+        return (target,) if length <= limit and target != emitted else ()
+
+    def _overflow(
+        self,
+        table_name: str,
+        col: CanonicalColumn,
+        source: str,
+        target: str,
+        reason: str,
+        *,
+        kind: OracleLengthKind,
+        length: int,
+    ) -> str:
+        """Devuelve ``target`` dejando el comentario DDL y el aviso de un tipo que no cabe en Oracle.
+
+        El aviso (``WARNING``, código ``ORACLE_LENGTH_EXCEEDED`` desde 9.2.0) lleva en ``proposals`` el tipo que tendría
+        la columna con ``MAX_STRING_SIZE=EXTENDED`` (:meth:`_extended_proposals`).
+        """
         col.ddl_comment = f"-- AVISO: {source} → {target} ({reason})"
         col.warnings.append(
             MigrationWarning(
@@ -124,6 +195,8 @@ class OracleTextMixin:
                 target_type=target,
                 message=f"{source} {reason}; mapeado a {target}",
                 severity="WARNING",
+                code="ORACLE_LENGTH_EXCEEDED",
+                proposals=self._extended_proposals(kind, length, target),
             )
         )
         return target
@@ -131,7 +204,10 @@ class OracleTextMixin:
 
 __all__: list[str] = [
     "ORACLE_CHAR_MAX",
+    "ORACLE_EXTENDED_MAX_BYTES",
+    "ORACLE_RAW_MAX_BYTES",
     "ORACLE_VARCHAR2_MAX_BYTES",
+    "OracleLengthKind",
     "OracleLengthSemantics",
     "OracleMaxStringSize",
     "OracleTextMixin",
