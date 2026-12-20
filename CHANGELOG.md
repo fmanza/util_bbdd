@@ -13,11 +13,16 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
   en línea de Oracle (`NVARCHAR2`, `NCHAR`, `CHAR`, `VARCHAR2`, `RAW`) llevan este código. Con
   `oracle_max_string_size=4000`, `proposals` da el tipo que tendría la columna con `32767` si así no fuera un LOB (p. ej.
   `NVARCHAR(3000)` → `NCLOB`, propuesta `NVARCHAR2(3000)`).
+- **`MigrationPlanner.type_choices(..., oracle_max_string_size=)`** (L2): con destino Oracle y `4000` no ofrece las
+  alternativas que exigen `MAX_STRING_SIZE=EXTENDED` (`VARCHAR2(32767 CHAR)`); `None` (por defecto) o `32767`, todas.
+  Otro valor: `MIGRATE_ORACLE_MAX_STRING_SIZE_INVALID`.
 
 ### Cambios de comportamiento
 
 - **Avisos de `MigrationPlanner` hacia Oracle**: los de longitud (`TYPE`, `WARNING`) pasan de `code=None` a
   `ORACLE_LENGTH_EXCEEDED` y pueden llevar `proposals`. El mensaje, el comentario DDL, el DDL y la huella no cambian.
+- **`TYPE_CHOICE_AVAILABLE` hacia Oracle**: con `oracle_max_string_size=4000` (el valor por defecto) sus `proposals` ya
+  no incluyen `VARCHAR2(32767 CHAR)`, que el planificador rechazaba con ese valor. El DDL y la huella no cambian.
 
 ## [9.1.1] - 2026-12-19
 

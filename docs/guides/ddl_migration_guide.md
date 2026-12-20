@@ -86,11 +86,15 @@ for choice in MigrationPlanner.type_choices("mariadb", "oracle"):
     print(choice.source_type, choice.default, choice.alternatives)
 # DATETIME DATE ('TIMESTAMP',)
 # JSON CLOB ('JSON',)
-# LONGTEXT CLOB ('VARCHAR2(4000 CHAR)',)
-# MEDIUMTEXT CLOB ('VARCHAR2(4000 CHAR)',)
-# TEXT CLOB ('VARCHAR2(4000 CHAR)',)
+# LONGTEXT CLOB ('VARCHAR2(4000 CHAR)', 'VARCHAR2(32767 CHAR)')
+# MEDIUMTEXT CLOB ('VARCHAR2(4000 CHAR)', 'VARCHAR2(32767 CHAR)')
+# TEXT CLOB ('VARCHAR2(4000 CHAR)', 'VARCHAR2(32767 CHAR)')
 # TIME VARCHAR2(15) ('INTERVAL DAY TO SECOND',)
 # TIMESTAMP TIMESTAMP ('TIMESTAMP WITH LOCAL TIME ZONE',)
+# TINYINT(1) NUMBER(3,0) ('NUMBER(1,0)', 'BOOLEAN')
+
+# 9.2.0: con el MAX_STRING_SIZE de la BD Oracle destino, sin lo que exige EXTENDED
+MigrationPlanner.type_choices("mariadb", "oracle", oracle_max_string_size=4000)  # TEXT: ('VARCHAR2(4000 CHAR)',)
 
 planner = MigrationPlanner("mariadb", "oracle", type_overrides={"DATETIME": "TIMESTAMP"})
 
@@ -155,6 +159,9 @@ aviso.
 - Las alternativas con fracciones de segundo (`TIMESTAMP`, `INTERVAL DAY TO SECOND`, `DATETIMEOFFSET`, `DATETIME`)
   llevan la precisión de cada columna origen (`DATETIME(3)` → `TIMESTAMP(3)`), acotada al máximo del destino.
 - Un tipo sin alternativas o una alternativa que no está en la tabla → `ValueError` en el constructor.
+- **`MAX_STRING_SIZE` (9.2.0)**: `type_choices(..., oracle_max_string_size=4000)` no ofrece `VARCHAR2(32767 CHAR)`, que
+  exige `MAX_STRING_SIZE=EXTENDED`; sin el argumento (o con `32767`) se ofrece. El aviso `TYPE_CHOICE_AVAILABLE` del plan
+  sigue el `oracle_max_string_size` del planificador. Elegirla con `4000` sigue dando `MIGRATE_TYPE_OVERRIDE_NEEDS_EXTENDED`.
 - **Versión mínima (9.1.0)**: `TypeChoice.min_version` da, por alternativa, la versión del destino desde la que existe
   (`None`: cualquiera). `type_choices()` no ofrece las que el motor destino no tiene (`UUID` hacia MySQL) y, con
   `target_version`, tampoco las de una versión posterior. `MigrationPlanner(..., target_version="10.6")` rechaza esa

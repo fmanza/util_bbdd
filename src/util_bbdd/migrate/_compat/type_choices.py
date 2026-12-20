@@ -469,14 +469,55 @@ def _engine_choices(source_engine: str, target_engine: str, target_version: str 
     return result
 
 
+def _without_extended(choice: TypeChoice) -> TypeChoice | None:
+    """``choice`` sin las alternativas que exigen ``MAX_STRING_SIZE=EXTENDED``; ``None`` si no queda ninguna."""
+    keep = [i for i, a in enumerate(choice.alternatives) if normalize_type(a) != ORACLE_EXTENDED_VARCHAR2]
+    if len(keep) == len(choice.alternatives):
+        return choice
+    if not keep:
+        return None
+
+    def pick[T](values: tuple[T, ...]) -> tuple[T, ...]:
+        return tuple(values[i] for i in keep) if values else values
+
+    return replace(
+        choice,
+        alternatives=pick(choice.alternatives),
+        _templates=pick(choice._templates),
+        min_version=pick(choice.min_version),
+        _requires=pick(choice._requires),
+        value_adapters=pick(choice.value_adapters),
+    )
+
+
+def validate_max_string_size(value: int | None) -> None:
+    """Lanza ``MIGRATE_ORACLE_MAX_STRING_SIZE_INVALID`` si ``value`` no es ``None``, ``4000`` ni ``32767``."""
+    if value is not None and value not in (4000, 32767):
+        raise InvalidArgumentError(
+            f"oracle_max_string_size {value!r} no es válido. Valores aceptados: 4000, 32767",
+            code="MIGRATE_ORACLE_MAX_STRING_SIZE_INVALID",
+            params={"value": value, "supported": [4000, 32767]},
+        )
+
+
 def type_choices(
-    source_engine: str, target_engine: str, *, target_version: str | None = None
+    source_engine: str,
+    target_engine: str,
+    *,
+    target_version: str | None = None,
+    oracle_max_string_size: int | None = None,
 ) -> tuple[TypeChoice, ...]:
     """Elecciones de tipo destino del par, ordenadas por tipo origen (vacío si no hay ninguna).
 
-    Solo las alternativas que tiene ``target_engine`` y, con ``target_version``, las de esa versión o anteriores.
+    Solo las alternativas que tiene ``target_engine`` y, con ``target_version``, las de esa versión o anteriores. Con
+    destino Oracle y ``oracle_max_string_size=4000`` (9.2.0), sin las que exigen ``MAX_STRING_SIZE=EXTENDED``
+    (``VARCHAR2(32767 CHAR)``); ``None`` o ``32767``, todas.
     """
+    validate_max_string_size(oracle_max_string_size)
     choices = _engine_choices(source_engine, target_engine, target_version)
+    if oracle_max_string_size == 4000 and family(target_engine) == "oracle":
+        filtered = {key: _without_extended(choice) for key, choice in choices.items()}
+        choices = {key: choice for key, choice in filtered.items() if choice is not None}
     return tuple(choices[key] for key in sorted(choices))
 
 
@@ -627,4 +668,5 @@ __all__: list[str] = [
     "raise_unavailable",
     "resolve_overrides",
     "type_choices",
+    "validate_max_string_size",
 ]
