@@ -17,19 +17,17 @@ import math
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from sqlalchemy import Boolean, Date, DateTime, Float, Table, Text, text
+from sqlalchemy import Boolean, Date, Float, Table, Text, text
 from sqlalchemy.dialects.mssql import DATETIME2
 
 from .delete_strategies import MSSQLOpenJsonDeleteStrategy, _column_fits, _sql_type, _to_json
+from .mssql_datetime import LEGACY_SOURCE_TYPE, is_legacy_datetime, pk_match
 
 _log = logging.getLogger("util_bbdd.bulk._execution.batch")
 
 #: Prefijos de alias de la sentencia (no chocan con nombres de columna: van delante del punto).
 _TARGET = "_bulk_upd_t"
 _SOURCE = "_bulk_upd_s"
-
-#: Nombres de clase de los ``DATETIME`` heredados (reflejados o ``DateTime`` genérico, que SQL Server crea como DATETIME).
-_LEGACY_DATETIME_NAMES: frozenset[str] = frozenset({"DATETIME", "SMALLDATETIME"})
 
 
 class MSSQLOpenJsonUpdateStrategy:
@@ -42,9 +40,10 @@ class MSSQLOpenJsonUpdateStrategy:
     del JSON al tipo de la columna. Para que el resultado sea **idéntico** al del ``executemany``, un lote solo va por
     esta vía si cada columna tiene un único tipo de Python y su conversión es exacta (:func:`_json_column`): cadenas que
     caben (sin truncar; solo ASCII en ``VARCHAR``; no ``TEXT``/``NTEXT``/``XML``), enteros y decimales dentro del tipo, ``bool`` en ``BIT``, ``float``
-    finitos en ``FLOAT``/``REAL``, ``datetime`` sin zona en ``DATETIME2`` (y, en columnas a actualizar, en ``DATETIME``
-    o ``SMALLDATETIME``, leído como ``DATETIME2(7)`` y redondeado por SQL Server al asignar) y ``date`` en ``DATE``.
-    Cualquier otro caso (binarios, ``DATETIME`` como PK, zonas horarias, tipos de numpy, tipos mezclados…) ejecuta ``stmt`` con
+    finitos en ``FLOAT``/``REAL``, ``datetime`` sin zona en ``DATETIME2`` (y en ``DATETIME`` o ``SMALLDATETIME``, leído
+    como ``DATETIME2(7)`` en milisegundos y redondeado por SQL Server al asignar; como PK, comparado con
+    ``CAST(… AS DATETIME)``: :mod:`~util_bbdd.bulk._execution.mssql_datetime`, 9.3.0) y ``date`` en ``DATE``.
+    Cualquier otro caso (binarios, zonas horarias, tipos de numpy, tipos mezclados…) ejecuta ``stmt`` con
     ``executemany`` en ese lote. También si la base de datos tiene nivel de compatibilidad < 130 (sin ``OPENJSON``).
     """
 
@@ -78,7 +77,7 @@ class MSSQLOpenJsonUpdateStrategy:
         columns: list[list[Any]] = [list(values) for values in zip(*rows_by_pk.values(), strict=True)]
         converted: list[list[Any]] = []
         for name, values in zip(cols, columns, strict=True):
-            json_values = _json_column(values, self._table.c[name].type, legacy_datetime=name in self._update_cols)
+            json_values = _json_column(values, self._table.c[name].type, legacy_datetime=True)
             if json_values is None:
                 _log.debug("UPDATE SQL Server: la columna %s no va exacta por OPENJSON; lote por executemany", name)
                 return None
@@ -94,7 +93,10 @@ class MSSQLOpenJsonUpdateStrategy:
                 f"{quoted[c]} {_with_type(self._table.c[c], dialect)} '$[{i}]'" for i, c in enumerate(cols)
             )
             sets = ", ".join(f"{quoted[c]} = {_SOURCE}.{quoted[c]}" for c in self._update_cols)
-            on = " AND ".join(f"{_TARGET}.{quoted[c]} = {_SOURCE}.{quoted[c]}" for c in self._pk_cols)
+            on = " AND ".join(
+                pk_match(f"{_TARGET}.{quoted[c]}", f"{_SOURCE}.{quoted[c]}", self._table.c[c], dialect)
+                for c in self._pk_cols
+            )
             self._sql = (
                 f"UPDATE {_TARGET} SET {sets} FROM {preparer.format_table(self._table)} AS {_TARGET} "
                 f"JOIN OPENJSON(:j) WITH ({with_clause}) AS {_SOURCE} ON {on}"
@@ -111,9 +113,8 @@ def legacy_datetimes_as_driver(table: Table, records: Sequence[Mapping[str, Any]
     OPENJSON o por ``executemany``, ni del driver. Las claves ``pk_<columna>`` (alias del WHERE del UPDATE) cuentan
     como su columna. Con otros drivers devuelve los registros tal cual.
 
-    No resuelve la comparación del WHERE: con mssql-python, como con pyodbc, el parámetro llega como ``datetime2`` y no
-    coincide con un ``DATETIME`` guardado cuyos milisegundos no acaban en 0 (``.997`` es ``.9966667``); pymssql lo
-    envía como texto y sí coincide (medido en la sesión ``2026-12-20-p04-mssql-python``, pendiente aparte).
+    La comparación del WHERE la resuelve el ``CAST`` de :func:`~util_bbdd.bulk._execution.mssql_datetime.pk_bind`, con
+    los tres drivers.
     """
     if getattr(dialect, "driver", None) != "mssqlpython" or not records:
         return list(records)
@@ -138,9 +139,7 @@ def legacy_datetimes_as_driver(table: Table, records: Sequence[Mapping[str, Any]
     return result
 
 
-def _is_legacy_datetime(column_type: Any) -> bool:
-    """``DATETIME``/``SMALLDATETIME`` de SQL Server (``DateTime`` genérico incluido), no ``DATETIME2``/``DATETIMEOFFSET``."""
-    return isinstance(column_type, DateTime) and type(column_type).__name__.upper() in _LEGACY_DATETIME_NAMES
+_is_legacy_datetime = is_legacy_datetime
 
 
 def _with_type(column: Any, dialect: Any) -> str:
@@ -151,15 +150,15 @@ def _with_type(column: Any, dialect: Any) -> str:
     redondea a 1/300 s como a un parámetro ``datetime``.
     """
     if _is_legacy_datetime(column.type):
-        return "DATETIME2(7)"
+        return LEGACY_SOURCE_TYPE
     return _sql_type(column, dialect)
 
 
 def _json_column(values: list[Any], column_type: Any, *, legacy_datetime: bool = False) -> list[Any] | None:
     """Valores de una columna en su forma JSON si ``OPENJSON … WITH (tipo)`` los convierte sin pérdida; si no, ``None``.
 
-    ``legacy_datetime``: admite ``datetime`` en ``DATETIME``/``SMALLDATETIME`` (solo columnas a actualizar: como PK,
-    la comparación con el ``DATETIME2`` del ``WITH`` no sería exacta).
+    ``legacy_datetime``: admite ``datetime`` en ``DATETIME``/``SMALLDATETIME``. Desde 9.3.0 también en la PK, que el
+    ``ON`` compara con ``CAST(… AS DATETIME)`` (:func:`~util_bbdd.bulk._execution.mssql_datetime.pk_match`).
     """
     present = [value for value in values if value is not None]
     if not present:

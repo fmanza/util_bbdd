@@ -81,7 +81,7 @@ def test_cast_uses_the_column_type() -> None:
 @pytest.mark.parametrize(
     ("table", "frame", "pk_cols"),
     [
-        (_DATES, pd.DataFrame({"d": pd.to_datetime(["2026-01-01"])}), ["d"]),  # tipo sin JSON exacto
+        (_DATES, pd.DataFrame({"d": pd.to_datetime(["2026-01-01"]).tz_localize("UTC")}), ["d"]),  # con zona
         (_ITEMS, pd.DataFrame({"id": [1.5]}), ["id"]),  # float
     ],
 )
@@ -260,3 +260,89 @@ def test_composite_pk_falls_back_if_any_column_value_does_not_fit() -> None:
     )
 
     fallback.execute.assert_called_once()
+
+
+# --- PK de fecha (9.3.0, sesión 2026-12-20-fix-mssql-pk-datetime) -----------------------------------------------------
+
+from sqlalchemy.dialects.mssql import DATETIME2, DATETIMEOFFSET, SMALLDATETIME  # noqa: E402
+
+_AT = pd.Timestamp("2026-01-02 03:04:05.998999")
+
+
+def test_legacy_datetime_pk_goes_by_openjson_in_ms_and_cast() -> None:
+    connection = _connection()
+
+    MSSQLOpenJsonDeleteStrategy().execute(
+        connection=connection, table=_DATES, batch_df=pd.DataFrame({"d": [_AT, pd.NaT]}), pk_cols=["d"]
+    )
+
+    sql, params = connection.execute.call_args.args
+    assert "IN (SELECT CAST(CAST([value] AS DATETIME2(7)) AS DATETIME) FROM OPENJSON(:pk_json))" in str(sql)
+    assert json.loads(params["pk_json"]) == ["2026-01-02T03:04:05.998", None]
+
+
+def test_datetime2_pk_keeps_microseconds() -> None:
+    table = Table("d2", MetaData(), Column("d", DATETIME2(6), primary_key=True))
+    connection = _connection()
+
+    MSSQLOpenJsonDeleteStrategy().execute(
+        connection=connection, table=table, batch_df=pd.DataFrame({"d": [_AT]}), pk_cols=["d"]
+    )
+
+    sql, params = connection.execute.call_args.args
+    assert "SELECT CAST([value] AS DATETIME2(6)) FROM OPENJSON" in str(sql)
+    assert json.loads(params["pk_json"]) == ["2026-01-02T03:04:05.998999"]
+
+
+def test_composite_pk_with_smalldatetime_casts_in_the_join() -> None:
+    table = Table(
+        "c", MetaData(), Column("id", Integer, primary_key=True), Column("d", SMALLDATETIME, primary_key=True)
+    )
+    connection = _connection()
+
+    MSSQLOpenJsonDeleteStrategy().execute(
+        connection=connection, table=table, batch_df=pd.DataFrame({"id": [1], "d": [_AT]}), pk_cols=["id", "d"]
+    )
+
+    sql = str(connection.execute.call_args.args[0])
+    assert "d DATETIME2(7) '$[1]'" in sql
+    assert "_bulk_del_t.d = CAST(_bulk_del_k.d AS SMALLDATETIME)" in sql
+    assert "_bulk_del_t.id = _bulk_del_k.id" in sql
+
+
+@pytest.mark.parametrize(
+    ("values", "column_type"),
+    [
+        ([pd.Timestamp("2026-01-01 00:00:00.000000001")], DATETIME2()),  # nanosegundos
+        ([pd.Timestamp("2026-01-01")], DATETIMEOFFSET()),
+        ([pd.Timestamp("2026-01-01"), "x"], DateTime()),
+    ],
+)
+def test_dates_without_exact_json_use_fallback(values: list[Any], column_type: Any) -> None:
+    assert _openjson_payload([values], [column_type]) is None
+
+
+def test_fallback_in_casts_legacy_datetime_and_truncates() -> None:
+    from util_bbdd.bulk._execution.delete_strategies import SqlBasedDeleteStrategy
+
+    connection = _connection()
+    SqlBasedDeleteStrategy().execute(
+        connection=connection, table=_DATES, batch_df=pd.DataFrame({"d": [_AT]}), pk_cols=["d"]
+    )
+
+    sql, params = connection.execute.call_args.args
+    assert "WHERE d IN (CAST(:pk_0_0 AS DATETIME))" in str(sql)
+    assert params == {"pk_0_0": _AT.to_pydatetime().replace(microsecond=998000)}
+
+
+def test_fallback_composite_casts_legacy_datetime() -> None:
+    from util_bbdd.bulk._execution.delete_strategies import GenericDeleteStrategy
+
+    table = Table("c2", MetaData(), Column("id", Integer, primary_key=True), Column("d", DateTime, primary_key=True))
+    connection = _connection()
+    GenericDeleteStrategy().execute(
+        connection=connection, table=table, batch_df=pd.DataFrame({"id": [1], "d": [_AT]}), pk_cols=["id", "d"]
+    )
+
+    stmt = connection.execute.call_args.args[0]
+    assert "d = CAST(:d AS DATETIME)" in str(stmt.compile(dialect=mssql.dialect()))

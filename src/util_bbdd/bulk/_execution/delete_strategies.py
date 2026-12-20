@@ -34,6 +34,7 @@ from sqlalchemy.types import (
     NCHAR,
     NVARCHAR,
     BigInteger,
+    DateTime,
     Float,
     Integer,
     Numeric,
@@ -45,6 +46,15 @@ from sqlalchemy.types import (
 
 from ...metadata import facts
 from ._driver_quirks import _MSSQL_MAX_DELETE_PARAMS, _MYSQL_MAX_STATEMENT_PARAMS
+from .mssql_datetime import (
+    LEGACY_SOURCE_TYPE,
+    datetime_json,
+    is_legacy_datetime,
+    pk_bind,
+    pk_match,
+    pk_placeholder,
+    pk_value,
+)
 
 _log = logging.getLogger(__name__)
 
@@ -130,18 +140,20 @@ class SqlBasedDeleteStrategy:
         if not values:
             return
 
-        preparer = connection.dialect.identifier_preparer
+        dialect = connection.dialect
+        preparer = dialect.identifier_preparer
         quoted_table: str = preparer.format_table(table)
         quoted_pk_cols: list[str] = [preparer.quote(column) for column in pk_cols]
 
         params: dict[str, Any] = {}
         if len(pk_cols) == 1:
             pk_col: str = quoted_pk_cols[0]
+            column = table.c[pk_cols[0]]
             placeholders: list[str] = []
             for row_index, row_values in enumerate(values):
                 bind_name: str = f"pk_{row_index}_0"
-                placeholders.append(f":{bind_name}")
-                params[bind_name] = row_values[0]
+                placeholders.append(pk_placeholder(column, bind_name, dialect))  # fecha heredada: CAST (9.3.0)
+                params[bind_name] = pk_value(column, row_values[0], dialect)
             sql = f"DELETE FROM {quoted_table} WHERE {pk_col} IN ({', '.join(placeholders)})"
         else:
             row_placeholders: list[str] = []
@@ -170,7 +182,10 @@ class GenericDeleteStrategy:
         batch_df: pd.DataFrame,
         pk_cols: Sequence[str],
     ) -> None:
-        stmt: Delete = delete(table).where(and_(*(table.c[column] == bindparam(column) for column in pk_cols)))
+        dialect_name: str = connection.dialect.name
+        stmt: Delete = delete(table).where(
+            and_(*(table.c[column] == pk_bind(table.c[column], column, dialect_name) for column in pk_cols))
+        )
         records = batch_df.to_dict(orient="records")
         connection.execute(stmt, records)
 
@@ -236,7 +251,9 @@ class MSSQLOpenJsonDeleteStrategy:
 
     Usa la estrategia anterior (``fallback``) si algún valor del lote no cabe exactamente en el tipo de su columna
     (:func:`_fits`: cadenas más largas, no ASCII en ``VARCHAR``, decimales que se redondearían, enteros fuera de rango, tipos
-    Python distintos, fechas, binarios, ``float``…) o si la base de datos tiene nivel de compatibilidad < 130. El
+    Python distintos, fechas con zona, binarios, ``float``…) o si la base de datos tiene nivel de compatibilidad < 130.
+    Las PK de fecha (9.3.0) van en ISO: ``DATETIME2`` con microsegundos; ``DATETIME``/``SMALLDATETIME`` en milisegundos,
+    leídas como ``DATETIME2(7)`` y convertidas al tipo de la columna (:mod:`.mssql_datetime`). El
     nivel se lee una vez por engine. El ``CAST``/``WITH`` usa el tipo de cada columna (sin su ``COLLATE``, que no es válido
     ahí): la comparación se hace sobre el tipo de la PK, sin conversión implícita de la columna, que impediría usar el
     índice, y con la intercalación de la columna.
@@ -266,17 +283,23 @@ class MSSQLOpenJsonDeleteStrategy:
         preparer = dialect.identifier_preparer
         columns = [table.c[column] for column in pk_cols]
         if len(columns) == 1:
+            value: str = f"CAST([value] AS {_source_type(columns[0], dialect)})"
+            if is_legacy_datetime(columns[0].type):  # 9.3.0: como se guardó (ms → DATETIME)
+                value = f"CAST({value} AS {_sql_type(columns[0], dialect)})"
             sql: str = (
                 f"DELETE FROM {preparer.format_table(table)} WHERE {preparer.quote(columns[0].name)} IN "
-                f"(SELECT CAST([value] AS {_sql_type(columns[0], dialect)}) FROM OPENJSON(:pk_json))"
+                f"(SELECT {value} FROM OPENJSON(:pk_json))"
             )
         else:
             quoted = [preparer.quote(column.name) for column in columns]
             with_clause = ", ".join(
-                f"{q} {_sql_type(column, dialect)} '$[{i}]'"
+                f"{q} {_source_type(column, dialect)} '$[{i}]'"
                 for i, (q, column) in enumerate(zip(quoted, columns, strict=True))
             )
-            condition = " AND ".join(f"_bulk_del_t.{q} = _bulk_del_k.{q}" for q in quoted)
+            condition = " AND ".join(
+                pk_match(f"_bulk_del_t.{q}", f"_bulk_del_k.{q}", column, dialect)
+                for q, column in zip(quoted, columns, strict=True)
+            )
             sql = (
                 f"DELETE _bulk_del_t FROM {preparer.format_table(table)} AS _bulk_del_t "
                 f"JOIN OPENJSON(:pk_json) WITH ({with_clause}) AS _bulk_del_k ON {condition}"
@@ -305,6 +328,11 @@ class MSSQLOpenJsonDeleteStrategy:
             with cls._compatibility_lock:
                 cls._compatibility[engine] = available
         return available
+
+
+def _source_type(column: Any, dialect: Any) -> str:
+    """Tipo con que OPENJSON lee la PK: el de la columna, salvo ``DATETIME``/``SMALLDATETIME`` (``DATETIME2(7)``)."""
+    return LEGACY_SOURCE_TYPE if is_legacy_datetime(column.type) else _sql_type(column, dialect)
 
 
 def _sql_type(column: Any, dialect: Any) -> str:
@@ -459,6 +487,12 @@ def _openjson_payload(columns: list[list[Any]], column_types: Sequence[Any]) -> 
     """JSON del lote: array de valores (PK simple) o de arrays por fila (compuesta); ``None`` si algún valor no cabe."""
     converted: list[list[Any]] = []
     for values, column_type in zip(columns, column_types, strict=True):
+        if isinstance(column_type, DateTime):  # 9.3.0: PK de fecha (mssql_datetime)
+            dates = datetime_json(values, column_type)
+            if dates is None:
+                return None
+            converted.append(dates)
+            continue
         if not _column_fits(values, column_type):
             return None  # fuera del dominio de la PK, bool, float, fechas, bytes, NaN, tipos numpy…
         converted.append(_to_json(values))

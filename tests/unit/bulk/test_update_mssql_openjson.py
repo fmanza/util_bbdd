@@ -179,8 +179,8 @@ def test_pymssql_plain_decimals_are_decimals() -> None:
     assert _json_column([_PlainDecimal("0E-10"), None], Numeric(12, 10)) == ["0.0000000000", None]
 
 
-def test_legacy_datetime_only_in_update_columns() -> None:
-    """``DATETIME`` heredado: se admite en columnas a actualizar (leído como DATETIME2(7)), no como PK."""
+def test_legacy_datetime_in_update_columns() -> None:
+    """``DATETIME`` heredado en columnas a actualizar: leído como DATETIME2(7), en milisegundos."""
     table = Table("legacy", MetaData(), Column("id", Integer, primary_key=True), Column("old", DateTime))
     connection = _connection()
     at = datetime.datetime(2026, 1, 2, 3, 4, 5, 123456)
@@ -191,4 +191,18 @@ def test_legacy_datetime_only_in_update_columns() -> None:
     assert "old DATETIME2(7) '$[1]'" in str(sql)
     assert json.loads(params["j"]) == [[1, "2026-01-02T03:04:05.123"]]  # milisegundos, como el driver
     assert _json_column([at], DateTime(), legacy_datetime=True) == ["2026-01-02T03:04:05.123"]
-    assert _json_column([at], DateTime()) is None  # PK
+    assert _json_column([at], DateTime()) is None  # sin legacy_datetime
+
+
+def test_legacy_datetime_pk_is_compared_as_datetime() -> None:
+    """9.3.0: ``DATETIME`` como PK va por OPENJSON en ms y el ``ON`` compara con ``CAST(… AS DATETIME)``."""
+    table = Table("legacy_pk", MetaData(), Column("at", DateTime, primary_key=True), Column("v", Integer))
+    connection = _connection()
+    at = datetime.datetime(2026, 1, 2, 3, 4, 5, 998999)
+
+    _strategy(table, ["at"], ["v"]).execute(connection=connection, stmt=object(), records=[{"at": at, "v": 1}])
+
+    sql, params = connection.execute.call_args.args
+    assert "at DATETIME2(7) '$[0]'" in str(sql)
+    assert "ON _bulk_upd_t.at = CAST(_bulk_upd_s.at AS DATETIME)" in str(sql)
+    assert json.loads(params["j"]) == [["2026-01-02T03:04:05.998", 1]]

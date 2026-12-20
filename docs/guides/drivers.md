@@ -305,9 +305,6 @@ Ver [TLS](connection_guide.md#tls-tls_mode).
   `datetime` de columnas `DATETIME`/`SMALLDATETIME` se envían en milisegundos, como hacen pymssql, pyodbc y
   `OPENJSON` (el driver redondearía `.998999` al segundo siguiente); `DATETIME2` conserva los microsegundos, que
   pymssql corta a milisegundos por esa vía.
-- Como con pyodbc, un UPDATE o DELETE de `BulkCrud` cuya PK es una columna `DATETIME` no encuentra las filas cuyos
-  milisegundos no acaban en 0 (`.997`, `.123`): el driver envía el valor como `datetime2` y SQL Server no lo
-  redondea al compararlo. pymssql no tiene esta limitación. Usa `DATETIME2` en las PK o pymssql.
 - Solo síncrono: `AsyncDatabaseManager` sigue con aioodbc.
 - Un valor demasiado largo para la columna llega como `ProgrammingError`, que `on_error="isolate"` no aparta (la
   carga se deshace); las PK duplicadas y los `NOT NULL` sí se aíslan.

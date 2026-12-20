@@ -45,8 +45,9 @@
   transacción; OPENJSON sobre `mssql-python` −14 %. Decisión del usuario: b) admitir `mssql_python` con OPENJSON.
 - B-4 (P-04), implementación: driver `mssql_python` (extra `sqlserver-mssql-python`; pymssql sigue por defecto). Con el
   código real, −6 % en 1M filas frente a pymssql (6 rondas alternas; el −14 % del spike era variación entre tandas).
-  Hallazgo: UPDATE/DELETE por PK `DATETIME` con milisegundos que no acaban en 0 fallan con pyodbc y mssql_python
-  (previo, pendiente).
+  Hallazgo: UPDATE/DELETE por PK `DATETIME` con milisegundos que no acaban en 0 fallan con pyodbc y mssql_python.
+- Fix de ese hallazgo: `../2026-12-20-fix-mssql-pk-datetime/`. PK de fecha comparada en ms con `CAST`, por OPENJSON y
+  por la vía fila a fila; 24/24 combinaciones con los tres drivers (antes fallaban 14).
 
 ## Artefactos generados
 | Artefacto | Ruta | Estado |
@@ -57,6 +58,7 @@
 | B-2 | `.ai/sessions/2026-12-20-d06-ruta-sin-pandas/` | completado (D-06 cerrada) |
 | B-3 | `.ai/sessions/2026-12-20-p09-oracle-tuplas/` | completado (en `[Unreleased]`, 9.3.0) |
 | B-4 | `.ai/sessions/2026-12-20-p04-mssql-python/` | completado (en `[Unreleased]`, 9.3.0) |
+| Fix PK de fecha (SQL Server) | `.ai/sessions/2026-12-20-fix-mssql-pk-datetime/` | completado (en `[Unreleased]`, 9.3.0) |
 
 ## Veredicto final
 Veredicto: GO (aprobado el 2026-12-20; D-1 = b, D-2 a D-6 según recomendación)

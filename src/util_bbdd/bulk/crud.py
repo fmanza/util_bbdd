@@ -68,6 +68,7 @@ from ._execution.batch import (
 )
 from ._execution.executors import batch_failure_note
 from ._execution.maintenance import TableMaintenance
+from ._execution.mssql_datetime import pk_bind
 from ._execution.mssql_update import MSSQLOpenJsonUpdateStrategy
 from ._execution.parallel_planner import ParallelPlan, ParallelPlanner, PlanInput
 from ._execution.progress import BatchProgress
@@ -1632,8 +1633,12 @@ class BulkCrud:
         self, tabla: Table, update_plan: UpdatePlan, blocks: Iterator[list[dict[str, Any]]]
     ) -> None:
         """Ejecuta el UPDATE bloque a bloque en una sola transacción (P-07), por staging si está activo (P-04)."""
-        where_clause: ColumnElement[bool] = and_(
-            *(tabla.c[col] == bindparam(update_plan.pk_param_map[col]) for col in update_plan.pk_cols)
+        dialect_name: str = self.engine.dialect.name
+        where_clause: ColumnElement[bool] = and_(  # PK de fecha en SQL Server: CAST (mssql_datetime, 9.3.0)
+            *(
+                tabla.c[col] == pk_bind(tabla.c[col], update_plan.pk_param_map[col], dialect_name)
+                for col in update_plan.pk_cols
+            )
         )
         json_binds = json_passthrough_binds(tabla, update_plan.update_cols)  # P-19: sin doble serialización
         stmt: Update = (
