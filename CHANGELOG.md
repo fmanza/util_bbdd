@@ -16,6 +16,13 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 - **`MigrationPlanner.type_choices(..., oracle_max_string_size=)`** (L2): con destino Oracle y `4000` no ofrece las
   alternativas que exigen `MAX_STRING_SIZE=EXTENDED` (`VARCHAR2(32767 CHAR)`); `None` (por defecto) o `32767`, todas.
   Otro valor: `MIGRATE_ORACLE_MAX_STRING_SIZE_INVALID`.
+- **Alternativa en línea para el texto nacional que acaba en `NCLOB`** (L3): de SQL Server a Oracle con
+  `oracle_max_string_size=4000`, las columnas `NVARCHAR(n)`/`NCHAR(n)` de más de 2000 caracteres (hasta 4000) admiten
+  `VARCHAR2(n CHAR)` en `column_overrides` (o en `type_overrides` con las claves `NVARCHAR(>2000)`/`NCHAR(>2000)`); `n`
+  es la longitud de cada columna (se escribe `n` o esa longitud). Motivo `TYPE_CHOICE_INLINE_TEXT_MAY_NOT_FIT`: con
+  `AL32UTF8` y texto de varios bytes puede pasar de 4000 bytes; conviene perfilar antes (`profile_data=True`). Con
+  `32767` no hay elección (la columna ya es `NVARCHAR2(n)`). `TypeChoice.render(..., char_length=)` y
+  `TypeChoice.requested_length()`.
 
 ### Corregido
 
@@ -31,6 +38,9 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
   `ORACLE_LENGTH_EXCEEDED` y pueden llevar `proposals`. El mensaje, el comentario DDL, el DDL y la huella no cambian.
 - **`TYPE_CHOICE_AVAILABLE` hacia Oracle**: con `oracle_max_string_size=4000` (el valor por defecto) sus `proposals` ya
   no incluyen `VARCHAR2(32767 CHAR)`, que el planificador rechazaba con ese valor. El DDL y la huella no cambian.
+- **`TYPE_CHOICE_AVAILABLE` en `NVARCHAR`/`NCHAR` largos de SQL Server hacia Oracle** (L3): las columnas de 2001 a
+  4000 caracteres ganan este aviso (`INFO`) con `proposals=("NCLOB", "VARCHAR2(n CHAR)")`. El DDL y la huella no
+  cambian.
 - **DDL hacia Oracle de binarios largos** (cambia `MigrationPlan.fingerprint()` al volver a planificar, solo en esas
   columnas): `BINARY(n > 2000)` de SQL Server pasa de `RAW(n)` (DDL que fallaba) a `BLOB`; con
   `oracle_max_string_size=32767`, `VARBINARY`/`BINARY` de 2001 a 32767 bytes pasan de `BLOB` a `RAW(n)`. El comentario

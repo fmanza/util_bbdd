@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 
 from typing import Any
 
@@ -13,6 +14,7 @@ from util_bbdd.migrate._compat.type_choices import normalize_type
 
 from ._snapshot_source import col, fake_manager, fk, pk, table
 
+_OVERFLOW = re.compile(r"(.+)\(>(\d+)\)")
 ENGINES = ["oracle", "mariadb", "mysql", "sqlserver", "postgresql"]
 PAIRS = [(s, t) for s in ENGINES for t in ENGINES if s != t]
 
@@ -32,9 +34,16 @@ def _id_col(engine: str, table_name: str) -> Any:
 
 
 def _plan(source: str, target: str, *columns: tuple[str, str], **planner_kw: Any) -> MigrationPlan:
-    """Plan de una tabla ``T`` con ``ID`` y las columnas ``(nombre, data_type origen)``."""
+    """Plan de una tabla ``T`` con ``ID`` y las columnas ``(nombre, data_type origen)``.
+
+    Una clave por desbordamiento (``NVARCHAR(>2000)``, 9.2.0) da una columna de ese tipo 1000 por encima del umbral.
+    """
     objects: list[Any] = [table("T"), _id_col(source, "T"), pk("T", "ID")]
     for ordinal, (name, data_type) in enumerate(columns, 2):
+        if (overflow := _OVERFLOW.fullmatch(data_type)) is not None:
+            length = int(overflow[2]) + 1000
+            objects.append(_type_col(source, "T", name, ordinal, overflow[1], length=length))
+            continue
         objects.append(_type_col(source, "T", name, ordinal, data_type))
     planner = MigrationPlanner(source_engine=source, target_engine=target, view_strategy="passthrough", **planner_kw)
     return planner.plan(fake_manager(source, *objects), "S")

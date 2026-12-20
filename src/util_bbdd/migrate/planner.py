@@ -725,6 +725,7 @@ class MigrationPlanner:
             target_engine=self._target_engine,
             available=available,
             target_version=self._target_version,
+            oracle_max_string_size=self._oracle_max_string_size,
         )
         if not available and not by_column:
             return
@@ -742,6 +743,8 @@ class MigrationPlanner:
                         char_length=raw_column.char_length,
                         display_width=raw_column.display_width,
                     ),
+                    char_length=raw_column.char_length,
+                    oracle_max_string_size=self._oracle_max_string_size,
                 )
                 if choice is None:
                     continue
@@ -751,7 +754,9 @@ class MigrationPlanner:
                 elif choice.source_type in self._type_overrides:
                     chosen, origin = self._type_overrides[choice.source_type], "type_overrides"
                 if chosen is not None:
-                    new_type = choice.render(chosen, raw_column.fractional_precision, target_family)
+                    new_type = choice.render(
+                        chosen, raw_column.fractional_precision, target_family, char_length=raw_column.char_length
+                    )
                     previous = column.target_type
                     column.target_type = new_type
                     column.ddl_comment = None

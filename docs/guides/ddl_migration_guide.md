@@ -162,6 +162,12 @@ aviso.
 - **`MAX_STRING_SIZE` (9.2.0)**: `type_choices(..., oracle_max_string_size=4000)` no ofrece `VARCHAR2(32767 CHAR)`, que
   exige `MAX_STRING_SIZE=EXTENDED`; sin el argumento (o con `32767`) se ofrece. El aviso `TYPE_CHOICE_AVAILABLE` del plan
   sigue el `oracle_max_string_size` del planificador. Elegirla con `4000` sigue dando `MIGRATE_TYPE_OVERRIDE_NEEDS_EXTENDED`.
+- **Texto nacional largo hacia Oracle (9.2.0)**: de SQL Server con `oracle_max_string_size=4000`, `NVARCHAR(n)` y
+  `NCHAR(n)` de 2001 a 4000 caracteres van a `NCLOB`; las claves `NVARCHAR(>2000)` y `NCHAR(>2000)` ofrecen
+  `VARCHAR2(n CHAR)` (en línea: admite `=`, `GROUP BY` e índice). `n` es la longitud de cada columna: en
+  `column_overrides` se escribe `"VARCHAR2(n CHAR)"` o esa longitud (`"VARCHAR2(3000 CHAR)"`), y en `type_overrides`
+  solo `n`. Sigue limitado a 4000 bytes: con `AL32UTF8` y texto con caracteres de varios bytes puede no caber, así que
+  conviene perfilar antes (`DumpConfig(profile_data=True)`). Con `32767` no hay elección: la columna ya es `NVARCHAR2(n)`.
 - **Binarios hacia Oracle (9.2.0)**: `VARBINARY(n)`/`BINARY(n)` van a `RAW(n)` mientras quepan (2000 bytes con
   `oracle_max_string_size=4000`, 32767 con `32767`) y si no a `BLOB`, con aviso `ORACLE_LENGTH_EXCEEDED`.
 - **Versión mínima (9.1.0)**: `TypeChoice.min_version` da, por alternativa, la versión del destino desde la que existe

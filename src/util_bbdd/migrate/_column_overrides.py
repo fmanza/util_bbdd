@@ -89,6 +89,7 @@ def resolve_column_overrides(
     target_engine: str,
     available: Mapping[str, TypeChoice],
     target_version: str | None = None,
+    oracle_max_string_size: int | None = None,
 ) -> dict[tuple[int, int], ResolvedColumnOverride]:
     """Asocia cada entrada a su columna (``(índice de tabla, índice de columna)`` en ``raw_tables``) y la valida.
 
@@ -102,12 +103,15 @@ def resolve_column_overrides(
         target_engine: Motor destino.
         available: Elecciones del par para el motor destino y su versión, por tipo origen (``type_choices``).
         target_version: Versión del motor destino, para el mensaje de una alternativa que no tiene.
+        oracle_max_string_size: ``MAX_STRING_SIZE`` de Oracle del planificador, para las claves por desbordamiento
+            (``NVARCHAR(>2000)``, 9.2.0).
 
     Raises:
         InvalidArgumentError: Con ``MIGRATE_COLUMN_OVERRIDE_UNKNOWN_COLUMN`` (la columna no existe, o la clave es
             ambigua), ``MIGRATE_COLUMN_OVERRIDE_FK_COLUMN`` (la columna es FK hacia otra tabla del esquema: su tipo lo
             da la referenciada), ``MIGRATE_COLUMN_OVERRIDE_NO_CHOICES`` (su tipo origen no tiene alternativas),
-            ``MIGRATE_COLUMN_OVERRIDE_INVALID`` (el tipo no es una alternativa) o ``MIGRATE_COLUMN_OVERRIDE_UNAVAILABLE``
+            ``MIGRATE_COLUMN_OVERRIDE_INVALID`` (el tipo no es una alternativa, o fija una longitud que no es la de la
+            columna) o ``MIGRATE_COLUMN_OVERRIDE_UNAVAILABLE``
             (el motor destino o su versión no tiene la alternativa).
     """
     table_names = {table.name.casefold() for table in raw_tables}
@@ -128,6 +132,8 @@ def resolve_column_overrides(
             target_engine,
             column.source_type,
             specific=column_key(column.source_type, char_length=column.char_length, display_width=column.display_width),
+            char_length=column.char_length,
+            oracle_max_string_size=oracle_max_string_size,
         )
         if full is None:
             raise InvalidArgumentError(
@@ -140,6 +146,19 @@ def resolve_column_overrides(
             raise InvalidArgumentError(
                 f"column_overrides: {override.target_type!r} no es un tipo destino válido para {override.key!r} "
                 f"({full.source_type}). Válidos: {', '.join((full.default, *full.alternatives))}",
+                code="MIGRATE_COLUMN_OVERRIDE_INVALID",
+                params={
+                    "key": override.key,
+                    "source_type": full.source_type,
+                    "target_type": override.target_type,
+                    "valid": [full.default, *full.alternatives],
+                },
+            )
+        length = full.requested_length(override.target_type)
+        if length is not None and length != column.char_length:
+            raise InvalidArgumentError(
+                f"column_overrides: {override.target_type!r} no tiene la longitud de {override.key!r} "
+                f"({column.char_length}); escribe {', '.join(full.alternatives)} o esa longitud",
                 code="MIGRATE_COLUMN_OVERRIDE_INVALID",
                 params={
                     "key": override.key,
