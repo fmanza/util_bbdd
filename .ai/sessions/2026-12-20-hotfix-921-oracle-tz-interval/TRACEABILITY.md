@@ -5,7 +5,7 @@
 - fecha: 2026-12-20
 - rama: develop
 - skill: hotfix
-- fase: PLAN (RCA) + AUDIT_PLAN + IMPLEMENT + AUDIT_CODE (VERSION pendiente)
+- fase: PLAN (RCA) + AUDIT_PLAN + IMPLEMENT + AUDIT_CODE + VERSION 9.2.1
 
 ## Solicitud recibida
 1. (2026-12-20) «Sí, haz el hotfix de C-1 y C-3 en 9.2.1»
@@ -52,7 +52,7 @@
 | Dorados | `tests/fixtures/metadata_golden/*_migrate_ir.json` | regenerados |
 
 ## Veredicto final
-Veredicto: pendiente de la suite completa y de VERSION 9.2.1.
+Veredicto: GO. `pytest` completo 8493 passed, 786 skipped (`build/logs/hotfix921_pytest.txt`); ruff y mypy limpios (402 ficheros); contra el banco, caracterización de los 5 motores, fidelidad del volcado desde Oracle y 54 passed en `test_migrate_types_e2e` + `test_migrate_views_e2e`; `zensical build --strict` sin avisos. Hotfix en `a89b596c`; VERSION 9.2.1 en el commit de release (publicación: PR a `main`, tag `v9.2.1` y release con wheel y `.sha256`, tras confirmación).
 
 ## Directrices para Futuras IAs
 - **[migrate/Oracle]**: el `source_type` de Oracle puede llevar parámetros en medio (`TIMESTAMP(6) WITH TIME ZONE`,

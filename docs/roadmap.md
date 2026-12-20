@@ -7,12 +7,12 @@ El detalle exhaustivo de cada cambio vive en el
 [Keep a Changelog](https://keepachangelog.com/) + [SemVer](https://semver.org/)); esta página
 es la vista panorámica.
 
-> **Versión vigente: v9.2.0.** API pública estable bajo SemVer: la raíz `util_bbdd` (13 puntos de entrada) y sus
+> **Versión vigente: v9.2.1.** API pública estable bajo SemVer: la raíz `util_bbdd` (13 puntos de entrada) y sus
 > submódulos públicos solo cambian de forma incompatible en una versión MAJOR. Las series `0.x` eran pre-estables.
 
 ## En curso (`develop`)
 
-Sin trabajo abierto tras v9.2.0. Lo que se añada a `develop` antes del próximo tag aparecerá en el
+Sin trabajo abierto tras v9.2.1. Lo que se añada a `develop` antes del próximo tag aparecerá en el
 [CHANGELOG](https://github.com/fmanza/util_bbdd/blob/main/CHANGELOG.md).
 
 ### Limitaciones conocidas de los drivers
@@ -27,10 +27,11 @@ en el driver. Decisiones en [ADR-005](adr/ADR-005-conexiones-multimotor.md).
 
 ## Entregado
 
-### Serie 2.0 – 9.2.0 — Huecos de util_bbdd_web, documentación Markdown y conexiones normalizadas
+### Serie 2.0 – 9.2.1 — Huecos de util_bbdd_web, documentación Markdown y conexiones normalizadas
 
 | Versiones | Fechas | Hito |
 |---|---|---|
+| `v9.2.1` | 2026-12-20 | **PATCH 9.2.1**: Oracle como origen de `MigrationPlanner` — `TIMESTAMP WITH TIME ZONE` va a `TIMESTAMPTZ`/`DATETIMEOFFSET` (antes perdía la zona sin aviso), `TIMESTAMP WITH LOCAL TIME ZONE` con aviso, e `INTERVAL DAY TO SECOND`/`YEAR TO MONTH` a `INTERVAL`, `BIGINT` (µs) o `VARCHAR(30)` (antes texto); el volcado avisa `TYPE_TZ_LOSS` con fechas con zona de Oracle y `timezone_policy="naive"` |
 | `v9.2.0` | 2026-12-20 | **MINOR 9.2.0**: tipos del plan de migración hacia Oracle — aviso `ORACLE_LENGTH_EXCEEDED` con la alternativa `EXTENDED`, `type_choices(..., oracle_max_string_size=)`, `VARCHAR2(n CHAR)` para `NVARCHAR`/`NCHAR` largos, límite de `RAW` según `MAX_STRING_SIZE` y `ENUM` de MariaDB/MySQL con `CHECK`; hotfix: `validate_fks_after` ya no deja FK sin comprobar en cadena tras perder la conexión |
 | `v9.1.1` | 2026-12-19 | **PATCH 9.1.1**: longitudes de texto hacia Oracle en `MigrationPlanner` — `NVARCHAR(2001..4000)`, `NCHAR(>1000)` y `CHAR(>2000)` de SQL Server, `CHARACTER`/`BIT(>2000)` y `BIT VARYING(>4000)` de PostgreSQL pasan al tipo que cabe (`NVARCHAR2`, `VARCHAR2`, `NCLOB`, `CLOB`) con aviso `WARNING`; antes ORA-00910 |
 | `v9.1.0` | 2026-12-18 | **MINOR 9.1.0**: rendimiento de `bulk` y `dump` (INSERT por OPENJSON en SQL Server con pymssql −91 %, COPY binario en PostgreSQL −18 %, `server_side_copy` −60 % en el mismo motor, `max_chunk_bytes`, carga por bloques en paralelo, huella `expected_fingerprint` y recuento estimado); comprobación de tipos y políticas de valores del volcado; tipos elegibles por versión del destino, con conversión de valores y por columna (`column_overrides`). Cambia el DDL de algunos tipos (ver «Cambios de comportamiento» del CHANGELOG) |

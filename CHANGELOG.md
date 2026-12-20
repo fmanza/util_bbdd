@@ -7,6 +7,8 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [9.2.1] - 2026-12-20
+
 ### Corregido
 
 - **Oracle como origen de `MigrationPlanner`: tipos con parámetros en medio** (hotfix; C-1 y C-3 del inventario R-0 de

@@ -4,7 +4,7 @@ Librería Python para **operaciones de base de datos** en MariaDB, MySQL, Oracle
 async) y HSQLDB (sync): conexiones con pool, carga masiva desde DataFrames, volcado entre motores, migración DDL,
 comparación de esquemas y documentación de la base de datos.
 
-**Version:** 9.2.0 | **Status:** ✅ Estable | **Python:** 3.15+
+**Version:** 9.2.1 | **Status:** ✅ Estable | **Python:** 3.15+
 
 ---
 
@@ -29,11 +29,11 @@ comparación de esquemas y documentación de la base de datos.
 `util_bbdd` no está publicado en PyPI: se instala desde el repositorio, fijando la versión con su tag.
 
 ```bash
-pip install "util_bbdd @ git+https://github.com/fmanza/util_bbdd.git@v9.2.0"
+pip install "util_bbdd @ git+https://github.com/fmanza/util_bbdd.git@v9.2.1"
 
 # Con los drivers de un motor (extras: postgresql, mariadb, mysql, oracle, sqlserver, sqlserver-odbc, hsqldb,
 # sqlite-async; se combinan con comas)
-pip install "util_bbdd[postgresql] @ git+https://github.com/fmanza/util_bbdd.git@v9.2.0"
+pip install "util_bbdd[postgresql] @ git+https://github.com/fmanza/util_bbdd.git@v9.2.1"
 ```
 
 La documentación de BD (`openpyxl`, `python-docx`, `jinja2`) y pandas van en la instalación base; los drivers de
@@ -348,7 +348,7 @@ pruebas (`scripts/bench_env.example.sh`). Flujo con asistentes de IA (Claude Cod
 [Semantic Versioning](https://semver.org/): desde 1.0.0, la API pública (la raíz y los submódulos públicos listados
 arriba) solo cambia de forma incompatible en una versión MAJOR.
 
-**Current Version: v9.2.0** (MINOR: tipos hacia Oracle con su alternativa EXTENDED (`ORACLE_LENGTH_EXCEEDED`), `type_choices(oracle_max_string_size=)`, texto nacional largo y `ENUM` con `CHECK` elegibles, `BINARY`/`RAW` según `MAX_STRING_SIZE`; el volcado a MariaDB/MySQL ya no deja FK sin comprobar en cadena; ver CHANGELOG)
+**Current Version: v9.2.1** (PATCH: desde Oracle, `TIMESTAMP WITH [LOCAL] TIME ZONE` e `INTERVAL` usan su tipo destino (antes perdían la zona sin aviso o caían en texto); el volcado avisa `TYPE_TZ_LOSS` con fechas con zona de Oracle y `timezone_policy="naive"`; ver CHANGELOG)
 
 Historial completo: [CHANGELOG.md](CHANGELOG.md) · Hoja de ruta: [docs/roadmap.md](docs/roadmap.md).
 
