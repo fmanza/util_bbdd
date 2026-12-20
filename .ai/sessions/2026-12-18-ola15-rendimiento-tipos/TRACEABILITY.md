@@ -6,7 +6,7 @@
 - rama: `feat/ola15-rendimiento-tipos` en los dos repos (util_bbdd desde `develop` `e6916aa9`, 9.0.1; web desde
   `develop` `8370766`, 3.2.2)
 - skill: new_feature (historias `test`/`fix`/`perf`/`feat`), coordinada con util_bbdd_web
-- fase: IMPLEMENT en curso (PLAN + AUDIT_PLAN aprobados el 2026-12-18)
+- fase: PLAN + AUDIT_PLAN + IMPLEMENT + VERSION (cerrada el 2026-12-20: util_bbdd 9.1.0 y util_bbdd_web 3.3.0 publicadas)
 
 ## Solicitud recibida
 De .ai\sessions\2026-12-17-propuestas-rendimiento-bulk-dump\PROPUESTAS_MEJORA.md realizar El plan DEBE TENER ENCUENTA LA
@@ -259,8 +259,15 @@ Desviaciones del plan:
 - **[web/recuentos]**: la estimación de recuentos se descartó «por ahora» en la web (D-4 de
   `2026-12-15-rendimiento-excel-recuentos`); reabrirla es decisión del usuario.
 
+## Cierre (2026-12-20)
+
+- util_bbdd **9.1.0** publicada (PR #44, `9ad97368`, tag `v9.1.0`) y util_bbdd_web **3.3.0** (`0e197e1`).
+- Continuación fuera de la ola: util_bbdd **9.1.1** (PR #45, `ef89d96d`; `ff44c07e` corrige las longitudes de
+  `NVARCHAR2`, `NCHAR` y `CHAR` hacia Oracle, el hallazgo de L3.3c). La web la fija en 3.3.1.
+- Lo que la ola dejó fuera (TY-11, TY-13 B6, P-04, P-06, P-09, D-06, W-07, W-11, W-12) pasa a la ola 16:
+  `../2026-12-19-ola16-plan-migracion-tipos/PLAN_AUDIT_PLAN.md`, fases L5, R y B.
+
 ## Veredicto final
-Veredicto: GO_CONDICIONAL (PLAN + AUDIT_PLAN), aprobado el 2026-12-18 con las recomendaciones de D-1 a D-5; IMPLEMENT en curso
+Veredicto: CLOSED
 Pendientes al cierre:
-- Decisiones D-1, D-2, D-4 y D-5 (D-3 decidida por el usuario el 2026-12-18: hasta L3.6, con el tipo por columna L3.6/W-B6 en alcance).
-- Commit `docs(ia)` previo (condición 2) y ramas `feat/ola15-rendimiento-tipos`.
+- Ninguno en esta sesión; los elementos aplazados se siguen en la ola 16.
