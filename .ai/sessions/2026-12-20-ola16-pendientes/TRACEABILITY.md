@@ -52,6 +52,8 @@
   cinco desde 9.2.0 porque el IR de `migrate` ganó `enum_values` y `check_values` (L5, `cf9a4598`) sin regenerarlos.
   Regenerados con `UTIL_BBDD_UPDATE_GOLDEN=1` tras comprobar por programa que, sin esos dos campos, son idénticos a los
   anteriores y que los dos valen `None` en todas las columnas (el esquema de prueba no tiene `ENUM`). 46 passed.
+- ORA-24816 en Oracle 11: `../2026-12-20-fix-oracle11-clob/`. Los LOB van al final del INSERT y del `SET` en Oracle;
+  verificado en Oracle 11.2 thick y 23. Hallazgo previo: 7 tests de `bulk` no pasan en Oracle 11 (pendiente aparte).
 
 ## Artefactos generados
 | Artefacto | Ruta | Estado |
@@ -63,6 +65,7 @@
 | B-3 | `.ai/sessions/2026-12-20-p09-oracle-tuplas/` | completado (en `[Unreleased]`, 9.3.0) |
 | B-4 | `.ai/sessions/2026-12-20-p04-mssql-python/` | completado (en `[Unreleased]`, 9.3.0) |
 | Fix PK de fecha (SQL Server) | `.ai/sessions/2026-12-20-fix-mssql-pk-datetime/` | completado (en `[Unreleased]`, 9.3.0) |
+| Fix ORA-24816 (Oracle 11) | `.ai/sessions/2026-12-20-fix-oracle11-clob/` | completado (en `[Unreleased]`, 9.3.0) |
 
 ## Veredicto final
 Veredicto: GO (aprobado el 2026-12-20; D-1 = b, D-2 a D-6 según recomendación)

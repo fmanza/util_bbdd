@@ -82,6 +82,7 @@ from ._support.dialect import (
     MYSQL_FAMILY,
 )
 from ._support.iterables import closing_iterable
+from ._support.oracle_lob_order import insert_table as lob_insert_table, lob_columns_last, needs_lob_reorder
 from ._support.persistence import BulkPersistenceManager
 from ._support.pk_sync import PKSequenceSyncer
 from ._support.pool import pool_capacity
@@ -1641,11 +1642,14 @@ class BulkCrud:
             )
         )
         json_binds = json_passthrough_binds(tabla, update_plan.update_cols)  # P-19: sin doble serialización
-        stmt: Update = (
-            update(tabla)
-            .where(where_clause)
-            .values({col: json_binds.get(col, bindparam(col)) for col in update_plan.update_cols})
-        )
+        set_values = {col: json_binds.get(col, bindparam(col)) for col in update_plan.update_cols}
+        stmt: Update = update(tabla).where(where_clause)
+        if needs_lob_reorder(update_plan.update_cols, tabla, dialect_name):  # ORA-24816 en Oracle 11 (9.3.0)
+            stmt = stmt.ordered_values(
+                *((col, set_values[col]) for col in lob_columns_last(update_plan.update_cols, tabla))
+            )
+        else:
+            stmt = stmt.values(set_values)
         executor = self._batch_statement_executor
         if self._rejects.isolator is not None:
             # S-5: con un bind LOB grande y una fila mala, batcherrors da ORA-03106 en el UPDATE (oracledb thin 4.0.1,
@@ -1695,10 +1699,12 @@ class BulkCrud:
             execute=lambda: self.__ejecutar_delete_batch(df, tabla, pk_cols, numero_registros),
         )
 
-    @staticmethod
-    def __insert_stmt(tabla: Table, insert_cols: list[str]) -> Insert:
-        """``insert(tabla)`` con las columnas JSON enlazadas sin volver a serializar (P-19)."""
-        stmt: Insert = insert(tabla)
+    def __insert_stmt(self, tabla: Table, insert_cols: list[str]) -> Insert:
+        """``insert(tabla)`` con las columnas JSON enlazadas sin volver a serializar (P-19).
+
+        En Oracle, con las columnas LOB al final (ORA-24816 en Oracle 11: :mod:`._support.oracle_lob_order`, 9.3.0).
+        """
+        stmt: Insert = insert(lob_insert_table(tabla, self.engine.dialect.name))
         json_binds = json_passthrough_binds(tabla, insert_cols)
         return stmt.values(json_binds) if json_binds else stmt
 

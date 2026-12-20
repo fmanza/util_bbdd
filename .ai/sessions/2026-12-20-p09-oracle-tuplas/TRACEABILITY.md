@@ -61,7 +61,7 @@
 
 ## Pendientes que deja la sesión
 
-- **Hallazgo nuevo (previo)**: INSERT en Oracle 11 de una tabla con `CLOB` > 4000 caracteres seguido de otras columnas → ORA-24816 (`executemany` de SQLAlchemy). Pendiente de su propia sesión.
+- **Hallazgo nuevo (previo)**: INSERT en Oracle 11 de una tabla con `CLOB` > 4000 caracteres seguido de otras columnas → ORA-24816 (`executemany` de SQLAlchemy). **Resuelto** en `../2026-12-20-fix-oracle11-clob/`.
 - Dorado `tests/fixtures/metadata_golden/oracle.json` desactualizado desde 9.2.0 (previo; arreglo aparte, `test:`).
 
 ## Directrices para Futuras IAs
