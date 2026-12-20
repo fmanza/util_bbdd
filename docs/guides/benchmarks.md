@@ -267,13 +267,15 @@ Los servidores de `docker-compose.bench.yml` son independientes de cualquier otr
 | Oracle 23 Free | `util_bbdd_bench_oracle` | 51521 (`UTIL_BBDD_BENCH_ORACLE_PORT`) | PDB `FREEPDB1`, usuario `bench` |
 
 Servidores opcionales, cada uno con su override (instrucciones en la cabecera de cada fichero y del test que lo usa;
-comprobados en 8.1.0, B4 del plan `2026-12-15-plan-pendientes` de util_bbdd_web):
+comprobados en 8.1.0, B4 del plan `2026-12-15-plan-pendientes` de util_bbdd_web; el de `EXTENDED`, el
+2026-12-20 con Oracle 23.26):
 
 | Override | Qué añade | Test |
 |---|---|---|
 | `docker-compose.bench-tls.yml` | MariaDB con la CA propia de `scripts/bench_tls_certs.py` | `test_mariadb_tls_own_ca.py` |
 | `docker-compose.bench-hsqldb.yml` | Servidor HSQLDB en 59001 (el cliente necesita Java y el mismo jar) | `test_hsqldb_server.py` |
 | `docker-compose.bench-oracle-tls.yml` | Listener TCPS del Oracle 23 en 52484 (`UTIL_BBDD_BENCH_ORACLE_TCPS_PORT`), con el wallet de `scripts/bench_oracle_wallet.py` | `test_oracle_tls_own_ca.py` |
+| `docker-compose.bench-oracle-extended.yml` | Otro Oracle 23 (`util_bbdd_bench_oracle_ext`) en 51523 (`UTIL_BBDD_BENCH_ORACLE_EXT_PORT`) con `MAX_STRING_SIZE=EXTENDED` en `FREEPDB1`; la conversión (`utl32k.sql`, irreversible) la hace `scripts/bench_oracle_extended/10-extended.sh` en el primer arranque. Se levanta con `docker compose -f docker-compose.bench.yml -f docker-compose.bench-oracle-extended.yml up -d --wait oracle_extended`; el Oracle del banco sigue en `STANDARD` | `test_migrate_oracle_extended_e2e.py` (`UTIL_BBDD_TEST_ORACLE_EXTENDED_URL`) |
 
 La imagen *slim* de Oracle no trae `orapki` y su listener no abre un wallet PEM: `scripts/bench_oracle_wallet.py` lo
 crea en el equipo con Java y los jars de `orapki` de Maven Central (ver su cabecera).

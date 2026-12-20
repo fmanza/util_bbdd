@@ -1,0 +1,28 @@
+# Opcional: Oracle 23 con MAX_STRING_SIZE=EXTENDED, aparte del Oracle del banco (plan 2026-12-20-ola16-pendientes, I-2).
+#
+#   docker compose -f docker-compose.bench.yml -f docker-compose.bench-oracle-extended.yml up -d --wait oracle_extended
+#
+# Contenedor propio (util_bbdd_bench_oracle_ext) en 127.0.0.1:51523 (UTIL_BBDD_BENCH_ORACLE_EXT_PORT): el cambio a
+# EXTENDED es irreversible, así que no se toca el Oracle del banco (51521), que sigue en STANDARD para las mediciones.
+# En el primer arranque, scripts/bench_oracle_extended/10-extended.sh convierte el PDB FREEPDB1 (utl32k.sql; tarda unos
+# minutos). Recrear el contenedor borra sus datos y repite la conversión. URL de los tests:
+#
+#   UTIL_BBDD_TEST_ORACLE_EXTENDED_URL="oracle+oracledb://bench:<clave>@127.0.0.1:51523/?service_name=FREEPDB1"
+name: util_bbdd_bench
+
+services:
+  oracle_extended:
+    image: gvenzl/oracle-free:23-slim-faststart
+    container_name: util_bbdd_bench_oracle_ext
+    environment:
+      ORACLE_PASSWORD: ${UTIL_BBDD_BENCH_PASSWORD:?Define UTIL_BBDD_BENCH_PASSWORD antes de levantar los contenedores}
+      APP_USER: bench
+      APP_USER_PASSWORD: ${UTIL_BBDD_BENCH_PASSWORD:?Define UTIL_BBDD_BENCH_PASSWORD antes de levantar los contenedores}
+    ports:
+      - "127.0.0.1:${UTIL_BBDD_BENCH_ORACLE_EXT_PORT:-51523}:1521"
+    volumes:
+      - ./scripts/bench_oracle_extended/10-extended.sh:/container-entrypoint-initdb.d/10-extended.sh:ro
+    healthcheck:
+      test: ["CMD", "healthcheck.sh"]
+      interval: 10s
+      retries: 120
