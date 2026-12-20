@@ -11,6 +11,10 @@ SQLAlchemy 2.1. pandas 3.1 no las trata como tuplas y las recorre por su camino 
 en el proceso): −17 % en MariaDB (76,9 → 63,7 s) y SQL Server (112,7 → 93,8 s); PostgreSQL, MySQL y Oracle dentro del
 ruido.
 
+> **Corrección tras IMPLEMENT**: las cifras del volcado de este § 0 y de § 4 venían de la tanda «con tuplas» de B-2,
+> que no aplicaba el parche (ver `TRACEABILITY.md`). El A/B válido da −33 % PostgreSQL, −20 % MariaDB, −16 % Oracle,
+> −9 % MySQL y SQL Server sin cambio. El plan no cambia.
+
 ## 1. Contraste con el código real
 
 | Hecho | Dónde | Consecuencia |

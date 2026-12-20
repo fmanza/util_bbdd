@@ -7,6 +7,14 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Performance
+
+- **Volcado (`DumpOrchestrator`), lectura del origen**: cada lote se convierte a tuplas antes de crear el DataFrame.
+  Un `Row` de SQLAlchemy 2.1 no es una `tuple` y pandas 3.1 lo recorría por su camino genérico: 9,6 s por 2M filas
+  frente a 0,6 s, con el mismo DataFrame. Volcado completo del banco `large` (3,5M filas): −33 % en PostgreSQL,
+  −20 % en MariaDB, −16 % en Oracle y −9 % en MySQL; SQL Server (pymssql) sin cambio. Sesión
+  `2026-12-20-h1-dataframe-tuplas` (H-1 de B-2).
+
 ## [9.2.1] - 2026-12-20
 
 ### Corregido

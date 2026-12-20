@@ -26,11 +26,15 @@ def _read_chunks(conn: Any, sql: str, chunk_size: int, params: dict[str, Any] | 
     con algún NULL pasaban a ``float64`` (BIGINT > 2^53 perdía precisión) y ``coerce_float=True`` (por defecto)
     convertía ``Decimal`` en ``float`` (DECIMAL de más de 15 dígitos). Ninguna opción de ``read_sql`` lo evita del todo:
     ``dtype_backend`` conserva los enteros pero entrega los ``Decimal`` como texto.
+
+    H-1 (B-2, 2026-12-20): las filas se pasan como tuplas. Un ``Row`` de SQLAlchemy 2.1 no es una ``tuple`` y pandas
+    3.1 lo recorre por su camino genérico: 9,6 s por 2M filas frente a 0,6 s, con el mismo DataFrame (volcado completo
+    de 3,5M filas: −33 % PostgreSQL, −20 % MariaDB, −16 % Oracle, −9 % MySQL).
     """
     result = _execute_read(conn, sql, chunk_size, params)
     keys = list(result.keys())
     while rows := result.fetchmany(chunk_size):
-        yield pd.DataFrame(rows, columns=keys, dtype=object)
+        yield pd.DataFrame(list(map(tuple, rows)), columns=keys, dtype=object)
 
 
 # Motores cuyo driver lee con cursor del cliente (todo el resultado en memoria) salvo con ``stream_results``.
