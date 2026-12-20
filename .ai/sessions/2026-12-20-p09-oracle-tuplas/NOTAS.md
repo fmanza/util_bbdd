@@ -53,3 +53,23 @@ poco.
 
 Pasa la puerta (−30 % frente a −10 %) sin cambiar los datos. Siguiente paso: llevarlo a `src/` con su PLAN
 (`PLAN_AUDIT_PLAN.md`).
+
+## 5. Implementación en `src/` (IMPLEMENT, 2026-12-20)
+
+A/B con el código real (`scripts/bench_src.py` + `scripts/ab_src.sh`): `baseline` (tuplas, por defecto) frente a
+`oracle-sqlalchemy` (`ExecutionOptions(insert_via_tuples_oracle=False)`), alternados en 3 rondas, 1M filas en Oracle 23.
+El contador da 200 envíos por la estrategia en cada `baseline` y 0 en cada `oracle-sqlalchemy` (`results/src/ab.txt`).
+
+| Variante | Ronda 1 | Ronda 2 | Ronda 3 | Mediana | Δ |
+|---|---|---|---|---|---|
+| `oracle-sqlalchemy` (vía anterior) | 16,25 s | 14,93 s | 15,52 s | 15,52 s | — |
+| `baseline` (tuplas) | 11,97 s | 12,05 s | 10,23 s | 11,97 s | **−23 %** |
+
+Menos que el −30 % del prototipo en otra tanda (ruido entre tandas de hasta un 17 %, ver B-2), y lejos del umbral del
+−10 %. Las cifras publicadas (CHANGELOG, docs) son las del código real.
+
+`on_error="isolate"`: en Oracle el aislamiento usa `batcherrors` mediante un listener de `do_executemany` de
+SQLAlchemy, que no ve lo que va por el cursor del driver, y `Isolator.run_columns` aislaba por bisección (que no aparta
+ORA-12899 ni ORA-01400). Solución: la estrategia lee el colector activo (`oracle_batch_errors.active_sink()`) y usa
+`batcherrors` ella misma (`supports_batch_errors`), y `run_columns` envía el bloque una vez con `batcherrors` si la
+estrategia lo admite. Lo prueba la integración (PK duplicada y ORA-12899 apartadas en un solo envío).

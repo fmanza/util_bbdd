@@ -1,0 +1,2 @@
+engine,driver,variant,op,rows,repeat,seconds,rows_per_second,ok,error,peak_mb,label
+oracle,oracledb,oracle-sqlalchemy,insert,1000000,1,15.5248,64413.1,True,,,

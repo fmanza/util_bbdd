@@ -35,6 +35,11 @@
 - B-2 (D-06): `../2026-12-20-d06-ruta-sin-pandas/`. D-06 cerrada; H-1 (tuplas antes del DataFrame) implementado en
   `../2026-12-20-h1-dataframe-tuplas/` (−33 % PostgreSQL, −20 % MariaDB, −16 % Oracle, −9 % MySQL); H-2 (totales 2–3× Q8)
   pendiente de decisión.
+- Decisión del usuario (2026-12-20): «Seguimos con lo pendiente y subiremos tod a una versión». H-1, B-3 y lo que siga
+  quedan en `[Unreleased]` hasta una única publicación; con la opción pública de B-3 (D-1 = a) será **9.3.0**.
+- B-3 (P-09): `../2026-12-20-p09-oracle-tuplas/`. INSERT de Oracle con tuplas, −23 % en 1M filas con los mismos datos;
+  opción `ExecutionOptions.insert_via_tuples_oracle`. Oracle 11 sin probar (sin Instant Client).
+- Siguiente: H-2 (versión antigua frente a la actual en la misma tanda).
 
 ## Artefactos generados
 | Artefacto | Ruta | Estado |
@@ -43,6 +48,7 @@
 | I-1 | `tests/integration/test_migrate_types_e2e.py` | completado |
 | I-2 | `tests/integration/test_migrate_oracle_extended_e2e.py`, `docker-compose.bench-oracle-extended.yml`, `scripts/bench_oracle_extended/10-extended.sh` | completado |
 | B-2 | `.ai/sessions/2026-12-20-d06-ruta-sin-pandas/` | completado (D-06 cerrada) |
+| B-3 | `.ai/sessions/2026-12-20-p09-oracle-tuplas/` | completado (en `[Unreleased]`, 9.3.0) |
 
 ## Veredicto final
 Veredicto: GO (aprobado el 2026-12-20; D-1 = b, D-2 a D-6 según recomendación)

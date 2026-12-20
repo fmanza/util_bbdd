@@ -214,8 +214,16 @@ class Isolator:
         send_records: Callable[[Any], None],
         *,
         first_row: int,
+        batch_errors: bool = False,
     ) -> None:
-        """Bloque por columnas (``SqlColumns``): se intenta entero; si falla, se pasa a registros solo en ese camino."""
+        """Bloque por columnas (``SqlColumns``): se intenta entero; si falla, se pasa a registros solo en ese camino.
+
+        Con ``batch_errors`` (la estrategia recoge los errores de fila con ``batcherrors``, P-09) y :attr:`batch_errors`
+        activo, el bloque se envía una vez con ``batcherrors``, como :meth:`run_records`.
+        """
+        if self.batch_errors and batch_errors:
+            self._run_batch_errors(connection, block, send_columns, first_row=first_row, at=lambda items, i: items[i])
+            return
         savepoint = _savepoint(connection)
         try:
             send_columns(block)

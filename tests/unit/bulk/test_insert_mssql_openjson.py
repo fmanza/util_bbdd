@@ -151,7 +151,7 @@ def test_resolver_only_picks_it_with_pymssql_and_when_enabled() -> None:
     resolver = InsertStrategyResolver()
     assert isinstance(resolver.resolve("mssql", "mssql+pymssql"), MSSQLOpenJsonInsertStrategy)
     assert isinstance(resolver.resolve("mssql", "mssql+pyodbc"), DefaultInsertStrategy)
-    assert isinstance(resolver.resolve("oracle", "oracle+oracledb"), DefaultInsertStrategy)
+    assert isinstance(resolver.resolve("oracle", "oracle+cx_oracle"), DefaultInsertStrategy)
     assert isinstance(
         InsertStrategyResolver(mssql_openjson=False).resolve("mssql", "mssql+pymssql"), DefaultInsertStrategy
     )

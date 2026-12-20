@@ -7,8 +7,13 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **`ExecutionOptions.insert_via_tuples_oracle`** (`bool`, default `True`): activa el INSERT de Oracle con tuplas descrito en «Performance». Con `False`, el `executemany` de SQLAlchemy de siempre. Se ignora con `cx_Oracle`, en otros motores y si se pasa `insert_resolver`.
+
 ### Performance
 
+- **`BulkCrud`, INSERT en Oracle con oracledb**: cada lote va como tuplas al `executemany` del driver (`INSERT … VALUES (:1, …)`) en lugar de un `dict` por fila por SQLAlchemy, con las mismas conversiones de tipo (`bind_processor`; p. ej. `NUMBER(10,2)` cuantiza un `float` a `Decimal`) y el mismo `setinputsizes`. INSERT de 1M filas en Oracle 23: 15,52 s → 11,97 s (−23 %), con la tabla igual valor a valor y tipo a tipo. Las tablas con LOB, `JSON` o intervalos siguen por la vía anterior. `on_error="isolate"` sigue aislando con `batcherrors` (un envío por lote). También acelera el volcado (`DumpOrchestrator`) hacia Oracle. Sesión `2026-12-20-p09-oracle-tuplas` (P-09, B-3 de la ola 16).
 - **Volcado (`DumpOrchestrator`), lectura del origen**: cada lote se convierte a tuplas antes de crear el DataFrame.
   Un `Row` de SQLAlchemy 2.1 no es una `tuple` y pandas 3.1 lo recorría por su camino genérico: 9,6 s por 2M filas
   frente a 0,6 s, con el mismo DataFrame. Volcado completo del banco `large` (3,5M filas): −33 % en PostgreSQL,

@@ -91,6 +91,16 @@ def collect(*, single_row: bool = False) -> Generator[list[Any]]:
         _SINK.reset(token)
 
 
+def active_sink() -> list[Any] | None:
+    """Lista del colector activo en este hilo, o ``None``.
+
+    Para las estrategias que escriben por el cursor del driver sin pasar por SQLAlchemy (P-09,
+    ``OracleTuplesInsertStrategy``): el listener de ``do_executemany`` no las ve, así que usan ``batcherrors`` ellas mismas
+    y añaden aquí los errores de fila.
+    """
+    return _SINK.get()
+
+
 def as_exception(batch_error: Any) -> Exception:
     """Excepción del driver para un error de fila (para el CSV de rechazos): ``DatabaseError: ORA-xxxxx: …``."""
     import oracledb  # solo se llega aquí con oracledb (supports)
@@ -98,4 +108,4 @@ def as_exception(batch_error: Any) -> Exception:
     return oracledb.DatabaseError(batch_error)
 
 
-__all__: list[str] = ["as_exception", "collect", "execute_single_row", "install", "supports"]
+__all__: list[str] = ["active_sink", "as_exception", "collect", "execute_single_row", "install", "supports"]

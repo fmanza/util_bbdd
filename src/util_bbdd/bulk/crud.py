@@ -336,6 +336,7 @@ class BulkCrud:
             or InsertStrategyResolver(
                 mssql_openjson=execution_options.insert_via_openjson,
                 pg_copy_format=execution_options.pg_copy_format,
+                oracle_tuples=execution_options.insert_via_tuples_oracle,
             ),
             commit_every_n_chunks=commit_every_n_chunks,
             session=self._session,
