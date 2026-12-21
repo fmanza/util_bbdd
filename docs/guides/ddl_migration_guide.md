@@ -212,6 +212,8 @@ planner = MigrationPlanner("mariadb", "oracle", column_overrides={"PEDIDOS.BAJA"
     relleno con espacios. Un `VARCHAR(n)` que no cabe pasa a `LONGTEXT`. El límite es `(65535 - 3) / bytes por
     carácter` del `charset` del planificador: 16383 en `utf8mb4`, 21844 en `utf8` y 65532 en `latin1`. Lo cumplen
     Oracle, SQL Server y PostgreSQL como origen.
+  - **`VARBINARY`** admite hasta 65532 bytes. Por encima pasa a `LONGBLOB`, también el `BIT VARYING(n)` de PostgreSQL
+    de más de 524 256 bits, que se guarda en `ceil(n/8)` bytes (9.3.0; antes el DDL fallaba).
   - **Límite por fila**: MariaDB y MySQL limitan también la **fila** a 65535 bytes (suma de las columnas `VARCHAR`), y
     eso no se comprueba. Una tabla con muchas columnas de texto largas puede necesitar que elijas `TEXT` en algunas.
   - **SQL Server**: `VARBINARY(n)` por encima de 8000 pasa a `VARBINARY(MAX)`, venga de Oracle (`RAW` con `EXTENDED`),

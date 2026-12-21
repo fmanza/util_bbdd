@@ -464,3 +464,17 @@ def test_oracle_text_keeps_the_planner_collation(target: str, charset: str, coll
             assert got[name] == (charset, collation), name
         else:
             assert got[name][0] == "utf8mb4", name
+
+
+@pytest.mark.parametrize(
+    "pair", [("postgresql", "mariadb"), ("postgresql", "mysql")], indirect=True, ids=["pg-mariadb", "pg-mysql"]
+)
+def test_postgresql_long_bit_varying_fits_mariadb(pair: tuple[str, str]) -> None:
+    """Corrección F-4 (9.3.0): ``BIT VARYING(600000)`` (75 000 bytes) → ``LONGBLOB``; antes ``VARBINARY(75000)``, que
+    MariaDB/MySQL rechazan (error 1074: el máximo es 65 532)."""
+    source, target = pair
+    _run(source, SRC, ["CREATE TABLE zzvw_ty_bv (id INT PRIMARY KEY, b BIT VARYING(600000), s BIT VARYING(16))"])
+
+    _table, columns = _plan_table(source, target, "zzvw_ty_bv")
+
+    assert [columns[k].target_type for k in ("b", "s")] == ["LONGBLOB", "VARBINARY(2)"]

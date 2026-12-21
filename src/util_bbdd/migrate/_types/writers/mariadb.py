@@ -224,10 +224,15 @@ def _bits(
 ) -> _Decision:
     """``BIT(n)`` nativo hasta 64 (texto con la cadena de bits por encima); ``BIT VARYING(n)``, sus bytes en binario."""
     bits = canonical.length or 1
-    if not canonical.fixed:
-        # Sin el límite de VARBINARY, como v1: BIT VARYING mayor de 524 256 bits no cabe (pendiente de corregir en v1)
-        return _Decision(f"VARBINARY({max(1, (bits + 7) // 8)})")
     assert caps.bit_max is not None and caps.varchar_max is not None and caps.char_max is not None
+    assert caps.varbinary_max is not None
+    if not canonical.fixed:
+        size = max(1, (bits + 7) // 8)
+        if size <= caps.varbinary_max:
+            return _Decision(f"VARBINARY({size})")
+        # Más de 524 256 bits: LONGBLOB con el aviso del binario que no cabe (corrección F-4, 9.3.0)
+        message = f"VARBINARY({size}) supera el máximo de MariaDB/MySQL; mapeado a {_LONGBLOB}"
+        return _Decision(_LONGBLOB, [type_warning(table, column, _LONGBLOB, message, "WARNING")])
     if bits <= caps.bit_max:
         return _Decision(f"BIT({bits})")
     # MariaDB/MySQL rechazan BIT(n > 64) (error 1439): la cadena de bits como texto, como hacia Oracle (C-19 de R-0)
