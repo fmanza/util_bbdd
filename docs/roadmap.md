@@ -7,12 +7,12 @@ El detalle exhaustivo de cada cambio vive en el
 [Keep a Changelog](https://keepachangelog.com/) + [SemVer](https://semver.org/)); esta página
 es la vista panorámica.
 
-> **Versión vigente: v9.3.0.** API pública estable bajo SemVer: la raíz `util_bbdd` (13 puntos de entrada) y sus
+> **Versión vigente: v9.4.0.** API pública estable bajo SemVer: la raíz `util_bbdd` (13 puntos de entrada) y sus
 > submódulos públicos solo cambian de forma incompatible en una versión MAJOR. Las series `0.x` eran pre-estables.
 
 ## En curso (`develop`)
 
-Tras v9.3.0 queda R-5 de TY-11: retirar el motor de tipos anterior (`UTIL_BBDD_TYPE_ENGINE=v1`). Lo que se añada a `develop` antes del próximo tag aparecerá en el
+Tras v9.4.0, sin trabajo en curso. Lo que se añada a `develop` antes del próximo tag aparecerá en el
 [CHANGELOG](https://github.com/fmanza/util_bbdd/blob/main/CHANGELOG.md).
 
 ### Limitaciones conocidas de los drivers
@@ -27,10 +27,11 @@ en el driver. Decisiones en [ADR-005](adr/ADR-005-conexiones-multimotor.md).
 
 ## Entregado
 
-### Serie 2.0 – 9.3.0 — Huecos de util_bbdd_web, documentación Markdown y conexiones normalizadas
+### Serie 2.0 – 9.4.0 — Huecos de util_bbdd_web, documentación Markdown y conexiones normalizadas
 
 | Versiones | Fechas | Hito |
 |---|---|---|
+| `v9.4.0` | 2026-12-22 | **MINOR 9.4.0**: se retira el motor de tipos anterior de `MigrationPlanner` (R-5 de TY-11); `UTIL_BBDD_TYPE_ENGINE` se ignora con un aviso y desaparece el código `MIGRATE_TYPE_ENGINE_INVALID`. El DDL, los avisos y la huella de los planes no cambian |
 | `v9.3.0` | 2026-12-21 | **MINOR 9.3.0**: tipos de `MigrationPlanner` y del volcado revisados entre todos los pares de motores (inventario R-0 de TY-11: DDL inválido o con pérdida, avisos coherentes, fechas y texto sin límite) y motor de tipos nuevo por defecto (lectores y escritores por motor; `v1` hasta R-5); `mariadb_row_size` para tablas de MariaDB/MySQL cuya fila no cabe; elección `BIT(1)` hacia Oracle; INSERT de Oracle con tuplas (`insert_via_tuples_oracle`); driver `mssql_python`; arreglos de `bulk` en Oracle 11 y SQL Server; `local_infile` desactivado en MariaDB |
 | `v9.2.1` | 2026-12-20 | **PATCH 9.2.1**: Oracle como origen de `MigrationPlanner` — `TIMESTAMP WITH TIME ZONE` va a `TIMESTAMPTZ`/`DATETIMEOFFSET` (antes perdía la zona sin aviso), `TIMESTAMP WITH LOCAL TIME ZONE` con aviso, e `INTERVAL DAY TO SECOND`/`YEAR TO MONTH` a `INTERVAL`, `BIGINT` (µs) o `VARCHAR(30)` (antes texto); el volcado avisa `TYPE_TZ_LOSS` con fechas con zona de Oracle y `timezone_policy="naive"` |
 | `v9.2.0` | 2026-12-20 | **MINOR 9.2.0**: tipos del plan de migración hacia Oracle — aviso `ORACLE_LENGTH_EXCEEDED` con la alternativa `EXTENDED`, `type_choices(..., oracle_max_string_size=)`, `VARCHAR2(n CHAR)` para `NVARCHAR`/`NCHAR` largos, límite de `RAW` según `MAX_STRING_SIZE` y `ENUM` de MariaDB/MySQL con `CHECK`; hotfix: `validate_fks_after` ya no deja FK sin comprobar en cadena tras perder la conexión |

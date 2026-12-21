@@ -1,7 +1,8 @@
 """Transformer Oracle → PostgreSQL.
 
 Responsabilidades:
-  - Mapear tipos Oracle a sus equivalentes PostgreSQL usando type_map_postgresql.
+  - Tipo de cada columna: el escritor de tipos del par (``_SOURCE_ENGINE``/``_TARGET_ENGINE``, v2 de
+    TY-11), o el del planificador.
   - Detectar columnas con DEFAULT SEQUENCE.NEXTVAL y marcarlas como SERIAL/BIGSERIAL.
   - Verificar longitud de identificadores (max 63 bytes en PostgreSQL).
   - Marcar FKs externas (ref_table fuera del schema) con aviso.
@@ -13,25 +14,22 @@ from __future__ import annotations
 import re
 
 from copy import deepcopy
+from dataclasses import replace
 
 from .._compat.identifier_rules import MAX_POSTGRESQL_IDENTIFIER_LENGTH, check_identifier
-from .._compat.type_map_oracle_to_postgresql import resolve_number_type_postgresql, resolve_oracle_type_postgresql
+from .._types.writers import WriterOptions
 from ..ir.models import (
-    CanonicalColumn,
     CanonicalTable,
     CanonicalView,
     MigrationWarning,
 )
-from ._base_transformer import BaseTransformer, source_base_type
+from ._base_transformer import BaseTransformer
 from ._view_rewriter import rewrite_oracle_view
 
 _NEXTVAL_RE = re.compile(r"\b(\w+)\.NEXTVAL\b", re.IGNORECASE)
 
 # Tipos PG enteros que se convierten a SERIAL cuando auto_increment=True
 _INT_TYPES_SERIAL = frozenset({"SMALLINT", "INTEGER", "BIGINT"})
-
-# VARCHAR2 max sin desbordamiento en PG: 10485760 chars pero limit razonable
-_VARCHAR_MAX_LENGTH: int = 10_485_760
 
 
 class OracleToPostgreSQLTransformer(BaseTransformer):
@@ -45,6 +43,12 @@ class OracleToPostgreSQLTransformer(BaseTransformer):
     MAX_IDENTIFIER_LENGTH = MAX_POSTGRESQL_IDENTIFIER_LENGTH
     _TARGET_DIALECT = "PostgreSQL"
     _TARGET_FAMILY = "postgresql"
+    _SOURCE_ENGINE = "oracle"
+    _TARGET_ENGINE = "postgresql"
+
+    def _writer_options(self) -> WriterOptions:
+        """Opciones del escritor propio: las del constructor (R-5 de TY-11)."""
+        return replace(super()._writer_options(), number_fallback=self._number_fallback)
 
     def __init__(self, number_fallback: str = "DOUBLE PRECISION") -> None:
         self._number_fallback = number_fallback
@@ -103,136 +107,6 @@ class OracleToPostgreSQLTransformer(BaseTransformer):
         self._handle_pk_serial(new_table)
 
         return new_table
-
-    def _transform_column(self, table_name: str, col: CanonicalColumn) -> CanonicalColumn:
-        new_col = deepcopy(col)
-
-        col_name_adapted, id_warn = check_identifier(col.name, self.MAX_IDENTIFIER_LENGTH)
-        if id_warn:
-            new_col.name = col_name_adapted
-            new_col.warnings.append(
-                MigrationWarning(
-                    table=table_name,
-                    column=col.name,
-                    category="IDENTIFIER",
-                    target_type=col_name_adapted,
-                    message=id_warn,
-                    severity="WARNING",
-                )
-            )
-
-        # Sin los parámetros pero con lo que va detrás: «TIMESTAMP(6) WITH TIME ZONE» → «TIMESTAMP WITH TIME ZONE» e
-        # «INTERVAL DAY(2) TO SECOND(6)» → «INTERVAL DAY TO SECOND» (hotfix 9.2.1; antes se cortaba en el primer «(»)
-        oracle_base = source_base_type(col.source_type)
-
-        if oracle_base == "NUMBER":
-            target_type, ddl_comment = resolve_number_type_postgresql(col.precision, col.scale, self._number_fallback)
-            if col.is_primary_key and col.precision is None:
-                # PK con NUMBER sin precisión: BIGINT (TY-02, 9.1.0; antes INTEGER, que no cabe en claves de secuencias
-                # largas). Las FK que la referencian toman el mismo tipo (_fk_types.py, G28).
-                target_type = "BIGINT"
-                ddl_comment = None
-                new_col.warnings.append(
-                    MigrationWarning(
-                        table=table_name,
-                        column=col.name,
-                        category="TYPE",
-                        source_type=col.source_type,
-                        target_type=target_type,
-                        message=(
-                            "PK NUMBER sin precisión → BIGINT: una clave fuera de ±9,2·10^18 no cabe "
-                            "(elige NUMERIC(38,0) si la secuencia puede llegar ahí)"
-                        ),
-                        severity="INFO",
-                    )
-                )
-            new_col.target_type = target_type
-            if ddl_comment:
-                new_col.ddl_comment = ddl_comment
-                new_col.warnings.append(
-                    MigrationWarning(
-                        table=table_name,
-                        column=col.name,
-                        category="TYPE",
-                        source_type=col.source_type,
-                        target_type=target_type,
-                        message=f"NUMBER sin precisión → {self._number_fallback}",
-                        severity="WARNING",
-                    )
-                )
-            return new_col
-
-        mapping = resolve_oracle_type_postgresql(oracle_base)
-
-        if mapping is None:
-            new_col.target_type = "TEXT"
-            new_col.ddl_comment = f"-- AVISO: tipo Oracle '{col.source_type}' desconocido → TEXT"
-            new_col.warnings.append(
-                MigrationWarning(
-                    table=table_name,
-                    column=col.name,
-                    category="TYPE",
-                    source_type=col.source_type,
-                    target_type="TEXT",
-                    message=f"Tipo Oracle '{col.source_type}' no reconocido; mapeado a TEXT",
-                    severity="WARNING",
-                )
-            )
-            return new_col
-
-        # ROWID/UROWID: omitir columna
-        if mapping.target_type == "":
-            new_col.omit = True
-            new_col.target_type = ""
-            new_col.ddl_comment = mapping.ddl_comment
-            if mapping.warning_msg:
-                new_col.warnings.append(
-                    MigrationWarning(
-                        table=table_name,
-                        column=col.name,
-                        category="TYPE",
-                        source_type=col.source_type,
-                        target_type="(omitido)",
-                        code="COLUMN_OMITTED",
-                        message=mapping.warning_msg,
-                        severity=mapping.severity,
-                        proposals=mapping.proposals,
-                    )
-                )
-            return new_col
-
-        target_type = self._build_target_type(mapping.target_type, oracle_base, col)
-        new_col.target_type = target_type
-
-        self._add_mapping_warning(table_name, col, new_col, mapping)
-
-        return new_col
-
-    def _build_target_type(self, pg_base: str, oracle_base: str, col: CanonicalColumn) -> str:
-        """Construye el tipo PostgreSQL con parámetros según el tipo Oracle."""
-        # VARCHAR2/VARCHAR/NVARCHAR2 → VARCHAR(n)
-        if oracle_base in ("VARCHAR2", "VARCHAR", "NVARCHAR2"):
-            length = col.char_length or 255
-            return f"VARCHAR({length})"
-
-        # CHAR/NCHAR → CHAR(n)
-        if oracle_base in ("CHAR", "NCHAR"):
-            length = col.char_length or 1
-            return f"CHAR({length})"
-
-        # DECIMAL/NUMERIC con precision/scale
-        if oracle_base in ("NUMERIC", "DECIMAL"):
-            p = col.precision or 18
-            s = col.scale or 0
-            return f"NUMERIC({p},{s})"
-
-        # TIMESTAMP con precision (max 6 en PostgreSQL)
-        if oracle_base == "TIMESTAMP":
-            prec = min(col.scale, 6) if col.scale is not None else 6
-            return f"TIMESTAMP({prec})"
-
-        # Tipos fijos: retornar pg_type directamente
-        return pg_base
 
     def _handle_pk_serial(self, table: CanonicalTable) -> None:
         """Marca la columna PK única como SERIAL/BIGSERIAL si es tipo entero."""

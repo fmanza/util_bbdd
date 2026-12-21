@@ -9,13 +9,15 @@ from dataclasses import dataclass
 class WriterOptions:
     """Opciones de tipos de ``MigrationPlanner``, ya resueltas para el motor destino.
 
-    Las construye el planificador con los mismos valores que pasa hoy a los transformers de v1.
+    Las construye el planificador o, en un transformer usado sin él, el propio transformer con sus opciones de
+    constructor y de ``configure_oracle_text`` (R-5 de TY-11).
 
     Attributes:
         number_fallback: Tipo destino del ``NUMBER`` de Oracle sin precisión (``"DOUBLE PRECISION"``, ``"NUMERIC"``…:
             el valor de ``MigrationPlanner.number_fallback_choices(destino)``).
         numeric_fallback: Tipo destino del ``NUMERIC`` sin precisión de PostgreSQL (el de
-            ``MigrationPlanner.numeric_fallback_choices(destino)``).
+            ``MigrationPlanner.numeric_fallback_choices(destino)``). ``None``, solo sin planificador:
+            ``DECIMAL``/``NUMBER``/``NUMERIC`` ``(38, escala de la columna o 10)`` según el destino.
         int_display_width: Ancho de visualización de los enteros de MariaDB/MySQL.
         charset: Juego de caracteres de MariaDB/MySQL.
         oracle_length_semantics: ``"CHAR"`` o ``"BYTE"``.
@@ -24,7 +26,7 @@ class WriterOptions:
     """
 
     number_fallback: str
-    numeric_fallback: str
+    numeric_fallback: str | None
     int_display_width: int = 11
     charset: str = "utf8mb4"
     oracle_length_semantics: str = "CHAR"

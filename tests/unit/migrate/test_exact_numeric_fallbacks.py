@@ -11,8 +11,8 @@ import pytest
 
 from util_bbdd.exceptions import InvalidArgumentError
 from util_bbdd.migrate import MigrationPlanner
-from util_bbdd.migrate._compat.type_map_oracle_to_postgresql import resolve_number_type_postgresql
-from util_bbdd.migrate.ir.models import CanonicalColumn
+from util_bbdd.migrate.ir.models import CanonicalColumn, CanonicalTable
+from util_bbdd.migrate.transformers.oracle_to_postgresql import OracleToPostgreSQLTransformer
 from util_bbdd.migrate.transformers.postgresql_to_mariadb import PostgreSQLToMariaDBTransformer
 from util_bbdd.migrate.transformers.postgresql_to_oracle import PostgreSQLToOracleTransformer
 from util_bbdd.migrate.transformers.postgresql_to_sqlserver import PostgreSQLToSQLServerTransformer
@@ -53,7 +53,10 @@ def test_numeric_fallback_choices(target: str, expected: list[str]) -> None:
 
 
 def test_pg_numeric_fallback_is_exact_and_without_warning() -> None:
-    assert resolve_number_type_postgresql(None, None, "NUMERIC") == ("NUMERIC", None)
+    column = CanonicalColumn("C", "C", "NUMBER", "", True, None, "", 1)
+    table = CanonicalTable("T", "T", "S", [column], [], [], [], "", [])
+    result = OracleToPostgreSQLTransformer(number_fallback="NUMERIC").transform([table])[0].columns[0]
+    assert (result.target_type, result.ddl_comment, result.warnings) == ("NUMERIC", None, [])
 
 
 @pytest.mark.parametrize(
@@ -94,11 +97,11 @@ TRANSFORMERS = [
 
 @pytest.mark.parametrize(("transformer", "default", "exact"), TRANSFORMERS)
 def test_unconstrained_pg_numeric(transformer: type, default: str, exact: str) -> None:
-    assert transformer()._transform_column("t", _numeric(None, None)).target_type == default
-    assert transformer(numeric_fallback=exact)._transform_column("t", _numeric(None, None)).target_type == exact
+    assert transformer()._column_for("t", _numeric(None, None)).target_type == default
+    assert transformer(numeric_fallback=exact)._column_for("t", _numeric(None, None)).target_type == exact
 
 
 @pytest.mark.parametrize(("transformer", "default", "exact"), TRANSFORMERS)
 def test_pg_numeric_with_precision_ignores_the_fallback(transformer: type, default: str, exact: str) -> None:
-    column = transformer(numeric_fallback="DOUBLE")._transform_column("t", _numeric(10, 2))
+    column = transformer(numeric_fallback="DOUBLE")._column_for("t", _numeric(10, 2))
     assert "10,2" in column.target_type.replace(" ", "")

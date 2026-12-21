@@ -1,7 +1,8 @@
 """Transformer Oracle → SQL Server.
 
 Responsabilidades:
-  - Mapear tipos Oracle a sus equivalentes SQL Server usando type_map_sqlserver.
+  - Tipo de cada columna: el escritor de tipos del par (``_SOURCE_ENGINE``/``_TARGET_ENGINE``, v2 de
+    TY-11), o el del planificador.
   - Detectar columnas con DEFAULT SEQUENCE.NEXTVAL y marcarlas como IDENTITY(1,1).
   - Verificar longitud de identificadores (max 128 chars en SQL Server).
   - Marcar FKs externas (ref_table fuera del schema) con aviso.
@@ -13,26 +14,22 @@ from __future__ import annotations
 import re
 
 from copy import deepcopy
+from dataclasses import replace
 
 from .._compat.identifier_rules import MAX_SQLSERVER_IDENTIFIER_LENGTH, check_identifier
-from .._compat.type_map_oracle_to_sqlserver import resolve_number_type_sqlserver, resolve_oracle_type_sqlserver
+from .._types.writers import WriterOptions
 from ..ir.models import (
-    CanonicalColumn,
     CanonicalTable,
     CanonicalView,
     MigrationWarning,
 )
-from ._base_transformer import BaseTransformer, source_base_type
-from ._sqlserver_limits import VARBINARY_MAX as _SS_VARBINARY_MAX, mark_max
+from ._base_transformer import BaseTransformer
 from ._view_rewriter import rewrite_oracle_view
 
 _NEXTVAL_RE = re.compile(r"\b(\w+)\.NEXTVAL\b", re.IGNORECASE)
 
 # Tipos SQL Server que soportan IDENTITY(1,1)
 _INT_TYPES_IDENTITY = frozenset({"BIGINT", "INT", "SMALLINT", "TINYINT"})
-
-# SQL Server NVARCHAR max sin (MAX): 4000 caracteres Unicode
-_NVARCHAR_MAX_LENGTH: int = 4000
 
 
 class OracleToSQLServerTransformer(BaseTransformer):
@@ -46,6 +43,12 @@ class OracleToSQLServerTransformer(BaseTransformer):
     MAX_IDENTIFIER_LENGTH = MAX_SQLSERVER_IDENTIFIER_LENGTH
     _TARGET_DIALECT = "SQL Server"
     _TARGET_FAMILY = "sqlserver"
+    _SOURCE_ENGINE = "oracle"
+    _TARGET_ENGINE = "sqlserver"
+
+    def _writer_options(self) -> WriterOptions:
+        """Opciones del escritor propio: las del constructor (R-5 de TY-11)."""
+        return replace(super()._writer_options(), number_fallback=self._number_fallback)
 
     def __init__(self, number_fallback: str = "FLOAT") -> None:
         self._number_fallback = number_fallback
@@ -104,149 +107,6 @@ class OracleToSQLServerTransformer(BaseTransformer):
         self._handle_pk_identity(new_table)
 
         return new_table
-
-    def _transform_column(self, table_name: str, col: CanonicalColumn) -> CanonicalColumn:
-        new_col = deepcopy(col)
-
-        col_name_adapted, id_warn = check_identifier(col.name, self.MAX_IDENTIFIER_LENGTH)
-        if id_warn:
-            new_col.name = col_name_adapted
-            new_col.warnings.append(
-                MigrationWarning(
-                    table=table_name,
-                    column=col.name,
-                    category="IDENTIFIER",
-                    target_type=col_name_adapted,
-                    message=id_warn,
-                    severity="WARNING",
-                )
-            )
-
-        # Sin los parámetros pero con lo que va detrás: «TIMESTAMP(6) WITH TIME ZONE» → «TIMESTAMP WITH TIME ZONE» e
-        # «INTERVAL DAY(2) TO SECOND(6)» → «INTERVAL DAY TO SECOND» (hotfix 9.2.1; antes se cortaba en el primer «(»)
-        oracle_base = source_base_type(col.source_type)
-
-        if oracle_base == "NUMBER":
-            target_type, ddl_comment = resolve_number_type_sqlserver(col.precision, col.scale, self._number_fallback)
-            if col.is_primary_key and col.precision is None:
-                # PK con NUMBER sin precisión: BIGINT (TY-02, 9.1.0; antes INT, que no cabe en claves de secuencias
-                # largas). Las FK que la referencian toman el mismo tipo (_fk_types.py, G28).
-                target_type = "BIGINT"
-                ddl_comment = None
-                new_col.warnings.append(
-                    MigrationWarning(
-                        table=table_name,
-                        column=col.name,
-                        category="TYPE",
-                        source_type=col.source_type,
-                        target_type=target_type,
-                        message=(
-                            "PK NUMBER sin precisión → BIGINT: una clave fuera de ±9,2·10^18 no cabe "
-                            "(elige NUMERIC(38,0) si la secuencia puede llegar ahí)"
-                        ),
-                        severity="INFO",
-                    )
-                )
-            new_col.target_type = target_type
-            if ddl_comment:
-                new_col.ddl_comment = ddl_comment
-                # El mensaje del warning refleja el aviso real (p. ej. "NUMBER sin precisión" o
-                # "PK NUMBER sin precisión"), no un texto fijo que no aplicaría a todas las ramas de
-                # resolve_number_type_sqlserver() (ver AUDIT_CODE CMP-01, 2026-09-22).
-                warning_message = ddl_comment.removeprefix("-- AVISO: ").strip()
-                new_col.warnings.append(
-                    MigrationWarning(
-                        table=table_name,
-                        column=col.name,
-                        category="TYPE",
-                        source_type=col.source_type,
-                        target_type=target_type,
-                        message=warning_message,
-                        severity="WARNING",
-                    )
-                )
-            return new_col
-
-        mapping = resolve_oracle_type_sqlserver(oracle_base)
-
-        if mapping is None:
-            new_col.target_type = "NVARCHAR(MAX)"
-            new_col.ddl_comment = f"-- AVISO: tipo Oracle '{col.source_type}' desconocido → NVARCHAR(MAX)"
-            new_col.warnings.append(
-                MigrationWarning(
-                    table=table_name,
-                    column=col.name,
-                    category="TYPE",
-                    source_type=col.source_type,
-                    target_type="NVARCHAR(MAX)",
-                    message=f"Tipo Oracle '{col.source_type}' no reconocido; mapeado a NVARCHAR(MAX)",
-                    severity="WARNING",
-                )
-            )
-            return new_col
-
-        # ROWID/UROWID: omitir columna
-        if mapping.target_type == "":
-            new_col.omit = True
-            new_col.target_type = ""
-            new_col.ddl_comment = mapping.ddl_comment
-            if mapping.warning_msg:
-                new_col.warnings.append(
-                    MigrationWarning(
-                        table=table_name,
-                        column=col.name,
-                        category="TYPE",
-                        source_type=col.source_type,
-                        target_type="(omitido)",
-                        code="COLUMN_OMITTED",
-                        message=mapping.warning_msg,
-                        severity=mapping.severity,
-                        proposals=mapping.proposals,
-                    )
-                )
-            return new_col
-
-        target_type = self._build_target_type(mapping.target_type, oracle_base, col)
-        new_col.target_type = target_type
-        mark_max(table_name, col, new_col, mapping.target_type)
-
-        self._add_mapping_warning(table_name, col, new_col, mapping)
-
-        return new_col
-
-    def _build_target_type(self, sqlserver_base: str, oracle_base: str, col: CanonicalColumn) -> str:
-        """Construye el tipo SQL Server con parámetros según el tipo Oracle."""
-        # Strings Unicode: VARCHAR2/VARCHAR/NVARCHAR2 → NVARCHAR(n)
-        if oracle_base in ("VARCHAR2", "VARCHAR", "NVARCHAR2"):
-            length = col.char_length or 255
-            if length > _NVARCHAR_MAX_LENGTH:
-                return "NVARCHAR(MAX)"
-            return f"NVARCHAR({length})"
-
-        # CHAR/NCHAR → NCHAR(n)
-        if oracle_base in ("CHAR", "NCHAR"):
-            length = col.char_length or 1
-            return f"NCHAR({length})"
-
-        # DECIMAL/NUMERIC con precision/scale
-        if oracle_base in ("NUMERIC", "DECIMAL"):
-            p = col.precision or 18
-            s = col.scale or 0
-            return f"{sqlserver_base}({p},{s})"
-
-        # RAW con longitud → VARBINARY(n); por encima de 8000 (RAW(32767) con EXTENDED), VARBINARY(MAX): hasta 9.2.x
-        # daba DDL inválido (C-10 de R-0, 9.3.0)
-        if oracle_base == "RAW":
-            length = col.char_length or 255
-            return f"VARBINARY({length})" if length <= _SS_VARBINARY_MAX else "VARBINARY(MAX)"
-
-        # TIMESTAMP con precision (scale en Oracle, max 7 en SQL Server)
-        if oracle_base == "TIMESTAMP":
-            prec = min(col.scale, 7) if col.scale is not None else 7
-            return f"DATETIME2({prec})"
-
-        # Tipos fijos: retornar el sqlserver_type directamente (ya incluye parámetros si aplica)
-        return sqlserver_base
 
     def _handle_pk_identity(self, table: CanonicalTable) -> None:
         """Marca la columna PK única como IDENTITY(1,1) si es tipo entero."""

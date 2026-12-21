@@ -9,8 +9,10 @@ deliberado: se regeneran con ``UTIL_BBDD_UPDATE_GATE=1`` y el diff de las fixtur
   cada destino con cada juego de opciones.
 - G-4: ``type_choices``, ``choice_for``, ``resolve_overrides`` y los ``*_fallback_choices``.
 
-G-1 a G-3 se ejecutan con los dos motores de tipos (fixture ``type_engine`` de ``conftest.py``) contra las mismas
-fixtures. Desde R-4 las regenera v2, el motor por defecto; v1, el respaldo hasta R-5, tiene que dar lo mismo. G-4 no pasa por el motor de tipos (``type_choices`` es catálogo) y se ejecuta una vez.
+- G-5 (``test_gate_map_rows.py``): las entradas de los mapas de tipos de v1, retirados en R-5 de TY-11.
+
+Hasta R-5, G-1 a G-3 se ejecutaban también con v1, que tenía que dar lo mismo que v2. Desde R-5 solo hay un motor de
+tipos.
 
 Las fixtures guardan los resultados una vez y los casos que coinciden los referencian (``ref``), para que el JSON
 diga también qué opciones cambian algo.
@@ -31,7 +33,6 @@ from pathlib import Path
 from typing import Any
 
 from util_bbdd.migrate import planner as planner_module
-from util_bbdd.migrate._types.engine import type_engine
 from util_bbdd.migrate.ir import models
 from util_bbdd.migrate.ir.models import CanonicalColumn, CanonicalTable, MigrationPlan, MigrationWarning
 from util_bbdd.migrate.planner import MigrationPlanner
@@ -58,13 +59,13 @@ _EXTRACTORS = (
 
 
 def check_snapshot(name: str, actual: dict[str, Any]) -> None:
-    """Compara ``actual`` con ``migrate_gate/{name}.json`` o, con ``UTIL_BBDD_UPDATE_GATE=1`` y v2, lo reescribe.
+    """Compara ``actual`` con ``migrate_gate/{name}.json`` o, con ``UTIL_BBDD_UPDATE_GATE=1``, lo reescribe.
 
-    Con el motor de tipos v1 siempre compara: el respaldo tiene que reproducir lo de v2, no fijarlo. El fallo nombra las primeras claves que difieren de ``actual["cases"]`` (o de primer nivel).
+    El fallo nombra las primeras claves que difieren de ``actual["cases"]`` (o de primer nivel).
     """
     path = GATE_DIR / f"{name}.json"
     text = json.dumps(actual, indent=1, ensure_ascii=False, sort_keys=True) + "\n"
-    if os.environ.get(UPDATE_ENV) == "1" and type_engine() == "v2":
+    if os.environ.get(UPDATE_ENV) == "1":
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8", newline="\n")
         return
@@ -411,9 +412,9 @@ PROBES: dict[str, dict[str, list[_P]]] = {
 
 #: Sondas gemelas (R-2 de TY-11): columnas que, leídas como ``CanonicalType``, coinciden con otra sonda o con otro
 #: tipo del mismo origen y solo se distinguen por el nombre del tipo (``MONEY`` y ``DECIMAL(19,4)``, ``TIMESTAMP`` de
-#: SQL Server y ``BINARY(8)``…). Dan fuerza a la prueba de suficiencia de los lectores
-#: (``tests/unit/migrate/types/test_sufficiency.py``). Van en su propia tabla (``GEMELAS``) para no renumerar las
-#: columnas de ``SONDAS`` ni cambiar sus casos.
+#: SQL Server y ``BINARY(8)``…). Las fija la instantánea de los lectores (``types/test_readers.py``); hasta R-5
+#: daban fuerza a la prueba de suficiencia (``test_sufficiency.py``, retirada con v1). Van en su propia tabla
+#: (``GEMELAS``) para no renumerar las columnas de ``SONDAS`` ni cambiar sus casos.
 TWINS: dict[str, dict[str, list[_P]]] = {
     "gemelas": {
         "oracle": [

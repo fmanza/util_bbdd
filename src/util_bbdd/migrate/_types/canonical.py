@@ -1,9 +1,9 @@
 """Tipo canónico de una columna, independiente del motor (R-1 de TY-11, 9.3.0).
 
 Describe **qué es** un tipo (texto de hasta 100 caracteres, fecha y hora con 3 decimales y zona horaria…) en lugar de
-cómo se escribe en un motor. El motor de tipos v2 (R-2 y R-3) leerá cada columna del origen a un ``CanonicalType`` y
-elegirá el tipo destino según las capacidades del motor (:mod:`.capabilities`). v1 (los ``type_map_*`` y los
-transformers por par) no lo usa.
+cómo se escribe en un motor. El motor de tipos (v2 de TY-11; el único desde R-5, 9.4.0) lee cada columna del origen
+a un ``CanonicalType`` (:mod:`.readers`) y elige el tipo destino según las capacidades del motor (:mod:`.capabilities`,
+:mod:`.writers`).
 """
 
 from __future__ import annotations

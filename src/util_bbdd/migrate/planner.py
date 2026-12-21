@@ -7,6 +7,7 @@ un MigrationPlan ejecutable o exportable como script SQL.
 from __future__ import annotations
 
 import logging
+import os
 
 from collections.abc import Mapping
 from typing import Any, Literal
@@ -28,7 +29,7 @@ from ._compat.type_choices import (
     split_check,
     type_choices as _type_choices,
 )
-from ._types.engine import ENV_VAR as _TYPE_ENGINE_ENV, type_engine, type_writer
+from ._types.engine import ENV_VAR as _TYPE_ENGINE_ENV, type_writer
 from ._types.writers import WriterOptions
 from .charset import (
     DEFAULT_CHARSET,
@@ -164,10 +165,8 @@ class MigrationPlanner:
                     no son válidos para MariaDB, si engine no es un nombre de motor de
                     almacenamiento válido (destino MariaDB/MySQL), si view_strategy no es válida o si
                     type_overrides tiene un tipo origen sin alternativas, una alternativa que no existe o una que
-                    el motor destino (o su target_version) no tiene, si target_version no es una versión o si la
-                    variable de entorno UTIL_BBDD_TYPE_ENGINE no es ``v1`` ni ``v2``
-                    (``MIGRATE_TYPE_ENGINE_INVALID``), o si mariadb_row_size no es ``"fit"`` ni ``"warn"``
-                    (``MIGRATE_ROW_SIZE_POLICY_INVALID``).
+                    el motor destino (o su target_version) no tiene, si target_version no es una versión o si
+                    mariadb_row_size no es ``"fit"`` ni ``"warn"`` (``MIGRATE_ROW_SIZE_POLICY_INVALID``).
         ImportError: Si view_strategy="transpile" y sqlglot no está instalado.
     """
 
@@ -258,13 +257,11 @@ class MigrationPlanner:
         self._target_engine = tgt
         self._mariadb_row_size: MariaDBRowSize = mariadb_row_size
         self.logger: logging.Logger = logging.getLogger(__name__)
-        # Motor de tipos (TY-11): v2 por defecto desde R-4; UTIL_BBDD_TYPE_ENGINE=v1 es el respaldo temporal hasta R-5.
-        # Un valor no válido falla aquí (MIGRATE_TYPE_ENGINE_INVALID).
-        self._type_engine = type_engine()
-        if self._type_engine == "v1":
+        # El motor de tipos v1 y su interruptor se retiraron en 9.4.0 (R-5 de TY-11): la variable ya no hace nada y,
+        # si sigue definida, se avisa una vez por planificador, con cualquier valor (D-1)
+        if os.environ.get(_TYPE_ENGINE_ENV, "").strip():
             self.logger.warning(
-                f"{_TYPE_ENGINE_ENV}=v1: el plan usa el motor de tipos v1, respaldo temporal que da lo mismo que v2 "
-                "y se retirará en la versión siguiente a 9.3.0"
+                f"{_TYPE_ENGINE_ENV} se ignora: el motor de tipos v1 se retiró en 9.4.0 y los planes usan siempre v2"
             )
         self._oracle_length_semantics: OracleLengthSemantics = oracle_length_semantics
         self._oracle_max_string_size: OracleMaxStringSize = oracle_max_string_size
@@ -674,7 +671,7 @@ class MigrationPlanner:
         schema: str,
         table_filter: TableFilter | None = None,
     ) -> MigrationPlan:
-        writer = type_writer(self._type_engine, self._source_engine, self._target_engine, self._writer_options())
+        writer = type_writer(self._source_engine, self._target_engine, self._writer_options())
         if writer is not None:
             transformer.use_type_writer(writer)
         if isinstance(transformer, OracleTextMixin):

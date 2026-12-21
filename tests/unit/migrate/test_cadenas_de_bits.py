@@ -2,7 +2,8 @@
 
 Una cadena de bits sin tipo nativo en el destino va como texto ``'0'``/``'1'``: ``CHAR(n)`` para ``BIT(n)`` y
 ``VARCHAR(n)`` para ``BIT VARYING(n)``, como ya hacían PostgreSQL → Oracle y PostgreSQL ``BIT(n > 64)`` → MariaDB/MySQL.
-``BIT(1)`` → SQL Server ``BIT`` es exacto y va sin aviso. Cada caso se comprueba en v1 y en v2 (``_both``).
+``BIT(1)`` → SQL Server ``BIT`` es exacto y va sin aviso. Cada caso se comprueba con el escritor propio del
+transformer y con el del planificador (``_both``; hasta R-5 de TY-11, v1 y v2).
 """
 
 from __future__ import annotations
@@ -11,19 +12,35 @@ from typing import Any
 
 import pytest
 
+from util_bbdd.migrate._types.engine import type_writer
 from util_bbdd.migrate._types.writers import WriterOptions
-from util_bbdd.migrate.ir.models import CanonicalColumn
+from util_bbdd.migrate.ir.models import CanonicalColumn, CanonicalTable
 from util_bbdd.migrate.transformers.mariadb_to_oracle import MariaDBToOracleTransformer
 from util_bbdd.migrate.transformers.mariadb_to_sqlserver import MariaDBToSQLServerTransformer
 from util_bbdd.migrate.transformers.postgresql_to_mariadb import PostgreSQLToMariaDBTransformer
 from util_bbdd.migrate.transformers.postgresql_to_sqlserver import PostgreSQLToSQLServerTransformer
 
-from .test_fix_v1_tipos import _both, _column
-
 pytestmark = pytest.mark.unit
 
 OPTIONS = WriterOptions(number_fallback="DOUBLE", numeric_fallback="DECIMAL(38,10)")
 _LABEL = {"mariadb": "MariaDB", "mysql": "MariaDB", "postgresql": "PostgreSQL"}
+
+
+def _column(source_type: str, **attrs: Any) -> CanonicalColumn:
+    return CanonicalColumn("C", "C", source_type, "", True, None, "", 1, **attrs)
+
+
+def _table(column: CanonicalColumn) -> CanonicalTable:
+    return CanonicalTable("T", "T", "S", [column], [], [], [], "", [])
+
+
+def _both(transformer: Any, source: str, target: str, column: CanonicalColumn, options: WriterOptions) -> list[Any]:
+    """Columna transformada con el escritor propio del transformer y con el del planificador (``options``)."""
+    own = transformer.transform([_table(column)])[0].columns[0]
+    writer = type_writer(source, target, options)
+    assert writer is not None
+    transformer.use_type_writer(writer)
+    return [own, transformer.transform([_table(column)])[0].columns[0]]
 
 
 def _bit(source: str, bits: int, base: str = "BIT") -> CanonicalColumn:

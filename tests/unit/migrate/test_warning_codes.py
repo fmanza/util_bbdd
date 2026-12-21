@@ -24,11 +24,15 @@ CODES = set(get_args(WarningCode))
 _SQL_TYPE = re.compile(r"^[A-Z][A-Z0-9_]*(\((\d+(,\d+)?|MAX)\))?$")
 
 
-def _calls() -> list[tuple[str, ast.Call]]:
+#: Auxiliares de los escritores de tipos que crean un ``MigrationWarning`` con ``code`` opcional.
+_WRITER_HELPERS = ("type_warning", "_length_warning")
+
+
+def _calls(names: tuple[str, ...] = ("MigrationWarning", "_warning")) -> list[tuple[str, ast.Call]]:
     calls = []
     for path in sorted(MIGRATE.rglob("*.py")):
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            if isinstance(node, ast.Call) and getattr(node.func, "id", None) in ("MigrationWarning", "_warning"):
+            if isinstance(node, ast.Call) and getattr(node.func, "id", None) in names:
                 calls.append((f"{path.relative_to(MIGRATE)}:{node.lineno}", node))
     return calls
 
@@ -72,6 +76,12 @@ def test_codes_are_known_literals() -> None:
             continue
         assert isinstance(code, ast.Constant) and code.value in CODES, where
         used[code.value] = where
+    # Los escritores de tipos (TY-11; los únicos desde R-5) crean sus avisos con estos auxiliares, que pasan ``code``
+    for where, call in _calls(_WRITER_HELPERS):
+        code = next((k.value for k in call.keywords if k.arg == "code"), None)
+        if code is not None:
+            assert isinstance(code, ast.Constant) and code.value in CODES, where
+            used[code.value] = where
     assert set(used) == CODES, f"códigos sin uso: {sorted(CODES - set(used))}"
 
 

@@ -7,6 +7,37 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [9.4.0] - 2026-12-22
+
+MINOR. Se retira el motor de tipos anterior de `MigrationPlanner` (R-5 de TY-11): el nuevo, por defecto desde 9.3.0,
+pasa a ser el único. El DDL, los avisos y la huella de los planes no cambian.
+
+### Migración
+
+- **Motor de tipos anterior retirado** (R-5 de TY-11): `UTIL_BBDD_TYPE_ENGINE` ya no hace nada. Si sigue definida, con
+  cualquier valor, `MigrationPlanner` la ignora y deja un aviso `WARNING` en el log. El DDL, los avisos y la huella
+  (`MigrationPlan.fingerprint()`) no cambian: 9.3.0 ya usaba el motor nuevo por defecto.
+- Sin cambios incompatibles en la API pública.
+
+### Removed
+
+- **Motor de tipos v1 de `migrate`**: los 12 mapas `migrate/_compat/type_map_*.py` (y `_type_mapping.py`), la parte de
+  tipos de los transformers por par y el interruptor `UTIL_BBDD_TYPE_ENGINE` (respaldo de 9.3.0, fuera de la API
+  estable). Con él desaparece el código de error **`MIGRATE_TYPE_ENGINE_INVALID`**: un valor no válido de la variable ya
+  no lanza `InvalidArgumentError`. Sesión `2026-12-21-r5-retirar-v1`.
+
+### Changed
+
+- **Transformers usados sin `MigrationPlanner`** (`OracleToMariaDBTransformer`…, API interna): el tipo de cada columna lo
+  decide el motor de tipos nuevo con las opciones del constructor, igual que con el planificador. Comprobado contra v1
+  antes de retirarlo: mismo resultado en todas las entradas de sus mapas.
+
+### Fixed
+
+- **`TIMESTAMP` de Oracle en un IR sin `fractional_precision`** (IR construido a mano, sin extractor): el lector de tipos
+  toma la fracción de `scale`, como hacía v1. Sin esto, con v1 retirado, `TIMESTAMP` con `scale=3` daba `TIMESTAMP(6)`
+  en PostgreSQL y `DATETIME2(6)` en SQL Server. Los planes del planificador no cambian.
+
 ## [9.3.0] - 2026-12-21
 
 MINOR. Tipos de `MigrationPlanner` y del volcado revisados entre todos los pares de motores (inventario R-0 y motor de

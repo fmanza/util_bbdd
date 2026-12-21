@@ -1,7 +1,8 @@
 """Transformer PostgreSQL → Oracle.
 
 Responsabilidades:
-  - Mapear tipos PostgreSQL a sus equivalentes Oracle usando type_map_postgresql_to_oracle.
+  - Tipo de cada columna: el escritor de tipos del par (``_SOURCE_ENGINE``/``_TARGET_ENGINE``, v2 de
+    TY-11), o el del planificador.
   - Verificar longitud de identificadores (max 30 chars en Oracle 12.1 y anteriores).
   - Manejar CHARACTER VARYING sin límite (char_length=None) → CLOB.
   - Manejar CHARACTER VARYING > 4000 → CLOB con warning.
@@ -13,12 +14,11 @@ Responsabilidades:
 
 from __future__ import annotations
 
-from copy import deepcopy
+from dataclasses import replace
 
-from .._compat.identifier_rules import MAX_ORACLE_IDENTIFIER_LENGTH, check_identifier
-from .._compat.type_map_postgresql_to_oracle import resolve_postgresql_type_oracle
+from .._compat.identifier_rules import MAX_ORACLE_IDENTIFIER_LENGTH
+from .._types.writers import WriterOptions
 from ..ir.models import (
-    CanonicalColumn,
     CanonicalFK,
     CanonicalTable,
     MigrationWarning,
@@ -41,120 +41,12 @@ class PostgreSQLToOracleTransformer(OracleTextMixin, BaseTransformer):
     MAX_IDENTIFIER_LENGTH = MAX_ORACLE_IDENTIFIER_LENGTH
     _TARGET_DIALECT = "Oracle"
     _TARGET_FAMILY = "oracle"
+    _SOURCE_ENGINE = "postgresql"
+    _TARGET_ENGINE = "oracle"
 
-    def _transform_column(self, table_name: str, col: CanonicalColumn) -> CanonicalColumn:
-        new_col = deepcopy(col)
-
-        col_name_adapted, id_warn = check_identifier(col.name, self.MAX_IDENTIFIER_LENGTH)
-        if id_warn:
-            new_col.name = col_name_adapted
-            new_col.warnings.append(
-                MigrationWarning(
-                    table=table_name,
-                    column=col.name,
-                    category="IDENTIFIER",
-                    target_type=col_name_adapted,
-                    message=id_warn,
-                    severity="WARNING",
-                )
-            )
-
-        # source_type contiene el PostgreSQL DATA_TYPE en uppercase
-        pg_base = col.source_type.upper().strip()
-        mapping = resolve_postgresql_type_oracle(pg_base)
-
-        if mapping is None:
-            new_col.target_type = "CLOB"
-            new_col.ddl_comment = f"-- AVISO: tipo PostgreSQL '{col.source_type}' desconocido → CLOB"
-            new_col.warnings.append(
-                MigrationWarning(
-                    table=table_name,
-                    column=col.name,
-                    category="TYPE",
-                    source_type=col.source_type,
-                    target_type="CLOB",
-                    message=f"Tipo PostgreSQL '{col.source_type}' no reconocido; mapeado a CLOB",
-                    severity="WARNING",
-                )
-            )
-            return new_col
-
-        target_type = self._resolve_oracle_type(table_name, new_col, pg_base, mapping.target_type)
-        new_col.target_type = target_type
-
-        self._add_mapping_warning(table_name, col, new_col, mapping)
-
-        return new_col
-
-    def _resolve_oracle_type(
-        self,
-        table_name: str,
-        col: CanonicalColumn,
-        pg_base: str,
-        oracle_base: str,
-    ) -> str:
-        """Construye el tipo Oracle con parámetros según el tipo PostgreSQL fuente."""
-        if pg_base == "CHARACTER VARYING":
-            # char_length=None indica sin límite explícito → CLOB
-            if col.char_length is None:
-                return "CLOB"
-            if col.char_length > self._varchar2_max:
-                col.ddl_comment = (
-                    f"-- AVISO: CHARACTER VARYING({col.char_length}) → CLOB (supera límite Oracle {self._varchar2_max})"
-                )
-                col.warnings.append(
-                    MigrationWarning(
-                        table=table_name,
-                        column=col.original_name,
-                        category="TYPE",
-                        source_type=f"CHARACTER VARYING({col.char_length})",
-                        target_type="CLOB",
-                        message=(
-                            f"CHARACTER VARYING({col.char_length}) supera límite Oracle "
-                            f"({self._varchar2_max}); mapeado a CLOB"
-                        ),
-                        severity="WARNING",
-                        code="ORACLE_LENGTH_EXCEEDED",
-                        proposals=self._extended_proposals("text", col.char_length, "CLOB"),
-                    )
-                )
-                return "CLOB"
-            return self._varchar2(table_name, col, col.char_length)
-
-        if pg_base == "CHARACTER":
-            length = col.char_length or 1
-            return self._fixed_char(table_name, col, length, f"CHARACTER({length})", national=False)
-
-        if pg_base in ("NUMERIC", "DECIMAL"):
-            if col.precision is None:
-                # NUMERIC sin precisión: numeric_fallback del planificador (9.1.0); con aviso desde 9.3.0 (C-4a)
-                target = self._numeric_fallback or f"NUMBER(38,{col.scale if col.scale is not None else 10})"
-                return self._numeric_without_precision(table_name, col, target, col.warnings)
-            p = col.precision or 38
-            s = col.scale if col.scale is not None else 10
-            return f"NUMBER({p},{s})"
-
-        if pg_base == "BIT":
-            # char_length = número de bits → CHAR(n) almacena la cadena de bits
-            length = col.char_length or 1
-            return self._fixed_char(table_name, col, length, f"BIT({length})", national=False)
-
-        if pg_base == "BIT VARYING":
-            length = col.char_length or 1
-            if length > self._varchar2_max:
-                return self._overflow(
-                    table_name,
-                    col,
-                    f"BIT VARYING({length})",
-                    "CLOB",
-                    f"supera límite Oracle ({self._varchar2_max})",
-                    kind="bits",
-                    length=length,
-                )
-            return f"VARCHAR2({length})"
-
-        # Tipos fijos (oracle_base ya contiene el tipo Oracle completo)
-        return oracle_base
+    def _writer_options(self) -> WriterOptions:
+        """Opciones del escritor propio: las del constructor (R-5 de TY-11)."""
+        return replace(super()._writer_options(), numeric_fallback=self._numeric_fallback)
 
     def _extra_fk_warnings(self, table_name: str, fk: CanonicalFK, target_table: CanonicalTable) -> None:
         if fk.on_update and fk.on_update.upper() not in ("NO ACTION", "RESTRICT", ""):

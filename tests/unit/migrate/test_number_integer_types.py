@@ -9,38 +9,43 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from typing import Any
 
 import pytest
 
-from util_bbdd.migrate._compat.type_map_oracle_to_mariadb import resolve_number_type
-from util_bbdd.migrate._compat.type_map_oracle_to_postgresql import resolve_number_type_postgresql
-from util_bbdd.migrate._compat.type_map_oracle_to_sqlserver import resolve_number_type_sqlserver
 from util_bbdd.migrate.ir.models import CanonicalColumn, CanonicalFK, CanonicalTable
 from util_bbdd.migrate.transformers._fk_types import align_fk_types
 from util_bbdd.migrate.transformers.oracle_to_mariadb import OracleToMariaDBTransformer
 from util_bbdd.migrate.transformers.oracle_to_postgresql import OracleToPostgreSQLTransformer
 from util_bbdd.migrate.transformers.oracle_to_sqlserver import OracleToSQLServerTransformer
 
-Resolver = Callable[..., tuple[str, str | None]]
-
-RESOLVERS: list[tuple[Resolver, str, str]] = [
-    (resolve_number_type, "DECIMAL(38,0)", "DOUBLE"),
-    (resolve_number_type_postgresql, "NUMERIC(38,0)", "DOUBLE PRECISION"),
-    (resolve_number_type_sqlserver, "NUMERIC(38,0)", "FLOAT"),
+#: Transformer de Oracle, decimal exacto y ``number_fallback`` por defecto (hasta R-5 de TY-11, los ``resolve_number_type*``
+#: de los mapas de v1).
+TRANSFORMERS: list[tuple[Any, str, str]] = [
+    (OracleToMariaDBTransformer, "DECIMAL(38,0)", "DOUBLE"),
+    (OracleToPostgreSQLTransformer, "NUMERIC(38,0)", "DOUBLE PRECISION"),
+    (OracleToSQLServerTransformer, "NUMERIC(38,0)", "FLOAT"),
 ]
 
 
-@pytest.mark.parametrize(("resolver", "exact", "fallback"), RESOLVERS)
-def test_number_star_zero_is_exact(resolver: Resolver, exact: str, fallback: str) -> None:
-    assert resolver(None, 0) == (exact, None)
+@pytest.mark.parametrize(("transformer", "exact", "fallback"), TRANSFORMERS)
+def test_number_star_zero_is_exact(transformer: Any, exact: str, fallback: str) -> None:
+    column = _transform(transformer, scale=0)
+    assert (column.target_type, column.ddl_comment) == (exact, None)
 
 
-@pytest.mark.parametrize(("resolver", "exact", "fallback"), RESOLVERS)
-def test_unrestricted_number_keeps_fallback(resolver: Resolver, exact: str, fallback: str) -> None:
-    target, comment = resolver(None, None)
-    assert target == fallback
-    assert comment is not None
+@pytest.mark.parametrize(("transformer", "exact", "fallback"), TRANSFORMERS)
+def test_unrestricted_number_keeps_fallback(transformer: Any, exact: str, fallback: str) -> None:
+    column = _transform(transformer, scale=None)
+    assert column.target_type == fallback
+    assert column.ddl_comment is not None
+
+
+def _transform(transformer: Any, *, scale: int | None) -> CanonicalColumn:
+    column = CanonicalColumn("C", "C", "NUMBER", "", True, None, "", 1, scale=scale)
+    table = CanonicalTable("T", "T", "S", [column], [], [], [], "", [])
+    result: CanonicalColumn = transformer().transform([table])[0].columns[0]
+    return result
 
 
 def _column(name: str, *, pk: bool = False) -> CanonicalColumn:

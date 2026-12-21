@@ -93,6 +93,26 @@ def test_lowercase_and_parameters_are_ignored() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("source_type", "kw", "expected"),
+    [
+        # El extractor rellena siempre fractional_precision (y scale, la misma): manda ella
+        ("TIMESTAMP(6)", {"scale": 6, "fractional_precision": 6}, 6),
+        ("TIMESTAMP(9)", {"scale": 3, "fractional_precision": 6}, 6),
+        # IR construido a mano sin fractional_precision: la de scale, como v1 (R-5 de TY-11)
+        ("TIMESTAMP", {"scale": 3}, 3),
+        ("TIMESTAMP(6) WITH TIME ZONE", {"scale": 0}, 0),
+        # Sin ninguna de las dos, sin declarar (cada escritor pone su valor por defecto), aunque el nombre lleve (n): v1
+        # no la leía
+        ("TIMESTAMP(6)", {}, None),
+        ("TIMESTAMP(3) WITH LOCAL TIME ZONE", {}, None),
+    ],
+)
+def test_oracle_timestamp_fraction(source_type: str, kw: dict[str, Any], expected: int | None) -> None:
+    column = CanonicalColumn("C", "C", source_type, "", True, None, "", 1, **kw)
+    assert read_column("oracle", column).fsp == expected
+
+
 def test_unknown_engine() -> None:
     with pytest.raises(KeyError):
         read_column("db2", CanonicalColumn("C", "C", "INT", "", True, None, "", 1))

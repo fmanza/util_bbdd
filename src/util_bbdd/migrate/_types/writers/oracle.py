@@ -292,8 +292,9 @@ def _decimal(
     precision, scale = canonical.precision, canonical.scale
     if family == "postgresql":
         if precision is None:
-            # NUMERIC sin precisión: numeric_fallback del planificador (9.1.0), con aviso (C-4a de R-0, 9.3.0)
-            target = options.numeric_fallback
+            # NUMERIC sin precisión: numeric_fallback del planificador (9.1.0), con aviso (C-4a de R-0, 9.3.0). Sin
+            # él (transformer usado sin planificador, R-5 de TY-11), la escala de la columna o 10, como hasta 9.3.0
+            target = options.numeric_fallback or f"NUMBER(38,{10 if column.scale is None else column.scale})"
             warning = numeric_without_precision(table, column, target)
             return _Decision(target, warnings=[warning] if warning else [])
         return _Decision(f"NUMBER({precision},{10 if scale is None else scale})")

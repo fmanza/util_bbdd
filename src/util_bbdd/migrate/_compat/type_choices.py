@@ -1,6 +1,6 @@
 """Catálogo de tipos destino elegibles en la migración (``MigrationPlanner(type_overrides=...)``, 6.0.0).
 
-Independiente de los ``proposals`` de los mapas ``type_map_*``, que son texto para el aviso: aquí cada alternativa es
+Independiente de los ``proposals`` de los avisos de tipo, que son texto para el usuario: aquí cada alternativa es
 un tipo que el emitter puede escribir tal cual. ``{p}`` marca dónde va la precisión fraccionaria de la columna origen
 (``(n)``, acotada al máximo del destino); sin precisión conocida se quita.
 
