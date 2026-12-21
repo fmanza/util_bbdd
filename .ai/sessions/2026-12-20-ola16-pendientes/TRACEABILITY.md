@@ -56,6 +56,9 @@
   verificado en Oracle 11.2 thick y 23. Hallazgo previo: 7 tests de `bulk` no pasan en Oracle 11 (pendiente aparte).
 - B-5 (P-06): `../2026-12-20-p06-load-data-local/`. `/security-review`: S-1 (MariaDB con `local_infile` activo por
   defecto) remediado en `security(connection)`. Spike: 1M filas, mejor cota −28 % (corte −30 %) → cerrado sin código.
+- Contradicciones de R-0: `../2026-12-21-r0-contradicciones/`. Tres olas `fix(migrate)`: DDL inválido o con pérdida
+  (`523db00a`), avisos coherentes entre pares (`2496d6b9`) y decisiones de diseño (`54314445`: fracciones, instantes,
+  `NCLOB`, elecciones nuevas). C-15, C-19 y C-4b sin cambios; `type_choices` compatible con 9.2.1. En `[Unreleased]`.
 
 ## Artefactos generados
 | Artefacto | Ruta | Estado |
@@ -69,6 +72,7 @@
 | Fix PK de fecha (SQL Server) | `.ai/sessions/2026-12-20-fix-mssql-pk-datetime/` | completado (en `[Unreleased]`, 9.3.0) |
 | Fix ORA-24816 (Oracle 11) | `.ai/sessions/2026-12-20-fix-oracle11-clob/` | completado (en `[Unreleased]`, 9.3.0) |
 | B-5 (P-06) `LOAD DATA LOCAL` | `.ai/sessions/2026-12-20-p06-load-data-local/` | S-1 remediado (9.3.0); B-5 cerrado sin código |
+| Contradicciones de R-0 | `.ai/sessions/2026-12-21-r0-contradicciones/` | completado (en `[Unreleased]`, 9.3.0) |
 
 ## Veredicto final
 Veredicto: GO (aprobado el 2026-12-20; D-1 = b, D-2 a D-6 según recomendación)
