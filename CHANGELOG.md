@@ -46,6 +46,17 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ### Corregido
 
+- **Oracle 11: el índice de la PK se tomaba por un índice único suelto** (sesión `2026-12-21-oracle11-bulk`, C-2).
+  Oracle 11 deja `ALL_CONSTRAINTS.INDEX_OWNER` vacío, y dos consultas casaban el índice con su constraint por ese
+  campo. Con `BulkCrud` y `disable_indexes="all"`, el índice de la PK salía también como índice único y quedaba
+  `skipped`. En el catálogo (`Kind.INDEXES`) no llevaba la marca `primary`: con un origen Oracle 11, `migrate` lo
+  copiaba como un índice único más y `doc` lo mostraba como índice normal. Ahora se compara
+  `NVL(index_owner, owner)`; en Oracle 12 o posterior el resultado no cambia.
+- **`BulkCrud(rejects=RejectOptions(on_error="isolate"))` en Oracle 11 con LOB: filas buenas rechazadas con
+  `ORA-03106`** (sesión `2026-12-21-oracle11-bulk`, C-1). En un INSERT con una columna `CLOB`/`BLOB`, Oracle 11.2
+  devuelve en `batcherrors` el error `ORA-03106` para las filas que siguen a una errónea del lote, también las buenas.
+  Ahora, si aparece ese error, el lote se deshace y sus filas se aíslan por bisección: solo se rechazan las erróneas.
+  Sin `ORA-03106`, `batcherrors` sigue con un envío por lote.
 - **`MigrationPlanner` hacia MariaDB/MySQL: tablas cuya fila no cabe** (sesión `2026-12-21-limite-fila-mariadb`). El
   plan ajustaba cada columna a su límite, pero no la fila, y `CREATE TABLE` fallaba con el error 1118. Hay dos límites,
   medidos en MariaDB 11.4 y MySQL 8.4:

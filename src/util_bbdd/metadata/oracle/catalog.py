@@ -117,7 +117,8 @@ _SQL: dict[Kind, tuple[str, str | None]] = {
         "JOIN all_ind_columns ic ON ic.index_owner = i.owner AND ic.index_name = i.index_name "
         "LEFT JOIN all_ind_expressions ie ON ie.index_owner = ic.index_owner AND ie.index_name = ic.index_name "
         "AND ie.column_position = ic.column_position "
-        "LEFT JOIN all_constraints pk ON pk.index_owner = i.owner AND pk.index_name = i.index_name "
+        # Oracle 11 deja index_owner a NULL (9.3.0): sin NVL el índice de la PK no se marcaba como tal
+        "LEFT JOIN all_constraints pk ON NVL(pk.index_owner, pk.owner) = i.owner AND pk.index_name = i.index_name "
         "AND pk.constraint_type = 'P' "
         "WHERE i.table_owner = :schema AND i.index_type <> 'LOB' AND i.table_name NOT LIKE 'BIN$%'{filter} "
         "ORDER BY i.table_name, i.index_name, ic.column_position",
