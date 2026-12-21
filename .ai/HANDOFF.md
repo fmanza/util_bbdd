@@ -10,7 +10,7 @@ Estado de los dos proyectos al traspasarlos y qué queda pendiente. Detalle de c
 | Ruta local | `c:\Desarrollo\python\libs\util_bbdd` | `c:\Desarrollo\python\libs\util_bbdd_web` |
 | Última versión | **9.3.0** (2026-12-21): tag `v9.3.0`; release de GitHub con wheel, `.sha256` y ZIP de documentación | **3.5.0** (2026-12-21): tag `v3.5.0`; fija util_bbdd 9.3.0 |
 | Ramas | `develop` con todo subido; `main` = 9.3.0 | `develop` = `main` (+ un commit de índice) |
-| Trabajo a medias | 9.4.0 (R-5) cerrada en `develop` el 2026-12-22, **sin publicar** (§ 3, n.º 3) | Ninguno |
+| Trabajo a medias | Ninguno: 9.4.0 (R-5) publicada el 2026-12-22 | Ninguno |
 
 **Despliegue local de la web**: 3.5.0 con `docker-compose.yml` del propio repositorio (`UBW_TAG=3.5.0` en `.env`,
 contenedores `util_bbdd_web-web-1` y `util_bbdd_web-worker-1`), en `http://127.0.0.1:8081`. El worker arranca los
@@ -33,7 +33,7 @@ solo falla `forkserver`, `UBW_WORKER_START_METHOD=spawn` sin cambiar de imagen.
 |---|---|---|---|---|
 | 1 | Corregir la «Versión actual» de `.ai/product.md` (dice 1.22.0) | web | **Hecho** (2026-12-21, `f852660`); desde entonces la actualiza el cierre de versión de la web | `.ai/product.md` |
 | 2 | **R-5 de TY-11**: retirar el motor de tipos v1 (`UTIL_BBDD_TYPE_ENGINE`, mapas `_compat/type_map_*`) | librería | **Hecho** (D-1 a D-7 en a; `25833656` y `3d759bce`): barrido v1 = v2 limpio tras un fix del lector de Oracle | `.ai/sessions/2026-12-21-r5-retirar-v1/` |
-| 3 | Publicar util_bbdd 9.4.0 con R-5 (MINOR) | librería | Cerrada en `develop` (commit `release:`); falta la publicación (PR a `main`, tag, release), con confirmación. La web sigue en 9.3.0 (D-1) | `.ai/sessions/2026-12-22-release-940/` |
+| 3 | Publicar util_bbdd 9.4.0 con R-5 (MINOR) | librería **Hecho** (2026-12-22): PR #49, tag `v9.4.0`, release con wheel y `.sha256`. La web sigue en 9.3.0 (D-1 de la sesión) | `.ai/sessions/2026-12-22-release-940/` |
 | 4 | `/security-review`: Parquet manipulado con tamaños de página falsos en la carga bulk | web | Riesgo residual anotado | `.ai/sessions/2026-12-21-w11-carga-gz-parquet/NOTAS.md` (web) |
 | 5 | Pasar a `forkserver` la ejecución aislada (`isolated.py`) | web | Candidato a sesión propia | `.ai/sessions/2026-12-21-w12-forkserver/NOTAS.md` (web) |
 
