@@ -62,6 +62,14 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
   (`REAL`, `FLOAT`, `BINARY_FLOAT`). Ahora va a `DOUBLE PRECISION`, `FLOAT(53)`, `DOUBLE` o `BINARY_DOUBLE`, como
   `DOUBLE`. No cambia ninguna migración desde una base real: el catálogo de esos motores no devuelve `REAL` (Oracle lo
   da como `FLOAT`, MariaDB/MySQL como `double`); solo afecta al IR construido a mano.
+- **Volcado (`DumpOrchestrator`): cadenas de bits hacia un destino booleano o numérico** (sesión
+  `2026-12-21-d5-cadenas-de-bits`, D-5). El `BIT(1)` de MariaDB/MySQL llegaba como bytes (`b'\x01'`) y el de
+  PostgreSQL como `'1'`. Hacia SQL Server `BIT` (`Not a boolean value`), Oracle `NUMBER(1,0)` (ORA-01722) y PostgreSQL
+  `BIT(1)` la tabla terminaba en `error`.
+  - Ahora el `BIT(1)` de MariaDB/MySQL también se lee como texto de bits, como el `BIT(n > 1)`.
+  - Hacia un booleano la cadena pasa a `False`/`True`, y hacia un entero o un número, a su entero.
+  - Un valor de más de un bit hacia un booleano se deja como está: el driver lo rechaza en lugar de perder bits.
+  - Medido contra el banco: 15 casos de bits en la fidelidad de volcado. `BulkCrud` no cambia.
 - **`MigrationPlanner`: cadenas de bits sin tipo nativo en el destino, como texto `'0'`/`'1'`** (sesión
   `2026-12-21-d5-cadenas-de-bits`, D-5). Es lo que ya hacían PostgreSQL → Oracle y PostgreSQL `BIT(n > 64)` →
   MariaDB/MySQL. Con el DDL anterior, el volcado de todos estos casos fallaba siempre (medido contra el banco):

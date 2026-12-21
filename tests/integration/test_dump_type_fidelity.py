@@ -44,6 +44,7 @@ BIG = 2**53 + 1
 TEXT_NN = "Año, niño, acción y pingüino. " * 4000  # ~120 KB con tildes y eñes
 BLOB_1MB = bytes(range(256)) * 4096
 UUID_1 = uuid.UUID("8f14e45f-ceea-467a-9575-6f4a5b5c8b7e")
+BITS_12 = "000000000101"  # 12 bits con ceros a la izquierda (D-5)
 
 
 def _same(expected: Any) -> Callable[[Any], bool]:
@@ -167,11 +168,27 @@ CASES: list[Case] = [
     Case("pg-bit8-mdb", "postgresql", "mariadb", "BIT(8)", "BIT(8)", "B'10100101'",
          lambda got: got is not None and int.from_bytes(bytes(got), "big") == 0b10100101),
     Case("pg-bit70-mdb", "postgresql", "mariadb", "BIT(70)", "CHAR(70)", "B'" + "10" * 35 + "'", _same("10" * 35)),
+    # 9.3.0 (D-5): cadena de bits sin tipo nativo en el destino → texto '0'/'1'; BIT(1) → booleano o número. Con el
+    # plan y el volcado de 9.2.x, todos estos casos fallaban.
+    Case("pg-bit1-mssql", "postgresql", "mssql", "BIT(1)", "BIT", "B'1'", lambda got: got in (True, 1)),
+    Case("pg-bit1-null-mssql", "postgresql", "mssql", "BIT(1)", "BIT", "NULL", _same(None)),
+    Case("pg-bit12-mssql", "postgresql", "mssql", "BIT(12)", "CHAR(12)", f"B'{BITS_12}'", _same(BITS_12)),
+    Case("pg-varbit12-mssql", "postgresql", "mssql", "BIT VARYING(12)", "VARCHAR(12)", f"B'{BITS_12}'",
+         _same(BITS_12)),
+    Case("pg-varbit12-mdb", "postgresql", "mariadb", "BIT VARYING(12)", "VARCHAR(12)", f"B'{BITS_12}'",
+         _same(BITS_12)),
     Case("pg-bytea-mdb", "postgresql", "mariadb", "BYTEA", "LONGBLOB", "'\\x00ff10'::bytea",
          lambda got: bytes(got) == b"\x00\xff\x10"),
     Case("pg-text-ora", "postgresql", "oracle", "TEXT", "CLOB", "'Año ñandú'", _same("Año ñandú")),
     # ── MariaDB como origen ─────────────────────────────────────────────────────────────────────────────────────
     Case("mdb-bit8-pg", "mariadb", "postgresql", "BIT(8)", "BIT(8)", "b'10100101'", _text("10100101")),
+    # 9.3.0 (D-5): BIT(1) se lee como '0'/'1' (antes bytes b'\x01'); BIT(n > 1) → CHAR(n) en SQL Server y Oracle
+    Case("mdb-bit1-pg", "mariadb", "postgresql", "BIT(1)", "BIT(1)", "b'1'", _text("1")),
+    Case("mdb-bit1-mssql", "mariadb", "mssql", "BIT(1)", "BIT", "b'1'", lambda got: got in (True, 1)),
+    Case("mdb-bit1-zero-mssql", "mariadb", "mssql", "BIT(1)", "BIT", "b'0'", lambda got: got in (False, 0)),
+    Case("mdb-bit1-ora", "mariadb", "oracle", "BIT(1)", "NUMBER(1,0)", "b'1'", _same(1)),
+    Case("mdb-bit12-mssql", "mariadb", "mssql", "BIT(12)", "CHAR(12)", f"b'{BITS_12}'", _same(BITS_12)),
+    Case("mdb-bit12-ora", "mariadb", "oracle", "BIT(12)", "CHAR(12)", f"b'{BITS_12}'", _same(BITS_12)),
     # TY-13 B1 (L3.3b): TINYINT(1) hacia el tipo lógico elegido con type_overrides.
     Case("mdb-tinyint1-bool-pg", "mariadb", "postgresql", "TINYINT(1)", "BOOLEAN", "1", _same(True)),
     Case("mdb-tinyint1-bit-mssql", "mariadb", "mssql", "TINYINT(1)", "BIT", "1", lambda got: got in (True, 1)),

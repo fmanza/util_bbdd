@@ -117,10 +117,24 @@ motor en el destino, calculadas o `rowversion`; no se copian), `OUTSIDE_REFERENC
 `TYPE_TZ_LOSS`, `TYPE_UNSUPPORTED_SOURCE` y `ORACLE_EMPTY_STRING`.
 
 **Proyección en el origen (9.1.0).** Sin opciones, el volcado lee con una expresión SQL los tipos que el driver no
-entrega en un formato que el destino acepte: `money` de PostgreSQL (`::numeric`), `BIT(n>1)` de MySQL/MariaDB (texto de
-bits), `INTERVAL YEAR TO MONTH` de Oracle (`'1 years 2 months'`), `XMLTYPE` de Oracle (`XMLSERIALIZE`) y `sql_variant` de
-SQL Server (`NVARCHAR(4000)`).
+entrega en un formato que el destino acepte: `money` de PostgreSQL (`::numeric`), `BIT(n)` de MySQL/MariaDB (texto de
+bits; desde 9.3.0 también `BIT(1)`), `INTERVAL YEAR TO MONTH` de Oracle (`'1 years 2 months'`), `XMLTYPE` de Oracle
+(`XMLSERIALIZE`) y `sql_variant` de SQL Server (`NVARCHAR(4000)`).
 Antes esas tablas fallaban. Las tablas con proyección o políticas de valores no usan `server_side_copy`.
+
+**Cadenas de bits (9.3.0).** El `BIT`/`BIT VARYING` de PostgreSQL y el `BIT` de MariaDB/MySQL llegan como texto
+`'0101…'`, y el volcado los adapta a la columna destino:
+
+- hacia un booleano (`BIT` de SQL Server, `BOOLEAN`), `'0'`/`'1'` pasa a `False`/`True`;
+- hacia un entero o un número (`NUMBER(1,0)` de Oracle, `TINYINT`), pasa a su entero;
+- hacia texto (`CHAR(n)`/`VARCHAR(n)`, que es lo que da el plan de migración cuando el destino no tiene cadenas de
+  bits), queda tal cual;
+- hacia un `BIT(n)` de PostgreSQL o de MariaDB/MySQL, también queda tal cual (`BulkCrud` lo convierte en entero para
+  MariaDB/MySQL).
+
+Un valor de más de un bit hacia un booleano no se convierte: el driver lo rechaza y la tabla queda en `error`, en lugar
+de perder bits. Hasta 9.2.x fallaban `BIT(1)` hacia SQL Server, Oracle y PostgreSQL, y toda cadena de bits hacia una
+columna binaria. El SQL Server `BIT` como origen es booleano y no cambia.
 
 ```python
 from util_bbdd.dump import DumpOrchestrator

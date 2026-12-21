@@ -60,8 +60,9 @@ class TestProjection:
         expr = projection("mariadb", "`b`", _col("b", mysql.BIT(8)), None, "naive")
         assert expr == "LPAD(BIN(`b`), 8, '0')"
 
-    def test_bit_1_is_read_as_is(self) -> None:
-        assert projection("mysql", "`b`", _col("b", mysql.BIT(1)), None, "naive") is None
+    def test_bit_1_is_read_as_bits_too(self) -> None:
+        """D-5 (9.3.0): antes BIT(1) llegaba como bytes ``b'\x01'``, que solo aceptaba otro ``BIT`` de MariaDB/MySQL."""
+        assert projection("mysql", "`b`", _col("b", mysql.BIT(1)), None, "naive") == "LPAD(BIN(`b`), 1, '0')"
 
     def test_oracle_interval_year_to_month_from_the_catalog(self) -> None:
         expr = projection("oracle", '"I"', _col("i", sqltypes.NullType()), "INTERVAL YEAR(2) TO MONTH", "naive")
@@ -174,6 +175,43 @@ class TestChunkPolicy:
 
 def _codes(src: Any, dst: Any, target: str = "postgresql", policy: str = "null") -> list[str]:
     return [code for code, _ in type_warnings(src, dst, target, empty_string_policy=policy)]
+
+
+class TestBitStrings:
+    """D-5 (9.3.0): la cadena de bits de PostgreSQL y MariaDB/MySQL (``'0101…'``) hacia un destino booleano o numérico."""
+
+    @pytest.mark.parametrize(
+        ("source", "src_type"),
+        [("postgresql", postgresql.BIT(1)), ("mariadb", mysql.BIT(1)), ("mysql", mysql.BIT(1))],
+    )
+    def test_to_sqlserver_bit_as_booleans(self, source: str, src_type: Any) -> None:
+        policy = _policy(_col("b", src_type), _col("b", mssql.BIT()), source=source, target="mssql")
+        chunk = policy.apply(pd.DataFrame({"b": pd.Series(["1", "0", None], dtype=object)}))
+        assert list(chunk["b"]) == [True, False, None]
+
+    @pytest.mark.parametrize("dst_type", [oracle.NUMBER(1, 0), sqltypes.Integer(), mysql.TINYINT(1)])
+    def test_to_numbers_as_integers(self, dst_type: Any) -> None:
+        policy = _policy(_col("b", mysql.BIT(12)), _col("b", dst_type), source="mariadb")
+        chunk = policy.apply(pd.DataFrame({"b": pd.Series(["000000000101", "1", None], dtype=object)}))
+        assert list(chunk["b"]) == [5, 1, None]
+
+    @pytest.mark.parametrize(
+        "dst_type", [sqltypes.String(12), postgresql.BIT(12), mysql.BIT(12), sqltypes.LargeBinary()]
+    )
+    def test_text_and_native_bits_stay_as_text(self, dst_type: Any) -> None:
+        """Texto y BIT nativo: tal cual (``BulkCrud`` convierte al entero que pide ``BIT`` de MariaDB/MySQL)."""
+        policy = _policy(_col("b", postgresql.BIT(12)), _col("b", dst_type), target="mariadb")
+        assert "b" not in policy.transforms
+
+    def test_a_value_that_does_not_fit_a_boolean_is_left_for_the_driver(self) -> None:
+        """``'0101'`` hacia un booleano se deja como está: el driver lo rechaza en lugar de perder bits."""
+        policy = _policy(_col("b", postgresql.BIT(4)), _col("b", mssql.BIT()), target="mssql")
+        assert list(policy.apply(pd.DataFrame({"b": ["0101"]}))["b"]) == ["0101"]
+
+    def test_sqlserver_bit_as_source_is_not_a_bit_string(self) -> None:
+        """El ``BIT`` de SQL Server es booleano: no pasa por el paso de bits."""
+        policy = _policy(_col("b", mssql.BIT()), _col("b", oracle.NUMBER(1, 0)), source="mssql")
+        assert "b" not in policy.transforms
 
 
 class TestTypeWarnings:

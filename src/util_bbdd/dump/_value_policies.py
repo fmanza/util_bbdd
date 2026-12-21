@@ -6,7 +6,8 @@ Tres piezas, todas por columna y decididas una vez por tabla:
   destino acepte (``money`` de PostgreSQL, ``BIT(n)`` de MariaDB/MySQL, ``INTERVAL YEAR TO MONTH`` de Oracle,
   ``sql_variant`` de SQL Server) o cuya zona horaria se perdería (``TIMESTAMP WITH TIME ZONE`` de Oracle).
 - :class:`ChunkPolicy`: transformación de cada lote leído según ``timezone_policy``, ``empty_string_policy``,
-  ``nan_policy`` y ``zero_date_policy`` de :class:`~util_bbdd.dump.DumpConfig`.
+  ``nan_policy`` y ``zero_date_policy`` de :class:`~util_bbdd.dump.DumpConfig`, y la cadena de bits (``'0101…'``) de
+  PostgreSQL y MariaDB/MySQL adaptada a un destino booleano o numérico (D-5, 9.3.0).
 - :func:`type_warnings`: avisos de :meth:`DumpOrchestrator.plan` por pareja de columnas (``TYPE_NARROWING``,
   ``TYPE_LOB_TO_VARCHAR``, ``TYPE_TZ_LOSS``, ``TYPE_UNSUPPORTED_SOURCE``, ``ORACLE_EMPTY_STRING``).
 
@@ -17,6 +18,7 @@ from __future__ import annotations
 
 import datetime as dt
 import math
+import re
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -29,6 +31,10 @@ from sqlalchemy.sql import sqltypes
 from .._core.exceptions import DumpError
 
 _UTC = dt.UTC
+#: Motores cuyo ``BIT`` es una cadena de bits que el volcado lee como texto ``'0101…'`` (PostgreSQL ``BIT`` y
+#: ``BIT VARYING``; MariaDB/MySQL ``BIT``, por :func:`projection`). El ``BIT`` de SQL Server es booleano.
+_BIT_STRING_SOURCES = frozenset({"postgresql", "mysql", "mariadb"})
+_BIT_STRING = re.compile(r"[01]+")
 _ORACLE_TS_TEXT = "'YYYY-MM-DD\"T\"HH24:MI:SS.FF6TZH:TZM'"
 
 
@@ -54,9 +60,10 @@ def projection(
     if dialect == "postgresql" and name == "MONEY":
         return f"{quoted}::numeric"
     if dialect in ("mysql", "mariadb") and name == "BIT":
+        # La cadena de bits como texto, también BIT(1) (D-5, 9.3.0: antes llegaba como bytes b'\x01', que ningún
+        # destino distinto de BIT aceptaba). El paso de bits de ChunkPolicy la adapta a un destino booleano o numérico.
         length = getattr(column.get("type"), "length", None) or 1
-        if length > 1:
-            return f"LPAD(BIN({quoted}), {int(length)}, '0')"
+        return f"LPAD(BIN({quoted}), {int(length)}, '0')"
     if dialect == "oracle" and raw.startswith("INTERVAL YEAR"):
         return (
             f"CASE WHEN {quoted} IS NULL THEN NULL ELSE EXTRACT(YEAR FROM {quoted}) || ' years ' || "
@@ -127,6 +134,8 @@ def build_chunk_policy(
     for src, dst in pairs:
         name = src["name"]
         steps: list[Callable[[list[Any]], list[Any]]] = []
+        if source_dialect in _BIT_STRING_SOURCES and _type_name(src) == "BIT" and (bits := _bits_step(dst)):
+            steps.append(bits)
         if timezone_policy != "naive" and _has_timezone(src):
             steps.append(_timezone_step(timezone_policy, source_dialect, src, dst))
         if (
@@ -246,6 +255,32 @@ def _bfile_step(mode: str, table: str, column: str) -> Callable[[list[Any]], lis
         return out
 
     return path if mode == "path" else content
+
+
+def _bits_step(dst: Mapping[str, Any]) -> Callable[[list[Any]], list[Any]] | None:
+    """Cadena de bits del origen adaptada a la columna destino (D-5, 9.3.0), o ``None`` si va tal cual.
+
+    - Booleano (``BIT`` de SQL Server, ``BOOLEAN``): ``'0'``/``'1'`` → ``False``/``True``.
+    - Entero o numérico (``NUMBER(1,0)`` de Oracle, ``TINYINT``…): la cadena de bits → su entero.
+    - Texto, ``BIT(n)`` de PostgreSQL o de MariaDB/MySQL (``BulkCrud`` lo convierte): tal cual.
+
+    Un valor que no se puede convertir sin perder bits (``'0101'`` hacia un booleano) se deja como está: el driver lo
+    rechaza y el informe del volcado lo muestra, en lugar de perder bits sin avisar.
+    """
+    target = dst.get("type")
+    if isinstance(target, sqltypes.Boolean):
+        return _bits_to_bool
+    if isinstance(target, (sqltypes.Integer, sqltypes.Numeric)):
+        return _bits_to_int
+    return None
+
+
+def _bits_to_bool(values: list[Any]) -> list[Any]:
+    return [(v == "1") if v in ("0", "1") else v for v in values]
+
+
+def _bits_to_int(values: list[Any]) -> list[Any]:
+    return [int(v, 2) if isinstance(v, str) and _BIT_STRING.fullmatch(v) else v for v in values]
 
 
 def _zero_date_step(values: list[Any]) -> list[Any]:
