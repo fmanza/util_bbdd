@@ -565,6 +565,55 @@ def test_batch_errors_over_max_rejects_resends_to_raise_the_driver_error() -> No
     assert connection.log == ["savepoint", "rollback", "savepoint", "rollback"]
 
 
+def _protocol_error_send(bad: set[int], calls: list[int]) -> Any:
+    """``send`` falso de Oracle 11 con un LOB: con colector, la primera fila mala da su error y las siguientes
+    ``ORA-03106`` (también las buenas); sin colector (bisección) solo fallan las malas."""
+
+    def send(items: Any) -> None:
+        rows = [dict(items[i]) if not hasattr(items, "iloc") else items.iloc[i].to_dict() for i in range(len(items))]
+        calls.append(len(rows))
+        sink = oracle_batch_errors._SINK.get()
+        positions = [i for i, row in enumerate(rows) if row["id"] in bad]
+        if sink is None:
+            if positions:
+                raise IntegrityError("INSERT", {}, Exception("ORA-00001: unique constraint violated"))
+            return
+        if positions:
+            first = positions[0]
+            sink.append(_BatchError(first))
+            sink.extend(_BatchError(offset, "ORA-03106") for offset in range(first + 1, len(rows)))
+
+    return send
+
+
+@pytest.mark.parametrize("vía", ["records", "frame"])
+def test_batch_errors_with_ora_03106_fall_back_to_bisection(vía: str) -> None:
+    """Oracle 11 con un LOB (sesión 2026-12-21-oracle11-bulk): ``ORA-03106`` en las filas que siguen a una mala. El
+    lote se deshace y se aísla por bisección: solo se rechaza la mala."""
+    pytest.importorskip("oracledb")
+    rejected: list[int] = []
+    isolator = Isolator(on_reject=lambda p, _v, _e: rejected.append(p), batch_errors=True)
+    calls: list[int] = []
+    connection = _Savepoints()
+    send = _protocol_error_send({2}, calls)
+
+    if vía == "records":
+        isolator.run_records(connection, [{"id": i} for i in range(6)], send, first_row=100)
+    else:
+        isolator.run_frame(connection, pd.DataFrame({"id": list(range(6))}), send, first_row=100)
+
+    assert rejected == [102]
+    assert isolator.rejected == 1
+    assert calls[0] == 6 and len(calls) > 2  # el envío con batcherrors y después la bisección
+    assert connection.log[:2] == ["savepoint", "rollback"]  # el lote con ORA-03106 se deshace entero
+
+
+def test_unreliable_batch_errors() -> None:
+    assert oracle_batch_errors.unreliable([_BatchError(0), _BatchError(1, "ORA-03106")])
+    assert not oracle_batch_errors.unreliable([_BatchError(0), _BatchError(3, "ORA-01400")])
+    assert not oracle_batch_errors.unreliable([])
+
+
 def test_batch_errors_statement_errors_propagate() -> None:
     connection = _Savepoints()
 
