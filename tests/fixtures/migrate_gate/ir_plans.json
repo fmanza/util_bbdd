@@ -1868,7 +1868,7 @@
    ]
   },
   "oracle>mariadb": {
-   "fingerprint": "15e08f5623728f4c6567e33df6696596d6e8f72545ca0f0d1a24947384b94274",
+   "fingerprint": "a6c3346f80cbb4ee1f653983f165e1d432100df112ecd4ec297c6fda88dd53ed",
    "warnings": [
     {
      "category": "AUTO_INCREMENT",
@@ -1923,7 +1923,7 @@
      "severity": "INFO",
      "source_type": "NVARCHAR2",
      "table": "ZZ_MT_TYPES",
-     "target_type": "VARCHAR(20) CHARACTER SET utf8mb4"
+     "target_type": "VARCHAR(20)"
     },
     {
      "category": "TYPE",
@@ -2227,7 +2227,7 @@
    ]
   },
   "oracle>mysql": {
-   "fingerprint": "0e53f2028094dd719dc28cef214ec0cde5c0a0c0388b7869b88eea1b62189dae",
+   "fingerprint": "3316af9844a2b42ba6d93571b8826d74641cfeec59b623c0a8d7ac5beac2c294",
    "warnings": [
     {
      "category": "AUTO_INCREMENT",
@@ -2282,7 +2282,7 @@
      "severity": "INFO",
      "source_type": "NVARCHAR2",
      "table": "ZZ_MT_TYPES",
-     "target_type": "VARCHAR(20) CHARACTER SET utf8mb4"
+     "target_type": "VARCHAR(20)"
     },
     {
      "category": "TYPE",

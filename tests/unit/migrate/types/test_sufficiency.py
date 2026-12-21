@@ -39,8 +39,7 @@ SOURCE_DISTINCTIONS: dict[tuple[str, frozenset[str]], str] = {
         "incoherencia de v1: TINYTEXT sí va a VARCHAR2(255)"
     ),
     ("oracle", frozenset({"CLOB", "LONG"})): (
-        "LONG es obsoleto y lleva aviso propio; incoherencia de v1: CLOB → LONGTEXT CHARACTER SET utf8mb4 y LONG → "
-        "LONGTEXT"
+        "LONG es obsoleto y lleva aviso propio (mismo tipo que CLOB desde la corrección F-1 de 9.3.0)"
     ),
     ("oracle", frozenset({"DATE", "TIMESTAMP(0)"})): "DATE tiene elecciones propias (J-11 y J-5)",
     ("oracle", frozenset({"INTEGER", "NUMBER"})): (

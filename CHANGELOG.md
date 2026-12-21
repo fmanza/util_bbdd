@@ -23,6 +23,16 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ### Corregido
 
+- **`MigrationPlanner` de Oracle a MariaDB/MySQL: `CLOB` y los tipos nacionales perdían la `collation` del
+  planificador** (sesión `2026-12-21-fix-v1-tipos`, F-1). Su tipo llevaba `CHARACTER SET` explícito (`LONGTEXT
+  CHARACTER SET utf8mb4`, `VARCHAR(n) CHARACTER SET utf8mb4`), y un `CHARACTER SET` sin `COLLATE` toma la collation
+  por defecto del servidor, no la de la tabla. Medido en MariaDB 11 y MySQL 8: con `collation="utf8mb4_spanish_ci"`,
+  esas columnas quedaban en `utf8mb4_uca1400_ai_ci` o `utf8mb4_0900_ai_ci`. Afectaba a `CLOB`, `NVARCHAR2`, `NCHAR` y
+  `NCLOB`, y a comparaciones, orden e índices únicos.
+  - Ahora el tipo lleva `CHARACTER SET` solo si el charset de la columna no es el de la tabla: un tipo nacional con un
+    `charset` del planificador que no es `utf8mb4`. Si no lo lleva, la columna hereda charset y collation.
+  - Con el `charset` por defecto cambia el DDL (`LONGTEXT` en lugar de `LONGTEXT CHARACTER SET utf8mb4`) y la
+    collation de esas columnas pasa a ser la elegida. `CLOB` y `LONG` dan ya el mismo tipo.
 - **`BulkCrud` en SQL Server: UPDATE y DELETE por una PK de fecha.** Con pyodbc y mssql-python, `bulk_update_from_df` y `bulk_delete_from_df` no encontraban las filas cuya PK `DATETIME`/`SMALLDATETIME` tenía milisegundos que no acaban en 0 (`.997`, `.123`): el driver envía el valor como `datetime2` y SQL Server lo comparaba sin redondearlo al valor guardado (`.997` es `.9966667`). Ahora la PK se compara truncada a milisegundos y convertida al tipo de la columna en el servidor (`CAST(… AS DATETIME)`, sobre el parámetro: se sigue buscando por el índice), por OPENJSON y por la vía fila a fila, con los tres drivers. Además, el UPDATE y el DELETE por OPENJSON admiten PK de fecha (antes iban fila a fila) y el DELETE de pymssql con PK `DATETIME2` de microsegundos (que pymssql cortaba a milisegundos en el `IN`) y con PK `SMALLDATETIME` encuentra todas las filas. Medido: 24 combinaciones (3 drivers × 4 formas de PK × 2 vías); antes fallaban 14. Sesión `2026-12-20-fix-mssql-pk-datetime`.
 - **`BulkCrud` en Oracle 11.2 (modo thick): ORA-24816 con LOB de más de 4000.** Una tabla con un `CLOB`, `NCLOB` o `BLOB` de más de 4000 caracteres/bytes seguido de un `NVARCHAR2`, `CHAR` o `NCHAR` no se podía insertar ni actualizar (ni volcar hacia ella): Oracle 11 no admite un texto ligado por tipo detrás de un LOB, y SQLAlchemy liga así los `NVARCHAR2` y sigue el orden de la tabla. Ahora, en Oracle, el INSERT lleva las columnas LOB al final y el UPDATE también en el `SET` (el orden de las columnas no cambia el resultado; sin cambios en tablas sin LOB ni en otros motores). Sigue fallando en Oracle 11 el UPDATE de una columna LOB cuando la PK es `NVARCHAR2`, `CHAR` o `NCHAR` (el `WHERE` va detrás del `SET`; ver la guía de problemas frecuentes). Oracle 12 y posteriores no tienen la restricción. Verificado en Oracle 11.2 (Instant Client 19c) y Oracle 23. Sesión `2026-12-20-fix-oracle11-clob`.
 
@@ -92,9 +102,9 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
     - `RAW(16)` para el `UUID` de MariaDB → Oracle, como desde PostgreSQL y SQL Server (y su aviso lo propone, como
       el de `UNIQUEIDENTIFIER`);
     - el `CHARACTER VARYING` sin longitud de PostgreSQL tiene la elección de `TEXT` (clave `CHARACTER VARYING(MAX)`).
-  - **`charset` de Oracle → MariaDB**: el `CLOB` lleva `CHARACTER SET` del `charset` del planificador (antes
-    `utf8mb4` fijo, y el parámetro no se leía). Los tipos nacionales (`NVARCHAR2`, `NCHAR`, `NCLOB`) siguen en
-    `utf8mb4`. Con el valor por defecto el DDL no cambia.
+  - **`charset` de Oracle → MariaDB**: el `CLOB` usa el `charset` del planificador (antes `utf8mb4` fijo, y el
+    parámetro no se leía). Los tipos nacionales (`NVARCHAR2`, `NCHAR`, `NCLOB`) siguen en `utf8mb4`. Ver también la
+    corrección de la collation de estas columnas.
   - No cambian, y se documentan: `int_display_width` solo para Oracle → MariaDB; la representación de las cadenas de
     bits (queda para R-1); y el `number_fallback` por defecto (`DOUBLE`).
 - **`BulkCrud` y `DumpOrchestrator`: un UUID en texto hacia una columna binaria se guarda como sus 16 bytes.** El

@@ -364,12 +364,16 @@ def test_oracle_length_exceeded_proposes_the_extended_type() -> None:
 
 
 def test_oracle_national_text_keeps_utf8mb4_in_mariadb() -> None:
-    """``NVARCHAR2``/``NCHAR``/``NCLOB`` van en utf8mb4 con ``CHARACTER SET`` en el tipo; ``CLOB``, con el charset."""
-    assert _write("oracle", "mariadb", _column(1, "NVARCHAR2", {"char_length": 100})).target_type == (
-        "VARCHAR(100) CHARACTER SET utf8mb4"
-    )
-    assert _write("oracle", "mysql", _column(1, "NCLOB", {})).target_type == "LONGTEXT CHARACTER SET utf8mb4"
-    assert _write("oracle", "mariadb", _column(1, "CLOB", {})).target_type == "LONGTEXT CHARACTER SET utf8mb4"
+    """``NVARCHAR2``/``NCHAR``/``NCLOB`` van en utf8mb4; ``CHARACTER SET`` en el tipo solo si la tabla usa otro."""
+    assert _write("oracle", "mariadb", _column(1, "NVARCHAR2", {"char_length": 100})).target_type == "VARCHAR(100)"
+    assert _write("oracle", "mysql", _column(1, "NCLOB", {})).target_type == "LONGTEXT"
+    assert _write("oracle", "mariadb", _column(1, "CLOB", {})).target_type == "LONGTEXT"
+    latin1 = WriterOptions(number_fallback="DOUBLE", numeric_fallback="DECIMAL(38,10)", charset="latin1")
+    writer = type_writer("v2", "oracle", "mariadb", latin1)
+    assert writer is not None
+    nclob = _column(1, "NCLOB", {})
+    assert writer.column_type("T", nclob).target_type == "LONGTEXT CHARACTER SET utf8mb4"
+    assert writer.column_type("T", _column(2, "CLOB", {})).target_type == "LONGTEXT"
     assert _write("sqlserver", "mariadb", _column(1, "NVARCHAR", {"char_length": 100})).target_type == "VARCHAR(100)"
 
 

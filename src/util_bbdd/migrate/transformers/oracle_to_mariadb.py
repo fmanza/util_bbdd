@@ -245,7 +245,7 @@ class OracleToMariaDBTransformer(BaseTransformer):
                 column=col,
                 warnings=warnings,
             )
-            return f"{target} CHARACTER SET utf8mb4" if national else target
+            return f"{target}{self._charset_clause('utf8mb4')}" if national else target
 
         # DECIMAL/NUMERIC con precision/scale
         if oracle_base in ("NUMERIC", "DECIMAL"):
@@ -265,10 +265,19 @@ class OracleToMariaDBTransformer(BaseTransformer):
         # CLOB con el charset del planificador y NCLOB, nacional, siempre utf8mb4 (C-14 de R-0, 9.3.0; hasta 9.2.x los
         # dos utf8mb4 fijo y el charset se ignoraba)
         if oracle_base in _LOB_UTF8:
-            return f"LONGTEXT CHARACTER SET {'utf8mb4' if oracle_base == 'NCLOB' else self._charset}"
+            return f"LONGTEXT{self._charset_clause('utf8mb4' if oracle_base == 'NCLOB' else self._charset)}"
 
         # Tipos fijos: retornar el mariadb_type directamente
         return self._with_int_width(mariadb_base)
+
+    def _charset_clause(self, charset: str) -> str:
+        """`` CHARACTER SET …`` si ``charset`` no es el de la tabla; si lo es, nada: la columna hereda también su
+        collation.
+
+        Un ``CHARACTER SET`` explícito sin ``COLLATE`` toma la collation por defecto de ese charset en el servidor, no
+        la de la tabla (medido en MariaDB 11 y MySQL 8). Hasta 9.2.x ``CLOB`` y los tipos nacionales la perdían.
+        """
+        return "" if charset.lower() == self._charset.lower() else f" CHARACTER SET {charset}"
 
     def _with_int_width(self, type_str: str) -> str:
         """Aplica el display width configurado al tipo INT."""

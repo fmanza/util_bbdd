@@ -236,8 +236,13 @@ planner = MigrationPlanner("mariadb", "oracle", column_overrides={"PEDIDOS.BAJA"
   - Hacia Oracle: `CHAR(1)` para `TINYINT(1)` de MariaDB y `RAW(16)` para su `UUID`, como desde PostgreSQL y SQL Server.
   - `CHARACTER VARYING` sin longitud de PostgreSQL: la misma elección que `TEXT`, con la clave
     `CHARACTER VARYING(MAX)`.
-- **`charset` (Oracle → MariaDB/MySQL)**: el `CLOB` lleva `CHARACTER SET` con el `charset` del planificador; los tipos
-  nacionales (`NVARCHAR2`, `NCHAR`, `NCLOB`) siempre `utf8mb4`.
+- **`charset` y `collation` (Oracle → MariaDB/MySQL)**: el texto (`VARCHAR2`, `CHAR`, `CLOB`, `LONG`) usa el
+  `charset` del planificador y los tipos nacionales (`NVARCHAR2`, `NCHAR`, `NCLOB`), siempre `utf8mb4`.
+  - El tipo de la columna lleva `CHARACTER SET` solo si su charset no es el de la tabla. Pasa con un tipo nacional
+    cuando el `charset` no es `utf8mb4`. Si no lo lleva, la columna hereda el charset y la `collation` de la tabla.
+  - Un `CHARACTER SET` explícito sin `COLLATE` toma la collation por defecto de ese charset en el servidor, no la de
+    la tabla. Por eso, con `charset="latin1"`, un `NVARCHAR2` va en `utf8mb4` con la collation por defecto de
+    `utf8mb4` (`utf8mb4_uca1400_ai_ci` en MariaDB 11, `utf8mb4_0900_ai_ci` en MySQL 8).
 
 - **Avisos coherentes entre pares (9.3.0)**: la misma decisión se avisa igual venga del motor que venga.
   - Un solo aviso por columna, calculado con el tipo final. Si el tipo cambia por la longitud, el aviso es el del

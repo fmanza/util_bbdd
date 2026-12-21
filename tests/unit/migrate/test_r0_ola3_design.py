@@ -177,16 +177,21 @@ def test_uuid_to_oracle_warning_proposes_raw16(transformer: Any, source_type: st
 
 
 @pytest.mark.parametrize(
-    ("charset", "clob", "nclob"),
-    [
-        ("utf8mb4", "LONGTEXT CHARACTER SET utf8mb4", "LONGTEXT CHARACTER SET utf8mb4"),
-        ("latin1", "LONGTEXT CHARACTER SET latin1", "LONGTEXT CHARACTER SET utf8mb4"),
-    ],
+    ("charset", "national"),
+    [("utf8mb4", ""), ("UTF8MB4", ""), ("latin1", " CHARACTER SET utf8mb4")],
 )
-def test_oracle_clob_uses_the_planner_charset(charset: str, clob: str, nclob: str) -> None:
+def test_oracle_text_keeps_the_table_collation(charset: str, national: str) -> None:
+    """C-14 y corrección F-1 (9.3.0): ``CHARACTER SET`` solo si el de la columna no es el de la tabla.
+
+    Uno explícito sin ``COLLATE`` toma la collation por defecto del servidor y no la de la tabla. ``CLOB`` va con el
+    charset del planificador (como ``LONG``); los nacionales, siempre en utf8mb4.
+    """
     transformer = OracleToMariaDBTransformer(charset=charset)
-    assert _transform(transformer, "CLOB").target_type == clob
-    assert _transform(transformer, "NCLOB").target_type == nclob  # nacional: siempre Unicode
+    assert _transform(transformer, "CLOB").target_type == "LONGTEXT"
+    assert _transform(transformer, "LONG").target_type == "LONGTEXT"
+    assert _transform(transformer, "NCLOB").target_type == f"LONGTEXT{national}"
+    assert _transform(transformer, "NVARCHAR2", char_length=10).target_type == f"VARCHAR(10){national}"
+    assert _transform(transformer, "NCHAR", char_length=10).target_type == f"CHAR(10){national}"
 
 
 # ── C-17: texto sin límite ───────────────────────────────────────────────────────

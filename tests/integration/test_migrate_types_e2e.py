@@ -399,3 +399,68 @@ def test_sqlserver_national_text_without_limit_is_nclob(pair: tuple[str, str]) -
             assert conn.execute(text(f"SELECT {nv} FROM {name}")).scalar_one() == value
     finally:
         engine.dispose()
+
+
+COLLATION_CASES = [
+    (target, charset, collation)
+    for target in ("mariadb", "mysql")
+    for charset, collation in (("utf8mb4", "utf8mb4_spanish_ci"), ("latin1", "latin1_spanish_ci"))
+]
+
+
+@pytest.mark.parametrize(
+    ("target", "charset", "collation"), COLLATION_CASES, ids=[f"oracle-{t}-{c}" for t, c, _ in COLLATION_CASES]
+)
+def test_oracle_text_keeps_the_planner_collation(target: str, charset: str, collation: str) -> None:
+    """Corrección F-1 (9.3.0): las columnas de texto de Oracle → MariaDB/MySQL tienen la collation del planificador.
+
+    Un ``CHARACTER SET`` explícito sin ``COLLATE`` toma la collation por defecto del servidor (hasta 9.2.x, ``CLOB`` y
+    los tipos nacionales). Con ``charset`` utf8mb4 todas heredan la de la tabla; con latin1, los nacionales siguen en
+    utf8mb4 (con la collation por defecto de utf8mb4, D-2) y el resto toma la de la tabla.
+    """
+    source = "oracle"
+    _create_namespace(source, SRC)
+    _create_namespace(target, DST)
+    try:
+        _run(
+            source,
+            SRC,
+            [
+                "CREATE TABLE zzvw_ty_coll (id NUMBER(9) PRIMARY KEY, v VARCHAR2(20), cl CLOB, "
+                "nv NVARCHAR2(20), nc NCHAR(2), ncl NCLOB)"
+            ],
+        )
+        manager = _manager(source)
+        try:
+            plan = MigrationPlanner(
+                source_engine=source, target_engine=target, charset=charset, collation=collation
+            ).plan(manager, _source_schema(source))
+        finally:
+            manager.close()
+        table = next(t for t in plan.tables if t.original_name.lower() == "zzvw_ty_coll")
+        _execute(plan, target)
+        engine = _engine(target, DST)
+        try:
+            with engine.connect() as conn:
+                rows = conn.execute(
+                    text(
+                        "SELECT LOWER(column_name), character_set_name, collation_name FROM information_schema.columns "
+                        "WHERE table_schema = DATABASE() AND table_name = :t AND character_set_name IS NOT NULL"
+                    ),
+                    {"t": table.name},
+                ).all()
+        finally:
+            engine.dispose()
+    finally:
+        _drop_namespace(source, SRC)
+        _drop_namespace(target, DST)
+
+    got = {name: (cs, coll) for name, cs, coll in rows}
+    national = {"nv", "nc", "ncl"}
+    for name in ("v", "cl"):
+        assert got[name] == (charset, collation), name
+    for name in national:
+        if charset == "utf8mb4":
+            assert got[name] == (charset, collation), name
+        else:
+            assert got[name][0] == "utf8mb4", name

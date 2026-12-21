@@ -48,8 +48,6 @@ _BY_NAME: dict[tuple[str, str], str] = {
     ("oracle", "REAL"): "FLOAT",
     # BFILE es un localizador de fichero: v1 guarda la ruta como texto.
     ("oracle", "BFILE"): "VARCHAR(512)",
-    # LONG va a LONGTEXT sin el charset que lleva CLOB (incoherencia de v1, D-5).
-    ("oracle", "LONG"): _LONGTEXT,
     # MariaDB/MySQL no tiene fecha con zona: el texto ISO 8601 con su desplazamiento.
     ("sqlserver", "DATETIMEOFFSET"): "VARCHAR(35)",
     # OID de PostgreSQL: entero de 4 bytes sin signo, que MariaDB/MySQL tienen.
@@ -163,17 +161,17 @@ def _text(
     family: str,
     table: str,
 ) -> _Decision:
-    """Texto con el charset del planificador; el nacional de Oracle, en utf8mb4 y con ``CHARACTER SET`` en el tipo.
+    """Texto con el charset del planificador; el nacional de Oracle (``NVARCHAR2``, ``NCHAR``, ``NCLOB``), en utf8mb4.
 
-    Solo Oracle declara el charset nacional (``NVARCHAR2``, ``NCHAR``, ``NCLOB``) y el de ``CLOB``; el ``NVARCHAR`` de
-    SQL Server usa el del planificador, como en v1.
+    ``CHARACTER SET`` va en el tipo solo si el charset de la columna no es el de la tabla (un nacional con un ``charset``
+    del planificador que no es utf8mb4): uno explícito sin ``COLLATE`` toma la collation por defecto del servidor, no la
+    de la tabla. El ``NVARCHAR`` de SQL Server usa el charset del planificador, como en v1.
     """
     national = family == "oracle" and canonical.national
     charset = _NATIONAL_CHARSET if national else options.charset
-    suffix = f" CHARACTER SET {charset}" if national else ""
+    suffix = "" if charset.lower() == options.charset.lower() else f" CHARACTER SET {charset}"
     if canonical.unlimited:
-        # CLOB y NCLOB llevan su charset (C-14 de R-0, 9.3.0); el resto, LONGTEXT sin más.
-        return _Decision(f"{_LONGTEXT} CHARACTER SET {charset}" if family == "oracle" else _LONGTEXT)
+        return _Decision(f"{_LONGTEXT}{suffix}")
     # Sin longitud: 255 desde Oracle y en el texto variable; 1 en el fijo de SQL Server y PostgreSQL.
     length = canonical.length or (1 if canonical.fixed and family != "oracle" else 255)
     limit = _NATIONAL_VARCHAR_MAX if national else caps.varchar_max

@@ -125,8 +125,8 @@ class TestMariaDBTextLimits:
             ("VARCHAR2", 4000, "VARCHAR(4000)"),
             ("VARCHAR2", 32767, "LONGTEXT"),
             ("CHAR", 2000, "VARCHAR(2000)"),
-            ("NVARCHAR2", 16383, "VARCHAR(16383) CHARACTER SET utf8mb4"),
-            ("NVARCHAR2", 16384, "LONGTEXT CHARACTER SET utf8mb4"),
+            ("NVARCHAR2", 16383, "VARCHAR(16383)"),  # utf8mb4 como la tabla: hereda su collation
+            ("NVARCHAR2", 16384, "LONGTEXT"),
         ],
     )
     def test_oracle_text(self, source: str, length: int, expected: str) -> None:
