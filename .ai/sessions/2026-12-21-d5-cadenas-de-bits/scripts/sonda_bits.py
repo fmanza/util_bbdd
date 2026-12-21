@@ -46,6 +46,11 @@ CASES = [
     Case("mssql-bit-pg-boolean", "mssql", "postgresql", "BIT", "BOOLEAN", "1", ANY),
     Case("mssql-bit-mdb-tinyint1", "mssql", "mariadb", "BIT", "TINYINT(1)", "1", ANY),
     Case("mssql-bit-ora-number1", "mssql", "oracle", "BIT", "NUMBER(1,0)", "1", ANY),
+    # D-6: alternativas de BIT(1) hacia Oracle
+    Case("d6-mdb-bit1-ora-boolean", "mariadb", "oracle", "BIT(1)", "BOOLEAN", "b'1'", ANY),
+    Case("d6-mdb-bit1-ora-char1", "mariadb", "oracle", "BIT(1)", "CHAR(1)", "b'1'", ANY),
+    Case("d6-pg-bit1-ora-number1", "postgresql", "oracle", "BIT(1)", "NUMBER(1,0)", "B'1'", ANY),
+    Case("d6-pg-bit1-ora-boolean", "postgresql", "oracle", "BIT(1)", "BOOLEAN", "B'0'", ANY),
 ]
 
 # El test no devuelve el valor: lo capturamos sustituyendo la comprobación por una que lo guarda.
