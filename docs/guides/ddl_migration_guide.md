@@ -217,8 +217,31 @@ planner = MigrationPlanner("mariadb", "oracle", column_overrides={"PEDIDOS.BAJA"
     carácter` del `charset` del planificador: 16383 en `utf8mb4`, 21844 en `utf8` y 65532 en `latin1`. Lo cumplen
     Oracle, SQL Server y PostgreSQL como origen.
   - **`VARBINARY`** admite hasta 65532 bytes. Por encima pasa a `LONGBLOB`.
-  - **Límite por fila**: MariaDB y MySQL limitan también la **fila** a 65535 bytes (suma de las columnas `VARCHAR`), y
-    eso no se comprueba. Una tabla con muchas columnas de texto largas puede necesitar que elijas `TEXT` en algunas.
+  - **Límite por fila (9.3.0)**: MariaDB y MySQL rechazan con el error 1118 una tabla cuya fila no cabe, y hay dos
+    límites:
+    - **65535 bytes por fila**, con cualquier motor de almacenamiento. Un `VARCHAR(n)` cuenta `n` por los bytes por
+      carácter del `charset`, más 1 o 2; un `TEXT` o `BLOB`, entre 9 y 12. Con utf8mb4 y una PK `INT` ya no cabe un
+      `VARCHAR(16383)`.
+    - **La página de InnoDB**, unos 8100 bytes de dato en línea (página de 16 KB y `innodb_strict_mode`, los valores
+      por defecto). En MariaDB, un `VARCHAR` de hasta 255 bytes cuenta entero y uno más largo o un `TEXT`, 21 bytes.
+      Bastan 33 `VARCHAR(63)` en utf8mb4 para pasarlo. En MySQL cada columna variable cuenta como mucho 41 bytes.
+
+    Con `mariadb_row_size="fit"` (por defecto), el plan pasa columnas `VARCHAR`, `CHAR`, `VARBINARY` o `BINARY` a
+    `TEXT`/`BLOB` hasta que la fila cabe. Va primero la que más bytes libera y, en empate, la última. Cada una lleva el
+    aviso `TYPE_ROW_SIZE_TEXT`: los datos caben igual, pero se pierde la longitud máxima y, en `CHAR`, el relleno con
+    espacios. No se tocan:
+    - las columnas de la PK, de un índice o de una FK (propia o referenciada);
+    - las elegidas con `type_overrides`/`column_overrides`;
+    - hacia MySQL, las que tienen `DEFAULT` (MySQL no lo admite en `TEXT`).
+
+    Si aun así no cabe, el plan lleva un `ERROR` `TABLE_ROW_TOO_LARGE`. Con `mariadb_row_size="warn"` el plan no cambia
+    tipos: avisa con `TABLE_ROW_TOO_LARGE`, con las columnas que pasaría a `TEXT`/`BLOB` en `proposals`. El aviso es
+    `ERROR` si pasa de 65535 bytes y `WARNING` si solo pasa de la página, porque ese límite depende del servidor (otro
+    `innodb_page_size` o `innodb_strict_mode=OFF`). Con un `engine` distinto de InnoDB solo cuenta el de 65535 bytes.
+
+    ```python
+    planner = MigrationPlanner("oracle", "mariadb", mariadb_row_size="warn")
+    ```
   - **SQL Server**: `VARBINARY(n)` por encima de 8000 pasa a `VARBINARY(MAX)`, venga de Oracle (`RAW` con `EXTENDED`)
     o de MariaDB. `CHARACTER(n)` de PostgreSQL por encima de 4000 pasa a `NVARCHAR(MAX)`.
   - **`BIT(n)` de PostgreSQL a MariaDB/MySQL**: hasta `BIT(64)` se mantiene; por encima pasa a `CHAR(n)` (o

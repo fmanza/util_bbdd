@@ -79,6 +79,8 @@ WarningCode = Literal[
     "TYPE_OVERRIDDEN",
     "TYPE_CHOICE_AVAILABLE",
     "ORACLE_LENGTH_EXCEEDED",
+    "TYPE_ROW_SIZE_TEXT",
+    "TABLE_ROW_TOO_LARGE",
 ]
 """Subtipo estable de un aviso dentro de su categoría (0.22.0, E1).
 
@@ -120,6 +122,11 @@ salvo los de las categorías ``TYPE``, ``DEFAULT``, ``IDENTIFIER``, ``IDENTIFIER
 - ``ORACLE_LENGTH_EXCEEDED`` (``TYPE``, ``WARNING``; 9.2.0): longitud de texto o binario que no cabe en el tipo en línea
   de Oracle (``VARCHAR2``, ``NVARCHAR2``, ``CHAR``, ``NCHAR``, ``RAW``); ``target_type`` es el tipo que cabe (otro en
   línea o un LOB) y ``proposals`` el que tendría con ``oracle_max_string_size=32767`` si así no fuera LOB.
+- ``TYPE_ROW_SIZE_TEXT`` (``TYPE``, ``WARNING``; 9.3.0): columna de texto o binario de MariaDB/MySQL pasada a
+  ``TEXT``/``BLOB`` porque la fila no cabía (65535 bytes o la página de InnoDB; ``mariadb_row_size="fit"``).
+- ``TABLE_ROW_TOO_LARGE`` (``TABLE``; 9.3.0): fila de MariaDB/MySQL que no cabe; ``CREATE TABLE`` fallará con el error
+  1118. ``ERROR``, salvo el límite de página con ``mariadb_row_size="warn"`` (``WARNING``); con ``"warn"``,
+  ``proposals`` son las columnas que ``"fit"`` pasaría a ``TEXT``/``BLOB``.
 """
 
 

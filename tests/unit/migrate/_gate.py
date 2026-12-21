@@ -497,6 +497,8 @@ OPTION_SETS: dict[str, dict[str, Any]] = {
     **{f"numeric_fallback={v}": {"numeric_fallback": v} for v in ("NUMERIC", "DOUBLE")},
     "charset=latin1": {"charset": "latin1", "collation": "latin1_swedish_ci"},
     "int_display_width=0": {"int_display_width": 0},
+    # 9.3.0: la tabla de sondas no cabe en una fila de MariaDB/MySQL; las sondas usan "warn" y este juego, el ajuste
+    "mariadb_row_size=fit": {"mariadb_row_size": "fit"},
 }
 
 
@@ -507,6 +509,8 @@ def probe_pairs() -> list[tuple[str, str]]:
 def probe_snapshot(source: str, target: str, options: Mapping[str, Any], *, twins: bool = False) -> dict[str, Any]:
     """Plan de la tabla de sondas (o, con ``twins``, de la de gemelas) de ``source`` hacia ``target``."""
     probes, name = (TWINS, "GEMELAS") if twins else (PROBES, "SONDAS")
+    # 9.3.0: con "warn" las sondas miden el tipo de cada columna sin el ajuste de la fila (mariadb_row_size="fit")
+    options = {"mariadb_row_size": "warn", **options} if target in ("mariadb", "mysql") else dict(options)
     planner = MigrationPlanner(source_engine=source, target_engine=target, **options)
     plan = plan_without_db(planner, "S", lambda: [probe_table(source, probes, name)])
     snapshot = plan_snapshot(plan)

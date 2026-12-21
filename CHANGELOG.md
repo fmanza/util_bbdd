@@ -12,6 +12,7 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 - **`ExecutionOptions.insert_via_tuples_oracle`** (`bool`, default `True`): activa el INSERT de Oracle con tuplas descrito en «Performance». Con `False`, el `executemany` de SQLAlchemy de siempre. Se ignora con `cx_Oracle`, en otros motores y si se pasa `insert_resolver`.
 - **SQL Server con `mssql-python`, el driver oficial de Microsoft** (`conn_params["driver"] = "mssql_python"`, extra `sqlserver-mssql-python`): sync, sin ODBC Driver aparte. `tls_mode` como pyodbc (admite `verify-full`); `connect_timeout` es el del login y `query_timeout`, el de cada consulta; el pool interno del driver se desactiva (el pool es el de SQLAlchemy o el de la librería). Engine `mssql+mssqlpython`. `BulkCrud` inserta por `OPENJSON` como con pymssql (1M filas: 26,86 s → 25,29 s, −6 %, mediana de 6 rondas alternas) y reintenta por el `sqlstate` ODBC del driver. En los lotes que van por `executemany` (p. ej. con binarios) los `datetime` de columnas `DATETIME`/`SMALLDATETIME` se envían en milisegundos, como pymssql, pyodbc y `OPENJSON` (el driver redondearía `.998999` al segundo siguiente); `DATETIME2` conserva los microsegundos (pymssql los corta a milisegundos por esa vía). Limitaciones: sin async (`AsyncDatabaseManager` sigue con aioodbc); un valor demasiado largo llega como `ProgrammingError` y `on_error="isolate"` no lo aparta. El driver por defecto sigue siendo pymssql. Sesión `2026-12-20-p04-mssql-python` (P-04, B-4 de la ola 16).
 - **Elección de tipo `BIT(1)` hacia Oracle** (`type_choices`, `type_overrides`, `column_overrides`). Desde MariaDB/MySQL el tipo por defecto sigue siendo `NUMBER(1,0)`, con las alternativas `BOOLEAN` (Oracle 23ai) y `CHAR(1)`. Desde PostgreSQL sigue siendo `CHAR(1)` (`'0'`/`'1'`), con las alternativas `NUMBER(1,0)` y `BOOLEAN` (Oracle 23ai). `DumpOrchestrator` convierte el bit según el tipo de la columna destino. `column_key` lee los bits de `precision` (MariaDB/MySQL) o de `char_length` (PostgreSQL): `{"BIT(1)": …}` no cambia las columnas `BIT(n > 1)`. El plan tiene un aviso INFO `TYPE_CHOICE_AVAILABLE` más por cada columna `BIT(1)` hacia Oracle; el DDL y `MigrationPlan.fingerprint()` no cambian. Sesión `2026-12-21-d6-bit1-oracle` (D-6).
+- **`MigrationPlanner(mariadb_row_size="fit" | "warn")`** (destino MariaDB/MySQL): qué hacer con una tabla cuya fila no cabe (ver «Corregido»). `"fit"` (por defecto) ajusta los tipos; `"warn"` solo avisa. Un valor no válido lanza `InvalidArgumentError` (`MIGRATE_ROW_SIZE_POLICY_INVALID`). Avisos nuevos: `TYPE_ROW_SIZE_TEXT` y `TABLE_ROW_TOO_LARGE`.
 
 ### Performance
 
@@ -45,6 +46,18 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ### Corregido
 
+- **`MigrationPlanner` hacia MariaDB/MySQL: tablas cuya fila no cabe** (sesión `2026-12-21-limite-fila-mariadb`). El
+  plan ajustaba cada columna a su límite, pero no la fila, y `CREATE TABLE` fallaba con el error 1118. Hay dos límites,
+  medidos en MariaDB 11.4 y MySQL 8.4:
+  - 65535 bytes por fila (con utf8mb4 y una PK `INT` ya no cabe un `VARCHAR(16383)`);
+  - la página de InnoDB, unos 8100 bytes en línea. En MariaDB bastan 33 `VARCHAR(63)` en utf8mb4, por ejemplo 33
+    `VARCHAR2(63 CHAR)` de Oracle.
+
+  Ahora el plan pasa columnas `VARCHAR`/`CHAR`/`VARBINARY`/`BINARY` a `TEXT`/`BLOB` hasta que la fila cabe, con un
+  `WARNING` `TYPE_ROW_SIZE_TEXT` en cada una: se pierde la longitud máxima y, en `CHAR`, el relleno. No toca las
+  columnas de PK, índices y FK, las elegidas con `type_overrides`/`column_overrides` ni, hacia MySQL, las que tienen
+  `DEFAULT`. Si no basta, `ERROR` `TABLE_ROW_TOO_LARGE`. La huella solo cambia en las tablas que antes no se podían
+  crear. Una prueba de integración compara el modelo con el servidor en tablas aleatorias junto a los dos límites.
 - **`MigrationPlanner` de Oracle a MariaDB/MySQL: `CLOB` y los tipos nacionales perdían la `collation` del
   planificador** (sesión `2026-12-21-fix-v1-tipos`, F-1). Su tipo llevaba `CHARACTER SET` explícito (`LONGTEXT
   CHARACTER SET utf8mb4`, `VARCHAR(n) CHARACTER SET utf8mb4`), y un `CHARACTER SET` sin `COLLATE` toma la collation
