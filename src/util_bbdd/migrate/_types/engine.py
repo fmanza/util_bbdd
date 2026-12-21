@@ -22,7 +22,7 @@ TypeEngine = Literal["v1", "v2"]
 #: Variable de entorno del interruptor.
 ENV_VAR = "UTIL_BBDD_TYPE_ENGINE"
 #: Destinos con escritor de v2 (se añaden por etapa: R-3a PostgreSQL, R-3b SQL Server, R-3c MariaDB/MySQL, R-3d Oracle).
-V2_TARGETS: frozenset[str] = frozenset({"postgresql"})
+V2_TARGETS: frozenset[str] = frozenset({"postgresql", "sqlserver"})
 _FAMILY = {"mysql": "mariadb"}
 
 

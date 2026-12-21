@@ -54,10 +54,13 @@ def source_base(family: str, source_type: str) -> str:
     """Tipo origen sin parámetros, como lo busca v1 en sus mapas.
 
     Oracle quita todos los grupos ``(...)`` y conserva lo que va detrás (``TIMESTAMP(6) WITH TIME ZONE`` →
-    ``TIMESTAMP WITH TIME ZONE``); el resto corta en el primer ``(``.
+    ``TIMESTAMP WITH TIME ZONE``); PostgreSQL usa el tipo entero (su extractor no le pone parámetros); el resto corta
+    en el primer ``(``.
     """
     if family == "oracle":
         return " ".join(_PARAMS.sub(" ", source_type).upper().split())
+    if family == "postgresql":
+        return source_type.upper().strip()
     return source_type.upper().split("(")[0].strip()
 
 
@@ -95,6 +98,43 @@ def type_warning(
         message=message,
         severity=severity,
         proposals=proposals,
+    )
+
+
+def too_long(
+    table: str, column: str, source: str, target: str, engine: str, limit: int
+) -> tuple[str, MigrationWarning]:
+    """Comentario DDL y aviso de un tipo origen ``source`` que supera ``limit`` en ``engine`` y pasa a ``target``.
+
+    Args:
+        column: Nombre de la columna en el aviso (v1 usa ``name`` u ``original_name`` según el par).
+    """
+    comment = f"-- AVISO: {source} → {target} (supera el límite de {engine} {limit})"
+    warning = MigrationWarning(
+        table=table,
+        column=column,
+        category="TYPE",
+        source_type=source,
+        target_type=target,
+        message=f"{source} supera el límite de {engine} ({limit}); mapeado a {target}",
+        severity="WARNING",
+    )
+    return comment, warning
+
+
+def numeric_without_precision(table: str, column: CanonicalColumn, target: str) -> MigrationWarning | None:
+    """Aviso del ``NUMERIC`` sin precisión de PostgreSQL que pasa a un tipo acotado (C-4a de R-0, 9.3.0).
+
+    ``None`` si ``target`` es el ``NUMBER`` sin precisión de Oracle, que guarda cualquier valor exacto.
+    """
+    if target == "NUMBER":
+        return None
+    if target.split("(")[0] in ("BINARY_DOUBLE", "DOUBLE", "FLOAT"):
+        detail = "coma flotante: los valores exactos pueden perder dígitos"
+    else:
+        detail = "los valores con más dígitos o decimales se redondean o se rechazan"
+    return type_warning(
+        table, column, target, f"NUMERIC sin precisión mapeado a {target}; {detail} (numeric_fallback)", "WARNING"
     )
 
 
@@ -168,10 +208,12 @@ def with_message(
 
 __all__: list[str] = [
     "Message",
+    "numeric_without_precision",
     "omitted",
     "source_base",
     "source_family",
     "source_label",
+    "too_long",
     "type_base",
     "type_warning",
     "unknown",
