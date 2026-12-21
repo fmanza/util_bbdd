@@ -122,10 +122,9 @@ ORACLE_TO_MARIADB: dict[str, TypeMapping] = {
     "XMLTYPE": TypeMapping(
         "XMLTYPE",
         "LONGTEXT",
-        warning_msg="XMLType sin equivalente nativo; mapeado a LONGTEXT (propuesta A)",
+        warning_msg="XMLType sin equivalente nativo en MariaDB; mapeado a LONGTEXT; sin validación de estructura XML",
         severity="WARNING",
-        proposals=("LONGTEXT", "JSON -- MariaDB 10.2+"),
-        ddl_comment="-- AVISO: XMLType → LONGTEXT [A] | JSON [B] (MariaDB 10.2+)",
+        ddl_comment="-- AVISO: XMLType → LONGTEXT; MariaDB no tiene tipo XML nativo",
         requires_ddl_comment=True,
     ),
     # ROWID/UROWID: columna omitida — sin equivalente semántico

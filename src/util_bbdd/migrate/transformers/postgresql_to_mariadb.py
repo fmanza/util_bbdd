@@ -115,22 +115,7 @@ class PostgreSQLToMariaDBTransformer(BaseTransformer):
         target_type = self._resolve_mariadb_type(pg_base, mapping.target_type, col, table_name, new_col.warnings)
         new_col.target_type = target_type
 
-        if mapping.requires_ddl_comment and mapping.ddl_comment:
-            new_col.ddl_comment = mapping.ddl_comment
-
-        if mapping.warning_msg:
-            new_col.warnings.append(
-                MigrationWarning(
-                    table=table_name,
-                    column=col.name,
-                    category="TYPE",
-                    source_type=col.source_type,
-                    target_type=target_type,
-                    message=mapping.warning_msg,
-                    severity=mapping.severity,
-                    proposals=mapping.proposals,
-                )
-            )
+        self._add_mapping_warning(table_name, col, new_col, mapping)
 
         return new_col
 
@@ -159,8 +144,10 @@ class PostgreSQLToMariaDBTransformer(BaseTransformer):
             )
 
         if pg_base in ("NUMERIC", "DECIMAL"):
-            if col.precision is None and self._numeric_fallback is not None:
-                return self._numeric_fallback  # NUMERIC sin precisión: numeric_fallback del planificador (9.1.0)
+            if col.precision is None:
+                # NUMERIC sin precisión: numeric_fallback del planificador (9.1.0); con aviso desde 9.3.0 (C-4a)
+                target = self._numeric_fallback or f"DECIMAL(38,{col.scale if col.scale is not None else 10})"
+                return self._numeric_without_precision(table_name, col, target, warnings)
             p = col.precision or 38
             s = col.scale if col.scale is not None else 10
             return f"DECIMAL({p},{s})"

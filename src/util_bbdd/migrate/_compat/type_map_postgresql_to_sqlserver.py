@@ -37,9 +37,7 @@ POSTGRESQL_TO_SQLSERVER: dict[str, TypeMappingPostgreSQLToSQLServer] = {
     "REAL": TypeMappingPostgreSQLToSQLServer("REAL", "REAL"),
     "DOUBLE PRECISION": TypeMappingPostgreSQLToSQLServer(
         "DOUBLE PRECISION",
-        "FLOAT",
-        warning_msg="DOUBLE PRECISION PostgreSQL (IEEE 754 double) mapeado a FLOAT SQL Server",
-        severity="INFO",
+        "FLOAT(53)",
     ),
     "MONEY": TypeMappingPostgreSQLToSQLServer(
         "MONEY",

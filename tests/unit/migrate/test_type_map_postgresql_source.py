@@ -222,7 +222,7 @@ class TestResolvePostgreSQLTypeSQLServer:
         assert resolve_postgresql_type_sqlserver("REAL").ss_type == "REAL"  # type: ignore[union-attr]
 
     def test_double_precision_maps_to_float(self) -> None:
-        assert resolve_postgresql_type_sqlserver("DOUBLE PRECISION").ss_type == "FLOAT"  # type: ignore[union-attr]
+        assert resolve_postgresql_type_sqlserver("DOUBLE PRECISION").ss_type == "FLOAT(53)"  # type: ignore[union-attr]
 
     def test_character_varying_maps_to_nvarchar(self) -> None:
         assert resolve_postgresql_type_sqlserver("CHARACTER VARYING").ss_type == "NVARCHAR"  # type: ignore[union-attr]

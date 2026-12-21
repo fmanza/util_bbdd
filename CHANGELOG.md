@@ -48,6 +48,26 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
   - Tabla en `docs/guides/ddl_migration_guide.md` § 3.2. Cambia el DDL generado en esos casos; el resto no cambia.
   - Queda sin comprobar el límite de 65535 bytes por **fila** de MariaDB/MySQL.
 
+- **`MigrationPlanner`: avisos coherentes entre pares** (ola 2 de las contradicciones de tipos de R-0). El DDL no
+  cambia, salvo un comentario o `FLOAT` → `FLOAT(53)`, que es el mismo tipo. Cambian el nivel, el texto y el número de
+  avisos, para que la misma decisión se avise igual venga del motor que venga. Los códigos de aviso no cambian.
+  - **Un aviso por decisión, con el tipo final**. Cuando el tipo cambia por la longitud (p. ej. `NVARCHAR(3000)` →
+    `NCLOB` hacia Oracle), ya no sale además el aviso del mapa con el tipo de partida («mapeado a `NVARCHAR2`»). Si el
+    tipo final es otro, el aviso del mapa dice «`<origen>` mapeado a `<tipo final>`» y el comentario DDL del mapa, que
+    describía otro tipo, no se escribe.
+  - **`NUMERIC` sin precisión de PostgreSQL**: nuevo aviso `WARNING` cuando pasa a un tipo acotado (`NUMBER(38,10)`,
+    `DECIMAL(38,10)`, `NUMERIC(38,10)`, `DOUBLE`…), que redondea o rechaza valores. Hasta ahora no avisaba. Con
+    `numeric_fallback="NUMERIC"` hacia Oracle (`NUMBER` sin precisión) no avisa. El valor por defecto no cambia.
+  - **Texto de más de 4000 hacia SQL Server** (`NVARCHAR(MAX)`): el mismo `WARNING` y comentario desde Oracle y
+    MariaDB que desde PostgreSQL (antes `INFO`). `TEXT`, `BLOB` o `CLOB`, cuyo destino natural es `(MAX)`, no avisan.
+  - **Mismo nivel entre orígenes**:
+    - `BOOLEAN` de PostgreSQL → Oracle pasa a `INFO`, como el `BIT` de SQL Server. La propuesta `CHAR(1)` dice
+      `'1'/'0'`, que es lo que escribe la carga (decía `'Y'/'N'`).
+    - `XMLTYPE` de Oracle → `XML` de PostgreSQL o SQL Server pasa a `INFO`, como `XML` → `XML`. Hacia MariaDB ya no
+      propone `JSON` para un XML.
+    - `JSON` y `JSONB` de PostgreSQL → MariaDB: los dos `WARNING`, con la propuesta `JSON` nativo.
+    - `DOUBLE PRECISION` de PostgreSQL → SQL Server: `FLOAT(53)` sin aviso, como `BINARY_DOUBLE` y `DOUBLE`.
+
 ### Security
 
 - **MariaDB (Connector/Python, sync y pool): `local_infile` desactivado siempre.** El conector anuncia por defecto la

@@ -59,3 +59,49 @@ El límite por fila no se comprueba (hace falta sumar la tabla entera); queda do
 - Integración `tests/integration/test_migrate_types_e2e.py`: 13 passed con el arreglo. Sin él, fallan los 5 tests
   nuevos (C-5, C-6 + D-a, C-9 + D-a, C-10 + D-b + D-c, C-7a).
 - ruff, mypy (406 ficheros) y `zensical build --strict`: limpios. Diagrama de capas: 405 ficheros, sin cambios de dibujo.
+
+## Ola 2 — Avisos y mensajes coherentes entre pares
+
+### Implementado
+
+- **C-18**: `BaseTransformer._add_mapping_warning` sustituye el bloque «comentario DDL + aviso del mapa» de los 12
+  transformers.
+  - No añade el aviso del mapa si ya hay un `ORACLE_LENGTH_EXCEEDED` o un `WARNING` de tipo con el mismo
+    `target_type`. Así sale un solo aviso por decisión.
+  - Si el tipo final no es el del mapa, el mensaje pasa a «`<origen>(n)` mapeado a `<tipo final>`» y no se escribe
+    el comentario DDL del mapa.
+- **C-8**: `_sqlserver_limits.mark_max` da el mismo `WARNING` y comentario al `(MAX)` por longitud desde Oracle y
+  MariaDB. PostgreSQL usa `_too_long` con el mismo texto.
+  - No avisa si el mapa ya lleva el tipo a `(MAX)` (`TEXT`, `BLOB`, `CLOB`, `JSON`), aunque el catálogo les dé
+    longitud. El dorado de MariaDB lo destapó; hay test (`test_lob_to_max_is_not_an_overflow`).
+- **C-4a**: `BaseTransformer._numeric_without_precision` avisa (`WARNING`) del `NUMERIC` sin precisión de PostgreSQL
+  hacia los tres destinos, con el `numeric_fallback` o sin él. Solo `NUMBER` (Oracle, `numeric_fallback="NUMERIC"`) no
+  avisa.
+- **C-11a**: `BOOLEAN` de PostgreSQL → Oracle pasa a `INFO`, sin comentario DDL, y la propuesta dice `CHAR(1) -- '1'/'0'`.
+- **C-13**: `XMLTYPE` → `XML` (SQL Server y PostgreSQL) pasa a `INFO`, sin comentario. Hacia MariaDB se quita la
+  propuesta `JSON` (no es alternativa de `type_choices`).
+- **C-20**: `JSON` (antes `INFO`) y `JSONB` de PostgreSQL → MariaDB, los dos `WARNING` con la propuesta `JSON` nativo.
+- **C-21**: `DOUBLE PRECISION` de PostgreSQL → SQL Server pasa a `FLOAT(53)` sin aviso.
+- **C-22**: solo documentación (guía § 4, tabla de códigos). `target_type` es el tipo emitido y `proposals[0]` el por
+  defecto del catálogo de elecciones.
+
+### Diferencias con el plan
+
+- **C-22 sin cambio de código**: cambiar el orden o el primer elemento de `proposals` rompe el `choiceForProposals` de
+  la web, que reconoce la elección comparando `proposals` con `[default, ...alternatives]`.
+- **C-4a solo para PostgreSQL**: el `DECIMAL` sin precisión de MariaDB, SQL Server u Oracle no llega nunca al
+  transformer, porque el catálogo siempre da precisión. Se documenta y no se programa.
+
+### Verificación
+
+- Unitarios de `tests/unit/migrate`: 2157 passed, 2 skipped.
+  - Incluye `test_r0_ola2_warnings.py` (nuevo, 32 tests).
+  - Hay 3 ficheros con las expectativas antiguas actualizadas.
+- Dorados:
+  - `migrate_type_maps.json`: solo las entradas de C-11a, C-13, C-20 y C-21.
+  - IR (`build/logs/r0c_ola2_ir_diff.txt`): comentarios de `JSONB` y `BOOLEAN`, `FLOAT(53)`, el aviso nuevo de `n`
+    (`NUMERIC` sin precisión) y el comentario de `VARBINARY(MAX)` → `BLOB`.
+- Matriz regenerada (`matriz_sondas_ola2.csv` frente a `matriz_sondas_ola1.csv`): 20 filas cambian, todas de IDs de
+  la ola 2.
+  - Incluye 2 filas de C-18 sin comentario DDL: `VARBINARY(MAX)` → `BLOB` y `BIT(1)` → `NUMBER(1,0)` hacia Oracle.
+    Mantienen el aviso.

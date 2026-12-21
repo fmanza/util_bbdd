@@ -294,7 +294,7 @@
     "    \"NTX\" CLOB, -- AVISO: NTEXT SQL Server obsoleto → CLOB Oracle",
     "    \"BN\" RAW(4),",
     "    \"VBN\" RAW(16), -- AVISO: VARBINARY → RAW (máx 2000 bytes Oracle) | BLOB si n>2000",
-    "    \"VBM\" BLOB, -- AVISO: VARBINARY → RAW (máx 2000 bytes Oracle) | BLOB si n>2000",
+    "    \"VBM\" BLOB,",
     "    \"IM\" BLOB, -- AVISO: IMAGE SQL Server obsoleto → BLOB Oracle",
     "    \"U\" CHAR(36) DEFAULT 'newid()',",
     "    \"X\" CLOB, -- AVISO: XML → CLOB [A] | XMLType Oracle 12c+ [B]",

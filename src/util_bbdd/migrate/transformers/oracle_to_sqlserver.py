@@ -23,7 +23,7 @@ from ..ir.models import (
     MigrationWarning,
 )
 from ._base_transformer import BaseTransformer, source_base_type
-from ._sqlserver_limits import VARBINARY_MAX as _SS_VARBINARY_MAX, too_long
+from ._sqlserver_limits import VARBINARY_MAX as _SS_VARBINARY_MAX, mark_max
 from ._view_rewriter import rewrite_oracle_view
 
 _NEXTVAL_RE = re.compile(r"\b(\w+)\.NEXTVAL\b", re.IGNORECASE)
@@ -207,32 +207,9 @@ class OracleToSQLServerTransformer(BaseTransformer):
 
         target_type = self._build_target_type(mapping.target_type, oracle_base, col)
         new_col.target_type = target_type
-        if oracle_base == "RAW" and target_type == "VARBINARY(MAX)":
-            too_long(
-                table_name,
-                col.name,
-                f"{col.source_type}({col.char_length})",
-                target_type,
-                _SS_VARBINARY_MAX,
-                new_col.warnings,
-            )
+        mark_max(table_name, col, new_col, mapping.target_type)
 
-        if mapping.requires_ddl_comment and mapping.ddl_comment:
-            new_col.ddl_comment = mapping.ddl_comment
-
-        if mapping.warning_msg:
-            new_col.warnings.append(
-                MigrationWarning(
-                    table=table_name,
-                    column=col.name,
-                    category="TYPE",
-                    source_type=col.source_type,
-                    target_type=target_type,
-                    message=mapping.warning_msg,
-                    severity=mapping.severity,
-                    proposals=mapping.proposals,
-                )
-            )
+        self._add_mapping_warning(table_name, col, new_col, mapping)
 
         return new_col
 

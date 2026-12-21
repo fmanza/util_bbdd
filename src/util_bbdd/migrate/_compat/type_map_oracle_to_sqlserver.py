@@ -132,10 +132,8 @@ ORACLE_TO_SQLSERVER: dict[str, TypeMappingSQLServer] = {
         "XMLTYPE",
         "XML",
         warning_msg="XMLType mapeado a XML nativo de SQL Server (propuesta A)",
-        severity="WARNING",
+        severity="INFO",
         proposals=("XML", "NVARCHAR(MAX)"),
-        ddl_comment="-- AVISO: XMLType → XML [A] | NVARCHAR(MAX) [B]",
-        requires_ddl_comment=True,
     ),
     # ROWID/UROWID: columna omitida — sin equivalente semántico
     "ROWID": TypeMappingSQLServer(

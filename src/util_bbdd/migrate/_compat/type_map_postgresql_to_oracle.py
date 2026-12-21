@@ -76,11 +76,9 @@ POSTGRESQL_TO_ORACLE: dict[str, TypeMappingPostgreSQLToOracle] = {
     "BOOLEAN": TypeMappingPostgreSQLToOracle(
         "BOOLEAN",
         "NUMBER(1,0)",
-        warning_msg="BOOLEAN PostgreSQL mapeado a NUMBER(1,0) Oracle; Oracle < 23c no tiene tipo BOOLEAN nativo",
-        severity="WARNING",
-        proposals=("NUMBER(1,0)", "CHAR(1) -- 'Y'/'N'"),
-        ddl_comment="-- AVISO: BOOLEAN → NUMBER(1,0) [A] | CHAR(1) 'Y'/'N' [B]",
-        requires_ddl_comment=True,
+        warning_msg="BOOLEAN PostgreSQL (true/false/NULL) mapeado a NUMBER(1,0); Oracle < 23c no tiene tipo BOOLEAN nativo",
+        severity="INFO",
+        proposals=("NUMBER(1,0)", "CHAR(1) -- '1'/'0'"),
     ),
     # ── Fecha y hora ─────────────────────────────────────────────────────────────
     "DATE": TypeMappingPostgreSQLToOracle(

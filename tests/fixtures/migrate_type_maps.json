@@ -1409,13 +1409,10 @@
   "XMLTYPE": [
    "XMLTYPE",
    "LONGTEXT",
-   "XMLType sin equivalente nativo; mapeado a LONGTEXT (propuesta A)",
-   [
-    "LONGTEXT",
-    "JSON -- MariaDB 10.2+"
-   ],
+   "XMLType sin equivalente nativo en MariaDB; mapeado a LONGTEXT; sin validación de estructura XML",
+   [],
    true,
-   "-- AVISO: XMLType → LONGTEXT [A] | JSON [B] (MariaDB 10.2+)",
+   "-- AVISO: XMLType → LONGTEXT; MariaDB no tiene tipo XML nativo",
    "WARNING"
   ]
  },
@@ -1709,9 +1706,9 @@
     "XML",
     "TEXT"
    ],
-   true,
-   "-- AVISO: XMLType → XML [A] | TEXT [B]",
-   "WARNING"
+   false,
+   null,
+   "INFO"
   ]
  },
  "type_map_oracle_to_sqlserver.ORACLE_TO_SQLSERVER": {
@@ -2010,9 +2007,9 @@
     "XML",
     "NVARCHAR(MAX)"
    ],
-   true,
-   "-- AVISO: XMLType → XML [A] | NVARCHAR(MAX) [B]",
-   "WARNING"
+   false,
+   null,
+   "INFO"
   ]
  },
  "type_map_postgresql_to_mariadb.POSTGRESQL_TO_MARIADB": {
@@ -2179,15 +2176,18 @@
    ],
    true,
    "-- AVISO: JSON → LONGTEXT [A] | JSON nativo MariaDB 10.2+ [B]",
-   "INFO"
+   "WARNING"
   ],
   "JSONB": [
    "JSONB",
    "LONGTEXT",
-   "JSONB PostgreSQL (JSON binario) mapeado a LONGTEXT MariaDB; sin validación de estructura",
-   [],
+   "JSONB PostgreSQL (JSON binario) mapeado a LONGTEXT MariaDB; MariaDB 10.2+ soporta tipo JSON nativo con validación (propuesta B)",
+   [
+    "LONGTEXT",
+    "JSON -- MariaDB 10.2+"
+   ],
    true,
-   "-- AVISO: JSONB → LONGTEXT; MariaDB no tiene JSONB nativo",
+   "-- AVISO: JSONB → LONGTEXT [A] | JSON nativo MariaDB 10.2+ [B]",
    "WARNING"
   ],
   "LINE": [
@@ -2429,14 +2429,14 @@
   "BOOLEAN": [
    "BOOLEAN",
    "NUMBER(1,0)",
-   "BOOLEAN PostgreSQL mapeado a NUMBER(1,0) Oracle; Oracle < 23c no tiene tipo BOOLEAN nativo",
+   "BOOLEAN PostgreSQL (true/false/NULL) mapeado a NUMBER(1,0); Oracle < 23c no tiene tipo BOOLEAN nativo",
    [
     "NUMBER(1,0)",
-    "CHAR(1) -- 'Y'/'N'"
+    "CHAR(1) -- '1'/'0'"
    ],
-   true,
-   "-- AVISO: BOOLEAN → NUMBER(1,0) [A] | CHAR(1) 'Y'/'N' [B]",
-   "WARNING"
+   false,
+   null,
+   "INFO"
   ],
   "BOX": [
    "BOX",
@@ -2907,8 +2907,8 @@
   ],
   "DOUBLE PRECISION": [
    "DOUBLE PRECISION",
-   "FLOAT",
-   "DOUBLE PRECISION PostgreSQL (IEEE 754 double) mapeado a FLOAT SQL Server",
+   "FLOAT(53)",
+   null,
    [],
    false,
    null,

@@ -123,9 +123,11 @@ class TestTypeMapping:
         assert result[0].columns[0].target_type == "XML"
 
     def test_double_precision_to_float(self) -> None:
+        # FLOAT(53) sin aviso, igual que BINARY_DOUBLE de Oracle y DOUBLE de MariaDB (C-21 de R-0, 9.3.0)
         t = PostgreSQLToSQLServerTransformer()
         result = t.transform([_table("t", [_col("c", "DOUBLE PRECISION")])])
-        assert result[0].columns[0].target_type == "FLOAT"
+        assert result[0].columns[0].target_type == "FLOAT(53)"
+        assert result[0].columns[0].warnings == []
 
     def test_real_to_real(self) -> None:
         t = PostgreSQLToSQLServerTransformer()

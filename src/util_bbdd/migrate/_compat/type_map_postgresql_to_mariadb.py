@@ -105,7 +105,7 @@ POSTGRESQL_TO_MARIADB: dict[str, TypeMappingPostgreSQLToMariaDB] = {
             "JSON PostgreSQL mapeado a LONGTEXT MariaDB; "
             "MariaDB 10.2+ soporta tipo JSON nativo con validación (propuesta B)"
         ),
-        severity="INFO",
+        severity="WARNING",
         proposals=("LONGTEXT", "JSON -- MariaDB 10.2+"),
         ddl_comment="-- AVISO: JSON → LONGTEXT [A] | JSON nativo MariaDB 10.2+ [B]",
         requires_ddl_comment=True,
@@ -113,9 +113,13 @@ POSTGRESQL_TO_MARIADB: dict[str, TypeMappingPostgreSQLToMariaDB] = {
     "JSONB": TypeMappingPostgreSQLToMariaDB(
         "JSONB",
         "LONGTEXT",
-        warning_msg="JSONB PostgreSQL (JSON binario) mapeado a LONGTEXT MariaDB; sin validación de estructura",
+        warning_msg=(
+            "JSONB PostgreSQL (JSON binario) mapeado a LONGTEXT MariaDB; "
+            "MariaDB 10.2+ soporta tipo JSON nativo con validación (propuesta B)"
+        ),
         severity="WARNING",
-        ddl_comment="-- AVISO: JSONB → LONGTEXT; MariaDB no tiene JSONB nativo",
+        proposals=("LONGTEXT", "JSON -- MariaDB 10.2+"),
+        ddl_comment="-- AVISO: JSONB → LONGTEXT [A] | JSON nativo MariaDB 10.2+ [B]",
         requires_ddl_comment=True,
     ),
     # ── Binarios ─────────────────────────────────────────────────────────────────

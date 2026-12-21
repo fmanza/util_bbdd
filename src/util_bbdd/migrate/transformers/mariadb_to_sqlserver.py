@@ -21,7 +21,7 @@ from ..ir.models import (
     MigrationWarning,
 )
 from ._base_transformer import BaseTransformer
-from ._sqlserver_limits import VARBINARY_MAX as _SS_VARBINARY_MAX, too_long
+from ._sqlserver_limits import VARBINARY_MAX as _SS_VARBINARY_MAX, mark_max
 
 # NVARCHAR max en SQL Server sin (MAX): 4000 caracteres Unicode
 _SS_NVARCHAR_MAX: int = 4000
@@ -74,16 +74,6 @@ class MariaDBToSQLServerTransformer(BaseTransformer):
             return new_col
 
         target_type = self._resolve_ss_type(mariadb_base, mapping.target_type, col)
-        if mariadb_base == "VARBINARY" and target_type == "VARBINARY(MAX)":
-            # El mismo aviso desde Oracle, MariaDB y PostgreSQL (C-10 de R-0, 9.3.0)
-            too_long(
-                table_name,
-                col.name,
-                f"{col.source_type}({col.char_length})",
-                target_type,
-                _SS_VARBINARY_MAX,
-                new_col.warnings,
-            )
         if col.unsigned and (wider := unsigned_target("sqlserver", mariadb_base)):
             # TY-05 (9.1.0): el tipo base no cubre el rango sin signo; antes los valores altos fallaban al cargar.
             new_col.warnings.append(
@@ -99,23 +89,9 @@ class MariaDBToSQLServerTransformer(BaseTransformer):
             )
             target_type = wider
         new_col.target_type = target_type
+        mark_max(table_name, col, new_col, mapping.target_type)
 
-        if mapping.requires_ddl_comment and mapping.ddl_comment:
-            new_col.ddl_comment = mapping.ddl_comment
-
-        if mapping.warning_msg:
-            new_col.warnings.append(
-                MigrationWarning(
-                    table=table_name,
-                    column=col.name,
-                    category="TYPE",
-                    source_type=col.source_type,
-                    target_type=target_type,
-                    message=mapping.warning_msg,
-                    severity=mapping.severity,
-                    proposals=mapping.proposals,
-                )
-            )
+        self._add_mapping_warning(table_name, col, new_col, mapping)
 
         return new_col
 

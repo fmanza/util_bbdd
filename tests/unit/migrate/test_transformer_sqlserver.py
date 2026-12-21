@@ -189,7 +189,9 @@ class TestColumnTypeMapping:
         result = self.t.transform([table])[0]
         rcol = result.columns[0]
         assert rcol.target_type == "XML"
-        assert rcol.ddl_comment is not None
+        # XML nativo: INFO y sin comentario, igual que el XML de PostgreSQL (C-13 de R-0, 9.3.0)
+        assert rcol.ddl_comment is None
+        assert [(w.severity, w.proposals) for w in rcol.warnings] == [("INFO", ("XML", "NVARCHAR(MAX)"))]
 
     def test_integer_maps_to_int(self) -> None:
         col = _make_column(source_type="INTEGER", char_length=None)

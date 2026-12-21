@@ -121,10 +121,8 @@ ORACLE_TO_POSTGRESQL: dict[str, TypeMappingPostgreSQL] = {
         "XMLTYPE",
         "XML",
         warning_msg="XMLType mapeado a XML nativo de PostgreSQL (propuesta A)",
-        severity="WARNING",
+        severity="INFO",
         proposals=("XML", "TEXT"),
-        ddl_comment="-- AVISO: XMLType → XML [A] | TEXT [B]",
-        requires_ddl_comment=True,
     ),
     # ROWID/UROWID: columna omitida — sin equivalente semántico
     "ROWID": TypeMappingPostgreSQL(

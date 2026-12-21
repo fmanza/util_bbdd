@@ -224,6 +224,14 @@ planner = MigrationPlanner("mariadb", "oracle", column_overrides={"PEDIDOS.BAJA"
   | Oracle → MariaDB/MySQL | Tipo desconocido | `TEXT` (64 KB) | `LONGTEXT` | Truncaba; como desde SQL Server y PostgreSQL |
   | PostgreSQL → SQL Server | `OID` | `INT` | `BIGINT` | `OID` es de 32 bits sin signo |
 
+- **Avisos coherentes entre pares (9.3.0)**: la misma decisión se avisa igual venga del motor que venga.
+  - Un solo aviso por columna, calculado con el tipo final. Si el tipo cambia por la longitud, el aviso es el del
+    límite, no el del mapa.
+  - El `NUMERIC` sin precisión de PostgreSQL avisa (`WARNING`) cuando `numeric_fallback` lo lleva a un tipo acotado.
+    Solo `numeric_fallback="NUMERIC"` hacia Oracle (`NUMBER`) no avisa.
+  - Hacia SQL Server, el texto de más de 4000 caracteres que pasa a `NVARCHAR(MAX)` avisa (`WARNING`) desde los tres
+    orígenes.
+
 ### 3.3 Generar el plan
 
 ```python
@@ -391,7 +399,7 @@ Cada aviso (`MigrationWarning`) indica **qué** es con `category` y, cuando trat
 | `FK_TYPE_UNRESOLVED` | `FOREIGN_KEY` | La columna FK no puede tomar ese tipo: referenciada inexistente u omitida, o dos FK hacia tipos distintos (`ERROR`, 4.3.0) |
 | `INDEX_EXPRESSION_SKIPPED` | `INDEX` | Índice sobre expresiones que no se migra (crearlo a mano) |
 | `ORACLE_LENGTH_EXCEEDED` | `TYPE` | Longitud de texto o binario que no cabe en el tipo en línea de Oracle (`VARCHAR2`, `NVARCHAR2`, `CHAR`, `NCHAR`, `RAW`): `target_type` es el tipo que cabe (otro en línea o un LOB) y, con `oracle_max_string_size=4000`, `proposals` lleva el que tendría con `32767` si así no fuera LOB (`WARNING`, 9.2.0) |
-| `TYPE_CHOICE_AVAILABLE` | `TYPE` | La columna admite otro tipo destino con `column_overrides`; el tipo por defecto y las alternativas van en `proposals` (`INFO`, 9.1.0) |
+| `TYPE_CHOICE_AVAILABLE` | `TYPE` | La columna admite otro tipo destino con `column_overrides`; el tipo por defecto y las alternativas van en `proposals` (`INFO`, 9.1.0). `target_type` es el tipo que emite el plan y `proposals[0]`, el tipo por defecto del catálogo de elecciones, que puede no coincidir (p. ej. `DATETIME(3)` de MariaDB → Oracle emite `TIMESTAMP(3)` y `proposals` es `DATE`, `TIMESTAMP`) |
 | `TYPE_OVERRIDDEN` | `TYPE` | Tipo destino elegido con `type_overrides` o `column_overrides` (`INFO`, 6.0.0) |
 | `VIEW_PASSTHROUGH` | `VIEW` | Vista copiada sin reescribir por la estrategia `"passthrough"` (o sin sqlglot) |
 | `VIEW_NOT_REWRITTEN` | `VIEW` | Vista sin traducción fiable, copiada sin reescribir (motivo en `message`) |
