@@ -1,9 +1,9 @@
 """Lector de MariaDB y MySQL: columna del IR → ``CanonicalType`` (R-2 de TY-11).
 
-``BOOLEAN`` llega como ``TINYINT`` con ``display_width=1`` y se lee como entero (el destino decide). El ``JSON`` de
-MariaDB llega como ``LONGTEXT`` y se lee como texto ilimitado (D-2); el de MySQL, como ``JSON``. ``TINYTEXT``, ``TEXT``
-y ``MEDIUMTEXT`` (y sus ``BLOB``) conservan su máximo en bytes; ``LONGTEXT`` y ``LONGBLOB`` son ilimitados (D-5).
-``BIT`` trae los bits en ``precision``.
+``BOOLEAN`` llega como ``TINYINT`` con ``display_width=1`` y se lee como entero (el destino decide); solo un ``BOOL`` o
+``BOOLEAN`` por nombre es booleano. El ``JSON`` de MariaDB llega como ``LONGTEXT`` y se lee como texto ilimitado (D-2);
+el de MySQL, como ``JSON``. ``TINYTEXT``, ``TEXT`` y ``MEDIUMTEXT`` (y sus ``BLOB``) conservan su máximo en bytes;
+``LONGTEXT`` y ``LONGBLOB`` son ilimitados (D-5). ``BIT`` trae los bits en ``precision``.
 """
 
 from __future__ import annotations
@@ -17,8 +17,6 @@ from ._common import binary, decimal, fsp, make, positive, text
 _Rule = Callable[[CanonicalColumn], CanonicalType]
 _INTEGER_BYTES = {
     "TINYINT": 1,
-    "BOOL": 1,
-    "BOOLEAN": 1,
     "SMALLINT": 2,
     "MEDIUMINT": 3,
     "INT": 4,
@@ -88,6 +86,9 @@ def _temporal(kind: TypeKind, time_zone: str) -> _Rule:
 
 _RULES: dict[str, _Rule] = {
     **{name: _integer(size) for name, size in _INTEGER_BYTES.items()},
+    # Solo si el nombre llega así (no del catálogo, que da TINYINT): v1 los trata como booleanos (R-3a).
+    "BOOL": lambda c: make(TypeKind.BOOLEAN, c),
+    "BOOLEAN": lambda c: make(TypeKind.BOOLEAN, c),
     **{name: (lambda c: decimal(c, unsigned=c.unsigned)) for name in ("DECIMAL", "NUMERIC", "DEC", "FIXED")},
     "FLOAT": _float(4),
     "DOUBLE": _float(8),

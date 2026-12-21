@@ -27,6 +27,14 @@ _YEAR_MONTH = re.compile(r"INTERVAL YEAR(?:\((?P<p>\d+)\))? TO MONTH")
 _RULES: dict[str, _Rule] = {
     "NUMBER": decimal,
     "INTEGER": lambda c: make(TypeKind.DECIMAL, c, precision=38, scale=0),
+    # Alias ANSI (R-3a): Oracle los guarda como NUMBER(38), NUMBER(p,s), FLOAT(63) y FLOAT(126); el catálogo da NUMBER y
+    # FLOAT, pero v1 los conoce por nombre.
+    "INT": lambda c: make(TypeKind.DECIMAL, c, precision=38, scale=0),
+    "SMALLINT": lambda c: make(TypeKind.DECIMAL, c, precision=38, scale=0),
+    "NUMERIC": decimal,
+    "DECIMAL": decimal,
+    "REAL": lambda c: make(TypeKind.FLOAT, c, byte_size=8, precision=63),
+    "DOUBLE PRECISION": lambda c: make(TypeKind.FLOAT, c, byte_size=8, precision=126),
     "FLOAT": lambda c: make(TypeKind.FLOAT, c, byte_size=8, precision=positive(c.precision)),
     "BINARY_FLOAT": lambda c: make(TypeKind.FLOAT, c, byte_size=4),
     "BINARY_DOUBLE": lambda c: make(TypeKind.FLOAT, c, byte_size=8),

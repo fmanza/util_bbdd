@@ -4,7 +4,7 @@ Un escritor por familia destino, con la misma firma (``Writer``). Cada uno decid
 comentario DDL, avisos de tipo y si se omite); el resto lo siguen haciendo los transformers. Los textos de v1 están en
 ``_messages_<destino>.py``. No importan v1 (``_compat`` ni ``transformers``).
 
-Destinos con escritor: ninguno todavía (se añaden por etapa desde R-3a).
+Destinos con escritor: PostgreSQL (R-3a).
 """
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ from typing import Protocol
 from ...ir.models import CanonicalColumn
 from ..canonical import CanonicalType
 from ..capabilities import TypeCapabilities
+from . import postgresql
 from ._options import WriterOptions
 from ._result import ColumnType
 
@@ -34,6 +35,6 @@ class Writer(Protocol):
 
 
 #: Familia destino → escritor.
-WRITERS: dict[str, Writer] = {}
+WRITERS: dict[str, Writer] = {"postgresql": postgresql.write}
 
 __all__: list[str] = ["WRITERS", "ColumnType", "Writer", "WriterOptions"]
