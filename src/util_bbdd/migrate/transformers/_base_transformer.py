@@ -15,7 +15,7 @@ import re
 
 from copy import deepcopy
 from dataclasses import replace
-from typing import Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from .._compat.identifier_rules import check_identifier
 from ..ir.models import (
@@ -27,6 +27,9 @@ from ..ir.models import (
     CanonicalView,
     MigrationWarning,
 )
+
+if TYPE_CHECKING:
+    from .._types.engine import TypeWriter
 
 _TYPE_PARAMS = re.compile(r"\([^)]*\)")
 _TYPE_BASE = re.compile(r"[\s(]")
@@ -77,6 +80,12 @@ class BaseTransformer:
     #: Familia del motor destino para la precisión fraccionaria (C-7b de R-0, 9.3.0); ``None``: no se ajusta (pares de
     #: la misma familia, que copian el tipo tal cual).
     _TARGET_FAMILY: ClassVar[str | None] = None
+    #: Motor de tipos v2 (R-3 de TY-11): lo fija el planificador con :meth:`use_type_writer`; ``None``, v1.
+    _type_writer: TypeWriter | None = None
+
+    def use_type_writer(self, writer: TypeWriter) -> None:
+        """Decide el tipo de cada columna con ``writer`` (v2) en lugar de ``_transform_column`` (v1)."""
+        self._type_writer = writer
 
     def transform(self, tables: list[CanonicalTable]) -> list[CanonicalTable]:
         """Transforma todas las tablas al esquema destino."""
@@ -210,7 +219,7 @@ class BaseTransformer:
             if col.name.upper() in pk_set:
                 col.is_primary_key = True
 
-        new_table.columns = [self._transform_column(table.name, col) for col in new_table.columns]
+        new_table.columns = [self._column_for(table.name, col) for col in new_table.columns]
         new_table.primary_key = self._adapt_identifiers(table.name, table.primary_key or [], new_table)
         new_table.indexes = [self._transform_index(table.name, idx, new_table) for idx in table.indexes]
         new_table.foreign_keys = [self._transform_fk(table.name, fk, new_table) for fk in table.foreign_keys]
@@ -283,6 +292,38 @@ class BaseTransformer:
                     proposals=mapping.proposals,
                 )
             )
+
+    def _column_for(self, table_name: str, col: CanonicalColumn) -> CanonicalColumn:
+        """Columna destino: ``_transform_column`` (v1) o, con escritor de tipos, identificador más escritor (v2).
+
+        En v2 el nombre se adapta como en ``_transform_column`` (mismo aviso, antes que los de tipo) y el tipo, el
+        comentario, los avisos de tipo y ``omit`` los decide el escritor (R-3 de TY-11, D-4).
+        """
+        writer = self._type_writer
+        if writer is None:
+            return self._transform_column(table_name, col)
+        new_col = deepcopy(col)
+        adapted, id_warn = check_identifier(col.name, self.MAX_IDENTIFIER_LENGTH)
+        if id_warn:
+            new_col.name = adapted
+            new_col.warnings.append(
+                MigrationWarning(
+                    table=table_name,
+                    column=col.name,
+                    category="IDENTIFIER",
+                    target_type=adapted,
+                    message=id_warn,
+                    severity="WARNING",
+                )
+            )
+        result = writer.column_type(table_name, col)
+        new_col.target_type = result.target_type
+        if result.ddl_comment is not None:
+            new_col.ddl_comment = result.ddl_comment
+        if result.omit:
+            new_col.omit = True
+        new_col.warnings.extend(result.warnings)
+        return new_col
 
     def _transform_column(self, table_name: str, col: CanonicalColumn) -> CanonicalColumn:
         raise NotImplementedError(f"{type(self).__name__} debe implementar _transform_column")

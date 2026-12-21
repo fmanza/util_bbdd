@@ -94,7 +94,7 @@ class OracleToPostgreSQLTransformer(BaseTransformer):
             if col.name.upper() in pk_set:
                 col.is_primary_key = True
 
-        new_table.columns = [self._transform_column(table.name, col) for col in new_table.columns]
+        new_table.columns = [self._column_for(table.name, col) for col in new_table.columns]
         new_table.primary_key = self._adapt_identifiers(table.name, table.primary_key, new_table)
         new_table.indexes = [self._transform_index(table.name, idx, new_table) for idx in table.indexes]
         new_table.foreign_keys = [self._transform_fk(table.name, fk, new_table) for fk in table.foreign_keys]

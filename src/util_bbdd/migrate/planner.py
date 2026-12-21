@@ -26,6 +26,8 @@ from ._compat.type_choices import (
     split_check,
     type_choices as _type_choices,
 )
+from ._types.engine import type_engine, type_writer
+from ._types.writers import WriterOptions
 from .charset import (
     DEFAULT_CHARSET,
     DEFAULT_COLLATION,
@@ -234,6 +236,8 @@ class MigrationPlanner:
 
         self._source_engine = src
         self._target_engine = tgt
+        # Motor de tipos (R-3 de TY-11, privado): UTIL_BBDD_TYPE_ENGINE; un valor no válido falla aquí.
+        self._type_engine = type_engine()
         self._oracle_length_semantics: OracleLengthSemantics = oracle_length_semantics
         self._oracle_max_string_size: OracleMaxStringSize = oracle_max_string_size
         self._number_fallback = number_fallback
@@ -412,6 +416,18 @@ class MigrationPlanner:
         """
         remap = _NUMERIC_FALLBACK_TYPES.get(target_engine.strip().lower(), {})
         return {value: remap.get(value, value) for value in _NUMERIC_FALLBACKS}
+
+    def _writer_options(self) -> WriterOptions:
+        """Opciones de tipos para el escritor de v2, resueltas para el destino como las reciben los transformers."""
+        return WriterOptions(
+            number_fallback=self.number_fallback_choices(self._target_engine)[self._number_fallback],
+            numeric_fallback=self.numeric_fallback_choices(self._target_engine)[self._numeric_fallback],
+            int_display_width=self._int_display_width,
+            charset=self._charset,
+            oracle_length_semantics=self._oracle_length_semantics,
+            oracle_max_string_size=self._oracle_max_string_size,
+            target_version=self._target_version,
+        )
 
     # ─── Pipelines por motor origen ───────────────────────────────────────────
 
@@ -630,6 +646,9 @@ class MigrationPlanner:
         schema: str,
         table_filter: TableFilter | None = None,
     ) -> MigrationPlan:
+        writer = type_writer(self._type_engine, self._source_engine, self._target_engine, self._writer_options())
+        if writer is not None:
+            transformer.use_type_writer(writer)
         if isinstance(transformer, OracleTextMixin):
             transformer.configure_oracle_text(
                 length_semantics=self._oracle_length_semantics, max_string_size=self._oracle_max_string_size

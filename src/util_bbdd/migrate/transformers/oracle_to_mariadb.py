@@ -106,7 +106,7 @@ class OracleToMariaDBTransformer(BaseTransformer):
             if col.name.upper() in pk_set:
                 col.is_primary_key = True
 
-        new_table.columns = [self._transform_column(table.name, col) for col in new_table.columns]
+        new_table.columns = [self._column_for(table.name, col) for col in new_table.columns]
 
         new_table.primary_key = self._adapt_identifiers(table.name, table.primary_key, new_table)
 

@@ -10,6 +10,9 @@ ser deliberado: se regeneran con ``UTIL_BBDD_UPDATE_GATE=1`` y el diff de las fi
   cada destino con cada juego de opciones.
 - G-4: ``type_choices``, ``choice_for``, ``resolve_overrides`` y los ``*_fallback_choices``.
 
+R-3 ejecuta G-1 a G-3 también con el motor de tipos v2 (fixture ``type_engine`` de ``conftest.py``) contra las mismas
+fixtures: solo v1 las regenera. G-4 no pasa por el motor de tipos (``type_choices`` es catálogo) y se ejecuta una vez.
+
 Las fixtures guardan los resultados una vez y los casos que coinciden los referencian (``ref``), para que el JSON
 diga también qué opciones cambian algo.
 """
@@ -29,6 +32,7 @@ from pathlib import Path
 from typing import Any
 
 from util_bbdd.migrate import planner as planner_module
+from util_bbdd.migrate._types.engine import type_engine
 from util_bbdd.migrate.ir import models
 from util_bbdd.migrate.ir.models import CanonicalColumn, CanonicalTable, MigrationPlan, MigrationWarning
 from util_bbdd.migrate.planner import MigrationPlanner
@@ -55,13 +59,13 @@ _EXTRACTORS = (
 
 
 def check_snapshot(name: str, actual: dict[str, Any]) -> None:
-    """Compara ``actual`` con ``migrate_gate/{name}.json`` o, con ``UTIL_BBDD_UPDATE_GATE=1``, lo reescribe.
+    """Compara ``actual`` con ``migrate_gate/{name}.json`` o, con ``UTIL_BBDD_UPDATE_GATE=1`` y v1, lo reescribe.
 
-    El fallo nombra las primeras claves que difieren de ``actual["cases"]`` (o de primer nivel).
+    Con el motor de tipos v2 siempre compara: v2 tiene que reproducir lo de v1, no fijarlo. El fallo nombra las primeras claves que difieren de ``actual["cases"]`` (o de primer nivel).
     """
     path = GATE_DIR / f"{name}.json"
     text = json.dumps(actual, indent=1, ensure_ascii=False, sort_keys=True) + "\n"
-    if os.environ.get(UPDATE_ENV) == "1":
+    if os.environ.get(UPDATE_ENV) == "1" and type_engine() == "v1":
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8", newline="\n")
         return

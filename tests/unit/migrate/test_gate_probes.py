@@ -13,7 +13,7 @@ from . import _gate
 pytestmark = pytest.mark.unit
 
 
-def test_probe_plans() -> None:
+def test_probe_plans(type_engine: str) -> None:
     snapshot = _gate.Deduplicated()
     for source, target in _gate.probe_pairs():
         for name, options in _gate.OPTION_SETS.items():
