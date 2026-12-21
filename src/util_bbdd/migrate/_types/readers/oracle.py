@@ -64,9 +64,12 @@ def _parametrized(column: CanonicalColumn) -> CanonicalType | None:
     """Fechas e intervalos con los parámetros dentro de ``source_type``; ``None`` si no es uno de ellos."""
     name = " ".join(column.source_type.upper().split())
     if match := _TIMESTAMP.fullmatch(name):
-        declared = fsp(int(match["fsp"]), None) if match["fsp"] else None
         zone = "none" if not match["zone"] else ("local" if "LOCAL" in match["zone"] else "offset")
-        return make(TypeKind.DATETIME, column, fsp=fsp(column.fractional_precision, declared), time_zone=zone)
+        # La fracción es la de fractional_precision, que el extractor rellena siempre. Sin ella (IR construido a mano), la
+        # de ``scale``, donde la guarda el catálogo de Oracle (DATA_SCALE), y si tampoco, sin declarar: como v1, que no
+        # leía la ``(n)`` de ``source_type`` (R-5 de TY-11: los transformers sin planificador dan lo mismo que en 9.3.0)
+        fraction = fsp(column.fractional_precision, fsp(column.scale, None))
+        return make(TypeKind.DATETIME, column, fsp=fraction, time_zone=zone)
     if match := _DAY_SECOND.fullmatch(name):
         leading = positive(column.precision) or (int(match["p"]) if match["p"] else None)
         seconds = fsp(column.scale, fsp(int(match["s"]), None) if match["s"] else None)
