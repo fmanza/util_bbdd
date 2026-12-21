@@ -10,10 +10,16 @@ import re
 
 import pytest
 
-from util_bbdd.migrate._compat import identifier_rules, unsigned_ints
+from util_bbdd.migrate._compat import identifier_rules
 from util_bbdd.migrate._compat.type_choices import _MAX_FSP, normalize_type, parse_version
 from util_bbdd.migrate._types import type_capabilities
 from util_bbdd.migrate._types.capabilities import native_type_since
+from util_bbdd.migrate._types.writers import (
+    mariadb as mariadb_writer,
+    oracle as oracle_writer,
+    postgresql as postgresql_writer,
+    sqlserver as sqlserver_writer,
+)
 from util_bbdd.migrate.planner import _NUMBER_FALLBACK_TYPES, _NUMERIC_FALLBACK_TYPES, MigrationPlanner
 from util_bbdd.migrate.transformers import _mariadb_limits, _oracle_strings, _sqlserver_limits
 from util_bbdd.migrate.transformers._base_transformer import _FRACTIONAL_TARGETS
@@ -103,9 +109,16 @@ def test_identifiers(engine: str, limit: int) -> None:
 
 @pytest.mark.parametrize("engine", ENGINES)
 def test_unsigned_integers(engine: str) -> None:
-    # unsigned_ints lista los destinos sin enteros sin signo (toman un tipo mayor)
+    # Los escritores de los destinos sin enteros sin signo llevan su tabla de tipos mayores (_UNSIGNED_WIDER)
+    writers = {
+        "mariadb": mariadb_writer,
+        "mysql": mariadb_writer,
+        "oracle": oracle_writer,
+        "postgresql": postgresql_writer,
+        "sqlserver": sqlserver_writer,
+    }
     assert type_capabilities(engine).unsigned_integers == (engine in ("mariadb", "mysql"))
-    assert set(unsigned_ints._WIDER) == {"oracle", "postgresql", "sqlserver"}
+    assert type_capabilities(engine).unsigned_integers is not hasattr(writers[engine], "_UNSIGNED_WIDER")
 
 
 def test_decimal_precision_as_fallbacks() -> None:

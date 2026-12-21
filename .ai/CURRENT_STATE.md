@@ -165,7 +165,7 @@ en `zensical.toml`, sin `mkdocs.yml` ni plugins de MkDocs; el ZIP offline lo hac
 
 ## Próximos pasos
 
-**Tras v9.4.0** (2026-12-22): R-5 de TY-11 hecho (TY-11 completo). La web sigue en 9.3.0: 9.4.0 no le cambia nada (D-1 de `2026-12-22-release-940`). Pendientes: los 2 errores de mypy de `migrate/_types/readers/{sqlserver,postgresql}.py` («Cannot infer type of lambda»), `_compat/unsigned_ints.py` sin uso en `src`, y en la web los pendientes 4 y 5 de `.ai/HANDOFF.md`.
+**Tras v9.4.0** (2026-12-22): R-5 de TY-11 hecho (TY-11 completo). La web sigue en 9.3.0: 9.4.0 no le cambia nada (D-1 de `2026-12-22-release-940`). Hechos en `develop` el mismo día, sin versión propia: los 2 errores de mypy de `migrate/_types/readers/{sqlserver,postgresql}.py` (venv con mypy 2.4.1, fuera del rango fijado; factoría `_integer`, sesión `2026-12-22-mypy-lambdas-lectores`) y la retirada de `_compat/unsigned_ints.py` (sesión `2026-12-22-retirar-unsigned-ints`). Pendientes: en la web, los 4 y 5 de `.ai/HANDOFF.md` (planes en sus sesiones del 2026-12-22, a la espera de aprobación).
 
 **Tras v9.3.0** (2026-12-21): pendientes de la ola 16 cerrados (`2026-12-20-ola16-pendientes`), TY-11 hasta R-4, límite por fila de MariaDB/MySQL y fallos de `bulk` en Oracle 11. Siguiente: fase W de `2026-12-21-release-930` (util_bbdd_web 3.5.0 fija 9.3.0) y R-5 de TY-11 (retirar `UTIL_BBDD_TYPE_ENGINE=v1`) en la versión siguiente.
 
