@@ -160,7 +160,7 @@
 │    ├── transformers/               # 12 transformers (origen×destino): identificadores, defaults; tipo con v1
 │    ├── _types/                     # Motor de tipos v2 (TY-11, por defecto desde 9.3.0): readers/ → CanonicalType → writers/
 │    ├── emitters/                   # OracleDDLEmitter, MariaDBDDLEmitter, PostgreSQLDDLEmitter, SQLServerDDLEmitter
-│    ├── _compat/                    # type_map_*.py (12 mapas de tipos, motor v1: respaldo UTIL_BBDD_TYPE_ENGINE=v1 hasta R-5)
+│    ├── _compat/                    # identifier_rules, type_choices… (los 12 type_map_*.py de v1 se retiraron en R-5, 9.4.0)
 │    ├── charset.py                  # DEFAULT_COLLATION = utf8mb4_uca1400_ai_ci (MariaDB ≥10.10)
 │    └── reporters/                  # format_plan_markdown, format_plan_text (con rutinas y body)
 │

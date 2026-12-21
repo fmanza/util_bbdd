@@ -16,7 +16,7 @@ pytestmark = pytest.mark.unit
 
 
 @pytest.mark.parametrize(("source", "target"), _gate.golden_pairs())
-def test_tables_ddl_and_warning_keys_match_golden(source: str, target: str, type_engine: str) -> None:
+def test_tables_ddl_and_warning_keys_match_golden(source: str, target: str) -> None:
     plan = _gate.plan_golden(source, target)
     ddl = plan.emit_ddl().splitlines()
     expected = _gate.golden(source)["ddl"][target]
@@ -24,7 +24,7 @@ def test_tables_ddl_and_warning_keys_match_golden(source: str, target: str, type
     assert sorted({f"{w.code}:{w.table}:{w.column}" for w in plan.warnings}) == expected["warnings"]
 
 
-def test_full_warnings_and_fingerprint(type_engine: str) -> None:
+def test_full_warnings_and_fingerprint() -> None:
     snapshot: dict[str, Any] = {
         "cases": {
             f"{source}>{target}": _gate.plan_snapshot(_gate.plan_golden(source, target), statements=False)

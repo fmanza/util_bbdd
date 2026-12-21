@@ -1,8 +1,9 @@
-"""Escritores de tipos (R-3 de TY-11): v2 da lo mismo que v1 en cada destino con escritor.
+"""Escritores de tipos (R-3 de TY-11) y escritor propio de cada transformer (R-5).
 
-- Diferencial: cada tipo origen que conoce v1 hacia el destino (las claves de los textos, más tipos desconocidos), con
+- Diferencial: cada tipo origen con texto hacia el destino (las claves de los textos, más tipos desconocidos), con
   las variantes de atributos que dan los extractores y la puerta no combina (sin longitud, ``(MAX)``, longitudes que no
-  caben, fracciones, sin signo, PK…), da con el escritor lo mismo que el transformer de v1: columnas, avisos y tabla.
+  caben, fracciones, sin signo, PK…), da con el escritor propio del transformer (sus opciones de constructor) lo mismo
+  que con el del planificador con esas opciones: columnas, avisos y tabla. Hasta R-5 la referencia era v1 (D-2).
   Las variantes respetan lo que el catálogo de cada origen puede dar (un ``CHAR`` de Oracle no pasa de 2000; ver
   ``NOTAS.md`` de la sesión, «Equivalencia: qué cubre»).
 - Casos sueltos: ``ENUM`` con comillas y sin valores, tipo desconocido con un nombre raro, texto sin longitud.
@@ -71,7 +72,7 @@ def _to_oracle(source: str) -> Callable[[WriterOptions], BaseTransformer]:
     return factory
 
 
-#: (origen, destino) → transformer de v1 con las opciones del planificador (fallbacks ya resueltos para el destino).
+#: (origen, destino) → transformer con las opciones del planificador (fallbacks ya resueltos para el destino).
 _TRANSFORMERS: dict[tuple[str, str], Callable[[WriterOptions], BaseTransformer]] = {
     ("oracle", "postgresql"): lambda o: OracleToPostgreSQLTransformer(number_fallback=o.number_fallback),
     ("mariadb", "postgresql"): lambda _o: MariaDBToPostgreSQLTransformer(),
@@ -271,20 +272,22 @@ def test_every_v2_target_is_compared() -> None:
 
 
 @pytest.mark.parametrize(("source", "target", "options"), _cases())
-def test_writer_matches_v1(source: str, target: str, options: WriterOptions) -> None:
-    writer = type_writer("v2", source, target, options)
+def test_own_writer_matches_the_planner_writer(source: str, target: str, options: WriterOptions) -> None:
+    """D-2 de R-5: el transformer sin planificador (escritor propio con sus opciones) da lo mismo que con el escritor
+    que le pasaría el planificador con esas opciones."""
+    writer = type_writer(source, target, options)
     assert writer is not None
-    v1 = _TRANSFORMERS[source, target](options)
-    v2 = _TRANSFORMERS[source, target](options)
-    v2.use_type_writer(writer)
+    own = _TRANSFORMERS[source, target](options)
+    planned = _TRANSFORMERS[source, target](options)
+    planned.use_type_writer(writer)
     tables = _tables(source, target)
-    expected = _snapshot(v1.transform(deepcopy(tables)))
-    actual = _snapshot(v2.transform(deepcopy(tables)))
+    expected = _snapshot(own.transform(deepcopy(tables)))
+    actual = _snapshot(planned.transform(deepcopy(tables)))
     differ = [
-        (table["name"], column_v1["source_type"], column_v1, column_v2)
+        (table["name"], column_own["source_type"], column_own, column_planned)
         for t1, table in zip(expected, actual, strict=True)
-        for column_v1, column_v2 in zip(t1["columns"], table["columns"], strict=True)
-        if column_v1 != column_v2
+        for column_own, column_planned in zip(t1["columns"], table["columns"], strict=True)
+        if column_own != column_planned
     ]
     assert not differ, differ[:3]
     assert actual == expected
@@ -293,7 +296,7 @@ def test_writer_matches_v1(source: str, target: str, options: WriterOptions) -> 
 
 def _write(source: str, target: str, column: CanonicalColumn) -> ColumnType:
     options = WriterOptions(number_fallback="DOUBLE PRECISION", numeric_fallback="NUMERIC(38,10)")
-    writer = type_writer("v2", source, target, options)
+    writer = type_writer(source, target, options)
     assert writer is not None
     canonical = read_column(source, column)
     return WRITERS[writer.caps.family](canonical, column, writer.caps, writer.options, source_engine=source, table="T")
@@ -369,7 +372,7 @@ def test_oracle_national_text_keeps_utf8mb4_in_mariadb() -> None:
     assert _write("oracle", "mysql", _column(1, "NCLOB", {})).target_type == "LONGTEXT"
     assert _write("oracle", "mariadb", _column(1, "CLOB", {})).target_type == "LONGTEXT"
     latin1 = WriterOptions(number_fallback="DOUBLE", numeric_fallback="DECIMAL(38,10)", charset="latin1")
-    writer = type_writer("v2", "oracle", "mariadb", latin1)
+    writer = type_writer("oracle", "mariadb", latin1)
     assert writer is not None
     nclob = _column(1, "NCLOB", {})
     assert writer.column_type("T", nclob).target_type == "LONGTEXT CHARACTER SET utf8mb4"

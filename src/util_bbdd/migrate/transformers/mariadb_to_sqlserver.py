@@ -1,7 +1,8 @@
 """Transformer MariaDB → SQL Server.
 
 Responsabilidades:
-  - Mapear tipos MariaDB a sus equivalentes SQL Server usando type_map_mariadb_to_sqlserver.
+  - Tipo de cada columna: el escritor de tipos del par (``_SOURCE_ENGINE``/``_TARGET_ENGINE``, v2 de
+    TY-11), o el del planificador.
   - Verificar longitud de identificadores (max 128 chars en SQL Server).
   - Marcar FKs externas (ref_table fuera del schema) con aviso.
   - Preservar la flag auto_increment; SQLServerDDLEmitter emitirá IDENTITY(1,1).
@@ -11,20 +12,8 @@ Responsabilidades:
 
 from __future__ import annotations
 
-from copy import deepcopy
-
-from .._compat.identifier_rules import MAX_SQLSERVER_IDENTIFIER_LENGTH, check_identifier
-from .._compat.type_map_mariadb_to_sqlserver import resolve_mariadb_type_sqlserver
-from .._compat.unsigned_ints import unsigned_target
-from ..ir.models import (
-    CanonicalColumn,
-    MigrationWarning,
-)
+from .._compat.identifier_rules import MAX_SQLSERVER_IDENTIFIER_LENGTH
 from ._base_transformer import BaseTransformer
-from ._sqlserver_limits import VARBINARY_MAX as _SS_VARBINARY_MAX, mark_max
-
-# NVARCHAR max en SQL Server sin (MAX): 4000 caracteres Unicode
-_SS_NVARCHAR_MAX: int = 4000
 
 
 class MariaDBToSQLServerTransformer(BaseTransformer):
@@ -37,102 +26,8 @@ class MariaDBToSQLServerTransformer(BaseTransformer):
     MAX_IDENTIFIER_LENGTH = MAX_SQLSERVER_IDENTIFIER_LENGTH
     _TARGET_DIALECT = "SQL Server"
     _TARGET_FAMILY = "sqlserver"
-
-    def _transform_column(self, table_name: str, col: CanonicalColumn) -> CanonicalColumn:
-        new_col = deepcopy(col)
-
-        col_name_adapted, id_warn = check_identifier(col.name, self.MAX_IDENTIFIER_LENGTH)
-        if id_warn:
-            new_col.name = col_name_adapted
-            new_col.warnings.append(
-                MigrationWarning(
-                    table=table_name,
-                    column=col.name,
-                    category="IDENTIFIER",
-                    target_type=col_name_adapted,
-                    message=id_warn,
-                    severity="WARNING",
-                )
-            )
-
-        mariadb_base = col.source_type.upper().split("(")[0].strip()
-        mapping = resolve_mariadb_type_sqlserver(mariadb_base)
-
-        if mapping is None:
-            new_col.target_type = "NVARCHAR(MAX)"
-            new_col.ddl_comment = f"-- AVISO: tipo MariaDB '{col.source_type}' desconocido → NVARCHAR(MAX)"
-            new_col.warnings.append(
-                MigrationWarning(
-                    table=table_name,
-                    column=col.name,
-                    category="TYPE",
-                    source_type=col.source_type,
-                    target_type="NVARCHAR(MAX)",
-                    message=f"Tipo MariaDB '{col.source_type}' no reconocido; mapeado a NVARCHAR(MAX)",
-                    severity="WARNING",
-                )
-            )
-            return new_col
-
-        if mariadb_base == "BIT" and (col.precision or 1) == 1:
-            new_col.target_type = "BIT"  # BIT(1) es exacto en SQL Server: sin aviso (D-5, 9.3.0)
-            return new_col
-        target_type = self._resolve_ss_type(mariadb_base, mapping.target_type, col)
-        if col.unsigned and (wider := unsigned_target("sqlserver", mariadb_base)):
-            # TY-05 (9.1.0): el tipo base no cubre el rango sin signo; antes los valores altos fallaban al cargar.
-            new_col.warnings.append(
-                MigrationWarning(
-                    table=table_name,
-                    column=col.name,
-                    category="TYPE",
-                    source_type=f"{mariadb_base} UNSIGNED",
-                    target_type=wider,
-                    message=f"{mariadb_base} UNSIGNED → {wider}: cubre el rango sin signo (en lugar de {target_type})",
-                    severity="INFO",
-                )
-            )
-            target_type = wider
-        new_col.target_type = target_type
-        mark_max(table_name, col, new_col, mapping.target_type)
-
-        self._add_mapping_warning(table_name, col, new_col, mapping)
-
-        return new_col
-
-    def _resolve_ss_type(self, mariadb_base: str, ss_base: str, col: CanonicalColumn) -> str:
-        """Construye el tipo SQL Server con parámetros según el tipo MariaDB fuente."""
-        if mariadb_base == "VARCHAR":
-            length = col.char_length or 255
-            if length > _SS_NVARCHAR_MAX:
-                return "NVARCHAR(MAX)"
-            return f"NVARCHAR({length})"
-
-        if mariadb_base == "CHAR":
-            return f"NCHAR({col.char_length or 1})"
-
-        if mariadb_base == "BINARY":
-            return f"BINARY({col.char_length or 1})"
-
-        if mariadb_base == "VARBINARY":
-            length = col.char_length or 255
-            if length > _SS_VARBINARY_MAX:
-                return "VARBINARY(MAX)"
-            return f"VARBINARY({length})"
-
-        if mariadb_base in ("DECIMAL", "NUMERIC"):
-            p = col.precision or 18
-            s = col.scale or 0
-            return f"{ss_base}({p},{s})"
-
-        if mariadb_base == "ENUM":
-            return "NVARCHAR(255)"
-
-        if mariadb_base == "BIT":
-            # BIT(n > 1), n ≤ 64: la cadena de bits en CHAR(n) (D-5, 9.3.0)
-            return f"CHAR({col.precision})"
-
-        # Tipos fijos o ya con parámetros en ss_base
-        return ss_base
+    _SOURCE_ENGINE = "mariadb"
+    _TARGET_ENGINE = "sqlserver"
 
 
 __all__: list[str] = ["MariaDBToSQLServerTransformer"]

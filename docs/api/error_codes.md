@@ -156,7 +156,6 @@ faltar en uno de ellos: compruébala con `exc.params.get(...)`).
 | `MIGRATE_STORAGE_ENGINE_INVALID` | `InvalidArgumentError` | `engine` | `util_bbdd.migrate.charset` |
 | `MIGRATE_TARGET_ENGINE_UNSUPPORTED` | `InvalidArgumentError` | `engine`, `supported` | `util_bbdd.migrate.planner` |
 | `MIGRATE_TARGET_VERSION_INVALID` | `InvalidArgumentError` | `target_version` | `util_bbdd.migrate._compat.type_choices` |
-| `MIGRATE_TYPE_ENGINE_INVALID` | `InvalidArgumentError` | `supported`, `value` | `util_bbdd.migrate._types.engine` |
 | `MIGRATE_TYPE_OVERRIDE_INVALID` | `InvalidArgumentError` | `source_engine`, `source_type`, `target_engine`, `target_type`, `valid` | `util_bbdd.migrate._compat.type_choices` |
 | `MIGRATE_TYPE_OVERRIDE_NEEDS_EXTENDED` | `InvalidArgumentError` | `source_types`, `target_type` | `util_bbdd.migrate.planner` |
 | `MIGRATE_TYPE_OVERRIDE_NOT_TEXT` | `InvalidArgumentTypeError` | `source_type`, `target_type` | `util_bbdd.migrate._compat.type_choices` |

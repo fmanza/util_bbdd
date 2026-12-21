@@ -12,7 +12,7 @@ es la vista panorámica.
 
 ## En curso (`develop`)
 
-Tras v9.3.0 queda R-5 de TY-11: retirar el motor de tipos anterior (`UTIL_BBDD_TYPE_ENGINE=v1`). Lo que se añada a `develop` antes del próximo tag aparecerá en el
+Tras v9.3.0: R-5 de TY-11 retira el motor de tipos anterior (`UTIL_BBDD_TYPE_ENGINE`), para 9.4.0. Lo que se añada a `develop` antes del próximo tag aparecerá en el
 [CHANGELOG](https://github.com/fmanza/util_bbdd/blob/main/CHANGELOG.md).
 
 ### Limitaciones conocidas de los drivers

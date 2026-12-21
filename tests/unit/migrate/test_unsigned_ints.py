@@ -46,9 +46,9 @@ CASES = [
 
 @pytest.mark.parametrize(("transformer", "base", "signed", "unsigned"), CASES)
 def test_unsigned_integers_get_a_wider_type(transformer: type, base: str, signed: str, unsigned: str) -> None:
-    assert transformer()._transform_column("t", _column(base, unsigned=False)).target_type == signed
+    assert transformer()._column_for("t", _column(base, unsigned=False)).target_type == signed
 
-    column = transformer()._transform_column("t", _column(base, unsigned=True))
+    column = transformer()._column_for("t", _column(base, unsigned=True))
 
     assert column.target_type == unsigned
     assert any(w.severity == "INFO" and "UNSIGNED" in w.message for w in column.warnings)
@@ -56,7 +56,7 @@ def test_unsigned_integers_get_a_wider_type(transformer: type, base: str, signed
 
 @pytest.mark.parametrize("transformer", [MariaDBToPostgreSQLTransformer, MariaDBToSQLServerTransformer])
 def test_tinyint_unsigned_already_fits(transformer: type) -> None:
-    column = transformer()._transform_column("t", _column("TINYINT", unsigned=True))
+    column = transformer()._column_for("t", _column("TINYINT", unsigned=True))
     assert column.target_type == "SMALLINT"
     assert not any("UNSIGNED" in w.message for w in column.warnings)
 

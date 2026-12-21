@@ -6,13 +6,11 @@ número de avisos, para que la misma decisión se avise igual venga del motor qu
 
 from __future__ import annotations
 
-from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
 from util_bbdd.migrate.ir.models import CanonicalColumn
-from util_bbdd.migrate.transformers._base_transformer import BaseTransformer
 from util_bbdd.migrate.transformers.mariadb_to_oracle import MariaDBToOracleTransformer
 from util_bbdd.migrate.transformers.mariadb_to_sqlserver import MariaDBToSQLServerTransformer
 from util_bbdd.migrate.transformers.oracle_to_mariadb import OracleToMariaDBTransformer
@@ -23,7 +21,7 @@ from util_bbdd.migrate.transformers.postgresql_to_oracle import PostgreSQLToOrac
 from util_bbdd.migrate.transformers.postgresql_to_sqlserver import PostgreSQLToSQLServerTransformer
 from util_bbdd.migrate.transformers.sqlserver_to_oracle import SQLServerToOracleTransformer
 
-from .test_r0_ola1_limits import _column, _transform
+from .test_r0_ola1_limits import _transform
 
 
 def _type_warnings(column: CanonicalColumn) -> list[tuple[str, str]]:
@@ -54,37 +52,15 @@ def test_oracle_overflow_gives_one_warning_with_the_final_type(
     assert [w.code for w in column.warnings] == ["ORACLE_LENGTH_EXCEEDED"]
 
 
-def test_mapping_warning_uses_the_final_type_when_the_resolver_changes_it() -> None:
-    col = _column("VARCHAR", char_length=70000)
-    new_col = _column("VARCHAR", char_length=70000)
-    new_col.target_type = "LONGTEXT"
-    mapping = SimpleNamespace(
-        target_type="VARCHAR",
-        warning_msg="VARCHAR mapeado a VARCHAR",
-        severity="INFO",
-        proposals=(),
-        requires_ddl_comment=True,
-        ddl_comment="-- AVISO: VARCHAR → VARCHAR",
-    )
-    BaseTransformer._add_mapping_warning("T", col, new_col, mapping)
-    assert [w.message for w in new_col.warnings] == ["VARCHAR(70000) mapeado a LONGTEXT"]
-    assert new_col.ddl_comment is None  # el comentario del mapa describe otro tipo
-
-
-def test_mapping_warning_is_not_repeated_after_a_limit_warning() -> None:
-    col = _column("VARCHAR", char_length=70000)
-    new_col = _transform(PostgreSQLToMariaDBTransformer(), "CHARACTER VARYING", char_length=70000)
-    before = list(new_col.warnings)
-    mapping = SimpleNamespace(
-        target_type="VARCHAR",
-        warning_msg="otro aviso",
-        severity="WARNING",
-        proposals=(),
-        requires_ddl_comment=False,
-        ddl_comment=None,
-    )
-    BaseTransformer._add_mapping_warning("T", col, new_col, mapping)
-    assert new_col.warnings == before
+def test_limit_warning_is_the_only_type_warning() -> None:
+    """C-18: un texto que no cabe da un solo aviso de tipo, con el tipo final (hasta R-5 de TY-11, en v1 lo garantizaba
+    ``_add_mapping_warning``; ahora lo decide el escritor)."""
+    column = _transform(PostgreSQLToMariaDBTransformer(), "CHARACTER VARYING", char_length=70000)
+    assert column.target_type == "LONGTEXT"
+    warnings = _type_warnings(column)
+    assert len(warnings) == 1
+    assert warnings[0][0] == "WARNING"
+    assert "LONGTEXT" in warnings[0][1]
 
 
 # ── C-8: texto variable > 4000 → SQL Server, el mismo aviso desde los tres orígenes ──
