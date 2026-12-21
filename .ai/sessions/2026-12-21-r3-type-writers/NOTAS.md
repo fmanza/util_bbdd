@@ -160,3 +160,54 @@ el DDL no es válido. v2 lo reproduce. Se corrige junto a las de D-5.
 - Integración contra el banco con `UTIL_BBDD_TYPE_ENGINE=v2` (PostgreSQL, SQL Server, MariaDB y MySQL ya en v2):
   75 passed en 111 s.
 - Suite completa: 9108 passed, 836 skipped (`build/logs/r3c_pytest.txt`). ruff y mypy (426 ficheros) limpios.
+
+## R-3d · Oracle (2026-12-21)
+
+### Qué se hizo
+
+- `writers/oracle.py` y `writers/_messages_oracle.py`: 113 textos de MariaDB, SQL Server y PostgreSQL.
+- `V2_TARGETS` tiene ya los cinco destinos. Con `UTIL_BBDD_TYPE_ENGINE=v2`, todo plan entre motores distintos usa
+  escritor; MariaDB ↔ MySQL sigue en v1 (copia el tipo completo).
+- El escritor reproduce `OracleTextMixin` sin importarlo. Los límites salen de `TypeCapabilities`, que se construye
+  con `oracle_max_string_size` y `oracle_length_semantics`:
+  - `VARCHAR2`: 4000 o 32767;
+  - `NVARCHAR2`: la mitad;
+  - `RAW`: 2000 o 32767;
+  - `CHAR`: 2000 y `NCHAR`: 1000.
+- La prueba diferencial compara 4 pares más (MariaDB, MySQL, SQL Server y PostgreSQL → Oracle). Cada uno se prueba con
+  `MAX_STRING_SIZE` 4000/32767 y semántica `CHAR`/`BYTE`. Las longitudes añaden las fronteras del aviso `INFO` de
+  `VARCHAR2(n CHAR)`: 1000/1001 en `STANDARD` y 8191/8192 en `EXTENDED`.
+
+### Reglas del escritor
+
+- Hay dos formatos de aviso por longitud, los dos con código `ORACLE_LENGTH_EXCEEDED` y `proposals` para `EXTENDED`:
+  - `_overflow`, el del mixin: «supera el límite de NVARCHAR2 en Oracle (2000)». Lo usan `CHAR`/`NCHAR`,
+    `NVARCHAR2`, `BINARY` y `BIT VARYING`;
+  - `_lob_overflow`, el de los transformers: «supera límite Oracle (4000)» y «supera límite VARCHAR2 Oracle (4000)»
+    desde MariaDB. Lo usan el texto variable y `VARBINARY`.
+- Los avisos de longitud llevan el nombre original de la columna (`original_name`), como en v1. El resto lleva el
+  nombre de la columna.
+- Ramas por familia donde v1 difiere por origen:
+  - fecha y hora: desde MariaDB, `DATETIME` → `TIMESTAMP(n)` o `DATE` y `TIMESTAMP` sin zona; desde SQL Server y
+    PostgreSQL, `TIMESTAMP(n)`; `TIMESTAMP WITH TIME ZONE` para `DATETIMEOFFSET` y la zona de PostgreSQL;
+  - `CHAR` de MariaDB va a `CHAR(n)` sin comprobar el límite (cabe siempre);
+  - `BIT` de MariaDB va a número o `RAW`; el de PostgreSQL, a la cadena de bits como texto;
+  - `DECIMAL`/`NUMERIC` sin precisión desde PostgreSQL toman `numeric_fallback`.
+- `ENUM`/`SET` de MariaDB van a `VARCHAR2(255)` también sin valores.
+- Por nombre (`_BY_NAME`, 16):
+  - de MariaDB: `REAL` (D-5) y `TINYBLOB`/`BLOB`/`MEDIUMBLOB` → `BLOB` (D-5);
+  - de SQL Server: `SMALLDATETIME` → `DATE`, distinto de un `DATETIME2(0)`;
+  - de PostgreSQL: red (4) y geometría (7).
+
+### Verificación
+
+- Mutaciones:
+  - `proposals` con `<` en lugar de `<=`: falla la puerta en v2 y la diferencial (8);
+  - `DATETIME` de MariaDB con fracciones 0 a `TIMESTAMP(0)`: fallan las dos (9);
+  - aviso `INFO` de `VARCHAR2(n CHAR)` con `<`: no lo detectaba ninguna. Tras añadir 1000/1001 y 8191/8192 a las
+    longitudes, falla la diferencial (6).
+- Pruebas de `types`, puerta G-1 a G-3 en v1 y v2 y códigos de error: 532 passed. ruff y mypy (428 ficheros) limpios.
+- Integración contra el banco con `UTIL_BBDD_TYPE_ENGINE=v2` (los cinco destinos en v2): 75 passed en 120 s.
+- Suite completa: 9128 passed y 1 fallo, `test_warning_codes`. El test reconoce por nombre los `_warning(vista, code,
+  …)` del transpilador, y el ayudante del escritor se llamaba igual. Renombrado a `_length_warning`; después,
+  `tests/unit/migrate` da 2644 passed y la suite completa, 9129 passed y 836 skipped (`build/logs/r3d_pytest_2.txt`).
