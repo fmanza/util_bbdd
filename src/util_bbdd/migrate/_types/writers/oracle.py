@@ -14,8 +14,6 @@ Las fracciones de segundo del origen las ajusta después el transformer (``_appl
 
 from __future__ import annotations
 
-import math
-
 from dataclasses import dataclass, field, replace
 
 from ...ir.models import CanonicalColumn, MigrationWarning, WarningCode, WarningSeverity
@@ -276,10 +274,10 @@ def _binary(canonical: CanonicalType, column: CanonicalColumn, limits: _Limits, 
 
 
 def _bits(canonical: CanonicalType, column: CanonicalColumn, limits: _Limits, family: str, table: str) -> _Decision:
-    """``BIT`` de MariaDB a número o bytes; ``BIT``/``BIT VARYING`` de PostgreSQL, a la cadena de bits como texto."""
+    """``BIT(1)`` de MariaDB a número; el resto de cadenas de bits, a texto ``'0'``/``'1'`` (D-5, 9.3.0)."""
     bits = canonical.length or 1
-    if family == "mariadb":
-        return _Decision("NUMBER(1,0)" if bits == 1 else f"RAW({math.ceil(bits / 8)})")
+    if family == "mariadb" and bits == 1:
+        return _Decision("NUMBER(1,0)")
     if canonical.fixed:
         return _fixed_char(bits, f"BIT({bits})", column, limits, table, national=False)
     if bits > limits.varchar2:

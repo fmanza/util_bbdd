@@ -1,7 +1,8 @@
 """Correcciones de tipos de v1 antes de R-4 (sesión ``2026-12-21-fix-v1-tipos``, util_bbdd 9.3.0).
 
 Cada caso se comprueba en v1 (transformer) y en v2 (escritor de tipos, ``UTIL_BBDD_TYPE_ENGINE=v2``): las dos vías
-tienen que dar lo mismo. F-1 (collation) está en ``test_r0_ola3_design.py`` y en la integración.
+tienen que dar lo mismo. F-1 (collation) está en ``test_r0_ola3_design.py`` y en la integración. F-4 (``BIT VARYING``
+grande hacia MariaDB/MySQL) lo sustituyó D-5 antes de publicarse: ``test_cadenas_de_bits.py``.
 """
 
 from __future__ import annotations
@@ -19,7 +20,6 @@ from util_bbdd.migrate.transformers.mariadb_to_sqlserver import MariaDBToSQLServ
 from util_bbdd.migrate.transformers.oracle_to_mariadb import OracleToMariaDBTransformer
 from util_bbdd.migrate.transformers.oracle_to_postgresql import OracleToPostgreSQLTransformer
 from util_bbdd.migrate.transformers.oracle_to_sqlserver import OracleToSQLServerTransformer
-from util_bbdd.migrate.transformers.postgresql_to_mariadb import PostgreSQLToMariaDBTransformer
 
 pytestmark = pytest.mark.unit
 
@@ -87,20 +87,3 @@ def test_real_keeps_eight_bytes(source: str, target: str) -> None:
     options = WriterOptions(number_fallback="DOUBLE", numeric_fallback="DOUBLE")
     for column in _both(transformer_cls(), source, target, _column("REAL"), options):
         assert column.target_type == expected
-
-
-@pytest.mark.parametrize(("bits", "expected"), [(524_256, "VARBINARY(65532)"), (524_264, "LONGBLOB")])
-@pytest.mark.parametrize("target", ["mariadb", "mysql"])
-def test_long_bit_varying_fits_mariadb(target: str, bits: int, expected: str) -> None:
-    """F-4: ``BIT VARYING(n)`` → ``VARBINARY(ceil(n/8))`` hasta 65 532 bytes y ``LONGBLOB`` por encima (con aviso).
-
-    Antes ``VARBINARY(65533)`` o más, que MariaDB/MySQL rechazan (error 1074).
-    """
-    options = WriterOptions(number_fallback="DOUBLE", numeric_fallback="DECIMAL(38,10)")
-    transformer = PostgreSQLToMariaDBTransformer(numeric_fallback="DECIMAL(38,10)")
-    for column in _both(transformer, "postgresql", target, _column("BIT VARYING", char_length=bits), options):
-        assert column.target_type == expected
-        if expected == "LONGBLOB":
-            [warning] = column.warnings
-            assert (warning.severity, warning.target_type) == ("WARNING", "LONGBLOB")
-            assert warning.message == "VARBINARY(65533) supera el máximo de MariaDB/MySQL; mapeado a LONGBLOB"

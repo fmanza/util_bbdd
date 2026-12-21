@@ -178,11 +178,11 @@ class TestBitResolution:
         result = t.transform([_table("t", [_col("c", "BIT", char_length=8)])])
         assert result[0].columns[0].target_type == "BIT(8)"
 
-    def test_bit_varying_to_varbinary(self) -> None:
+    def test_bit_varying_to_varchar(self) -> None:
         t = PostgreSQLToMariaDBTransformer()
         result = t.transform([_table("t", [_col("c", "BIT VARYING", char_length=16)])])
-        # 16 bits = 2 bytes → VARBINARY(2)
-        assert result[0].columns[0].target_type == "VARBINARY(2)"
+        # La cadena de bits como texto: un carácter por bit (D-5, 9.3.0; antes VARBINARY(2))
+        assert result[0].columns[0].target_type == "VARCHAR(16)"
 
 
 # ── Identifier truncation (MariaDB limit 64) ──────────────────────────────────

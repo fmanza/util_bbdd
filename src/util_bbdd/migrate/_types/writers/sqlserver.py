@@ -117,6 +117,8 @@ def write(
         return omitted(message, column, table)
     if family == "oracle" and base == "NUMBER":
         return _oracle_number(canonical, column, options, table)
+    if canonical.kind is TypeKind.BITS and canonical.fixed and (canonical.length or 1) == 1:
+        return ColumnType(target_type="BIT")  # BIT(1) es exacto en SQL Server: sin aviso (D-5, 9.3.0)
     named = _BY_NAME.get((family, base))
     decision = _Decision(named) if named else _by_kind(canonical, column, caps, options, family, base, table)
     if named is None and canonical.kind is TypeKind.INTEGER and canonical.unsigned:
@@ -206,16 +208,16 @@ def _binary(canonical: CanonicalType, caps: TypeCapabilities, table: str, name: 
 
 
 def _bits(canonical: CanonicalType, caps: TypeCapabilities, table: str, name: str, label: str) -> _Decision:
-    """``BIT(n)`` va a ``BIT`` (con su aviso); ``BIT VARYING(n)`` a los bytes que ocupa (``VARBINARY``)."""
-    if canonical.fixed:
-        return _Decision("BIT")
-    limit = caps.varbinary_max
+    """La cadena de bits como texto: ``BIT(n > 1)`` → ``CHAR(n)``, ``BIT VARYING(n)`` → ``VARCHAR(n)`` (D-5, 9.3.0).
+
+    SQL Server no tiene cadenas de bits; ``BIT(1)`` ya salió en :func:`write`. Por encima de 8000, ``VARCHAR(MAX)``.
+    """
+    limit = caps.char_max if canonical.fixed else caps.varchar_max
     assert limit is not None
     bits = canonical.length or 1
-    size = max(1, (bits + 7) // 8)
-    if size > limit:
-        return _too_long(table, name, f"{label}({bits})", _MAX_BINARY, limit)
-    return _Decision(f"VARBINARY({size})")
+    if bits > limit:
+        return _too_long(table, name, f"{label}({bits})", "VARCHAR(MAX)", limit)
+    return _Decision(f"{'CHAR' if canonical.fixed else 'VARCHAR'}({bits})")
 
 
 def _decimal(

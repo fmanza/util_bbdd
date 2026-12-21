@@ -222,17 +222,13 @@ def _binary(canonical: CanonicalType, column: CanonicalColumn, caps: TypeCapabil
 def _bits(
     canonical: CanonicalType, column: CanonicalColumn, caps: TypeCapabilities, options: WriterOptions, table: str
 ) -> _Decision:
-    """``BIT(n)`` nativo hasta 64 (texto con la cadena de bits por encima); ``BIT VARYING(n)``, sus bytes en binario."""
+    """``BIT(n)`` nativo hasta 64; por encima, y ``BIT VARYING(n)``, la cadena de bits como texto (D-5, 9.3.0)."""
     bits = canonical.length or 1
     assert caps.bit_max is not None and caps.varchar_max is not None and caps.char_max is not None
-    assert caps.varbinary_max is not None
     if not canonical.fixed:
-        size = max(1, (bits + 7) // 8)
-        if size <= caps.varbinary_max:
-            return _Decision(f"VARBINARY({size})")
-        # Más de 524 256 bits: LONGBLOB con el aviso del binario que no cabe (corrección F-4, 9.3.0)
-        message = f"VARBINARY({size}) supera el máximo de MariaDB/MySQL; mapeado a {_LONGBLOB}"
-        return _Decision(_LONGBLOB, [type_warning(table, column, _LONGBLOB, message, "WARNING")])
+        warnings: list[MigrationWarning] = []
+        target = _text_type(bits, False, options.charset, caps.varchar_max, caps.char_max, table, column, warnings)
+        return _Decision(target, warnings)
     if bits <= caps.bit_max:
         return _Decision(f"BIT({bits})")
     # MariaDB/MySQL rechazan BIT(n > 64) (error 1439): la cadena de bits como texto, como hacia Oracle (C-19 de R-0)

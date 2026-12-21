@@ -318,10 +318,10 @@ MESSAGES: dict[tuple[str, str], Message] = {
         "BIT", warning="BIT(n) PostgreSQL mapeado a BIT(n) MariaDB; verificar semántica de comparaciones"
     ),
     ("postgresql", "BIT VARYING"): Message(
-        "VARBINARY",
-        warning="BIT VARYING PostgreSQL mapeado a VARBINARY(n) MariaDB; sin tipo BIT VARYING nativo",
+        "VARCHAR",
+        warning="BIT VARYING PostgreSQL mapeado a VARCHAR(n) MariaDB; sin tipo BIT VARYING nativo, almacena representación '0'/'1'",
         severity="WARNING",
-        ddl_comment="-- AVISO: BIT VARYING → VARBINARY(n); almacena representación binaria",
+        ddl_comment="-- AVISO: BIT VARYING → VARCHAR(n); representación textual de bits",
         requires_ddl_comment=True,
     ),
     ("postgresql", "OID"): Message(

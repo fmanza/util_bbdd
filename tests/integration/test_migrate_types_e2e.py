@@ -262,7 +262,8 @@ def test_postgresql_long_text_fits_mariadb(pair: tuple[str, str]) -> None:
 @pytest.mark.parametrize("pair", [("postgresql", "sqlserver")], indirect=True, ids=["postgresql-sqlserver"])
 def test_postgresql_long_types_fit_sqlserver(pair: tuple[str, str]) -> None:
     """C-10 y § 3.3 de R-0 (9.3.0): ``CHARACTER(5000)`` → ``NVARCHAR(MAX)``, ``BIT VARYING(64008)`` →
-    ``VARBINARY(MAX)`` y ``OID`` → ``BIGINT`` (antes DDL inválido, o desbordaba por encima de 2^31 - 1)."""
+    ``VARCHAR(MAX)`` (la cadena de bits como texto desde D-5) y ``OID`` → ``BIGINT`` (antes DDL inválido, o desbordaba
+    por encima de 2^31 - 1)."""
     source, target = pair
     _run(
         source, SRC, ["CREATE TABLE zzvw_ty_pgss (id INT PRIMARY KEY, c CHARACTER(5000), bv BIT VARYING(64008), o OID)"]
@@ -270,7 +271,7 @@ def test_postgresql_long_types_fit_sqlserver(pair: tuple[str, str]) -> None:
 
     table, columns = _plan_table(source, target, "zzvw_ty_pgss")
 
-    assert [columns[k].target_type for k in ("c", "bv", "o")] == ["NVARCHAR(MAX)", "VARBINARY(MAX)", "BIGINT"]
+    assert [columns[k].target_type for k in ("c", "bv", "o")] == ["NVARCHAR(MAX)", "VARCHAR(MAX)", "BIGINT"]
     engine = _engine(target, DST)
     try:
         q = engine.dialect.identifier_preparer.quote
@@ -470,11 +471,12 @@ def test_oracle_text_keeps_the_planner_collation(target: str, charset: str, coll
     "pair", [("postgresql", "mariadb"), ("postgresql", "mysql")], indirect=True, ids=["pg-mariadb", "pg-mysql"]
 )
 def test_postgresql_long_bit_varying_fits_mariadb(pair: tuple[str, str]) -> None:
-    """Corrección F-4 (9.3.0): ``BIT VARYING(600000)`` (75 000 bytes) → ``LONGBLOB``; antes ``VARBINARY(75000)``, que
-    MariaDB/MySQL rechazan (error 1074: el máximo es 65 532)."""
+    """D-5 (9.3.0): ``BIT VARYING(n)`` → la cadena de bits como texto: ``VARCHAR(n)`` o, si no cabe con el charset,
+    ``LONGTEXT``. Antes ``VARBINARY(ceil(n/8))`` (``VARBINARY(75000)``, que MariaDB/MySQL rechazan con el error 1074;
+    F-4 lo llevó a ``LONGBLOB``) y el volcado no podía llenarlo."""
     source, target = pair
     _run(source, SRC, ["CREATE TABLE zzvw_ty_bv (id INT PRIMARY KEY, b BIT VARYING(600000), s BIT VARYING(16))"])
 
     _table, columns = _plan_table(source, target, "zzvw_ty_bv")
 
-    assert [columns[k].target_type for k in ("b", "s")] == ["LONGBLOB", "VARBINARY(2)"]
+    assert [columns[k].target_type for k in ("b", "s")] == ["LONGTEXT", "VARCHAR(16)"]

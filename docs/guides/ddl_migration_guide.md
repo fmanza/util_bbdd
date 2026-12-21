@@ -212,14 +212,26 @@ planner = MigrationPlanner("mariadb", "oracle", column_overrides={"PEDIDOS.BAJA"
     relleno con espacios. Un `VARCHAR(n)` que no cabe pasa a `LONGTEXT`. El límite es `(65535 - 3) / bytes por
     carácter` del `charset` del planificador: 16383 en `utf8mb4`, 21844 en `utf8` y 65532 en `latin1`. Lo cumplen
     Oracle, SQL Server y PostgreSQL como origen.
-  - **`VARBINARY`** admite hasta 65532 bytes. Por encima pasa a `LONGBLOB`, también el `BIT VARYING(n)` de PostgreSQL
-    de más de 524 256 bits, que se guarda en `ceil(n/8)` bytes (9.3.0; antes el DDL fallaba).
+  - **`VARBINARY`** admite hasta 65532 bytes. Por encima pasa a `LONGBLOB`.
   - **Límite por fila**: MariaDB y MySQL limitan también la **fila** a 65535 bytes (suma de las columnas `VARCHAR`), y
     eso no se comprueba. Una tabla con muchas columnas de texto largas puede necesitar que elijas `TEXT` en algunas.
-  - **SQL Server**: `VARBINARY(n)` por encima de 8000 pasa a `VARBINARY(MAX)`, venga de Oracle (`RAW` con `EXTENDED`),
-    MariaDB o PostgreSQL (`BIT VARYING`). `CHARACTER(n)` de PostgreSQL por encima de 4000 pasa a `NVARCHAR(MAX)`.
+  - **SQL Server**: `VARBINARY(n)` por encima de 8000 pasa a `VARBINARY(MAX)`, venga de Oracle (`RAW` con `EXTENDED`)
+    o de MariaDB. `CHARACTER(n)` de PostgreSQL por encima de 4000 pasa a `NVARCHAR(MAX)`.
   - **`BIT(n)` de PostgreSQL a MariaDB/MySQL**: hasta `BIT(64)` se mantiene; por encima pasa a `CHAR(n)` (o
     `VARCHAR(n)` por encima de 255) con la cadena de bits (`'0101…'`).
+- **Cadenas de bits (9.3.0)**: si el destino no tiene un tipo de bits que las admita, van como texto `'0'`/`'1'`
+  (`'0101…'`). El texto conserva la longitud exacta y los ceros a la izquierda, y el volcado las copia tal cual.
+
+  | Origen | SQL Server | Oracle | MariaDB/MySQL | PostgreSQL |
+  |---|---|---|---|---|
+  | `BIT(1)` de MariaDB/MySQL | `BIT` | `NUMBER(1,0)` | — | `BIT(1)` |
+  | `BIT(n > 1)` de MariaDB/MySQL | `CHAR(n)` | `CHAR(n)` | — | `BIT(n)` |
+  | `BIT(1)` de PostgreSQL | `BIT` | `CHAR(1)` | `BIT(1)` | — |
+  | `BIT(n > 1)` de PostgreSQL | `CHAR(n)`; por encima de 8000, `VARCHAR(MAX)` | `CHAR(n)`; por encima de 2000, `VARCHAR2`/`CLOB` | `BIT(n)` hasta 64; por encima, `CHAR(n)`/`VARCHAR(n)` | — |
+  | `BIT VARYING(n)` de PostgreSQL | `VARCHAR(n)`; por encima de 8000, `VARCHAR(MAX)` | `VARCHAR2(n)`; por encima del límite, `CLOB` | `VARCHAR(n)`; si no cabe con el `charset`, `LONGTEXT` | — |
+
+  Hasta 9.2.x, `BIT(n > 1)` iba a SQL Server como `BIT` y perdía los bits. `BIT(n > 1)` de MariaDB iba a Oracle como
+  `RAW`, y `BIT VARYING` iba a `VARBINARY` en SQL Server y MariaDB. El volcado de esos casos fallaba.
 - **Otros cambios de tipo por defecto en 9.3.0**:
 
   | Par | Origen | Hasta 9.2.x | Desde 9.3.0 | Motivo |

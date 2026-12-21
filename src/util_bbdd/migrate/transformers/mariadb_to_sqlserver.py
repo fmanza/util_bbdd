@@ -74,6 +74,9 @@ class MariaDBToSQLServerTransformer(BaseTransformer):
             )
             return new_col
 
+        if mariadb_base == "BIT" and (col.precision or 1) == 1:
+            new_col.target_type = "BIT"  # BIT(1) es exacto en SQL Server: sin aviso (D-5, 9.3.0)
+            return new_col
         target_type = self._resolve_ss_type(mariadb_base, mapping.target_type, col)
         if col.unsigned and (wider := unsigned_target("sqlserver", mariadb_base)):
             # TY-05 (9.1.0): el tipo base no cubre el rango sin signo; antes los valores altos fallaban al cargar.
@@ -123,6 +126,10 @@ class MariaDBToSQLServerTransformer(BaseTransformer):
 
         if mariadb_base == "ENUM":
             return "NVARCHAR(255)"
+
+        if mariadb_base == "BIT":
+            # BIT(n > 1), n ≤ 64: la cadena de bits en CHAR(n) (D-5, 9.3.0)
+            return f"CHAR({col.precision})"
 
         # Tipos fijos o ya con parámetros en ss_base
         return ss_base

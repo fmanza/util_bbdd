@@ -22,7 +22,7 @@ from ..ir.models import (
     MigrationWarning,
 )
 from ._base_transformer import BaseTransformer
-from ._mariadb_limits import BIT_MAX as _BIT_MAX, binary_type, text_type
+from ._mariadb_limits import BIT_MAX as _BIT_MAX, text_type
 
 
 class PostgreSQLToMariaDBTransformer(BaseTransformer):
@@ -175,11 +175,12 @@ class PostgreSQLToMariaDBTransformer(BaseTransformer):
             return target
 
         if pg_base == "BIT VARYING":
-            # VARBINARY(ceil(n/8)), mínimo 1 byte; por encima de 65532 bytes, LONGBLOB con aviso (corrección F-4,
-            # 9.3.0: antes VARBINARY(n) que MariaDB/MySQL rechazan con el error 1074)
+            # La cadena de bits como texto ('0101…'), como BIT(n > 64): VARCHAR(n) o, si no cabe con el charset,
+            # LONGTEXT con aviso (D-5, 9.3.0; antes VARBINARY(ceil(n/8)), que el volcado no podía llenar)
             length = col.char_length or 1
-            byte_len = max(1, (length + 7) // 8)
-            return binary_type(byte_len, fixed=False, table=table_name, column=col, warnings=warnings)
+            return text_type(
+                length, fixed=False, charset=self._charset, table=table_name, column=col, warnings=warnings
+            )
 
         # Tipos fijos (mariadb_base ya contiene el tipo completo, ej. "TINYINT(1)", "DATETIME(6)")
         return mariadb_base

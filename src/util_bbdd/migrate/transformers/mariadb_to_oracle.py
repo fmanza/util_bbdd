@@ -11,8 +11,6 @@ Responsabilidades:
 
 from __future__ import annotations
 
-import math
-
 from copy import deepcopy
 
 from .._compat.identifier_rules import MAX_ORACLE_IDENTIFIER_LENGTH
@@ -174,11 +172,11 @@ class MariaDBToOracleTransformer(OracleTextMixin, BaseTransformer):
         return f"RAW({length})"
 
     def _resolve_bit_type(self, col: CanonicalColumn) -> str:
-        """Resuelve BIT(n): NUMBER(1,0) para n=1, RAW(ceil(n/8)) para n>1."""
+        """Resuelve BIT(n): NUMBER(1,0) para n=1; CHAR(n) con la cadena de bits para n>1 (n ≤ 64, D-5 de 9.3.0)."""
         n = col.precision or 1
         if n == 1:
             return "NUMBER(1,0)"
-        return f"RAW({math.ceil(n / 8)})"
+        return f"CHAR({n})"
 
     def _extra_fk_warnings(self, table_name: str, fk: CanonicalFK, target_table: CanonicalTable) -> None:
         if fk.on_update and fk.on_update.upper() not in ("NO ACTION", "RESTRICT", ""):

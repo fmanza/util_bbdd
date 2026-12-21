@@ -156,11 +156,12 @@ class TestSQLServerLimits:
             "VARBINARY(9000) supera el límite de SQL Server (8000); mapeado a VARBINARY(MAX)"
         ]
 
-    @pytest.mark.parametrize(("bits", "expected"), [(64000, "VARBINARY(8000)"), (64001, "VARBINARY(MAX)")])
+    @pytest.mark.parametrize(("bits", "expected"), [(8000, "VARCHAR(8000)"), (8001, "VARCHAR(MAX)")])
     def test_postgresql_bit_varying(self, bits: int, expected: str) -> None:
+        """La cadena de bits como texto desde D-5 (9.3.0): el límite es el de ``VARCHAR`` (8000 caracteres)."""
         col = _transform(PostgreSQLToSQLServerTransformer(), "BIT VARYING", char_length=bits)
         assert col.target_type == expected
-        assert bool(_limit_warnings(col)) is (bits > 64000)
+        assert bool(_limit_warnings(col)) is (bits > 8000)
 
     @pytest.mark.parametrize(("length", "expected"), [(4000, "NCHAR(4000)"), (4001, "NVARCHAR(MAX)")])
     def test_postgresql_character(self, length: int, expected: str) -> None:

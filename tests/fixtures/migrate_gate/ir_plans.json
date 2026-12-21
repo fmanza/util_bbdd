@@ -61,7 +61,7 @@
    ]
   },
   "mariadb>oracle": {
-   "fingerprint": "a385febe692019d88a55d59736c3a6483bda30caebfd743b6d89f69ae48539b4",
+   "fingerprint": "9ba271e8e315d5e8cf70164c22cb0df6dd21bce41ab468cd31366305a7aa826a",
    "warnings": [
     {
      "category": "FOREIGN_KEY",
@@ -100,15 +100,12 @@
      "category": "TYPE",
      "code": null,
      "column": "bt",
-     "message": "BIT mapeado a RAW en Oracle; BIT(1) puede preferirse como NUMBER(1,0)",
-     "proposals": [
-      "RAW(n_bytes)",
-      "NUMBER(1,0) para BIT(1)"
-     ],
+     "message": "BIT(n) MariaDB (cadena de bits) mapeado a CHAR(n) Oracle; almacena representación '0'/'1'",
+     "proposals": [],
      "severity": "WARNING",
      "source_type": "BIT",
      "table": "zz_mt_types",
-     "target_type": "RAW(1)"
+     "target_type": "CHAR(3)"
     },
     {
      "category": "TYPE",
@@ -625,7 +622,7 @@
    ]
   },
   "mariadb>sqlserver": {
-   "fingerprint": "d4eb1dba5884438fd062c157930aecb375e1da1f3cf53cf30a816efce115d513",
+   "fingerprint": "c1d607a5128417c10baa5c9c69b0008cffa46b22ce2ca2c732b933234ad9eb3f",
    "warnings": [
     {
      "category": "TYPE",
@@ -656,12 +653,12 @@
      "category": "TYPE",
      "code": null,
      "column": "bt",
-     "message": "BIT(n>1) MariaDB (n bits) → BIT SQL Server (1 bit solo); revisar si n>1",
+     "message": "BIT(n) MariaDB (cadena de bits) mapeado a CHAR(n) SQL Server; almacena representación '0'/'1'",
      "proposals": [],
      "severity": "WARNING",
      "source_type": "BIT",
      "table": "zz_mt_types",
-     "target_type": "BIT"
+     "target_type": "CHAR(3)"
     },
     {
      "category": "TYPE",
@@ -968,7 +965,7 @@
    ]
   },
   "mysql>oracle": {
-   "fingerprint": "ee79efb52617a74b8c91d9c95c643e1fadb22fffc3944696aa50b52396f7c602",
+   "fingerprint": "6d4f7078b12f882737426b623245ab9802f6a3c83a430e575acccb28040e1cc1",
    "warnings": [
     {
      "category": "FOREIGN_KEY",
@@ -1007,15 +1004,12 @@
      "category": "TYPE",
      "code": null,
      "column": "bt",
-     "message": "BIT mapeado a RAW en Oracle; BIT(1) puede preferirse como NUMBER(1,0)",
-     "proposals": [
-      "RAW(n_bytes)",
-      "NUMBER(1,0) para BIT(1)"
-     ],
+     "message": "BIT(n) MariaDB (cadena de bits) mapeado a CHAR(n) Oracle; almacena representación '0'/'1'",
+     "proposals": [],
      "severity": "WARNING",
      "source_type": "BIT",
      "table": "zz_mt_types",
-     "target_type": "RAW(1)"
+     "target_type": "CHAR(3)"
     },
     {
      "category": "TYPE",
@@ -1574,7 +1568,7 @@
    ]
   },
   "mysql>sqlserver": {
-   "fingerprint": "b551e09bdcf7efcf45e261571788687ad5258be49bdb66acffecfceb4a158550",
+   "fingerprint": "9029e5d8a13c2f793a17a7347285a47739dfc1f511381a01b19d700f1c59daeb",
    "warnings": [
     {
      "category": "TYPE",
@@ -1605,12 +1599,12 @@
      "category": "TYPE",
      "code": null,
      "column": "bt",
-     "message": "BIT(n>1) MariaDB (n bits) → BIT SQL Server (1 bit solo); revisar si n>1",
+     "message": "BIT(n) MariaDB (cadena de bits) mapeado a CHAR(n) SQL Server; almacena representación '0'/'1'",
      "proposals": [],
      "severity": "WARNING",
      "source_type": "BIT",
      "table": "zz_mt_types",
-     "target_type": "BIT"
+     "target_type": "CHAR(3)"
     },
     {
      "category": "TYPE",
@@ -3277,7 +3271,7 @@
    ]
   },
   "postgresql>mariadb": {
-   "fingerprint": "6d5dc7deb8c0d034c46ea7471b7c64711a7fd046ac9f0e71f2c1ff4df1f11eb7",
+   "fingerprint": "d6626342152a9cf10f0901747baae0819ff9e34693e72208130fe0c857bc5bb7",
    "warnings": [
     {
      "category": "INDEX",
@@ -3543,12 +3537,12 @@
      "category": "TYPE",
      "code": null,
      "column": "vb",
-     "message": "BIT VARYING PostgreSQL mapeado a VARBINARY(n) MariaDB; sin tipo BIT VARYING nativo",
+     "message": "BIT VARYING PostgreSQL mapeado a VARCHAR(n) MariaDB; sin tipo BIT VARYING nativo, almacena representación '0'/'1'",
      "proposals": [],
      "severity": "WARNING",
      "source_type": "BIT VARYING",
      "table": "zz_mt_types",
-     "target_type": "VARBINARY(1)"
+     "target_type": "VARCHAR(5)"
     },
     {
      "category": "VIEW",
@@ -3641,7 +3635,7 @@
    ]
   },
   "postgresql>mysql": {
-   "fingerprint": "9a196abfceaa5b0b1f91d19f718eb458afb5a5cb32e25d75ec7253295ff161ec",
+   "fingerprint": "2304638046c8cab3ccff46c7557e8deb8d8ea12be1abb76853b0605847794b9e",
    "warnings": [
     {
      "category": "INDEX",
@@ -3893,12 +3887,12 @@
      "category": "TYPE",
      "code": null,
      "column": "vb",
-     "message": "BIT VARYING PostgreSQL mapeado a VARBINARY(n) MariaDB; sin tipo BIT VARYING nativo",
+     "message": "BIT VARYING PostgreSQL mapeado a VARCHAR(n) MariaDB; sin tipo BIT VARYING nativo, almacena representación '0'/'1'",
      "proposals": [],
      "severity": "WARNING",
      "source_type": "BIT VARYING",
      "table": "zz_mt_types",
-     "target_type": "VARBINARY(1)"
+     "target_type": "VARCHAR(5)"
     },
     {
      "category": "VIEW",
@@ -4515,7 +4509,7 @@
    ]
   },
   "postgresql>sqlserver": {
-   "fingerprint": "6fe1ad34851518e293cbda592444324c579011888f72f88194707d654946c115",
+   "fingerprint": "a9c74d8685262d8d1073fce14f302f1163ccdc2168faafd41d539cf13ab6d017",
    "warnings": [
     {
      "category": "INDEX",
@@ -4767,26 +4761,23 @@
      "category": "TYPE",
      "code": null,
      "column": "bt",
-     "message": "BIT(n) PostgreSQL (cadena de n bits) mapeado a BIT SQL Server (solo 0/1); BIT(n) con n>1 requiere VARBINARY o CHAR",
-     "proposals": [
-      "BIT -- si n=1",
-      "VARBINARY(n) -- si n>1"
-     ],
+     "message": "BIT(n) PostgreSQL (cadena de bits) mapeado a CHAR(n) SQL Server; almacena representación '0'/'1'",
+     "proposals": [],
      "severity": "WARNING",
      "source_type": "BIT",
      "table": "zz_mt_types",
-     "target_type": "BIT"
+     "target_type": "CHAR(3)"
     },
     {
      "category": "TYPE",
      "code": null,
      "column": "vb",
-     "message": "BIT VARYING PostgreSQL mapeado a VARBINARY(n) SQL Server",
+     "message": "BIT VARYING PostgreSQL mapeado a VARCHAR(n) SQL Server; almacena representación '0'/'1'",
      "proposals": [],
      "severity": "WARNING",
      "source_type": "BIT VARYING",
      "table": "zz_mt_types",
-     "target_type": "VARBINARY(1)"
+     "target_type": "VARCHAR(5)"
     },
     {
      "category": "VIEW",

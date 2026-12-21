@@ -20,14 +20,11 @@
   ],
   "BIT": [
    "BIT",
-   "RAW",
-   "BIT mapeado a RAW en Oracle; BIT(1) puede preferirse como NUMBER(1,0)",
-   [
-    "RAW(n_bytes)",
-    "NUMBER(1,0) para BIT(1)"
-   ],
+   "CHAR",
+   "BIT(n) MariaDB (cadena de bits) mapeado a CHAR(n) Oracle; almacena representación '0'/'1'",
+   [],
    true,
-   "-- AVISO: BIT → RAW; revisar si BIT(1) se prefiere como NUMBER(1,0)",
+   "-- AVISO: BIT(n) → CHAR(n); almacena representación textual de bits",
    "WARNING"
   ],
   "BLOB": [
@@ -777,11 +774,11 @@
   ],
   "BIT": [
    "BIT",
-   "BIT",
-   "BIT(n>1) MariaDB (n bits) → BIT SQL Server (1 bit solo); revisar si n>1",
+   "CHAR",
+   "BIT(n) MariaDB (cadena de bits) mapeado a CHAR(n) SQL Server; almacena representación '0'/'1'",
    [],
    true,
-   "-- AVISO: BIT(n>1) MariaDB → BIT SQL Server (solo 1 bit)",
+   "-- AVISO: BIT(n) → CHAR(n); almacena representación textual de bits",
    "WARNING"
   ],
   "BLOB": [
@@ -2045,11 +2042,11 @@
   ],
   "BIT VARYING": [
    "BIT VARYING",
-   "VARBINARY",
-   "BIT VARYING PostgreSQL mapeado a VARBINARY(n) MariaDB; sin tipo BIT VARYING nativo",
+   "VARCHAR",
+   "BIT VARYING PostgreSQL mapeado a VARCHAR(n) MariaDB; sin tipo BIT VARYING nativo, almacena representación '0'/'1'",
    [],
    true,
-   "-- AVISO: BIT VARYING → VARBINARY(n); almacena representación binaria",
+   "-- AVISO: BIT VARYING → VARCHAR(n); representación textual de bits",
    "WARNING"
   ],
   "BOOLEAN": [
@@ -2808,23 +2805,20 @@
   ],
   "BIT": [
    "BIT",
-   "BIT",
-   "BIT(n) PostgreSQL (cadena de n bits) mapeado a BIT SQL Server (solo 0/1); BIT(n) con n>1 requiere VARBINARY o CHAR",
-   [
-    "BIT -- si n=1",
-    "VARBINARY(n) -- si n>1"
-   ],
+   "CHAR",
+   "BIT(n) PostgreSQL (cadena de bits) mapeado a CHAR(n) SQL Server; almacena representación '0'/'1'",
+   [],
    true,
-   "-- AVISO: BIT(n) PG → BIT SS solo si n=1; usar VARBINARY para n>1",
+   "-- AVISO: BIT(n) → CHAR(n); almacena representación textual de bits",
    "WARNING"
   ],
   "BIT VARYING": [
    "BIT VARYING",
-   "VARBINARY",
-   "BIT VARYING PostgreSQL mapeado a VARBINARY(n) SQL Server",
+   "VARCHAR",
+   "BIT VARYING PostgreSQL mapeado a VARCHAR(n) SQL Server; almacena representación '0'/'1'",
    [],
    true,
-   "-- AVISO: BIT VARYING → VARBINARY(n); almacena representación binaria",
+   "-- AVISO: BIT VARYING → VARCHAR(n); representación textual de bits",
    "WARNING"
   ],
   "BOOLEAN": [

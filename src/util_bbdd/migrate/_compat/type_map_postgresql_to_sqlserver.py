@@ -153,25 +153,22 @@ POSTGRESQL_TO_SQLSERVER: dict[str, TypeMappingPostgreSQLToSQLServer] = {
         requires_ddl_comment=True,
     ),
     # ── Bit strings ───────────────────────────────────────────────────────────────
-    # SQL Server BIT es 0/1, no BIT(n); para BIT(1) el mapeo es directo
+    # SQL Server BIT es 0/1: BIT(1) → BIT sin aviso (lo resuelve el transformer); BIT(n > 1) y BIT VARYING, la cadena
+    # de bits como texto ('0101…'), como hacia Oracle (D-5, 9.3.0; antes BIT, que perdía los bits, y VARBINARY)
     "BIT": TypeMappingPostgreSQLToSQLServer(
         "BIT",
-        "BIT",
-        warning_msg=(
-            "BIT(n) PostgreSQL (cadena de n bits) mapeado a BIT SQL Server (solo 0/1); "
-            "BIT(n) con n>1 requiere VARBINARY o CHAR"
-        ),
+        "CHAR",
+        warning_msg="BIT(n) PostgreSQL (cadena de bits) mapeado a CHAR(n) SQL Server; almacena representación '0'/'1'",
         severity="WARNING",
-        proposals=("BIT -- si n=1", "VARBINARY(n) -- si n>1"),
-        ddl_comment="-- AVISO: BIT(n) PG → BIT SS solo si n=1; usar VARBINARY para n>1",
+        ddl_comment="-- AVISO: BIT(n) → CHAR(n); almacena representación textual de bits",
         requires_ddl_comment=True,
     ),
     "BIT VARYING": TypeMappingPostgreSQLToSQLServer(
         "BIT VARYING",
-        "VARBINARY",
-        warning_msg="BIT VARYING PostgreSQL mapeado a VARBINARY(n) SQL Server",
+        "VARCHAR",
+        warning_msg="BIT VARYING PostgreSQL mapeado a VARCHAR(n) SQL Server; almacena representación '0'/'1'",
         severity="WARNING",
-        ddl_comment="-- AVISO: BIT VARYING → VARBINARY(n); almacena representación binaria",
+        ddl_comment="-- AVISO: BIT VARYING → VARCHAR(n); representación textual de bits",
         requires_ddl_comment=True,
     ),
     # ── OID ───────────────────────────────────────────────────────────────────────

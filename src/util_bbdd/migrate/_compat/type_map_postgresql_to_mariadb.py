@@ -174,12 +174,13 @@ POSTGRESQL_TO_MARIADB: dict[str, TypeMappingPostgreSQLToMariaDB] = {
         warning_msg="BIT(n) PostgreSQL mapeado a BIT(n) MariaDB; verificar semántica de comparaciones",
         severity="INFO",
     ),
+    # La cadena de bits como texto ('0101…'), como BIT(n > 64) y hacia Oracle (D-5, 9.3.0; antes VARBINARY)
     "BIT VARYING": TypeMappingPostgreSQLToMariaDB(
         "BIT VARYING",
-        "VARBINARY",
-        warning_msg="BIT VARYING PostgreSQL mapeado a VARBINARY(n) MariaDB; sin tipo BIT VARYING nativo",
+        "VARCHAR",
+        warning_msg="BIT VARYING PostgreSQL mapeado a VARCHAR(n) MariaDB; sin tipo BIT VARYING nativo, almacena representación '0'/'1'",
         severity="WARNING",
-        ddl_comment="-- AVISO: BIT VARYING → VARBINARY(n); almacena representación binaria",
+        ddl_comment="-- AVISO: BIT VARYING → VARCHAR(n); representación textual de bits",
         requires_ddl_comment=True,
     ),
     # ── OID ───────────────────────────────────────────────────────────────────────

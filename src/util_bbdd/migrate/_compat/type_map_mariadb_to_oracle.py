@@ -58,13 +58,14 @@ MARIADB_TO_ORACLE: dict[str, TypeMappingMariaToOracle] = {
     "DOUBLE PRECISION": TypeMappingMariaToOracle("DOUBLE PRECISION", "BINARY_DOUBLE"),
     # REAL es de 8 bytes en el origen (FLOAT(63) en Oracle; DOUBLE en MariaDB/MySQL): corrección F-3, 9.3.0
     "REAL": TypeMappingMariaToOracle("REAL", "BINARY_DOUBLE"),
+    # BIT(1) → NUMBER(1,0) (lo resuelve el transformer); BIT(n > 1) → CHAR(n) con la cadena de bits ('0101…'), como
+    # BIT(n) de PostgreSQL (D-5, 9.3.0; antes RAW(ceil(n/8)), que el volcado no podía llenar)
     "BIT": TypeMappingMariaToOracle(
         "BIT",
-        "RAW",
-        warning_msg="BIT mapeado a RAW en Oracle; BIT(1) puede preferirse como NUMBER(1,0)",
+        "CHAR",
+        warning_msg="BIT(n) MariaDB (cadena de bits) mapeado a CHAR(n) Oracle; almacena representación '0'/'1'",
         severity="WARNING",
-        proposals=("RAW(n_bytes)", "NUMBER(1,0) para BIT(1)"),
-        ddl_comment="-- AVISO: BIT → RAW; revisar si BIT(1) se prefiere como NUMBER(1,0)",
+        ddl_comment="-- AVISO: BIT(n) → CHAR(n); almacena representación textual de bits",
         requires_ddl_comment=True,
     ),
     # ── Strings ──────────────────────────────────────────────────────────────────

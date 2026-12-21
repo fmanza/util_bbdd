@@ -62,9 +62,18 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
   (`REAL`, `FLOAT`, `BINARY_FLOAT`). Ahora va a `DOUBLE PRECISION`, `FLOAT(53)`, `DOUBLE` o `BINARY_DOUBLE`, como
   `DOUBLE`. No cambia ninguna migración desde una base real: el catálogo de esos motores no devuelve `REAL` (Oracle lo
   da como `FLOAT`, MariaDB/MySQL como `double`); solo afecta al IR construido a mano.
-- **`MigrationPlanner` de PostgreSQL a MariaDB/MySQL: `BIT VARYING` de más de 524 256 bits** (F-4). Iba a
-  `VARBINARY(ceil(n/8))` sin mirar el límite de 65 532 bytes, y la tabla no se creaba (error 1074). Ahora pasa a
-  `LONGBLOB` con el aviso `WARNING` del binario que no cabe, como `VARBINARY(n)` desde SQL Server y MariaDB.
+- **`MigrationPlanner`: cadenas de bits sin tipo nativo en el destino, como texto `'0'`/`'1'`** (sesión
+  `2026-12-21-d5-cadenas-de-bits`, D-5). Es lo que ya hacían PostgreSQL → Oracle y PostgreSQL `BIT(n > 64)` →
+  MariaDB/MySQL. Con el DDL anterior, el volcado de todos estos casos fallaba siempre (medido contra el banco):
+  - `BIT(n > 1)` de MariaDB/MySQL y de PostgreSQL → SQL Server pasa de `BIT` (un solo bit) a `CHAR(n)`, y a
+    `VARCHAR(MAX)` por encima de 8000.
+  - `BIT(1)` → SQL Server sigue en `BIT` y ya no lleva aviso: es exacto.
+  - `BIT(n > 1)` de MariaDB/MySQL → Oracle pasa de `RAW(ceil(n/8))` a `CHAR(n)`, como el `BIT(n)` de PostgreSQL.
+  - `BIT VARYING(n)` de PostgreSQL → SQL Server pasa de `VARBINARY(ceil(n/8))` a `VARCHAR(n)` (`VARCHAR(MAX)` por
+    encima de 8000).
+  - `BIT VARYING(n)` de PostgreSQL → MariaDB/MySQL pasa de `VARBINARY(ceil(n/8))` a `VARCHAR(n)`. Si no cabe con el
+    `charset`, pasa a `LONGTEXT` con aviso. Antes, por encima de 524 256 bits la tabla no se creaba (error 1074).
+  - El texto conserva la longitud exacta y los ceros a la izquierda, y ocupa un byte por bit.
 - **`BulkCrud` en SQL Server: UPDATE y DELETE por una PK de fecha.** Con pyodbc y mssql-python, `bulk_update_from_df` y `bulk_delete_from_df` no encontraban las filas cuya PK `DATETIME`/`SMALLDATETIME` tenía milisegundos que no acaban en 0 (`.997`, `.123`): el driver envía el valor como `datetime2` y SQL Server lo comparaba sin redondearlo al valor guardado (`.997` es `.9966667`). Ahora la PK se compara truncada a milisegundos y convertida al tipo de la columna en el servidor (`CAST(… AS DATETIME)`, sobre el parámetro: se sigue buscando por el índice), por OPENJSON y por la vía fila a fila, con los tres drivers. Además, el UPDATE y el DELETE por OPENJSON admiten PK de fecha (antes iban fila a fila) y el DELETE de pymssql con PK `DATETIME2` de microsegundos (que pymssql cortaba a milisegundos en el `IN`) y con PK `SMALLDATETIME` encuentra todas las filas. Medido: 24 combinaciones (3 drivers × 4 formas de PK × 2 vías); antes fallaban 14. Sesión `2026-12-20-fix-mssql-pk-datetime`.
 - **`BulkCrud` en Oracle 11.2 (modo thick): ORA-24816 con LOB de más de 4000.** Una tabla con un `CLOB`, `NCLOB` o `BLOB` de más de 4000 caracteres/bytes seguido de un `NVARCHAR2`, `CHAR` o `NCHAR` no se podía insertar ni actualizar (ni volcar hacia ella): Oracle 11 no admite un texto ligado por tipo detrás de un LOB, y SQLAlchemy liga así los `NVARCHAR2` y sigue el orden de la tabla. Ahora, en Oracle, el INSERT lleva las columnas LOB al final y el UPDATE también en el `SET` (el orden de las columnas no cambia el resultado; sin cambios en tablas sin LOB ni en otros motores). Sigue fallando en Oracle 11 el UPDATE de una columna LOB cuando la PK es `NVARCHAR2`, `CHAR` o `NCHAR` (el `WHERE` va detrás del `SET`; ver la guía de problemas frecuentes). Oracle 12 y posteriores no tienen la restricción. Verificado en Oracle 11.2 (Instant Client 19c) y Oracle 23. Sesión `2026-12-20-fix-oracle11-clob`.
 
@@ -85,8 +94,8 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
       carácter` del `charset` (16383 en `utf8mb4`). Ahora pasan a `LONGTEXT` con aviso.
     - El tipo desconocido de Oracle pasa a `LONGTEXT` (antes `TEXT`, 64 KB).
   - **Hacia SQL Server**:
-    - `RAW(n > 8000)` de Oracle (`EXTENDED`) y `BIT VARYING` de PostgreSQL de más de 8000 bytes pasan a
-      `VARBINARY(MAX)`, con el mismo aviso que ahora lleva también el de MariaDB.
+    - `RAW(n > 8000)` de Oracle (`EXTENDED`) pasa a `VARBINARY(MAX)`, con el mismo aviso que ahora lleva también el
+      de MariaDB.
     - `CHARACTER(n > 4000)` de PostgreSQL pasa a `NVARCHAR(MAX)` (antes `NCHAR(n)`, inválido).
     - `OID` de PostgreSQL pasa a `BIGINT` (antes `INT`, que desbordaba por encima de 2^31 − 1).
   - **Pérdida de rango o de fracciones**:

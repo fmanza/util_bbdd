@@ -23,7 +23,7 @@ from ..ir.models import (
     MigrationWarning,
 )
 from ._base_transformer import BaseTransformer
-from ._sqlserver_limits import VARBINARY_MAX as _SS_VARBINARY_MAX, too_long
+from ._sqlserver_limits import VARBINARY_MAX as _SS_VARCHAR_MAX, too_long
 
 # NVARCHAR máximo en SQL Server sin MAX
 _SS_NVARCHAR_MAX: int = 4000
@@ -112,6 +112,9 @@ class PostgreSQLToSQLServerTransformer(BaseTransformer):
             )
             return new_col
 
+        if pg_base == "BIT" and (col.char_length or 1) == 1:
+            new_col.target_type = "BIT"  # BIT(1) es exacto en SQL Server: sin aviso (D-5, 9.3.0)
+            return new_col
         target_type = self._resolve_ss_type(table_name, new_col, pg_base, mapping.target_type)
         new_col.target_type = target_type
 
@@ -154,13 +157,13 @@ class PostgreSQLToSQLServerTransformer(BaseTransformer):
             s = col.scale if col.scale is not None else 10
             return f"NUMERIC({p},{s})"
 
-        if pg_base == "BIT VARYING":
-            # VARBINARY(ceil(n/8)); mínimo 1 byte; por encima de 8000 bytes, VARBINARY(MAX) (C-10 de R-0, 9.3.0)
+        if pg_base in ("BIT", "BIT VARYING"):
+            # La cadena de bits como texto: BIT(n > 1) → CHAR(n), BIT VARYING(n) → VARCHAR(n); por encima de 8000,
+            # VARCHAR(MAX) con aviso (D-5, 9.3.0; antes BIT, que perdía los bits, y VARBINARY)
             length = col.char_length or 1
-            byte_len = max(1, (length + 7) // 8)
-            if byte_len > _SS_VARBINARY_MAX:
-                return self._too_long(table_name, col, f"BIT VARYING({length})", "VARBINARY(MAX)", _SS_VARBINARY_MAX)
-            return f"VARBINARY({byte_len})"
+            if length > _SS_VARCHAR_MAX:
+                return self._too_long(table_name, col, f"{pg_base}({length})", "VARCHAR(MAX)", _SS_VARCHAR_MAX)
+            return f"{'CHAR' if pg_base == 'BIT' else 'VARCHAR'}({length})"
 
         # Tipos fijos (ss_base ya contiene el tipo completo, ej. "NVARCHAR(MAX)", "DATETIME2(6)")
         return ss_base
