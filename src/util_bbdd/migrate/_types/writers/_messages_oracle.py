@@ -31,7 +31,7 @@ MESSAGES: dict[tuple[str, str], Message] = {
     ),
     ("mariadb", "DOUBLE"): Message("BINARY_DOUBLE", warning="DOUBLE mapeado a BINARY_DOUBLE (IEEE 754 double)"),
     ("mariadb", "DOUBLE PRECISION"): Message("BINARY_DOUBLE"),
-    ("mariadb", "REAL"): Message("BINARY_FLOAT"),
+    ("mariadb", "REAL"): Message("BINARY_DOUBLE"),
     ("mariadb", "BIT"): Message(
         "RAW",
         warning="BIT mapeado a RAW en Oracle; BIT(1) puede preferirse como NUMBER(1,0)",

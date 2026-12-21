@@ -45,9 +45,6 @@ _BY_NAME: dict[tuple[str, str], str] = {
     ("oracle", "SMALLINT"): "SMALLINT",
     # FLOAT de Oracle va a FLOAT (que en SQL Server es FLOAT(53)); BINARY_DOUBLE, a FLOAT(53).
     ("oracle", "FLOAT"): "FLOAT",
-    # REAL es coma flotante doble en Oracle (FLOAT(63)) y en MariaDB; v1 lo lleva a REAL (incoherencia de v1, D-5).
-    ("oracle", "REAL"): "REAL",
-    ("mariadb", "REAL"): "REAL",
     # BFILE es un localizador de fichero: v1 guarda la ruta como texto.
     ("oracle", "BFILE"): "VARCHAR(512)",
     # DATE de Oracle tiene precisión fija (SOURCE_DISTINCTIONS, J-11).

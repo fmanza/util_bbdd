@@ -29,7 +29,7 @@ MESSAGES: dict[tuple[str, str], Message] = {
     ("oracle", "NUMERIC"): Message("DECIMAL"),
     ("oracle", "DECIMAL"): Message("DECIMAL"),
     ("oracle", "FLOAT"): Message("DOUBLE"),
-    ("oracle", "REAL"): Message("FLOAT"),
+    ("oracle", "REAL"): Message("DOUBLE"),
     ("oracle", "DOUBLE PRECISION"): Message("DOUBLE"),
     ("oracle", "BINARY_FLOAT"): Message(
         "FLOAT", warning="BINARY_FLOAT (24 bits IEEE) mapeado a FLOAT; posible diferencia de precisión extrema"

@@ -31,7 +31,7 @@ MESSAGES: dict[tuple[str, str], Message] = {
     ("oracle", "NUMERIC"): Message("NUMERIC"),
     ("oracle", "DECIMAL"): Message("NUMERIC"),
     ("oracle", "FLOAT"): Message("DOUBLE PRECISION"),
-    ("oracle", "REAL"): Message("REAL"),
+    ("oracle", "REAL"): Message("DOUBLE PRECISION"),
     ("oracle", "DOUBLE PRECISION"): Message("DOUBLE PRECISION"),
     ("oracle", "BINARY_FLOAT"): Message(
         "REAL", warning="BINARY_FLOAT (24 bits IEEE) mapeado a REAL; posible diferencia de precisión extrema"
@@ -105,7 +105,7 @@ MESSAGES: dict[tuple[str, str], Message] = {
     ("mariadb", "FLOAT"): Message("REAL"),
     ("mariadb", "DOUBLE"): Message("DOUBLE PRECISION"),
     ("mariadb", "DOUBLE PRECISION"): Message("DOUBLE PRECISION"),
-    ("mariadb", "REAL"): Message("REAL"),
+    ("mariadb", "REAL"): Message("DOUBLE PRECISION"),
     ("mariadb", "BIT"): Message("BIT"),
     ("mariadb", "CHAR"): Message("CHAR"),
     ("mariadb", "VARCHAR"): Message("VARCHAR"),

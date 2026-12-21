@@ -32,7 +32,8 @@ MARIADB_TO_SQLSERVER: dict[str, TypeMappingMariaToSQLServer] = {
     "FLOAT": TypeMappingMariaToSQLServer("FLOAT", "REAL"),
     "DOUBLE": TypeMappingMariaToSQLServer("DOUBLE", "FLOAT(53)"),
     "DOUBLE PRECISION": TypeMappingMariaToSQLServer("DOUBLE PRECISION", "FLOAT(53)"),
-    "REAL": TypeMappingMariaToSQLServer("REAL", "REAL"),
+    # REAL es de 8 bytes en el origen (FLOAT(63) en Oracle; DOUBLE en MariaDB/MySQL): corrección F-3, 9.3.0
+    "REAL": TypeMappingMariaToSQLServer("REAL", "FLOAT(53)"),
     "BIT": TypeMappingMariaToSQLServer(
         "BIT",
         "BIT",

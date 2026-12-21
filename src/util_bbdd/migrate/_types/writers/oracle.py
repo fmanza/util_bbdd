@@ -46,8 +46,6 @@ _INTEGER = {1: "NUMBER(3,0)", 2: "NUMBER(5,0)", 3: "NUMBER(7,0)", 4: "NUMBER(10,
 _UNSIGNED_WIDER = {3: "NUMBER(8,0)", 8: "NUMBER(20,0)"}
 #: Tipos que v1 resuelve por nombre aunque el ``CanonicalType`` sea otro: (familia, tipo origen) → tipo destino.
 _BY_NAME: dict[tuple[str, str], str] = {
-    # REAL es coma flotante doble en MariaDB; v1 lo lleva a BINARY_FLOAT (incoherencia de v1, D-5).
-    ("mariadb", "REAL"): "BINARY_FLOAT",
     # BLOB y MEDIUMBLOB tienen máximo, pero no caben en RAW ni con EXTENDED (32767): BLOB sin aviso de longitud.
     # TINYBLOB (255) cabe y va por su tipo a RAW(255) (corrección F-2, 9.3.0).
     ("mariadb", "BLOB"): "BLOB",

@@ -14,6 +14,11 @@ from util_bbdd.migrate._types.engine import type_writer
 from util_bbdd.migrate._types.writers import WriterOptions
 from util_bbdd.migrate.ir.models import CanonicalColumn, CanonicalTable
 from util_bbdd.migrate.transformers.mariadb_to_oracle import MariaDBToOracleTransformer
+from util_bbdd.migrate.transformers.mariadb_to_postgresql import MariaDBToPostgreSQLTransformer
+from util_bbdd.migrate.transformers.mariadb_to_sqlserver import MariaDBToSQLServerTransformer
+from util_bbdd.migrate.transformers.oracle_to_mariadb import OracleToMariaDBTransformer
+from util_bbdd.migrate.transformers.oracle_to_postgresql import OracleToPostgreSQLTransformer
+from util_bbdd.migrate.transformers.oracle_to_sqlserver import OracleToSQLServerTransformer
 
 pytestmark = pytest.mark.unit
 
@@ -58,3 +63,26 @@ def test_tinyblob_fits_raw_in_oracle(source: str, size: int) -> None:
         transformer = MariaDBToOracleTransformer().configure_oracle_text(max_string_size=size)  # type: ignore[arg-type]
         for column in _both(transformer, source, "oracle", _column(blob, char_length=65535), options):
             assert column.target_type == "BLOB"
+
+
+#: (origen, destino) → tipo de 8 bytes de ``REAL`` (F-3), y el transformer de v1 del par.
+_REAL: dict[tuple[str, str], tuple[str, Any]] = {
+    ("oracle", "postgresql"): ("DOUBLE PRECISION", OracleToPostgreSQLTransformer),
+    ("oracle", "sqlserver"): ("FLOAT(53)", OracleToSQLServerTransformer),
+    ("oracle", "mariadb"): ("DOUBLE", OracleToMariaDBTransformer),
+    ("mariadb", "postgresql"): ("DOUBLE PRECISION", MariaDBToPostgreSQLTransformer),
+    ("mariadb", "sqlserver"): ("FLOAT(53)", MariaDBToSQLServerTransformer),
+    ("mariadb", "oracle"): ("BINARY_DOUBLE", MariaDBToOracleTransformer),
+}
+
+
+@pytest.mark.parametrize(("source", "target"), list(_REAL), ids=[f"{s}-{t}" for s, t in _REAL])
+def test_real_keeps_eight_bytes(source: str, target: str) -> None:
+    """F-3: ``REAL`` es de 8 bytes en Oracle (``FLOAT(63)``) y en MariaDB/MySQL (``DOUBLE``); antes iba a uno de 4.
+
+    El catálogo no da ``REAL`` (lo guarda como ``FLOAT``/``double``): solo llega con IR construido a mano.
+    """
+    expected, transformer_cls = _REAL[source, target]
+    options = WriterOptions(number_fallback="DOUBLE", numeric_fallback="DOUBLE")
+    for column in _both(transformer_cls(), source, target, _column("REAL"), options):
+        assert column.target_type == expected

@@ -29,7 +29,7 @@ MESSAGES: dict[tuple[str, str], Message] = {
     ("oracle", "NUMERIC"): Message("NUMERIC"),
     ("oracle", "DECIMAL"): Message("DECIMAL"),
     ("oracle", "FLOAT"): Message("FLOAT"),
-    ("oracle", "REAL"): Message("REAL"),
+    ("oracle", "REAL"): Message("FLOAT(53)"),
     ("oracle", "DOUBLE PRECISION"): Message("FLOAT(53)"),
     ("oracle", "BINARY_FLOAT"): Message(
         "REAL", warning="BINARY_FLOAT (24 bits IEEE) mapeado a REAL; posible diferencia de precisión extrema"
@@ -114,7 +114,7 @@ MESSAGES: dict[tuple[str, str], Message] = {
     ("mariadb", "FLOAT"): Message("REAL"),
     ("mariadb", "DOUBLE"): Message("FLOAT(53)"),
     ("mariadb", "DOUBLE PRECISION"): Message("FLOAT(53)"),
-    ("mariadb", "REAL"): Message("REAL"),
+    ("mariadb", "REAL"): Message("FLOAT(53)"),
     ("mariadb", "BIT"): Message(
         "BIT",
         warning="BIT(n>1) MariaDB (n bits) → BIT SQL Server (1 bit solo); revisar si n>1",

@@ -28,9 +28,6 @@ _BY_NAME: dict[tuple[str, str], str] = {
     ("oracle", "INTEGER"): "INTEGER",
     ("oracle", "INT"): "INTEGER",
     ("oracle", "SMALLINT"): "SMALLINT",
-    # REAL es coma flotante doble en Oracle (FLOAT(63)) y en MariaDB; v1 lo lleva a REAL (incoherencia de v1, D-5).
-    ("oracle", "REAL"): "REAL",
-    ("mariadb", "REAL"): "REAL",
     # BFILE es un localizador de fichero: v1 guarda la ruta como texto.
     ("oracle", "BFILE"): "TEXT",
     # DATE de Oracle tiene precisión fija (SOURCE_DISTINCTIONS, J-11).

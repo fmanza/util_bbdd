@@ -257,7 +257,7 @@
   ],
   "REAL": [
    "REAL",
-   "BINARY_FLOAT",
+   "BINARY_DOUBLE",
    null,
    [],
    false,
@@ -637,7 +637,7 @@
   ],
   "REAL": [
    "REAL",
-   "REAL",
+   "DOUBLE PRECISION",
    null,
    [],
    false,
@@ -1002,7 +1002,7 @@
   ],
   "REAL": [
    "REAL",
-   "REAL",
+   "FLOAT(53)",
    null,
    [],
    false,
@@ -1327,7 +1327,7 @@
   ],
   "REAL": [
    "REAL",
-   "FLOAT",
+   "DOUBLE",
    null,
    [],
    false,
@@ -1622,7 +1622,7 @@
   ],
   "REAL": [
    "REAL",
-   "REAL",
+   "DOUBLE PRECISION",
    null,
    [],
    false,
@@ -1923,7 +1923,7 @@
   ],
   "REAL": [
    "REAL",
-   "REAL",
+   "FLOAT(53)",
    null,
    [],
    false,

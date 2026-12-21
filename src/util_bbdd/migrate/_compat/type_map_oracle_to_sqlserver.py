@@ -54,7 +54,8 @@ ORACLE_TO_SQLSERVER: dict[str, TypeMappingSQLServer] = {
     "DECIMAL": TypeMappingSQLServer("DECIMAL", "DECIMAL"),
     # ── Punto flotante ────────────────────────────────────────────────────────
     "FLOAT": TypeMappingSQLServer("FLOAT", "FLOAT"),
-    "REAL": TypeMappingSQLServer("REAL", "REAL"),
+    # REAL es de 8 bytes en el origen (FLOAT(63) en Oracle; DOUBLE en MariaDB/MySQL): corrección F-3, 9.3.0
+    "REAL": TypeMappingSQLServer("REAL", "FLOAT(53)"),
     "DOUBLE PRECISION": TypeMappingSQLServer("DOUBLE PRECISION", "FLOAT(53)"),
     "BINARY_FLOAT": TypeMappingSQLServer(
         "BINARY_FLOAT",

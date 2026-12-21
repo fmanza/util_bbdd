@@ -42,7 +42,8 @@ ORACLE_TO_MARIADB: dict[str, TypeMapping] = {
     "DECIMAL": TypeMapping("DECIMAL", "DECIMAL"),
     # ── Punto flotante ────────────────────────────────────────────────────────
     "FLOAT": TypeMapping("FLOAT", "DOUBLE"),
-    "REAL": TypeMapping("REAL", "FLOAT"),
+    # REAL es de 8 bytes en el origen (FLOAT(63) en Oracle; DOUBLE en MariaDB/MySQL): corrección F-3, 9.3.0
+    "REAL": TypeMapping("REAL", "DOUBLE"),
     "DOUBLE PRECISION": TypeMapping("DOUBLE PRECISION", "DOUBLE"),
     "BINARY_FLOAT": TypeMapping(
         "BINARY_FLOAT",

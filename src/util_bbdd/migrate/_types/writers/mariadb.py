@@ -44,8 +44,6 @@ _BY_NAME: dict[tuple[str, str], str] = {
     ("oracle", "INTEGER"): "INT",
     ("oracle", "INT"): "INT",
     ("oracle", "SMALLINT"): "SMALLINT",
-    # REAL es coma flotante doble en Oracle (FLOAT(63)); v1 lo lleva a FLOAT (incoherencia de v1, D-5).
-    ("oracle", "REAL"): "FLOAT",
     # BFILE es un localizador de fichero: v1 guarda la ruta como texto.
     ("oracle", "BFILE"): "VARCHAR(512)",
     # MariaDB/MySQL no tiene fecha con zona: el texto ISO 8601 con su desplazamiento.

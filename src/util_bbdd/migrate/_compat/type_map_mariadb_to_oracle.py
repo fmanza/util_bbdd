@@ -56,7 +56,8 @@ MARIADB_TO_ORACLE: dict[str, TypeMappingMariaToOracle] = {
         severity="INFO",
     ),
     "DOUBLE PRECISION": TypeMappingMariaToOracle("DOUBLE PRECISION", "BINARY_DOUBLE"),
-    "REAL": TypeMappingMariaToOracle("REAL", "BINARY_FLOAT"),
+    # REAL es de 8 bytes en el origen (FLOAT(63) en Oracle; DOUBLE en MariaDB/MySQL): corrección F-3, 9.3.0
+    "REAL": TypeMappingMariaToOracle("REAL", "BINARY_DOUBLE"),
     "BIT": TypeMappingMariaToOracle(
         "BIT",
         "RAW",

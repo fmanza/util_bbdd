@@ -48,7 +48,8 @@ ORACLE_TO_POSTGRESQL: dict[str, TypeMappingPostgreSQL] = {
     "DECIMAL": TypeMappingPostgreSQL("DECIMAL", "NUMERIC"),
     # ── Punto flotante ────────────────────────────────────────────────────────
     "FLOAT": TypeMappingPostgreSQL("FLOAT", "DOUBLE PRECISION"),
-    "REAL": TypeMappingPostgreSQL("REAL", "REAL"),
+    # REAL es de 8 bytes en el origen (FLOAT(63) en Oracle; DOUBLE en MariaDB/MySQL): corrección F-3, 9.3.0
+    "REAL": TypeMappingPostgreSQL("REAL", "DOUBLE PRECISION"),
     "DOUBLE PRECISION": TypeMappingPostgreSQL("DOUBLE PRECISION", "DOUBLE PRECISION"),
     "BINARY_FLOAT": TypeMappingPostgreSQL(
         "BINARY_FLOAT",
