@@ -32,9 +32,12 @@ from util_bbdd.migrate.planner import MigrationPlanner
 from util_bbdd.migrate.transformers._base_transformer import BaseTransformer
 from util_bbdd.migrate.transformers.mariadb_to_postgresql import MariaDBToPostgreSQLTransformer
 from util_bbdd.migrate.transformers.mariadb_to_sqlserver import MariaDBToSQLServerTransformer
+from util_bbdd.migrate.transformers.oracle_to_mariadb import OracleToMariaDBTransformer
 from util_bbdd.migrate.transformers.oracle_to_postgresql import OracleToPostgreSQLTransformer
 from util_bbdd.migrate.transformers.oracle_to_sqlserver import OracleToSQLServerTransformer
+from util_bbdd.migrate.transformers.postgresql_to_mariadb import PostgreSQLToMariaDBTransformer
 from util_bbdd.migrate.transformers.postgresql_to_sqlserver import PostgreSQLToSQLServerTransformer
+from util_bbdd.migrate.transformers.sqlserver_to_mariadb import SQLServerToMariaDBTransformer
 from util_bbdd.migrate.transformers.sqlserver_to_postgresql import SQLServerToPostgreSQLTransformer
 
 pytestmark = pytest.mark.unit
@@ -43,17 +46,29 @@ WRITERS_DIR = Path(__file__).resolve().parents[4] / "src" / "util_bbdd" / "migra
 _FAMILY = {"mysql": "mariadb"}
 _ENGINES = ("oracle", "mariadb", "mysql", "sqlserver", "postgresql")
 
-#: (origen, destino) → transformer de v1 con ``(number_fallback, numeric_fallback)`` ya resueltos para el destino.
-_TRANSFORMERS: dict[tuple[str, str], Callable[[str, str], BaseTransformer]] = {
-    ("oracle", "postgresql"): lambda number, _numeric: OracleToPostgreSQLTransformer(number_fallback=number),
-    ("mariadb", "postgresql"): lambda _n, _m: MariaDBToPostgreSQLTransformer(),
-    ("mysql", "postgresql"): lambda _n, _m: MariaDBToPostgreSQLTransformer(),
-    ("sqlserver", "postgresql"): lambda _n, _m: SQLServerToPostgreSQLTransformer(),
-    ("oracle", "sqlserver"): lambda number, _numeric: OracleToSQLServerTransformer(number_fallback=number),
-    ("mariadb", "sqlserver"): lambda _n, _m: MariaDBToSQLServerTransformer(),
-    ("mysql", "sqlserver"): lambda _n, _m: MariaDBToSQLServerTransformer(),
-    ("postgresql", "sqlserver"): lambda _number, numeric: PostgreSQLToSQLServerTransformer(numeric_fallback=numeric),
+
+def _to_mariadb(source: str) -> Callable[[WriterOptions], BaseTransformer]:
+    if source == "oracle":
+        return lambda o: OracleToMariaDBTransformer(o.number_fallback, o.charset, o.int_display_width)
+    if source == "sqlserver":
+        return lambda o: SQLServerToMariaDBTransformer(charset=o.charset)
+    return lambda o: PostgreSQLToMariaDBTransformer(numeric_fallback=o.numeric_fallback, charset=o.charset)
+
+
+#: (origen, destino) → transformer de v1 con las opciones del planificador (fallbacks ya resueltos para el destino).
+_TRANSFORMERS: dict[tuple[str, str], Callable[[WriterOptions], BaseTransformer]] = {
+    ("oracle", "postgresql"): lambda o: OracleToPostgreSQLTransformer(number_fallback=o.number_fallback),
+    ("mariadb", "postgresql"): lambda _o: MariaDBToPostgreSQLTransformer(),
+    ("mysql", "postgresql"): lambda _o: MariaDBToPostgreSQLTransformer(),
+    ("sqlserver", "postgresql"): lambda _o: SQLServerToPostgreSQLTransformer(),
+    ("oracle", "sqlserver"): lambda o: OracleToSQLServerTransformer(number_fallback=o.number_fallback),
+    ("mariadb", "sqlserver"): lambda _o: MariaDBToSQLServerTransformer(),
+    ("mysql", "sqlserver"): lambda _o: MariaDBToSQLServerTransformer(),
+    ("postgresql", "sqlserver"): lambda o: PostgreSQLToSQLServerTransformer(numeric_fallback=o.numeric_fallback),
+    **{(s, t): _to_mariadb(s) for t in ("mariadb", "mysql") for s in ("oracle", "sqlserver", "postgresql")},
 }
+#: Charset y display width de INT que cambian algo hacia MariaDB/MySQL (además de los por defecto, utf8mb4 y 11).
+_MARIADB_OPTIONS = [{"charset": "latin1", "int_display_width": 0}, {"charset": "utf8mb3", "int_display_width": 4}]
 #: Tipos que v1 no conoce en algún destino y nombres con parámetros dentro o en minúsculas.
 _EXTRA: dict[str, list[str]] = {
     "oracle": [
@@ -98,7 +113,10 @@ _MAX_LENGTH: dict[tuple[str, str], int] = {
     **{("sqlserver", t): 4000 for t in ("NCHAR", "NVARCHAR")},
 }
 _LENGTHS = (1, 40, 255, 2000, 4000, 4001, 8000, 8001, 16383, 32767, 65535, 70000)
-_DECIMALS = [{"precision": p, "scale": s} for p, s in ((1, 0), (5, 0), (10, 0), (18, 0), (20, 0), (10, 2), (5, -2))]
+_DECIMALS = [
+    {"precision": p, "scale": s}
+    for p, s in ((1, 0), (2, 0), (3, 0), (4, 0), (5, 0), (9, 0), (10, 0), (18, 0), (19, 0), (20, 0), (10, 2), (5, -2))
+]
 _FRACTIONS = [{"fractional_precision": n} for n in (0, 3, 6, 9)]
 
 
@@ -174,7 +192,7 @@ def _table(name: str, columns: list[CanonicalColumn], primary_key: list[str]) ->
 def _tables(source: str, target: str) -> list[CanonicalTable]:
     """Una tabla con cada tipo origen en cada variante, tablas con un ``NUMBER`` como PK (Oracle) y un nombre largo."""
     family = _family(source)
-    types = [key for fam, key in _messages(target) if fam == family] + _EXTRA[family]
+    types = [key for fam, key in _messages(_family(target)) if fam == family] + _EXTRA[family]
     cases = [(t, attrs) for t in types for attrs in _variants(source, t)]
     tables = [_table("T", [_column(i, t, attrs) for i, (t, attrs) in enumerate(cases, 1)], [])]
     if family == "oracle":
@@ -191,32 +209,44 @@ def _snapshot(tables: list[CanonicalTable]) -> list[dict[str, Any]]:
     return [dataclasses.asdict(t) for t in tables]
 
 
-def _cases() -> list[tuple[str, str, str, str]]:
-    """``(origen, destino, number_fallback, numeric_fallback)``: los fallbacks solo varían donde cambian algo."""
+def _cases() -> list[Any]:
+    """``(origen, destino, opciones)``: fallbacks, charset y display width solo varían donde cambian algo."""
     cases = []
-    for (source, target), _factory in _TRANSFORMERS.items():
+    for source, target in _TRANSFORMERS:
         number = MigrationPlanner.number_fallback_choices(target)
         numeric = MigrationPlanner.numeric_fallback_choices(target)
+        first = WriterOptions(
+            number_fallback=next(iter(number.values())), numeric_fallback=next(iter(numeric.values()))
+        )
+        options = [first]
         if source == "oracle":
-            cases += [(source, target, number[n], next(iter(numeric.values()))) for n in number]
+            options = [dataclasses.replace(first, number_fallback=number[n]) for n in number]
         elif source == "postgresql":
-            cases += [(source, target, next(iter(number.values())), numeric[n]) for n in numeric]
-        else:
-            cases.append((source, target, next(iter(number.values())), next(iter(numeric.values()))))
+            options = [dataclasses.replace(first, numeric_fallback=numeric[n]) for n in numeric]
+        if target in ("mariadb", "mysql"):
+            options += [dataclasses.replace(first, **extra) for extra in _MARIADB_OPTIONS]
+        cases += [
+            pytest.param(
+                source, target, o, id=f"{source}-{target}-{o.number_fallback}-{o.numeric_fallback}-{o.charset}"
+            )
+            for o in options
+        ]
     return cases
 
 
 def test_every_v2_target_is_compared() -> None:
     assert {t for _s, t in _TRANSFORMERS} == set(V2_TARGETS)
     assert {s for s, t in _TRANSFORMERS if t == "sqlserver"} == set(_ENGINES) - {"sqlserver"}
+    # Entre MariaDB y MySQL no hay escritor (el tipo completo pasa tal cual).
+    assert {s for s, t in _TRANSFORMERS if t == "mysql"} == set(_ENGINES) - {"mariadb", "mysql"}
 
 
-@pytest.mark.parametrize(("source", "target", "number", "numeric"), _cases())
-def test_writer_matches_v1(source: str, target: str, number: str, numeric: str) -> None:
-    writer = type_writer("v2", source, target, WriterOptions(number_fallback=number, numeric_fallback=numeric))
+@pytest.mark.parametrize(("source", "target", "options"), _cases())
+def test_writer_matches_v1(source: str, target: str, options: WriterOptions) -> None:
+    writer = type_writer("v2", source, target, options)
     assert writer is not None
-    v1 = _TRANSFORMERS[source, target](number, numeric)
-    v2 = _TRANSFORMERS[source, target](number, numeric)
+    v1 = _TRANSFORMERS[source, target](options)
+    v2 = _TRANSFORMERS[source, target](options)
     v2.use_type_writer(writer)
     tables = _tables(source, target)
     expected = _snapshot(v1.transform(deepcopy(tables)))
@@ -237,7 +267,7 @@ def _write(source: str, target: str, column: CanonicalColumn) -> ColumnType:
     writer = type_writer("v2", source, target, options)
     assert writer is not None
     canonical = read_column(source, column)
-    return WRITERS[target](canonical, column, writer.caps, writer.options, source_engine=source, table="T")
+    return WRITERS[writer.caps.family](canonical, column, writer.caps, writer.options, source_engine=source, table="T")
 
 
 @pytest.mark.parametrize(("target", "expected"), [("postgresql", "TEXT"), ("sqlserver", "NVARCHAR(255)")])
@@ -270,6 +300,9 @@ def test_text_without_length() -> None:
     assert _write("sqlserver", "postgresql", _column(1, "NCHAR", {})).target_type == "CHAR(1)"
     assert _write("oracle", "sqlserver", _column(1, "VARCHAR2", {})).target_type == "NVARCHAR(255)"
     assert _write("postgresql", "sqlserver", _column(1, "CHARACTER VARYING", {})).target_type == "NVARCHAR(MAX)"
+    assert _write("oracle", "mariadb", _column(1, "VARCHAR2", {})).target_type == "VARCHAR(255)"
+    assert _write("sqlserver", "mysql", _column(1, "NCHAR", {})).target_type == "CHAR(1)"
+    assert _write("postgresql", "mariadb", _column(1, "CHARACTER VARYING", {})).target_type == "LONGTEXT"
 
 
 def test_length_over_the_limit_explains_itself() -> None:
@@ -279,6 +312,21 @@ def test_length_over_the_limit_explains_itself() -> None:
     assert [w.message for w in result.warnings] == [
         "VARCHAR2(5000) supera el límite de SQL Server (4000); mapeado a NVARCHAR(MAX)"
     ]
+    result = _write("oracle", "mariadb", _column(1, "VARCHAR2", {"char_length": 20000}))
+    assert result.target_type == "LONGTEXT"
+    assert [w.message for w in result.warnings] == [
+        "VARCHAR(20000) supera el máximo de MariaDB/MySQL (16383 en utf8mb4); mapeado a LONGTEXT"
+    ]
+
+
+def test_oracle_national_text_keeps_utf8mb4_in_mariadb() -> None:
+    """``NVARCHAR2``/``NCHAR``/``NCLOB`` van en utf8mb4 con ``CHARACTER SET`` en el tipo; ``CLOB``, con el charset."""
+    assert _write("oracle", "mariadb", _column(1, "NVARCHAR2", {"char_length": 100})).target_type == (
+        "VARCHAR(100) CHARACTER SET utf8mb4"
+    )
+    assert _write("oracle", "mysql", _column(1, "NCLOB", {})).target_type == "LONGTEXT CHARACTER SET utf8mb4"
+    assert _write("oracle", "mariadb", _column(1, "CLOB", {})).target_type == "LONGTEXT CHARACTER SET utf8mb4"
+    assert _write("sqlserver", "mariadb", _column(1, "NVARCHAR", {"char_length": 100})).target_type == "VARCHAR(100)"
 
 
 @pytest.mark.parametrize("path", sorted(WRITERS_DIR.glob("*.py")), ids=lambda p: p.name)
