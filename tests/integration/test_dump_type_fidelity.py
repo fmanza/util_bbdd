@@ -190,6 +190,9 @@ CASES: list[Case] = [
          _same(dt.datetime(2026, 1, 1, 10, 20, 30, 123456))),
     Case("mdb-longblob-ora", "mariadb", "oracle", "LONGBLOB", "BLOB", "x'00FF10'",
          lambda got: bytes(got) == b"\x00\xff\x10"),
+    # 9.3.0 (corrección F-2): TINYBLOB cabe en línea, como TINYTEXT; antes BLOB
+    Case("mdb-tinyblob-ora", "mariadb", "oracle", "TINYBLOB", "RAW(255)", "x'00FF10'",
+         lambda got: bytes(got) == b"\x00\xff\x10"),
 ]  # fmt: skip
 
 

@@ -35,8 +35,7 @@ pytestmark = pytest.mark.unit
 SOURCE_DISTINCTIONS: dict[tuple[str, frozenset[str]], str] = {
     ("mariadb", frozenset({"GEOMETRY", "POINT"})): "subtipo espacial: POINT de PostgreSQL es nativo (J-9)",
     ("mariadb", frozenset({"TINYBLOB", "VARBINARY"})): (
-        "la familia BLOB va a LOB en Oracle aunque quepa en línea (TINYBLOB → BLOB, VARBINARY(255) → RAW(255)); "
-        "incoherencia de v1: TINYTEXT sí va a VARCHAR2(255)"
+        "los dos van a RAW(255) en Oracle desde la corrección F-2 (9.3.0); VARBINARY lleva aviso y comentario propios"
     ),
     ("oracle", frozenset({"CLOB", "LONG"})): (
         "LONG es obsoleto y lleva aviso propio (mismo tipo que CLOB desde la corrección F-1 de 9.3.0)"

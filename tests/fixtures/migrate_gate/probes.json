@@ -64,61 +64,61 @@
    "ref": "c5da6ff98d3e"
   },
   "mariadb>oracle charset=latin1 gemelas": {
-   "ref": "3647d4d54a14"
+   "ref": "c15c234f73f6"
   },
   "mariadb>oracle default": {
    "ref": "c5da6ff98d3e"
   },
   "mariadb>oracle default gemelas": {
-   "ref": "3647d4d54a14"
+   "ref": "c15c234f73f6"
   },
   "mariadb>oracle int_display_width=0": {
    "ref": "c5da6ff98d3e"
   },
   "mariadb>oracle int_display_width=0 gemelas": {
-   "ref": "3647d4d54a14"
+   "ref": "c15c234f73f6"
   },
   "mariadb>oracle number_fallback=DECIMAL(18,4)": {
    "ref": "c5da6ff98d3e"
   },
   "mariadb>oracle number_fallback=DECIMAL(18,4) gemelas": {
-   "ref": "3647d4d54a14"
+   "ref": "c15c234f73f6"
   },
   "mariadb>oracle number_fallback=DECIMAL(38,10)": {
    "ref": "c5da6ff98d3e"
   },
   "mariadb>oracle number_fallback=DECIMAL(38,10) gemelas": {
-   "ref": "3647d4d54a14"
+   "ref": "c15c234f73f6"
   },
   "mariadb>oracle number_fallback=NUMERIC": {
    "ref": "c5da6ff98d3e"
   },
   "mariadb>oracle number_fallback=NUMERIC gemelas": {
-   "ref": "3647d4d54a14"
+   "ref": "c15c234f73f6"
   },
   "mariadb>oracle numeric_fallback=DOUBLE": {
    "ref": "c5da6ff98d3e"
   },
   "mariadb>oracle numeric_fallback=DOUBLE gemelas": {
-   "ref": "3647d4d54a14"
+   "ref": "c15c234f73f6"
   },
   "mariadb>oracle numeric_fallback=NUMERIC": {
    "ref": "c5da6ff98d3e"
   },
   "mariadb>oracle numeric_fallback=NUMERIC gemelas": {
-   "ref": "3647d4d54a14"
+   "ref": "c15c234f73f6"
   },
   "mariadb>oracle oracle_length_semantics=BYTE": {
    "ref": "27baf1744967"
   },
   "mariadb>oracle oracle_length_semantics=BYTE gemelas": {
-   "ref": "7e089e25f0f0"
+   "ref": "ba81e76076e8"
   },
   "mariadb>oracle oracle_max_string_size=32767": {
    "ref": "70470994c365"
   },
   "mariadb>oracle oracle_max_string_size=32767 gemelas": {
-   "ref": "3647d4d54a14"
+   "ref": "c15c234f73f6"
   },
   "mariadb>postgresql charset=latin1": {
    "ref": "9f60c55ff0fa"
@@ -304,61 +304,61 @@
    "ref": "c5da6ff98d3e"
   },
   "mysql>oracle charset=latin1 gemelas": {
-   "ref": "3647d4d54a14"
+   "ref": "c15c234f73f6"
   },
   "mysql>oracle default": {
    "ref": "c5da6ff98d3e"
   },
   "mysql>oracle default gemelas": {
-   "ref": "3647d4d54a14"
+   "ref": "c15c234f73f6"
   },
   "mysql>oracle int_display_width=0": {
    "ref": "c5da6ff98d3e"
   },
   "mysql>oracle int_display_width=0 gemelas": {
-   "ref": "3647d4d54a14"
+   "ref": "c15c234f73f6"
   },
   "mysql>oracle number_fallback=DECIMAL(18,4)": {
    "ref": "c5da6ff98d3e"
   },
   "mysql>oracle number_fallback=DECIMAL(18,4) gemelas": {
-   "ref": "3647d4d54a14"
+   "ref": "c15c234f73f6"
   },
   "mysql>oracle number_fallback=DECIMAL(38,10)": {
    "ref": "c5da6ff98d3e"
   },
   "mysql>oracle number_fallback=DECIMAL(38,10) gemelas": {
-   "ref": "3647d4d54a14"
+   "ref": "c15c234f73f6"
   },
   "mysql>oracle number_fallback=NUMERIC": {
    "ref": "c5da6ff98d3e"
   },
   "mysql>oracle number_fallback=NUMERIC gemelas": {
-   "ref": "3647d4d54a14"
+   "ref": "c15c234f73f6"
   },
   "mysql>oracle numeric_fallback=DOUBLE": {
    "ref": "c5da6ff98d3e"
   },
   "mysql>oracle numeric_fallback=DOUBLE gemelas": {
-   "ref": "3647d4d54a14"
+   "ref": "c15c234f73f6"
   },
   "mysql>oracle numeric_fallback=NUMERIC": {
    "ref": "c5da6ff98d3e"
   },
   "mysql>oracle numeric_fallback=NUMERIC gemelas": {
-   "ref": "3647d4d54a14"
+   "ref": "c15c234f73f6"
   },
   "mysql>oracle oracle_length_semantics=BYTE": {
    "ref": "27baf1744967"
   },
   "mysql>oracle oracle_length_semantics=BYTE gemelas": {
-   "ref": "7e089e25f0f0"
+   "ref": "ba81e76076e8"
   },
   "mysql>oracle oracle_max_string_size=32767": {
    "ref": "70470994c365"
   },
   "mysql>oracle oracle_max_string_size=32767 gemelas": {
-   "ref": "3647d4d54a14"
+   "ref": "c15c234f73f6"
   },
   "mysql>postgresql charset=latin1": {
    "ref": "9f60c55ff0fa"
@@ -5708,57 +5708,6 @@
      "source_type": "ROWVERSION",
      "table": "SONDAS",
      "target_type": "RAW(8)"
-    }
-   ]
-  },
-  "3647d4d54a14": {
-   "columns": {
-    "C001 gemelas: TINYTEXT (char_length=255)": "VARCHAR2(255 CHAR)",
-    "C002 gemelas: TINYBLOB (char_length=255)": "BLOB",
-    "C003 gemelas: MEDIUMBLOB (char_length=16777215)": "BLOB",
-    "C004 gemelas: VARBINARY (char_length=255)": "RAW(255)",
-    "C005 gemelas: POINT": "CLOB"
-   },
-   "fingerprint": "f1408aaaa87859480ca18808cbb96a10ef2d536af0e609c011cc69b3e9a1ba6c",
-   "statements": [
-    "CREATE TABLE \"GEMELAS\" (\n    \"C001\" VARCHAR2(255 CHAR),\n    \"C002\" BLOB,\n    \"C003\" BLOB,\n    \"C004\" RAW(255), -- AVISO: VARBINARY → RAW (máx 2000 bytes Oracle); usar BLOB si n>2000\n    \"C005\" CLOB -- AVISO: POINT → CLOB; requiere revisión manual\n)"
-   ],
-   "warnings": [
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C001",
-     "message": "TINYTEXT mapeado a VARCHAR2(255)",
-     "proposals": [],
-     "severity": "INFO",
-     "source_type": "TINYTEXT",
-     "table": "GEMELAS",
-     "target_type": "VARCHAR2(255 CHAR)"
-    },
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C004",
-     "message": "VARBINARY mapeado a RAW; Oracle RAW tiene límite de 2000 bytes — usar BLOB si n>2000",
-     "proposals": [
-      "RAW(n) si n<=2000",
-      "BLOB si n>2000"
-     ],
-     "severity": "WARNING",
-     "source_type": "VARBINARY",
-     "table": "GEMELAS",
-     "target_type": "RAW(255)"
-    },
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C005",
-     "message": "POINT sin equivalente directo; mapeado a CLOB",
-     "proposals": [],
-     "severity": "ERROR",
-     "source_type": "POINT",
-     "table": "GEMELAS",
-     "target_type": "CLOB"
     }
    ]
   },
@@ -13667,57 +13616,6 @@
     }
    ]
   },
-  "7e089e25f0f0": {
-   "columns": {
-    "C001 gemelas: TINYTEXT (char_length=255)": "VARCHAR2(255)",
-    "C002 gemelas: TINYBLOB (char_length=255)": "BLOB",
-    "C003 gemelas: MEDIUMBLOB (char_length=16777215)": "BLOB",
-    "C004 gemelas: VARBINARY (char_length=255)": "RAW(255)",
-    "C005 gemelas: POINT": "CLOB"
-   },
-   "fingerprint": "31d1ac713d801fd6bd862f4d3197dd6fbf5068cb743d2c649bdb68ee84b2b177",
-   "statements": [
-    "CREATE TABLE \"GEMELAS\" (\n    \"C001\" VARCHAR2(255),\n    \"C002\" BLOB,\n    \"C003\" BLOB,\n    \"C004\" RAW(255), -- AVISO: VARBINARY → RAW (máx 2000 bytes Oracle); usar BLOB si n>2000\n    \"C005\" CLOB -- AVISO: POINT → CLOB; requiere revisión manual\n)"
-   ],
-   "warnings": [
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C001",
-     "message": "TINYTEXT mapeado a VARCHAR2(255)",
-     "proposals": [],
-     "severity": "INFO",
-     "source_type": "TINYTEXT",
-     "table": "GEMELAS",
-     "target_type": "VARCHAR2(255)"
-    },
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C004",
-     "message": "VARBINARY mapeado a RAW; Oracle RAW tiene límite de 2000 bytes — usar BLOB si n>2000",
-     "proposals": [
-      "RAW(n) si n<=2000",
-      "BLOB si n>2000"
-     ],
-     "severity": "WARNING",
-     "source_type": "VARBINARY",
-     "table": "GEMELAS",
-     "target_type": "RAW(255)"
-    },
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C005",
-     "message": "POINT sin equivalente directo; mapeado a CLOB",
-     "proposals": [],
-     "severity": "ERROR",
-     "source_type": "POINT",
-     "table": "GEMELAS",
-     "target_type": "CLOB"
-    }
-   ]
-  },
   "8241dc51f898": {
    "columns": {
     "C001 gemelas: NUMBER (precision=38,scale=0)": "NUMERIC(38,0)",
@@ -19344,6 +19242,57 @@
     }
    ]
   },
+  "ba81e76076e8": {
+   "columns": {
+    "C001 gemelas: TINYTEXT (char_length=255)": "VARCHAR2(255)",
+    "C002 gemelas: TINYBLOB (char_length=255)": "RAW(255)",
+    "C003 gemelas: MEDIUMBLOB (char_length=16777215)": "BLOB",
+    "C004 gemelas: VARBINARY (char_length=255)": "RAW(255)",
+    "C005 gemelas: POINT": "CLOB"
+   },
+   "fingerprint": "ad9108ec032963df3ad739a71894f5d58410f775cd97b584845fd281f5836cdf",
+   "statements": [
+    "CREATE TABLE \"GEMELAS\" (\n    \"C001\" VARCHAR2(255),\n    \"C002\" RAW(255),\n    \"C003\" BLOB,\n    \"C004\" RAW(255), -- AVISO: VARBINARY → RAW (máx 2000 bytes Oracle); usar BLOB si n>2000\n    \"C005\" CLOB -- AVISO: POINT → CLOB; requiere revisión manual\n)"
+   ],
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C001",
+     "message": "TINYTEXT mapeado a VARCHAR2(255)",
+     "proposals": [],
+     "severity": "INFO",
+     "source_type": "TINYTEXT",
+     "table": "GEMELAS",
+     "target_type": "VARCHAR2(255)"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C004",
+     "message": "VARBINARY mapeado a RAW; Oracle RAW tiene límite de 2000 bytes — usar BLOB si n>2000",
+     "proposals": [
+      "RAW(n) si n<=2000",
+      "BLOB si n>2000"
+     ],
+     "severity": "WARNING",
+     "source_type": "VARBINARY",
+     "table": "GEMELAS",
+     "target_type": "RAW(255)"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C005",
+     "message": "POINT sin equivalente directo; mapeado a CLOB",
+     "proposals": [],
+     "severity": "ERROR",
+     "source_type": "POINT",
+     "table": "GEMELAS",
+     "target_type": "CLOB"
+    }
+   ]
+  },
   "bc36590b4b9a": {
    "columns": {
     "C001 texto variable: VARCHAR (char_length=100)": "VARCHAR",
@@ -19408,6 +19357,57 @@
     "CREATE TABLE `SONDAS` (\n  `C001` VARCHAR,\n  `C002` VARCHAR,\n  `C003` VARCHAR,\n  `C004` VARCHAR,\n  `C005` VARCHAR,\n  `C006` TEXT,\n  `C007` MEDIUMTEXT,\n  `C008` LONGTEXT,\n  `C009` CHAR,\n  `C010` CHAR,\n  `C011` CHAR,\n  `C012` VARBINARY,\n  `C013` VARBINARY,\n  `C014` VARBINARY,\n  `C015` BINARY,\n  `C016` BINARY,\n  `C017` BLOB,\n  `C018` LONGBLOB,\n  `C019` TINYINT,\n  `C020` TINYINT,\n  `C021` SMALLINT,\n  `C022` SMALLINT,\n  `C023` MEDIUMINT,\n  `C024` MEDIUMINT,\n  `C025` INT,\n  `C026` INT,\n  `C027` BIGINT,\n  `C028` BIGINT,\n  `C029` INT(11) NOT NULL AUTO_INCREMENT,\n  `C030` DECIMAL,\n  `C031` DECIMAL,\n  `C032` DECIMAL,\n  `C033` DECIMAL,\n  `C034` FLOAT,\n  `C035` DOUBLE,\n  `C036` TINYINT,\n  `C037` DATE,\n  `C038` DATETIME,\n  `C039` DATETIME,\n  `C040` DATETIME,\n  `C041` DATETIME,\n  `C042` TIMESTAMP,\n  `C043` TIMESTAMP,\n  `C044` TIME,\n  `C045` TIME,\n  `C046` TIME,\n  `C047` YEAR,\n  `C048` UUID,\n  `C049` JSON,\n  `C050` ENUM,\n  `C051` SET,\n  `C052` BIT,\n  `C053` BIT,\n  `C054` BIT,\n  `C055` GEOMETRY,\n  `C056` FOO,\n  PRIMARY KEY (`C029`)\n) ENGINE=InnoDB DEFAULT CHARSET=latin1 COLLATE=latin1_swedish_ci"
    ],
    "warnings": []
+  },
+  "c15c234f73f6": {
+   "columns": {
+    "C001 gemelas: TINYTEXT (char_length=255)": "VARCHAR2(255 CHAR)",
+    "C002 gemelas: TINYBLOB (char_length=255)": "RAW(255)",
+    "C003 gemelas: MEDIUMBLOB (char_length=16777215)": "BLOB",
+    "C004 gemelas: VARBINARY (char_length=255)": "RAW(255)",
+    "C005 gemelas: POINT": "CLOB"
+   },
+   "fingerprint": "2d6bc57c608e218bd68d4bf59c7b3c21e6c03406e58f5f2b4a525276ecb0c9f6",
+   "statements": [
+    "CREATE TABLE \"GEMELAS\" (\n    \"C001\" VARCHAR2(255 CHAR),\n    \"C002\" RAW(255),\n    \"C003\" BLOB,\n    \"C004\" RAW(255), -- AVISO: VARBINARY → RAW (máx 2000 bytes Oracle); usar BLOB si n>2000\n    \"C005\" CLOB -- AVISO: POINT → CLOB; requiere revisión manual\n)"
+   ],
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C001",
+     "message": "TINYTEXT mapeado a VARCHAR2(255)",
+     "proposals": [],
+     "severity": "INFO",
+     "source_type": "TINYTEXT",
+     "table": "GEMELAS",
+     "target_type": "VARCHAR2(255 CHAR)"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C004",
+     "message": "VARBINARY mapeado a RAW; Oracle RAW tiene límite de 2000 bytes — usar BLOB si n>2000",
+     "proposals": [
+      "RAW(n) si n<=2000",
+      "BLOB si n>2000"
+     ],
+     "severity": "WARNING",
+     "source_type": "VARBINARY",
+     "table": "GEMELAS",
+     "target_type": "RAW(255)"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C005",
+     "message": "POINT sin equivalente directo; mapeado a CLOB",
+     "proposals": [],
+     "severity": "ERROR",
+     "source_type": "POINT",
+     "table": "GEMELAS",
+     "target_type": "CLOB"
+    }
+   ]
   },
   "c5da6ff98d3e": {
    "columns": {

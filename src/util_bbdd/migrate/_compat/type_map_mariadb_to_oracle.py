@@ -95,7 +95,8 @@ MARIADB_TO_ORACLE: dict[str, TypeMappingMariaToOracle] = {
         ddl_comment="-- AVISO: VARBINARY → RAW (máx 2000 bytes Oracle); usar BLOB si n>2000",
         requires_ddl_comment=True,
     ),
-    "TINYBLOB": TypeMappingMariaToOracle("TINYBLOB", "BLOB"),
+    # 255 bytes como máximo: cabe en línea, como TINYTEXT en VARCHAR2(255) (corrección F-2, 9.3.0; antes BLOB)
+    "TINYBLOB": TypeMappingMariaToOracle("TINYBLOB", "RAW(255)"),
     "BLOB": TypeMappingMariaToOracle("BLOB", "BLOB"),
     "MEDIUMBLOB": TypeMappingMariaToOracle("MEDIUMBLOB", "BLOB"),
     "LONGBLOB": TypeMappingMariaToOracle("LONGBLOB", "BLOB"),

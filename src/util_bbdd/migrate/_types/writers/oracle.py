@@ -48,8 +48,8 @@ _UNSIGNED_WIDER = {3: "NUMBER(8,0)", 8: "NUMBER(20,0)"}
 _BY_NAME: dict[tuple[str, str], str] = {
     # REAL es coma flotante doble en MariaDB; v1 lo lleva a BINARY_FLOAT (incoherencia de v1, D-5).
     ("mariadb", "REAL"): "BINARY_FLOAT",
-    # TINYBLOB, BLOB y MEDIUMBLOB tienen máximo, pero v1 los lleva a BLOB (TINYBLOB, incoherencia de v1, D-5).
-    ("mariadb", "TINYBLOB"): "BLOB",
+    # BLOB y MEDIUMBLOB tienen máximo, pero no caben en RAW ni con EXTENDED (32767): BLOB sin aviso de longitud.
+    # TINYBLOB (255) cabe y va por su tipo a RAW(255) (corrección F-2, 9.3.0).
     ("mariadb", "BLOB"): "BLOB",
     ("mariadb", "MEDIUMBLOB"): "BLOB",
     # SMALLDATETIME es DATE (al minuto) aunque traiga fracciones 0, como un DATETIME2(0), que va a TIMESTAMP(0).

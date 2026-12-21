@@ -180,6 +180,8 @@ aviso.
   conviene perfilar antes (`DumpConfig(profile_data=True)`). Con `32767` no hay elección: la columna ya es `NVARCHAR2(n)`.
 - **Binarios hacia Oracle (9.2.0)**: `VARBINARY(n)`/`BINARY(n)` van a `RAW(n)` mientras quepan (2000 bytes con
   `oracle_max_string_size=4000`, 32767 con `32767`) y si no a `BLOB`, con aviso `ORACLE_LENGTH_EXCEEDED`.
+  `TINYBLOB` de MariaDB/MySQL (255 bytes) va a `RAW(255)`, como `TINYTEXT` a `VARCHAR2(255)` (9.3.0; antes `BLOB`).
+  `BLOB` y `MEDIUMBLOB` siguen en `BLOB`: no caben en `RAW` ni con `32767`.
 - **Versión mínima (9.1.0)**: `TypeChoice.min_version` da, por alternativa, la versión del destino desde la que existe
   (`None`: cualquiera). `type_choices()` no ofrece las que el motor destino no tiene (`UUID` hacia MySQL) y, con
   `target_version`, tampoco las de una versión posterior. `MigrationPlanner(..., target_version="10.6")` rechaza esa

@@ -317,7 +317,7 @@
   ],
   "TINYBLOB": [
    "TINYBLOB",
-   "BLOB",
+   "RAW(255)",
    null,
    [],
    false,

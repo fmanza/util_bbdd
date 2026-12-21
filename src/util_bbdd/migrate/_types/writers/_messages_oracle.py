@@ -55,7 +55,7 @@ MESSAGES: dict[tuple[str, str], Message] = {
         ddl_comment="-- AVISO: VARBINARY → RAW (máx 2000 bytes Oracle); usar BLOB si n>2000",
         requires_ddl_comment=True,
     ),
-    ("mariadb", "TINYBLOB"): Message("BLOB"),
+    ("mariadb", "TINYBLOB"): Message("RAW(255)"),
     ("mariadb", "BLOB"): Message("BLOB"),
     ("mariadb", "MEDIUMBLOB"): Message("BLOB"),
     ("mariadb", "LONGBLOB"): Message("BLOB"),
