@@ -70,7 +70,8 @@ recomendaciones e implementa R-3a»; después, «sigue con R-3b», «sigue con R
 - **[migrate/_types/writers]**: el «un solo aviso por decisión» (C-18 de R-0) es `with_message`. Un aviso de
   longitud con código `ORACLE_LENGTH_EXCEEDED`, o un `WARNING` de tipo con el mismo destino, suprime el texto del
   mapa y su comentario. El comentario de la longitud se pone después (`replace(result, ddl_comment=...)`).
-- **[migrate/v1]**: incoherencias que v2 reproduce y que quedan para un `fix` antes de R-4 (D-5):
+- **[migrate/v1]**: incoherencias que v2 reproducía y que quedaban para un `fix` antes de R-4 (D-5); corregidas las
+  cuatro en `2026-12-21-fix-v1-tipos` (F-1 a F-4):
   - `TINYBLOB` → `BLOB` en Oracle, frente a `TINYTEXT` → `VARCHAR2(255)`;
   - `CLOB` → `LONGTEXT CHARACTER SET`, frente a `LONG` → `LONGTEXT`;
   - `REAL` de 8 bytes de Oracle/MariaDB a un tipo de 4 bytes en todos los destinos;
