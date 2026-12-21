@@ -1,9 +1,8 @@
 """Especificación ejecutable para R-2 de TY-11: sonda del origen → ``CanonicalType`` esperado.
 
-Los lectores de catálogo de R-2 convertirán cada columna del IR en un ``CanonicalType``; tendrán que dar exactamente
-estos para las sondas de la puerta (``_gate.PROBES``), y R-2 añadirá aquí esa comprobación. Hoy fija que la
-especificación es coherente: cada entrada es una sonda real, cada concepto tiene al menos una y cada tipo esperado es
-válido.
+Los lectores de R-2 (``migrate/_types/readers``) convierten cada columna del IR en un ``CanonicalType`` y tienen que
+dar exactamente estos para las sondas de la puerta (``_gate.PROBES`` y las gemelas de ``_gate.TWINS``). Además, cada
+entrada es una sonda real, cada concepto tiene al menos una y cada ``TypeKind`` tiene un ejemplo.
 
 Decisiones que deja escritas (para que R-2 no las redescubra):
 
@@ -12,6 +11,12 @@ Decisiones que deja escritas (para que R-2 no las redescubra):
   MariaDB/MySQL es un entero de 1 byte con ancho 1, no un booleano.
 - ``DATE`` de Oracle es fecha **con hora** (sin decimales).
 - ``TINYINT`` de SQL Server es sin signo (0 a 255).
+- Lo que el IR no trae no se inventa (R-2): unas fracciones que no llegan quedan sin declarar (``fsp=None``; el
+  extractor ya rellena las de por defecto, y v1 distingue ``DATETIME`` de ``DATETIME(0)``); la unidad de ``VARCHAR2``/``CHAR`` de Oracle y de ``VARCHAR``/``CHAR`` de
+  SQL Server queda sin declarar (D-1), y el ``JSON`` de MariaDB, que llega como ``LONGTEXT``, es texto ilimitado (D-2).
+- ``INTERVAL`` de PostgreSQL es un intervalo general (D-3); ``FLOAT(p)`` de Oracle, coma flotante de 8 bytes (D-4);
+  ``TINYTEXT``/``TEXT``/``MEDIUMTEXT`` conservan su máximo en bytes y ``LONGTEXT`` es ilimitado (D-5); ``ROWVERSION``
+  es binario fijo de 8 bytes (D-6); ``ARRAY`` y ``USER-DEFINED`` de PostgreSQL son desconocidos (D-7).
 - ``TIMESTAMP`` de MariaDB/MySQL y ``TIMESTAMP WITH TIME ZONE`` de PostgreSQL guardan un instante y lo muestran en la
   zona de la sesión (``time_zone="local"``); ``DATETIMEOFFSET`` y ``TIMESTAMP WITH TIME ZONE`` de Oracle guardan el
   desfase (``"offset"``).
@@ -24,6 +29,8 @@ from typing import Any
 import pytest
 
 from util_bbdd.migrate._types import CanonicalType, TypeKind
+from util_bbdd.migrate._types.readers import read_column
+from util_bbdd.migrate.ir.models import CanonicalColumn
 
 from .. import _gate
 
@@ -59,7 +66,18 @@ SPEC: list[tuple[str, str, str, dict[str, Any], CanonicalType]] = [
         {"char_length": 100},
         _t(K.TEXT, "NVARCHAR", length=100, length_unit="CHAR", national=True),
     ),
+    ("texto variable", "oracle", "VARCHAR2", {"char_length": 100}, _t(K.TEXT, "VARCHAR2", length=100)),
+    ("texto variable", "sqlserver", "VARCHAR", {"char_length": 8000}, _t(K.TEXT, "VARCHAR", length=8000)),
     ("texto sin límite", "oracle", "CLOB", {}, _t(K.TEXT, "CLOB", unlimited=True)),
+    (
+        "texto sin límite",
+        "mariadb",
+        "TEXT",
+        {"char_length": 65535},
+        _t(K.TEXT, "TEXT", length=65535, length_unit="BYTE"),
+    ),
+    ("texto sin límite", "mariadb", "LONGTEXT", {"char_length": 4294967295}, _t(K.TEXT, "LONGTEXT", unlimited=True)),
+    ("texto sin límite", "sqlserver", "NTEXT", {}, _t(K.TEXT, "NTEXT", unlimited=True, national=True)),
     ("texto sin límite", "oracle", "NCLOB", {}, _t(K.TEXT, "NCLOB", unlimited=True, national=True)),
     (
         "texto sin límite",
@@ -108,6 +126,7 @@ SPEC: list[tuple[str, str, str, dict[str, Any], CanonicalType]] = [
     ("decimal", "oracle", "NUMBER", {"precision": 5, "scale": -2}, _t(K.DECIMAL, "NUMBER", precision=5, scale=-2)),
     ("decimal", "oracle", "NUMBER", {}, _t(K.DECIMAL, "NUMBER")),
     ("coma flotante", "oracle", "BINARY_FLOAT", {}, _t(K.FLOAT, "BINARY_FLOAT", byte_size=4)),
+    ("coma flotante", "oracle", "FLOAT", {"precision": 126}, _t(K.FLOAT, "FLOAT", byte_size=8, precision=126)),
     ("coma flotante", "mariadb", "FLOAT", {"precision": 12}, _t(K.FLOAT, "FLOAT", byte_size=4)),
     (
         "coma flotante",
@@ -127,7 +146,7 @@ SPEC: list[tuple[str, str, str, dict[str, Any], CanonicalType]] = [
     ),
     ("fecha", "postgresql", "DATE", {}, _t(K.DATE, "DATE")),
     ("fecha con hora", "oracle", "DATE", {}, _t(K.DATETIME, "DATE", fsp=0, time_zone="none")),
-    ("fecha con hora", "mariadb", "DATETIME", {}, _t(K.DATETIME, "DATETIME", fsp=0, time_zone="none")),
+    ("fecha con hora", "mariadb", "DATETIME", {}, _t(K.DATETIME, "DATETIME", time_zone="none")),
     (
         "fecha con hora",
         "sqlserver",
@@ -170,7 +189,7 @@ SPEC: list[tuple[str, str, str, dict[str, Any], CanonicalType]] = [
         {"scale": 6, "fractional_precision": 6},
         _t(K.DATETIME, "TIMESTAMP(6) WITH LOCAL TIME ZONE", fsp=6, time_zone="local"),
     ),
-    ("fecha con hora y zona", "mariadb", "TIMESTAMP", {}, _t(K.DATETIME, "TIMESTAMP", fsp=0, time_zone="local")),
+    ("fecha con hora y zona", "mariadb", "TIMESTAMP", {}, _t(K.DATETIME, "TIMESTAMP", time_zone="local")),
     (
         "fecha con hora y zona",
         "sqlserver",
@@ -185,7 +204,7 @@ SPEC: list[tuple[str, str, str, dict[str, Any], CanonicalType]] = [
         {"fractional_precision": 6},
         _t(K.DATETIME, "TIMESTAMP WITH TIME ZONE", fsp=6, time_zone="local"),
     ),
-    ("hora", "mariadb", "TIME", {}, _t(K.TIME, "TIME", fsp=0, time_zone="none")),
+    ("hora", "mariadb", "TIME", {}, _t(K.TIME, "TIME", time_zone="none")),
     (
         "hora",
         "postgresql",
@@ -207,6 +226,7 @@ SPEC: list[tuple[str, str, str, dict[str, Any], CanonicalType]] = [
         {"precision": 2},
         _t(K.INTERVAL_YEAR_MONTH, "INTERVAL YEAR(2) TO MONTH", precision=2),
     ),
+    ("intervalo", "postgresql", "INTERVAL", {}, _t(K.INTERVAL, "INTERVAL")),
     ("año", "mariadb", "YEAR", {}, _t(K.YEAR, "YEAR")),
     ("UUID", "postgresql", "UUID", {}, _t(K.UUID, "UUID")),
     ("UUID", "sqlserver", "UNIQUEIDENTIFIER", {}, _t(K.UUID, "UNIQUEIDENTIFIER")),
@@ -227,19 +247,39 @@ SPEC: list[tuple[str, str, str, dict[str, Any], CanonicalType]] = [
     ("red y otros", "oracle", "SDO_GEOMETRY", {}, _t(K.SPATIAL, "SDO_GEOMETRY")),
     ("red y otros", "sqlserver", "SQL_VARIANT", {}, _t(K.UNKNOWN, "SQL_VARIANT")),
     ("red y otros", "postgresql", "FOO", {}, _t(K.UNKNOWN, "FOO")),
+    ("red y otros", "sqlserver", "ROWVERSION", {}, _t(K.BINARY, "ROWVERSION", length=8, fixed=True)),
+    ("gemelas", "sqlserver", "TIMESTAMP", {}, _t(K.BINARY, "TIMESTAMP", length=8, fixed=True)),
+    ("gemelas", "mariadb", "TINYTEXT", {"char_length": 255}, _t(K.TEXT, "TINYTEXT", length=255, length_unit="BYTE")),
+    ("gemelas", "postgresql", "ARRAY", {}, _t(K.UNKNOWN, "ARRAY")),
+    ("gemelas", "postgresql", "USER-DEFINED", {}, _t(K.UNKNOWN, "USER-DEFINED")),
 ]
+
+_ALL_PROBES = {**_gate.PROBES, **_gate.TWINS}
+
+
+def _column(source_type: str, kw: dict[str, Any]) -> CanonicalColumn:
+    return CanonicalColumn("C", "C", source_type, "", True, None, "", 1, **kw)
 
 
 @pytest.mark.parametrize(("concept", "source", "source_type", "kw", "expected"), SPEC)
 def test_spec_entry_is_a_gate_probe(
     concept: str, source: str, source_type: str, kw: dict[str, Any], expected: CanonicalType
 ) -> None:
-    assert (source_type, kw) in _gate.PROBES[concept][source]
+    assert (source_type, kw) in _ALL_PROBES[concept][source]
     assert expected.source_type == source_type
 
 
+@pytest.mark.parametrize(("concept", "source", "source_type", "kw", "expected"), SPEC)
+def test_reader_matches_spec(
+    concept: str, source: str, source_type: str, kw: dict[str, Any], expected: CanonicalType
+) -> None:
+    assert read_column(source, _column(source_type, kw)) == expected
+    if source == "mariadb":
+        assert read_column("mysql", _column(source_type, kw)) == expected
+
+
 def test_every_concept_has_a_spec() -> None:
-    assert {concept for concept, *_ in SPEC} == set(_gate.PROBES)
+    assert {concept for concept, *_ in SPEC} == set(_ALL_PROBES)
 
 
 def test_spec_kinds_cover_type_kind() -> None:

@@ -36,6 +36,8 @@ class TypeKind(StrEnum):
     DATETIME = "datetime"
     TIME = "time"
     INTERVAL_YEAR_MONTH = "interval_year_month"
+    #: Intervalo general, con meses y días-segundos a la vez (``INTERVAL`` de PostgreSQL; R-2, D-3).
+    INTERVAL = "interval"
     INTERVAL_DAY_SECOND = "interval_day_second"
     YEAR = "year"
     UUID = "uuid"
@@ -66,7 +68,7 @@ _PRECISION_KINDS = frozenset(
     }
 )
 _SCALE_KINDS = frozenset({TypeKind.DECIMAL, TypeKind.MONEY})
-_FSP_KINDS = frozenset({TypeKind.DATETIME, TypeKind.TIME, TypeKind.INTERVAL_DAY_SECOND})
+_FSP_KINDS = frozenset({TypeKind.DATETIME, TypeKind.TIME, TypeKind.INTERVAL_DAY_SECOND, TypeKind.INTERVAL})
 _TIME_ZONE_KINDS = frozenset({TypeKind.DATETIME, TypeKind.TIME})
 _UNSIGNED_KINDS = frozenset({TypeKind.INTEGER, TypeKind.DECIMAL, TypeKind.FLOAT})
 _DISPLAY_WIDTH_KINDS = frozenset({TypeKind.INTEGER, TypeKind.BOOLEAN})
@@ -94,7 +96,7 @@ class CanonicalType:
         precision: Dígitos de un decimal o moneda, bits de una coma flotante o precisión del campo inicial de un
             intervalo.
         scale: Decimales de un decimal o moneda (negativa en Oracle: ``NUMBER(5,-2)``).
-        fsp: Decimales de segundo (0 a 9) de una fecha y hora, hora o intervalo día-segundo.
+        fsp: Decimales de segundo (0 a 9) de una fecha y hora, hora o intervalo (día-segundo o general).
         time_zone: ``"offset"`` (guarda el desfase), ``"local"`` (se normaliza a la zona de la sesión) o ``"none"``.
         unsigned: Numérico sin signo (MariaDB/MySQL).
         display_width: Ancho de visualización de un entero de MariaDB/MySQL (``TINYINT(1)``).
@@ -108,7 +110,7 @@ class CanonicalType:
         >>> CanonicalType(TypeKind.DATE, fsp=3)
         Traceback (most recent call last):
         ...
-        ValueError: CanonicalType(date): fsp solo en datetime, interval_day_second, time
+        ValueError: CanonicalType(date): fsp solo en datetime, interval, interval_day_second, time
     """
 
     kind: TypeKind
