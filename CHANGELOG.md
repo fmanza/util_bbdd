@@ -7,6 +7,25 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [9.3.0] - 2026-12-21
+
+MINOR. Tipos de `MigrationPlanner` y del volcado revisados entre todos los pares de motores (inventario R-0 y motor de
+tipos nuevo, TY-11); tablas de MariaDB/MySQL cuya fila no cabe; INSERT de Oracle con tuplas; driver `mssql_python` para
+SQL Server; arreglos de `bulk` en Oracle 11 y SQL Server, y `local_infile` desactivado en MariaDB.
+
+### Migración
+
+- **El DDL de `MigrationPlanner` cambia en algunos pares de motores**, por las correcciones de tipos de «Corregido»
+  (p. ej. `TINYBLOB` → `RAW(255)` hacia Oracle, `REAL` → tipo de 8 bytes, `BIT(n)` de PostgreSQL a MariaDB/MySQL,
+  tablas con la fila demasiado grande en MariaDB/MySQL). Revisa el plan antes de aplicarlo en un esquema que ya migraste
+  con 9.2.x: `MigrationPlan.fingerprint()` cambia en esos casos.
+- **Tablas anchas hacia MariaDB/MySQL**: por defecto (`mariadb_row_size="fit"`), las columnas de texto o binario que no
+  caben pasan a `TEXT`/`BLOB` con el aviso `TYPE_ROW_SIZE_TEXT`. Con `mariadb_row_size="warn"` el plan las deja como
+  estaban y avisa con `TABLE_ROW_TOO_LARGE`.
+- **Motor de tipos**: `UTIL_BBDD_TYPE_ENGINE=v1` vuelve al motor anterior, pero da el **mismo** DDL que el nuevo
+  (incluye las correcciones). Para recuperar el DDL de antes, fija 9.2.1. `v1` se retira en la versión siguiente.
+- Sin cambios incompatibles en la API pública.
+
 ### Added
 
 - **`ExecutionOptions.insert_via_tuples_oracle`** (`bool`, default `True`): activa el INSERT de Oracle con tuplas descrito en «Performance». Con `False`, el `executemany` de SQLAlchemy de siempre. Se ignora con `cx_Oracle`, en otros motores y si se pasa `insert_resolver`.
