@@ -7,6 +7,11 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [9.4.0] - 2026-12-22
+
+MINOR. Se retira el motor de tipos anterior de `MigrationPlanner` (R-5 de TY-11): el nuevo, por defecto desde 9.3.0,
+pasa a ser el único. El DDL, los avisos y la huella de los planes no cambian.
+
 ### Migración
 
 - **Motor de tipos anterior retirado** (R-5 de TY-11): `UTIL_BBDD_TYPE_ENGINE` ya no hace nada. Si sigue definida, con
