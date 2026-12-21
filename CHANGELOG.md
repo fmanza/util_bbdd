@@ -68,6 +68,33 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
     - `JSON` y `JSONB` de PostgreSQL → MariaDB: los dos `WARNING`, con la propuesta `JSON` nativo.
     - `DOUBLE PRECISION` de PostgreSQL → SQL Server: `FLOAT(53)` sin aviso, como `BINARY_DOUBLE` y `DOUBLE`.
 
+- **`MigrationPlanner`: tipos de fecha y hora, texto sin límite y elecciones hacia Oracle** (ola 3 de las
+  contradicciones de tipos de R-0). Cambia el DDL por defecto en estos casos:
+  - **Precisión fraccionaria**: el destino de fecha y hora lleva la del origen, acotada a su máximo, en todos los
+    pares. Antes casi todos ensanchaban a 6 o 7 o la ignoraban. Ejemplos: `DATETIME(3)` de MariaDB → `DATETIME2(3)`
+    (antes `DATETIME2`), `TIMESTAMP(3)` de PostgreSQL → `DATETIME(3)` (antes `DATETIME(6)`) y `DATETIME2(7)` de SQL
+    Server → `TIMESTAMP(6)` en PostgreSQL. Una columna sin fracciones pasa a `DATETIME2(0)`, `TIMESTAMP(0)` o
+    `TIME(0)` (en MariaDB/MySQL, `DATETIME`). No cambia entre MariaDB y MySQL.
+  - **`TIMESTAMP WITH LOCAL TIME ZONE` de Oracle** es un instante: hacia PostgreSQL pasa a `TIMESTAMPTZ` (antes
+    `TIMESTAMP`, con aviso de zona perdida), como el `TIMESTAMP` de MariaDB. Tiene elección hacia los tres destinos:
+    `TIMESTAMP` en PostgreSQL, `DATETIMEOFFSET` en SQL Server y `TIMESTAMP` en MariaDB/MySQL. En MariaDB/MySQL sigue
+    `DATETIME` por defecto, porque su `TIMESTAMP` solo admite fechas de 1970 a 2038.
+  - **Texto nacional de SQL Server que no cabe en Oracle**: `NVARCHAR(MAX)` y `NTEXT` pasan a `NCLOB` (antes `CLOB`), como ya hacía `NVARCHAR(2001..4000)`. `CLOB` queda como alternativa.
+  - **Elecciones nuevas** (solo se añaden; ninguna clave ni tipo de 9.2.x deja de valer, con un test que lo comprueba):
+    - `CHAR(1)` (`'1'`/`'0'`) para `TINYINT(1)` de MariaDB → Oracle, como desde PostgreSQL y SQL Server;
+    - `RAW(16)` para el `UUID` de MariaDB → Oracle, como desde PostgreSQL y SQL Server (y su aviso lo propone, como
+      el de `UNIQUEIDENTIFIER`);
+    - el `CHARACTER VARYING` sin longitud de PostgreSQL tiene la elección de `TEXT` (clave `CHARACTER VARYING(MAX)`).
+  - **`charset` de Oracle → MariaDB**: el `CLOB` lleva `CHARACTER SET` del `charset` del planificador (antes
+    `utf8mb4` fijo, y el parámetro no se leía). Los tipos nacionales (`NVARCHAR2`, `NCHAR`, `NCLOB`) siguen en
+    `utf8mb4`. Con el valor por defecto el DDL no cambia.
+  - No cambian, y se documentan: `int_display_width` solo para Oracle → MariaDB; la representación de las cadenas de
+    bits (queda para R-1); y el `number_fallback` por defecto (`DOUBLE`).
+- **`BulkCrud` y `DumpOrchestrator`: un UUID en texto hacia una columna binaria se guarda como sus 16 bytes.** El
+  `UUID` de MariaDB y el `UNIQUEIDENTIFIER` de pyodbc y mssql-python llegan como texto (`8-4-4-4-12`), y hacia
+  `RAW(16)` fallaban (ORA-12899). Cambio de comportamiento: un texto con esa forma exacta en una columna binaria se
+  guarda como 16 bytes, no como sus 36 caracteres en UTF-8. Otro texto no cambia.
+
 ### Security
 
 - **MariaDB (Connector/Python, sync y pool): `local_infile` desactivado siempre.** El conector anuncia por defecto la

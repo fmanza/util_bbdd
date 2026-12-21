@@ -345,8 +345,11 @@
   "UUID": [
    "UUID",
    "CHAR(36)",
-   "UUID mapeado a CHAR(36) (formato string estándar 8-4-4-4-12)",
-   [],
+   "UUID MariaDB mapeado a CHAR(36) Oracle (formato 8-4-4-4-12); RAW(16) es alternativa compacta",
+   [
+    "CHAR(36)",
+    "RAW(16)"
+   ],
    false,
    null,
    "INFO"
@@ -1361,10 +1364,10 @@
   "TIMESTAMP WITH LOCAL TIME ZONE": [
    "TIMESTAMP WITH LOCAL TIME ZONE",
    "DATETIME(6)",
-   "TIMESTAMP WITH LOCAL TIME ZONE convertido a DATETIME(6); zona horaria no preservada",
+   "TIMESTAMP WITH LOCAL TIME ZONE convertido a DATETIME; zona horaria no preservada",
    [],
    true,
-   "-- AVISO: TIMESTAMP WITH LOCAL TIME ZONE → DATETIME(6)",
+   "-- AVISO: TIMESTAMP WITH LOCAL TIME ZONE → DATETIME; zona horaria perdida",
    "WARNING"
   ],
   "TIMESTAMP WITH TIME ZONE": [
@@ -1376,7 +1379,7 @@
     "VARCHAR(35) -- guardar como ISO8601"
    ],
    true,
-   "-- AVISO: TIMESTAMP WITH TIME ZONE → DATETIME(6); zona horaria no preservada",
+   "-- AVISO: TIMESTAMP WITH TIME ZONE → DATETIME; zona horaria no preservada",
    "WARNING"
   ],
   "UROWID": [
@@ -1655,12 +1658,12 @@
   ],
   "TIMESTAMP WITH LOCAL TIME ZONE": [
    "TIMESTAMP WITH LOCAL TIME ZONE",
-   "TIMESTAMP",
-   "TIMESTAMP WITH LOCAL TIME ZONE convertido a TIMESTAMP; zona horaria no preservada",
+   "TIMESTAMPTZ",
+   "TIMESTAMP WITH LOCAL TIME ZONE (instante normalizado a la zona de la BD) mapeado a TIMESTAMPTZ; se muestra en la zona de la sesión, como en Oracle",
    [],
-   true,
-   "-- AVISO: TIMESTAMP WITH LOCAL TIME ZONE → TIMESTAMP; zona horaria perdida",
-   "WARNING"
+   false,
+   null,
+   "INFO"
   ],
   "TIMESTAMP WITH TIME ZONE": [
    "TIMESTAMP WITH TIME ZONE",
@@ -3613,11 +3616,11 @@
   ],
   "NTEXT": [
    "NTEXT",
-   "CLOB",
-   "NTEXT SQL Server (obsoleto desde 2005) mapeado a CLOB Oracle",
+   "NCLOB",
+   "NTEXT SQL Server (obsoleto desde 2005) mapeado a NCLOB Oracle",
    [],
    true,
-   "-- AVISO: NTEXT SQL Server obsoleto → CLOB Oracle",
+   "-- AVISO: NTEXT SQL Server obsoleto → NCLOB Oracle",
    "WARNING"
   ],
   "NUMERIC": [
@@ -3725,8 +3728,11 @@
   "UNIQUEIDENTIFIER": [
    "UNIQUEIDENTIFIER",
    "CHAR(36)",
-   "UNIQUEIDENTIFIER SQL Server mapeado a CHAR(36) (formato 8-4-4-4-12 en Oracle)",
-   [],
+   "UNIQUEIDENTIFIER SQL Server mapeado a CHAR(36) Oracle (formato 8-4-4-4-12); RAW(16) es alternativa compacta",
+   [
+    "CHAR(36)",
+    "RAW(16)"
+   ],
    false,
    null,
    "INFO"

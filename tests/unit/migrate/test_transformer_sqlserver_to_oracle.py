@@ -100,10 +100,11 @@ class TestColumnTypeMappingOracle:
         result = self.t.transform([_table(columns=[col])])[0]
         assert result.columns[0].target_type == "CLOB"
 
-    def test_nvarchar_max_maps_to_clob(self) -> None:
+    def test_nvarchar_max_maps_to_nclob(self) -> None:
+        # Texto nacional que no cabe → NCLOB, como NVARCHAR(2001..4000); hasta 9.2.x, CLOB (C-17 de R-0, 9.3.0)
         col = _col(ss_type="NVARCHAR", char_length=-1)
         result = self.t.transform([_table(columns=[col])])[0]
-        assert result.columns[0].target_type == "CLOB"
+        assert result.columns[0].target_type == "NCLOB"
 
     def test_varchar_exceeds_oracle_limit_maps_to_clob(self) -> None:
         col = _col(ss_type="VARCHAR", char_length=5000)

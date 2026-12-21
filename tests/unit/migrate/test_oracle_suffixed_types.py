@@ -25,7 +25,13 @@ SOURCE = {
 }
 
 EXPECTED = {
-    "postgresql": {"TZ": "TIMESTAMPTZ", "TLZ": "TIMESTAMP", "IDS": "INTERVAL", "IYM": "INTERVAL", "TS": "TIMESTAMP(3)"},
+    "postgresql": {
+        "TZ": "TIMESTAMPTZ",
+        "TLZ": "TIMESTAMPTZ",
+        "IDS": "INTERVAL",
+        "IYM": "INTERVAL",
+        "TS": "TIMESTAMP(3)",
+    },
     "sqlserver": {
         "TZ": "DATETIMEOFFSET",
         "TLZ": "DATETIME2",

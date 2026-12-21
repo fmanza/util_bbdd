@@ -111,6 +111,17 @@ class TestBinaryTarget:
         assert _column(df, "binary") == ["s", None, None, 3]
         assert _column(df, "binary", strip_strings=False) == [" s ", None, None, 3]
 
+    def test_uuid_text_to_16_bytes(self) -> None:
+        # 9.3.0 (C-12 de R-0): el UUID de MariaDB y el UNIQUEIDENTIFIER de pyodbc llegan como texto; en RAW(16) son
+        # sus 16 bytes. Otro texto (aunque se parezca) sigue igual.
+        upper = str(UUID_1).upper()
+        df = pd.DataFrame({"c": [str(UUID_1), f" {upper} ", "no-es-un-uuid", "{" + str(UUID_1) + "}"]}, dtype=object)
+        assert _column(df, "binary") == [UUID_1.bytes, UUID_1.bytes, "no-es-un-uuid", "{" + str(UUID_1) + "}"]
+
+    def test_uuid_text_in_string_dtype_to_16_bytes(self) -> None:
+        df = pd.DataFrame({"c": [str(UUID_1), None]}, dtype="string")
+        assert _column(df, "binary") == [UUID_1.bytes, None]
+
 
 class TestIntegerTarget:
     def test_timedelta_to_microseconds(self) -> None:

@@ -169,8 +169,9 @@ MARIADB_TO_ORACLE: dict[str, TypeMappingMariaToOracle] = {
     "UUID": TypeMappingMariaToOracle(
         "UUID",
         "CHAR(36)",
-        warning_msg="UUID mapeado a CHAR(36) (formato string estándar 8-4-4-4-12)",
+        warning_msg="UUID MariaDB mapeado a CHAR(36) Oracle (formato 8-4-4-4-12); RAW(16) es alternativa compacta",
         severity="INFO",
+        proposals=("CHAR(36)", "RAW(16)"),
     ),
     # ── Tipos espaciales ─────────────────────────────────────────────────────────
     "GEOMETRY": TypeMappingMariaToOracle(

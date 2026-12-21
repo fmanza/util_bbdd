@@ -234,6 +234,25 @@ def _text_to_oracle(source_type: str) -> TypeChoice:
     return _choice(source_type, "CLOB", ("VARCHAR2(4000 CHAR)", ORACLE_EXTENDED_VARCHAR2), _INLINE, _TEXT_TO_ORACLE)
 
 
+_NATIONAL_TEXT_TO_ORACLE = (
+    "NCLOB guarda el texto con el juego de caracteres nacional, como NVARCHAR2; CLOB, con el de la base de datos "
+    "(también Unicode si es AL32UTF8). Los dos LOB no admiten =, GROUP BY, DISTINCT ni índice B-tree; VARCHAR2(4000 "
+    "CHAR) solo si todos los valores caben en 4000 caracteres; VARCHAR2(32767 CHAR) solo con MAX_STRING_SIZE=EXTENDED "
+    "(oracle_max_string_size=32767)"
+)
+
+
+def _national_text_to_oracle(source_type: str) -> TypeChoice:
+    """Texto nacional sin límite hacia Oracle: ``NCLOB`` por defecto (C-17 de R-0, 9.3.0); ``CLOB``, el de 9.2.x."""
+    return _choice(
+        source_type,
+        "NCLOB",
+        ("VARCHAR2(4000 CHAR)", ORACLE_EXTENDED_VARCHAR2, "CLOB"),
+        _INLINE,
+        _NATIONAL_TEXT_TO_ORACLE,
+    )
+
+
 _INLINE_MAY_NOT_FIT = "TYPE_CHOICE_INLINE_TEXT_MAY_NOT_FIT"
 _NATIONAL_TO_VARCHAR2 = (
     "NVARCHAR2 admite 2000 caracteres con MAX_STRING_SIZE=STANDARD y por encima va a NCLOB; VARCHAR2(n CHAR) lo guarda "
@@ -277,6 +296,10 @@ _RAW16_UUID = (
     "leen en orden RFC 4122"
 )
 _UUID_RAW16 = "RAW(16) ocupa 16 bytes en lugar de 36; al copiar, el UUID se convierte a bytes (orden RFC 4122)"
+_LTZ_MARIADB = (
+    "TIMESTAMP WITH LOCAL TIME ZONE guarda un instante: TIMESTAMP de MariaDB/MySQL también (en UTC), pero solo admite "
+    "fechas de 1970 a 2038; DATETIME guarda la fecha y hora de la sesión tal cual"
+)
 _BOOL_CHAR1 = "CHAR(1) con '1'/'0', la convención de Oracle anterior a 23ai; al copiar, el booleano se convierte"
 _INTERVAL_MICROS = "BIGINT en microsegundos permite sumar y comparar; al copiar, el intervalo se convierte"
 _INTERVAL_TEXT = "Texto ISO 8601 (P1DT2H3M4S), legible; al copiar, el intervalo se convierte"
@@ -317,9 +340,16 @@ _CATALOG: dict[tuple[str, str], dict[str, TypeChoice]] = {
         "LONGTEXT": _text_to_oracle("LONGTEXT"),
         "MEDIUMTEXT": _text_to_oracle("MEDIUMTEXT"),
         "TINYINT(1)": _choice(
-            "TINYINT(1)", "NUMBER(3,0)", ("NUMBER(1,0)", "BOOLEAN"), _BOOLEAN, _TINYINT1, (None, {"oracle": "23"})
-        ),
+            "TINYINT(1)",
+            "NUMBER(3,0)",
+            ("NUMBER(1,0)", "BOOLEAN", "CHAR(1)"),
+            _BOOLEAN,
+            f"{_TINYINT1}; {_BOOL_CHAR1}",
+            (None, _ORACLE_23[0], None),
+            (None, None, "bool_to_char"),
+        ),  # fmt: skip
         "TEXT": _text_to_oracle("TEXT"),
+        "UUID": _choice("UUID", "CHAR(36)", ("RAW(16)",), _CONVERTED, _UUID_RAW16, adapters=("uuid_to_bytes",)),
     },
     ("sqlserver", "oracle"): {
         "BIT": _choice(
@@ -335,9 +365,9 @@ _CATALOG: dict[tuple[str, str], dict[str, TypeChoice]] = {
             "UNIQUEIDENTIFIER", "CHAR(36)", ("RAW(16)",), _CONVERTED, _UUID_RAW16, adapters=("uuid_to_bytes",)
         ),
         "NCHAR(>2000)": _national_overflow("NCHAR(>2000)"),
-        "NTEXT": _text_to_oracle("NTEXT"),
+        "NTEXT": _national_text_to_oracle("NTEXT"),
         "NVARCHAR(>2000)": _national_overflow("NVARCHAR(>2000)"),
-        "NVARCHAR(MAX)": _text_to_oracle("NVARCHAR(MAX)"),
+        "NVARCHAR(MAX)": _national_text_to_oracle("NVARCHAR(MAX)"),
         "TEXT": _text_to_oracle("TEXT"),
         "VARCHAR(MAX)": _text_to_oracle("VARCHAR(MAX)"),
         "DATETIME": _choice(
@@ -369,6 +399,7 @@ _CATALOG: dict[tuple[str, str], dict[str, TypeChoice]] = {
         "UUID": _choice("UUID", "CHAR(36)", ("RAW(16)",), _CONVERTED, _UUID_RAW16, adapters=("uuid_to_bytes",)),
         "JSON": _choice("JSON", "CLOB", ("JSON",), _NATIVE, _JSON_ORACLE, _ORACLE_21),
         "JSONB": _choice("JSONB", "CLOB", ("JSON",), _NATIVE, _JSON_ORACLE, _ORACLE_21),
+        "CHARACTER VARYING(MAX)": _text_to_oracle("CHARACTER VARYING(MAX)"),
         "TEXT": _text_to_oracle("TEXT"),
         "TIME WITHOUT TIME ZONE": _choice(
             "TIME WITHOUT TIME ZONE",
@@ -404,6 +435,7 @@ _CATALOG: dict[tuple[str, str], dict[str, TypeChoice]] = {
     ("postgresql", "sqlserver"): {
         "JSON": _choice("JSON", "NVARCHAR(MAX)", ("JSON",), _NATIVE, _JSON_SQLSERVER, _SQLSERVER_JSON),
         "JSONB": _choice("JSONB", "NVARCHAR(MAX)", ("JSON",), _NATIVE, _JSON_SQLSERVER, _SQLSERVER_JSON),
+        "CHARACTER VARYING(MAX)": _text_to_sqlserver("CHARACTER VARYING(MAX)"),
         "TEXT": _text_to_sqlserver("TEXT"),
         "INTERVAL": _choice(
             "INTERVAL", "VARCHAR(30)", ("BIGINT",), _CONVERTED, _INTERVAL_MICROS, adapters=("timedelta_to_micros",)
@@ -440,6 +472,9 @@ _CATALOG: dict[tuple[str, str], dict[str, TypeChoice]] = {
         "RAW(16)": _choice(
             "RAW(16)", "VARBINARY(16)", ("UUID",), _CONVERTED, _RAW16_UUID, _MARIADB_UUID, _UUID_FROM_BYTES
         ),
+        "TIMESTAMP WITH LOCAL TIME ZONE": _choice(
+            "TIMESTAMP WITH LOCAL TIME ZONE", "DATETIME", ("TIMESTAMP{p}",), _TIME_ZONE, _LTZ_MARIADB
+        ),
     },
     ("oracle", "postgresql"): {
         "DATE": _choice(
@@ -450,6 +485,13 @@ _CATALOG: dict[tuple[str, str], dict[str, TypeChoice]] = {
             "DATE de Oracle incluye la hora (sin fracciones); DATE de PostgreSQL solo si la columna no la usa",
         ),
         "RAW(16)": _choice("RAW(16)", "BYTEA", ("UUID",), _CONVERTED, _RAW16_UUID, adapters=_UUID_FROM_BYTES),
+        "TIMESTAMP WITH LOCAL TIME ZONE": _choice(
+            "TIMESTAMP WITH LOCAL TIME ZONE",
+            "TIMESTAMPTZ",
+            ("TIMESTAMP{p}",),
+            _TIME_ZONE,
+            "TIMESTAMP WITH LOCAL TIME ZONE guarda un instante (TIMESTAMPTZ); TIMESTAMP si se quiere la hora tal cual",
+        ),
         "XMLTYPE": _choice("XMLTYPE", "XML", ("TEXT",), _NATIVE, "XML de PostgreSQL valida el documento; TEXT no"),
     },
     ("oracle", "sqlserver"): {
@@ -472,6 +514,13 @@ _CATALOG: dict[tuple[str, str], dict[str, TypeChoice]] = {
         ),  # fmt: skip
         "RAW(16)": _choice(
             "RAW(16)", "VARBINARY(16)", ("UNIQUEIDENTIFIER",), _CONVERTED, _RAW16_UUID, adapters=_UUID_FROM_BYTES
+        ),
+        "TIMESTAMP WITH LOCAL TIME ZONE": _choice(
+            "TIMESTAMP WITH LOCAL TIME ZONE",
+            "DATETIME2",
+            ("DATETIMEOFFSET{p}",),
+            _TIME_ZONE,
+            "TIMESTAMP WITH LOCAL TIME ZONE guarda un instante; DATETIMEOFFSET conserva el desfase de la sesión",
         ),
         "XMLTYPE": _choice("XMLTYPE", "XML", ("NVARCHAR(MAX)",), _NATIVE, "XML de SQL Server valida el documento"),
     },
@@ -722,13 +771,15 @@ def column_key(source_type: str, *, char_length: int | None = None, display_widt
     """Clave con parámetros de una columna (``TINYINT(1)``, ``NVARCHAR(MAX)``), o ``None`` si no la tiene (9.1.0).
 
     ``char_length`` ``-1`` es el ``(max)`` de SQL Server; ``display_width``, el ancho de un entero de MariaDB/MySQL.
+    El ``CHARACTER VARYING`` sin longitud de PostgreSQL es ``CHARACTER VARYING(MAX)``, texto sin límite como ``TEXT``
+    (C-17 de R-0, 9.3.0).
     """
     base = normalize_type(source_type)
     if display_width is not None:
         return f"{base}({display_width})"
     if base == "RAW" and char_length:
         return f"RAW({char_length})"  # RAW(16) de Oracle: UUID (TY-13 C)
-    if char_length == -1:
+    if char_length == -1 or (char_length is None and base == "CHARACTER VARYING"):
         return f"{base}(MAX)"
     return None
 

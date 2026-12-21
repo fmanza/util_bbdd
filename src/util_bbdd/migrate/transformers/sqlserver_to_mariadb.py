@@ -39,6 +39,7 @@ class SQLServerToMariaDBTransformer(BaseTransformer):
 
     MAX_IDENTIFIER_LENGTH = MAX_MARIADB_IDENTIFIER_LENGTH
     _TARGET_DIALECT = "MariaDB"
+    _TARGET_FAMILY = "mariadb"
 
     def __init__(self, charset: str = "utf8mb4") -> None:
         self._charset = charset

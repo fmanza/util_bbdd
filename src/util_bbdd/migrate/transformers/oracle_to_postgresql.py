@@ -44,6 +44,7 @@ class OracleToPostgreSQLTransformer(BaseTransformer):
 
     MAX_IDENTIFIER_LENGTH = MAX_POSTGRESQL_IDENTIFIER_LENGTH
     _TARGET_DIALECT = "PostgreSQL"
+    _TARGET_FAMILY = "postgresql"
 
     def __init__(self, number_fallback: str = "DOUBLE PRECISION") -> None:
         self._number_fallback = number_fallback

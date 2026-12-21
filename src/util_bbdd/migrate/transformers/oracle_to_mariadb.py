@@ -48,6 +48,7 @@ class OracleToMariaDBTransformer(BaseTransformer):
 
     MAX_IDENTIFIER_LENGTH = MAX_MARIADB_IDENTIFIER_LENGTH
     _TARGET_DIALECT = "MariaDB"
+    _TARGET_FAMILY = "mariadb"
 
     def __init__(
         self,
@@ -261,9 +262,10 @@ class OracleToMariaDBTransformer(BaseTransformer):
             prec = min(col.scale, 6) if col.scale is not None else 6
             return f"DATETIME({prec})" if prec > 0 else "DATETIME"
 
-        # CLOB/NCLOB con charset
+        # CLOB con el charset del planificador y NCLOB, nacional, siempre utf8mb4 (C-14 de R-0, 9.3.0; hasta 9.2.x los
+        # dos utf8mb4 fijo y el charset se ignoraba)
         if oracle_base in _LOB_UTF8:
-            return "LONGTEXT CHARACTER SET utf8mb4"
+            return f"LONGTEXT CHARACTER SET {'utf8mb4' if oracle_base == 'NCLOB' else self._charset}"
 
         # Tipos fijos: retornar el mariadb_type directamente
         return self._with_int_width(mariadb_base)

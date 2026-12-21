@@ -67,4 +67,4 @@ def test_oracle_boolean_needs_23() -> None:
 def test_nvarchar_max_to_oracle_inline() -> None:
     overrides = {"NVARCHAR(MAX)": "VARCHAR2(4000 CHAR)"}
     assert _flag("sqlserver", "oracle", "nvarchar(max)", overrides, length=-1) == "VARCHAR2(4000 CHAR)"
-    assert _flag("sqlserver", "oracle", "nvarchar(max)", length=-1) == "CLOB"
+    assert _flag("sqlserver", "oracle", "nvarchar(max)", length=-1) == "NCLOB"

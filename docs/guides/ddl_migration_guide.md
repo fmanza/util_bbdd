@@ -223,6 +223,19 @@ planner = MigrationPlanner("mariadb", "oracle", column_overrides={"PEDIDOS.BAJA"
   | SQL Server → Oracle | `DATETIME2(n)` | `TIMESTAMP` (6) | `TIMESTAMP(n)` | Truncaba el 7.º dígito |
   | Oracle → MariaDB/MySQL | Tipo desconocido | `TEXT` (64 KB) | `LONGTEXT` | Truncaba; como desde SQL Server y PostgreSQL |
   | PostgreSQL → SQL Server | `OID` | `INT` | `BIGINT` | `OID` es de 32 bits sin signo |
+  | Oracle → PostgreSQL | `TIMESTAMP WITH LOCAL TIME ZONE` | `TIMESTAMP` | `TIMESTAMPTZ` | Es un instante, como el `TIMESTAMP` de MariaDB |
+  | SQL Server → Oracle | `NVARCHAR(MAX)`, `NTEXT` | `CLOB` | `NCLOB` | Texto nacional, como `NVARCHAR(2001..4000)`; `CLOB` queda como alternativa |
+  | Todos | Fecha y hora con fracciones (`DATETIME(3)`, `TIMESTAMP(3)`…) | 6 o 7 fracciones, o las del destino por defecto | Las del origen, acotadas al máximo del destino | Mismo tipo que el origen; `DATETIME2(7)` → `TIMESTAMP(6)` en PostgreSQL |
+
+- **Elecciones añadidas en 9.3.0** (ninguna de 9.2.x desaparece):
+  - `TIMESTAMP WITH LOCAL TIME ZONE` de Oracle: `TIMESTAMP` en PostgreSQL, `DATETIMEOFFSET` en SQL Server y
+    `TIMESTAMP` en MariaDB/MySQL. En MariaDB/MySQL el valor por defecto sigue siendo `DATETIME`, porque su
+    `TIMESTAMP` solo admite fechas de 1970 a 2038.
+  - Hacia Oracle: `CHAR(1)` para `TINYINT(1)` de MariaDB y `RAW(16)` para su `UUID`, como desde PostgreSQL y SQL Server.
+  - `CHARACTER VARYING` sin longitud de PostgreSQL: la misma elección que `TEXT`, con la clave
+    `CHARACTER VARYING(MAX)`.
+- **`charset` (Oracle → MariaDB/MySQL)**: el `CLOB` lleva `CHARACTER SET` con el `charset` del planificador; los tipos
+  nacionales (`NVARCHAR2`, `NCHAR`, `NCLOB`) siempre `utf8mb4`.
 
 - **Avisos coherentes entre pares (9.3.0)**: la misma decisión se avisa igual venga del motor que venga.
   - Un solo aviso por columna, calculado con el tipo final. Si el tipo cambia por la longitud, el aviso es el del

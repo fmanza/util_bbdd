@@ -43,6 +43,7 @@ class PostgreSQLToMariaDBTransformer(BaseTransformer):
 
     MAX_IDENTIFIER_LENGTH = MAX_MARIADB_IDENTIFIER_LENGTH
     _TARGET_DIALECT = "MariaDB"
+    _TARGET_FAMILY = "mariadb"
 
     def _transform_view(self, view: CanonicalView) -> CanonicalView:
         result = deepcopy(view)

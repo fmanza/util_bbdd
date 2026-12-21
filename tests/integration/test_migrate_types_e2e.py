@@ -302,3 +302,100 @@ def test_sqlserver_datetime2_keeps_seven_digits_in_oracle(pair: tuple[str, str])
             assert conn.execute(text(f"SELECT TO_CHAR({dt}, 'FF7') FROM {name}")).scalar_one() == "1234567"
     finally:
         engine.dispose()
+
+
+def _catalog_types(target: str, table: str) -> dict[str, tuple[str, int | None]]:
+    """``{columna: (tipo, precisión fraccionaria)}`` de ``table`` según el catálogo del destino (en minúsculas)."""
+    if target == "oracle":
+        sql = (
+            "SELECT LOWER(column_name), data_type, data_scale FROM all_tab_columns WHERE LOWER(table_name) = LOWER(:t)"
+        )
+    else:
+        sql = (
+            "SELECT LOWER(column_name), LOWER(data_type), datetime_precision FROM information_schema.columns "
+            "WHERE LOWER(table_name) = LOWER(:t)"
+        )
+    engine = _engine(target, DST)
+    try:
+        with engine.connect() as conn:
+            return {row[0]: (str(row[1]), row[2]) for row in conn.execute(text(sql), {"t": table})}
+    finally:
+        engine.dispose()
+
+
+@pytest.mark.parametrize("pair", [("oracle", "postgresql")], indirect=True, ids=["oracle-postgresql"])
+def test_oracle_local_time_zone_is_an_instant_in_postgresql(pair: tuple[str, str]) -> None:
+    """C-2 y C-7b de R-0 (9.3.0): ``TIMESTAMP(3) WITH LOCAL TIME ZONE`` → ``TIMESTAMPTZ(3)`` (antes ``TIMESTAMP``, sin
+    zona) y ``TIMESTAMP(3) WITH TIME ZONE`` → ``TIMESTAMPTZ(3)`` (antes con 6 fracciones)."""
+    source, target = pair
+    _run(
+        source,
+        SRC,
+        [
+            "CREATE TABLE zzvw_ty_ltz (id NUMBER(9) PRIMARY KEY, tlz TIMESTAMP(3) WITH LOCAL TIME ZONE, "
+            "tz TIMESTAMP(3) WITH TIME ZONE)"
+        ],
+    )
+
+    table, columns = _plan_table(source, target, "zzvw_ty_ltz")
+
+    assert [columns[k].target_type for k in ("tlz", "tz")] == ["TIMESTAMPTZ(3)", "TIMESTAMPTZ(3)"]
+    types = _catalog_types(target, table.name)
+    assert types["tlz"] == types["tz"] == ("timestamp with time zone", 3)
+
+
+@pytest.mark.parametrize("pair", [("postgresql", "mariadb")], indirect=True, ids=["postgresql-mariadb"])
+def test_postgresql_fractions_reach_mariadb(pair: tuple[str, str]) -> None:
+    """C-7b de R-0 (9.3.0): ``TIMESTAMP(3)`` → ``DATETIME(3)`` y ``TIME(2)`` → ``TIME(2)`` (antes 6 fracciones)."""
+    source, target = pair
+    _run(source, SRC, ["CREATE TABLE zzvw_ty_fsp (id INT PRIMARY KEY, ts TIMESTAMP(3), t TIME(2), t0 TIMESTAMP(0))"])
+
+    table, columns = _plan_table(source, target, "zzvw_ty_fsp")
+
+    assert [columns[k].target_type for k in ("ts", "t", "t0")] == ["DATETIME(3)", "TIME(2)", "DATETIME"]
+    types = _catalog_types(target, table.name)
+    assert (types["ts"], types["t"], types["t0"]) == (("datetime", 3), ("time", 2), ("datetime", 0))
+    engine = _engine(target, DST)
+    try:
+        with engine.connect() as conn:
+            conn.execute(text(f"INSERT INTO {table.name} (id, ts) VALUES (1, '2026-01-02 03:04:05.123')"))
+            assert conn.execute(text(f"SELECT ts FROM {table.name}")).scalar_one().microsecond == 123000
+    finally:
+        engine.dispose()
+
+
+@pytest.mark.parametrize("pair", [("mariadb", "sqlserver")], indirect=True, ids=["mariadb-sqlserver"])
+def test_mariadb_fractions_reach_sqlserver(pair: tuple[str, str]) -> None:
+    """C-7b de R-0 (9.3.0): ``DATETIME(3)`` → ``DATETIME2(3)`` y ``DATETIME`` → ``DATETIME2(0)`` (antes ``DATETIME2``,
+    7 fracciones)."""
+    source, target = pair
+    _run(source, SRC, ["CREATE TABLE zzvw_ty_mfsp (id INT PRIMARY KEY, dt3 DATETIME(3), dt0 DATETIME)"])
+
+    table, columns = _plan_table(source, target, "zzvw_ty_mfsp")
+
+    assert [columns[k].target_type for k in ("dt3", "dt0")] == ["DATETIME2(3)", "DATETIME2(0)"]
+    types = _catalog_types(target, table.name)
+    assert (types["dt3"], types["dt0"]) == (("datetime2", 3), ("datetime2", 0))
+
+
+@pytest.mark.parametrize("pair", [("sqlserver", "oracle")], indirect=True, ids=["sqlserver-oracle"])
+def test_sqlserver_national_text_without_limit_is_nclob(pair: tuple[str, str]) -> None:
+    """C-17 de R-0 (9.3.0): ``NVARCHAR(MAX)`` y ``NTEXT`` → ``NCLOB`` (antes ``CLOB``), como ``NVARCHAR(2001..4000)``."""
+    source, target = pair
+    _run(source, SRC, ["CREATE TABLE zzvw_ty_nclob (id INT PRIMARY KEY, nv NVARCHAR(MAX), nt NTEXT)"])
+
+    table, columns = _plan_table(source, target, "zzvw_ty_nclob")
+
+    assert [columns[k].target_type for k in ("nv", "nt")] == ["NCLOB", "NCLOB"]
+    types = _catalog_types(target, table.name)
+    assert (types["nv"][0], types["nt"][0]) == ("NCLOB", "NCLOB")
+    value = "Año ñandú 漢字 " * 2000
+    engine = _engine(target, DST)
+    try:
+        q = engine.dialect.identifier_preparer.quote
+        name, ident, nv = q(table.name), q(columns["id"].name), q(columns["nv"].name)
+        with engine.connect() as conn:
+            conn.execute(text(f"INSERT INTO {name} ({ident}, {nv}) VALUES (1, :v)"), {"v": value})
+            assert conn.execute(text(f"SELECT {nv} FROM {name}")).scalar_one() == value
+    finally:
+        engine.dispose()

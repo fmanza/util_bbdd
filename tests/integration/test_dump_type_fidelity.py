@@ -134,6 +134,10 @@ CASES: list[Case] = [
     Case("ss-datetime2-pg", "mssql", "postgresql", "DATETIME2(7)", "TIMESTAMP(6)",
          "CAST('2026-01-01 10:20:30.123456' AS DATETIME2(7))", _same(dt.datetime(2026, 1, 1, 10, 20, 30, 123456))),
     Case("ss-nvarcharmax-mdb", "mssql", "mariadb", "NVARCHAR(MAX)", "LONGTEXT", "N'Año ñandú'", _same("Año ñandú")),
+    # 9.3.0 (C-17 y C-12 de R-0): texto nacional sin límite → NCLOB; UNIQUEIDENTIFIER → RAW(16) (texto con pyodbc)
+    Case("ss-nvarcharmax-ora", "mssql", "oracle", "NVARCHAR(MAX)", "NCLOB", "N'Año ñandú 漢字'", _same("Año ñandú 漢字")),
+    Case("ss-uuid-raw16-ora", "mssql", "oracle", "UNIQUEIDENTIFIER", "RAW(16)", f"CAST('{UUID_1}' AS UNIQUEIDENTIFIER)",
+         lambda got: bytes(got) == UUID_1.bytes),
     Case("ss-varbinarymax-pg", "mssql", "postgresql", "VARBINARY(MAX)", "BYTEA", "0x00FF10",
          lambda got: bytes(got) == b"\x00\xff\x10"),
     # ── PostgreSQL como origen ──────────────────────────────────────────────────────────────────────────────────
@@ -167,6 +171,10 @@ CASES: list[Case] = [
     Case("mdb-tinyint1-bool-pg", "mariadb", "postgresql", "TINYINT(1)", "BOOLEAN", "1", _same(True)),
     Case("mdb-tinyint1-bit-mssql", "mariadb", "mssql", "TINYINT(1)", "BIT", "1", lambda got: got in (True, 1)),
     Case("mdb-tinyint1-bool-ora", "mariadb", "oracle", "TINYINT(1)", "BOOLEAN", "1", lambda got: got in (True, 1)),
+    # 9.3.0 (C-11b y C-12 de R-0): TINYINT(1) → CHAR(1) '1'/'0'; UUID (texto en el driver) → RAW(16)
+    Case("mdb-tinyint1-char1-ora", "mariadb", "oracle", "TINYINT(1)", "CHAR(1)", "1", _same("1")),
+    Case("mdb-uuid-raw16-ora", "mariadb", "oracle", "UUID", "RAW(16)", f"'{UUID_1}'",
+         lambda got: bytes(got) == UUID_1.bytes),
     Case("mdb-int-unsigned-pg", "mariadb", "postgresql", "INT UNSIGNED", "BIGINT", "4000000000", _same(4_000_000_000)),
     Case("mdb-bigint-unsigned-pg", "mariadb", "postgresql", "BIGINT UNSIGNED", "NUMERIC(20,0)",
          "18446744073709551615", _same(18446744073709551615)),

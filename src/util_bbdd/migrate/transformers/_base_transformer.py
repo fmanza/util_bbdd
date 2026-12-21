@@ -14,6 +14,7 @@ from __future__ import annotations
 import re
 
 from copy import deepcopy
+from dataclasses import replace
 from typing import Any, ClassVar
 
 from .._compat.identifier_rules import check_identifier
@@ -29,6 +30,17 @@ from ..ir.models import (
 
 _TYPE_PARAMS = re.compile(r"\([^)]*\)")
 _TYPE_BASE = re.compile(r"[\s(]")
+#: Tipo de fecha y hora con la precisión fraccionaria opcional: ``DATETIME2``, ``TIMESTAMP(6) WITH TIME ZONE``.
+_FRACTIONAL_TYPE = re.compile(
+    r"(?P<base>[A-Z0-9]+)(?:\s*\(\s*\d+\s*\))?(?P<rest>(?:\s+WITH(?:\s+LOCAL)?\s+TIME\s+ZONE)?)"
+)
+#: Tipos destino que admiten precisión fraccionaria, por familia, y su máximo (C-7b de R-0, 9.3.0).
+_FRACTIONAL_TARGETS: dict[str, tuple[frozenset[str], int]] = {
+    "oracle": (frozenset({"TIMESTAMP"}), 9),
+    "postgresql": (frozenset({"TIMESTAMP", "TIMESTAMPTZ", "TIME", "TIMETZ"}), 6),
+    "sqlserver": (frozenset({"DATETIME2", "DATETIMEOFFSET", "TIME"}), 7),
+    "mariadb": (frozenset({"DATETIME", "TIMESTAMP", "TIME"}), 6),
+}
 
 
 def source_base_type(source_type: str) -> str:
@@ -62,10 +74,42 @@ class BaseTransformer:
     # MariaDB (MySQLFamilyTransformer); en el resto de pares (origen y destino son siempre motores distintos) va
     # comentado en el script y execute() no lo envía: antes fallaba a mitad, con las tablas ya creadas.
     _ROUTINES_EXECUTABLE: ClassVar[bool] = False
+    #: Familia del motor destino para la precisión fraccionaria (C-7b de R-0, 9.3.0); ``None``: no se ajusta (pares de
+    #: la misma familia, que copian el tipo tal cual).
+    _TARGET_FAMILY: ClassVar[str | None] = None
 
     def transform(self, tables: list[CanonicalTable]) -> list[CanonicalTable]:
         """Transforma todas las tablas al esquema destino."""
-        return [self._transform_table(t) for t in tables]
+        result = [self._transform_table(t) for t in tables]
+        for table in result:
+            for column in table.columns:
+                self._apply_fractions(column)
+        return result
+
+    def _apply_fractions(self, col: CanonicalColumn) -> None:
+        """Lleva al tipo destino de fecha y hora la precisión fraccionaria del origen (C-7b de R-0, 9.3.0).
+
+        Hasta 9.2.x casi todos los pares ensanchaban a 6 o 7 (``DATETIME(3)`` → ``DATETIME2``) o ignoraban la del
+        origen. Ahora el destino tiene la del origen, acotada a su máximo (``DATETIME2(7)`` → ``TIMESTAMP(6)`` en
+        PostgreSQL). Solo con origen de fecha y hora con precisión conocida y destino que la admite; los avisos con el
+        tipo anterior pasan a llevar el nuevo.
+        """
+        if self._TARGET_FAMILY is None or col.omit or col.fractional_precision is None:
+            return
+        if "TIME" not in source_base_type(col.source_type):
+            return
+        targets, maximum = _FRACTIONAL_TARGETS[self._TARGET_FAMILY]
+        match = _FRACTIONAL_TYPE.fullmatch(col.target_type.strip().upper())
+        if match is None or match["base"] not in targets:
+            return
+        precision = min(col.fractional_precision, maximum)
+        # En MariaDB/MySQL la precisión por defecto es 0: DATETIME, no DATETIME(0) (como Oracle → MariaDB en 9.2.x)
+        suffix = "" if precision == 0 and self._TARGET_FAMILY == "mariadb" else f"({precision})"
+        new = f"{match['base']}{suffix}{match['rest']}"
+        if new == col.target_type:
+            return
+        old, col.target_type = col.target_type, new
+        col.warnings = [replace(w, target_type=new) if w.target_type == old else w for w in col.warnings]
 
     def transform_views(self, views: list[CanonicalView]) -> list[CanonicalView]:
         """Transforma vistas con pass-through v1 (sin reescritura SQL)."""

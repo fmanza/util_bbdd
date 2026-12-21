@@ -76,11 +76,12 @@ ORACLE_TO_POSTGRESQL: dict[str, TypeMappingPostgreSQL] = {
     ),
     "TIMESTAMP WITH LOCAL TIME ZONE": TypeMappingPostgreSQL(
         "TIMESTAMP WITH LOCAL TIME ZONE",
-        "TIMESTAMP",
-        warning_msg="TIMESTAMP WITH LOCAL TIME ZONE convertido a TIMESTAMP; zona horaria no preservada",
-        severity="WARNING",
-        ddl_comment="-- AVISO: TIMESTAMP WITH LOCAL TIME ZONE → TIMESTAMP; zona horaria perdida",
-        requires_ddl_comment=True,
+        "TIMESTAMPTZ",
+        warning_msg=(
+            "TIMESTAMP WITH LOCAL TIME ZONE (instante normalizado a la zona de la BD) mapeado a TIMESTAMPTZ; "
+            "se muestra en la zona de la sesión, como en Oracle"
+        ),
+        severity="INFO",
     ),
     # ── Intervalos (PostgreSQL soporta INTERVAL nativo) ──────────────────────
     "INTERVAL YEAR TO MONTH": TypeMappingPostgreSQL(

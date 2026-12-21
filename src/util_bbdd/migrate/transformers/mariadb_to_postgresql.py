@@ -32,6 +32,7 @@ class MariaDBToPostgreSQLTransformer(BaseTransformer):
 
     MAX_IDENTIFIER_LENGTH = MAX_POSTGRESQL_IDENTIFIER_LENGTH
     _TARGET_DIALECT = "PostgreSQL"
+    _TARGET_FAMILY = "postgresql"
 
     def _transform_column(self, table_name: str, col: CanonicalColumn) -> CanonicalColumn:
         new_col = deepcopy(col)

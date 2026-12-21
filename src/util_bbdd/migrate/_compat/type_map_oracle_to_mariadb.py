@@ -67,15 +67,15 @@ ORACLE_TO_MARIADB: dict[str, TypeMapping] = {
         warning_msg="TIMESTAMP WITH TIME ZONE: MariaDB no tiene tipo TZ nativo; información de zona perdida",
         severity="WARNING",
         proposals=("DATETIME(6)", "VARCHAR(35) -- guardar como ISO8601"),
-        ddl_comment="-- AVISO: TIMESTAMP WITH TIME ZONE → DATETIME(6); zona horaria no preservada",
+        ddl_comment="-- AVISO: TIMESTAMP WITH TIME ZONE → DATETIME; zona horaria no preservada",
         requires_ddl_comment=True,
     ),
     "TIMESTAMP WITH LOCAL TIME ZONE": TypeMapping(
         "TIMESTAMP WITH LOCAL TIME ZONE",
         "DATETIME(6)",
-        warning_msg="TIMESTAMP WITH LOCAL TIME ZONE convertido a DATETIME(6); zona horaria no preservada",
+        warning_msg="TIMESTAMP WITH LOCAL TIME ZONE convertido a DATETIME; zona horaria no preservada",
         severity="WARNING",
-        ddl_comment="-- AVISO: TIMESTAMP WITH LOCAL TIME ZONE → DATETIME(6)",
+        ddl_comment="-- AVISO: TIMESTAMP WITH LOCAL TIME ZONE → DATETIME; zona horaria perdida",
         requires_ddl_comment=True,
     ),
     # ── Intervalos (sin equivalente directo) ─────────────────────────────────

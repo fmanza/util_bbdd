@@ -105,3 +105,63 @@ El límite por fila no se comprueba (hace falta sumar la tabla entera); queda do
   la ola 2.
   - Incluye 2 filas de C-18 sin comentario DDL: `VARBINARY(MAX)` → `BLOB` y `BIT(1)` → `NUMBER(1,0)` hacia Oracle.
     Mantienen el aviso.
+
+## Ola 3 — Decisiones de diseño
+
+### Implementado
+
+- **C-7b**: `BaseTransformer._apply_fractions`, en `transform()`, después de transformar cada tabla.
+  - Lleva la `fractional_precision` del origen al tipo destino de fecha y hora, acotada al máximo de la familia:
+    Oracle 9, SQL Server 7, PostgreSQL y MariaDB 6. Ejemplos: `DATETIME2`, `TIMESTAMPTZ`,
+    `TIMESTAMP(n) WITH TIME ZONE`.
+  - Solo actúa con origen de fecha y hora (el tipo base contiene `TIME`) con precisión conocida.
+  - `_TARGET_FAMILY` (ClassVar) en los 12 transformers entre familias. En MariaDB ↔ MySQL no se toca.
+  - En MariaDB/MySQL el 0 no se escribe (`DATETIME`); en el resto sí (`DATETIME2(0)`, `TIMESTAMP(0)`), porque su valor
+    por defecto es 6 o 7.
+  - Los avisos con el tipo anterior pasan a llevar el nuevo.
+- **C-2**: Oracle `TIMESTAMP WITH LOCAL TIME ZONE` → PostgreSQL pasa a `TIMESTAMPTZ` (`INFO`). Elección nueva hacia
+  los tres destinos: `TIMESTAMP` (PG), `DATETIMEOFFSET` (SS) y `TIMESTAMP` (MariaDB).
+- **C-11b**: `TINYINT(1)` de MariaDB → Oracle añade `CHAR(1)` (`bool_to_char`).
+- **C-12**:
+  - `UUID` de MariaDB → Oracle tiene la elección `RAW(16)` (`uuid_to_bytes`).
+  - Los mapas de MariaDB y de SQL Server llevan `proposals` `CHAR(36)|RAW(16)`, como el de PostgreSQL.
+  - `bulk/normalize.py`: el texto UUID canónico va como 16 bytes en destino binario. Lo necesitan el `UUID` de
+    MariaDB y el `UNIQUEIDENTIFIER` de pyodbc y mssql-python. La vía binaria se usa también con la dtype `string`.
+- **C-14**: el `CLOB` de Oracle → MariaDB usa `self._charset`; `NCLOB`, `NVARCHAR2` y `NCHAR` siguen en `utf8mb4`.
+- **C-17**:
+  - `column_key` da `CHARACTER VARYING(MAX)` para el `CHARACTER VARYING` sin longitud. Tiene elección como `TEXT`
+    hacia Oracle y SQL Server.
+  - SQL Server `NVARCHAR(MAX)` y `NTEXT` → Oracle pasan a `NCLOB`, con `CLOB` como alternativa.
+- **Compatibilidad de `type_choices`**:
+  - `tests/fixtures/migrate_type_choices_9_2_1.json` es el catálogo de la etiqueta `v9.2.1`.
+  - `test_type_choices_compat.py` comprueba que todas sus claves siguen y que todos sus tipos (default y
+    alternativas) se siguen admitiendo.
+- **No se tocan** (D-1): C-15 (`int_display_width`), C-19 (bits, para R-1) y C-4b (`number_fallback` por defecto).
+
+### Diferencias con el plan
+
+- **C-2 hacia MariaDB**: el plan decía `TIMESTAMP` por defecto. Queda `DATETIME(n)` por defecto y `TIMESTAMP` como
+  alternativa, porque el `TIMESTAMP` de MariaDB/MySQL solo admite 1970–2038. Un valor fuera de ese rango se perdería.
+- **C-14**: el plan decía «`charset` del planificador» para la cláusula. Se aplica al `CLOB`. Los tipos nacionales
+  siguen en `utf8mb4`: con `charset="latin1"` perderían caracteres.
+- **C-12 necesitó un cambio en `bulk`**: sin él, la elección `RAW(16)` del `UUID` de MariaDB fallaba al cargar
+  (ORA-12899, 36 > 16). Es un cambio de comportamiento acotado: solo afecta al texto con forma exacta de UUID en
+  columna binaria, que antes se guardaba como 36 bytes UTF-8 o fallaba.
+- **Matriz**: `gen_matriz.py` (R-0) llama a `_transform_column` y no ve C-7b.
+  `scripts/gen_matriz_con_fracciones.py` lo envuelve sin tocarlo.
+
+### Verificación
+
+- Unitarios de `tests/unit/migrate`:
+  - nuevos `test_r0_ola3_design.py` (36) y `test_type_choices_compat.py` (12 pares);
+  - 5 ficheros con expectativas actualizadas.
+- `tests/unit/bulk`: 2 tests nuevos de UUID en texto.
+- Dorados:
+  - `migrate_type_maps.json`: UUID, `NTEXT`, `TIMESTAMP WITH LOCAL TIME ZONE` y textos de `DATETIME`;
+  - IR (`build/logs/r0c_ola3_ir_diff.txt`): fracciones, `TIMESTAMPTZ`, `NCLOB` y los avisos
+    `TYPE_CHOICE_AVAILABLE` nuevos.
+- Matriz (`matriz_sondas_ola3.csv` frente a `matriz_sondas_ola2.csv`): 28 filas, todas de C-2, C-7b, C-11b, C-12 y
+  C-17.
+- Integración:
+  - `test_migrate_types_e2e.py`: 17 passed. Sin el arreglo fallan los 4 nuevos (C-2 + C-7b, C-7b ×2, C-17).
+  - `test_dump_type_fidelity.py`: 51 passed, con 4 casos nuevos. Sin el arreglo falla `mdb-uuid-raw16-ora`.

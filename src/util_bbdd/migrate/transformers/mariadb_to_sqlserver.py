@@ -36,6 +36,7 @@ class MariaDBToSQLServerTransformer(BaseTransformer):
 
     MAX_IDENTIFIER_LENGTH = MAX_SQLSERVER_IDENTIFIER_LENGTH
     _TARGET_DIALECT = "SQL Server"
+    _TARGET_FAMILY = "sqlserver"
 
     def _transform_column(self, table_name: str, col: CanonicalColumn) -> CanonicalColumn:
         new_col = deepcopy(col)

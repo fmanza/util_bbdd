@@ -37,6 +37,7 @@ class MariaDBToOracleTransformer(OracleTextMixin, BaseTransformer):
 
     MAX_IDENTIFIER_LENGTH = MAX_ORACLE_IDENTIFIER_LENGTH
     _TARGET_DIALECT = "Oracle"
+    _TARGET_FAMILY = "oracle"
 
     def _transform_column(self, table_name: str, col: CanonicalColumn) -> CanonicalColumn:
         from .._compat.identifier_rules import check_identifier

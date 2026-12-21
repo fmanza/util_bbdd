@@ -45,6 +45,7 @@ class OracleToSQLServerTransformer(BaseTransformer):
 
     MAX_IDENTIFIER_LENGTH = MAX_SQLSERVER_IDENTIFIER_LENGTH
     _TARGET_DIALECT = "SQL Server"
+    _TARGET_FAMILY = "sqlserver"
 
     def __init__(self, number_fallback: str = "FLOAT") -> None:
         self._number_fallback = number_fallback
