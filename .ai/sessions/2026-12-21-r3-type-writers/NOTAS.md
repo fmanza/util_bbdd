@@ -110,3 +110,53 @@ el aviso; no es una incoherencia que corregir.
 - Mutación: `length >= limit` en lugar de `>` hace fallar la puerta en v2 (10 casos Oracle → SQL Server).
 - Puerta G-1 a G-3 en v1 y v2 y las pruebas de `types` (335) en verde.
 - Integración contra el banco con `UTIL_BBDD_TYPE_ENGINE=v2` (PostgreSQL y SQL Server ya en v2): 75 passed en 124 s.
+
+## R-3c · MariaDB y MySQL (2026-12-21)
+
+### Qué se hizo
+
+- `writers/mariadb.py` y `writers/_messages_mariadb.py`: 105 textos de Oracle, SQL Server y PostgreSQL.
+- Un solo escritor para los dos motores (`WRITERS["mariadb"]`; `caps.family` es `"mariadb"` también para MySQL).
+- `V2_TARGETS = {"postgresql", "sqlserver", "mariadb", "mysql"}`. Entre MariaDB y MySQL sigue sin escritor: el tipo
+  completo del origen pasa tal cual (`type_writer` devuelve `None`).
+- La prueba diferencial compara 6 pares más (Oracle, SQL Server y PostgreSQL → MariaDB y → MySQL):
+  - las factorías de v1 reciben ya las `WriterOptions`;
+  - hacia MariaDB/MySQL se prueba también con `charset` latin1 (y `int_display_width=0`) y utf8mb3 (y 4);
+  - las variantes de decimal añaden las precisiones frontera (2, 3, 4, 9 y 19).
+
+### Reglas del escritor
+
+- Límites de `TypeCapabilities`:
+  - `CHAR` y `BINARY` hasta 255;
+  - `VARCHAR` según el charset (16383 en utf8mb4);
+  - `VARBINARY` hasta 65532;
+  - `BIT` hasta 64.
+  - Por encima, el tipo que cabe (`VARCHAR(n)`, `LONGTEXT`, `VARBINARY(n)`, `LONGBLOB`) con el aviso de v1 y sin
+    comentario DDL.
+- El texto nacional de Oracle (`NVARCHAR2`, `NCHAR`, `NCLOB`) va siempre en utf8mb4, con `CHARACTER SET` en el tipo y
+  con el límite de utf8mb4. `CLOB` lleva el charset del planificador. El `NVARCHAR` de SQL Server usa el charset del
+  planificador y no lleva `CHARACTER SET` en el tipo, como en v1.
+- `int_display_width` solo se aplica desde Oracle (`INT` → `INT(w)`), como en v1.
+- Por nombre (`_BY_NAME`, 19):
+  - de Oracle: `INTEGER`/`INT`/`SMALLINT`, `REAL` → `FLOAT` (D-5), `BFILE`, y `LONG` → `LONGTEXT` sin charset (D-5);
+  - de SQL Server: `DATETIMEOFFSET` → `VARCHAR(35)`;
+  - de PostgreSQL: `OID` → `INT UNSIGNED`, red (4) y geometría (7).
+- Fecha y hora: una sola regla para los tres orígenes. Sin zona, `DATETIME(p)` con `p = min(fsp, 6)` (6 si no se
+  declara; `DATETIME` si es 0). Con zona, `DATETIME(6)`. Coincide con los literales de v1 (`DATETIME(3)`, `DATETIME`,
+  `DATETIME(6)`) antes de `_apply_fractions`, y después en todos los casos.
+- `MONEY` sale de la precisión y la escala del `CanonicalType` (19,4; 10,4 en `SMALLMONEY`), como hacia PostgreSQL.
+
+### Incoherencia de v1 anotada (sin corregir)
+
+`BIT VARYING(n)` de PostgreSQL va a `VARBINARY(ceil(n/8))` sin comprobar el límite de 65532: por encima de 524 256 bits
+el DDL no es válido. v2 lo reproduce. Se corrige junto a las de D-5.
+
+### Verificación
+
+- Mutaciones:
+  - `NUMBER(3)` → `TINYINT`: la detectan la puerta en v2 y, tras añadir las precisiones frontera, la diferencial (12);
+  - `CHAR(255)` fuera del límite: falla la diferencial (28).
+- Pruebas de `types`, puerta G-1 a G-3 en v1 y v2 y códigos de error: 511 passed.
+- Integración contra el banco con `UTIL_BBDD_TYPE_ENGINE=v2` (PostgreSQL, SQL Server, MariaDB y MySQL ya en v2):
+  75 passed en 111 s.
+- Suite completa: 9108 passed, 836 skipped (`build/logs/r3c_pytest.txt`). ruff y mypy (426 ficheros) limpios.
