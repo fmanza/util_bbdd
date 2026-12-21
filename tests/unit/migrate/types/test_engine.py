@@ -1,9 +1,12 @@
-"""Interruptor del motor de tipos (R-3 de TY-11, D-1): ``UTIL_BBDD_TYPE_ENGINE`` y ``V2_TARGETS``."""
+"""Interruptor del motor de tipos (TY-11; v2 por defecto desde R-4): ``UTIL_BBDD_TYPE_ENGINE`` y ``V2_TARGETS``."""
 
 from __future__ import annotations
 
+import logging
+
 import pytest
 
+from util_bbdd.exceptions import InvalidArgumentError
 from util_bbdd.migrate._types import engine
 from util_bbdd.migrate._types.engine import ENV_VAR, V2_TARGETS, TypeWriter, type_engine, type_writer
 from util_bbdd.migrate._types.writers import WRITERS, ColumnType, WriterOptions
@@ -17,7 +20,7 @@ pytestmark = pytest.mark.unit
 OPTIONS = WriterOptions(number_fallback="DOUBLE PRECISION", numeric_fallback="DECIMAL(38,10)")
 
 
-@pytest.mark.parametrize(("value", "expected"), [(None, "v1"), ("", "v1"), ("v1", "v1"), (" V2 ", "v2"), ("v2", "v2")])
+@pytest.mark.parametrize(("value", "expected"), [(None, "v2"), ("", "v2"), ("v1", "v1"), (" V1 ", "v1"), ("v2", "v2")])
 def test_type_engine(monkeypatch: pytest.MonkeyPatch, value: str | None, expected: str) -> None:
     if value is None:
         monkeypatch.delenv(ENV_VAR, raising=False)
@@ -28,8 +31,26 @@ def test_type_engine(monkeypatch: pytest.MonkeyPatch, value: str | None, expecte
 
 def test_invalid_value_fails_when_creating_the_planner(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv(ENV_VAR, "v3")
-    with pytest.raises(ValueError, match="UTIL_BBDD_TYPE_ENGINE='v3' no es válido"):
+    with pytest.raises(InvalidArgumentError, match="UTIL_BBDD_TYPE_ENGINE='v3' no es válido") as info:
         MigrationPlanner(source_engine="oracle", target_engine="postgresql")
+    assert isinstance(info.value, ValueError)
+    assert info.value.code == "MIGRATE_TYPE_ENGINE_INVALID"
+    assert info.value.params == {"value": "v3", "supported": ["v1", "v2"]}
+
+
+@pytest.mark.parametrize(("value", "warns"), [(None, False), ("v2", False), ("v1", True)])
+def test_only_v1_logs_a_warning(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, value: str | None, warns: bool
+) -> None:
+    """v1 es el respaldo temporal: elegirlo deja un aviso en el log; sin la variable o con v2, nada."""
+    if value is None:
+        monkeypatch.delenv(ENV_VAR, raising=False)
+    else:
+        monkeypatch.setenv(ENV_VAR, value)
+    with caplog.at_level(logging.WARNING, logger="util_bbdd.migrate.planner"):
+        MigrationPlanner(source_engine="oracle", target_engine="postgresql")
+    messages = [r.getMessage() for r in caplog.records if r.name == "util_bbdd.migrate.planner"]
+    assert sum("motor de tipos v1" in m for m in messages) == (1 if warns else 0)
 
 
 def test_every_v2_target_has_a_writer() -> None:
@@ -78,9 +99,9 @@ def test_planner_uses_the_writer_only_with_v2(monkeypatch: pytest.MonkeyPatch) -
     """El planificador pasa el escritor al transformer solo con v2 y un destino de ``V2_TARGETS``."""
     monkeypatch.setattr(engine, "V2_TARGETS", frozenset({"postgresql"}))
     monkeypatch.setitem(WRITERS, "postgresql", lambda *a, **k: ColumnType("ESCRITOR_V2"))
-    monkeypatch.delenv(ENV_VAR, raising=False)
+    monkeypatch.setenv(ENV_VAR, "v1")
     assert _plan_target_type("sqlserver", "postgresql") == "INTEGER"
-    monkeypatch.setenv(ENV_VAR, "v2")
+    monkeypatch.delenv(ENV_VAR, raising=False)  # sin la variable: v2 (R-4)
     for source in ("oracle", "mariadb", "mysql", "sqlserver"):
         assert _plan_target_type(source, "postgresql") == "ESCRITOR_V2"
     assert _plan_target_type("postgresql", "sqlserver") == "INT"

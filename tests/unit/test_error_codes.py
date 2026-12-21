@@ -31,7 +31,6 @@ ALLOWED_BUILTIN_RAISES: dict[str, tuple[int, str]] = {
         7,
         "argumentos de type_capabilities, privado: el planificador valida antes las opciones con su código",
     ),
-    "migrate/_types/engine.py": (1, "UTIL_BBDD_TYPE_ENGINE no válido: interruptor privado de R-3 de TY-11"),
 }
 
 

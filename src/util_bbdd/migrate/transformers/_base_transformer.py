@@ -80,7 +80,8 @@ class BaseTransformer:
     #: Familia del motor destino para la precisión fraccionaria (C-7b de R-0, 9.3.0); ``None``: no se ajusta (pares de
     #: la misma familia, que copian el tipo tal cual).
     _TARGET_FAMILY: ClassVar[str | None] = None
-    #: Motor de tipos v2 (R-3 de TY-11): lo fija el planificador con :meth:`use_type_writer`; ``None``, v1.
+    #: Motor de tipos v2 (TY-11, por defecto desde R-4): lo fija el planificador con :meth:`use_type_writer`; ``None``,
+    #: v1 (respaldo con ``UTIL_BBDD_TYPE_ENGINE=v1``, MariaDB ↔ MySQL y transformers usados sin planificador).
     _type_writer: TypeWriter | None = None
 
     def use_type_writer(self, writer: TypeWriter) -> None:

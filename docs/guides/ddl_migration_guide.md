@@ -473,6 +473,30 @@ print(format_plan_text(plan))          # resumen de avisos por severidad
 | FKs a tablas fuera del schema migrado | Referencias externas excluidas del script | Gestiona esas FKs manualmente tras la migración |
 | Identificadores demasiado largos | Superan el límite del motor destino | Se truncan con sufijo hash determinista; cada truncado queda como aviso |
 | Columnas `ROWID`/`UROWID` (Oracle) | Sin equivalente en el destino | Se omiten con un comentario SQL explicativo en su lugar |
+| Un plan da otro tipo de columna desde 9.3.0 | Debería dar lo mismo: el motor de tipos nuevo está comprobado contra el anterior (§5.1) | Compara con `UTIL_BBDD_TYPE_ENGINE=v1` y, si difiere, informa del caso (origen, tipo y opciones) |
+| `MIGRATE_TYPE_ENGINE_INVALID` al construir `MigrationPlanner` | `UTIL_BBDD_TYPE_ENGINE` con un valor distinto de `v1` o `v2` | Quita la variable o usa `v1`/`v2` |
+
+### 5.1 Motor de tipos y respaldo `UTIL_BBDD_TYPE_ENGINE`
+
+Desde 9.3.0, `MigrationPlanner` decide el tipo de cada columna con un motor de tipos nuevo. Primero lee el tipo del
+origen y obtiene un tipo independiente del motor. Después lo escribe en el destino según sus límites, su versión y las
+opciones del planificador. Antes había una tabla de tipos por cada par de motores.
+
+El resultado es el mismo. Para cada caso de prueba (tipos de cada origen, esquemas reales y combinaciones de opciones)
+los dos motores dan el mismo DDL, los mismos avisos, las mismas alternativas de `type_choices()` y la misma huella de
+`MigrationPlan.fingerprint()`. Un plan guardado con 9.2.x conserva su huella.
+
+El motor anterior se mantiene **una versión** como respaldo, por si un esquema real da un resultado distinto:
+
+```bash
+UTIL_BBDD_TYPE_ENGINE=v1 python mi_migracion.py   # motor anterior; sin la variable (o con v2), el nuevo
+```
+
+- La variable se lee al crear el `MigrationPlanner`. Con `v1`, el planificador deja un aviso `WARNING` en el log.
+- Un valor distinto de `v1` o `v2` lanza `InvalidArgumentError` con `code="MIGRATE_TYPE_ENGINE_INVALID"`.
+- Es un respaldo temporal y no forma parte de la API estable: se retirará en la versión siguiente a 9.3.0, junto con el
+  motor anterior. Si necesitas `v1` para obtener un resultado correcto, informa del caso antes de actualizar.
+- Entre MariaDB y MySQL el tipo se copia tal cual, con cualquiera de los dos motores.
 
 Para un script completo por motor origen, ver los ejemplos de migración
 ([Oracle](../examples/migrate_oracle_mariadb.md), [MariaDB](../examples/migrate_mariadb_source.md),

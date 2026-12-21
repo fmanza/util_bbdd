@@ -1,8 +1,7 @@
 """Puerta de equivalencia de tipos de ``migrate`` (R-1 de TY-11; huecos G-1 a G-4 de R-0).
 
-Instantáneas de lo que produce hoy el motor de tipos (v1: mapas ``type_map_*`` y un transformer por par), sin base de
-datos. R-3 sustituirá el motor y tendrá que reproducirlas; mientras tanto, un cambio de tipos que las altere tiene que
-ser deliberado: se regeneran con ``UTIL_BBDD_UPDATE_GATE=1`` y el diff de las fixtures se revisa en el commit.
+Instantáneas de lo que produce el motor de tipos, sin base de datos. Un cambio de tipos que las altere tiene que ser
+deliberado: se regeneran con ``UTIL_BBDD_UPDATE_GATE=1`` y el diff de las fixtures se revisa en el commit.
 
 - G-1 y G-3 (IR): el IR de los dorados de integración (``tests/fixtures/metadata_golden/*_migrate_ir.json``) se
   planifica con el extractor sustituido; da el DDL de tablas del dorado y fija los avisos completos y la huella.
@@ -10,8 +9,8 @@ ser deliberado: se regeneran con ``UTIL_BBDD_UPDATE_GATE=1`` y el diff de las fi
   cada destino con cada juego de opciones.
 - G-4: ``type_choices``, ``choice_for``, ``resolve_overrides`` y los ``*_fallback_choices``.
 
-R-3 ejecuta G-1 a G-3 también con el motor de tipos v2 (fixture ``type_engine`` de ``conftest.py``) contra las mismas
-fixtures: solo v1 las regenera. G-4 no pasa por el motor de tipos (``type_choices`` es catálogo) y se ejecuta una vez.
+G-1 a G-3 se ejecutan con los dos motores de tipos (fixture ``type_engine`` de ``conftest.py``) contra las mismas
+fixtures. Desde R-4 las regenera v2, el motor por defecto; v1, el respaldo hasta R-5, tiene que dar lo mismo. G-4 no pasa por el motor de tipos (``type_choices`` es catálogo) y se ejecuta una vez.
 
 Las fixtures guardan los resultados una vez y los casos que coinciden los referencian (``ref``), para que el JSON
 diga también qué opciones cambian algo.
@@ -59,13 +58,13 @@ _EXTRACTORS = (
 
 
 def check_snapshot(name: str, actual: dict[str, Any]) -> None:
-    """Compara ``actual`` con ``migrate_gate/{name}.json`` o, con ``UTIL_BBDD_UPDATE_GATE=1`` y v1, lo reescribe.
+    """Compara ``actual`` con ``migrate_gate/{name}.json`` o, con ``UTIL_BBDD_UPDATE_GATE=1`` y v2, lo reescribe.
 
-    Con el motor de tipos v2 siempre compara: v2 tiene que reproducir lo de v1, no fijarlo. El fallo nombra las primeras claves que difieren de ``actual["cases"]`` (o de primer nivel).
+    Con el motor de tipos v1 siempre compara: el respaldo tiene que reproducir lo de v2, no fijarlo. El fallo nombra las primeras claves que difieren de ``actual["cases"]`` (o de primer nivel).
     """
     path = GATE_DIR / f"{name}.json"
     text = json.dumps(actual, indent=1, ensure_ascii=False, sort_keys=True) + "\n"
-    if os.environ.get(UPDATE_ENV) == "1" and type_engine() == "v1":
+    if os.environ.get(UPDATE_ENV) == "1" and type_engine() == "v2":
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8", newline="\n")
         return

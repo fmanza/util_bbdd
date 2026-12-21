@@ -1,8 +1,8 @@
 """Interruptor del motor de tipos de ``migrate``: v1 (mapas y transformers por par) o v2 (lector y escritor).
 
-Privado (R-3 de TY-11, D-1). ``UTIL_BBDD_TYPE_ENGINE=v2`` activa v2 en los destinos que ya tienen escritor
-(``V2_TARGETS``); en el resto, y sin la variable, todo sigue en v1. El planificador lee la variable al crearse; R-4
-cambiará el valor por defecto.
+v2 por defecto desde R-4 de TY-11 (9.3.0). ``UTIL_BBDD_TYPE_ENGINE=v1`` vuelve a v1, el respaldo temporal: da lo
+mismo que v2 (puerta de equivalencia) y se retira en R-5. La variable está documentada en la guía de migración DDL,
+fuera de la API estable. El planificador la lee al crearse.
 """
 
 from __future__ import annotations
@@ -12,6 +12,7 @@ import os
 from dataclasses import dataclass
 from typing import Literal
 
+from ..._core.exceptions import InvalidArgumentError
 from ..ir.models import CanonicalColumn
 from .capabilities import TypeCapabilities, type_capabilities
 from .readers import read_column
@@ -21,23 +22,30 @@ TypeEngine = Literal["v1", "v2"]
 
 #: Variable de entorno del interruptor.
 ENV_VAR = "UTIL_BBDD_TYPE_ENGINE"
+#: Valores aceptados de la variable.
+SUPPORTED: tuple[TypeEngine, ...] = ("v1", "v2")
 #: Destinos con escritor de v2 (se añaden por etapa: R-3a PostgreSQL, R-3b SQL Server, R-3c MariaDB/MySQL, R-3d Oracle).
 V2_TARGETS: frozenset[str] = frozenset({"postgresql", "sqlserver", "mariadb", "mysql", "oracle"})
 _FAMILY = {"mysql": "mariadb"}
 
 
 def type_engine() -> TypeEngine:
-    """Motor de tipos de ``UTIL_BBDD_TYPE_ENGINE``: ``"v1"`` sin la variable o vacía, ``"v2"`` con ``v2``.
+    """Motor de tipos de ``UTIL_BBDD_TYPE_ENGINE``: ``"v2"`` sin la variable, vacía o con ``v2``; ``"v1"`` con ``v1``.
 
     Raises:
-        ValueError: Otro valor (un error al probar v2 no debe acabar en v1 sin avisar).
+        InvalidArgumentError: Otro valor, con ``code="MIGRATE_TYPE_ENGINE_INVALID"`` (un error al elegir el motor no
+            debe acabar en el otro sin avisar).
     """
     value = os.environ.get(ENV_VAR, "").strip().lower()
-    if value in ("", "v1"):
-        return "v1"
-    if value == "v2":
+    if value in ("", "v2"):
         return "v2"
-    raise ValueError(f"{ENV_VAR}={value!r} no es válido: v1 o v2")
+    if value == "v1":
+        return "v1"
+    raise InvalidArgumentError(
+        f"{ENV_VAR}={value!r} no es válido. Valores aceptados: {', '.join(SUPPORTED)}",
+        code="MIGRATE_TYPE_ENGINE_INVALID",
+        params={"value": value, "supported": list(SUPPORTED)},
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,4 +91,4 @@ def type_writer(
     return TypeWriter(source_engine=source, caps=caps, options=options)
 
 
-__all__: list[str] = ["ENV_VAR", "V2_TARGETS", "TypeEngine", "TypeWriter", "type_engine", "type_writer"]
+__all__: list[str] = ["ENV_VAR", "SUPPORTED", "V2_TARGETS", "TypeEngine", "TypeWriter", "type_engine", "type_writer"]

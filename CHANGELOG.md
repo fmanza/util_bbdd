@@ -21,6 +21,27 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
   −20 % en MariaDB, −16 % en Oracle y −9 % en MySQL; SQL Server (pymssql) sin cambio. Sesión
   `2026-12-20-h1-dataframe-tuplas` (H-1 de B-2).
 
+### Changed
+
+- **`MigrationPlanner`: motor de tipos nuevo por defecto** (R-4 de TY-11, sesión `2026-12-21-r4-v2-por-defecto`). El
+  tipo de cada columna ya no sale de una tabla por par de motores. Un lector por motor origen da un tipo independiente
+  del motor, y un escritor por destino lo traduce con sus límites, su versión y las opciones del planificador. **El
+  resultado no cambia**: en cada fila de los mapas de tipos, en cada esquema dorado y en cada sonda con sus opciones, los
+  dos motores dan el mismo DDL, los mismos avisos (`code`, nivel, texto y `proposals`), las mismas alternativas de
+  `type_choices()`, los mismos `value_adapters` y la misma `MigrationPlan.fingerprint()`. Lo comprueba también la
+  integración contra PostgreSQL, MySQL, MariaDB, SQL Server y Oracle con los dos motores, incluida la fidelidad del
+  volcado. Entre MariaDB y MySQL el tipo se sigue copiando tal cual.
+  - Respaldo temporal: `UTIL_BBDD_TYPE_ENGINE=v1` vuelve al motor anterior y deja un aviso `WARNING` en el log del
+    planificador. La variable no forma parte de la API estable (`docs/guides/ddl_migration_guide.md` § 5.1).
+  - Código de error nuevo: un valor distinto de `v1` o `v2` lanza `InvalidArgumentError` (un `ValueError`) con
+    `code="MIGRATE_TYPE_ENGINE_INVALID"` y `params` `value` y `supported`.
+
+### Deprecated
+
+- **Motor de tipos anterior de `MigrationPlanner` (`UTIL_BBDD_TYPE_ENGINE=v1`)**: se retira en la versión siguiente a
+  9.3.0 (R-5 de TY-11), junto con la variable. Hasta entonces da el mismo resultado que el nuevo; si un esquema real
+  necesita `v1` para salir bien, es un fallo del motor nuevo y conviene informar del caso.
+
 ### Corregido
 
 - **`MigrationPlanner` de Oracle a MariaDB/MySQL: `CLOB` y los tipos nacionales perdían la `collation` del
