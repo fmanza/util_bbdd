@@ -65,6 +65,12 @@
 - R-2 de TY-11: `../2026-12-21-r2-type-readers/`. Lectores IR → `CanonicalType` (`0e048776`) con sondas gemelas
   (`ad888d93`) y prueba de suficiencia frente a v1 (15 distinciones del origen). Dos incoherencias de v1 anotadas para
   un `fix`. Siguiente: R-3.
+- B-6 (W-11, util_bbdd_web): `util_bbdd_web/.ai/sessions/2026-12-21-w11-carga-gz-parquet/`. `.csv.gz` y Parquet en la
+  carga, con tope descomprimido medido en la subida (en Parquet, también lo leído sin expandir diccionarios). Puerta:
+  1M de filas desde `.csv.gz` en PostgreSQL y MariaDB. Web `d29021c`, en `[Unreleased]`.
+- B-7 (W-12, util_bbdd_web): `util_bbdd_web/.ai/sessions/2026-12-21-w12-forkserver/`. `forkserver` con precarga en el
+  worker: arranque de job de 3,36 s a 0,16 s (mediana, worker real) y 200 jobs sin fugas. Web `ddda04f`, en
+  `[Unreleased]`.
 
 ## Artefactos generados
 | Artefacto | Ruta | Estado |
@@ -81,6 +87,8 @@
 | Contradicciones de R-0 | `.ai/sessions/2026-12-21-r0-contradicciones/` | completado (en `[Unreleased]`, 9.3.0) |
 | R-1 de TY-11 | `.ai/sessions/2026-12-21-r1-canonical-type/` | completado (D-4 en `[Unreleased]`, 9.3.0) |
 | R-2 de TY-11 | `.ai/sessions/2026-12-21-r2-type-readers/` | completado (sin cambio funcional) |
+| B-6 (W-11) | `util_bbdd_web/.ai/sessions/2026-12-21-w11-carga-gz-parquet/` | completado (web, en `[Unreleased]`) |
+| B-7 (W-12) | `util_bbdd_web/.ai/sessions/2026-12-21-w12-forkserver/` | completado (web, en `[Unreleased]`) |
 
 ## Veredicto final
 Veredicto: GO (aprobado el 2026-12-20; D-1 = b, D-2 a D-6 según recomendación)
