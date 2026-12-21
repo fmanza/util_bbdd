@@ -24,7 +24,7 @@ D-1 a D-5 aprobados con las recomendaciones.
 | 1 | Enganche solo en `_base_transformer.py` | También una línea en `oracle_to_{postgresql,mariadb,sqlserver}.py` | Los tres redefinen `_transform_table` entero y no pasan por el del transformer base. Con v1 llaman a lo mismo |
 | 2 | Lectores de R-2 sin cambios | Oracle lee `INT`, `SMALLINT`, `NUMERIC`, `DECIMAL`, `REAL` y `DOUBLE PRECISION` (alias ANSI, antes `UNKNOWN`). MariaDB lee `BOOL`/`BOOLEAN` por nombre como booleano (antes entero) | v1 los conoce por nombre en todos sus mapas. Ninguno llega del catálogo (Oracle da `NUMBER`/`FLOAT`, MariaDB `TINYINT`), por eso no había sonda |
 | 3 | G-4 (`type_choices`) también en v2 | Solo en v1 | `type_choices` es catálogo: no pasa por los transformers ni por el escritor. Ejecutarlo en v2 no prueba nada |
-| 4 | Unitarias del escritor | Además, una **prueba diferencial** v1 ↔ v2 (`test_writers_postgresql.py::test_writer_matches_v1`) | La puerta solo tiene las sondas de R-0; la diferencial recorre los 104 tipos conocidos más desconocidos, con las variantes de atributos que da el extractor. Quitar la regla de `BFILE` la hace fallar y la puerta no lo ve |
+| 4 | Unitarias del escritor | Además, una **prueba diferencial** v1 ↔ v2 (`test_writers.py::test_writer_matches_v1`; en R-3a se llamaba `test_writers_postgresql.py`) | La puerta solo tiene las sondas de R-0; la diferencial recorre los 104 tipos conocidos más desconocidos, con las variantes de atributos que da el extractor. Quitar la regla de `BFILE` la hace fallar y la puerta no lo ve |
 | 5 | Error claro con un valor no válido | `ValueError` desde `engine.py` al crear el planificador | Interruptor privado: sin código de error público. Añadido a `ALLOWED_BUILTIN_RAISES` |
 
 ### Equivalencia: qué cubre
@@ -60,3 +60,53 @@ D-1 a D-5 aprobados con las recomendaciones.
 - Integración contra el banco con `UTIL_BBDD_TYPE_ENGINE=v2`:
   - `test_migrate_ir_types.py`, `test_migrate_types_e2e.py` y `test_dump_type_fidelity.py`;
   - 75 passed en 156 s.
+
+## R-3b · SQL Server (2026-12-21)
+
+### Qué se hizo
+
+- `writers/sqlserver.py` y `writers/_messages_sqlserver.py`: 113 textos de Oracle, MariaDB y PostgreSQL.
+- `V2_TARGETS = {"postgresql", "sqlserver"}`.
+- `_common.py` gana dos piezas que se reutilizarán hacia MariaDB y Oracle:
+  - `too_long`: comentario y aviso «supera el límite de …»;
+  - `numeric_without_precision`: aviso C-4a del `NUMERIC` sin precisión de PostgreSQL.
+- `source_base` de PostgreSQL usa el tipo entero, como su transformer (no corta en el `(`).
+- La prueba diferencial pasa a ser genérica por destino (`test_writers.py`):
+  - compara los 8 pares con escritor;
+  - los orígenes Oracle y PostgreSQL se prueban con cada `number_fallback` o `numeric_fallback`;
+  - las longitudes de las variantes respetan el máximo que puede declarar cada tipo origen (`CHAR` de Oracle hasta
+    2000, de MariaDB hasta 255…);
+  - incluye longitudes justo en el límite y justo por encima (4000/4001, 8000/8001).
+
+### Reglas del escritor
+
+- Por `TypeKind` con los límites de `TypeCapabilities`:
+  - texto: `nvarchar_max` y `nchar_max` (4000);
+  - binario y `BIT VARYING`: `varbinary_max` (8000);
+  - por encima, `(MAX)` con comentario y aviso.
+- Por nombre (`_BY_NAME`, 23):
+  - `INTEGER`/`INT`/`SMALLINT`, `FLOAT`, `REAL`, `BFILE` y `DATE` de Oracle;
+  - `REAL`, `BLOB`/`MEDIUMBLOB`, `ENUM` y `SET` de MariaDB;
+  - red (`INET`, `CIDR`, `MACADDR`, `MACADDR8`) y geometría (7) de PostgreSQL.
+- Ramas por familia donde v1 difiere por origen:
+  - `DECIMAL`/`NUMERIC` conservan su nombre desde Oracle y MariaDB; desde PostgreSQL siempre `NUMERIC`, con escala 10
+    por defecto y `numeric_fallback` sin precisión;
+  - fecha y hora: `DATETIME2(p)` desde Oracle, `DATETIME2(6)`/`DATETIMEOFFSET(6)` desde PostgreSQL y `DATETIME2`
+    desde MariaDB;
+  - el aviso de longitud lleva el nombre original de la columna y el tipo en mayúsculas desde PostgreSQL.
+
+### Hallazgo: distinción que la puerta no veía
+
+`BLOB(65535)` y `VARBINARY(65535)` de MariaDB dan el mismo `CanonicalType` (binario de 65535). En v1:
+
+- `BLOB` va a `VARBINARY(MAX)` sin aviso;
+- `VARBINARY(65535)` va a `VARBINARY(MAX)` con el aviso de «supera el límite».
+
+R-2 no la detectó porque ninguna sonda tiene un `VARBINARY` de 65535. Se resuelve por nombre. No cambia el tipo, solo
+el aviso; no es una incoherencia que corregir.
+
+### Verificación
+
+- Mutación: `length >= limit` en lugar de `>` hace fallar la puerta en v2 (10 casos Oracle → SQL Server).
+- Puerta G-1 a G-3 en v1 y v2 y las pruebas de `types` (335) en verde.
+- Integración contra el banco con `UTIL_BBDD_TYPE_ENGINE=v2` (PostgreSQL y SQL Server ya en v2): 75 passed en 124 s.
