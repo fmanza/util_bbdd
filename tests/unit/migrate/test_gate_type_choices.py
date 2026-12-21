@@ -41,7 +41,8 @@ def _type_choices(snapshot: _gate.Deduplicated, source: str, target: str) -> Non
 
 
 def _choice_for(snapshot: _gate.Deduplicated, source: str, target: str) -> None:
-    for label, column in _gate.probe_columns(source):
+    gemelas = [(f"gemelas {label}", column) for label, column in _gate.probe_columns(source, _gate.TWINS)]
+    for label, column in [*_gate.probe_columns(source), *gemelas]:
         specific = column_key(column.source_type, char_length=column.char_length, display_width=column.display_width)
         for size in _MAX_STRING_SIZES:
             choice = choice_for(

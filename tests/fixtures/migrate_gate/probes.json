@@ -3,602 +3,1202 @@
   "mariadb>mysql charset=latin1": {
    "ref": "5497891d96c0"
   },
+  "mariadb>mysql charset=latin1 gemelas": {
+   "ref": "cb5a7cb9eacf"
+  },
   "mariadb>mysql default": {
    "ref": "85ea388c60b6"
+  },
+  "mariadb>mysql default gemelas": {
+   "ref": "613f34a90e0d"
   },
   "mariadb>mysql int_display_width=0": {
    "ref": "85ea388c60b6"
   },
+  "mariadb>mysql int_display_width=0 gemelas": {
+   "ref": "613f34a90e0d"
+  },
   "mariadb>mysql number_fallback=DECIMAL(18,4)": {
    "ref": "85ea388c60b6"
+  },
+  "mariadb>mysql number_fallback=DECIMAL(18,4) gemelas": {
+   "ref": "613f34a90e0d"
   },
   "mariadb>mysql number_fallback=DECIMAL(38,10)": {
    "ref": "85ea388c60b6"
   },
+  "mariadb>mysql number_fallback=DECIMAL(38,10) gemelas": {
+   "ref": "613f34a90e0d"
+  },
   "mariadb>mysql number_fallback=NUMERIC": {
    "ref": "85ea388c60b6"
+  },
+  "mariadb>mysql number_fallback=NUMERIC gemelas": {
+   "ref": "613f34a90e0d"
   },
   "mariadb>mysql numeric_fallback=DOUBLE": {
    "ref": "85ea388c60b6"
   },
+  "mariadb>mysql numeric_fallback=DOUBLE gemelas": {
+   "ref": "613f34a90e0d"
+  },
   "mariadb>mysql numeric_fallback=NUMERIC": {
    "ref": "85ea388c60b6"
+  },
+  "mariadb>mysql numeric_fallback=NUMERIC gemelas": {
+   "ref": "613f34a90e0d"
   },
   "mariadb>mysql oracle_length_semantics=BYTE": {
    "ref": "85ea388c60b6"
   },
+  "mariadb>mysql oracle_length_semantics=BYTE gemelas": {
+   "ref": "613f34a90e0d"
+  },
   "mariadb>mysql oracle_max_string_size=32767": {
    "ref": "85ea388c60b6"
+  },
+  "mariadb>mysql oracle_max_string_size=32767 gemelas": {
+   "ref": "613f34a90e0d"
   },
   "mariadb>oracle charset=latin1": {
    "ref": "c5da6ff98d3e"
   },
+  "mariadb>oracle charset=latin1 gemelas": {
+   "ref": "3647d4d54a14"
+  },
   "mariadb>oracle default": {
    "ref": "c5da6ff98d3e"
+  },
+  "mariadb>oracle default gemelas": {
+   "ref": "3647d4d54a14"
   },
   "mariadb>oracle int_display_width=0": {
    "ref": "c5da6ff98d3e"
   },
+  "mariadb>oracle int_display_width=0 gemelas": {
+   "ref": "3647d4d54a14"
+  },
   "mariadb>oracle number_fallback=DECIMAL(18,4)": {
    "ref": "c5da6ff98d3e"
+  },
+  "mariadb>oracle number_fallback=DECIMAL(18,4) gemelas": {
+   "ref": "3647d4d54a14"
   },
   "mariadb>oracle number_fallback=DECIMAL(38,10)": {
    "ref": "c5da6ff98d3e"
   },
+  "mariadb>oracle number_fallback=DECIMAL(38,10) gemelas": {
+   "ref": "3647d4d54a14"
+  },
   "mariadb>oracle number_fallback=NUMERIC": {
    "ref": "c5da6ff98d3e"
+  },
+  "mariadb>oracle number_fallback=NUMERIC gemelas": {
+   "ref": "3647d4d54a14"
   },
   "mariadb>oracle numeric_fallback=DOUBLE": {
    "ref": "c5da6ff98d3e"
   },
+  "mariadb>oracle numeric_fallback=DOUBLE gemelas": {
+   "ref": "3647d4d54a14"
+  },
   "mariadb>oracle numeric_fallback=NUMERIC": {
    "ref": "c5da6ff98d3e"
+  },
+  "mariadb>oracle numeric_fallback=NUMERIC gemelas": {
+   "ref": "3647d4d54a14"
   },
   "mariadb>oracle oracle_length_semantics=BYTE": {
    "ref": "27baf1744967"
   },
+  "mariadb>oracle oracle_length_semantics=BYTE gemelas": {
+   "ref": "7e089e25f0f0"
+  },
   "mariadb>oracle oracle_max_string_size=32767": {
    "ref": "70470994c365"
+  },
+  "mariadb>oracle oracle_max_string_size=32767 gemelas": {
+   "ref": "3647d4d54a14"
   },
   "mariadb>postgresql charset=latin1": {
    "ref": "9f60c55ff0fa"
   },
+  "mariadb>postgresql charset=latin1 gemelas": {
+   "ref": "11665677207e"
+  },
   "mariadb>postgresql default": {
    "ref": "9f60c55ff0fa"
+  },
+  "mariadb>postgresql default gemelas": {
+   "ref": "11665677207e"
   },
   "mariadb>postgresql int_display_width=0": {
    "ref": "9f60c55ff0fa"
   },
+  "mariadb>postgresql int_display_width=0 gemelas": {
+   "ref": "11665677207e"
+  },
   "mariadb>postgresql number_fallback=DECIMAL(18,4)": {
    "ref": "9f60c55ff0fa"
+  },
+  "mariadb>postgresql number_fallback=DECIMAL(18,4) gemelas": {
+   "ref": "11665677207e"
   },
   "mariadb>postgresql number_fallback=DECIMAL(38,10)": {
    "ref": "9f60c55ff0fa"
   },
+  "mariadb>postgresql number_fallback=DECIMAL(38,10) gemelas": {
+   "ref": "11665677207e"
+  },
   "mariadb>postgresql number_fallback=NUMERIC": {
    "ref": "9f60c55ff0fa"
+  },
+  "mariadb>postgresql number_fallback=NUMERIC gemelas": {
+   "ref": "11665677207e"
   },
   "mariadb>postgresql numeric_fallback=DOUBLE": {
    "ref": "9f60c55ff0fa"
   },
+  "mariadb>postgresql numeric_fallback=DOUBLE gemelas": {
+   "ref": "11665677207e"
+  },
   "mariadb>postgresql numeric_fallback=NUMERIC": {
    "ref": "9f60c55ff0fa"
+  },
+  "mariadb>postgresql numeric_fallback=NUMERIC gemelas": {
+   "ref": "11665677207e"
   },
   "mariadb>postgresql oracle_length_semantics=BYTE": {
    "ref": "9f60c55ff0fa"
   },
+  "mariadb>postgresql oracle_length_semantics=BYTE gemelas": {
+   "ref": "11665677207e"
+  },
   "mariadb>postgresql oracle_max_string_size=32767": {
    "ref": "9f60c55ff0fa"
+  },
+  "mariadb>postgresql oracle_max_string_size=32767 gemelas": {
+   "ref": "11665677207e"
   },
   "mariadb>sqlserver charset=latin1": {
    "ref": "e01d0156fb17"
   },
+  "mariadb>sqlserver charset=latin1 gemelas": {
+   "ref": "197d9bdea4e5"
+  },
   "mariadb>sqlserver default": {
    "ref": "e01d0156fb17"
+  },
+  "mariadb>sqlserver default gemelas": {
+   "ref": "197d9bdea4e5"
   },
   "mariadb>sqlserver int_display_width=0": {
    "ref": "e01d0156fb17"
   },
+  "mariadb>sqlserver int_display_width=0 gemelas": {
+   "ref": "197d9bdea4e5"
+  },
   "mariadb>sqlserver number_fallback=DECIMAL(18,4)": {
    "ref": "e01d0156fb17"
+  },
+  "mariadb>sqlserver number_fallback=DECIMAL(18,4) gemelas": {
+   "ref": "197d9bdea4e5"
   },
   "mariadb>sqlserver number_fallback=DECIMAL(38,10)": {
    "ref": "e01d0156fb17"
   },
+  "mariadb>sqlserver number_fallback=DECIMAL(38,10) gemelas": {
+   "ref": "197d9bdea4e5"
+  },
   "mariadb>sqlserver number_fallback=NUMERIC": {
    "ref": "e01d0156fb17"
+  },
+  "mariadb>sqlserver number_fallback=NUMERIC gemelas": {
+   "ref": "197d9bdea4e5"
   },
   "mariadb>sqlserver numeric_fallback=DOUBLE": {
    "ref": "e01d0156fb17"
   },
+  "mariadb>sqlserver numeric_fallback=DOUBLE gemelas": {
+   "ref": "197d9bdea4e5"
+  },
   "mariadb>sqlserver numeric_fallback=NUMERIC": {
    "ref": "e01d0156fb17"
+  },
+  "mariadb>sqlserver numeric_fallback=NUMERIC gemelas": {
+   "ref": "197d9bdea4e5"
   },
   "mariadb>sqlserver oracle_length_semantics=BYTE": {
    "ref": "e01d0156fb17"
   },
+  "mariadb>sqlserver oracle_length_semantics=BYTE gemelas": {
+   "ref": "197d9bdea4e5"
+  },
   "mariadb>sqlserver oracle_max_string_size=32767": {
    "ref": "e01d0156fb17"
+  },
+  "mariadb>sqlserver oracle_max_string_size=32767 gemelas": {
+   "ref": "197d9bdea4e5"
   },
   "mysql>mariadb charset=latin1": {
    "ref": "bc36590b4b9a"
   },
+  "mysql>mariadb charset=latin1 gemelas": {
+   "ref": "cb5a7cb9eacf"
+  },
   "mysql>mariadb default": {
    "ref": "36c86cfd5718"
+  },
+  "mysql>mariadb default gemelas": {
+   "ref": "0fa018897b3e"
   },
   "mysql>mariadb int_display_width=0": {
    "ref": "36c86cfd5718"
   },
+  "mysql>mariadb int_display_width=0 gemelas": {
+   "ref": "0fa018897b3e"
+  },
   "mysql>mariadb number_fallback=DECIMAL(18,4)": {
    "ref": "36c86cfd5718"
+  },
+  "mysql>mariadb number_fallback=DECIMAL(18,4) gemelas": {
+   "ref": "0fa018897b3e"
   },
   "mysql>mariadb number_fallback=DECIMAL(38,10)": {
    "ref": "36c86cfd5718"
   },
+  "mysql>mariadb number_fallback=DECIMAL(38,10) gemelas": {
+   "ref": "0fa018897b3e"
+  },
   "mysql>mariadb number_fallback=NUMERIC": {
    "ref": "36c86cfd5718"
+  },
+  "mysql>mariadb number_fallback=NUMERIC gemelas": {
+   "ref": "0fa018897b3e"
   },
   "mysql>mariadb numeric_fallback=DOUBLE": {
    "ref": "36c86cfd5718"
   },
+  "mysql>mariadb numeric_fallback=DOUBLE gemelas": {
+   "ref": "0fa018897b3e"
+  },
   "mysql>mariadb numeric_fallback=NUMERIC": {
    "ref": "36c86cfd5718"
+  },
+  "mysql>mariadb numeric_fallback=NUMERIC gemelas": {
+   "ref": "0fa018897b3e"
   },
   "mysql>mariadb oracle_length_semantics=BYTE": {
    "ref": "36c86cfd5718"
   },
+  "mysql>mariadb oracle_length_semantics=BYTE gemelas": {
+   "ref": "0fa018897b3e"
+  },
   "mysql>mariadb oracle_max_string_size=32767": {
    "ref": "36c86cfd5718"
+  },
+  "mysql>mariadb oracle_max_string_size=32767 gemelas": {
+   "ref": "0fa018897b3e"
   },
   "mysql>oracle charset=latin1": {
    "ref": "c5da6ff98d3e"
   },
+  "mysql>oracle charset=latin1 gemelas": {
+   "ref": "3647d4d54a14"
+  },
   "mysql>oracle default": {
    "ref": "c5da6ff98d3e"
+  },
+  "mysql>oracle default gemelas": {
+   "ref": "3647d4d54a14"
   },
   "mysql>oracle int_display_width=0": {
    "ref": "c5da6ff98d3e"
   },
+  "mysql>oracle int_display_width=0 gemelas": {
+   "ref": "3647d4d54a14"
+  },
   "mysql>oracle number_fallback=DECIMAL(18,4)": {
    "ref": "c5da6ff98d3e"
+  },
+  "mysql>oracle number_fallback=DECIMAL(18,4) gemelas": {
+   "ref": "3647d4d54a14"
   },
   "mysql>oracle number_fallback=DECIMAL(38,10)": {
    "ref": "c5da6ff98d3e"
   },
+  "mysql>oracle number_fallback=DECIMAL(38,10) gemelas": {
+   "ref": "3647d4d54a14"
+  },
   "mysql>oracle number_fallback=NUMERIC": {
    "ref": "c5da6ff98d3e"
+  },
+  "mysql>oracle number_fallback=NUMERIC gemelas": {
+   "ref": "3647d4d54a14"
   },
   "mysql>oracle numeric_fallback=DOUBLE": {
    "ref": "c5da6ff98d3e"
   },
+  "mysql>oracle numeric_fallback=DOUBLE gemelas": {
+   "ref": "3647d4d54a14"
+  },
   "mysql>oracle numeric_fallback=NUMERIC": {
    "ref": "c5da6ff98d3e"
+  },
+  "mysql>oracle numeric_fallback=NUMERIC gemelas": {
+   "ref": "3647d4d54a14"
   },
   "mysql>oracle oracle_length_semantics=BYTE": {
    "ref": "27baf1744967"
   },
+  "mysql>oracle oracle_length_semantics=BYTE gemelas": {
+   "ref": "7e089e25f0f0"
+  },
   "mysql>oracle oracle_max_string_size=32767": {
    "ref": "70470994c365"
+  },
+  "mysql>oracle oracle_max_string_size=32767 gemelas": {
+   "ref": "3647d4d54a14"
   },
   "mysql>postgresql charset=latin1": {
    "ref": "9f60c55ff0fa"
   },
+  "mysql>postgresql charset=latin1 gemelas": {
+   "ref": "11665677207e"
+  },
   "mysql>postgresql default": {
    "ref": "9f60c55ff0fa"
+  },
+  "mysql>postgresql default gemelas": {
+   "ref": "11665677207e"
   },
   "mysql>postgresql int_display_width=0": {
    "ref": "9f60c55ff0fa"
   },
+  "mysql>postgresql int_display_width=0 gemelas": {
+   "ref": "11665677207e"
+  },
   "mysql>postgresql number_fallback=DECIMAL(18,4)": {
    "ref": "9f60c55ff0fa"
+  },
+  "mysql>postgresql number_fallback=DECIMAL(18,4) gemelas": {
+   "ref": "11665677207e"
   },
   "mysql>postgresql number_fallback=DECIMAL(38,10)": {
    "ref": "9f60c55ff0fa"
   },
+  "mysql>postgresql number_fallback=DECIMAL(38,10) gemelas": {
+   "ref": "11665677207e"
+  },
   "mysql>postgresql number_fallback=NUMERIC": {
    "ref": "9f60c55ff0fa"
+  },
+  "mysql>postgresql number_fallback=NUMERIC gemelas": {
+   "ref": "11665677207e"
   },
   "mysql>postgresql numeric_fallback=DOUBLE": {
    "ref": "9f60c55ff0fa"
   },
+  "mysql>postgresql numeric_fallback=DOUBLE gemelas": {
+   "ref": "11665677207e"
+  },
   "mysql>postgresql numeric_fallback=NUMERIC": {
    "ref": "9f60c55ff0fa"
+  },
+  "mysql>postgresql numeric_fallback=NUMERIC gemelas": {
+   "ref": "11665677207e"
   },
   "mysql>postgresql oracle_length_semantics=BYTE": {
    "ref": "9f60c55ff0fa"
   },
+  "mysql>postgresql oracle_length_semantics=BYTE gemelas": {
+   "ref": "11665677207e"
+  },
   "mysql>postgresql oracle_max_string_size=32767": {
    "ref": "9f60c55ff0fa"
+  },
+  "mysql>postgresql oracle_max_string_size=32767 gemelas": {
+   "ref": "11665677207e"
   },
   "mysql>sqlserver charset=latin1": {
    "ref": "e01d0156fb17"
   },
+  "mysql>sqlserver charset=latin1 gemelas": {
+   "ref": "197d9bdea4e5"
+  },
   "mysql>sqlserver default": {
    "ref": "e01d0156fb17"
+  },
+  "mysql>sqlserver default gemelas": {
+   "ref": "197d9bdea4e5"
   },
   "mysql>sqlserver int_display_width=0": {
    "ref": "e01d0156fb17"
   },
+  "mysql>sqlserver int_display_width=0 gemelas": {
+   "ref": "197d9bdea4e5"
+  },
   "mysql>sqlserver number_fallback=DECIMAL(18,4)": {
    "ref": "e01d0156fb17"
+  },
+  "mysql>sqlserver number_fallback=DECIMAL(18,4) gemelas": {
+   "ref": "197d9bdea4e5"
   },
   "mysql>sqlserver number_fallback=DECIMAL(38,10)": {
    "ref": "e01d0156fb17"
   },
+  "mysql>sqlserver number_fallback=DECIMAL(38,10) gemelas": {
+   "ref": "197d9bdea4e5"
+  },
   "mysql>sqlserver number_fallback=NUMERIC": {
    "ref": "e01d0156fb17"
+  },
+  "mysql>sqlserver number_fallback=NUMERIC gemelas": {
+   "ref": "197d9bdea4e5"
   },
   "mysql>sqlserver numeric_fallback=DOUBLE": {
    "ref": "e01d0156fb17"
   },
+  "mysql>sqlserver numeric_fallback=DOUBLE gemelas": {
+   "ref": "197d9bdea4e5"
+  },
   "mysql>sqlserver numeric_fallback=NUMERIC": {
    "ref": "e01d0156fb17"
+  },
+  "mysql>sqlserver numeric_fallback=NUMERIC gemelas": {
+   "ref": "197d9bdea4e5"
   },
   "mysql>sqlserver oracle_length_semantics=BYTE": {
    "ref": "e01d0156fb17"
   },
+  "mysql>sqlserver oracle_length_semantics=BYTE gemelas": {
+   "ref": "197d9bdea4e5"
+  },
   "mysql>sqlserver oracle_max_string_size=32767": {
    "ref": "e01d0156fb17"
+  },
+  "mysql>sqlserver oracle_max_string_size=32767 gemelas": {
+   "ref": "197d9bdea4e5"
   },
   "oracle>mariadb charset=latin1": {
    "ref": "86ded8f983e5"
   },
+  "oracle>mariadb charset=latin1 gemelas": {
+   "ref": "881ed11c7e45"
+  },
   "oracle>mariadb default": {
    "ref": "22a3275539d5"
+  },
+  "oracle>mariadb default gemelas": {
+   "ref": "b7f548c4cb58"
   },
   "oracle>mariadb int_display_width=0": {
    "ref": "5102cde154ad"
   },
+  "oracle>mariadb int_display_width=0 gemelas": {
+   "ref": "b7f548c4cb58"
+  },
   "oracle>mariadb number_fallback=DECIMAL(18,4)": {
    "ref": "bbeda1a7c74a"
+  },
+  "oracle>mariadb number_fallback=DECIMAL(18,4) gemelas": {
+   "ref": "b7f548c4cb58"
   },
   "oracle>mariadb number_fallback=DECIMAL(38,10)": {
    "ref": "f6bb414a6167"
   },
+  "oracle>mariadb number_fallback=DECIMAL(38,10) gemelas": {
+   "ref": "b7f548c4cb58"
+  },
   "oracle>mariadb number_fallback=NUMERIC": {
    "ref": "c63607a10f05"
+  },
+  "oracle>mariadb number_fallback=NUMERIC gemelas": {
+   "ref": "b7f548c4cb58"
   },
   "oracle>mariadb numeric_fallback=DOUBLE": {
    "ref": "22a3275539d5"
   },
+  "oracle>mariadb numeric_fallback=DOUBLE gemelas": {
+   "ref": "b7f548c4cb58"
+  },
   "oracle>mariadb numeric_fallback=NUMERIC": {
    "ref": "22a3275539d5"
+  },
+  "oracle>mariadb numeric_fallback=NUMERIC gemelas": {
+   "ref": "b7f548c4cb58"
   },
   "oracle>mariadb oracle_length_semantics=BYTE": {
    "ref": "22a3275539d5"
   },
+  "oracle>mariadb oracle_length_semantics=BYTE gemelas": {
+   "ref": "b7f548c4cb58"
+  },
   "oracle>mariadb oracle_max_string_size=32767": {
    "ref": "22a3275539d5"
+  },
+  "oracle>mariadb oracle_max_string_size=32767 gemelas": {
+   "ref": "b7f548c4cb58"
   },
   "oracle>mysql charset=latin1": {
    "ref": "4513bddfca77"
   },
+  "oracle>mysql charset=latin1 gemelas": {
+   "ref": "881ed11c7e45"
+  },
   "oracle>mysql default": {
    "ref": "5b039bc58c68"
+  },
+  "oracle>mysql default gemelas": {
+   "ref": "e721e8b83a3f"
   },
   "oracle>mysql int_display_width=0": {
    "ref": "5c926eff0082"
   },
+  "oracle>mysql int_display_width=0 gemelas": {
+   "ref": "e721e8b83a3f"
+  },
   "oracle>mysql number_fallback=DECIMAL(18,4)": {
    "ref": "58ffce57ed65"
+  },
+  "oracle>mysql number_fallback=DECIMAL(18,4) gemelas": {
+   "ref": "e721e8b83a3f"
   },
   "oracle>mysql number_fallback=DECIMAL(38,10)": {
    "ref": "63d7618432fc"
   },
+  "oracle>mysql number_fallback=DECIMAL(38,10) gemelas": {
+   "ref": "e721e8b83a3f"
+  },
   "oracle>mysql number_fallback=NUMERIC": {
    "ref": "53d7f09d3519"
+  },
+  "oracle>mysql number_fallback=NUMERIC gemelas": {
+   "ref": "e721e8b83a3f"
   },
   "oracle>mysql numeric_fallback=DOUBLE": {
    "ref": "5b039bc58c68"
   },
+  "oracle>mysql numeric_fallback=DOUBLE gemelas": {
+   "ref": "e721e8b83a3f"
+  },
   "oracle>mysql numeric_fallback=NUMERIC": {
    "ref": "5b039bc58c68"
+  },
+  "oracle>mysql numeric_fallback=NUMERIC gemelas": {
+   "ref": "e721e8b83a3f"
   },
   "oracle>mysql oracle_length_semantics=BYTE": {
    "ref": "5b039bc58c68"
   },
+  "oracle>mysql oracle_length_semantics=BYTE gemelas": {
+   "ref": "e721e8b83a3f"
+  },
   "oracle>mysql oracle_max_string_size=32767": {
    "ref": "5b039bc58c68"
+  },
+  "oracle>mysql oracle_max_string_size=32767 gemelas": {
+   "ref": "e721e8b83a3f"
   },
   "oracle>postgresql charset=latin1": {
    "ref": "7b25a07752c4"
   },
+  "oracle>postgresql charset=latin1 gemelas": {
+   "ref": "3a171ac1d89d"
+  },
   "oracle>postgresql default": {
    "ref": "7b25a07752c4"
+  },
+  "oracle>postgresql default gemelas": {
+   "ref": "3a171ac1d89d"
   },
   "oracle>postgresql int_display_width=0": {
    "ref": "7b25a07752c4"
   },
+  "oracle>postgresql int_display_width=0 gemelas": {
+   "ref": "3a171ac1d89d"
+  },
   "oracle>postgresql number_fallback=DECIMAL(18,4)": {
    "ref": "9d9304bc8cc6"
+  },
+  "oracle>postgresql number_fallback=DECIMAL(18,4) gemelas": {
+   "ref": "3a171ac1d89d"
   },
   "oracle>postgresql number_fallback=DECIMAL(38,10)": {
    "ref": "026e6e59aea1"
   },
+  "oracle>postgresql number_fallback=DECIMAL(38,10) gemelas": {
+   "ref": "3a171ac1d89d"
+  },
   "oracle>postgresql number_fallback=NUMERIC": {
    "ref": "4f2f5ff7b451"
+  },
+  "oracle>postgresql number_fallback=NUMERIC gemelas": {
+   "ref": "3a171ac1d89d"
   },
   "oracle>postgresql numeric_fallback=DOUBLE": {
    "ref": "7b25a07752c4"
   },
+  "oracle>postgresql numeric_fallback=DOUBLE gemelas": {
+   "ref": "3a171ac1d89d"
+  },
   "oracle>postgresql numeric_fallback=NUMERIC": {
    "ref": "7b25a07752c4"
+  },
+  "oracle>postgresql numeric_fallback=NUMERIC gemelas": {
+   "ref": "3a171ac1d89d"
   },
   "oracle>postgresql oracle_length_semantics=BYTE": {
    "ref": "7b25a07752c4"
   },
+  "oracle>postgresql oracle_length_semantics=BYTE gemelas": {
+   "ref": "3a171ac1d89d"
+  },
   "oracle>postgresql oracle_max_string_size=32767": {
    "ref": "7b25a07752c4"
+  },
+  "oracle>postgresql oracle_max_string_size=32767 gemelas": {
+   "ref": "3a171ac1d89d"
   },
   "oracle>sqlserver charset=latin1": {
    "ref": "9d0acb55a088"
   },
+  "oracle>sqlserver charset=latin1 gemelas": {
+   "ref": "8241dc51f898"
+  },
   "oracle>sqlserver default": {
    "ref": "9d0acb55a088"
+  },
+  "oracle>sqlserver default gemelas": {
+   "ref": "8241dc51f898"
   },
   "oracle>sqlserver int_display_width=0": {
    "ref": "9d0acb55a088"
   },
+  "oracle>sqlserver int_display_width=0 gemelas": {
+   "ref": "8241dc51f898"
+  },
   "oracle>sqlserver number_fallback=DECIMAL(18,4)": {
    "ref": "52664e8c12d4"
+  },
+  "oracle>sqlserver number_fallback=DECIMAL(18,4) gemelas": {
+   "ref": "8241dc51f898"
   },
   "oracle>sqlserver number_fallback=DECIMAL(38,10)": {
    "ref": "b1ee9a35a588"
   },
+  "oracle>sqlserver number_fallback=DECIMAL(38,10) gemelas": {
+   "ref": "8241dc51f898"
+  },
   "oracle>sqlserver number_fallback=NUMERIC": {
    "ref": "ec1d8d8e1954"
+  },
+  "oracle>sqlserver number_fallback=NUMERIC gemelas": {
+   "ref": "8241dc51f898"
   },
   "oracle>sqlserver numeric_fallback=DOUBLE": {
    "ref": "9d0acb55a088"
   },
+  "oracle>sqlserver numeric_fallback=DOUBLE gemelas": {
+   "ref": "8241dc51f898"
+  },
   "oracle>sqlserver numeric_fallback=NUMERIC": {
    "ref": "9d0acb55a088"
+  },
+  "oracle>sqlserver numeric_fallback=NUMERIC gemelas": {
+   "ref": "8241dc51f898"
   },
   "oracle>sqlserver oracle_length_semantics=BYTE": {
    "ref": "9d0acb55a088"
   },
+  "oracle>sqlserver oracle_length_semantics=BYTE gemelas": {
+   "ref": "8241dc51f898"
+  },
   "oracle>sqlserver oracle_max_string_size=32767": {
    "ref": "9d0acb55a088"
+  },
+  "oracle>sqlserver oracle_max_string_size=32767 gemelas": {
+   "ref": "8241dc51f898"
   },
   "postgresql>mariadb charset=latin1": {
    "ref": "c91707b08171"
   },
+  "postgresql>mariadb charset=latin1 gemelas": {
+   "ref": "a8eb1c3fbe6b"
+  },
   "postgresql>mariadb default": {
    "ref": "5f56f792533d"
+  },
+  "postgresql>mariadb default gemelas": {
+   "ref": "0853ea8f3418"
   },
   "postgresql>mariadb int_display_width=0": {
    "ref": "5f56f792533d"
   },
+  "postgresql>mariadb int_display_width=0 gemelas": {
+   "ref": "0853ea8f3418"
+  },
   "postgresql>mariadb number_fallback=DECIMAL(18,4)": {
    "ref": "5f56f792533d"
+  },
+  "postgresql>mariadb number_fallback=DECIMAL(18,4) gemelas": {
+   "ref": "0853ea8f3418"
   },
   "postgresql>mariadb number_fallback=DECIMAL(38,10)": {
    "ref": "5f56f792533d"
   },
+  "postgresql>mariadb number_fallback=DECIMAL(38,10) gemelas": {
+   "ref": "0853ea8f3418"
+  },
   "postgresql>mariadb number_fallback=NUMERIC": {
    "ref": "5f56f792533d"
+  },
+  "postgresql>mariadb number_fallback=NUMERIC gemelas": {
+   "ref": "0853ea8f3418"
   },
   "postgresql>mariadb numeric_fallback=DOUBLE": {
    "ref": "8a33fcf401c6"
   },
+  "postgresql>mariadb numeric_fallback=DOUBLE gemelas": {
+   "ref": "0853ea8f3418"
+  },
   "postgresql>mariadb numeric_fallback=NUMERIC": {
    "ref": "f10979359883"
+  },
+  "postgresql>mariadb numeric_fallback=NUMERIC gemelas": {
+   "ref": "0853ea8f3418"
   },
   "postgresql>mariadb oracle_length_semantics=BYTE": {
    "ref": "5f56f792533d"
   },
+  "postgresql>mariadb oracle_length_semantics=BYTE gemelas": {
+   "ref": "0853ea8f3418"
+  },
   "postgresql>mariadb oracle_max_string_size=32767": {
    "ref": "5f56f792533d"
+  },
+  "postgresql>mariadb oracle_max_string_size=32767 gemelas": {
+   "ref": "0853ea8f3418"
   },
   "postgresql>mysql charset=latin1": {
    "ref": "121c634a1e7e"
   },
+  "postgresql>mysql charset=latin1 gemelas": {
+   "ref": "a8eb1c3fbe6b"
+  },
   "postgresql>mysql default": {
    "ref": "12058cdfbdbe"
+  },
+  "postgresql>mysql default gemelas": {
+   "ref": "aa9d2203c9c7"
   },
   "postgresql>mysql int_display_width=0": {
    "ref": "12058cdfbdbe"
   },
+  "postgresql>mysql int_display_width=0 gemelas": {
+   "ref": "aa9d2203c9c7"
+  },
   "postgresql>mysql number_fallback=DECIMAL(18,4)": {
    "ref": "12058cdfbdbe"
+  },
+  "postgresql>mysql number_fallback=DECIMAL(18,4) gemelas": {
+   "ref": "aa9d2203c9c7"
   },
   "postgresql>mysql number_fallback=DECIMAL(38,10)": {
    "ref": "12058cdfbdbe"
   },
+  "postgresql>mysql number_fallback=DECIMAL(38,10) gemelas": {
+   "ref": "aa9d2203c9c7"
+  },
   "postgresql>mysql number_fallback=NUMERIC": {
    "ref": "12058cdfbdbe"
+  },
+  "postgresql>mysql number_fallback=NUMERIC gemelas": {
+   "ref": "aa9d2203c9c7"
   },
   "postgresql>mysql numeric_fallback=DOUBLE": {
    "ref": "a60a540bcad6"
   },
+  "postgresql>mysql numeric_fallback=DOUBLE gemelas": {
+   "ref": "aa9d2203c9c7"
+  },
   "postgresql>mysql numeric_fallback=NUMERIC": {
    "ref": "60f94396cebc"
+  },
+  "postgresql>mysql numeric_fallback=NUMERIC gemelas": {
+   "ref": "aa9d2203c9c7"
   },
   "postgresql>mysql oracle_length_semantics=BYTE": {
    "ref": "12058cdfbdbe"
   },
+  "postgresql>mysql oracle_length_semantics=BYTE gemelas": {
+   "ref": "aa9d2203c9c7"
+  },
   "postgresql>mysql oracle_max_string_size=32767": {
    "ref": "12058cdfbdbe"
+  },
+  "postgresql>mysql oracle_max_string_size=32767 gemelas": {
+   "ref": "aa9d2203c9c7"
   },
   "postgresql>oracle charset=latin1": {
    "ref": "645151522790"
   },
+  "postgresql>oracle charset=latin1 gemelas": {
+   "ref": "8e2d7ad99343"
+  },
   "postgresql>oracle default": {
    "ref": "645151522790"
+  },
+  "postgresql>oracle default gemelas": {
+   "ref": "8e2d7ad99343"
   },
   "postgresql>oracle int_display_width=0": {
    "ref": "645151522790"
   },
+  "postgresql>oracle int_display_width=0 gemelas": {
+   "ref": "8e2d7ad99343"
+  },
   "postgresql>oracle number_fallback=DECIMAL(18,4)": {
    "ref": "645151522790"
+  },
+  "postgresql>oracle number_fallback=DECIMAL(18,4) gemelas": {
+   "ref": "8e2d7ad99343"
   },
   "postgresql>oracle number_fallback=DECIMAL(38,10)": {
    "ref": "645151522790"
   },
+  "postgresql>oracle number_fallback=DECIMAL(38,10) gemelas": {
+   "ref": "8e2d7ad99343"
+  },
   "postgresql>oracle number_fallback=NUMERIC": {
    "ref": "645151522790"
+  },
+  "postgresql>oracle number_fallback=NUMERIC gemelas": {
+   "ref": "8e2d7ad99343"
   },
   "postgresql>oracle numeric_fallback=DOUBLE": {
    "ref": "f309ced0e1c0"
   },
+  "postgresql>oracle numeric_fallback=DOUBLE gemelas": {
+   "ref": "8e2d7ad99343"
+  },
   "postgresql>oracle numeric_fallback=NUMERIC": {
    "ref": "4fd6041a4e99"
+  },
+  "postgresql>oracle numeric_fallback=NUMERIC gemelas": {
+   "ref": "8e2d7ad99343"
   },
   "postgresql>oracle oracle_length_semantics=BYTE": {
    "ref": "a65bf0e2d796"
   },
+  "postgresql>oracle oracle_length_semantics=BYTE gemelas": {
+   "ref": "8e2d7ad99343"
+  },
   "postgresql>oracle oracle_max_string_size=32767": {
    "ref": "a16aed5dcdb8"
+  },
+  "postgresql>oracle oracle_max_string_size=32767 gemelas": {
+   "ref": "8e2d7ad99343"
   },
   "postgresql>sqlserver charset=latin1": {
    "ref": "b9959f8a32cc"
   },
+  "postgresql>sqlserver charset=latin1 gemelas": {
+   "ref": "490d995788a6"
+  },
   "postgresql>sqlserver default": {
    "ref": "b9959f8a32cc"
+  },
+  "postgresql>sqlserver default gemelas": {
+   "ref": "490d995788a6"
   },
   "postgresql>sqlserver int_display_width=0": {
    "ref": "b9959f8a32cc"
   },
+  "postgresql>sqlserver int_display_width=0 gemelas": {
+   "ref": "490d995788a6"
+  },
   "postgresql>sqlserver number_fallback=DECIMAL(18,4)": {
    "ref": "b9959f8a32cc"
+  },
+  "postgresql>sqlserver number_fallback=DECIMAL(18,4) gemelas": {
+   "ref": "490d995788a6"
   },
   "postgresql>sqlserver number_fallback=DECIMAL(38,10)": {
    "ref": "b9959f8a32cc"
   },
+  "postgresql>sqlserver number_fallback=DECIMAL(38,10) gemelas": {
+   "ref": "490d995788a6"
+  },
   "postgresql>sqlserver number_fallback=NUMERIC": {
    "ref": "b9959f8a32cc"
+  },
+  "postgresql>sqlserver number_fallback=NUMERIC gemelas": {
+   "ref": "490d995788a6"
   },
   "postgresql>sqlserver numeric_fallback=DOUBLE": {
    "ref": "a108747f7a3c"
   },
+  "postgresql>sqlserver numeric_fallback=DOUBLE gemelas": {
+   "ref": "490d995788a6"
+  },
   "postgresql>sqlserver numeric_fallback=NUMERIC": {
    "ref": "b9959f8a32cc"
+  },
+  "postgresql>sqlserver numeric_fallback=NUMERIC gemelas": {
+   "ref": "490d995788a6"
   },
   "postgresql>sqlserver oracle_length_semantics=BYTE": {
    "ref": "b9959f8a32cc"
   },
+  "postgresql>sqlserver oracle_length_semantics=BYTE gemelas": {
+   "ref": "490d995788a6"
+  },
   "postgresql>sqlserver oracle_max_string_size=32767": {
    "ref": "b9959f8a32cc"
+  },
+  "postgresql>sqlserver oracle_max_string_size=32767 gemelas": {
+   "ref": "490d995788a6"
   },
   "sqlserver>mariadb charset=latin1": {
    "ref": "e68ce7134014"
   },
+  "sqlserver>mariadb charset=latin1 gemelas": {
+   "ref": "e2857e84e660"
+  },
   "sqlserver>mariadb default": {
    "ref": "4a15361e435f"
+  },
+  "sqlserver>mariadb default gemelas": {
+   "ref": "9e26259572c6"
   },
   "sqlserver>mariadb int_display_width=0": {
    "ref": "4a15361e435f"
   },
+  "sqlserver>mariadb int_display_width=0 gemelas": {
+   "ref": "9e26259572c6"
+  },
   "sqlserver>mariadb number_fallback=DECIMAL(18,4)": {
    "ref": "4a15361e435f"
+  },
+  "sqlserver>mariadb number_fallback=DECIMAL(18,4) gemelas": {
+   "ref": "9e26259572c6"
   },
   "sqlserver>mariadb number_fallback=DECIMAL(38,10)": {
    "ref": "4a15361e435f"
   },
+  "sqlserver>mariadb number_fallback=DECIMAL(38,10) gemelas": {
+   "ref": "9e26259572c6"
+  },
   "sqlserver>mariadb number_fallback=NUMERIC": {
    "ref": "4a15361e435f"
+  },
+  "sqlserver>mariadb number_fallback=NUMERIC gemelas": {
+   "ref": "9e26259572c6"
   },
   "sqlserver>mariadb numeric_fallback=DOUBLE": {
    "ref": "4a15361e435f"
   },
+  "sqlserver>mariadb numeric_fallback=DOUBLE gemelas": {
+   "ref": "9e26259572c6"
+  },
   "sqlserver>mariadb numeric_fallback=NUMERIC": {
    "ref": "4a15361e435f"
+  },
+  "sqlserver>mariadb numeric_fallback=NUMERIC gemelas": {
+   "ref": "9e26259572c6"
   },
   "sqlserver>mariadb oracle_length_semantics=BYTE": {
    "ref": "4a15361e435f"
   },
+  "sqlserver>mariadb oracle_length_semantics=BYTE gemelas": {
+   "ref": "9e26259572c6"
+  },
   "sqlserver>mariadb oracle_max_string_size=32767": {
    "ref": "4a15361e435f"
+  },
+  "sqlserver>mariadb oracle_max_string_size=32767 gemelas": {
+   "ref": "9e26259572c6"
   },
   "sqlserver>mysql charset=latin1": {
    "ref": "4b7deb146d35"
   },
+  "sqlserver>mysql charset=latin1 gemelas": {
+   "ref": "e2857e84e660"
+  },
   "sqlserver>mysql default": {
    "ref": "f6c436941217"
+  },
+  "sqlserver>mysql default gemelas": {
+   "ref": "9191bc75ba89"
   },
   "sqlserver>mysql int_display_width=0": {
    "ref": "f6c436941217"
   },
+  "sqlserver>mysql int_display_width=0 gemelas": {
+   "ref": "9191bc75ba89"
+  },
   "sqlserver>mysql number_fallback=DECIMAL(18,4)": {
    "ref": "f6c436941217"
+  },
+  "sqlserver>mysql number_fallback=DECIMAL(18,4) gemelas": {
+   "ref": "9191bc75ba89"
   },
   "sqlserver>mysql number_fallback=DECIMAL(38,10)": {
    "ref": "f6c436941217"
   },
+  "sqlserver>mysql number_fallback=DECIMAL(38,10) gemelas": {
+   "ref": "9191bc75ba89"
+  },
   "sqlserver>mysql number_fallback=NUMERIC": {
    "ref": "f6c436941217"
+  },
+  "sqlserver>mysql number_fallback=NUMERIC gemelas": {
+   "ref": "9191bc75ba89"
   },
   "sqlserver>mysql numeric_fallback=DOUBLE": {
    "ref": "f6c436941217"
   },
+  "sqlserver>mysql numeric_fallback=DOUBLE gemelas": {
+   "ref": "9191bc75ba89"
+  },
   "sqlserver>mysql numeric_fallback=NUMERIC": {
    "ref": "f6c436941217"
+  },
+  "sqlserver>mysql numeric_fallback=NUMERIC gemelas": {
+   "ref": "9191bc75ba89"
   },
   "sqlserver>mysql oracle_length_semantics=BYTE": {
    "ref": "f6c436941217"
   },
+  "sqlserver>mysql oracle_length_semantics=BYTE gemelas": {
+   "ref": "9191bc75ba89"
+  },
   "sqlserver>mysql oracle_max_string_size=32767": {
    "ref": "f6c436941217"
+  },
+  "sqlserver>mysql oracle_max_string_size=32767 gemelas": {
+   "ref": "9191bc75ba89"
   },
   "sqlserver>oracle charset=latin1": {
    "ref": "21a6c7b47f5d"
   },
+  "sqlserver>oracle charset=latin1 gemelas": {
+   "ref": "19bb4c353c87"
+  },
   "sqlserver>oracle default": {
    "ref": "21a6c7b47f5d"
+  },
+  "sqlserver>oracle default gemelas": {
+   "ref": "19bb4c353c87"
   },
   "sqlserver>oracle int_display_width=0": {
    "ref": "21a6c7b47f5d"
   },
+  "sqlserver>oracle int_display_width=0 gemelas": {
+   "ref": "19bb4c353c87"
+  },
   "sqlserver>oracle number_fallback=DECIMAL(18,4)": {
    "ref": "21a6c7b47f5d"
+  },
+  "sqlserver>oracle number_fallback=DECIMAL(18,4) gemelas": {
+   "ref": "19bb4c353c87"
   },
   "sqlserver>oracle number_fallback=DECIMAL(38,10)": {
    "ref": "21a6c7b47f5d"
   },
+  "sqlserver>oracle number_fallback=DECIMAL(38,10) gemelas": {
+   "ref": "19bb4c353c87"
+  },
   "sqlserver>oracle number_fallback=NUMERIC": {
    "ref": "21a6c7b47f5d"
+  },
+  "sqlserver>oracle number_fallback=NUMERIC gemelas": {
+   "ref": "19bb4c353c87"
   },
   "sqlserver>oracle numeric_fallback=DOUBLE": {
    "ref": "21a6c7b47f5d"
   },
+  "sqlserver>oracle numeric_fallback=DOUBLE gemelas": {
+   "ref": "19bb4c353c87"
+  },
   "sqlserver>oracle numeric_fallback=NUMERIC": {
    "ref": "21a6c7b47f5d"
+  },
+  "sqlserver>oracle numeric_fallback=NUMERIC gemelas": {
+   "ref": "19bb4c353c87"
   },
   "sqlserver>oracle oracle_length_semantics=BYTE": {
    "ref": "1454b0e316c0"
   },
+  "sqlserver>oracle oracle_length_semantics=BYTE gemelas": {
+   "ref": "19bb4c353c87"
+  },
   "sqlserver>oracle oracle_max_string_size=32767": {
    "ref": "2ec78427708a"
+  },
+  "sqlserver>oracle oracle_max_string_size=32767 gemelas": {
+   "ref": "19bb4c353c87"
   },
   "sqlserver>postgresql charset=latin1": {
    "ref": "44ae4cf88a35"
   },
+  "sqlserver>postgresql charset=latin1 gemelas": {
+   "ref": "f373567fefe4"
+  },
   "sqlserver>postgresql default": {
    "ref": "44ae4cf88a35"
+  },
+  "sqlserver>postgresql default gemelas": {
+   "ref": "f373567fefe4"
   },
   "sqlserver>postgresql int_display_width=0": {
    "ref": "44ae4cf88a35"
   },
+  "sqlserver>postgresql int_display_width=0 gemelas": {
+   "ref": "f373567fefe4"
+  },
   "sqlserver>postgresql number_fallback=DECIMAL(18,4)": {
    "ref": "44ae4cf88a35"
+  },
+  "sqlserver>postgresql number_fallback=DECIMAL(18,4) gemelas": {
+   "ref": "f373567fefe4"
   },
   "sqlserver>postgresql number_fallback=DECIMAL(38,10)": {
    "ref": "44ae4cf88a35"
   },
+  "sqlserver>postgresql number_fallback=DECIMAL(38,10) gemelas": {
+   "ref": "f373567fefe4"
+  },
   "sqlserver>postgresql number_fallback=NUMERIC": {
    "ref": "44ae4cf88a35"
+  },
+  "sqlserver>postgresql number_fallback=NUMERIC gemelas": {
+   "ref": "f373567fefe4"
   },
   "sqlserver>postgresql numeric_fallback=DOUBLE": {
    "ref": "44ae4cf88a35"
   },
+  "sqlserver>postgresql numeric_fallback=DOUBLE gemelas": {
+   "ref": "f373567fefe4"
+  },
   "sqlserver>postgresql numeric_fallback=NUMERIC": {
    "ref": "44ae4cf88a35"
+  },
+  "sqlserver>postgresql numeric_fallback=NUMERIC gemelas": {
+   "ref": "f373567fefe4"
   },
   "sqlserver>postgresql oracle_length_semantics=BYTE": {
    "ref": "44ae4cf88a35"
   },
+  "sqlserver>postgresql oracle_length_semantics=BYTE gemelas": {
+   "ref": "f373567fefe4"
+  },
   "sqlserver>postgresql oracle_max_string_size=32767": {
    "ref": "44ae4cf88a35"
+  },
+  "sqlserver>postgresql oracle_max_string_size=32767 gemelas": {
+   "ref": "f373567fefe4"
   }
  },
  "results": {
@@ -927,6 +1527,104 @@
      "source_type": "SDO_GEOMETRY",
      "table": "SONDAS",
      "target_type": "TEXT"
+    }
+   ]
+  },
+  "0853ea8f3418": {
+   "columns": {
+    "C001 gemelas: POINT": "POINT",
+    "C002 gemelas: ARRAY": "LONGTEXT",
+    "C003 gemelas: USER-DEFINED": "LONGTEXT",
+    "C004 gemelas: BIT (char_length=10)": "BIT(10)"
+   },
+   "fingerprint": "f3572721cb1b35cee986a0ce52620d099927bd84fb1492c4cbf390f976c2255b",
+   "statements": [
+    "CREATE TABLE `GEMELAS` (\n  `C001` POINT,\n  `C002` LONGTEXT, -- ERROR: ARRAY → LONGTEXT; normalizar en tablas separadas (1FN)\n  `C003` LONGTEXT, -- ERROR: USER-DEFINED → LONGTEXT; revisar tipo personalizado\n  `C004` BIT(10)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_uca1400_ai_ci"
+   ],
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C001",
+     "message": "POINT PostgreSQL mapeado a POINT MariaDB (tipo espacial nativo disponible)",
+     "proposals": [],
+     "severity": "INFO",
+     "source_type": "POINT",
+     "table": "GEMELAS",
+     "target_type": "POINT"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C002",
+     "message": "Tipo ARRAY PostgreSQL sin equivalente en MariaDB; mapeado a LONGTEXT — revisar estructura",
+     "proposals": [],
+     "severity": "ERROR",
+     "source_type": "ARRAY",
+     "table": "GEMELAS",
+     "target_type": "LONGTEXT"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C003",
+     "message": "Tipo USER-DEFINED (enum/composite) PostgreSQL sin equivalente en MariaDB; mapeado a LONGTEXT",
+     "proposals": [],
+     "severity": "ERROR",
+     "source_type": "USER-DEFINED",
+     "table": "GEMELAS",
+     "target_type": "LONGTEXT"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C004",
+     "message": "BIT(n) PostgreSQL mapeado a BIT(n) MariaDB; verificar semántica de comparaciones",
+     "proposals": [],
+     "severity": "INFO",
+     "source_type": "BIT",
+     "table": "GEMELAS",
+     "target_type": "BIT(10)"
+    }
+   ]
+  },
+  "0fa018897b3e": {
+   "columns": {
+    "C001 gemelas: TINYTEXT (char_length=255)": "TINYTEXT",
+    "C002 gemelas: TINYBLOB (char_length=255)": "TINYBLOB",
+    "C003 gemelas: MEDIUMBLOB (char_length=16777215)": "MEDIUMBLOB",
+    "C004 gemelas: VARBINARY (char_length=255)": "VARBINARY",
+    "C005 gemelas: POINT": "POINT"
+   },
+   "fingerprint": "ad77c147dccb0f1342671bd223f3d216c8ea3513d16e8ee33264c83b49b33e1c",
+   "statements": [
+    "CREATE TABLE `GEMELAS` (\n  `C001` TINYTEXT,\n  `C002` TINYBLOB,\n  `C003` MEDIUMBLOB,\n  `C004` VARBINARY,\n  `C005` POINT\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_uca1400_ai_ci"
+   ],
+   "warnings": []
+  },
+  "11665677207e": {
+   "columns": {
+    "C001 gemelas: TINYTEXT (char_length=255)": "VARCHAR(255)",
+    "C002 gemelas: TINYBLOB (char_length=255)": "BYTEA",
+    "C003 gemelas: MEDIUMBLOB (char_length=16777215)": "BYTEA",
+    "C004 gemelas: VARBINARY (char_length=255)": "BYTEA",
+    "C005 gemelas: POINT": "POINT"
+   },
+   "fingerprint": "58fa42949277dd151282ced80e0800f22a765ecae3741eb4d1829270b79dea59",
+   "statements": [
+    "CREATE TABLE \"GEMELAS\" (\n    \"C001\" VARCHAR(255) NULL,\n    \"C002\" BYTEA NULL,\n    \"C003\" BYTEA NULL,\n    \"C004\" BYTEA NULL,\n    \"C005\" POINT NULL\n)"
+   ],
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C005",
+     "message": "POINT mapeado a POINT nativo PostgreSQL; verificar compatibilidad de datos con datos MariaDB",
+     "proposals": [],
+     "severity": "INFO",
+     "source_type": "POINT",
+     "table": "GEMELAS",
+     "target_type": "POINT"
     }
    ]
   },
@@ -2508,6 +3206,76 @@
      "source_type": "ROWVERSION",
      "table": "SONDAS",
      "target_type": "RAW(8)"
+    }
+   ]
+  },
+  "197d9bdea4e5": {
+   "columns": {
+    "C001 gemelas: TINYTEXT (char_length=255)": "NVARCHAR(255)",
+    "C002 gemelas: TINYBLOB (char_length=255)": "VARBINARY(255)",
+    "C003 gemelas: MEDIUMBLOB (char_length=16777215)": "VARBINARY(MAX)",
+    "C004 gemelas: VARBINARY (char_length=255)": "VARBINARY(255)",
+    "C005 gemelas: POINT": "GEOMETRY"
+   },
+   "fingerprint": "48493b610959494678e928d182b22829f44d62cad35d9782e378921c4fb5b835",
+   "statements": [
+    "CREATE TABLE [GEMELAS] (\n    [C001] NVARCHAR(255) NULL,\n    [C002] VARBINARY(255) NULL,\n    [C003] VARBINARY(MAX) NULL,\n    [C004] VARBINARY(255) NULL,\n    [C005] GEOMETRY NULL\n)"
+   ],
+   "warnings": []
+  },
+  "19bb4c353c87": {
+   "columns": {
+    "C001 gemelas: DECIMAL (precision=19,scale=4)": "NUMBER(19,4)",
+    "C002 gemelas: DECIMAL (precision=10,scale=4)": "NUMBER(10,4)",
+    "C003 gemelas: NUMERIC (precision=12,scale=2)": "NUMBER(12,2)",
+    "C004 gemelas: BINARY (char_length=8)": "RAW(8)",
+    "C005 gemelas: TIMESTAMP": "RAW(8)",
+    "C006 gemelas: GEOMETRY": "CLOB",
+    "C007 gemelas: GEOGRAPHY": "CLOB"
+   },
+   "fingerprint": "dda1705ec3febed85f2437ea38a8603111e2322b304057f8b0205444536f2c63",
+   "statements": [
+    "CREATE TABLE \"GEMELAS\" (\n    \"C001\" NUMBER(19,4),\n    \"C002\" NUMBER(10,4),\n    \"C003\" NUMBER(12,2),\n    \"C004\" RAW(8),\n    \"C005\" RAW(8),\n    \"C006\" CLOB, -- AVISO: GEOMETRY → CLOB [A] | SDO_GEOMETRY Oracle Spatial [B]; requiere revisión\n    \"C007\" CLOB -- AVISO: GEOGRAPHY → CLOB [A] | SDO_GEOMETRY Oracle Spatial [B]; requiere revisión\n)"
+   ],
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C005",
+     "message": "rowversion de SQL Server → RAW(8): se copian los 8 bytes, pero el destino no los actualiza solo",
+     "proposals": [],
+     "severity": "INFO",
+     "source_type": "TIMESTAMP",
+     "table": "GEMELAS",
+     "target_type": "RAW(8)"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C006",
+     "message": "GEOMETRY SQL Server sin equivalente directo; mapeado a CLOB. Oracle usa SDO_GEOMETRY",
+     "proposals": [
+      "CLOB",
+      "SDO_GEOMETRY -- Oracle Spatial"
+     ],
+     "severity": "ERROR",
+     "source_type": "GEOMETRY",
+     "table": "GEMELAS",
+     "target_type": "CLOB"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C007",
+     "message": "GEOGRAPHY SQL Server sin equivalente directo; mapeado a CLOB. Oracle usa SDO_GEOMETRY",
+     "proposals": [
+      "CLOB",
+      "SDO_GEOMETRY -- Oracle Spatial"
+     ],
+     "severity": "ERROR",
+     "source_type": "GEOGRAPHY",
+     "table": "GEMELAS",
+     "target_type": "CLOB"
     }
    ]
   },
@@ -4954,6 +5722,57 @@
     }
    ]
   },
+  "3647d4d54a14": {
+   "columns": {
+    "C001 gemelas: TINYTEXT (char_length=255)": "VARCHAR2(255 CHAR)",
+    "C002 gemelas: TINYBLOB (char_length=255)": "BLOB",
+    "C003 gemelas: MEDIUMBLOB (char_length=16777215)": "BLOB",
+    "C004 gemelas: VARBINARY (char_length=255)": "RAW(255)",
+    "C005 gemelas: POINT": "CLOB"
+   },
+   "fingerprint": "f1408aaaa87859480ca18808cbb96a10ef2d536af0e609c011cc69b3e9a1ba6c",
+   "statements": [
+    "CREATE TABLE \"GEMELAS\" (\n    \"C001\" VARCHAR2(255 CHAR),\n    \"C002\" BLOB,\n    \"C003\" BLOB,\n    \"C004\" RAW(255), -- AVISO: VARBINARY → RAW (máx 2000 bytes Oracle); usar BLOB si n>2000\n    \"C005\" CLOB -- AVISO: POINT → CLOB; requiere revisión manual\n)"
+   ],
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C001",
+     "message": "TINYTEXT mapeado a VARCHAR2(255)",
+     "proposals": [],
+     "severity": "INFO",
+     "source_type": "TINYTEXT",
+     "table": "GEMELAS",
+     "target_type": "VARCHAR2(255 CHAR)"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C004",
+     "message": "VARBINARY mapeado a RAW; Oracle RAW tiene límite de 2000 bytes — usar BLOB si n>2000",
+     "proposals": [
+      "RAW(n) si n<=2000",
+      "BLOB si n>2000"
+     ],
+     "severity": "WARNING",
+     "source_type": "VARBINARY",
+     "table": "GEMELAS",
+     "target_type": "RAW(255)"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C005",
+     "message": "POINT sin equivalente directo; mapeado a CLOB",
+     "proposals": [],
+     "severity": "ERROR",
+     "source_type": "POINT",
+     "table": "GEMELAS",
+     "target_type": "CLOB"
+    }
+   ]
+  },
   "36c86cfd5718": {
    "columns": {
     "C001 texto variable: VARCHAR (char_length=100)": "VARCHAR",
@@ -5016,6 +5835,18 @@
    "fingerprint": "9e129029119736aac89a157a3b3e4eba2a01d24f0e3713a28c005de755c202ae",
    "statements": [
     "CREATE TABLE `SONDAS` (\n  `C001` VARCHAR,\n  `C002` VARCHAR,\n  `C003` VARCHAR,\n  `C004` VARCHAR,\n  `C005` VARCHAR,\n  `C006` TEXT,\n  `C007` MEDIUMTEXT,\n  `C008` LONGTEXT,\n  `C009` CHAR,\n  `C010` CHAR,\n  `C011` CHAR,\n  `C012` VARBINARY,\n  `C013` VARBINARY,\n  `C014` VARBINARY,\n  `C015` BINARY,\n  `C016` BINARY,\n  `C017` BLOB,\n  `C018` LONGBLOB,\n  `C019` TINYINT,\n  `C020` TINYINT,\n  `C021` SMALLINT,\n  `C022` SMALLINT,\n  `C023` MEDIUMINT,\n  `C024` MEDIUMINT,\n  `C025` INT,\n  `C026` INT,\n  `C027` BIGINT,\n  `C028` BIGINT,\n  `C029` INT(11) NOT NULL AUTO_INCREMENT,\n  `C030` DECIMAL,\n  `C031` DECIMAL,\n  `C032` DECIMAL,\n  `C033` DECIMAL,\n  `C034` FLOAT,\n  `C035` DOUBLE,\n  `C036` TINYINT,\n  `C037` DATE,\n  `C038` DATETIME,\n  `C039` DATETIME,\n  `C040` DATETIME,\n  `C041` DATETIME,\n  `C042` TIMESTAMP,\n  `C043` TIMESTAMP,\n  `C044` TIME,\n  `C045` TIME,\n  `C046` TIME,\n  `C047` YEAR,\n  `C048` UUID,\n  `C049` JSON,\n  `C050` ENUM,\n  `C051` SET,\n  `C052` BIT,\n  `C053` BIT,\n  `C054` BIT,\n  `C055` GEOMETRY,\n  `C056` FOO,\n  PRIMARY KEY (`C029`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_uca1400_ai_ci"
+   ],
+   "warnings": []
+  },
+  "3a171ac1d89d": {
+   "columns": {
+    "C001 gemelas: NUMBER (precision=38,scale=0)": "NUMERIC(38,0)",
+    "C002 gemelas: FLOAT (precision=53)": "DOUBLE PRECISION",
+    "C003 gemelas: RAW (char_length=8)": "BYTEA"
+   },
+   "fingerprint": "e74f1bc851b9175a58bbcb3e3645cb2e4ee1de2e0fcdf0c5e0bec713c9848143",
+   "statements": [
+    "CREATE TABLE \"GEMELAS\" (\n    \"C001\" NUMERIC(38,0) NULL,\n    \"C002\" DOUBLE PRECISION NULL,\n    \"C003\" BYTEA NULL\n)"
    ],
    "warnings": []
   },
@@ -5792,6 +6623,70 @@
      "source_type": "SDO_GEOMETRY",
      "table": "SONDAS",
      "target_type": "LONGTEXT"
+    }
+   ]
+  },
+  "490d995788a6": {
+   "columns": {
+    "C001 gemelas: POINT": "VARCHAR(100)",
+    "C002 gemelas: ARRAY": "NVARCHAR(MAX)",
+    "C003 gemelas: USER-DEFINED": "NVARCHAR(MAX)",
+    "C004 gemelas: BIT (char_length=10)": "BIT"
+   },
+   "fingerprint": "825d2042d2521eb6a4adcc6b87ced6a89e18edce4983cdd88f226ff94b9fc881",
+   "statements": [
+    "CREATE TABLE [GEMELAS] (\n    [C001] VARCHAR(100) NULL, -- ERROR: POINT → VARCHAR(100) [A] | geometry SQL Server Spatial [B]\n    [C002] NVARCHAR(MAX) NULL, -- ERROR: ARRAY → NVARCHAR(MAX); normalizar en tablas separadas (1FN)\n    [C003] NVARCHAR(MAX) NULL, -- ERROR: USER-DEFINED → NVARCHAR(MAX); revisar tipo personalizado\n    [C004] BIT NULL -- AVISO: BIT(n) PG → BIT SS solo si n=1; usar VARBINARY para n>1\n)"
+   ],
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C001",
+     "message": "POINT PostgreSQL sin equivalente directo en SQL Server; mapeado a VARCHAR(100). SQL Server usa geometry/geography",
+     "proposals": [
+      "VARCHAR(100)",
+      "geometry -- SQL Server Spatial"
+     ],
+     "severity": "ERROR",
+     "source_type": "POINT",
+     "table": "GEMELAS",
+     "target_type": "VARCHAR(100)"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C002",
+     "message": "Tipo ARRAY PostgreSQL sin equivalente en SQL Server; mapeado a NVARCHAR(MAX) — revisar estructura",
+     "proposals": [],
+     "severity": "ERROR",
+     "source_type": "ARRAY",
+     "table": "GEMELAS",
+     "target_type": "NVARCHAR(MAX)"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C003",
+     "message": "Tipo USER-DEFINED (enum/composite) PostgreSQL sin equivalente en SQL Server; mapeado a NVARCHAR(MAX)",
+     "proposals": [],
+     "severity": "ERROR",
+     "source_type": "USER-DEFINED",
+     "table": "GEMELAS",
+     "target_type": "NVARCHAR(MAX)"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C004",
+     "message": "BIT(n) PostgreSQL (cadena de n bits) mapeado a BIT SQL Server (solo 0/1); BIT(n) con n>1 requiere VARBINARY o CHAR",
+     "proposals": [
+      "BIT -- si n=1",
+      "VARBINARY(n) -- si n>1"
+     ],
+     "severity": "WARNING",
+     "source_type": "BIT",
+     "table": "GEMELAS",
+     "target_type": "BIT"
     }
    ]
   },
@@ -10811,6 +11706,20 @@
     }
    ]
   },
+  "613f34a90e0d": {
+   "columns": {
+    "C001 gemelas: TINYTEXT (char_length=255)": "TINYTEXT",
+    "C002 gemelas: TINYBLOB (char_length=255)": "TINYBLOB",
+    "C003 gemelas: MEDIUMBLOB (char_length=16777215)": "MEDIUMBLOB",
+    "C004 gemelas: VARBINARY (char_length=255)": "VARBINARY",
+    "C005 gemelas: POINT": "POINT"
+   },
+   "fingerprint": "c68be4f5f02a77b963e52fd2681660d89019df2e18df65aea40eb9debf19c5b1",
+   "statements": [
+    "CREATE TABLE `GEMELAS` (\n  `C001` TINYTEXT,\n  `C002` TINYBLOB,\n  `C003` MEDIUMBLOB,\n  `C004` VARBINARY,\n  `C005` POINT\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci"
+   ],
+   "warnings": []
+  },
   "63d7618432fc": {
    "columns": {
     "C001 texto variable: VARCHAR2 (char_length=100)": "VARCHAR(100)",
@@ -12741,6 +13650,69 @@
     }
    ]
   },
+  "7e089e25f0f0": {
+   "columns": {
+    "C001 gemelas: TINYTEXT (char_length=255)": "VARCHAR2(255)",
+    "C002 gemelas: TINYBLOB (char_length=255)": "BLOB",
+    "C003 gemelas: MEDIUMBLOB (char_length=16777215)": "BLOB",
+    "C004 gemelas: VARBINARY (char_length=255)": "RAW(255)",
+    "C005 gemelas: POINT": "CLOB"
+   },
+   "fingerprint": "31d1ac713d801fd6bd862f4d3197dd6fbf5068cb743d2c649bdb68ee84b2b177",
+   "statements": [
+    "CREATE TABLE \"GEMELAS\" (\n    \"C001\" VARCHAR2(255),\n    \"C002\" BLOB,\n    \"C003\" BLOB,\n    \"C004\" RAW(255), -- AVISO: VARBINARY → RAW (máx 2000 bytes Oracle); usar BLOB si n>2000\n    \"C005\" CLOB -- AVISO: POINT → CLOB; requiere revisión manual\n)"
+   ],
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C001",
+     "message": "TINYTEXT mapeado a VARCHAR2(255)",
+     "proposals": [],
+     "severity": "INFO",
+     "source_type": "TINYTEXT",
+     "table": "GEMELAS",
+     "target_type": "VARCHAR2(255)"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C004",
+     "message": "VARBINARY mapeado a RAW; Oracle RAW tiene límite de 2000 bytes — usar BLOB si n>2000",
+     "proposals": [
+      "RAW(n) si n<=2000",
+      "BLOB si n>2000"
+     ],
+     "severity": "WARNING",
+     "source_type": "VARBINARY",
+     "table": "GEMELAS",
+     "target_type": "RAW(255)"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C005",
+     "message": "POINT sin equivalente directo; mapeado a CLOB",
+     "proposals": [],
+     "severity": "ERROR",
+     "source_type": "POINT",
+     "table": "GEMELAS",
+     "target_type": "CLOB"
+    }
+   ]
+  },
+  "8241dc51f898": {
+   "columns": {
+    "C001 gemelas: NUMBER (precision=38,scale=0)": "NUMERIC(38,0)",
+    "C002 gemelas: FLOAT (precision=53)": "FLOAT",
+    "C003 gemelas: RAW (char_length=8)": "VARBINARY(8)"
+   },
+   "fingerprint": "ef48a900ca16a2a322d2f8633ea8ea320edc8d85c18ac379777c144bd5d07d23",
+   "statements": [
+    "CREATE TABLE [GEMELAS] (\n    [C001] NUMERIC(38,0) NULL,\n    [C002] FLOAT NULL,\n    [C003] VARBINARY(8) NULL\n)"
+   ],
+   "warnings": []
+  },
   "85ea388c60b6": {
    "columns": {
     "C001 texto variable: VARCHAR (char_length=100)": "VARCHAR",
@@ -13175,6 +14147,18 @@
      "target_type": "LONGTEXT"
     }
    ]
+  },
+  "881ed11c7e45": {
+   "columns": {
+    "C001 gemelas: NUMBER (precision=38,scale=0)": "DECIMAL(38,0)",
+    "C002 gemelas: FLOAT (precision=53)": "DOUBLE",
+    "C003 gemelas: RAW (char_length=8)": "VARBINARY(8)"
+   },
+   "fingerprint": "29cb05c06850932c524f9318ecb4732cac1f0b341863ffb3f46500ce5bd5f169",
+   "statements": [
+    "CREATE TABLE `GEMELAS` (\n  `C001` DECIMAL(38,0),\n  `C002` DOUBLE,\n  `C003` VARBINARY(8)\n) ENGINE=InnoDB DEFAULT CHARSET=latin1 COLLATE=latin1_swedish_ci"
+   ],
+   "warnings": []
   },
   "8a33fcf401c6": {
    "columns": {
@@ -13626,6 +14610,117 @@
      "source_type": "FOO",
      "table": "SONDAS",
      "target_type": "LONGTEXT"
+    }
+   ]
+  },
+  "8e2d7ad99343": {
+   "columns": {
+    "C001 gemelas: POINT": "VARCHAR2(100)",
+    "C002 gemelas: ARRAY": "CLOB",
+    "C003 gemelas: USER-DEFINED": "CLOB",
+    "C004 gemelas: BIT (char_length=10)": "CHAR(10)"
+   },
+   "fingerprint": "7c5b03c295c290776d97ba3a8bd431dd1ab692f6e931a7fe5feaa4670458a1b5",
+   "statements": [
+    "CREATE TABLE \"GEMELAS\" (\n    \"C001\" VARCHAR2(100), -- ERROR: POINT → VARCHAR2(100) [A] | SDO_GEOMETRY Oracle Spatial [B]\n    \"C002\" CLOB, -- ERROR: ARRAY → CLOB; normalizar en tablas separadas (1FN)\n    \"C003\" CLOB, -- ERROR: USER-DEFINED → CLOB; revisar tipo personalizado\n    \"C004\" CHAR(10) -- AVISO: BIT(n) → CHAR(n); almacena representación textual de bits\n)"
+   ],
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C001",
+     "message": "POINT PostgreSQL sin equivalente directo en Oracle; mapeado a VARCHAR2(100). Oracle usa SDO_GEOMETRY",
+     "proposals": [
+      "VARCHAR2(100)",
+      "SDO_GEOMETRY -- Oracle Spatial"
+     ],
+     "severity": "ERROR",
+     "source_type": "POINT",
+     "table": "GEMELAS",
+     "target_type": "VARCHAR2(100)"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C002",
+     "message": "Tipo ARRAY PostgreSQL sin equivalente en Oracle; mapeado a CLOB — revisar estructura",
+     "proposals": [],
+     "severity": "ERROR",
+     "source_type": "ARRAY",
+     "table": "GEMELAS",
+     "target_type": "CLOB"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C003",
+     "message": "Tipo USER-DEFINED (enum/composite) PostgreSQL sin equivalente en Oracle; mapeado a CLOB",
+     "proposals": [],
+     "severity": "ERROR",
+     "source_type": "USER-DEFINED",
+     "table": "GEMELAS",
+     "target_type": "CLOB"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C004",
+     "message": "BIT(n) PostgreSQL (cadena de bits) mapeado a CHAR(n) Oracle; almacena representación '0'/'1'",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "BIT",
+     "table": "GEMELAS",
+     "target_type": "CHAR(10)"
+    }
+   ]
+  },
+  "9191bc75ba89": {
+   "columns": {
+    "C001 gemelas: DECIMAL (precision=19,scale=4)": "DECIMAL(19,4)",
+    "C002 gemelas: DECIMAL (precision=10,scale=4)": "DECIMAL(10,4)",
+    "C003 gemelas: NUMERIC (precision=12,scale=2)": "DECIMAL(12,2)",
+    "C004 gemelas: BINARY (char_length=8)": "BINARY(8)",
+    "C005 gemelas: TIMESTAMP": "BINARY(8)",
+    "C006 gemelas: GEOMETRY": "GEOMETRY",
+    "C007 gemelas: GEOGRAPHY": "GEOMETRY"
+   },
+   "fingerprint": "951d53c963ad24c8001a952786062bd78500e2375b52e62420e25df90f15584f",
+   "statements": [
+    "CREATE TABLE `GEMELAS` (\n  `C001` DECIMAL(19,4),\n  `C002` DECIMAL(10,4),\n  `C003` DECIMAL(12,2),\n  `C004` BINARY(8),\n  `C005` BINARY(8),\n  `C006` GEOMETRY, -- AVISO: GEOMETRY SS → GEOMETRY MariaDB; verificar compatibilidad de datos\n  `C007` GEOMETRY -- AVISO: GEOGRAPHY SS → GEOMETRY MariaDB; formato de datos distinto; revisar manualmente\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci"
+   ],
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C005",
+     "message": "rowversion de SQL Server → BINARY(8): se copian los 8 bytes, pero el destino no los actualiza solo",
+     "proposals": [],
+     "severity": "INFO",
+     "source_type": "TIMESTAMP",
+     "table": "GEMELAS",
+     "target_type": "BINARY(8)"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C006",
+     "message": "GEOMETRY SQL Server mapeado a GEOMETRY MariaDB; verificar compatibilidad de datos espaciales",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "GEOMETRY",
+     "table": "GEMELAS",
+     "target_type": "GEOMETRY"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C007",
+     "message": "GEOGRAPHY SQL Server (coordenadas esféricas) mapeado a GEOMETRY MariaDB; formato de datos puede requerir conversión",
+     "proposals": [],
+     "severity": "ERROR",
+     "source_type": "GEOGRAPHY",
+     "table": "GEMELAS",
+     "target_type": "GEOMETRY"
     }
    ]
   },
@@ -14396,6 +15491,56 @@
      "source_type": "SDO_GEOMETRY",
      "table": "SONDAS",
      "target_type": "TEXT"
+    }
+   ]
+  },
+  "9e26259572c6": {
+   "columns": {
+    "C001 gemelas: DECIMAL (precision=19,scale=4)": "DECIMAL(19,4)",
+    "C002 gemelas: DECIMAL (precision=10,scale=4)": "DECIMAL(10,4)",
+    "C003 gemelas: NUMERIC (precision=12,scale=2)": "DECIMAL(12,2)",
+    "C004 gemelas: BINARY (char_length=8)": "BINARY(8)",
+    "C005 gemelas: TIMESTAMP": "BINARY(8)",
+    "C006 gemelas: GEOMETRY": "GEOMETRY",
+    "C007 gemelas: GEOGRAPHY": "GEOMETRY"
+   },
+   "fingerprint": "dd1de113d3218ced9ee1af689a3abb3a87221dedfdf0b48386fa8dbf58e2894e",
+   "statements": [
+    "CREATE TABLE `GEMELAS` (\n  `C001` DECIMAL(19,4),\n  `C002` DECIMAL(10,4),\n  `C003` DECIMAL(12,2),\n  `C004` BINARY(8),\n  `C005` BINARY(8),\n  `C006` GEOMETRY, -- AVISO: GEOMETRY SS → GEOMETRY MariaDB; verificar compatibilidad de datos\n  `C007` GEOMETRY -- AVISO: GEOGRAPHY SS → GEOMETRY MariaDB; formato de datos distinto; revisar manualmente\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_uca1400_ai_ci"
+   ],
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C005",
+     "message": "rowversion de SQL Server → BINARY(8): se copian los 8 bytes, pero el destino no los actualiza solo",
+     "proposals": [],
+     "severity": "INFO",
+     "source_type": "TIMESTAMP",
+     "table": "GEMELAS",
+     "target_type": "BINARY(8)"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C006",
+     "message": "GEOMETRY SQL Server mapeado a GEOMETRY MariaDB; verificar compatibilidad de datos espaciales",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "GEOMETRY",
+     "table": "GEMELAS",
+     "target_type": "GEOMETRY"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C007",
+     "message": "GEOGRAPHY SQL Server (coordenadas esféricas) mapeado a GEOMETRY MariaDB; formato de datos puede requerir conversión",
+     "proposals": [],
+     "severity": "ERROR",
+     "source_type": "GEOGRAPHY",
+     "table": "GEMELAS",
+     "target_type": "GEOMETRY"
     }
    ]
   },
@@ -16767,6 +17912,122 @@
     }
    ]
   },
+  "a8eb1c3fbe6b": {
+   "columns": {
+    "C001 gemelas: POINT": "POINT",
+    "C002 gemelas: ARRAY": "LONGTEXT",
+    "C003 gemelas: USER-DEFINED": "LONGTEXT",
+    "C004 gemelas: BIT (char_length=10)": "BIT(10)"
+   },
+   "fingerprint": "c92d7c88712b10a07b4a589d352d6d35883922951852204c03714d8cba5e40ff",
+   "statements": [
+    "CREATE TABLE `GEMELAS` (\n  `C001` POINT,\n  `C002` LONGTEXT, -- ERROR: ARRAY → LONGTEXT; normalizar en tablas separadas (1FN)\n  `C003` LONGTEXT, -- ERROR: USER-DEFINED → LONGTEXT; revisar tipo personalizado\n  `C004` BIT(10)\n) ENGINE=InnoDB DEFAULT CHARSET=latin1 COLLATE=latin1_swedish_ci"
+   ],
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C001",
+     "message": "POINT PostgreSQL mapeado a POINT MariaDB (tipo espacial nativo disponible)",
+     "proposals": [],
+     "severity": "INFO",
+     "source_type": "POINT",
+     "table": "GEMELAS",
+     "target_type": "POINT"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C002",
+     "message": "Tipo ARRAY PostgreSQL sin equivalente en MariaDB; mapeado a LONGTEXT — revisar estructura",
+     "proposals": [],
+     "severity": "ERROR",
+     "source_type": "ARRAY",
+     "table": "GEMELAS",
+     "target_type": "LONGTEXT"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C003",
+     "message": "Tipo USER-DEFINED (enum/composite) PostgreSQL sin equivalente en MariaDB; mapeado a LONGTEXT",
+     "proposals": [],
+     "severity": "ERROR",
+     "source_type": "USER-DEFINED",
+     "table": "GEMELAS",
+     "target_type": "LONGTEXT"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C004",
+     "message": "BIT(n) PostgreSQL mapeado a BIT(n) MariaDB; verificar semántica de comparaciones",
+     "proposals": [],
+     "severity": "INFO",
+     "source_type": "BIT",
+     "table": "GEMELAS",
+     "target_type": "BIT(10)"
+    }
+   ]
+  },
+  "aa9d2203c9c7": {
+   "columns": {
+    "C001 gemelas: POINT": "POINT",
+    "C002 gemelas: ARRAY": "LONGTEXT",
+    "C003 gemelas: USER-DEFINED": "LONGTEXT",
+    "C004 gemelas: BIT (char_length=10)": "BIT(10)"
+   },
+   "fingerprint": "8557579d181f0292a24b4369cd9c9dbf69961731686c21c77b3b5b99aef7c4f8",
+   "statements": [
+    "CREATE TABLE `GEMELAS` (\n  `C001` POINT,\n  `C002` LONGTEXT, -- ERROR: ARRAY → LONGTEXT; normalizar en tablas separadas (1FN)\n  `C003` LONGTEXT, -- ERROR: USER-DEFINED → LONGTEXT; revisar tipo personalizado\n  `C004` BIT(10)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci"
+   ],
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C001",
+     "message": "POINT PostgreSQL mapeado a POINT MariaDB (tipo espacial nativo disponible)",
+     "proposals": [],
+     "severity": "INFO",
+     "source_type": "POINT",
+     "table": "GEMELAS",
+     "target_type": "POINT"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C002",
+     "message": "Tipo ARRAY PostgreSQL sin equivalente en MariaDB; mapeado a LONGTEXT — revisar estructura",
+     "proposals": [],
+     "severity": "ERROR",
+     "source_type": "ARRAY",
+     "table": "GEMELAS",
+     "target_type": "LONGTEXT"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C003",
+     "message": "Tipo USER-DEFINED (enum/composite) PostgreSQL sin equivalente en MariaDB; mapeado a LONGTEXT",
+     "proposals": [],
+     "severity": "ERROR",
+     "source_type": "USER-DEFINED",
+     "table": "GEMELAS",
+     "target_type": "LONGTEXT"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C004",
+     "message": "BIT(n) PostgreSQL mapeado a BIT(n) MariaDB; verificar semántica de comparaciones",
+     "proposals": [],
+     "severity": "INFO",
+     "source_type": "BIT",
+     "table": "GEMELAS",
+     "target_type": "BIT(10)"
+    }
+   ]
+  },
   "b1ee9a35a588": {
    "columns": {
     "C001 texto variable: VARCHAR2 (char_length=100)": "NVARCHAR(100)",
@@ -17208,6 +18469,18 @@
      "target_type": "NVARCHAR(MAX)"
     }
    ]
+  },
+  "b7f548c4cb58": {
+   "columns": {
+    "C001 gemelas: NUMBER (precision=38,scale=0)": "DECIMAL(38,0)",
+    "C002 gemelas: FLOAT (precision=53)": "DOUBLE",
+    "C003 gemelas: RAW (char_length=8)": "VARBINARY(8)"
+   },
+   "fingerprint": "e3b022db77cb494f4f7159f6fb241d749da954a80b1e9925d192fcd08f4630f6",
+   "statements": [
+    "CREATE TABLE `GEMELAS` (\n  `C001` DECIMAL(38,0),\n  `C002` DOUBLE,\n  `C003` VARBINARY(8)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_uca1400_ai_ci"
+   ],
+   "warnings": []
   },
   "b9959f8a32cc": {
    "columns": {
@@ -19600,6 +20873,20 @@
     }
    ]
   },
+  "cb5a7cb9eacf": {
+   "columns": {
+    "C001 gemelas: TINYTEXT (char_length=255)": "TINYTEXT",
+    "C002 gemelas: TINYBLOB (char_length=255)": "TINYBLOB",
+    "C003 gemelas: MEDIUMBLOB (char_length=16777215)": "MEDIUMBLOB",
+    "C004 gemelas: VARBINARY (char_length=255)": "VARBINARY",
+    "C005 gemelas: POINT": "POINT"
+   },
+   "fingerprint": "7c70301a735d8399da25f22855e89fc6416b38a477f0807ea7d955a1768f64e6",
+   "statements": [
+    "CREATE TABLE `GEMELAS` (\n  `C001` TINYTEXT,\n  `C002` TINYBLOB,\n  `C003` MEDIUMBLOB,\n  `C004` VARBINARY,\n  `C005` POINT\n) ENGINE=InnoDB DEFAULT CHARSET=latin1 COLLATE=latin1_swedish_ci"
+   ],
+   "warnings": []
+  },
   "e01d0156fb17": {
    "columns": {
     "C001 texto variable: VARCHAR (char_length=100)": "NVARCHAR(100)",
@@ -20057,6 +21344,56 @@
      "source_type": "FOO",
      "table": "SONDAS",
      "target_type": "NVARCHAR(MAX)"
+    }
+   ]
+  },
+  "e2857e84e660": {
+   "columns": {
+    "C001 gemelas: DECIMAL (precision=19,scale=4)": "DECIMAL(19,4)",
+    "C002 gemelas: DECIMAL (precision=10,scale=4)": "DECIMAL(10,4)",
+    "C003 gemelas: NUMERIC (precision=12,scale=2)": "DECIMAL(12,2)",
+    "C004 gemelas: BINARY (char_length=8)": "BINARY(8)",
+    "C005 gemelas: TIMESTAMP": "BINARY(8)",
+    "C006 gemelas: GEOMETRY": "GEOMETRY",
+    "C007 gemelas: GEOGRAPHY": "GEOMETRY"
+   },
+   "fingerprint": "7220ec7dbe958e9af17d7573effc595837a636630d4f7d6a0570031dd966ef28",
+   "statements": [
+    "CREATE TABLE `GEMELAS` (\n  `C001` DECIMAL(19,4),\n  `C002` DECIMAL(10,4),\n  `C003` DECIMAL(12,2),\n  `C004` BINARY(8),\n  `C005` BINARY(8),\n  `C006` GEOMETRY, -- AVISO: GEOMETRY SS → GEOMETRY MariaDB; verificar compatibilidad de datos\n  `C007` GEOMETRY -- AVISO: GEOGRAPHY SS → GEOMETRY MariaDB; formato de datos distinto; revisar manualmente\n) ENGINE=InnoDB DEFAULT CHARSET=latin1 COLLATE=latin1_swedish_ci"
+   ],
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C005",
+     "message": "rowversion de SQL Server → BINARY(8): se copian los 8 bytes, pero el destino no los actualiza solo",
+     "proposals": [],
+     "severity": "INFO",
+     "source_type": "TIMESTAMP",
+     "table": "GEMELAS",
+     "target_type": "BINARY(8)"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C006",
+     "message": "GEOMETRY SQL Server mapeado a GEOMETRY MariaDB; verificar compatibilidad de datos espaciales",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "GEOMETRY",
+     "table": "GEMELAS",
+     "target_type": "GEOMETRY"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C007",
+     "message": "GEOGRAPHY SQL Server (coordenadas esféricas) mapeado a GEOMETRY MariaDB; formato de datos puede requerir conversión",
+     "proposals": [],
+     "severity": "ERROR",
+     "source_type": "GEOGRAPHY",
+     "table": "GEMELAS",
+     "target_type": "GEOMETRY"
     }
    ]
   },
@@ -20553,6 +21890,18 @@
      "target_type": "BINARY(8)"
     }
    ]
+  },
+  "e721e8b83a3f": {
+   "columns": {
+    "C001 gemelas: NUMBER (precision=38,scale=0)": "DECIMAL(38,0)",
+    "C002 gemelas: FLOAT (precision=53)": "DOUBLE",
+    "C003 gemelas: RAW (char_length=8)": "VARBINARY(8)"
+   },
+   "fingerprint": "ebab610e113547354263720d826e923d7a595c5ead7bf419c15efa02f517f816",
+   "statements": [
+    "CREATE TABLE `GEMELAS` (\n  `C001` DECIMAL(38,0),\n  `C002` DOUBLE,\n  `C003` VARBINARY(8)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci"
+   ],
+   "warnings": []
   },
   "ec1d8d8e1954": {
    "columns": {
@@ -22038,6 +23387,67 @@
      "source_type": "FOO",
      "table": "SONDAS",
      "target_type": "CLOB"
+    }
+   ]
+  },
+  "f373567fefe4": {
+   "columns": {
+    "C001 gemelas: DECIMAL (precision=19,scale=4)": "NUMERIC(19,4)",
+    "C002 gemelas: DECIMAL (precision=10,scale=4)": "NUMERIC(10,4)",
+    "C003 gemelas: NUMERIC (precision=12,scale=2)": "NUMERIC(12,2)",
+    "C004 gemelas: BINARY (char_length=8)": "BYTEA",
+    "C005 gemelas: TIMESTAMP": "BYTEA",
+    "C006 gemelas: GEOMETRY": "GEOMETRY",
+    "C007 gemelas: GEOGRAPHY": "GEOMETRY"
+   },
+   "fingerprint": "05174fb5ab8cc3c7873ae5e9427db5f35bddae83505688beb5f47a087b56f3f2",
+   "statements": [
+    "CREATE TABLE \"GEMELAS\" (\n    \"C001\" NUMERIC(19,4) NULL,\n    \"C002\" NUMERIC(10,4) NULL,\n    \"C003\" NUMERIC(12,2) NULL,\n    \"C004\" BYTEA NULL,\n    \"C005\" BYTEA NULL,\n    \"C006\" GEOMETRY NULL, -- AVISO: GEOMETRY SS → GEOMETRY PostGIS; requiere CREATE EXTENSION postgis\n    \"C007\" GEOMETRY NULL -- AVISO: GEOGRAPHY SS → GEOMETRY PostGIS; requiere extensión PostGIS y conversión de datos\n)"
+   ],
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C004",
+     "message": "BINARY SQL Server (longitud fija) mapeado a BYTEA PostgreSQL (variable)",
+     "proposals": [],
+     "severity": "INFO",
+     "source_type": "BINARY",
+     "table": "GEMELAS",
+     "target_type": "BYTEA"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C005",
+     "message": "rowversion de SQL Server → BYTEA: se copian los 8 bytes, pero el destino no los actualiza solo",
+     "proposals": [],
+     "severity": "INFO",
+     "source_type": "TIMESTAMP",
+     "table": "GEMELAS",
+     "target_type": "BYTEA"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C006",
+     "message": "GEOMETRY SQL Server mapeado a GEOMETRY PostGIS; requiere CREATE EXTENSION postgis; verificar compatibilidad de datos espaciales",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "GEOMETRY",
+     "table": "GEMELAS",
+     "target_type": "GEOMETRY"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C007",
+     "message": "GEOGRAPHY SQL Server (coordenadas esféricas) mapeado a GEOMETRY PostGIS; requiere CREATE EXTENSION postgis y conversión de datos",
+     "proposals": [],
+     "severity": "ERROR",
+     "source_type": "GEOGRAPHY",
+     "table": "GEMELAS",
+     "target_type": "GEOMETRY"
     }
    ]
   },

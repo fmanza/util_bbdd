@@ -18,6 +18,7 @@ def test_probe_plans() -> None:
     for source, target in _gate.probe_pairs():
         for name, options in _gate.OPTION_SETS.items():
             snapshot.add(f"{source}>{target} {name}", _gate.probe_snapshot(source, target, options))
+            snapshot.add(f"{source}>{target} {name} gemelas", _gate.probe_snapshot(source, target, options, twins=True))
     _gate.check_snapshot("probes", snapshot.as_dict())
 
 

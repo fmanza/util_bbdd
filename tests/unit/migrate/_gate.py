@@ -406,11 +406,46 @@ PROBES: dict[str, dict[str, list[_P]]] = {
 }
 
 
-def probe_columns(source: str) -> list[tuple[str, CanonicalColumn]]:
+#: Sondas gemelas (R-2 de TY-11): columnas que, leídas como ``CanonicalType``, coinciden con otra sonda o con otro
+#: tipo del mismo origen y solo se distinguen por el nombre del tipo (``MONEY`` y ``DECIMAL(19,4)``, ``TIMESTAMP`` de
+#: SQL Server y ``BINARY(8)``…). Dan fuerza a la prueba de suficiencia de los lectores
+#: (``tests/unit/migrate/types/test_sufficiency.py``). Van en su propia tabla (``GEMELAS``) para no renumerar las
+#: columnas de ``SONDAS`` ni cambiar sus casos.
+TWINS: dict[str, dict[str, list[_P]]] = {
+    "gemelas": {
+        "oracle": [
+            ("NUMBER", {"precision": 38, "scale": 0}),
+            ("FLOAT", {"precision": 53}),
+            ("RAW", {"char_length": 8}),
+        ],
+        "mariadb": [
+            ("TINYTEXT", {"char_length": 255}),
+            ("TINYBLOB", {"char_length": 255}),
+            ("MEDIUMBLOB", {"char_length": 16777215}),
+            ("VARBINARY", {"char_length": 255}),
+            ("POINT", {}),
+        ],
+        "sqlserver": [
+            ("DECIMAL", {"precision": 19, "scale": 4}),
+            ("DECIMAL", {"precision": 10, "scale": 4}),
+            ("NUMERIC", {"precision": 12, "scale": 2}),
+            ("BINARY", {"char_length": 8}),
+            ("TIMESTAMP", {}),
+            ("GEOMETRY", {}),
+            ("GEOGRAPHY", {}),
+        ],
+        "postgresql": [("POINT", {}), ("ARRAY", {}), ("USER-DEFINED", {}), ("BIT", {"char_length": 10})],
+    }
+}
+
+
+def probe_columns(
+    source: str, probes: Mapping[str, Mapping[str, list[_P]]] = PROBES
+) -> list[tuple[str, CanonicalColumn]]:
     """``(etiqueta, columna)`` de las sondas de ``source``, en orden, con nombres ``C001``…"""
     family = "mariadb" if source == "mysql" else source
     result: list[tuple[str, CanonicalColumn]] = []
-    for concept, by_engine in PROBES.items():
+    for concept, by_engine in probes.items():
         for source_type, kw in by_engine.get(family, []):
             name = f"C{len(result) + 1:03d}"
             extra = ",".join(f"{k}={v}" for k, v in kw.items())
@@ -430,14 +465,16 @@ def probe_columns(source: str) -> list[tuple[str, CanonicalColumn]]:
     return result
 
 
-def probe_table(source: str) -> CanonicalTable:
-    columns = [column for _label, column in probe_columns(source)]
+def probe_table(
+    source: str, probes: Mapping[str, Mapping[str, list[_P]]] = PROBES, name: str = "SONDAS"
+) -> CanonicalTable:
+    columns = [column for _label, column in probe_columns(source, probes)]
     keys = [c.name for c in columns if c.auto_increment][:1]
     for column in columns:
         column.is_primary_key = column.name in keys
     return CanonicalTable(
-        name="SONDAS",
-        original_name="SONDAS",
+        name=name,
+        original_name=name,
         schema="S",
         columns=columns,
         primary_key=keys,
@@ -464,13 +501,15 @@ def probe_pairs() -> list[tuple[str, str]]:
     return [(s, t) for s in ENGINES for t in ENGINES if s != t]
 
 
-def probe_snapshot(source: str, target: str, options: Mapping[str, Any]) -> dict[str, Any]:
+def probe_snapshot(source: str, target: str, options: Mapping[str, Any], *, twins: bool = False) -> dict[str, Any]:
+    """Plan de la tabla de sondas (o, con ``twins``, de la de gemelas) de ``source`` hacia ``target``."""
+    probes, name = (TWINS, "GEMELAS") if twins else (PROBES, "SONDAS")
     planner = MigrationPlanner(source_engine=source, target_engine=target, **options)
-    plan = plan_without_db(planner, "S", lambda: [probe_table(source)])
+    plan = plan_without_db(planner, "S", lambda: [probe_table(source, probes, name)])
     snapshot = plan_snapshot(plan)
     snapshot["columns"] = {
         label: column.target_type
-        for (label, _c), column in zip(probe_columns(source), plan.tables[0].columns, strict=True)
+        for (label, _c), column in zip(probe_columns(source, probes), plan.tables[0].columns, strict=True)
     }
     return snapshot
 
