@@ -22,7 +22,7 @@ from ..ir.models import (
     MigrationWarning,
 )
 from ._base_transformer import BaseTransformer
-from ._mariadb_limits import text_type
+from ._mariadb_limits import BIT_MAX as _BIT_MAX, text_type
 
 
 class PostgreSQLToMariaDBTransformer(BaseTransformer):
@@ -154,9 +154,25 @@ class PostgreSQLToMariaDBTransformer(BaseTransformer):
             return f"DECIMAL({p},{s})"
 
         if pg_base == "BIT":
-            # char_length = número de bits (MariaDB BIT(n) nativo)
+            # char_length = número de bits: BIT(n) nativo hasta 64; por encima MariaDB/MySQL lo rechazan (error 1439)
+            # y va la cadena de bits como texto, como hacia Oracle (C-19 de R-0, 9.3.0)
             length = col.char_length or 1
-            return f"BIT({length})"
+            if length <= _BIT_MAX:
+                return f"BIT({length})"
+            target = text_type(length, fixed=True, charset=self._charset, table=table_name, column=col, warnings=[])
+            warnings.append(
+                MigrationWarning(
+                    table=table_name,
+                    column=col.name,
+                    category="TYPE",
+                    source_type=f"BIT({length})",
+                    target_type=target,
+                    message=f"BIT({length}) supera el máximo de MariaDB/MySQL (BIT({_BIT_MAX})); mapeado a {target} "
+                    "con la cadena de bits ('0101…')",
+                    severity="WARNING",
+                )
+            )
+            return target
 
         if pg_base == "BIT VARYING":
             # Almacenar como VARBINARY(ceil(n/8)); mínimo 1 byte

@@ -162,6 +162,11 @@ CASES: list[Case] = [
     Case("pg-interval-text-mdb", "postgresql", "mariadb", "INTERVAL", "VARCHAR(30)", "'1 day 02:03:04'::interval",
          _same("P1DT2H3M4S")),
     Case("pg-time-ora", "postgresql", "oracle", "TIME", "VARCHAR2(15)", "'10:20:30'::time", _text("10:20:30")),
+    # 9.3.0 (C-19 de R-0): la cadena de bits llega como texto; BIT(n) de MariaDB la recibe como entero y por encima
+    # de BIT(64), que MariaDB/MySQL rechazan, va como texto
+    Case("pg-bit8-mdb", "postgresql", "mariadb", "BIT(8)", "BIT(8)", "B'10100101'",
+         lambda got: got is not None and int.from_bytes(bytes(got), "big") == 0b10100101),
+    Case("pg-bit70-mdb", "postgresql", "mariadb", "BIT(70)", "CHAR(70)", "B'" + "10" * 35 + "'", _same("10" * 35)),
     Case("pg-bytea-mdb", "postgresql", "mariadb", "BYTEA", "LONGBLOB", "'\\x00ff10'::bytea",
          lambda got: bytes(got) == b"\x00\xff\x10"),
     Case("pg-text-ora", "postgresql", "oracle", "TEXT", "CLOB", "'Año ñandú'", _same("Año ñandú")),

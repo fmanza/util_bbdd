@@ -57,6 +57,25 @@ def _limit_warnings(column: CanonicalColumn) -> list[str]:
     return [w.message for w in column.warnings if "supera" in w.message]
 
 
+class TestPostgreSQLBitToMariaDB:
+    """9.3.0 (R-1, D-4): MariaDB/MySQL admiten hasta ``BIT(64)`` (error 1439 por encima, medido en 11.4 y 8.4)."""
+
+    @pytest.mark.parametrize("bits", [1, 8, 64])
+    def test_up_to_64_keeps_bit(self, bits: int) -> None:
+        col = _transform(PostgreSQLToMariaDBTransformer(), "BIT", char_length=bits)
+        assert col.target_type == f"BIT({bits})"
+        assert _limit_warnings(col) == []
+
+    @pytest.mark.parametrize(("bits", "expected"), [(65, "CHAR(65)"), (70, "CHAR(70)"), (300, "VARCHAR(300)")])
+    def test_over_64_goes_to_text_with_warning(self, bits: int, expected: str) -> None:
+        col = _transform(PostgreSQLToMariaDBTransformer(), "BIT", char_length=bits)
+        assert col.target_type == expected
+        [warning] = [w for w in col.warnings if "supera" in w.message]
+        assert warning.severity == "WARNING"
+        assert warning.source_type == f"BIT({bits})"
+        assert "BIT(64)" in warning.message
+
+
 @pytest.mark.parametrize(
     ("charset", "expected"), [("utf8mb4", 16383), ("utf8", 21844), ("latin1", 65532), ("UTF8MB4", 16383)]
 )

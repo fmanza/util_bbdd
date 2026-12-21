@@ -12,6 +12,8 @@ from ..ir.models import CanonicalColumn, MigrationWarning
 
 #: Longitud máxima de ``CHAR`` y ``BINARY``.
 FIXED_MAX: int = 255
+#: Bits máximos de ``BIT(n)`` (error 1439 por encima; medido en MariaDB 11.4 y MySQL 8.4, 9.3.0).
+BIT_MAX: int = 64
 #: Bytes de una fila de MariaDB/MySQL menos los 3 que el servidor reserva para la longitud y la columna.
 _ROW_BYTES: int = 65535 - 3
 #: Longitud máxima de ``VARBINARY``.
@@ -85,4 +87,4 @@ def binary_type(
     return target
 
 
-__all__: list[str] = ["FIXED_MAX", "VARBINARY_MAX", "binary_type", "text_type", "varchar_max"]
+__all__: list[str] = ["BIT_MAX", "FIXED_MAX", "VARBINARY_MAX", "binary_type", "text_type", "varchar_max"]

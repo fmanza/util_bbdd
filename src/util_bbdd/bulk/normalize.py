@@ -38,7 +38,7 @@ from sqlalchemy import JSON, Boolean, DateTime, Float, Integer, LargeBinary, Str
 
 #: Familia del tipo de la columna de destino que decide la conversión de sus valores (L1.2, D-01): ``"binary"``,
 #: ``"text"`` o ``"integer"``. Las demás columnas no llevan entrada y sus valores no cambian.
-ColumnTarget = Literal["binary", "text", "integer", "uuid", "char1"]
+ColumnTarget = Literal["binary", "text", "integer", "uuid", "char1", "bits"]
 
 _ONE_MICROSECOND = datetime.timedelta(microseconds=1)
 
@@ -286,6 +286,8 @@ def _normalize_column(series: pd.Series, strip_strings: bool = True, target: Col
         values: list[Any] = list(series.to_numpy(dtype=object))
         if target == "binary":  # también la dtype ``str``: un texto UUID va como sus 16 bytes (9.3.0)
             return _normalize_binary_values(values, strip_strings)
+        if target == "bits":  # 9.3.0: la cadena de bits de PostgreSQL va como entero a BIT(n) de MariaDB/MySQL
+            return _adapt_values(_normalize_values(values, box=True, strip_strings=strip_strings), target)
         text: list[Any] | None = _normalize_text_values(values, strip_strings)
         if text is not None:
             return text
@@ -350,6 +352,19 @@ def _bool_to_char(value: Any) -> Any:
     return ("1" if value else "0") if isinstance(value, (bool, np.bool_)) else value
 
 
+#: Cadena de bits (``BIT(n)`` de PostgreSQL): solo ``0`` y ``1``.
+_BIT_STRING = re.compile(r"[01]+")
+
+
+def _bits_to_int(value: Any) -> Any:
+    """Cadena de bits → entero (``'10100101'`` → 165), que es lo que acepta ``BIT(n)`` de MariaDB/MySQL (9.3.0).
+
+    psycopg entrega el ``BIT(n)`` de PostgreSQL como texto; MariaDB/MySQL lo rechazaban (error 1406). Otro valor, tal
+    cual.
+    """
+    return int(value, 2) if isinstance(value, str) and _BIT_STRING.fullmatch(value) else value
+
+
 def _timedelta_to_micros(value: Any) -> Any:
     """``timedelta`` → microsegundos (entero)."""
     return value // _ONE_MICROSECOND if isinstance(value, datetime.timedelta) else value
@@ -397,6 +412,7 @@ def _adapt_values(values: list[Any], target: ColumnTarget | None) -> list[Any]:
     - ``"binary"``: ``UUID`` → 16 bytes.
     - ``"integer"``: ``timedelta`` → microsegundos.
     - ``"uuid"`` (9.1.0): 16 bytes → UUID.
+    - ``"bits"`` (9.3.0, ``BIT(n)`` de MariaDB/MySQL): cadena de bits → entero.
 
     El resto de valores no cambia. Sin ``target``, devuelve ``values`` tal cual.
     """
@@ -410,6 +426,8 @@ def _adapt_values(values: list[Any], target: ColumnTarget | None) -> list[Any]:
         return [_timedelta_to_micros(value) for value in values]
     if target == "uuid":
         return [_uuid_from_bytes(value) for value in values]
+    if target == "bits":
+        return [_bits_to_int(value) for value in values]
     return values
 
 

@@ -35,7 +35,7 @@ from sqlalchemy import (
     create_engine,
     select,
 )
-from sqlalchemy.dialects import oracle
+from sqlalchemy.dialects import mysql, oracle
 from sqlalchemy.dialects.oracle import oracledb
 
 from util_bbdd.bulk import BulkCrud
@@ -131,6 +131,23 @@ class TestIntegerTarget:
     def test_numpy_int_column_unchanged(self) -> None:
         df = pd.DataFrame({"c": [1, 2, 3]})
         assert _column(df, "integer") == [1, 2, 3]
+
+
+class TestBitsTarget:
+    """9.3.0 (R-1, D-4): psycopg devuelve ``BIT(n)`` de PostgreSQL como ``'0101'``; ``BIT(n)`` de MariaDB/MySQL lo
+    rechaza como texto (error 1406) y lo admite como entero."""
+
+    def test_mysql_bit_column_is_bits(self) -> None:
+        table = Table("t", MetaData(), Column("b", mysql.BIT(8)), Column("s", String(8)))
+        assert column_targets(table, ["b", "s"]) == {"b": "bits", "s": "text"}
+
+    def test_bit_string_to_int(self) -> None:
+        df = pd.DataFrame({"c": ["10100101", "0", None, 5, "10x1", ""]}, dtype=object)
+        assert _column(df, "bits") == [0b10100101, 0, None, 5, "10x1", ""]
+
+    def test_bit_string_in_string_dtype_to_int(self) -> None:
+        df = pd.DataFrame({"c": ["11", None]}, dtype="string")
+        assert _column(df, "bits") == [3, None]
 
 
 class TestExactNumericBinds:

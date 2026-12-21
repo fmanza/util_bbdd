@@ -214,6 +214,8 @@ planner = MigrationPlanner("mariadb", "oracle", column_overrides={"PEDIDOS.BAJA"
     eso no se comprueba. Una tabla con muchas columnas de texto largas puede necesitar que elijas `TEXT` en algunas.
   - **SQL Server**: `VARBINARY(n)` por encima de 8000 pasa a `VARBINARY(MAX)`, venga de Oracle (`RAW` con `EXTENDED`),
     MariaDB o PostgreSQL (`BIT VARYING`). `CHARACTER(n)` de PostgreSQL por encima de 4000 pasa a `NVARCHAR(MAX)`.
+  - **`BIT(n)` de PostgreSQL a MariaDB/MySQL**: hasta `BIT(64)` se mantiene; por encima pasa a `CHAR(n)` (o
+    `VARCHAR(n)` por encima de 255) con la cadena de bits (`'0101…'`).
 - **Otros cambios de tipo por defecto en 9.3.0**:
 
   | Par | Origen | Hasta 9.2.x | Desde 9.3.0 | Motivo |
