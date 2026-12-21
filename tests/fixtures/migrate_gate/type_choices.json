@@ -3867,9 +3867,21 @@
   "choice_for postgresql>oracle C039 moneda: MONEY max_string_size=32767": null,
   "choice_for postgresql>oracle C039 moneda: MONEY max_string_size=4000": null,
   "choice_for postgresql>oracle C039 moneda: MONEY max_string_size=None": null,
-  "choice_for postgresql>oracle C040 cadena de bits: BIT (char_length=1) max_string_size=32767": null,
-  "choice_for postgresql>oracle C040 cadena de bits: BIT (char_length=1) max_string_size=4000": null,
-  "choice_for postgresql>oracle C040 cadena de bits: BIT (char_length=1) max_string_size=None": null,
+  "choice_for postgresql>oracle C040 cadena de bits: BIT (char_length=1) max_string_size=32767": [
+   "BIT(1)",
+   "CHAR(1)",
+   "TYPE_CHOICE_BOOLEAN"
+  ],
+  "choice_for postgresql>oracle C040 cadena de bits: BIT (char_length=1) max_string_size=4000": [
+   "BIT(1)",
+   "CHAR(1)",
+   "TYPE_CHOICE_BOOLEAN"
+  ],
+  "choice_for postgresql>oracle C040 cadena de bits: BIT (char_length=1) max_string_size=None": [
+   "BIT(1)",
+   "CHAR(1)",
+   "TYPE_CHOICE_BOOLEAN"
+  ],
   "choice_for postgresql>oracle C041 cadena de bits: BIT (char_length=3) max_string_size=32767": null,
   "choice_for postgresql>oracle C041 cadena de bits: BIT (char_length=3) max_string_size=4000": null,
   "choice_for postgresql>oracle C041 cadena de bits: BIT (char_length=3) max_string_size=None": null,
@@ -5212,6 +5224,18 @@
   "resolve_overrides mariadb>mysql tipo origen sin elecciones": {
    "error": "InvalidArgumentError:MIGRATE_TYPE_OVERRIDE_NO_CHOICES"
   },
+  "resolve_overrides mariadb>oracle BIT(1)=BOOLEAN": {
+   "BIT(1)": "BOOLEAN"
+  },
+  "resolve_overrides mariadb>oracle BIT(1)=BOOLEAN target_version=22": {
+   "error": "InvalidArgumentError:MIGRATE_TYPE_OVERRIDE_UNAVAILABLE"
+  },
+  "resolve_overrides mariadb>oracle BIT(1)=CHAR(1)": {
+   "BIT(1)": "CHAR(1)"
+  },
+  "resolve_overrides mariadb>oracle BIT(1)=NUMBER(1,0)": {
+   "BIT(1)": "NUMBER(1,0)"
+  },
   "resolve_overrides mariadb>oracle DATETIME=DATE": {
    "DATETIME": "DATE"
   },
@@ -5294,7 +5318,7 @@
    "UUID": "RAW(16)"
   },
   "resolve_overrides mariadb>oracle clave en minúsculas y con espacios": {
-   "DATETIME": "DATE"
+   "BIT(1)": "NUMBER(1,0)"
   },
   "resolve_overrides mariadb>oracle no texto": {
    "error": "InvalidArgumentTypeError:MIGRATE_TYPE_OVERRIDE_NOT_TEXT"
@@ -5425,6 +5449,18 @@
   "resolve_overrides mysql>mariadb tipo origen sin elecciones": {
    "error": "InvalidArgumentError:MIGRATE_TYPE_OVERRIDE_NO_CHOICES"
   },
+  "resolve_overrides mysql>oracle BIT(1)=BOOLEAN": {
+   "BIT(1)": "BOOLEAN"
+  },
+  "resolve_overrides mysql>oracle BIT(1)=BOOLEAN target_version=22": {
+   "error": "InvalidArgumentError:MIGRATE_TYPE_OVERRIDE_UNAVAILABLE"
+  },
+  "resolve_overrides mysql>oracle BIT(1)=CHAR(1)": {
+   "BIT(1)": "CHAR(1)"
+  },
+  "resolve_overrides mysql>oracle BIT(1)=NUMBER(1,0)": {
+   "BIT(1)": "NUMBER(1,0)"
+  },
   "resolve_overrides mysql>oracle DATETIME=DATE": {
    "DATETIME": "DATE"
   },
@@ -5507,7 +5543,7 @@
    "UUID": "RAW(16)"
   },
   "resolve_overrides mysql>oracle clave en minúsculas y con espacios": {
-   "DATETIME": "DATE"
+   "BIT(1)": "NUMBER(1,0)"
   },
   "resolve_overrides mysql>oracle no texto": {
    "error": "InvalidArgumentTypeError:MIGRATE_TYPE_OVERRIDE_NOT_TEXT"
@@ -5905,6 +5941,18 @@
   "resolve_overrides postgresql>mysql tipo origen sin elecciones": {
    "error": "InvalidArgumentError:MIGRATE_TYPE_OVERRIDE_NO_CHOICES"
   },
+  "resolve_overrides postgresql>oracle BIT(1)=BOOLEAN": {
+   "BIT(1)": "BOOLEAN"
+  },
+  "resolve_overrides postgresql>oracle BIT(1)=BOOLEAN target_version=22": {
+   "error": "InvalidArgumentError:MIGRATE_TYPE_OVERRIDE_UNAVAILABLE"
+  },
+  "resolve_overrides postgresql>oracle BIT(1)=CHAR(1)": {
+   "BIT(1)": "CHAR(1)"
+  },
+  "resolve_overrides postgresql>oracle BIT(1)=NUMBER(1,0)": {
+   "BIT(1)": "NUMBER(1,0)"
+  },
   "resolve_overrides postgresql>oracle BOOLEAN=BOOLEAN": {
    "BOOLEAN": "BOOLEAN"
   },
@@ -5972,7 +6020,7 @@
    "XML": "XMLTYPE"
   },
   "resolve_overrides postgresql>oracle clave en minúsculas y con espacios": {
-   "BOOLEAN": "NUMBER(1,0)"
+   "BIT(1)": "CHAR(1)"
   },
   "resolve_overrides postgresql>oracle no texto": {
    "error": "InvalidArgumentTypeError:MIGRATE_TYPE_OVERRIDE_NOT_TEXT"
@@ -6236,49 +6284,49 @@
    "ref": "4f53cda18c2b"
   },
   "type_choices mariadb>oracle target_version=20 max_string_size=32767": {
-   "ref": "1c958912ec1c"
+   "ref": "68718ab13efc"
   },
   "type_choices mariadb>oracle target_version=20 max_string_size=4000": {
-   "ref": "fa273aca193e"
+   "ref": "9fc7f8cc56cd"
   },
   "type_choices mariadb>oracle target_version=20 max_string_size=None": {
-   "ref": "1c958912ec1c"
+   "ref": "68718ab13efc"
   },
   "type_choices mariadb>oracle target_version=21 max_string_size=32767": {
-   "ref": "e505e4745627"
+   "ref": "55e69310b5c7"
   },
   "type_choices mariadb>oracle target_version=21 max_string_size=4000": {
-   "ref": "3b8ba1933123"
+   "ref": "7d60e70ee938"
   },
   "type_choices mariadb>oracle target_version=21 max_string_size=None": {
-   "ref": "e505e4745627"
+   "ref": "55e69310b5c7"
   },
   "type_choices mariadb>oracle target_version=22 max_string_size=32767": {
-   "ref": "e505e4745627"
+   "ref": "55e69310b5c7"
   },
   "type_choices mariadb>oracle target_version=22 max_string_size=4000": {
-   "ref": "3b8ba1933123"
+   "ref": "7d60e70ee938"
   },
   "type_choices mariadb>oracle target_version=22 max_string_size=None": {
-   "ref": "e505e4745627"
+   "ref": "55e69310b5c7"
   },
   "type_choices mariadb>oracle target_version=23 max_string_size=32767": {
-   "ref": "f39e4fcaaf17"
+   "ref": "6b5325e38607"
   },
   "type_choices mariadb>oracle target_version=23 max_string_size=4000": {
-   "ref": "828788862e65"
+   "ref": "32a00785fa38"
   },
   "type_choices mariadb>oracle target_version=23 max_string_size=None": {
-   "ref": "f39e4fcaaf17"
+   "ref": "6b5325e38607"
   },
   "type_choices mariadb>oracle target_version=None max_string_size=32767": {
-   "ref": "f39e4fcaaf17"
+   "ref": "6b5325e38607"
   },
   "type_choices mariadb>oracle target_version=None max_string_size=4000": {
-   "ref": "828788862e65"
+   "ref": "32a00785fa38"
   },
   "type_choices mariadb>oracle target_version=None max_string_size=None": {
-   "ref": "f39e4fcaaf17"
+   "ref": "6b5325e38607"
   },
   "type_choices mariadb>postgresql target_version=None max_string_size=32767": {
    "ref": "c2c741304445"
@@ -6329,49 +6377,49 @@
    "ref": "4f53cda18c2b"
   },
   "type_choices mysql>oracle target_version=20 max_string_size=32767": {
-   "ref": "1c958912ec1c"
+   "ref": "68718ab13efc"
   },
   "type_choices mysql>oracle target_version=20 max_string_size=4000": {
-   "ref": "fa273aca193e"
+   "ref": "9fc7f8cc56cd"
   },
   "type_choices mysql>oracle target_version=20 max_string_size=None": {
-   "ref": "1c958912ec1c"
+   "ref": "68718ab13efc"
   },
   "type_choices mysql>oracle target_version=21 max_string_size=32767": {
-   "ref": "e505e4745627"
+   "ref": "55e69310b5c7"
   },
   "type_choices mysql>oracle target_version=21 max_string_size=4000": {
-   "ref": "3b8ba1933123"
+   "ref": "7d60e70ee938"
   },
   "type_choices mysql>oracle target_version=21 max_string_size=None": {
-   "ref": "e505e4745627"
+   "ref": "55e69310b5c7"
   },
   "type_choices mysql>oracle target_version=22 max_string_size=32767": {
-   "ref": "e505e4745627"
+   "ref": "55e69310b5c7"
   },
   "type_choices mysql>oracle target_version=22 max_string_size=4000": {
-   "ref": "3b8ba1933123"
+   "ref": "7d60e70ee938"
   },
   "type_choices mysql>oracle target_version=22 max_string_size=None": {
-   "ref": "e505e4745627"
+   "ref": "55e69310b5c7"
   },
   "type_choices mysql>oracle target_version=23 max_string_size=32767": {
-   "ref": "f39e4fcaaf17"
+   "ref": "6b5325e38607"
   },
   "type_choices mysql>oracle target_version=23 max_string_size=4000": {
-   "ref": "828788862e65"
+   "ref": "32a00785fa38"
   },
   "type_choices mysql>oracle target_version=23 max_string_size=None": {
-   "ref": "f39e4fcaaf17"
+   "ref": "6b5325e38607"
   },
   "type_choices mysql>oracle target_version=None max_string_size=32767": {
-   "ref": "f39e4fcaaf17"
+   "ref": "6b5325e38607"
   },
   "type_choices mysql>oracle target_version=None max_string_size=4000": {
-   "ref": "828788862e65"
+   "ref": "32a00785fa38"
   },
   "type_choices mysql>oracle target_version=None max_string_size=None": {
-   "ref": "f39e4fcaaf17"
+   "ref": "6b5325e38607"
   },
   "type_choices mysql>postgresql target_version=None max_string_size=32767": {
    "ref": "c2c741304445"
@@ -6536,49 +6584,49 @@
    "ref": "559e6603c3c6"
   },
   "type_choices postgresql>oracle target_version=20 max_string_size=32767": {
-   "ref": "6cb626b10acf"
+   "ref": "6d2fbbde52bc"
   },
   "type_choices postgresql>oracle target_version=20 max_string_size=4000": {
-   "ref": "e49b5aed5f30"
+   "ref": "9f6fa136c21b"
   },
   "type_choices postgresql>oracle target_version=20 max_string_size=None": {
-   "ref": "6cb626b10acf"
+   "ref": "6d2fbbde52bc"
   },
   "type_choices postgresql>oracle target_version=21 max_string_size=32767": {
-   "ref": "8fa9c1a92621"
+   "ref": "95707b03698e"
   },
   "type_choices postgresql>oracle target_version=21 max_string_size=4000": {
-   "ref": "e6b369bb4b1b"
+   "ref": "0794fad28049"
   },
   "type_choices postgresql>oracle target_version=21 max_string_size=None": {
-   "ref": "8fa9c1a92621"
+   "ref": "95707b03698e"
   },
   "type_choices postgresql>oracle target_version=22 max_string_size=32767": {
-   "ref": "8fa9c1a92621"
+   "ref": "95707b03698e"
   },
   "type_choices postgresql>oracle target_version=22 max_string_size=4000": {
-   "ref": "e6b369bb4b1b"
+   "ref": "0794fad28049"
   },
   "type_choices postgresql>oracle target_version=22 max_string_size=None": {
-   "ref": "8fa9c1a92621"
+   "ref": "95707b03698e"
   },
   "type_choices postgresql>oracle target_version=23 max_string_size=32767": {
-   "ref": "2d843e238b4e"
+   "ref": "f3ac09bf051a"
   },
   "type_choices postgresql>oracle target_version=23 max_string_size=4000": {
-   "ref": "60581b4b6fb1"
+   "ref": "e18bca82098b"
   },
   "type_choices postgresql>oracle target_version=23 max_string_size=None": {
-   "ref": "2d843e238b4e"
+   "ref": "f3ac09bf051a"
   },
   "type_choices postgresql>oracle target_version=None max_string_size=32767": {
-   "ref": "2d843e238b4e"
+   "ref": "f3ac09bf051a"
   },
   "type_choices postgresql>oracle target_version=None max_string_size=4000": {
-   "ref": "60581b4b6fb1"
+   "ref": "e18bca82098b"
   },
   "type_choices postgresql>oracle target_version=None max_string_size=None": {
-   "ref": "2d843e238b4e"
+   "ref": "f3ac09bf051a"
   },
   "type_choices postgresql>sqlserver target_version=16 max_string_size=32767": {
    "ref": "23fb5d334780"
@@ -6924,49 +6972,47 @@
     ]
    }
   ],
-  "1080d286b000": [
+  "0794fad28049": [
    {
     "_requires": [
      []
     ],
     "_templates": [
-     "MONEY"
+     "NUMBER(1,0)"
     ],
     "alternatives": [
-     "MONEY"
+     "NUMBER(1,0)"
+    ],
+    "code": "TYPE_CHOICE_BOOLEAN",
+    "default": "CHAR(1)",
+    "min_version": [
+     null
+    ],
+    "reason": "BIT(1) de PostgreSQL es una cadena de un bit (el booleano es BOOLEAN): CHAR(1) la guarda como '0'/'1'; NUMBER(1,0) o BOOLEAN, si la columna se usa como booleano. Al copiar, el bit se convierte según el tipo elegido",
+    "source_type": "BIT(1)",
+    "value_adapters": [
+     null
+    ]
+   },
+   {
+    "_requires": [
+     []
+    ],
+    "_templates": [
+     "CHAR(1)"
+    ],
+    "alternatives": [
+     "CHAR(1)"
     ],
     "code": "TYPE_CHOICE_NATIVE_TYPE",
-    "default": "NUMERIC(19,4)",
+    "default": "NUMBER(1,0)",
     "min_version": [
      null
     ],
-    "reason": "PostgreSQL tiene MONEY (depende de lc_monetary)",
-    "source_type": "MONEY",
+    "reason": "Oracle 23ai tiene BOOLEAN nativo; NUMBER(1,0) en versiones anteriores; CHAR(1) con '1'/'0', la convención de Oracle anterior a 23ai; al copiar, el booleano se convierte",
+    "source_type": "BOOLEAN",
     "value_adapters": [
-     null
-    ]
-   }
-  ],
-  "1c958912ec1c": [
-   {
-    "_requires": [
-     []
-    ],
-    "_templates": [
-     "TIMESTAMP{p}"
-    ],
-    "alternatives": [
-     "TIMESTAMP"
-    ],
-    "code": "TYPE_CHOICE_FRACTIONAL_SECONDS",
-    "default": "DATE",
-    "min_version": [
-     null
-    ],
-    "reason": "DATE de Oracle no guarda fracciones de segundo: por defecto DATE si la columna no las tiene y TIMESTAMP(n) si las tiene (DATETIME(n))",
-    "source_type": "DATETIME",
-    "value_adapters": [
-     null
+     "bool_to_char"
     ]
    },
    {
@@ -6974,97 +7020,92 @@
      []
     ],
     "_templates": [
-     "VARCHAR2({n} CHAR) CHECK"
+     "VARCHAR2(4000 CHAR)"
     ],
     "alternatives": [
-     "VARCHAR2(n CHAR) CHECK"
-    ],
-    "code": "TYPE_CHOICE_ENUM_CHECK",
-    "default": "VARCHAR2(255 CHAR)",
-    "min_version": [
-     null
-    ],
-    "reason": "ENUM de MariaDB/MySQL solo admite sus valores; el destino no tiene ENUM: texto sin restricción (por defecto) o texto del largo del valor más largo con CHECK (columna IN (...)), que rechaza otro valor",
-    "source_type": "ENUM",
-    "value_adapters": [
-     null
-    ]
-   },
-   {
-    "_requires": [
-     [],
-     []
-    ],
-    "_templates": [
-     "VARCHAR2(4000 CHAR)",
-     "VARCHAR2(32767 CHAR)"
-    ],
-    "alternatives": [
-     "VARCHAR2(4000 CHAR)",
-     "VARCHAR2(32767 CHAR)"
+     "VARCHAR2(4000 CHAR)"
     ],
     "code": "TYPE_CHOICE_INLINE_TEXT",
     "default": "CLOB",
     "min_version": [
-     null,
      null
     ],
     "reason": "CLOB no admite =, GROUP BY, DISTINCT ni índice B-tree y es más lento de leer y escribir; VARCHAR2(4000 CHAR) solo si todos los valores caben en 4000 caracteres; VARCHAR2(32767 CHAR) solo con MAX_STRING_SIZE=EXTENDED (oracle_max_string_size=32767)",
-    "source_type": "LONGTEXT",
+    "source_type": "CHARACTER VARYING(MAX)",
     "value_adapters": [
-     null,
      null
     ]
    },
    {
     "_requires": [
-     [],
-     []
+     [
+      [
+       "oracle",
+       "21"
+      ]
+     ]
     ],
     "_templates": [
-     "VARCHAR2(4000 CHAR)",
-     "VARCHAR2(32767 CHAR)"
+     "JSON"
     ],
     "alternatives": [
-     "VARCHAR2(4000 CHAR)",
-     "VARCHAR2(32767 CHAR)"
+     "JSON"
     ],
-    "code": "TYPE_CHOICE_INLINE_TEXT",
+    "code": "TYPE_CHOICE_NATIVE_TYPE",
     "default": "CLOB",
     "min_version": [
-     null,
-     null
+     "21"
     ],
-    "reason": "CLOB no admite =, GROUP BY, DISTINCT ni índice B-tree y es más lento de leer y escribir; VARCHAR2(4000 CHAR) solo si todos los valores caben en 4000 caracteres; VARCHAR2(32767 CHAR) solo con MAX_STRING_SIZE=EXTENDED (oracle_max_string_size=32767)",
-    "source_type": "MEDIUMTEXT",
+    "reason": "Oracle 21c+ tiene tipo JSON nativo; CLOB en versiones anteriores",
+    "source_type": "JSON",
     "value_adapters": [
-     null,
      null
     ]
    },
    {
     "_requires": [
-     [],
+     [
+      [
+       "oracle",
+       "21"
+      ]
+     ]
+    ],
+    "_templates": [
+     "JSON"
+    ],
+    "alternatives": [
+     "JSON"
+    ],
+    "code": "TYPE_CHOICE_NATIVE_TYPE",
+    "default": "CLOB",
+    "min_version": [
+     "21"
+    ],
+    "reason": "Oracle 21c+ tiene tipo JSON nativo; CLOB en versiones anteriores",
+    "source_type": "JSONB",
+    "value_adapters": [
+     null
+    ]
+   },
+   {
+    "_requires": [
      []
     ],
     "_templates": [
-     "VARCHAR2(4000 CHAR)",
-     "VARCHAR2(32767 CHAR)"
+     "VARCHAR2(4000 CHAR)"
     ],
     "alternatives": [
-     "VARCHAR2(4000 CHAR)",
-     "VARCHAR2(32767 CHAR)"
+     "VARCHAR2(4000 CHAR)"
     ],
     "code": "TYPE_CHOICE_INLINE_TEXT",
     "default": "CLOB",
     "min_version": [
-     null,
      null
     ],
     "reason": "CLOB no admite =, GROUP BY, DISTINCT ni índice B-tree y es más lento de leer y escribir; VARCHAR2(4000 CHAR) solo si todos los valores caben en 4000 caracteres; VARCHAR2(32767 CHAR) solo con MAX_STRING_SIZE=EXTENDED (oracle_max_string_size=32767)",
     "source_type": "TEXT",
     "value_adapters": [
-     null,
      null
     ]
    },
@@ -7084,56 +7125,9 @@
      null
     ],
     "reason": "Oracle no tiene tipo de hora: texto o intervalo",
-    "source_type": "TIME",
+    "source_type": "TIME WITHOUT TIME ZONE",
     "value_adapters": [
      null
-    ]
-   },
-   {
-    "_requires": [
-     []
-    ],
-    "_templates": [
-     "TIMESTAMP{p} WITH LOCAL TIME ZONE"
-    ],
-    "alternatives": [
-     "TIMESTAMP WITH LOCAL TIME ZONE"
-    ],
-    "code": "TYPE_CHOICE_TIME_ZONE",
-    "default": "TIMESTAMP",
-    "min_version": [
-     null
-    ],
-    "reason": "TIMESTAMP de MariaDB/MySQL se guarda en UTC; WITH LOCAL TIME ZONE conserva ese comportamiento",
-    "source_type": "TIMESTAMP",
-    "value_adapters": [
-     null
-    ]
-   },
-   {
-    "_requires": [
-     [],
-     []
-    ],
-    "_templates": [
-     "NUMBER(1,0)",
-     "CHAR(1)"
-    ],
-    "alternatives": [
-     "NUMBER(1,0)",
-     "CHAR(1)"
-    ],
-    "code": "TYPE_CHOICE_BOOLEAN",
-    "default": "NUMBER(3,0)",
-    "min_version": [
-     null,
-     null
-    ],
-    "reason": "TINYINT(1) es el booleano de MariaDB/MySQL: el tipo lógico del destino solo si la columna guarda 0 y 1 (otro valor falla o se convierte en verdadero); CHAR(1) con '1'/'0', la convención de Oracle anterior a 23ai; al copiar, el booleano se convierte",
-    "source_type": "TINYINT(1)",
-    "value_adapters": [
-     null,
-     "bool_to_char"
     ]
    },
    {
@@ -7155,6 +7149,50 @@
     "source_type": "UUID",
     "value_adapters": [
      "uuid_to_bytes"
+    ]
+   },
+   {
+    "_requires": [
+     []
+    ],
+    "_templates": [
+     "XMLTYPE"
+    ],
+    "alternatives": [
+     "XMLTYPE"
+    ],
+    "code": "TYPE_CHOICE_NATIVE_TYPE",
+    "default": "CLOB",
+    "min_version": [
+     null
+    ],
+    "reason": "Oracle tiene XMLTYPE (valida el XML); CLOB lo guarda como texto",
+    "source_type": "XML",
+    "value_adapters": [
+     null
+    ]
+   }
+  ],
+  "1080d286b000": [
+   {
+    "_requires": [
+     []
+    ],
+    "_templates": [
+     "MONEY"
+    ],
+    "alternatives": [
+     "MONEY"
+    ],
+    "code": "TYPE_CHOICE_NATIVE_TYPE",
+    "default": "NUMERIC(19,4)",
+    "min_version": [
+     null
+    ],
+    "reason": "PostgreSQL tiene MONEY (depende de lc_monetary)",
+    "source_type": "MONEY",
+    "value_adapters": [
+     null
     ]
    }
   ],
@@ -7608,7 +7646,7 @@
     ]
    }
   ],
-  "2d843e238b4e": [
+  "32a00785fa38": [
    {
     "_requires": [
      [
@@ -7627,188 +7665,19 @@
      "BOOLEAN",
      "CHAR(1)"
     ],
-    "code": "TYPE_CHOICE_NATIVE_TYPE",
+    "code": "TYPE_CHOICE_BOOLEAN",
     "default": "NUMBER(1,0)",
     "min_version": [
      "23",
      null
     ],
-    "reason": "Oracle 23ai tiene BOOLEAN nativo; NUMBER(1,0) en versiones anteriores; CHAR(1) con '1'/'0', la convención de Oracle anterior a 23ai; al copiar, el booleano se convierte",
-    "source_type": "BOOLEAN",
-    "value_adapters": [
-     null,
-     "bool_to_char"
-    ]
-   },
-   {
-    "_requires": [
-     [],
-     []
-    ],
-    "_templates": [
-     "VARCHAR2(4000 CHAR)",
-     "VARCHAR2(32767 CHAR)"
-    ],
-    "alternatives": [
-     "VARCHAR2(4000 CHAR)",
-     "VARCHAR2(32767 CHAR)"
-    ],
-    "code": "TYPE_CHOICE_INLINE_TEXT",
-    "default": "CLOB",
-    "min_version": [
-     null,
-     null
-    ],
-    "reason": "CLOB no admite =, GROUP BY, DISTINCT ni índice B-tree y es más lento de leer y escribir; VARCHAR2(4000 CHAR) solo si todos los valores caben en 4000 caracteres; VARCHAR2(32767 CHAR) solo con MAX_STRING_SIZE=EXTENDED (oracle_max_string_size=32767)",
-    "source_type": "CHARACTER VARYING(MAX)",
+    "reason": "BIT(1) suele ser el booleano de MariaDB/MySQL (Hibernate y JPA lo usan para boolean): NUMBER(1,0) o BOOLEAN; CHAR(1) guarda el bit como '0'/'1'. Al copiar, el bit se convierte según el tipo elegido",
+    "source_type": "BIT(1)",
     "value_adapters": [
      null,
      null
     ]
    },
-   {
-    "_requires": [
-     [
-      [
-       "oracle",
-       "21"
-      ]
-     ]
-    ],
-    "_templates": [
-     "JSON"
-    ],
-    "alternatives": [
-     "JSON"
-    ],
-    "code": "TYPE_CHOICE_NATIVE_TYPE",
-    "default": "CLOB",
-    "min_version": [
-     "21"
-    ],
-    "reason": "Oracle 21c+ tiene tipo JSON nativo; CLOB en versiones anteriores",
-    "source_type": "JSON",
-    "value_adapters": [
-     null
-    ]
-   },
-   {
-    "_requires": [
-     [
-      [
-       "oracle",
-       "21"
-      ]
-     ]
-    ],
-    "_templates": [
-     "JSON"
-    ],
-    "alternatives": [
-     "JSON"
-    ],
-    "code": "TYPE_CHOICE_NATIVE_TYPE",
-    "default": "CLOB",
-    "min_version": [
-     "21"
-    ],
-    "reason": "Oracle 21c+ tiene tipo JSON nativo; CLOB en versiones anteriores",
-    "source_type": "JSONB",
-    "value_adapters": [
-     null
-    ]
-   },
-   {
-    "_requires": [
-     [],
-     []
-    ],
-    "_templates": [
-     "VARCHAR2(4000 CHAR)",
-     "VARCHAR2(32767 CHAR)"
-    ],
-    "alternatives": [
-     "VARCHAR2(4000 CHAR)",
-     "VARCHAR2(32767 CHAR)"
-    ],
-    "code": "TYPE_CHOICE_INLINE_TEXT",
-    "default": "CLOB",
-    "min_version": [
-     null,
-     null
-    ],
-    "reason": "CLOB no admite =, GROUP BY, DISTINCT ni índice B-tree y es más lento de leer y escribir; VARCHAR2(4000 CHAR) solo si todos los valores caben en 4000 caracteres; VARCHAR2(32767 CHAR) solo con MAX_STRING_SIZE=EXTENDED (oracle_max_string_size=32767)",
-    "source_type": "TEXT",
-    "value_adapters": [
-     null,
-     null
-    ]
-   },
-   {
-    "_requires": [
-     []
-    ],
-    "_templates": [
-     "INTERVAL DAY TO SECOND{p}"
-    ],
-    "alternatives": [
-     "INTERVAL DAY TO SECOND"
-    ],
-    "code": "TYPE_CHOICE_NO_TIME_TYPE",
-    "default": "VARCHAR2(15)",
-    "min_version": [
-     null
-    ],
-    "reason": "Oracle no tiene tipo de hora: texto o intervalo",
-    "source_type": "TIME WITHOUT TIME ZONE",
-    "value_adapters": [
-     null
-    ]
-   },
-   {
-    "_requires": [
-     []
-    ],
-    "_templates": [
-     "RAW(16)"
-    ],
-    "alternatives": [
-     "RAW(16)"
-    ],
-    "code": "TYPE_CHOICE_VALUE_CONVERSION",
-    "default": "CHAR(36)",
-    "min_version": [
-     null
-    ],
-    "reason": "RAW(16) ocupa 16 bytes en lugar de 36; al copiar, el UUID se convierte a bytes (orden RFC 4122)",
-    "source_type": "UUID",
-    "value_adapters": [
-     "uuid_to_bytes"
-    ]
-   },
-   {
-    "_requires": [
-     []
-    ],
-    "_templates": [
-     "XMLTYPE"
-    ],
-    "alternatives": [
-     "XMLTYPE"
-    ],
-    "code": "TYPE_CHOICE_NATIVE_TYPE",
-    "default": "CLOB",
-    "min_version": [
-     null
-    ],
-    "reason": "Oracle tiene XMLTYPE (valida el XML); CLOB lo guarda como texto",
-    "source_type": "XML",
-    "value_adapters": [
-     null
-    ]
-   }
-  ],
-  "3b8ba1933123": [
    {
     "_requires": [
      []
@@ -7985,25 +7854,35 @@
    {
     "_requires": [
      [],
+     [
+      [
+       "oracle",
+       "23"
+      ]
+     ],
      []
     ],
     "_templates": [
      "NUMBER(1,0)",
+     "BOOLEAN",
      "CHAR(1)"
     ],
     "alternatives": [
      "NUMBER(1,0)",
+     "BOOLEAN",
      "CHAR(1)"
     ],
     "code": "TYPE_CHOICE_BOOLEAN",
     "default": "NUMBER(3,0)",
     "min_version": [
      null,
+     "23",
      null
     ],
     "reason": "TINYINT(1) es el booleano de MariaDB/MySQL: el tipo lógico del destino solo si la columna guarda 0 y 1 (otro valor falla o se convierte en verdadero); CHAR(1) con '1'/'0', la convención de Oracle anterior a 23ai; al copiar, el booleano se convierte",
     "source_type": "TINYINT(1)",
     "value_adapters": [
+     null,
      null,
      "bool_to_char"
     ]
@@ -8294,36 +8173,26 @@
     ]
    }
   ],
-  "60581b4b6fb1": [
+  "55e69310b5c7": [
    {
     "_requires": [
-     [
-      [
-       "oracle",
-       "23"
-      ]
-     ],
      []
     ],
     "_templates": [
-     "BOOLEAN",
      "CHAR(1)"
     ],
     "alternatives": [
-     "BOOLEAN",
      "CHAR(1)"
     ],
-    "code": "TYPE_CHOICE_NATIVE_TYPE",
+    "code": "TYPE_CHOICE_BOOLEAN",
     "default": "NUMBER(1,0)",
     "min_version": [
-     "23",
      null
     ],
-    "reason": "Oracle 23ai tiene BOOLEAN nativo; NUMBER(1,0) en versiones anteriores; CHAR(1) con '1'/'0', la convención de Oracle anterior a 23ai; al copiar, el booleano se convierte",
-    "source_type": "BOOLEAN",
+    "reason": "BIT(1) suele ser el booleano de MariaDB/MySQL (Hibernate y JPA lo usan para boolean): NUMBER(1,0) o BOOLEAN; CHAR(1) guarda el bit como '0'/'1'. Al copiar, el bit se convierte según el tipo elegido",
+    "source_type": "BIT(1)",
     "value_adapters": [
-     null,
-     "bool_to_char"
+     null
     ]
    },
    {
@@ -8331,18 +8200,39 @@
      []
     ],
     "_templates": [
-     "VARCHAR2(4000 CHAR)"
+     "TIMESTAMP{p}"
     ],
     "alternatives": [
-     "VARCHAR2(4000 CHAR)"
+     "TIMESTAMP"
     ],
-    "code": "TYPE_CHOICE_INLINE_TEXT",
-    "default": "CLOB",
+    "code": "TYPE_CHOICE_FRACTIONAL_SECONDS",
+    "default": "DATE",
     "min_version": [
      null
     ],
-    "reason": "CLOB no admite =, GROUP BY, DISTINCT ni índice B-tree y es más lento de leer y escribir; VARCHAR2(4000 CHAR) solo si todos los valores caben en 4000 caracteres; VARCHAR2(32767 CHAR) solo con MAX_STRING_SIZE=EXTENDED (oracle_max_string_size=32767)",
-    "source_type": "CHARACTER VARYING(MAX)",
+    "reason": "DATE de Oracle no guarda fracciones de segundo: por defecto DATE si la columna no las tiene y TIMESTAMP(n) si las tiene (DATETIME(n))",
+    "source_type": "DATETIME",
+    "value_adapters": [
+     null
+    ]
+   },
+   {
+    "_requires": [
+     []
+    ],
+    "_templates": [
+     "VARCHAR2({n} CHAR) CHECK"
+    ],
+    "alternatives": [
+     "VARCHAR2(n CHAR) CHECK"
+    ],
+    "code": "TYPE_CHOICE_ENUM_CHECK",
+    "default": "VARCHAR2(255 CHAR)",
+    "min_version": [
+     null
+    ],
+    "reason": "ENUM de MariaDB/MySQL solo admite sus valores; el destino no tiene ENUM: texto sin restricción (por defecto) o texto del largo del valor más largo con CHECK (columna IN (...)), que rechaza otro valor",
+    "source_type": "ENUM",
     "value_adapters": [
      null
     ]
@@ -8375,48 +8265,79 @@
    },
    {
     "_requires": [
-     [
-      [
-       "oracle",
-       "21"
-      ]
-     ]
+     [],
+     []
     ],
     "_templates": [
-     "JSON"
+     "VARCHAR2(4000 CHAR)",
+     "VARCHAR2(32767 CHAR)"
     ],
     "alternatives": [
-     "JSON"
+     "VARCHAR2(4000 CHAR)",
+     "VARCHAR2(32767 CHAR)"
     ],
-    "code": "TYPE_CHOICE_NATIVE_TYPE",
+    "code": "TYPE_CHOICE_INLINE_TEXT",
     "default": "CLOB",
     "min_version": [
-     "21"
+     null,
+     null
     ],
-    "reason": "Oracle 21c+ tiene tipo JSON nativo; CLOB en versiones anteriores",
-    "source_type": "JSONB",
+    "reason": "CLOB no admite =, GROUP BY, DISTINCT ni índice B-tree y es más lento de leer y escribir; VARCHAR2(4000 CHAR) solo si todos los valores caben en 4000 caracteres; VARCHAR2(32767 CHAR) solo con MAX_STRING_SIZE=EXTENDED (oracle_max_string_size=32767)",
+    "source_type": "LONGTEXT",
     "value_adapters": [
+     null,
      null
     ]
    },
    {
     "_requires": [
+     [],
      []
     ],
     "_templates": [
-     "VARCHAR2(4000 CHAR)"
+     "VARCHAR2(4000 CHAR)",
+     "VARCHAR2(32767 CHAR)"
     ],
     "alternatives": [
-     "VARCHAR2(4000 CHAR)"
+     "VARCHAR2(4000 CHAR)",
+     "VARCHAR2(32767 CHAR)"
     ],
     "code": "TYPE_CHOICE_INLINE_TEXT",
     "default": "CLOB",
     "min_version": [
+     null,
+     null
+    ],
+    "reason": "CLOB no admite =, GROUP BY, DISTINCT ni índice B-tree y es más lento de leer y escribir; VARCHAR2(4000 CHAR) solo si todos los valores caben en 4000 caracteres; VARCHAR2(32767 CHAR) solo con MAX_STRING_SIZE=EXTENDED (oracle_max_string_size=32767)",
+    "source_type": "MEDIUMTEXT",
+    "value_adapters": [
+     null,
+     null
+    ]
+   },
+   {
+    "_requires": [
+     [],
+     []
+    ],
+    "_templates": [
+     "VARCHAR2(4000 CHAR)",
+     "VARCHAR2(32767 CHAR)"
+    ],
+    "alternatives": [
+     "VARCHAR2(4000 CHAR)",
+     "VARCHAR2(32767 CHAR)"
+    ],
+    "code": "TYPE_CHOICE_INLINE_TEXT",
+    "default": "CLOB",
+    "min_version": [
+     null,
      null
     ],
     "reason": "CLOB no admite =, GROUP BY, DISTINCT ni índice B-tree y es más lento de leer y escribir; VARCHAR2(4000 CHAR) solo si todos los valores caben en 4000 caracteres; VARCHAR2(32767 CHAR) solo con MAX_STRING_SIZE=EXTENDED (oracle_max_string_size=32767)",
     "source_type": "TEXT",
     "value_adapters": [
+     null,
      null
     ]
    },
@@ -8436,9 +8357,56 @@
      null
     ],
     "reason": "Oracle no tiene tipo de hora: texto o intervalo",
-    "source_type": "TIME WITHOUT TIME ZONE",
+    "source_type": "TIME",
     "value_adapters": [
      null
+    ]
+   },
+   {
+    "_requires": [
+     []
+    ],
+    "_templates": [
+     "TIMESTAMP{p} WITH LOCAL TIME ZONE"
+    ],
+    "alternatives": [
+     "TIMESTAMP WITH LOCAL TIME ZONE"
+    ],
+    "code": "TYPE_CHOICE_TIME_ZONE",
+    "default": "TIMESTAMP",
+    "min_version": [
+     null
+    ],
+    "reason": "TIMESTAMP de MariaDB/MySQL se guarda en UTC; WITH LOCAL TIME ZONE conserva ese comportamiento",
+    "source_type": "TIMESTAMP",
+    "value_adapters": [
+     null
+    ]
+   },
+   {
+    "_requires": [
+     [],
+     []
+    ],
+    "_templates": [
+     "NUMBER(1,0)",
+     "CHAR(1)"
+    ],
+    "alternatives": [
+     "NUMBER(1,0)",
+     "CHAR(1)"
+    ],
+    "code": "TYPE_CHOICE_BOOLEAN",
+    "default": "NUMBER(3,0)",
+    "min_version": [
+     null,
+     null
+    ],
+    "reason": "TINYINT(1) es el booleano de MariaDB/MySQL: el tipo lógico del destino solo si la columna guarda 0 y 1 (otro valor falla o se convierte en verdadero); CHAR(1) con '1'/'0', la convención de Oracle anterior a 23ai; al copiar, el booleano se convierte",
+    "source_type": "TINYINT(1)",
+    "value_adapters": [
+     null,
+     "bool_to_char"
     ]
    },
    {
@@ -8461,30 +8429,540 @@
     "value_adapters": [
      "uuid_to_bytes"
     ]
+   }
+  ],
+  "68718ab13efc": [
+   {
+    "_requires": [
+     []
+    ],
+    "_templates": [
+     "CHAR(1)"
+    ],
+    "alternatives": [
+     "CHAR(1)"
+    ],
+    "code": "TYPE_CHOICE_BOOLEAN",
+    "default": "NUMBER(1,0)",
+    "min_version": [
+     null
+    ],
+    "reason": "BIT(1) suele ser el booleano de MariaDB/MySQL (Hibernate y JPA lo usan para boolean): NUMBER(1,0) o BOOLEAN; CHAR(1) guarda el bit como '0'/'1'. Al copiar, el bit se convierte según el tipo elegido",
+    "source_type": "BIT(1)",
+    "value_adapters": [
+     null
+    ]
    },
    {
     "_requires": [
      []
     ],
     "_templates": [
-     "XMLTYPE"
+     "TIMESTAMP{p}"
     ],
     "alternatives": [
-     "XMLTYPE"
+     "TIMESTAMP"
+    ],
+    "code": "TYPE_CHOICE_FRACTIONAL_SECONDS",
+    "default": "DATE",
+    "min_version": [
+     null
+    ],
+    "reason": "DATE de Oracle no guarda fracciones de segundo: por defecto DATE si la columna no las tiene y TIMESTAMP(n) si las tiene (DATETIME(n))",
+    "source_type": "DATETIME",
+    "value_adapters": [
+     null
+    ]
+   },
+   {
+    "_requires": [
+     []
+    ],
+    "_templates": [
+     "VARCHAR2({n} CHAR) CHECK"
+    ],
+    "alternatives": [
+     "VARCHAR2(n CHAR) CHECK"
+    ],
+    "code": "TYPE_CHOICE_ENUM_CHECK",
+    "default": "VARCHAR2(255 CHAR)",
+    "min_version": [
+     null
+    ],
+    "reason": "ENUM de MariaDB/MySQL solo admite sus valores; el destino no tiene ENUM: texto sin restricción (por defecto) o texto del largo del valor más largo con CHECK (columna IN (...)), que rechaza otro valor",
+    "source_type": "ENUM",
+    "value_adapters": [
+     null
+    ]
+   },
+   {
+    "_requires": [
+     [],
+     []
+    ],
+    "_templates": [
+     "VARCHAR2(4000 CHAR)",
+     "VARCHAR2(32767 CHAR)"
+    ],
+    "alternatives": [
+     "VARCHAR2(4000 CHAR)",
+     "VARCHAR2(32767 CHAR)"
+    ],
+    "code": "TYPE_CHOICE_INLINE_TEXT",
+    "default": "CLOB",
+    "min_version": [
+     null,
+     null
+    ],
+    "reason": "CLOB no admite =, GROUP BY, DISTINCT ni índice B-tree y es más lento de leer y escribir; VARCHAR2(4000 CHAR) solo si todos los valores caben en 4000 caracteres; VARCHAR2(32767 CHAR) solo con MAX_STRING_SIZE=EXTENDED (oracle_max_string_size=32767)",
+    "source_type": "LONGTEXT",
+    "value_adapters": [
+     null,
+     null
+    ]
+   },
+   {
+    "_requires": [
+     [],
+     []
+    ],
+    "_templates": [
+     "VARCHAR2(4000 CHAR)",
+     "VARCHAR2(32767 CHAR)"
+    ],
+    "alternatives": [
+     "VARCHAR2(4000 CHAR)",
+     "VARCHAR2(32767 CHAR)"
+    ],
+    "code": "TYPE_CHOICE_INLINE_TEXT",
+    "default": "CLOB",
+    "min_version": [
+     null,
+     null
+    ],
+    "reason": "CLOB no admite =, GROUP BY, DISTINCT ni índice B-tree y es más lento de leer y escribir; VARCHAR2(4000 CHAR) solo si todos los valores caben en 4000 caracteres; VARCHAR2(32767 CHAR) solo con MAX_STRING_SIZE=EXTENDED (oracle_max_string_size=32767)",
+    "source_type": "MEDIUMTEXT",
+    "value_adapters": [
+     null,
+     null
+    ]
+   },
+   {
+    "_requires": [
+     [],
+     []
+    ],
+    "_templates": [
+     "VARCHAR2(4000 CHAR)",
+     "VARCHAR2(32767 CHAR)"
+    ],
+    "alternatives": [
+     "VARCHAR2(4000 CHAR)",
+     "VARCHAR2(32767 CHAR)"
+    ],
+    "code": "TYPE_CHOICE_INLINE_TEXT",
+    "default": "CLOB",
+    "min_version": [
+     null,
+     null
+    ],
+    "reason": "CLOB no admite =, GROUP BY, DISTINCT ni índice B-tree y es más lento de leer y escribir; VARCHAR2(4000 CHAR) solo si todos los valores caben en 4000 caracteres; VARCHAR2(32767 CHAR) solo con MAX_STRING_SIZE=EXTENDED (oracle_max_string_size=32767)",
+    "source_type": "TEXT",
+    "value_adapters": [
+     null,
+     null
+    ]
+   },
+   {
+    "_requires": [
+     []
+    ],
+    "_templates": [
+     "INTERVAL DAY TO SECOND{p}"
+    ],
+    "alternatives": [
+     "INTERVAL DAY TO SECOND"
+    ],
+    "code": "TYPE_CHOICE_NO_TIME_TYPE",
+    "default": "VARCHAR2(15)",
+    "min_version": [
+     null
+    ],
+    "reason": "Oracle no tiene tipo de hora: texto o intervalo",
+    "source_type": "TIME",
+    "value_adapters": [
+     null
+    ]
+   },
+   {
+    "_requires": [
+     []
+    ],
+    "_templates": [
+     "TIMESTAMP{p} WITH LOCAL TIME ZONE"
+    ],
+    "alternatives": [
+     "TIMESTAMP WITH LOCAL TIME ZONE"
+    ],
+    "code": "TYPE_CHOICE_TIME_ZONE",
+    "default": "TIMESTAMP",
+    "min_version": [
+     null
+    ],
+    "reason": "TIMESTAMP de MariaDB/MySQL se guarda en UTC; WITH LOCAL TIME ZONE conserva ese comportamiento",
+    "source_type": "TIMESTAMP",
+    "value_adapters": [
+     null
+    ]
+   },
+   {
+    "_requires": [
+     [],
+     []
+    ],
+    "_templates": [
+     "NUMBER(1,0)",
+     "CHAR(1)"
+    ],
+    "alternatives": [
+     "NUMBER(1,0)",
+     "CHAR(1)"
+    ],
+    "code": "TYPE_CHOICE_BOOLEAN",
+    "default": "NUMBER(3,0)",
+    "min_version": [
+     null,
+     null
+    ],
+    "reason": "TINYINT(1) es el booleano de MariaDB/MySQL: el tipo lógico del destino solo si la columna guarda 0 y 1 (otro valor falla o se convierte en verdadero); CHAR(1) con '1'/'0', la convención de Oracle anterior a 23ai; al copiar, el booleano se convierte",
+    "source_type": "TINYINT(1)",
+    "value_adapters": [
+     null,
+     "bool_to_char"
+    ]
+   },
+   {
+    "_requires": [
+     []
+    ],
+    "_templates": [
+     "RAW(16)"
+    ],
+    "alternatives": [
+     "RAW(16)"
+    ],
+    "code": "TYPE_CHOICE_VALUE_CONVERSION",
+    "default": "CHAR(36)",
+    "min_version": [
+     null
+    ],
+    "reason": "RAW(16) ocupa 16 bytes en lugar de 36; al copiar, el UUID se convierte a bytes (orden RFC 4122)",
+    "source_type": "UUID",
+    "value_adapters": [
+     "uuid_to_bytes"
+    ]
+   }
+  ],
+  "6b5325e38607": [
+   {
+    "_requires": [
+     [
+      [
+       "oracle",
+       "23"
+      ]
+     ],
+     []
+    ],
+    "_templates": [
+     "BOOLEAN",
+     "CHAR(1)"
+    ],
+    "alternatives": [
+     "BOOLEAN",
+     "CHAR(1)"
+    ],
+    "code": "TYPE_CHOICE_BOOLEAN",
+    "default": "NUMBER(1,0)",
+    "min_version": [
+     "23",
+     null
+    ],
+    "reason": "BIT(1) suele ser el booleano de MariaDB/MySQL (Hibernate y JPA lo usan para boolean): NUMBER(1,0) o BOOLEAN; CHAR(1) guarda el bit como '0'/'1'. Al copiar, el bit se convierte según el tipo elegido",
+    "source_type": "BIT(1)",
+    "value_adapters": [
+     null,
+     null
+    ]
+   },
+   {
+    "_requires": [
+     []
+    ],
+    "_templates": [
+     "TIMESTAMP{p}"
+    ],
+    "alternatives": [
+     "TIMESTAMP"
+    ],
+    "code": "TYPE_CHOICE_FRACTIONAL_SECONDS",
+    "default": "DATE",
+    "min_version": [
+     null
+    ],
+    "reason": "DATE de Oracle no guarda fracciones de segundo: por defecto DATE si la columna no las tiene y TIMESTAMP(n) si las tiene (DATETIME(n))",
+    "source_type": "DATETIME",
+    "value_adapters": [
+     null
+    ]
+   },
+   {
+    "_requires": [
+     []
+    ],
+    "_templates": [
+     "VARCHAR2({n} CHAR) CHECK"
+    ],
+    "alternatives": [
+     "VARCHAR2(n CHAR) CHECK"
+    ],
+    "code": "TYPE_CHOICE_ENUM_CHECK",
+    "default": "VARCHAR2(255 CHAR)",
+    "min_version": [
+     null
+    ],
+    "reason": "ENUM de MariaDB/MySQL solo admite sus valores; el destino no tiene ENUM: texto sin restricción (por defecto) o texto del largo del valor más largo con CHECK (columna IN (...)), que rechaza otro valor",
+    "source_type": "ENUM",
+    "value_adapters": [
+     null
+    ]
+   },
+   {
+    "_requires": [
+     [
+      [
+       "oracle",
+       "21"
+      ]
+     ]
+    ],
+    "_templates": [
+     "JSON"
+    ],
+    "alternatives": [
+     "JSON"
     ],
     "code": "TYPE_CHOICE_NATIVE_TYPE",
     "default": "CLOB",
     "min_version": [
-     null
+     "21"
     ],
-    "reason": "Oracle tiene XMLTYPE (valida el XML); CLOB lo guarda como texto",
-    "source_type": "XML",
+    "reason": "Oracle 21c+ tiene tipo JSON nativo; CLOB en versiones anteriores",
+    "source_type": "JSON",
     "value_adapters": [
      null
     ]
+   },
+   {
+    "_requires": [
+     [],
+     []
+    ],
+    "_templates": [
+     "VARCHAR2(4000 CHAR)",
+     "VARCHAR2(32767 CHAR)"
+    ],
+    "alternatives": [
+     "VARCHAR2(4000 CHAR)",
+     "VARCHAR2(32767 CHAR)"
+    ],
+    "code": "TYPE_CHOICE_INLINE_TEXT",
+    "default": "CLOB",
+    "min_version": [
+     null,
+     null
+    ],
+    "reason": "CLOB no admite =, GROUP BY, DISTINCT ni índice B-tree y es más lento de leer y escribir; VARCHAR2(4000 CHAR) solo si todos los valores caben en 4000 caracteres; VARCHAR2(32767 CHAR) solo con MAX_STRING_SIZE=EXTENDED (oracle_max_string_size=32767)",
+    "source_type": "LONGTEXT",
+    "value_adapters": [
+     null,
+     null
+    ]
+   },
+   {
+    "_requires": [
+     [],
+     []
+    ],
+    "_templates": [
+     "VARCHAR2(4000 CHAR)",
+     "VARCHAR2(32767 CHAR)"
+    ],
+    "alternatives": [
+     "VARCHAR2(4000 CHAR)",
+     "VARCHAR2(32767 CHAR)"
+    ],
+    "code": "TYPE_CHOICE_INLINE_TEXT",
+    "default": "CLOB",
+    "min_version": [
+     null,
+     null
+    ],
+    "reason": "CLOB no admite =, GROUP BY, DISTINCT ni índice B-tree y es más lento de leer y escribir; VARCHAR2(4000 CHAR) solo si todos los valores caben en 4000 caracteres; VARCHAR2(32767 CHAR) solo con MAX_STRING_SIZE=EXTENDED (oracle_max_string_size=32767)",
+    "source_type": "MEDIUMTEXT",
+    "value_adapters": [
+     null,
+     null
+    ]
+   },
+   {
+    "_requires": [
+     [],
+     []
+    ],
+    "_templates": [
+     "VARCHAR2(4000 CHAR)",
+     "VARCHAR2(32767 CHAR)"
+    ],
+    "alternatives": [
+     "VARCHAR2(4000 CHAR)",
+     "VARCHAR2(32767 CHAR)"
+    ],
+    "code": "TYPE_CHOICE_INLINE_TEXT",
+    "default": "CLOB",
+    "min_version": [
+     null,
+     null
+    ],
+    "reason": "CLOB no admite =, GROUP BY, DISTINCT ni índice B-tree y es más lento de leer y escribir; VARCHAR2(4000 CHAR) solo si todos los valores caben en 4000 caracteres; VARCHAR2(32767 CHAR) solo con MAX_STRING_SIZE=EXTENDED (oracle_max_string_size=32767)",
+    "source_type": "TEXT",
+    "value_adapters": [
+     null,
+     null
+    ]
+   },
+   {
+    "_requires": [
+     []
+    ],
+    "_templates": [
+     "INTERVAL DAY TO SECOND{p}"
+    ],
+    "alternatives": [
+     "INTERVAL DAY TO SECOND"
+    ],
+    "code": "TYPE_CHOICE_NO_TIME_TYPE",
+    "default": "VARCHAR2(15)",
+    "min_version": [
+     null
+    ],
+    "reason": "Oracle no tiene tipo de hora: texto o intervalo",
+    "source_type": "TIME",
+    "value_adapters": [
+     null
+    ]
+   },
+   {
+    "_requires": [
+     []
+    ],
+    "_templates": [
+     "TIMESTAMP{p} WITH LOCAL TIME ZONE"
+    ],
+    "alternatives": [
+     "TIMESTAMP WITH LOCAL TIME ZONE"
+    ],
+    "code": "TYPE_CHOICE_TIME_ZONE",
+    "default": "TIMESTAMP",
+    "min_version": [
+     null
+    ],
+    "reason": "TIMESTAMP de MariaDB/MySQL se guarda en UTC; WITH LOCAL TIME ZONE conserva ese comportamiento",
+    "source_type": "TIMESTAMP",
+    "value_adapters": [
+     null
+    ]
+   },
+   {
+    "_requires": [
+     [],
+     [
+      [
+       "oracle",
+       "23"
+      ]
+     ],
+     []
+    ],
+    "_templates": [
+     "NUMBER(1,0)",
+     "BOOLEAN",
+     "CHAR(1)"
+    ],
+    "alternatives": [
+     "NUMBER(1,0)",
+     "BOOLEAN",
+     "CHAR(1)"
+    ],
+    "code": "TYPE_CHOICE_BOOLEAN",
+    "default": "NUMBER(3,0)",
+    "min_version": [
+     null,
+     "23",
+     null
+    ],
+    "reason": "TINYINT(1) es el booleano de MariaDB/MySQL: el tipo lógico del destino solo si la columna guarda 0 y 1 (otro valor falla o se convierte en verdadero); CHAR(1) con '1'/'0', la convención de Oracle anterior a 23ai; al copiar, el booleano se convierte",
+    "source_type": "TINYINT(1)",
+    "value_adapters": [
+     null,
+     null,
+     "bool_to_char"
+    ]
+   },
+   {
+    "_requires": [
+     []
+    ],
+    "_templates": [
+     "RAW(16)"
+    ],
+    "alternatives": [
+     "RAW(16)"
+    ],
+    "code": "TYPE_CHOICE_VALUE_CONVERSION",
+    "default": "CHAR(36)",
+    "min_version": [
+     null
+    ],
+    "reason": "RAW(16) ocupa 16 bytes en lugar de 36; al copiar, el UUID se convierte a bytes (orden RFC 4122)",
+    "source_type": "UUID",
+    "value_adapters": [
+     "uuid_to_bytes"
+    ]
    }
   ],
-  "6cb626b10acf": [
+  "6d2fbbde52bc": [
+   {
+    "_requires": [
+     []
+    ],
+    "_templates": [
+     "NUMBER(1,0)"
+    ],
+    "alternatives": [
+     "NUMBER(1,0)"
+    ],
+    "code": "TYPE_CHOICE_BOOLEAN",
+    "default": "CHAR(1)",
+    "min_version": [
+     null
+    ],
+    "reason": "BIT(1) de PostgreSQL es una cadena de un bit (el booleano es BOOLEAN): CHAR(1) la guarda como '0'/'1'; NUMBER(1,0) o BOOLEAN, si la columna se usa como booleano. Al copiar, el bit se convierte según el tipo elegido",
+    "source_type": "BIT(1)",
+    "value_adapters": [
+     null
+    ]
+   },
    {
     "_requires": [
      []
@@ -8895,7 +9373,28 @@
     ]
    }
   ],
-  "828788862e65": [
+  "7d60e70ee938": [
+   {
+    "_requires": [
+     []
+    ],
+    "_templates": [
+     "CHAR(1)"
+    ],
+    "alternatives": [
+     "CHAR(1)"
+    ],
+    "code": "TYPE_CHOICE_BOOLEAN",
+    "default": "NUMBER(1,0)",
+    "min_version": [
+     null
+    ],
+    "reason": "BIT(1) suele ser el booleano de MariaDB/MySQL (Hibernate y JPA lo usan para boolean): NUMBER(1,0) o BOOLEAN; CHAR(1) guarda el bit como '0'/'1'. Al copiar, el bit se convierte según el tipo elegido",
+    "source_type": "BIT(1)",
+    "value_adapters": [
+     null
+    ]
+   },
    {
     "_requires": [
      []
@@ -9072,35 +9571,25 @@
    {
     "_requires": [
      [],
-     [
-      [
-       "oracle",
-       "23"
-      ]
-     ],
      []
     ],
     "_templates": [
      "NUMBER(1,0)",
-     "BOOLEAN",
      "CHAR(1)"
     ],
     "alternatives": [
      "NUMBER(1,0)",
-     "BOOLEAN",
      "CHAR(1)"
     ],
     "code": "TYPE_CHOICE_BOOLEAN",
     "default": "NUMBER(3,0)",
     "min_version": [
      null,
-     "23",
      null
     ],
     "reason": "TINYINT(1) es el booleano de MariaDB/MySQL: el tipo lógico del destino solo si la columna guarda 0 y 1 (otro valor falla o se convierte en verdadero); CHAR(1) con '1'/'0', la convención de Oracle anterior a 23ai; al copiar, el booleano se convierte",
     "source_type": "TINYINT(1)",
     "value_adapters": [
-     null,
      null,
      "bool_to_char"
     ]
@@ -9577,7 +10066,28 @@
     ]
    }
   ],
-  "8fa9c1a92621": [
+  "95707b03698e": [
+   {
+    "_requires": [
+     []
+    ],
+    "_templates": [
+     "NUMBER(1,0)"
+    ],
+    "alternatives": [
+     "NUMBER(1,0)"
+    ],
+    "code": "TYPE_CHOICE_BOOLEAN",
+    "default": "CHAR(1)",
+    "min_version": [
+     null
+    ],
+    "reason": "BIT(1) de PostgreSQL es una cadena de un bit (el booleano es BOOLEAN): CHAR(1) la guarda como '0'/'1'; NUMBER(1,0) o BOOLEAN, si la columna se usa como booleano. Al copiar, el bit se convierte según el tipo elegido",
+    "source_type": "BIT(1)",
+    "value_adapters": [
+     null
+    ]
+   },
    {
     "_requires": [
      []
@@ -9831,6 +10341,372 @@
     "source_type": "INTERVAL",
     "value_adapters": [
      "timedelta_to_micros"
+    ]
+   }
+  ],
+  "9f6fa136c21b": [
+   {
+    "_requires": [
+     []
+    ],
+    "_templates": [
+     "NUMBER(1,0)"
+    ],
+    "alternatives": [
+     "NUMBER(1,0)"
+    ],
+    "code": "TYPE_CHOICE_BOOLEAN",
+    "default": "CHAR(1)",
+    "min_version": [
+     null
+    ],
+    "reason": "BIT(1) de PostgreSQL es una cadena de un bit (el booleano es BOOLEAN): CHAR(1) la guarda como '0'/'1'; NUMBER(1,0) o BOOLEAN, si la columna se usa como booleano. Al copiar, el bit se convierte según el tipo elegido",
+    "source_type": "BIT(1)",
+    "value_adapters": [
+     null
+    ]
+   },
+   {
+    "_requires": [
+     []
+    ],
+    "_templates": [
+     "CHAR(1)"
+    ],
+    "alternatives": [
+     "CHAR(1)"
+    ],
+    "code": "TYPE_CHOICE_NATIVE_TYPE",
+    "default": "NUMBER(1,0)",
+    "min_version": [
+     null
+    ],
+    "reason": "Oracle 23ai tiene BOOLEAN nativo; NUMBER(1,0) en versiones anteriores; CHAR(1) con '1'/'0', la convención de Oracle anterior a 23ai; al copiar, el booleano se convierte",
+    "source_type": "BOOLEAN",
+    "value_adapters": [
+     "bool_to_char"
+    ]
+   },
+   {
+    "_requires": [
+     []
+    ],
+    "_templates": [
+     "VARCHAR2(4000 CHAR)"
+    ],
+    "alternatives": [
+     "VARCHAR2(4000 CHAR)"
+    ],
+    "code": "TYPE_CHOICE_INLINE_TEXT",
+    "default": "CLOB",
+    "min_version": [
+     null
+    ],
+    "reason": "CLOB no admite =, GROUP BY, DISTINCT ni índice B-tree y es más lento de leer y escribir; VARCHAR2(4000 CHAR) solo si todos los valores caben en 4000 caracteres; VARCHAR2(32767 CHAR) solo con MAX_STRING_SIZE=EXTENDED (oracle_max_string_size=32767)",
+    "source_type": "CHARACTER VARYING(MAX)",
+    "value_adapters": [
+     null
+    ]
+   },
+   {
+    "_requires": [
+     []
+    ],
+    "_templates": [
+     "VARCHAR2(4000 CHAR)"
+    ],
+    "alternatives": [
+     "VARCHAR2(4000 CHAR)"
+    ],
+    "code": "TYPE_CHOICE_INLINE_TEXT",
+    "default": "CLOB",
+    "min_version": [
+     null
+    ],
+    "reason": "CLOB no admite =, GROUP BY, DISTINCT ni índice B-tree y es más lento de leer y escribir; VARCHAR2(4000 CHAR) solo si todos los valores caben en 4000 caracteres; VARCHAR2(32767 CHAR) solo con MAX_STRING_SIZE=EXTENDED (oracle_max_string_size=32767)",
+    "source_type": "TEXT",
+    "value_adapters": [
+     null
+    ]
+   },
+   {
+    "_requires": [
+     []
+    ],
+    "_templates": [
+     "INTERVAL DAY TO SECOND{p}"
+    ],
+    "alternatives": [
+     "INTERVAL DAY TO SECOND"
+    ],
+    "code": "TYPE_CHOICE_NO_TIME_TYPE",
+    "default": "VARCHAR2(15)",
+    "min_version": [
+     null
+    ],
+    "reason": "Oracle no tiene tipo de hora: texto o intervalo",
+    "source_type": "TIME WITHOUT TIME ZONE",
+    "value_adapters": [
+     null
+    ]
+   },
+   {
+    "_requires": [
+     []
+    ],
+    "_templates": [
+     "RAW(16)"
+    ],
+    "alternatives": [
+     "RAW(16)"
+    ],
+    "code": "TYPE_CHOICE_VALUE_CONVERSION",
+    "default": "CHAR(36)",
+    "min_version": [
+     null
+    ],
+    "reason": "RAW(16) ocupa 16 bytes en lugar de 36; al copiar, el UUID se convierte a bytes (orden RFC 4122)",
+    "source_type": "UUID",
+    "value_adapters": [
+     "uuid_to_bytes"
+    ]
+   },
+   {
+    "_requires": [
+     []
+    ],
+    "_templates": [
+     "XMLTYPE"
+    ],
+    "alternatives": [
+     "XMLTYPE"
+    ],
+    "code": "TYPE_CHOICE_NATIVE_TYPE",
+    "default": "CLOB",
+    "min_version": [
+     null
+    ],
+    "reason": "Oracle tiene XMLTYPE (valida el XML); CLOB lo guarda como texto",
+    "source_type": "XML",
+    "value_adapters": [
+     null
+    ]
+   }
+  ],
+  "9fc7f8cc56cd": [
+   {
+    "_requires": [
+     []
+    ],
+    "_templates": [
+     "CHAR(1)"
+    ],
+    "alternatives": [
+     "CHAR(1)"
+    ],
+    "code": "TYPE_CHOICE_BOOLEAN",
+    "default": "NUMBER(1,0)",
+    "min_version": [
+     null
+    ],
+    "reason": "BIT(1) suele ser el booleano de MariaDB/MySQL (Hibernate y JPA lo usan para boolean): NUMBER(1,0) o BOOLEAN; CHAR(1) guarda el bit como '0'/'1'. Al copiar, el bit se convierte según el tipo elegido",
+    "source_type": "BIT(1)",
+    "value_adapters": [
+     null
+    ]
+   },
+   {
+    "_requires": [
+     []
+    ],
+    "_templates": [
+     "TIMESTAMP{p}"
+    ],
+    "alternatives": [
+     "TIMESTAMP"
+    ],
+    "code": "TYPE_CHOICE_FRACTIONAL_SECONDS",
+    "default": "DATE",
+    "min_version": [
+     null
+    ],
+    "reason": "DATE de Oracle no guarda fracciones de segundo: por defecto DATE si la columna no las tiene y TIMESTAMP(n) si las tiene (DATETIME(n))",
+    "source_type": "DATETIME",
+    "value_adapters": [
+     null
+    ]
+   },
+   {
+    "_requires": [
+     []
+    ],
+    "_templates": [
+     "VARCHAR2({n} CHAR) CHECK"
+    ],
+    "alternatives": [
+     "VARCHAR2(n CHAR) CHECK"
+    ],
+    "code": "TYPE_CHOICE_ENUM_CHECK",
+    "default": "VARCHAR2(255 CHAR)",
+    "min_version": [
+     null
+    ],
+    "reason": "ENUM de MariaDB/MySQL solo admite sus valores; el destino no tiene ENUM: texto sin restricción (por defecto) o texto del largo del valor más largo con CHECK (columna IN (...)), que rechaza otro valor",
+    "source_type": "ENUM",
+    "value_adapters": [
+     null
+    ]
+   },
+   {
+    "_requires": [
+     []
+    ],
+    "_templates": [
+     "VARCHAR2(4000 CHAR)"
+    ],
+    "alternatives": [
+     "VARCHAR2(4000 CHAR)"
+    ],
+    "code": "TYPE_CHOICE_INLINE_TEXT",
+    "default": "CLOB",
+    "min_version": [
+     null
+    ],
+    "reason": "CLOB no admite =, GROUP BY, DISTINCT ni índice B-tree y es más lento de leer y escribir; VARCHAR2(4000 CHAR) solo si todos los valores caben en 4000 caracteres; VARCHAR2(32767 CHAR) solo con MAX_STRING_SIZE=EXTENDED (oracle_max_string_size=32767)",
+    "source_type": "LONGTEXT",
+    "value_adapters": [
+     null
+    ]
+   },
+   {
+    "_requires": [
+     []
+    ],
+    "_templates": [
+     "VARCHAR2(4000 CHAR)"
+    ],
+    "alternatives": [
+     "VARCHAR2(4000 CHAR)"
+    ],
+    "code": "TYPE_CHOICE_INLINE_TEXT",
+    "default": "CLOB",
+    "min_version": [
+     null
+    ],
+    "reason": "CLOB no admite =, GROUP BY, DISTINCT ni índice B-tree y es más lento de leer y escribir; VARCHAR2(4000 CHAR) solo si todos los valores caben en 4000 caracteres; VARCHAR2(32767 CHAR) solo con MAX_STRING_SIZE=EXTENDED (oracle_max_string_size=32767)",
+    "source_type": "MEDIUMTEXT",
+    "value_adapters": [
+     null
+    ]
+   },
+   {
+    "_requires": [
+     []
+    ],
+    "_templates": [
+     "VARCHAR2(4000 CHAR)"
+    ],
+    "alternatives": [
+     "VARCHAR2(4000 CHAR)"
+    ],
+    "code": "TYPE_CHOICE_INLINE_TEXT",
+    "default": "CLOB",
+    "min_version": [
+     null
+    ],
+    "reason": "CLOB no admite =, GROUP BY, DISTINCT ni índice B-tree y es más lento de leer y escribir; VARCHAR2(4000 CHAR) solo si todos los valores caben en 4000 caracteres; VARCHAR2(32767 CHAR) solo con MAX_STRING_SIZE=EXTENDED (oracle_max_string_size=32767)",
+    "source_type": "TEXT",
+    "value_adapters": [
+     null
+    ]
+   },
+   {
+    "_requires": [
+     []
+    ],
+    "_templates": [
+     "INTERVAL DAY TO SECOND{p}"
+    ],
+    "alternatives": [
+     "INTERVAL DAY TO SECOND"
+    ],
+    "code": "TYPE_CHOICE_NO_TIME_TYPE",
+    "default": "VARCHAR2(15)",
+    "min_version": [
+     null
+    ],
+    "reason": "Oracle no tiene tipo de hora: texto o intervalo",
+    "source_type": "TIME",
+    "value_adapters": [
+     null
+    ]
+   },
+   {
+    "_requires": [
+     []
+    ],
+    "_templates": [
+     "TIMESTAMP{p} WITH LOCAL TIME ZONE"
+    ],
+    "alternatives": [
+     "TIMESTAMP WITH LOCAL TIME ZONE"
+    ],
+    "code": "TYPE_CHOICE_TIME_ZONE",
+    "default": "TIMESTAMP",
+    "min_version": [
+     null
+    ],
+    "reason": "TIMESTAMP de MariaDB/MySQL se guarda en UTC; WITH LOCAL TIME ZONE conserva ese comportamiento",
+    "source_type": "TIMESTAMP",
+    "value_adapters": [
+     null
+    ]
+   },
+   {
+    "_requires": [
+     [],
+     []
+    ],
+    "_templates": [
+     "NUMBER(1,0)",
+     "CHAR(1)"
+    ],
+    "alternatives": [
+     "NUMBER(1,0)",
+     "CHAR(1)"
+    ],
+    "code": "TYPE_CHOICE_BOOLEAN",
+    "default": "NUMBER(3,0)",
+    "min_version": [
+     null,
+     null
+    ],
+    "reason": "TINYINT(1) es el booleano de MariaDB/MySQL: el tipo lógico del destino solo si la columna guarda 0 y 1 (otro valor falla o se convierte en verdadero); CHAR(1) con '1'/'0', la convención de Oracle anterior a 23ai; al copiar, el booleano se convierte",
+    "source_type": "TINYINT(1)",
+    "value_adapters": [
+     null,
+     "bool_to_char"
+    ]
+   },
+   {
+    "_requires": [
+     []
+    ],
+    "_templates": [
+     "RAW(16)"
+    ],
+    "alternatives": [
+     "RAW(16)"
+    ],
+    "code": "TYPE_CHOICE_VALUE_CONVERSION",
+    "default": "CHAR(36)",
+    "min_version": [
+     null
+    ],
+    "reason": "RAW(16) ocupa 16 bytes en lugar de 36; al copiar, el UUID se convierte a bytes (orden RFC 4122)",
+    "source_type": "UUID",
+    "value_adapters": [
+     "uuid_to_bytes"
     ]
    }
   ],
@@ -10501,174 +11377,35 @@
     ]
    }
   ],
-  "e49b5aed5f30": [
+  "e18bca82098b": [
    {
     "_requires": [
-     []
+     [],
+     [
+      [
+       "oracle",
+       "23"
+      ]
+     ]
     ],
     "_templates": [
-     "CHAR(1)"
+     "NUMBER(1,0)",
+     "BOOLEAN"
     ],
     "alternatives": [
-     "CHAR(1)"
+     "NUMBER(1,0)",
+     "BOOLEAN"
     ],
-    "code": "TYPE_CHOICE_NATIVE_TYPE",
-    "default": "NUMBER(1,0)",
+    "code": "TYPE_CHOICE_BOOLEAN",
+    "default": "CHAR(1)",
     "min_version": [
-     null
+     null,
+     "23"
     ],
-    "reason": "Oracle 23ai tiene BOOLEAN nativo; NUMBER(1,0) en versiones anteriores; CHAR(1) con '1'/'0', la convención de Oracle anterior a 23ai; al copiar, el booleano se convierte",
-    "source_type": "BOOLEAN",
+    "reason": "BIT(1) de PostgreSQL es una cadena de un bit (el booleano es BOOLEAN): CHAR(1) la guarda como '0'/'1'; NUMBER(1,0) o BOOLEAN, si la columna se usa como booleano. Al copiar, el bit se convierte según el tipo elegido",
+    "source_type": "BIT(1)",
     "value_adapters": [
-     "bool_to_char"
-    ]
-   },
-   {
-    "_requires": [
-     []
-    ],
-    "_templates": [
-     "VARCHAR2(4000 CHAR)"
-    ],
-    "alternatives": [
-     "VARCHAR2(4000 CHAR)"
-    ],
-    "code": "TYPE_CHOICE_INLINE_TEXT",
-    "default": "CLOB",
-    "min_version": [
-     null
-    ],
-    "reason": "CLOB no admite =, GROUP BY, DISTINCT ni índice B-tree y es más lento de leer y escribir; VARCHAR2(4000 CHAR) solo si todos los valores caben en 4000 caracteres; VARCHAR2(32767 CHAR) solo con MAX_STRING_SIZE=EXTENDED (oracle_max_string_size=32767)",
-    "source_type": "CHARACTER VARYING(MAX)",
-    "value_adapters": [
-     null
-    ]
-   },
-   {
-    "_requires": [
-     []
-    ],
-    "_templates": [
-     "VARCHAR2(4000 CHAR)"
-    ],
-    "alternatives": [
-     "VARCHAR2(4000 CHAR)"
-    ],
-    "code": "TYPE_CHOICE_INLINE_TEXT",
-    "default": "CLOB",
-    "min_version": [
-     null
-    ],
-    "reason": "CLOB no admite =, GROUP BY, DISTINCT ni índice B-tree y es más lento de leer y escribir; VARCHAR2(4000 CHAR) solo si todos los valores caben en 4000 caracteres; VARCHAR2(32767 CHAR) solo con MAX_STRING_SIZE=EXTENDED (oracle_max_string_size=32767)",
-    "source_type": "TEXT",
-    "value_adapters": [
-     null
-    ]
-   },
-   {
-    "_requires": [
-     []
-    ],
-    "_templates": [
-     "INTERVAL DAY TO SECOND{p}"
-    ],
-    "alternatives": [
-     "INTERVAL DAY TO SECOND"
-    ],
-    "code": "TYPE_CHOICE_NO_TIME_TYPE",
-    "default": "VARCHAR2(15)",
-    "min_version": [
-     null
-    ],
-    "reason": "Oracle no tiene tipo de hora: texto o intervalo",
-    "source_type": "TIME WITHOUT TIME ZONE",
-    "value_adapters": [
-     null
-    ]
-   },
-   {
-    "_requires": [
-     []
-    ],
-    "_templates": [
-     "RAW(16)"
-    ],
-    "alternatives": [
-     "RAW(16)"
-    ],
-    "code": "TYPE_CHOICE_VALUE_CONVERSION",
-    "default": "CHAR(36)",
-    "min_version": [
-     null
-    ],
-    "reason": "RAW(16) ocupa 16 bytes en lugar de 36; al copiar, el UUID se convierte a bytes (orden RFC 4122)",
-    "source_type": "UUID",
-    "value_adapters": [
-     "uuid_to_bytes"
-    ]
-   },
-   {
-    "_requires": [
-     []
-    ],
-    "_templates": [
-     "XMLTYPE"
-    ],
-    "alternatives": [
-     "XMLTYPE"
-    ],
-    "code": "TYPE_CHOICE_NATIVE_TYPE",
-    "default": "CLOB",
-    "min_version": [
-     null
-    ],
-    "reason": "Oracle tiene XMLTYPE (valida el XML); CLOB lo guarda como texto",
-    "source_type": "XML",
-    "value_adapters": [
-     null
-    ]
-   }
-  ],
-  "e505e4745627": [
-   {
-    "_requires": [
-     []
-    ],
-    "_templates": [
-     "TIMESTAMP{p}"
-    ],
-    "alternatives": [
-     "TIMESTAMP"
-    ],
-    "code": "TYPE_CHOICE_FRACTIONAL_SECONDS",
-    "default": "DATE",
-    "min_version": [
-     null
-    ],
-    "reason": "DATE de Oracle no guarda fracciones de segundo: por defecto DATE si la columna no las tiene y TIMESTAMP(n) si las tiene (DATETIME(n))",
-    "source_type": "DATETIME",
-    "value_adapters": [
-     null
-    ]
-   },
-   {
-    "_requires": [
-     []
-    ],
-    "_templates": [
-     "VARCHAR2({n} CHAR) CHECK"
-    ],
-    "alternatives": [
-     "VARCHAR2(n CHAR) CHECK"
-    ],
-    "code": "TYPE_CHOICE_ENUM_CHECK",
-    "default": "VARCHAR2(255 CHAR)",
-    "min_version": [
-     null
-    ],
-    "reason": "ENUM de MariaDB/MySQL solo admite sus valores; el destino no tiene ENUM: texto sin restricción (por defecto) o texto del largo del valor más largo con CHECK (columna IN (...)), que rechaza otro valor",
-    "source_type": "ENUM",
-    "value_adapters": [
+     null,
      null
     ]
    },
@@ -10677,214 +11414,29 @@
      [
       [
        "oracle",
-       "21"
+       "23"
       ]
-     ]
-    ],
-    "_templates": [
-     "JSON"
-    ],
-    "alternatives": [
-     "JSON"
-    ],
-    "code": "TYPE_CHOICE_NATIVE_TYPE",
-    "default": "CLOB",
-    "min_version": [
-     "21"
-    ],
-    "reason": "Oracle 21c+ tiene tipo JSON nativo; CLOB en versiones anteriores",
-    "source_type": "JSON",
-    "value_adapters": [
-     null
-    ]
-   },
-   {
-    "_requires": [
-     [],
+     ],
      []
     ],
     "_templates": [
-     "VARCHAR2(4000 CHAR)",
-     "VARCHAR2(32767 CHAR)"
-    ],
-    "alternatives": [
-     "VARCHAR2(4000 CHAR)",
-     "VARCHAR2(32767 CHAR)"
-    ],
-    "code": "TYPE_CHOICE_INLINE_TEXT",
-    "default": "CLOB",
-    "min_version": [
-     null,
-     null
-    ],
-    "reason": "CLOB no admite =, GROUP BY, DISTINCT ni índice B-tree y es más lento de leer y escribir; VARCHAR2(4000 CHAR) solo si todos los valores caben en 4000 caracteres; VARCHAR2(32767 CHAR) solo con MAX_STRING_SIZE=EXTENDED (oracle_max_string_size=32767)",
-    "source_type": "LONGTEXT",
-    "value_adapters": [
-     null,
-     null
-    ]
-   },
-   {
-    "_requires": [
-     [],
-     []
-    ],
-    "_templates": [
-     "VARCHAR2(4000 CHAR)",
-     "VARCHAR2(32767 CHAR)"
-    ],
-    "alternatives": [
-     "VARCHAR2(4000 CHAR)",
-     "VARCHAR2(32767 CHAR)"
-    ],
-    "code": "TYPE_CHOICE_INLINE_TEXT",
-    "default": "CLOB",
-    "min_version": [
-     null,
-     null
-    ],
-    "reason": "CLOB no admite =, GROUP BY, DISTINCT ni índice B-tree y es más lento de leer y escribir; VARCHAR2(4000 CHAR) solo si todos los valores caben en 4000 caracteres; VARCHAR2(32767 CHAR) solo con MAX_STRING_SIZE=EXTENDED (oracle_max_string_size=32767)",
-    "source_type": "MEDIUMTEXT",
-    "value_adapters": [
-     null,
-     null
-    ]
-   },
-   {
-    "_requires": [
-     [],
-     []
-    ],
-    "_templates": [
-     "VARCHAR2(4000 CHAR)",
-     "VARCHAR2(32767 CHAR)"
-    ],
-    "alternatives": [
-     "VARCHAR2(4000 CHAR)",
-     "VARCHAR2(32767 CHAR)"
-    ],
-    "code": "TYPE_CHOICE_INLINE_TEXT",
-    "default": "CLOB",
-    "min_version": [
-     null,
-     null
-    ],
-    "reason": "CLOB no admite =, GROUP BY, DISTINCT ni índice B-tree y es más lento de leer y escribir; VARCHAR2(4000 CHAR) solo si todos los valores caben en 4000 caracteres; VARCHAR2(32767 CHAR) solo con MAX_STRING_SIZE=EXTENDED (oracle_max_string_size=32767)",
-    "source_type": "TEXT",
-    "value_adapters": [
-     null,
-     null
-    ]
-   },
-   {
-    "_requires": [
-     []
-    ],
-    "_templates": [
-     "INTERVAL DAY TO SECOND{p}"
-    ],
-    "alternatives": [
-     "INTERVAL DAY TO SECOND"
-    ],
-    "code": "TYPE_CHOICE_NO_TIME_TYPE",
-    "default": "VARCHAR2(15)",
-    "min_version": [
-     null
-    ],
-    "reason": "Oracle no tiene tipo de hora: texto o intervalo",
-    "source_type": "TIME",
-    "value_adapters": [
-     null
-    ]
-   },
-   {
-    "_requires": [
-     []
-    ],
-    "_templates": [
-     "TIMESTAMP{p} WITH LOCAL TIME ZONE"
-    ],
-    "alternatives": [
-     "TIMESTAMP WITH LOCAL TIME ZONE"
-    ],
-    "code": "TYPE_CHOICE_TIME_ZONE",
-    "default": "TIMESTAMP",
-    "min_version": [
-     null
-    ],
-    "reason": "TIMESTAMP de MariaDB/MySQL se guarda en UTC; WITH LOCAL TIME ZONE conserva ese comportamiento",
-    "source_type": "TIMESTAMP",
-    "value_adapters": [
-     null
-    ]
-   },
-   {
-    "_requires": [
-     [],
-     []
-    ],
-    "_templates": [
-     "NUMBER(1,0)",
+     "BOOLEAN",
      "CHAR(1)"
     ],
     "alternatives": [
-     "NUMBER(1,0)",
-     "CHAR(1)"
-    ],
-    "code": "TYPE_CHOICE_BOOLEAN",
-    "default": "NUMBER(3,0)",
-    "min_version": [
-     null,
-     null
-    ],
-    "reason": "TINYINT(1) es el booleano de MariaDB/MySQL: el tipo lógico del destino solo si la columna guarda 0 y 1 (otro valor falla o se convierte en verdadero); CHAR(1) con '1'/'0', la convención de Oracle anterior a 23ai; al copiar, el booleano se convierte",
-    "source_type": "TINYINT(1)",
-    "value_adapters": [
-     null,
-     "bool_to_char"
-    ]
-   },
-   {
-    "_requires": [
-     []
-    ],
-    "_templates": [
-     "RAW(16)"
-    ],
-    "alternatives": [
-     "RAW(16)"
-    ],
-    "code": "TYPE_CHOICE_VALUE_CONVERSION",
-    "default": "CHAR(36)",
-    "min_version": [
-     null
-    ],
-    "reason": "RAW(16) ocupa 16 bytes en lugar de 36; al copiar, el UUID se convierte a bytes (orden RFC 4122)",
-    "source_type": "UUID",
-    "value_adapters": [
-     "uuid_to_bytes"
-    ]
-   }
-  ],
-  "e6b369bb4b1b": [
-   {
-    "_requires": [
-     []
-    ],
-    "_templates": [
-     "CHAR(1)"
-    ],
-    "alternatives": [
+     "BOOLEAN",
      "CHAR(1)"
     ],
     "code": "TYPE_CHOICE_NATIVE_TYPE",
     "default": "NUMBER(1,0)",
     "min_version": [
+     "23",
      null
     ],
     "reason": "Oracle 23ai tiene BOOLEAN nativo; NUMBER(1,0) en versiones anteriores; CHAR(1) con '1'/'0', la convención de Oracle anterior a 23ai; al copiar, el booleano se convierte",
     "source_type": "BOOLEAN",
     "value_adapters": [
+     null,
      "bool_to_char"
     ]
    },
@@ -11395,46 +11947,92 @@
     ]
    }
   ],
-  "f39e4fcaaf17": [
+  "f3ac09bf051a": [
    {
     "_requires": [
-     []
+     [],
+     [
+      [
+       "oracle",
+       "23"
+      ]
+     ]
     ],
     "_templates": [
-     "TIMESTAMP{p}"
+     "NUMBER(1,0)",
+     "BOOLEAN"
     ],
     "alternatives": [
-     "TIMESTAMP"
+     "NUMBER(1,0)",
+     "BOOLEAN"
     ],
-    "code": "TYPE_CHOICE_FRACTIONAL_SECONDS",
-    "default": "DATE",
+    "code": "TYPE_CHOICE_BOOLEAN",
+    "default": "CHAR(1)",
     "min_version": [
-     null
+     null,
+     "23"
     ],
-    "reason": "DATE de Oracle no guarda fracciones de segundo: por defecto DATE si la columna no las tiene y TIMESTAMP(n) si las tiene (DATETIME(n))",
-    "source_type": "DATETIME",
+    "reason": "BIT(1) de PostgreSQL es una cadena de un bit (el booleano es BOOLEAN): CHAR(1) la guarda como '0'/'1'; NUMBER(1,0) o BOOLEAN, si la columna se usa como booleano. Al copiar, el bit se convierte según el tipo elegido",
+    "source_type": "BIT(1)",
     "value_adapters": [
+     null,
      null
     ]
    },
    {
     "_requires": [
+     [
+      [
+       "oracle",
+       "23"
+      ]
+     ],
      []
     ],
     "_templates": [
-     "VARCHAR2({n} CHAR) CHECK"
+     "BOOLEAN",
+     "CHAR(1)"
     ],
     "alternatives": [
-     "VARCHAR2(n CHAR) CHECK"
+     "BOOLEAN",
+     "CHAR(1)"
     ],
-    "code": "TYPE_CHOICE_ENUM_CHECK",
-    "default": "VARCHAR2(255 CHAR)",
+    "code": "TYPE_CHOICE_NATIVE_TYPE",
+    "default": "NUMBER(1,0)",
     "min_version": [
+     "23",
      null
     ],
-    "reason": "ENUM de MariaDB/MySQL solo admite sus valores; el destino no tiene ENUM: texto sin restricción (por defecto) o texto del largo del valor más largo con CHECK (columna IN (...)), que rechaza otro valor",
-    "source_type": "ENUM",
+    "reason": "Oracle 23ai tiene BOOLEAN nativo; NUMBER(1,0) en versiones anteriores; CHAR(1) con '1'/'0', la convención de Oracle anterior a 23ai; al copiar, el booleano se convierte",
+    "source_type": "BOOLEAN",
     "value_adapters": [
+     null,
+     "bool_to_char"
+    ]
+   },
+   {
+    "_requires": [
+     [],
+     []
+    ],
+    "_templates": [
+     "VARCHAR2(4000 CHAR)",
+     "VARCHAR2(32767 CHAR)"
+    ],
+    "alternatives": [
+     "VARCHAR2(4000 CHAR)",
+     "VARCHAR2(32767 CHAR)"
+    ],
+    "code": "TYPE_CHOICE_INLINE_TEXT",
+    "default": "CLOB",
+    "min_version": [
+     null,
+     null
+    ],
+    "reason": "CLOB no admite =, GROUP BY, DISTINCT ni índice B-tree y es más lento de leer y escribir; VARCHAR2(4000 CHAR) solo si todos los valores caben en 4000 caracteres; VARCHAR2(32767 CHAR) solo con MAX_STRING_SIZE=EXTENDED (oracle_max_string_size=32767)",
+    "source_type": "CHARACTER VARYING(MAX)",
+    "value_adapters": [
+     null,
      null
     ]
    },
@@ -11466,53 +12064,27 @@
    },
    {
     "_requires": [
-     [],
-     []
+     [
+      [
+       "oracle",
+       "21"
+      ]
+     ]
     ],
     "_templates": [
-     "VARCHAR2(4000 CHAR)",
-     "VARCHAR2(32767 CHAR)"
+     "JSON"
     ],
     "alternatives": [
-     "VARCHAR2(4000 CHAR)",
-     "VARCHAR2(32767 CHAR)"
+     "JSON"
     ],
-    "code": "TYPE_CHOICE_INLINE_TEXT",
+    "code": "TYPE_CHOICE_NATIVE_TYPE",
     "default": "CLOB",
     "min_version": [
-     null,
-     null
+     "21"
     ],
-    "reason": "CLOB no admite =, GROUP BY, DISTINCT ni índice B-tree y es más lento de leer y escribir; VARCHAR2(4000 CHAR) solo si todos los valores caben en 4000 caracteres; VARCHAR2(32767 CHAR) solo con MAX_STRING_SIZE=EXTENDED (oracle_max_string_size=32767)",
-    "source_type": "LONGTEXT",
+    "reason": "Oracle 21c+ tiene tipo JSON nativo; CLOB en versiones anteriores",
+    "source_type": "JSONB",
     "value_adapters": [
-     null,
-     null
-    ]
-   },
-   {
-    "_requires": [
-     [],
-     []
-    ],
-    "_templates": [
-     "VARCHAR2(4000 CHAR)",
-     "VARCHAR2(32767 CHAR)"
-    ],
-    "alternatives": [
-     "VARCHAR2(4000 CHAR)",
-     "VARCHAR2(32767 CHAR)"
-    ],
-    "code": "TYPE_CHOICE_INLINE_TEXT",
-    "default": "CLOB",
-    "min_version": [
-     null,
-     null
-    ],
-    "reason": "CLOB no admite =, GROUP BY, DISTINCT ni índice B-tree y es más lento de leer y escribir; VARCHAR2(4000 CHAR) solo si todos los valores caben en 4000 caracteres; VARCHAR2(32767 CHAR) solo con MAX_STRING_SIZE=EXTENDED (oracle_max_string_size=32767)",
-    "source_type": "MEDIUMTEXT",
-    "value_adapters": [
-     null,
      null
     ]
    },
@@ -11558,66 +12130,9 @@
      null
     ],
     "reason": "Oracle no tiene tipo de hora: texto o intervalo",
-    "source_type": "TIME",
+    "source_type": "TIME WITHOUT TIME ZONE",
     "value_adapters": [
      null
-    ]
-   },
-   {
-    "_requires": [
-     []
-    ],
-    "_templates": [
-     "TIMESTAMP{p} WITH LOCAL TIME ZONE"
-    ],
-    "alternatives": [
-     "TIMESTAMP WITH LOCAL TIME ZONE"
-    ],
-    "code": "TYPE_CHOICE_TIME_ZONE",
-    "default": "TIMESTAMP",
-    "min_version": [
-     null
-    ],
-    "reason": "TIMESTAMP de MariaDB/MySQL se guarda en UTC; WITH LOCAL TIME ZONE conserva ese comportamiento",
-    "source_type": "TIMESTAMP",
-    "value_adapters": [
-     null
-    ]
-   },
-   {
-    "_requires": [
-     [],
-     [
-      [
-       "oracle",
-       "23"
-      ]
-     ],
-     []
-    ],
-    "_templates": [
-     "NUMBER(1,0)",
-     "BOOLEAN",
-     "CHAR(1)"
-    ],
-    "alternatives": [
-     "NUMBER(1,0)",
-     "BOOLEAN",
-     "CHAR(1)"
-    ],
-    "code": "TYPE_CHOICE_BOOLEAN",
-    "default": "NUMBER(3,0)",
-    "min_version": [
-     null,
-     "23",
-     null
-    ],
-    "reason": "TINYINT(1) es el booleano de MariaDB/MySQL: el tipo lógico del destino solo si la columna guarda 0 y 1 (otro valor falla o se convierte en verdadero); CHAR(1) con '1'/'0', la convención de Oracle anterior a 23ai; al copiar, el booleano se convierte",
-    "source_type": "TINYINT(1)",
-    "value_adapters": [
-     null,
-     null,
-     "bool_to_char"
     ]
    },
    {
@@ -11639,6 +12154,27 @@
     "source_type": "UUID",
     "value_adapters": [
      "uuid_to_bytes"
+    ]
+   },
+   {
+    "_requires": [
+     []
+    ],
+    "_templates": [
+     "XMLTYPE"
+    ],
+    "alternatives": [
+     "XMLTYPE"
+    ],
+    "code": "TYPE_CHOICE_NATIVE_TYPE",
+    "default": "CLOB",
+    "min_version": [
+     null
+    ],
+    "reason": "Oracle tiene XMLTYPE (valida el XML); CLOB lo guarda como texto",
+    "source_type": "XML",
+    "value_adapters": [
+     null
     ]
    }
   ],
@@ -11748,202 +12284,6 @@
     "source_type": "UUID",
     "value_adapters": [
      null
-    ]
-   }
-  ],
-  "fa273aca193e": [
-   {
-    "_requires": [
-     []
-    ],
-    "_templates": [
-     "TIMESTAMP{p}"
-    ],
-    "alternatives": [
-     "TIMESTAMP"
-    ],
-    "code": "TYPE_CHOICE_FRACTIONAL_SECONDS",
-    "default": "DATE",
-    "min_version": [
-     null
-    ],
-    "reason": "DATE de Oracle no guarda fracciones de segundo: por defecto DATE si la columna no las tiene y TIMESTAMP(n) si las tiene (DATETIME(n))",
-    "source_type": "DATETIME",
-    "value_adapters": [
-     null
-    ]
-   },
-   {
-    "_requires": [
-     []
-    ],
-    "_templates": [
-     "VARCHAR2({n} CHAR) CHECK"
-    ],
-    "alternatives": [
-     "VARCHAR2(n CHAR) CHECK"
-    ],
-    "code": "TYPE_CHOICE_ENUM_CHECK",
-    "default": "VARCHAR2(255 CHAR)",
-    "min_version": [
-     null
-    ],
-    "reason": "ENUM de MariaDB/MySQL solo admite sus valores; el destino no tiene ENUM: texto sin restricción (por defecto) o texto del largo del valor más largo con CHECK (columna IN (...)), que rechaza otro valor",
-    "source_type": "ENUM",
-    "value_adapters": [
-     null
-    ]
-   },
-   {
-    "_requires": [
-     []
-    ],
-    "_templates": [
-     "VARCHAR2(4000 CHAR)"
-    ],
-    "alternatives": [
-     "VARCHAR2(4000 CHAR)"
-    ],
-    "code": "TYPE_CHOICE_INLINE_TEXT",
-    "default": "CLOB",
-    "min_version": [
-     null
-    ],
-    "reason": "CLOB no admite =, GROUP BY, DISTINCT ni índice B-tree y es más lento de leer y escribir; VARCHAR2(4000 CHAR) solo si todos los valores caben en 4000 caracteres; VARCHAR2(32767 CHAR) solo con MAX_STRING_SIZE=EXTENDED (oracle_max_string_size=32767)",
-    "source_type": "LONGTEXT",
-    "value_adapters": [
-     null
-    ]
-   },
-   {
-    "_requires": [
-     []
-    ],
-    "_templates": [
-     "VARCHAR2(4000 CHAR)"
-    ],
-    "alternatives": [
-     "VARCHAR2(4000 CHAR)"
-    ],
-    "code": "TYPE_CHOICE_INLINE_TEXT",
-    "default": "CLOB",
-    "min_version": [
-     null
-    ],
-    "reason": "CLOB no admite =, GROUP BY, DISTINCT ni índice B-tree y es más lento de leer y escribir; VARCHAR2(4000 CHAR) solo si todos los valores caben en 4000 caracteres; VARCHAR2(32767 CHAR) solo con MAX_STRING_SIZE=EXTENDED (oracle_max_string_size=32767)",
-    "source_type": "MEDIUMTEXT",
-    "value_adapters": [
-     null
-    ]
-   },
-   {
-    "_requires": [
-     []
-    ],
-    "_templates": [
-     "VARCHAR2(4000 CHAR)"
-    ],
-    "alternatives": [
-     "VARCHAR2(4000 CHAR)"
-    ],
-    "code": "TYPE_CHOICE_INLINE_TEXT",
-    "default": "CLOB",
-    "min_version": [
-     null
-    ],
-    "reason": "CLOB no admite =, GROUP BY, DISTINCT ni índice B-tree y es más lento de leer y escribir; VARCHAR2(4000 CHAR) solo si todos los valores caben en 4000 caracteres; VARCHAR2(32767 CHAR) solo con MAX_STRING_SIZE=EXTENDED (oracle_max_string_size=32767)",
-    "source_type": "TEXT",
-    "value_adapters": [
-     null
-    ]
-   },
-   {
-    "_requires": [
-     []
-    ],
-    "_templates": [
-     "INTERVAL DAY TO SECOND{p}"
-    ],
-    "alternatives": [
-     "INTERVAL DAY TO SECOND"
-    ],
-    "code": "TYPE_CHOICE_NO_TIME_TYPE",
-    "default": "VARCHAR2(15)",
-    "min_version": [
-     null
-    ],
-    "reason": "Oracle no tiene tipo de hora: texto o intervalo",
-    "source_type": "TIME",
-    "value_adapters": [
-     null
-    ]
-   },
-   {
-    "_requires": [
-     []
-    ],
-    "_templates": [
-     "TIMESTAMP{p} WITH LOCAL TIME ZONE"
-    ],
-    "alternatives": [
-     "TIMESTAMP WITH LOCAL TIME ZONE"
-    ],
-    "code": "TYPE_CHOICE_TIME_ZONE",
-    "default": "TIMESTAMP",
-    "min_version": [
-     null
-    ],
-    "reason": "TIMESTAMP de MariaDB/MySQL se guarda en UTC; WITH LOCAL TIME ZONE conserva ese comportamiento",
-    "source_type": "TIMESTAMP",
-    "value_adapters": [
-     null
-    ]
-   },
-   {
-    "_requires": [
-     [],
-     []
-    ],
-    "_templates": [
-     "NUMBER(1,0)",
-     "CHAR(1)"
-    ],
-    "alternatives": [
-     "NUMBER(1,0)",
-     "CHAR(1)"
-    ],
-    "code": "TYPE_CHOICE_BOOLEAN",
-    "default": "NUMBER(3,0)",
-    "min_version": [
-     null,
-     null
-    ],
-    "reason": "TINYINT(1) es el booleano de MariaDB/MySQL: el tipo lógico del destino solo si la columna guarda 0 y 1 (otro valor falla o se convierte en verdadero); CHAR(1) con '1'/'0', la convención de Oracle anterior a 23ai; al copiar, el booleano se convierte",
-    "source_type": "TINYINT(1)",
-    "value_adapters": [
-     null,
-     "bool_to_char"
-    ]
-   },
-   {
-    "_requires": [
-     []
-    ],
-    "_templates": [
-     "RAW(16)"
-    ],
-    "alternatives": [
-     "RAW(16)"
-    ],
-    "code": "TYPE_CHOICE_VALUE_CONVERSION",
-    "default": "CHAR(36)",
-    "min_version": [
-     null
-    ],
-    "reason": "RAW(16) ocupa 16 bytes en lugar de 36; al copiar, el UUID se convierte a bytes (orden RFC 4122)",
-    "source_type": "UUID",
-    "value_adapters": [
-     "uuid_to_bytes"
     ]
    }
   ],

@@ -309,6 +309,14 @@ _TINYINT1 = (
     "TINYINT(1) es el booleano de MariaDB/MySQL: el tipo lógico del destino solo si la columna guarda 0 y 1 (otro "
     "valor falla o se convierte en verdadero)"
 )
+_BIT1_MARIADB = (
+    "BIT(1) suele ser el booleano de MariaDB/MySQL (Hibernate y JPA lo usan para boolean): NUMBER(1,0) o BOOLEAN; "
+    "CHAR(1) guarda el bit como '0'/'1'. Al copiar, el bit se convierte según el tipo elegido"
+)
+_BIT1_POSTGRESQL = (
+    "BIT(1) de PostgreSQL es una cadena de un bit (el booleano es BOOLEAN): CHAR(1) la guarda como '0'/'1'; "
+    "NUMBER(1,0) o BOOLEAN, si la columna se usa como booleano. Al copiar, el bit se convierte según el tipo elegido"
+)
 
 #: (familia origen, familia destino) → tipo origen → elección.
 _CATALOG: dict[tuple[str, str], dict[str, TypeChoice]] = {
@@ -339,6 +347,10 @@ _CATALOG: dict[tuple[str, str], dict[str, TypeChoice]] = {
         "JSON": _choice("JSON", "CLOB", ("JSON",), _NATIVE, _JSON_ORACLE, _ORACLE_21),
         "LONGTEXT": _text_to_oracle("LONGTEXT"),
         "MEDIUMTEXT": _text_to_oracle("MEDIUMTEXT"),
+        # D-6 (9.3.0): el bit lo convierte el volcado por la columna destino (dump/_value_policies._bits_step)
+        "BIT(1)": _choice(
+            "BIT(1)", "NUMBER(1,0)", ("BOOLEAN", "CHAR(1)"), _BOOLEAN, _BIT1_MARIADB, (_ORACLE_23[0], None)
+        ),
         "TINYINT(1)": _choice(
             "TINYINT(1)",
             "NUMBER(3,0)",
@@ -387,6 +399,10 @@ _CATALOG: dict[tuple[str, str], dict[str, TypeChoice]] = {
         "XML": _choice("XML", "CLOB", ("XMLTYPE",), _NATIVE, _XML_ORACLE),
     },
     ("postgresql", "oracle"): {
+        # D-6 (9.3.0): el bit lo convierte el volcado por la columna destino (dump/_value_policies._bits_step)
+        "BIT(1)": _choice(
+            "BIT(1)", "CHAR(1)", ("NUMBER(1,0)", "BOOLEAN"), _BOOLEAN, _BIT1_POSTGRESQL, (None, _ORACLE_23[0])
+        ),
         "BOOLEAN": _choice(
             "BOOLEAN",
             "NUMBER(1,0)",
@@ -767,10 +783,18 @@ def raise_unavailable(
     )
 
 
-def column_key(source_type: str, *, char_length: int | None = None, display_width: int | None = None) -> str | None:
-    """Clave con parámetros de una columna (``TINYINT(1)``, ``NVARCHAR(MAX)``), o ``None`` si no la tiene (9.1.0).
+def column_key(
+    source_type: str,
+    *,
+    char_length: int | None = None,
+    display_width: int | None = None,
+    precision: int | None = None,
+) -> str | None:
+    """Clave con parámetros de una columna (``TINYINT(1)``, ``NVARCHAR(MAX)``, ``BIT(1)``), o ``None`` si no la tiene.
 
     ``char_length`` ``-1`` es el ``(max)`` de SQL Server; ``display_width``, el ancho de un entero de MariaDB/MySQL.
+    ``BIT(n)`` (D-6, 9.3.0) lleva los bits en ``char_length`` (PostgreSQL) o en ``precision`` (MariaDB/MySQL); el
+    ``BIT`` de SQL Server no tiene longitud y no da clave.
     El ``CHARACTER VARYING`` sin longitud de PostgreSQL es ``CHARACTER VARYING(MAX)``, texto sin límite como ``TEXT``
     (C-17 de R-0, 9.3.0).
     """
@@ -779,6 +803,8 @@ def column_key(source_type: str, *, char_length: int | None = None, display_widt
         return f"{base}({display_width})"
     if base == "RAW" and char_length:
         return f"RAW({char_length})"  # RAW(16) de Oracle: UUID (TY-13 C)
+    if base == "BIT" and (bits := char_length or precision):
+        return f"BIT({bits})"
     if char_length == -1 or (char_length is None and base == "CHARACTER VARYING"):
         return f"{base}(MAX)"
     return None

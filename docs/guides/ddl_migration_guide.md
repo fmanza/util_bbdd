@@ -138,6 +138,8 @@ planner = MigrationPlanner("mariadb", "oracle", type_overrides={"DATETIME": "TIM
 | MariaDB/MySQL → SQL Server (9.1.0) | `TINYINT(1)` | `SMALLINT` | `BIT`, `TINYINT` |
 | MariaDB/MySQL → Oracle (9.1.0) | `TINYINT(1)` | `NUMBER(3,0)` | `NUMBER(1,0)`, `BOOLEAN` (Oracle 23ai) |
 | SQL Server → Oracle (9.1.0) | `NVARCHAR(MAX)`, `VARCHAR(MAX)` | `CLOB` | `VARCHAR2(4000 CHAR)` |
+| MariaDB/MySQL → Oracle (9.3.0) | `BIT(1)` | `NUMBER(1,0)` | `BOOLEAN` (Oracle 23ai), `CHAR(1)` (`'0'`/`'1'`) |
+| PostgreSQL → Oracle (9.3.0) | `BIT(1)` | `CHAR(1)` (`'0'`/`'1'`) | `NUMBER(1,0)`, `BOOLEAN` (Oracle 23ai) |
 | Oracle → PostgreSQL / SQL Server / MariaDB (9.1.0) | `RAW(16)` | `BYTEA` / `VARBINARY(16)` | `UUID` / `UNIQUEIDENTIFIER` / `UUID` (MariaDB 10.7+) ⇄ |
 | PostgreSQL, SQL Server → Oracle (9.1.0) | `UUID`, `UNIQUEIDENTIFIER` | `CHAR(36)` | `RAW(16)` ⇄ |
 | PostgreSQL, SQL Server → Oracle (9.1.0) | `BOOLEAN`, `BIT` | `NUMBER(1,0)` | `CHAR(1)` (`'1'`/`'0'`) ⇄ |
@@ -156,13 +158,15 @@ alternativa `... CHECK` de un `ENUM` (9.2.0) añade `CHECK (columna IN (...))` c
 `CHECK` de conjuntos no es fiable) y sigue como texto.
 
 Los `proposals` de los avisos que no están en la tabla piden trabajo manual (`CHECK`, `CREATE TYPE … AS ENUM`, tipos
-espaciales) o ya se aplican solos según la longitud (`BIT(1)`, `VARBINARY` > 2000): siguen siendo solo texto del
+espaciales) o ya se aplican solos según la longitud (`VARBINARY` > 2000): siguen siendo solo texto del
 aviso.
 
 - La elección es por tipo origen, para todas las columnas de ese tipo (una FK y su columna referenciada reciben el
   mismo tipo). Las claves y los valores no distinguen mayúsculas ni parámetros (`"datetime(3)"` vale como `DATETIME`),
-  salvo las claves con parámetros del catálogo (9.1.0): `TINYINT(1)` y `NVARCHAR(MAX)`/`VARCHAR(MAX)` son elecciones
-  propias y ganan a la del tipo base (`{"TINYINT": "TINYINT"}` no cambia las columnas `tinyint(1)`).
+  salvo las claves con parámetros del catálogo (9.1.0): `TINYINT(1)`, `NVARCHAR(MAX)`/`VARCHAR(MAX)` y `BIT(1)` (9.3.0)
+  son elecciones propias y ganan a la del tipo base (`{"TINYINT": "TINYINT"}` no cambia las columnas `tinyint(1)`, y
+  `{"BIT(1)": "CHAR(1)"}` no cambia las `BIT(12)`). Al volcar, el bit de `BIT(1)` se convierte según el tipo
+  elegido (`'1'` → `True`, `1` o `'1'`).
 - **Fechas con zona de Oracle al volcar (9.2.1)**: `python-oracledb` entrega `TIMESTAMP WITH TIME ZONE` sin zona. Para
   copiarlo a `TIMESTAMPTZ` o `DATETIMEOFFSET` conservando el instante, usa `DumpConfig(timezone_policy="utc")`; con
   `"naive"` (por defecto) la vista previa avisa con `TYPE_TZ_LOSS`.
@@ -232,6 +236,7 @@ planner = MigrationPlanner("mariadb", "oracle", column_overrides={"PEDIDOS.BAJA"
 
   Hasta 9.2.x, `BIT(n > 1)` iba a SQL Server como `BIT` y perdía los bits. `BIT(n > 1)` de MariaDB iba a Oracle como
   `RAW`, y `BIT VARYING` iba a `VARBINARY` en SQL Server y MariaDB. El volcado de esos casos fallaba.
+  Hacia Oracle, `BIT(1)` admite otro tipo con `type_overrides` o `column_overrides` (elecciones de tipo, 9.3.0).
 - **Otros cambios de tipo por defecto en 9.3.0**:
 
   | Par | Origen | Hasta 9.2.x | Desde 9.3.0 | Motivo |

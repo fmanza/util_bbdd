@@ -773,6 +773,7 @@ class MigrationPlanner:
                         raw_column.source_type,
                         char_length=raw_column.char_length,
                         display_width=raw_column.display_width,
+                        precision=raw_column.precision,
                     ),
                     char_length=raw_column.char_length,
                     oracle_max_string_size=self._oracle_max_string_size,

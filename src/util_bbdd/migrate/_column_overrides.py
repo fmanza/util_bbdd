@@ -131,7 +131,12 @@ def resolve_column_overrides(
             source_engine,
             target_engine,
             column.source_type,
-            specific=column_key(column.source_type, char_length=column.char_length, display_width=column.display_width),
+            specific=column_key(
+                column.source_type,
+                char_length=column.char_length,
+                display_width=column.display_width,
+                precision=column.precision,
+            ),
             char_length=column.char_length,
             oracle_max_string_size=oracle_max_string_size,
         )

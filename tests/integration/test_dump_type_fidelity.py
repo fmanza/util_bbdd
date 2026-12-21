@@ -177,6 +177,10 @@ CASES: list[Case] = [
          _same(BITS_12)),
     Case("pg-varbit12-mdb", "postgresql", "mariadb", "BIT VARYING(12)", "VARCHAR(12)", f"B'{BITS_12}'",
          _same(BITS_12)),
+    # 9.3.0 (D-6): BIT(1) hacia Oracle, el tipo por defecto (CHAR(1)) y las alternativas de type_choices
+    Case("pg-bit1-char1-ora", "postgresql", "oracle", "BIT(1)", "CHAR(1)", "B'1'", _same("1")),
+    Case("pg-bit1-number-ora", "postgresql", "oracle", "BIT(1)", "NUMBER(1,0)", "B'1'", _same(1)),
+    Case("pg-bit1-bool-ora", "postgresql", "oracle", "BIT(1)", "BOOLEAN", "B'0'", lambda got: got in (False, 0)),
     Case("pg-bytea-mdb", "postgresql", "mariadb", "BYTEA", "LONGBLOB", "'\\x00ff10'::bytea",
          lambda got: bytes(got) == b"\x00\xff\x10"),
     Case("pg-text-ora", "postgresql", "oracle", "TEXT", "CLOB", "'Año ñandú'", _same("Año ñandú")),
@@ -189,6 +193,9 @@ CASES: list[Case] = [
     Case("mdb-bit1-ora", "mariadb", "oracle", "BIT(1)", "NUMBER(1,0)", "b'1'", _same(1)),
     Case("mdb-bit12-mssql", "mariadb", "mssql", "BIT(12)", "CHAR(12)", f"b'{BITS_12}'", _same(BITS_12)),
     Case("mdb-bit12-ora", "mariadb", "oracle", "BIT(12)", "CHAR(12)", f"b'{BITS_12}'", _same(BITS_12)),
+    # 9.3.0 (D-6): alternativas de la elección BIT(1) hacia Oracle (type_choices)
+    Case("mdb-bit1-bool-ora", "mariadb", "oracle", "BIT(1)", "BOOLEAN", "b'1'", lambda got: got in (True, 1)),
+    Case("mdb-bit1-char1-ora", "mariadb", "oracle", "BIT(1)", "CHAR(1)", "b'1'", _same("1")),
     # TY-13 B1 (L3.3b): TINYINT(1) hacia el tipo lógico elegido con type_overrides.
     Case("mdb-tinyint1-bool-pg", "mariadb", "postgresql", "TINYINT(1)", "BOOLEAN", "1", _same(True)),
     Case("mdb-tinyint1-bit-mssql", "mariadb", "mssql", "TINYINT(1)", "BIT", "1", lambda got: got in (True, 1)),
