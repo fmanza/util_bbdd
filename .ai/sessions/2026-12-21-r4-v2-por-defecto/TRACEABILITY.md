@@ -63,8 +63,11 @@
 ## Veredicto final
 Veredicto: GO (R-4 completado; sin release propia, va en 9.3.0)
 Pendientes al cierre:
-- D-7: ejecutar `tests/integration/test_migrate_oracle_extended_e2e.py` (Oracle `EXTENDED`, hay que volver a crear el
-  contenedor) antes de publicar 9.3.0.
+- ~~D-7: ejecutar `tests/integration/test_migrate_oracle_extended_e2e.py` (Oracle `EXTENDED`) antes de publicar 9.3.0.~~
+  **Hecho (2026-12-21, tras D-6)**: 1 passed con v2 y con v1 contra Oracle 23.26.4 Free con `MAX_STRING_SIZE=EXTENDED`
+  (`build/logs/oracle_extended_v{1,2}.txt`). El contenedor `util_bbdd_bench_oracle_ext` no hubo que recrearlo: estaba
+  parado. El primer `docker start` falló con `ORA-00445` (TMON no arrancó en 120 s: VM de Docker de 8 GB con swap en
+  uso) y el segundo arrancó en 40 s.
 - R-5: retirar v1 en la versión siguiente a 9.3.0, en una sesión propia.
 - D-5 de la sesión de correcciones: `BIT(n > 1)` → `BIT` de SQL Server (conversión de valores en el volcado).
 - De la ola 16, sin cambios:

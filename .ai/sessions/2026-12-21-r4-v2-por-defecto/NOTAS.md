@@ -21,7 +21,8 @@
   logger: ahora tiene `self.logger` (regla de logging de SHARED).
 - **D-6**: R-5 en la versión siguiente a 9.3.0. Así figura en el CHANGELOG (`### Deprecated`), en la guía y en el texto
   del aviso.
-- **D-7**: la prueba de Oracle `EXTENDED` no se ha ejecutado. Pendiente antes de publicar 9.3.0.
+- **D-7**: la prueba de Oracle `EXTENDED` no se ejecutó en R-4. Se ejecutó el 2026-12-21, tras D-6: 1 passed con v2 y con
+  v1 (ver `TRACEABILITY.md`).
 
 ## Verificaciones
 
