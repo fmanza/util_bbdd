@@ -59,6 +59,9 @@
 - Contradicciones de R-0: `../2026-12-21-r0-contradicciones/`. Tres olas `fix(migrate)`: DDL inválido o con pérdida
   (`523db00a`), avisos coherentes entre pares (`2496d6b9`) y decisiones de diseño (`54314445`: fracciones, instantes,
   `NCLOB`, elecciones nuevas). C-15, C-19 y C-4b sin cambios; `type_choices` compatible con 9.2.1. En `[Unreleased]`.
+- R-1 de TY-11: `../2026-12-21-r1-canonical-type/`. `BIT(n)` de PostgreSQL a MariaDB/MySQL (`08bf9ae2`, en
+  `[Unreleased]`), puerta de equivalencia G-1 a G-4 sin BD (`9cedd5ad`) y `migrate/_types/` privado con
+  `CanonicalType` y `TypeCapabilities` (`2a8be1cf`). Siguiente: R-2.
 
 ## Artefactos generados
 | Artefacto | Ruta | Estado |
@@ -73,6 +76,7 @@
 | Fix ORA-24816 (Oracle 11) | `.ai/sessions/2026-12-20-fix-oracle11-clob/` | completado (en `[Unreleased]`, 9.3.0) |
 | B-5 (P-06) `LOAD DATA LOCAL` | `.ai/sessions/2026-12-20-p06-load-data-local/` | S-1 remediado (9.3.0); B-5 cerrado sin código |
 | Contradicciones de R-0 | `.ai/sessions/2026-12-21-r0-contradicciones/` | completado (en `[Unreleased]`, 9.3.0) |
+| R-1 de TY-11 | `.ai/sessions/2026-12-21-r1-canonical-type/` | completado (D-4 en `[Unreleased]`, 9.3.0) |
 
 ## Veredicto final
 Veredicto: GO (aprobado el 2026-12-20; D-1 = b, D-2 a D-6 según recomendación)
