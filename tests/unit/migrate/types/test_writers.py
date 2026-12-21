@@ -30,14 +30,17 @@ from util_bbdd.migrate._types.writers._common import Message, source_base
 from util_bbdd.migrate.ir.models import CanonicalColumn, CanonicalTable
 from util_bbdd.migrate.planner import MigrationPlanner
 from util_bbdd.migrate.transformers._base_transformer import BaseTransformer
+from util_bbdd.migrate.transformers.mariadb_to_oracle import MariaDBToOracleTransformer
 from util_bbdd.migrate.transformers.mariadb_to_postgresql import MariaDBToPostgreSQLTransformer
 from util_bbdd.migrate.transformers.mariadb_to_sqlserver import MariaDBToSQLServerTransformer
 from util_bbdd.migrate.transformers.oracle_to_mariadb import OracleToMariaDBTransformer
 from util_bbdd.migrate.transformers.oracle_to_postgresql import OracleToPostgreSQLTransformer
 from util_bbdd.migrate.transformers.oracle_to_sqlserver import OracleToSQLServerTransformer
 from util_bbdd.migrate.transformers.postgresql_to_mariadb import PostgreSQLToMariaDBTransformer
+from util_bbdd.migrate.transformers.postgresql_to_oracle import PostgreSQLToOracleTransformer
 from util_bbdd.migrate.transformers.postgresql_to_sqlserver import PostgreSQLToSQLServerTransformer
 from util_bbdd.migrate.transformers.sqlserver_to_mariadb import SQLServerToMariaDBTransformer
+from util_bbdd.migrate.transformers.sqlserver_to_oracle import SQLServerToOracleTransformer
 from util_bbdd.migrate.transformers.sqlserver_to_postgresql import SQLServerToPostgreSQLTransformer
 
 pytestmark = pytest.mark.unit
@@ -55,6 +58,19 @@ def _to_mariadb(source: str) -> Callable[[WriterOptions], BaseTransformer]:
     return lambda o: PostgreSQLToMariaDBTransformer(numeric_fallback=o.numeric_fallback, charset=o.charset)
 
 
+def _to_oracle(source: str) -> Callable[[WriterOptions], BaseTransformer]:
+    def factory(options: WriterOptions) -> BaseTransformer:
+        if source == "postgresql":
+            transformer: Any = PostgreSQLToOracleTransformer(numeric_fallback=options.numeric_fallback)
+        else:
+            transformer = SQLServerToOracleTransformer() if source == "sqlserver" else MariaDBToOracleTransformer()
+        semantics, size = options.oracle_length_semantics, options.oracle_max_string_size
+        result: BaseTransformer = transformer.configure_oracle_text(length_semantics=semantics, max_string_size=size)
+        return result
+
+    return factory
+
+
 #: (origen, destino) → transformer de v1 con las opciones del planificador (fallbacks ya resueltos para el destino).
 _TRANSFORMERS: dict[tuple[str, str], Callable[[WriterOptions], BaseTransformer]] = {
     ("oracle", "postgresql"): lambda o: OracleToPostgreSQLTransformer(number_fallback=o.number_fallback),
@@ -66,9 +82,16 @@ _TRANSFORMERS: dict[tuple[str, str], Callable[[WriterOptions], BaseTransformer]]
     ("mysql", "sqlserver"): lambda _o: MariaDBToSQLServerTransformer(),
     ("postgresql", "sqlserver"): lambda o: PostgreSQLToSQLServerTransformer(numeric_fallback=o.numeric_fallback),
     **{(s, t): _to_mariadb(s) for t in ("mariadb", "mysql") for s in ("oracle", "sqlserver", "postgresql")},
+    **{(s, "oracle"): _to_oracle(s) for s in ("mariadb", "mysql", "sqlserver", "postgresql")},
 }
 #: Charset y display width de INT que cambian algo hacia MariaDB/MySQL (además de los por defecto, utf8mb4 y 11).
 _MARIADB_OPTIONS = [{"charset": "latin1", "int_display_width": 0}, {"charset": "utf8mb3", "int_display_width": 4}]
+#: ``MAX_STRING_SIZE`` y semántica de longitud hacia Oracle (además de los por defecto, 4000 y CHAR).
+_ORACLE_OPTIONS = [
+    {"oracle_max_string_size": 32767},
+    {"oracle_length_semantics": "BYTE"},
+    {"oracle_max_string_size": 32767, "oracle_length_semantics": "BYTE"},
+]
 #: Tipos que v1 no conoce en algún destino y nombres con parámetros dentro o en minúsculas.
 _EXTRA: dict[str, list[str]] = {
     "oracle": [
@@ -112,7 +135,7 @@ _MAX_LENGTH: dict[tuple[str, str], int] = {
     **{("sqlserver", t): 8000 for t in ("CHAR", "VARCHAR", "BINARY", "VARBINARY")},
     **{("sqlserver", t): 4000 for t in ("NCHAR", "NVARCHAR")},
 }
-_LENGTHS = (1, 40, 255, 2000, 4000, 4001, 8000, 8001, 16383, 32767, 65535, 70000)
+_LENGTHS = (1, 40, 255, 1000, 1001, 2000, 4000, 4001, 8000, 8001, 8191, 8192, 16383, 32767, 65535, 70000)
 _DECIMALS = [
     {"precision": p, "scale": s}
     for p, s in ((1, 0), (2, 0), (3, 0), (4, 0), (5, 0), (9, 0), (10, 0), (18, 0), (19, 0), (20, 0), (10, 2), (5, -2))
@@ -225,9 +248,14 @@ def _cases() -> list[Any]:
             options = [dataclasses.replace(first, numeric_fallback=numeric[n]) for n in numeric]
         if target in ("mariadb", "mysql"):
             options += [dataclasses.replace(first, **extra) for extra in _MARIADB_OPTIONS]
+        if target == "oracle":
+            options += [dataclasses.replace(first, **extra) for extra in _ORACLE_OPTIONS]
         cases += [
             pytest.param(
-                source, target, o, id=f"{source}-{target}-{o.number_fallback}-{o.numeric_fallback}-{o.charset}"
+                source,
+                target,
+                o,
+                id=f"{source}-{target}-{o.number_fallback}-{o.numeric_fallback}-{o.charset}-{o.oracle_max_string_size}{o.oracle_length_semantics}",
             )
             for o in options
         ]
@@ -239,6 +267,7 @@ def test_every_v2_target_is_compared() -> None:
     assert {s for s, t in _TRANSFORMERS if t == "sqlserver"} == set(_ENGINES) - {"sqlserver"}
     # Entre MariaDB y MySQL no hay escritor (el tipo completo pasa tal cual).
     assert {s for s, t in _TRANSFORMERS if t == "mysql"} == set(_ENGINES) - {"mariadb", "mysql"}
+    assert {s for s, t in _TRANSFORMERS if t == "oracle"} == set(_ENGINES) - {"oracle"}
 
 
 @pytest.mark.parametrize(("source", "target", "options"), _cases())
@@ -317,6 +346,21 @@ def test_length_over_the_limit_explains_itself() -> None:
     assert [w.message for w in result.warnings] == [
         "VARCHAR(20000) supera el máximo de MariaDB/MySQL (16383 en utf8mb4); mapeado a LONGTEXT"
     ]
+
+
+def test_oracle_length_exceeded_proposes_the_extended_type() -> None:
+    """Por encima del límite de ``STANDARD``: el LOB, con el tipo que tendría con ``MAX_STRING_SIZE=EXTENDED``."""
+    result = _write("sqlserver", "oracle", _column(1, "NVARCHAR", {"char_length": 3000}))
+    assert result.target_type == "NCLOB"
+    assert result.ddl_comment == "-- AVISO: NVARCHAR(3000) → NCLOB (supera el límite de NVARCHAR2 en Oracle (2000))"
+    [warning] = result.warnings
+    assert (warning.code, warning.proposals) == ("ORACLE_LENGTH_EXCEEDED", ("NVARCHAR2(3000)",))
+    result = _write("mariadb", "oracle", _column(1, "VARCHAR", {"char_length": 5000}))
+    assert result.target_type == "CLOB"
+    assert result.warnings[0].proposals == ("VARCHAR2(5000 CHAR)",)
+    assert _write("postgresql", "oracle", _column(1, "CHARACTER VARYING", {"char_length": 1001})).warnings[
+        0
+    ].severity == ("INFO")
 
 
 def test_oracle_national_text_keeps_utf8mb4_in_mariadb() -> None:
