@@ -62,6 +62,9 @@
 - R-1 de TY-11: `../2026-12-21-r1-canonical-type/`. `BIT(n)` de PostgreSQL a MariaDB/MySQL (`08bf9ae2`, en
   `[Unreleased]`), puerta de equivalencia G-1 a G-4 sin BD (`9cedd5ad`) y `migrate/_types/` privado con
   `CanonicalType` y `TypeCapabilities` (`2a8be1cf`). Siguiente: R-2.
+- R-2 de TY-11: `../2026-12-21-r2-type-readers/`. Lectores IR → `CanonicalType` (`0e048776`) con sondas gemelas
+  (`ad888d93`) y prueba de suficiencia frente a v1 (15 distinciones del origen). Dos incoherencias de v1 anotadas para
+  un `fix`. Siguiente: R-3.
 
 ## Artefactos generados
 | Artefacto | Ruta | Estado |
@@ -77,6 +80,7 @@
 | B-5 (P-06) `LOAD DATA LOCAL` | `.ai/sessions/2026-12-20-p06-load-data-local/` | S-1 remediado (9.3.0); B-5 cerrado sin código |
 | Contradicciones de R-0 | `.ai/sessions/2026-12-21-r0-contradicciones/` | completado (en `[Unreleased]`, 9.3.0) |
 | R-1 de TY-11 | `.ai/sessions/2026-12-21-r1-canonical-type/` | completado (D-4 en `[Unreleased]`, 9.3.0) |
+| R-2 de TY-11 | `.ai/sessions/2026-12-21-r2-type-readers/` | completado (sin cambio funcional) |
 
 ## Veredicto final
 Veredicto: GO (aprobado el 2026-12-20; D-1 = b, D-2 a D-6 según recomendación)
