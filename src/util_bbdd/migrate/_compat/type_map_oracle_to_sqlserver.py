@@ -54,7 +54,8 @@ ORACLE_TO_SQLSERVER: dict[str, TypeMappingSQLServer] = {
     "DECIMAL": TypeMappingSQLServer("DECIMAL", "DECIMAL"),
     # ── Punto flotante ────────────────────────────────────────────────────────
     "FLOAT": TypeMappingSQLServer("FLOAT", "FLOAT"),
-    "REAL": TypeMappingSQLServer("REAL", "REAL"),
+    # REAL es de 8 bytes en el origen (FLOAT(63) en Oracle; DOUBLE en MariaDB/MySQL): corrección F-3, 9.3.0
+    "REAL": TypeMappingSQLServer("REAL", "FLOAT(53)"),
     "DOUBLE PRECISION": TypeMappingSQLServer("DOUBLE PRECISION", "FLOAT(53)"),
     "BINARY_FLOAT": TypeMappingSQLServer(
         "BINARY_FLOAT",
@@ -132,10 +133,8 @@ ORACLE_TO_SQLSERVER: dict[str, TypeMappingSQLServer] = {
         "XMLTYPE",
         "XML",
         warning_msg="XMLType mapeado a XML nativo de SQL Server (propuesta A)",
-        severity="WARNING",
+        severity="INFO",
         proposals=("XML", "NVARCHAR(MAX)"),
-        ddl_comment="-- AVISO: XMLType → XML [A] | NVARCHAR(MAX) [B]",
-        requires_ddl_comment=True,
     ),
     # ROWID/UROWID: columna omitida — sin equivalente semántico
     "ROWID": TypeMappingSQLServer(
@@ -199,15 +198,8 @@ def resolve_number_type_sqlserver(
         return f"NUMERIC({precision},{effective_scale})", None
 
     # scale == 0: tipo entero según precisión
-    if precision <= 2:
-        # NUMBER(1,0)/NUMBER(2,0) Oracle es con signo (rango con signo, p. ej. -99..99);
-        # TINYINT de SQL Server es unsigned (0..255) — un valor negativo real desborda
-        # silenciosamente sin este aviso (ver AUDIT_CODE CMP-01, 2026-09-22).
-        comment = (
-            f"-- AVISO: NUMBER({precision},0) Oracle con signo → TINYINT SQL Server "
-            "unsigned (0-255); revisar valores negativos"
-        )
-        return "TINYINT", comment
+    # NUMBER(1..4,0): SMALLINT. NUMBER(1,0)/NUMBER(2,0) tienen signo (-99..99) y TINYINT de SQL Server es 0..255: hasta
+    # 9.2.x salían como TINYINT con un aviso y un negativo fallaba al cargar (C-5 de R-0, 9.3.0; como desde MariaDB).
     if precision <= 4:
         return "SMALLINT", None
     if precision <= 9:

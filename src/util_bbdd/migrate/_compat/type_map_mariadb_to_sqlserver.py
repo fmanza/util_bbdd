@@ -32,13 +32,16 @@ MARIADB_TO_SQLSERVER: dict[str, TypeMappingMariaToSQLServer] = {
     "FLOAT": TypeMappingMariaToSQLServer("FLOAT", "REAL"),
     "DOUBLE": TypeMappingMariaToSQLServer("DOUBLE", "FLOAT(53)"),
     "DOUBLE PRECISION": TypeMappingMariaToSQLServer("DOUBLE PRECISION", "FLOAT(53)"),
-    "REAL": TypeMappingMariaToSQLServer("REAL", "REAL"),
+    # REAL es de 8 bytes en el origen (FLOAT(63) en Oracle; DOUBLE en MariaDB/MySQL): corrección F-3, 9.3.0
+    "REAL": TypeMappingMariaToSQLServer("REAL", "FLOAT(53)"),
+    # BIT(1) → BIT sin aviso (lo resuelve el transformer); BIT(n > 1) → CHAR(n) con la cadena de bits ('0101…'):
+    # SQL Server no tiene cadenas de bits (D-5, 9.3.0; antes BIT, que perdía los bits)
     "BIT": TypeMappingMariaToSQLServer(
         "BIT",
-        "BIT",
-        warning_msg="BIT(n>1) MariaDB (n bits) → BIT SQL Server (1 bit solo); revisar si n>1",
+        "CHAR",
+        warning_msg="BIT(n) MariaDB (cadena de bits) mapeado a CHAR(n) SQL Server; almacena representación '0'/'1'",
         severity="WARNING",
-        ddl_comment="-- AVISO: BIT(n>1) MariaDB → BIT SQL Server (solo 1 bit)",
+        ddl_comment="-- AVISO: BIT(n) → CHAR(n); almacena representación textual de bits",
         requires_ddl_comment=True,
     ),
     # ── Strings ──────────────────────────────────────────────────────────────────

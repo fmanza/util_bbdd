@@ -77,7 +77,7 @@ La definición de las vistas se lee con `OBJECT_DEFINITION` (`sys.views`), sin e
 | Dependencia | Propósito | Requerida | Comportamiento sin ella |
 |---|---|---|---|
 | `SyncDatabaseManager` con engine SQL Server | Acceso a catálogos | Sí | Extracción imposible |
-| `pymssql` (extra `util_bbdd[sqlserver]`, por defecto) o `pyodbc` (extra `util_bbdd[sqlserver-odbc]`), según el parámetro `driver` del manager | Driver del manager sync de SQL Server | Sí | `DriverError` al crear el manager |
+| `pymssql` (extra `util_bbdd[sqlserver]`, por defecto) `pyodbc` (extra `util_bbdd[sqlserver-odbc]`) o `mssql_python` (extra `util_bbdd[sqlserver-mssql-python]`, 9.3.0), según el parámetro `driver` del manager | Driver del manager sync de SQL Server | Sí | `DriverError` al crear el manager |
 
 ## 5. Ejemplos Relacionados
 

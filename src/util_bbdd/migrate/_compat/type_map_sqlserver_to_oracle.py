@@ -98,10 +98,10 @@ SQLSERVER_TO_ORACLE: dict[str, TypeMappingSQLServerToOracle] = {
     ),
     "NTEXT": TypeMappingSQLServerToOracle(
         "NTEXT",
-        "CLOB",
-        warning_msg="NTEXT SQL Server (obsoleto desde 2005) mapeado a CLOB Oracle",
+        "NCLOB",
+        warning_msg="NTEXT SQL Server (obsoleto desde 2005) mapeado a NCLOB Oracle",
         severity="WARNING",
-        ddl_comment="-- AVISO: NTEXT SQL Server obsoleto → CLOB Oracle",
+        ddl_comment="-- AVISO: NTEXT SQL Server obsoleto → NCLOB Oracle",
         requires_ddl_comment=True,
     ),
     # ── Fecha y hora ─────────────────────────────────────────────────────────────
@@ -132,7 +132,7 @@ SQLSERVER_TO_ORACLE: dict[str, TypeMappingSQLServerToOracle] = {
     "DATETIME2": TypeMappingSQLServerToOracle(
         "DATETIME2",
         "TIMESTAMP",
-        warning_msg="DATETIME2 SQL Server mapeado a TIMESTAMP Oracle; hasta 7 decimales → Oracle soporta 9",
+        warning_msg="DATETIME2 SQL Server mapeado a TIMESTAMP Oracle con las mismas fracciones (hasta 7; Oracle admite 9)",
         severity="INFO",
     ),
     "SMALLDATETIME": TypeMappingSQLServerToOracle(
@@ -187,8 +187,9 @@ SQLSERVER_TO_ORACLE: dict[str, TypeMappingSQLServerToOracle] = {
     "UNIQUEIDENTIFIER": TypeMappingSQLServerToOracle(
         "UNIQUEIDENTIFIER",
         "CHAR(36)",
-        warning_msg="UNIQUEIDENTIFIER SQL Server mapeado a CHAR(36) (formato 8-4-4-4-12 en Oracle)",
+        warning_msg="UNIQUEIDENTIFIER SQL Server mapeado a CHAR(36) Oracle (formato 8-4-4-4-12); RAW(16) es alternativa compacta",
         severity="INFO",
+        proposals=("CHAR(36)", "RAW(16)"),
     ),
     "XML": TypeMappingSQLServerToOracle(
         "XML",

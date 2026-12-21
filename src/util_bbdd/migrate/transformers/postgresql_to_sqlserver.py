@@ -23,6 +23,7 @@ from ..ir.models import (
     MigrationWarning,
 )
 from ._base_transformer import BaseTransformer
+from ._sqlserver_limits import VARBINARY_MAX as _SS_VARCHAR_MAX, too_long
 
 # NVARCHAR máximo en SQL Server sin MAX
 _SS_NVARCHAR_MAX: int = 4000
@@ -41,6 +42,7 @@ class PostgreSQLToSQLServerTransformer(BaseTransformer):
 
     MAX_IDENTIFIER_LENGTH = MAX_SQLSERVER_IDENTIFIER_LENGTH
     _TARGET_DIALECT = "SQL Server"
+    _TARGET_FAMILY = "sqlserver"
 
     def _transform_view(self, view: CanonicalView) -> CanonicalView:
         result = deepcopy(view)
@@ -110,25 +112,13 @@ class PostgreSQLToSQLServerTransformer(BaseTransformer):
             )
             return new_col
 
+        if pg_base == "BIT" and (col.char_length or 1) == 1:
+            new_col.target_type = "BIT"  # BIT(1) es exacto en SQL Server: sin aviso (D-5, 9.3.0)
+            return new_col
         target_type = self._resolve_ss_type(table_name, new_col, pg_base, mapping.target_type)
         new_col.target_type = target_type
 
-        if mapping.requires_ddl_comment and mapping.ddl_comment:
-            new_col.ddl_comment = mapping.ddl_comment
-
-        if mapping.warning_msg:
-            new_col.warnings.append(
-                MigrationWarning(
-                    table=table_name,
-                    column=col.name,
-                    category="TYPE",
-                    source_type=col.source_type,
-                    target_type=target_type,
-                    message=mapping.warning_msg,
-                    severity=mapping.severity,
-                    proposals=mapping.proposals,
-                )
-            )
+        self._add_mapping_warning(table_name, col, new_col, mapping)
 
         return new_col
 
@@ -145,45 +135,44 @@ class PostgreSQLToSQLServerTransformer(BaseTransformer):
             if col.char_length is None:
                 return "NVARCHAR(MAX)"
             if col.char_length > _SS_NVARCHAR_MAX:
-                col.ddl_comment = (
-                    f"-- AVISO: CHARACTER VARYING({col.char_length}) → NVARCHAR(MAX) "
-                    f"(supera límite NVARCHAR {_SS_NVARCHAR_MAX})"
+                # El mismo texto que desde Oracle y MariaDB (C-8 de R-0, 9.3.0)
+                return self._too_long(
+                    table_name, col, f"CHARACTER VARYING({col.char_length})", "NVARCHAR(MAX)", _SS_NVARCHAR_MAX
                 )
-                col.warnings.append(
-                    MigrationWarning(
-                        table=table_name,
-                        column=col.original_name,
-                        category="TYPE",
-                        source_type=f"CHARACTER VARYING({col.char_length})",
-                        target_type="NVARCHAR(MAX)",
-                        message=(
-                            f"CHARACTER VARYING({col.char_length}) supera límite NVARCHAR "
-                            f"({_SS_NVARCHAR_MAX}); mapeado a NVARCHAR(MAX)"
-                        ),
-                        severity="WARNING",
-                    )
-                )
-                return "NVARCHAR(MAX)"
             return f"NVARCHAR({col.char_length})"
 
         if pg_base == "CHARACTER":
-            return f"NCHAR({col.char_length or 1})"
+            length = col.char_length or 1
+            if length > _SS_NVARCHAR_MAX:
+                # NCHAR admite hasta 4000: hasta 9.2.x, CHARACTER(5000) daba DDL inválido (§ 3.3 de R-0, 9.3.0)
+                return self._too_long(table_name, col, f"CHARACTER({length})", "NVARCHAR(MAX)", _SS_NVARCHAR_MAX)
+            return f"NCHAR({length})"
 
         if pg_base in ("NUMERIC", "DECIMAL"):
-            if col.precision is None and self._numeric_fallback is not None:
-                return self._numeric_fallback  # NUMERIC sin precisión: numeric_fallback del planificador (9.1.0)
+            if col.precision is None:
+                # NUMERIC sin precisión: numeric_fallback del planificador (9.1.0); con aviso desde 9.3.0 (C-4a)
+                target = self._numeric_fallback or f"NUMERIC(38,{col.scale if col.scale is not None else 10})"
+                return self._numeric_without_precision(table_name, col, target, col.warnings)
             p = col.precision or 38
             s = col.scale if col.scale is not None else 10
             return f"NUMERIC({p},{s})"
 
-        if pg_base == "BIT VARYING":
-            # VARBINARY(ceil(n/8)); mínimo 1 byte
+        if pg_base in ("BIT", "BIT VARYING"):
+            # La cadena de bits como texto: BIT(n > 1) → CHAR(n), BIT VARYING(n) → VARCHAR(n); por encima de 8000,
+            # VARCHAR(MAX) con aviso (D-5, 9.3.0; antes BIT, que perdía los bits, y VARBINARY)
             length = col.char_length or 1
-            byte_len = max(1, (length + 7) // 8)
-            return f"VARBINARY({byte_len})"
+            if length > _SS_VARCHAR_MAX:
+                return self._too_long(table_name, col, f"{pg_base}({length})", "VARCHAR(MAX)", _SS_VARCHAR_MAX)
+            return f"{'CHAR' if pg_base == 'BIT' else 'VARCHAR'}({length})"
 
         # Tipos fijos (ss_base ya contiene el tipo completo, ej. "NVARCHAR(MAX)", "DATETIME2(6)")
         return ss_base
+
+    @staticmethod
+    def _too_long(table_name: str, col: CanonicalColumn, source: str, target: str, limit: int) -> str:
+        """``target`` con su aviso y comentario: ``source`` supera ``limit`` en SQL Server."""
+        col.ddl_comment = f"-- AVISO: {source} → {target} (supera el límite de SQL Server {limit})"
+        return too_long(table_name, col.original_name, source, target, limit, col.warnings)
 
 
 __all__: list[str] = ["PostgreSQLToSQLServerTransformer"]

@@ -1,0 +1,296 @@
+{
+ "mariadb->oracle": {
+  "DATETIME": [
+   "DATE",
+   "TIMESTAMP"
+  ],
+  "ENUM": [
+   "VARCHAR2(255 CHAR)",
+   "VARCHAR2(n CHAR) CHECK"
+  ],
+  "JSON": [
+   "CLOB",
+   "JSON"
+  ],
+  "LONGTEXT": [
+   "CLOB",
+   "VARCHAR2(4000 CHAR)",
+   "VARCHAR2(32767 CHAR)"
+  ],
+  "MEDIUMTEXT": [
+   "CLOB",
+   "VARCHAR2(4000 CHAR)",
+   "VARCHAR2(32767 CHAR)"
+  ],
+  "TEXT": [
+   "CLOB",
+   "VARCHAR2(4000 CHAR)",
+   "VARCHAR2(32767 CHAR)"
+  ],
+  "TIME": [
+   "VARCHAR2(15)",
+   "INTERVAL DAY TO SECOND"
+  ],
+  "TIMESTAMP": [
+   "TIMESTAMP",
+   "TIMESTAMP WITH LOCAL TIME ZONE"
+  ],
+  "TINYINT(1)": [
+   "NUMBER(3,0)",
+   "NUMBER(1,0)",
+   "BOOLEAN"
+  ]
+ },
+ "mariadb->postgresql": {
+  "ENUM": [
+   "TEXT",
+   "VARCHAR(n) CHECK"
+  ],
+  "JSON": [
+   "JSONB",
+   "JSON"
+  ],
+  "TIMESTAMP": [
+   "TIMESTAMPTZ",
+   "TIMESTAMP"
+  ],
+  "TINYINT(1)": [
+   "SMALLINT",
+   "BOOLEAN"
+  ]
+ },
+ "mariadb->sqlserver": {
+  "ENUM": [
+   "NVARCHAR(255)",
+   "NVARCHAR(n) CHECK"
+  ],
+  "JSON": [
+   "NVARCHAR(MAX)",
+   "JSON"
+  ],
+  "LONGTEXT": [
+   "NVARCHAR(MAX)",
+   "VARCHAR(MAX)"
+  ],
+  "MEDIUMTEXT": [
+   "NVARCHAR(MAX)",
+   "VARCHAR(MAX)"
+  ],
+  "TEXT": [
+   "NVARCHAR(MAX)",
+   "VARCHAR(MAX)"
+  ],
+  "TIMESTAMP": [
+   "DATETIME2",
+   "DATETIMEOFFSET"
+  ],
+  "TINYINT": [
+   "SMALLINT",
+   "TINYINT"
+  ],
+  "TINYINT(1)": [
+   "SMALLINT",
+   "BIT",
+   "TINYINT"
+  ]
+ },
+ "oracle->mariadb": {
+  "DATE": [
+   "DATETIME",
+   "DATE"
+  ],
+  "INTERVAL DAY TO SECOND": [
+   "BIGINT",
+   "VARCHAR(30)"
+  ],
+  "RAW(16)": [
+   "VARBINARY(16)",
+   "UUID"
+  ],
+  "TIMESTAMP WITH TIME ZONE": [
+   "DATETIME(6)",
+   "VARCHAR(35)"
+  ]
+ },
+ "oracle->postgresql": {
+  "DATE": [
+   "TIMESTAMP",
+   "DATE",
+   "TIMESTAMP(0)"
+  ],
+  "RAW(16)": [
+   "BYTEA",
+   "UUID"
+  ],
+  "XMLTYPE": [
+   "XML",
+   "TEXT"
+  ]
+ },
+ "oracle->sqlserver": {
+  "CLOB": [
+   "NVARCHAR(MAX)",
+   "VARCHAR(MAX)"
+  ],
+  "DATE": [
+   "DATETIME2",
+   "DATE",
+   "DATETIME2(0)"
+  ],
+  "INTERVAL DAY TO SECOND": [
+   "BIGINT",
+   "VARCHAR(30)"
+  ],
+  "NCLOB": [
+   "NVARCHAR(MAX)",
+   "VARCHAR(MAX)"
+  ],
+  "RAW(16)": [
+   "VARBINARY(16)",
+   "UNIQUEIDENTIFIER"
+  ],
+  "XMLTYPE": [
+   "XML",
+   "NVARCHAR(MAX)"
+  ]
+ },
+ "postgresql->mariadb": {
+  "INTERVAL": [
+   "VARCHAR(30)",
+   "BIGINT"
+  ],
+  "JSON": [
+   "LONGTEXT",
+   "JSON"
+  ],
+  "JSONB": [
+   "LONGTEXT",
+   "JSON"
+  ],
+  "UUID": [
+   "CHAR(36)",
+   "UUID"
+  ]
+ },
+ "postgresql->oracle": {
+  "BOOLEAN": [
+   "NUMBER(1,0)",
+   "BOOLEAN",
+   "CHAR(1)"
+  ],
+  "JSON": [
+   "CLOB",
+   "JSON"
+  ],
+  "JSONB": [
+   "CLOB",
+   "JSON"
+  ],
+  "TEXT": [
+   "CLOB",
+   "VARCHAR2(4000 CHAR)",
+   "VARCHAR2(32767 CHAR)"
+  ],
+  "TIME WITHOUT TIME ZONE": [
+   "VARCHAR2(15)",
+   "INTERVAL DAY TO SECOND"
+  ],
+  "UUID": [
+   "CHAR(36)",
+   "RAW(16)"
+  ],
+  "XML": [
+   "CLOB",
+   "XMLTYPE"
+  ]
+ },
+ "postgresql->sqlserver": {
+  "INTERVAL": [
+   "VARCHAR(30)",
+   "BIGINT"
+  ],
+  "JSON": [
+   "NVARCHAR(MAX)",
+   "JSON"
+  ],
+  "JSONB": [
+   "NVARCHAR(MAX)",
+   "JSON"
+  ],
+  "TEXT": [
+   "NVARCHAR(MAX)",
+   "VARCHAR(MAX)"
+  ]
+ },
+ "sqlserver->mariadb": {
+  "DATETIMEOFFSET": [
+   "VARCHAR(35)",
+   "DATETIME"
+  ],
+  "TINYINT": [
+   "SMALLINT",
+   "TINYINT UNSIGNED"
+  ],
+  "UNIQUEIDENTIFIER": [
+   "CHAR(36)",
+   "UUID"
+  ]
+ },
+ "sqlserver->oracle": {
+  "BIT": [
+   "NUMBER(1,0)",
+   "BOOLEAN",
+   "CHAR(1)"
+  ],
+  "DATETIME": [
+   "TIMESTAMP(3)",
+   "DATE"
+  ],
+  "NCHAR(>2000)": [
+   "NCLOB",
+   "VARCHAR2(n CHAR)"
+  ],
+  "NTEXT": [
+   "CLOB",
+   "VARCHAR2(4000 CHAR)",
+   "VARCHAR2(32767 CHAR)"
+  ],
+  "NVARCHAR(>2000)": [
+   "NCLOB",
+   "VARCHAR2(n CHAR)"
+  ],
+  "NVARCHAR(MAX)": [
+   "CLOB",
+   "VARCHAR2(4000 CHAR)",
+   "VARCHAR2(32767 CHAR)"
+  ],
+  "TEXT": [
+   "CLOB",
+   "VARCHAR2(4000 CHAR)",
+   "VARCHAR2(32767 CHAR)"
+  ],
+  "TIME": [
+   "VARCHAR2(15)",
+   "INTERVAL DAY TO SECOND"
+  ],
+  "UNIQUEIDENTIFIER": [
+   "CHAR(36)",
+   "RAW(16)"
+  ],
+  "VARCHAR(MAX)": [
+   "CLOB",
+   "VARCHAR2(4000 CHAR)",
+   "VARCHAR2(32767 CHAR)"
+  ],
+  "XML": [
+   "CLOB",
+   "XMLTYPE"
+  ]
+ },
+ "sqlserver->postgresql": {
+  "MONEY": [
+   "NUMERIC(19,4)",
+   "MONEY"
+  ]
+ }
+}

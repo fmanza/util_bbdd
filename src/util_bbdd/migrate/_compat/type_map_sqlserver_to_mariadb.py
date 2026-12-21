@@ -108,7 +108,9 @@ SQLSERVER_TO_MARIADB: dict[str, TypeMappingSQLServerToMariaDB] = {
     # ── Fecha y hora ─────────────────────────────────────────────────────────────
     "DATE": TypeMappingSQLServerToMariaDB("DATE", "DATE"),
     "TIME": TypeMappingSQLServerToMariaDB("TIME", "TIME"),
-    "DATETIME": TypeMappingSQLServerToMariaDB("DATETIME", "DATETIME"),
+    # DATETIME de SQL Server tiene milisegundos (.000/.003/.007): DATETIME(3); hasta 9.2.x, DATETIME sin fracciones los
+    # perdía sin aviso (C-6 de R-0, 9.3.0)
+    "DATETIME": TypeMappingSQLServerToMariaDB("DATETIME", "DATETIME(3)"),
     # DATETIME2 puede tener hasta 7 decimales; MariaDB max 6
     "DATETIME2": TypeMappingSQLServerToMariaDB(
         "DATETIME2",

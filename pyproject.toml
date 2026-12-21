@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "util_bbdd"
-version = "9.2.1"
+version = "9.3.0"
 description = "Librería de operaciones de base de datos: CRUD en lote, auditoría, conexiones pooled y documentación."
 readme = "README.md"
 requires-python = ">=3.15"
@@ -57,6 +57,11 @@ sqlserver-odbc = [
     "pyodbc>=5.4",   # sync
     "aioodbc>=0.5",  # async
 ]
+# SQL Server con el driver oficial de Microsoft (9.3.0, sql_server_driver="mssql_python"): solo sync; trae su propio
+# controlador (sin ODBC Driver ni FreeTDS). >=1.15: antes el dialecto de SQLAlchemy enviaba los Decimal como texto.
+sqlserver-mssql-python = [
+    "mssql-python>=1.15",
+]
 # HSQLDB: JDBC desde Python; requiere Java 8+ y el JAR de HSQLDB. Sin async.
 hsqldb = [
     "JayDeBeApi>=1.2",
@@ -80,11 +85,13 @@ analysis-matplotlib = [
 doc-svg = [
     "cairosvg>=2.9",
 ]
-# Drivers que solo usan los tests (SQL Server por ODBC y pymssql, SQLAlchemy async); no son extras de la librería.
+# Drivers que solo usan los tests (SQL Server por ODBC, pymssql y mssql-python, SQLAlchemy async); no son extras de la
+# librería.
 test-drivers = [
     "pyodbc>=5.4",
     "aioodbc>=0.5",
     "pymssql>=2.4.1",
+    "mssql-python>=1.15",
     "sqlalchemy[asyncio]>=2.1",  # greenlet
 ]
 # Entorno de referencia (CI y recuentos de tests/mypy): sin él, unos 95 tests fallan por drivers que faltan.

@@ -20,6 +20,7 @@ import datetime
 import decimal
 import json
 import math
+import re
 import uuid
 
 from collections.abc import Callable, Iterator, Mapping, Sequence
@@ -37,7 +38,7 @@ from sqlalchemy import JSON, Boolean, DateTime, Float, Integer, LargeBinary, Str
 
 #: Familia del tipo de la columna de destino que decide la conversión de sus valores (L1.2, D-01): ``"binary"``,
 #: ``"text"`` o ``"integer"``. Las demás columnas no llevan entrada y sus valores no cambian.
-ColumnTarget = Literal["binary", "text", "integer", "uuid", "char1"]
+ColumnTarget = Literal["binary", "text", "integer", "uuid", "char1", "bits"]
 
 _ONE_MICROSECOND = datetime.timedelta(microseconds=1)
 
@@ -283,8 +284,10 @@ def _normalize_column(series: pd.Series, strip_strings: bool = True, target: Col
         # P-33 (performance-audit de serialización SQL): ``to_numpy(dtype=object)`` da los mismos objetos que
         # ``list(series)`` y es ~12 veces más rápido con la dtype ``str`` respaldada por pyarrow.
         values: list[Any] = list(series.to_numpy(dtype=object))
-        if target == "binary" and dtype == np.dtype(object):
+        if target == "binary":  # también la dtype ``str``: un texto UUID va como sus 16 bytes (9.3.0)
             return _normalize_binary_values(values, strip_strings)
+        if target == "bits":  # 9.3.0: la cadena de bits de PostgreSQL va como entero a BIT(n) de MariaDB/MySQL
+            return _adapt_values(_normalize_values(values, box=True, strip_strings=strip_strings), target)
         text: list[Any] | None = _normalize_text_values(values, strip_strings)
         if text is not None:
             return text
@@ -301,8 +304,9 @@ def _normalize_binary_values(values: list[Any], strip_strings: bool = True) -> l
 
     ``normalize_sql_literal`` decodifica a ``str`` los ``bytes`` que son UTF-8 válido y ``restore_binary_values`` los
     volvía a codificar después: dos copias de cada valor, el coste principal con BLOB grandes. ``bytearray`` y
-    ``memoryview`` → ``bytes``; ``UUID`` → sus 16 bytes; ``str`` como en el resto de columnas (``restore_binary_values``
-    la codifica después); el resto (nulos, numpy…) como ``normalize_sql_literal``.
+    ``memoryview`` → ``bytes``; ``UUID``, y desde 9.3.0 su texto canónico (``8-4-4-4-12``, el ``UUID`` de MariaDB),
+    → sus 16 bytes; el resto de ``str`` como en el resto de columnas (``restore_binary_values`` la codifica después);
+    el resto (nulos, numpy…) como ``normalize_sql_literal``.
     """
     result: list[Any] = []
     for value in values:
@@ -314,7 +318,8 @@ def _normalize_binary_values(values: list[Any], strip_strings: bool = True) -> l
         elif isinstance(value, uuid.UUID):
             result.append(value.bytes)
         elif isinstance(value, str):
-            result.append(value.strip() if strip_strings else str(value))
+            text = value.strip() if strip_strings else str(value)
+            result.append(uuid.UUID(text).bytes if _UUID_TEXT.fullmatch(text) else text)
         else:
             result.append(normalize_sql_literal(maybe_box_native(value)))
     return result
@@ -325,14 +330,39 @@ def _uuid_from_bytes(value: Any) -> Any:
     return str(uuid.UUID(bytes=bytes(value))) if isinstance(value, (bytes, bytearray)) and len(value) == 16 else value
 
 
+#: Texto canónico de un UUID (``8-4-4-4-12``, sin llaves).
+_UUID_TEXT = re.compile(r"[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}")
+
+
 def _uuid_to_bytes(value: Any) -> Any:
-    """``UUID`` → sus 16 bytes."""
-    return value.bytes if isinstance(value, uuid.UUID) else value
+    """``UUID``, o su texto canónico (``8-4-4-4-12``), → sus 16 bytes.
+
+    El texto es el ``UUID`` de MariaDB y el ``UNIQUEIDENTIFIER`` de pyodbc y mssql-python (9.3.0, C-12 de R-0); en
+    una columna binaria fallaría igual, porque no es hexadecimal.
+    """
+    if isinstance(value, uuid.UUID):
+        return value.bytes
+    if isinstance(value, str) and _UUID_TEXT.fullmatch(value):
+        return uuid.UUID(value).bytes
+    return value
 
 
 def _bool_to_char(value: Any) -> Any:
     """Booleano → ``'1'``/``'0'`` (``CHAR(1)``)."""
     return ("1" if value else "0") if isinstance(value, (bool, np.bool_)) else value
+
+
+#: Cadena de bits (``BIT(n)`` de PostgreSQL): solo ``0`` y ``1``.
+_BIT_STRING = re.compile(r"[01]+")
+
+
+def _bits_to_int(value: Any) -> Any:
+    """Cadena de bits → entero (``'10100101'`` → 165), que es lo que acepta ``BIT(n)`` de MariaDB/MySQL (9.3.0).
+
+    psycopg entrega el ``BIT(n)`` de PostgreSQL como texto; MariaDB/MySQL lo rechazaban (error 1406). Otro valor, tal
+    cual.
+    """
+    return int(value, 2) if isinstance(value, str) and _BIT_STRING.fullmatch(value) else value
 
 
 def _timedelta_to_micros(value: Any) -> Any:
@@ -382,6 +412,7 @@ def _adapt_values(values: list[Any], target: ColumnTarget | None) -> list[Any]:
     - ``"binary"``: ``UUID`` → 16 bytes.
     - ``"integer"``: ``timedelta`` → microsegundos.
     - ``"uuid"`` (9.1.0): 16 bytes → UUID.
+    - ``"bits"`` (9.3.0, ``BIT(n)`` de MariaDB/MySQL): cadena de bits → entero.
 
     El resto de valores no cambia. Sin ``target``, devuelve ``values`` tal cual.
     """
@@ -395,6 +426,8 @@ def _adapt_values(values: list[Any], target: ColumnTarget | None) -> list[Any]:
         return [_timedelta_to_micros(value) for value in values]
     if target == "uuid":
         return [_uuid_from_bytes(value) for value in values]
+    if target == "bits":
+        return [_bits_to_int(value) for value in values]
     return values
 
 

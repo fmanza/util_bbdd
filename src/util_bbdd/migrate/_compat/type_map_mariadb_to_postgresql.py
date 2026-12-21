@@ -35,7 +35,8 @@ MARIADB_TO_POSTGRESQL: dict[str, TypeMappingMariaToPostgreSQL] = {
     "FLOAT": TypeMappingMariaToPostgreSQL("FLOAT", "REAL"),
     "DOUBLE": TypeMappingMariaToPostgreSQL("DOUBLE", "DOUBLE PRECISION"),
     "DOUBLE PRECISION": TypeMappingMariaToPostgreSQL("DOUBLE PRECISION", "DOUBLE PRECISION"),
-    "REAL": TypeMappingMariaToPostgreSQL("REAL", "REAL"),
+    # REAL es de 8 bytes en el origen (FLOAT(63) en Oracle; DOUBLE en MariaDB/MySQL): corrección F-3, 9.3.0
+    "REAL": TypeMappingMariaToPostgreSQL("REAL", "DOUBLE PRECISION"),
     # PostgreSQL soporta BIT(n) nativo
     "BIT": TypeMappingMariaToPostgreSQL("BIT", "BIT"),
     # ── Strings ──────────────────────────────────────────────────────────────────

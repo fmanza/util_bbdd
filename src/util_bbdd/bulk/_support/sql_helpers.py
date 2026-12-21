@@ -30,6 +30,7 @@ from sqlalchemy import (
     text,
     update,
 )
+from sqlalchemy.dialects.mysql import BIT as _MySQLBit
 from sqlalchemy.engine import Dialect, make_url
 from sqlalchemy.sql import operators, sqltypes
 from sqlalchemy.sql.compiler import SQLCompiler
@@ -112,7 +113,7 @@ def column_targets(table: Table, keys: Iterable[str]) -> dict[str, ColumnTarget]
     """Familia del tipo de destino de cada columna de ``keys`` que necesita adaptar sus valores (L1.2, D-01).
 
     Binarios → ``"binary"``; ``UUID``/``UNIQUEIDENTIFIER`` → ``"uuid"``; cadenas (``CHAR``, ``VARCHAR``, ``NVARCHAR``,
-    ``CLOB``, ``TEXT``…) → ``"text"`` (``"char1"`` las de longitud 1); enteros → ``"integer"``. Las columnas que no están en ``table`` o de otro tipo no llevan entrada.
+    ``CLOB``, ``TEXT``…) → ``"text"`` (``"char1"`` las de longitud 1); enteros → ``"integer"``; ``BIT(n)`` de MariaDB/MySQL → ``"bits"``. Las columnas que no están en ``table`` o de otro tipo no llevan entrada.
     """
     targets: dict[str, ColumnTarget] = {}
     for name in keys:
@@ -121,6 +122,8 @@ def column_targets(table: Table, keys: Iterable[str]) -> dict[str, ColumnTarget]
         column_type = table.c[name].type
         if isinstance(column_type, _Binary):
             targets[name] = "binary"
+        elif isinstance(column_type, _MySQLBit):
+            targets[name] = "bits"  # 9.3.0: cadena de bits de PostgreSQL → entero
         elif isinstance(column_type, sqltypes.Uuid):
             targets[name] = "uuid"  # 9.1.0, TY-13 C: RAW(16)/BINARY(16) → UUID
         elif isinstance(column_type, sqltypes.String):

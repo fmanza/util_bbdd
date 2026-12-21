@@ -26,6 +26,11 @@ ALLOWED_BUILTIN_RAISES: dict[str, tuple[int, str]] = {
     "_core/export_safety.py": (1, "uso interno de SafeWorkbook"),
     "_core/i18n.py": (2, "format_int/format_decimal con un tipo erróneo (bug del llamador interno)"),
     "_core/timing.py": (1, "decorador medir_tiempo sobre una corrutina o generador"),
+    "migrate/_types/canonical.py": (1, "invariantes de CanonicalType, privado (lo crean los lectores de R-2 de TY-11)"),
+    "migrate/_types/capabilities.py": (
+        7,
+        "argumentos de type_capabilities, privado: el planificador valida antes las opciones con su código",
+    ),
 }
 
 

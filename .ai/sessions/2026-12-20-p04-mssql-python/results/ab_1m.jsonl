@@ -1,0 +1,9 @@
+{"variant": "pymssql-openjson", "rows": 1000000, "seconds": 27.73, "count": 1000000, "sum_ok": true, "strategy": "MSSQLOpenJsonInsertStrategy", "bulkcopy_calls": 0}
+{"variant": "mssqlpython-openjson", "rows": 1000000, "seconds": 23.477, "count": 1000000, "sum_ok": true, "strategy": "MSSQLOpenJsonInsertStrategy", "bulkcopy_calls": 0}
+{"variant": "mssqlpython-bulkcopy", "rows": 1000000, "seconds": 22.682, "count": 1000000, "sum_ok": true, "strategy": "BulkCopyInsertStrategy", "bulkcopy_calls": 200}
+{"variant": "mssqlpython-openjson", "rows": 1000000, "seconds": 24.232, "count": 1000000, "sum_ok": true, "strategy": "MSSQLOpenJsonInsertStrategy", "bulkcopy_calls": 0}
+{"variant": "mssqlpython-bulkcopy", "rows": 1000000, "seconds": 20.954, "count": 1000000, "sum_ok": true, "strategy": "BulkCopyInsertStrategy", "bulkcopy_calls": 200}
+{"variant": "pymssql-openjson", "rows": 1000000, "seconds": 29.127, "count": 1000000, "sum_ok": true, "strategy": "MSSQLOpenJsonInsertStrategy", "bulkcopy_calls": 0}
+{"variant": "mssqlpython-bulkcopy", "rows": 1000000, "seconds": 22.359, "count": 1000000, "sum_ok": true, "strategy": "BulkCopyInsertStrategy", "bulkcopy_calls": 200}
+{"variant": "pymssql-openjson", "rows": 1000000, "seconds": 28.328, "count": 1000000, "sum_ok": true, "strategy": "MSSQLOpenJsonInsertStrategy", "bulkcopy_calls": 0}
+{"variant": "mssqlpython-openjson", "rows": 1000000, "seconds": 24.432, "count": 1000000, "sum_ok": true, "strategy": "MSSQLOpenJsonInsertStrategy", "bulkcopy_calls": 0}

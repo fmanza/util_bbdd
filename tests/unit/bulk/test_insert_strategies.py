@@ -78,7 +78,7 @@ class TestInsertStrategyResolver:
     @pytest.mark.parametrize(
         ("dialect", "driver"),
         [
-            ("oracle", "oracle+oracledb"),
+            ("oracle", "oracle+cx_oracle"),
             ("mssql", "mssql+pyodbc"),
             ("sqlite", "sqlite+pysqlite"),
             ("hsqldb", "hsqldb+jaydebeapi"),

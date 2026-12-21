@@ -816,7 +816,8 @@
           "type": "enum",
           "options": [
             "pymssql",
-            "pyodbc"
+            "pyodbc",
+            "mssql_python"
           ]
         },
         {

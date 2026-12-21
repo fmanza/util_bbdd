@@ -44,6 +44,7 @@ BIG = 2**53 + 1
 TEXT_NN = "Año, niño, acción y pingüino. " * 4000  # ~120 KB con tildes y eñes
 BLOB_1MB = bytes(range(256)) * 4096
 UUID_1 = uuid.UUID("8f14e45f-ceea-467a-9575-6f4a5b5c8b7e")
+BITS_12 = "000000000101"  # 12 bits con ceros a la izquierda (D-5)
 
 
 def _same(expected: Any) -> Callable[[Any], bool]:
@@ -134,6 +135,10 @@ CASES: list[Case] = [
     Case("ss-datetime2-pg", "mssql", "postgresql", "DATETIME2(7)", "TIMESTAMP(6)",
          "CAST('2026-01-01 10:20:30.123456' AS DATETIME2(7))", _same(dt.datetime(2026, 1, 1, 10, 20, 30, 123456))),
     Case("ss-nvarcharmax-mdb", "mssql", "mariadb", "NVARCHAR(MAX)", "LONGTEXT", "N'Año ñandú'", _same("Año ñandú")),
+    # 9.3.0 (C-17 y C-12 de R-0): texto nacional sin límite → NCLOB; UNIQUEIDENTIFIER → RAW(16) (texto con pyodbc)
+    Case("ss-nvarcharmax-ora", "mssql", "oracle", "NVARCHAR(MAX)", "NCLOB", "N'Año ñandú 漢字'", _same("Año ñandú 漢字")),
+    Case("ss-uuid-raw16-ora", "mssql", "oracle", "UNIQUEIDENTIFIER", "RAW(16)", f"CAST('{UUID_1}' AS UNIQUEIDENTIFIER)",
+         lambda got: bytes(got) == UUID_1.bytes),
     Case("ss-varbinarymax-pg", "mssql", "postgresql", "VARBINARY(MAX)", "BYTEA", "0x00FF10",
          lambda got: bytes(got) == b"\x00\xff\x10"),
     # ── PostgreSQL como origen ──────────────────────────────────────────────────────────────────────────────────
@@ -158,15 +163,47 @@ CASES: list[Case] = [
     Case("pg-interval-text-mdb", "postgresql", "mariadb", "INTERVAL", "VARCHAR(30)", "'1 day 02:03:04'::interval",
          _same("P1DT2H3M4S")),
     Case("pg-time-ora", "postgresql", "oracle", "TIME", "VARCHAR2(15)", "'10:20:30'::time", _text("10:20:30")),
+    # 9.3.0 (C-19 de R-0): la cadena de bits llega como texto; BIT(n) de MariaDB la recibe como entero y por encima
+    # de BIT(64), que MariaDB/MySQL rechazan, va como texto
+    Case("pg-bit8-mdb", "postgresql", "mariadb", "BIT(8)", "BIT(8)", "B'10100101'",
+         lambda got: got is not None and int.from_bytes(bytes(got), "big") == 0b10100101),
+    Case("pg-bit70-mdb", "postgresql", "mariadb", "BIT(70)", "CHAR(70)", "B'" + "10" * 35 + "'", _same("10" * 35)),
+    # 9.3.0 (D-5): cadena de bits sin tipo nativo en el destino → texto '0'/'1'; BIT(1) → booleano o número. Con el
+    # plan y el volcado de 9.2.x, todos estos casos fallaban.
+    Case("pg-bit1-mssql", "postgresql", "mssql", "BIT(1)", "BIT", "B'1'", lambda got: got in (True, 1)),
+    Case("pg-bit1-null-mssql", "postgresql", "mssql", "BIT(1)", "BIT", "NULL", _same(None)),
+    Case("pg-bit12-mssql", "postgresql", "mssql", "BIT(12)", "CHAR(12)", f"B'{BITS_12}'", _same(BITS_12)),
+    Case("pg-varbit12-mssql", "postgresql", "mssql", "BIT VARYING(12)", "VARCHAR(12)", f"B'{BITS_12}'",
+         _same(BITS_12)),
+    Case("pg-varbit12-mdb", "postgresql", "mariadb", "BIT VARYING(12)", "VARCHAR(12)", f"B'{BITS_12}'",
+         _same(BITS_12)),
+    # 9.3.0 (D-6): BIT(1) hacia Oracle, el tipo por defecto (CHAR(1)) y las alternativas de type_choices
+    Case("pg-bit1-char1-ora", "postgresql", "oracle", "BIT(1)", "CHAR(1)", "B'1'", _same("1")),
+    Case("pg-bit1-number-ora", "postgresql", "oracle", "BIT(1)", "NUMBER(1,0)", "B'1'", _same(1)),
+    Case("pg-bit1-bool-ora", "postgresql", "oracle", "BIT(1)", "BOOLEAN", "B'0'", lambda got: got in (False, 0)),
     Case("pg-bytea-mdb", "postgresql", "mariadb", "BYTEA", "LONGBLOB", "'\\x00ff10'::bytea",
          lambda got: bytes(got) == b"\x00\xff\x10"),
     Case("pg-text-ora", "postgresql", "oracle", "TEXT", "CLOB", "'Año ñandú'", _same("Año ñandú")),
     # ── MariaDB como origen ─────────────────────────────────────────────────────────────────────────────────────
     Case("mdb-bit8-pg", "mariadb", "postgresql", "BIT(8)", "BIT(8)", "b'10100101'", _text("10100101")),
+    # 9.3.0 (D-5): BIT(1) se lee como '0'/'1' (antes bytes b'\x01'); BIT(n > 1) → CHAR(n) en SQL Server y Oracle
+    Case("mdb-bit1-pg", "mariadb", "postgresql", "BIT(1)", "BIT(1)", "b'1'", _text("1")),
+    Case("mdb-bit1-mssql", "mariadb", "mssql", "BIT(1)", "BIT", "b'1'", lambda got: got in (True, 1)),
+    Case("mdb-bit1-zero-mssql", "mariadb", "mssql", "BIT(1)", "BIT", "b'0'", lambda got: got in (False, 0)),
+    Case("mdb-bit1-ora", "mariadb", "oracle", "BIT(1)", "NUMBER(1,0)", "b'1'", _same(1)),
+    Case("mdb-bit12-mssql", "mariadb", "mssql", "BIT(12)", "CHAR(12)", f"b'{BITS_12}'", _same(BITS_12)),
+    Case("mdb-bit12-ora", "mariadb", "oracle", "BIT(12)", "CHAR(12)", f"b'{BITS_12}'", _same(BITS_12)),
+    # 9.3.0 (D-6): alternativas de la elección BIT(1) hacia Oracle (type_choices)
+    Case("mdb-bit1-bool-ora", "mariadb", "oracle", "BIT(1)", "BOOLEAN", "b'1'", lambda got: got in (True, 1)),
+    Case("mdb-bit1-char1-ora", "mariadb", "oracle", "BIT(1)", "CHAR(1)", "b'1'", _same("1")),
     # TY-13 B1 (L3.3b): TINYINT(1) hacia el tipo lógico elegido con type_overrides.
     Case("mdb-tinyint1-bool-pg", "mariadb", "postgresql", "TINYINT(1)", "BOOLEAN", "1", _same(True)),
     Case("mdb-tinyint1-bit-mssql", "mariadb", "mssql", "TINYINT(1)", "BIT", "1", lambda got: got in (True, 1)),
     Case("mdb-tinyint1-bool-ora", "mariadb", "oracle", "TINYINT(1)", "BOOLEAN", "1", lambda got: got in (True, 1)),
+    # 9.3.0 (C-11b y C-12 de R-0): TINYINT(1) → CHAR(1) '1'/'0'; UUID (texto en el driver) → RAW(16)
+    Case("mdb-tinyint1-char1-ora", "mariadb", "oracle", "TINYINT(1)", "CHAR(1)", "1", _same("1")),
+    Case("mdb-uuid-raw16-ora", "mariadb", "oracle", "UUID", "RAW(16)", f"'{UUID_1}'",
+         lambda got: bytes(got) == UUID_1.bytes),
     Case("mdb-int-unsigned-pg", "mariadb", "postgresql", "INT UNSIGNED", "BIGINT", "4000000000", _same(4_000_000_000)),
     Case("mdb-bigint-unsigned-pg", "mariadb", "postgresql", "BIGINT UNSIGNED", "NUMERIC(20,0)",
          "18446744073709551615", _same(18446744073709551615)),
@@ -176,6 +213,9 @@ CASES: list[Case] = [
     Case("mdb-datetime6-ora", "mariadb", "oracle", "DATETIME(6)", "TIMESTAMP(6)", "'2026-01-01 10:20:30.123456'",
          _same(dt.datetime(2026, 1, 1, 10, 20, 30, 123456))),
     Case("mdb-longblob-ora", "mariadb", "oracle", "LONGBLOB", "BLOB", "x'00FF10'",
+         lambda got: bytes(got) == b"\x00\xff\x10"),
+    # 9.3.0 (corrección F-2): TINYBLOB cabe en línea, como TINYTEXT; antes BLOB
+    Case("mdb-tinyblob-ora", "mariadb", "oracle", "TINYBLOB", "RAW(255)", "x'00FF10'",
          lambda got: bytes(got) == b"\x00\xff\x10"),
 ]  # fmt: skip
 

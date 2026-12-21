@@ -63,6 +63,7 @@ def fetch_unique_indexes_without_constraint_sql() -> str:
     ``UNUSABLE`` hace fallar el INSERT (ORA-01502). Solo los tipos que ``DBMS_METADATA`` recrea tal cual (``NORMAL``,
     ``REV`` y basados en función), válidos y de tablas no temporales. ``column_expression`` (``LONG``) es la expresión de
     un elemento basado en función: su ``column_name`` es una columna oculta (``SYS_NC…$``) que cambia al recrearlo.
+    Oracle 11 deja ``all_constraints.index_owner`` a ``NULL``: se compara ``NVL(index_owner, owner)`` (9.3.0).
 
     Parámetros: ``:tbl`` y ``:owner`` (``None`` = ``USER``; ambos se comparan en mayúsculas).
 
@@ -79,7 +80,7 @@ def fetch_unique_indexes_without_constraint_sql() -> str:
         "  AND i.uniqueness = 'UNIQUE' AND i.temporary = 'N' AND i.status IN ('VALID', 'N/A') "
         "  AND i.index_type IN ('NORMAL', 'NORMAL/REV', 'FUNCTION-BASED NORMAL', 'FUNCTION-BASED NORMAL/REV') "
         "  AND NOT EXISTS (SELECT 1 FROM all_constraints c "
-        "                  WHERE c.index_owner = i.owner AND c.index_name = i.index_name) "
+        "                  WHERE NVL(c.index_owner, c.owner) = i.owner AND c.index_name = i.index_name) "
         "ORDER BY i.index_name, ic.column_position"
     )
 

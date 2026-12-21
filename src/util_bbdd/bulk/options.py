@@ -152,16 +152,20 @@ class ExecutionOptions:
         insert_resolver: Estrategia INSERT propia. ``None``: la resolución automática por motor y driver. En una carga
             paralela la misma instancia se comparte entre hilos: debe ser thread-safe (las estrategias incluidas no
             guardan estado por ejecución).
-        insert_via_openjson: SQL Server con pymssql (9.1.0): el INSERT envía cada lote en un parámetro JSON y lo inserta
-            con un ``INSERT … SELECT FROM OPENJSON`` (una sentencia por lote en lugar de un viaje por fila). Los lotes con
-            valores que OPENJSON no convertiría exactos (binarios, zonas horarias, tipos mezclados…) o con nivel de
-            compatibilidad < 130 van por ``executemany``. Con pyodbc no cambia nada (``fast_executemany``). Se ignora
+        insert_via_openjson: SQL Server con pymssql (9.1.0) o mssql-python (9.3.0): el INSERT envía cada lote en un
+            parámetro JSON y lo inserta con un ``INSERT … SELECT FROM OPENJSON`` (una sentencia por lote en lugar de un
+            viaje por fila). Los lotes con valores que OPENJSON no convertiría exactos (binarios, zonas horarias, tipos
+            mezclados…) o con nivel de compatibilidad < 130 van por ``executemany``. Con pyodbc no cambia nada (``fast_executemany``). Se ignora
             si se pasa ``insert_resolver``. Default ``True``.
         pg_copy_format: PostgreSQL con psycopg (9.1.0): ``"auto"`` envía el COPY de cada lote en formato binario cuando
             todas sus columnas son de tipos con conversión exacta (enteros, ``float``, ``numeric``, texto, ``bytea``,
             fechas, ``uuid``…) y sus valores del tipo Python que les corresponde; si no (JSON, arrays, tipos
             mezclados…), en texto, como antes. ``"text"``: siempre texto. Se ignora si se pasa ``insert_resolver``.
             Default ``"auto"``.
+        insert_via_tuples_oracle: Oracle con oracledb (9.3.0): el INSERT envía cada lote como tuplas al ``executemany``
+            del driver, con las mismas conversiones de tipo y ``setinputsizes`` que SQLAlchemy, en lugar de un ``dict``
+            por fila (INSERT de 1M filas: −23 %). Las tablas con LOB, ``JSON`` o intervalos van por el ``executemany``
+            de SQLAlchemy, como antes. Se ignora si se pasa ``insert_resolver``. Default ``True``.
         update_via_staging: MySQL/MariaDB y PostgreSQL: el UPDATE carga cada lote en una tabla temporal y aplica un único
             ``UPDATE`` con join (MySQL/MariaDB ~12,5×, PostgreSQL 2,35×). Sin el privilegio, WARNING y fila a fila.
             SQL Server (7.2.0): un ``UPDATE … JOIN OPENJSON`` por lote, sin tabla temporal; los lotes con valores que
@@ -178,6 +182,7 @@ class ExecutionOptions:
     insert_resolver: InsertStrategyResolver | None = None
     insert_via_openjson: bool = True
     pg_copy_format: Literal["text", "auto"] = "auto"
+    insert_via_tuples_oracle: bool = True
     update_via_staging: bool = True
     strip_strings: bool = True
     reflect_foreign_keys: bool = True

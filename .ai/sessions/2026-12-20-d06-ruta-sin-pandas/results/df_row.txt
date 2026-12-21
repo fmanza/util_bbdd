@@ -1,0 +1,5 @@
+(<class 'sqlalchemy.engine.row.Row'>, <class 'sqlalchemy.engine._row_cy.BaseRow'>, <class 'collections.abc.Sequence'>) 2.1.10 3.1.2
+  DataFrame(rows Row, dtype=object)  [hoy]         9.57
+  tuple(r) por fila + DataFrame(dtype=object)      0.59
+  list(map(tuple, rows)) + DataFrame               0.58
+  solo list(map(tuple, rows))                      0.20

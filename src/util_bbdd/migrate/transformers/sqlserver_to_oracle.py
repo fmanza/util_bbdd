@@ -38,6 +38,7 @@ class SQLServerToOracleTransformer(OracleTextMixin, BaseTransformer):
 
     MAX_IDENTIFIER_LENGTH = MAX_ORACLE_IDENTIFIER_LENGTH
     _TARGET_DIALECT = "Oracle"
+    _TARGET_FAMILY = "oracle"
 
     def _transform_column(self, table_name: str, col: CanonicalColumn) -> CanonicalColumn:
         new_col = deepcopy(col)
@@ -79,22 +80,7 @@ class SQLServerToOracleTransformer(OracleTextMixin, BaseTransformer):
         target_type = self._resolve_oracle_type(table_name, new_col, ss_base, mapping.target_type)
         new_col.target_type = target_type
 
-        if mapping.requires_ddl_comment and mapping.ddl_comment:
-            new_col.ddl_comment = mapping.ddl_comment
-
-        if mapping.warning_msg:
-            new_col.warnings.append(
-                MigrationWarning(
-                    table=table_name,
-                    column=col.name,
-                    category="TYPE",
-                    source_type=col.source_type,
-                    target_type=target_type,
-                    message=mapping.warning_msg,
-                    severity=mapping.severity,
-                    proposals=mapping.proposals,
-                )
-            )
+        self._add_mapping_warning(table_name, col, new_col, mapping)
 
         return new_col
 
@@ -119,30 +105,39 @@ class SQLServerToOracleTransformer(OracleTextMixin, BaseTransformer):
         if ss_base in ("DECIMAL", "NUMERIC"):
             s = col.scale if col.scale is not None else 0
             return f"NUMBER({col.precision or 18},{s})"
+        if ss_base == "DATETIME2" and col.fractional_precision is not None:
+            # TIMESTAMP(n) con las fracciones del origen (Oracle admite 9); hasta 9.2.x, TIMESTAMP (6) truncaba el 7.º
+            # dígito de DATETIME2(7) (C-7 de R-0, 9.3.0)
+            return f"TIMESTAMP({col.fractional_precision})"
         # Tipos fijos (oracle_base ya contiene el tipo Oracle completo)
         return oracle_base
 
     def _resolve_varchar_type(self, table_name: str, col: CanonicalColumn, ss_base: str) -> str:
-        """Resuelve VARCHAR/NVARCHAR a VARCHAR2/NVARCHAR2 o CLOB."""
+        """Resuelve VARCHAR/NVARCHAR a VARCHAR2/NVARCHAR2 o a un LOB: NCLOB el nacional y CLOB el resto.
+
+        Hasta 9.2.x ``NVARCHAR(MAX)`` y ``NVARCHAR(n)`` por encima del límite iban a ``CLOB``, mientras que
+        ``NVARCHAR(2001..4000)`` iba a ``NCLOB`` (C-17 de R-0, 9.3.0).
+        """
+        lob = "NCLOB" if ss_base == "NVARCHAR" else "CLOB"
         if col.char_length == _SS_MAX_SENTINEL:
-            return "CLOB"
+            return lob
         length = col.char_length or 255
         if length > self._varchar2_max:
-            col.ddl_comment = f"-- AVISO: {ss_base}({length}) → CLOB (supera límite Oracle {self._varchar2_max})"
+            col.ddl_comment = f"-- AVISO: {ss_base}({length}) → {lob} (supera límite Oracle {self._varchar2_max})"
             col.warnings.append(
                 MigrationWarning(
                     table=table_name,
                     column=col.original_name,
                     category="TYPE",
                     source_type=f"{ss_base}({length})",
-                    target_type="CLOB",
-                    message=f"{ss_base}({length}) supera límite Oracle ({self._varchar2_max}); mapeado a CLOB",
+                    target_type=lob,
+                    message=f"{ss_base}({length}) supera límite Oracle ({self._varchar2_max}); mapeado a {lob}",
                     severity="WARNING",
                     code="ORACLE_LENGTH_EXCEEDED",
-                    proposals=self._extended_proposals("national" if ss_base == "NVARCHAR" else "text", length, "CLOB"),
+                    proposals=self._extended_proposals("national" if ss_base == "NVARCHAR" else "text", length, lob),
                 )
             )
-            return "CLOB"
+            return lob
         if ss_base == "NVARCHAR":
             return self._nvarchar2(table_name, col, length, f"NVARCHAR({length})")  # cuenta caracteres
         return self._varchar2(table_name, col, length)

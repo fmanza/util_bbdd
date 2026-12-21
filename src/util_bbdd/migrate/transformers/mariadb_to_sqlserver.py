@@ -21,6 +21,7 @@ from ..ir.models import (
     MigrationWarning,
 )
 from ._base_transformer import BaseTransformer
+from ._sqlserver_limits import VARBINARY_MAX as _SS_VARBINARY_MAX, mark_max
 
 # NVARCHAR max en SQL Server sin (MAX): 4000 caracteres Unicode
 _SS_NVARCHAR_MAX: int = 4000
@@ -35,6 +36,7 @@ class MariaDBToSQLServerTransformer(BaseTransformer):
 
     MAX_IDENTIFIER_LENGTH = MAX_SQLSERVER_IDENTIFIER_LENGTH
     _TARGET_DIALECT = "SQL Server"
+    _TARGET_FAMILY = "sqlserver"
 
     def _transform_column(self, table_name: str, col: CanonicalColumn) -> CanonicalColumn:
         new_col = deepcopy(col)
@@ -72,6 +74,9 @@ class MariaDBToSQLServerTransformer(BaseTransformer):
             )
             return new_col
 
+        if mariadb_base == "BIT" and (col.precision or 1) == 1:
+            new_col.target_type = "BIT"  # BIT(1) es exacto en SQL Server: sin aviso (D-5, 9.3.0)
+            return new_col
         target_type = self._resolve_ss_type(mariadb_base, mapping.target_type, col)
         if col.unsigned and (wider := unsigned_target("sqlserver", mariadb_base)):
             # TY-05 (9.1.0): el tipo base no cubre el rango sin signo; antes los valores altos fallaban al cargar.
@@ -88,23 +93,9 @@ class MariaDBToSQLServerTransformer(BaseTransformer):
             )
             target_type = wider
         new_col.target_type = target_type
+        mark_max(table_name, col, new_col, mapping.target_type)
 
-        if mapping.requires_ddl_comment and mapping.ddl_comment:
-            new_col.ddl_comment = mapping.ddl_comment
-
-        if mapping.warning_msg:
-            new_col.warnings.append(
-                MigrationWarning(
-                    table=table_name,
-                    column=col.name,
-                    category="TYPE",
-                    source_type=col.source_type,
-                    target_type=target_type,
-                    message=mapping.warning_msg,
-                    severity=mapping.severity,
-                    proposals=mapping.proposals,
-                )
-            )
+        self._add_mapping_warning(table_name, col, new_col, mapping)
 
         return new_col
 
@@ -124,7 +115,7 @@ class MariaDBToSQLServerTransformer(BaseTransformer):
 
         if mariadb_base == "VARBINARY":
             length = col.char_length or 255
-            if length > 8000:
+            if length > _SS_VARBINARY_MAX:
                 return "VARBINARY(MAX)"
             return f"VARBINARY({length})"
 
@@ -135,6 +126,10 @@ class MariaDBToSQLServerTransformer(BaseTransformer):
 
         if mariadb_base == "ENUM":
             return "NVARCHAR(255)"
+
+        if mariadb_base == "BIT":
+            # BIT(n > 1), n ≤ 64: la cadena de bits en CHAR(n) (D-5, 9.3.0)
+            return f"CHAR({col.precision})"
 
         # Tipos fijos o ya con parámetros en ss_base
         return ss_base

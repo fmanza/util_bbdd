@@ -123,9 +123,11 @@ class TestTypeMapping:
         assert result[0].columns[0].target_type == "XML"
 
     def test_double_precision_to_float(self) -> None:
+        # FLOAT(53) sin aviso, igual que BINARY_DOUBLE de Oracle y DOUBLE de MariaDB (C-21 de R-0, 9.3.0)
         t = PostgreSQLToSQLServerTransformer()
         result = t.transform([_table("t", [_col("c", "DOUBLE PRECISION")])])
-        assert result[0].columns[0].target_type == "FLOAT"
+        assert result[0].columns[0].target_type == "FLOAT(53)"
+        assert result[0].columns[0].warnings == []
 
     def test_real_to_real(self) -> None:
         t = PostgreSQLToSQLServerTransformer()
@@ -188,17 +190,17 @@ class TestNumericResolution:
 
 
 class TestBitVaryingResolution:
-    def test_bit_varying_to_varbinary_bytes(self) -> None:
+    def test_bit_varying_to_varchar(self) -> None:
         t = PostgreSQLToSQLServerTransformer()
         result = t.transform([_table("t", [_col("c", "BIT VARYING", char_length=16)])])
-        # 16 bits = 2 bytes → VARBINARY(2)
-        assert result[0].columns[0].target_type == "VARBINARY(2)"
+        # La cadena de bits como texto: un carácter por bit (D-5, 9.3.0; antes VARBINARY(2))
+        assert result[0].columns[0].target_type == "VARCHAR(16)"
 
     def test_bit_varying_odd_bits(self) -> None:
         t = PostgreSQLToSQLServerTransformer()
         result = t.transform([_table("t", [_col("c", "BIT VARYING", char_length=9)])])
-        # 9 bits → ceil(9/8)=2 bytes → VARBINARY(2)
-        assert result[0].columns[0].target_type == "VARBINARY(2)"
+        # 9 bits → VARCHAR(9): se conservan los 9 (antes VARBINARY(2), que no guardaba la longitud)
+        assert result[0].columns[0].target_type == "VARCHAR(9)"
 
 
 # ── Identifier truncation (SQL Server limit 128) ──────────────────────────────

@@ -56,14 +56,16 @@ MARIADB_TO_ORACLE: dict[str, TypeMappingMariaToOracle] = {
         severity="INFO",
     ),
     "DOUBLE PRECISION": TypeMappingMariaToOracle("DOUBLE PRECISION", "BINARY_DOUBLE"),
-    "REAL": TypeMappingMariaToOracle("REAL", "BINARY_FLOAT"),
+    # REAL es de 8 bytes en el origen (FLOAT(63) en Oracle; DOUBLE en MariaDB/MySQL): corrección F-3, 9.3.0
+    "REAL": TypeMappingMariaToOracle("REAL", "BINARY_DOUBLE"),
+    # BIT(1) → NUMBER(1,0) (lo resuelve el transformer); BIT(n > 1) → CHAR(n) con la cadena de bits ('0101…'), como
+    # BIT(n) de PostgreSQL (D-5, 9.3.0; antes RAW(ceil(n/8)), que el volcado no podía llenar)
     "BIT": TypeMappingMariaToOracle(
         "BIT",
-        "RAW",
-        warning_msg="BIT mapeado a RAW en Oracle; BIT(1) puede preferirse como NUMBER(1,0)",
+        "CHAR",
+        warning_msg="BIT(n) MariaDB (cadena de bits) mapeado a CHAR(n) Oracle; almacena representación '0'/'1'",
         severity="WARNING",
-        proposals=("RAW(n_bytes)", "NUMBER(1,0) para BIT(1)"),
-        ddl_comment="-- AVISO: BIT → RAW; revisar si BIT(1) se prefiere como NUMBER(1,0)",
+        ddl_comment="-- AVISO: BIT(n) → CHAR(n); almacena representación textual de bits",
         requires_ddl_comment=True,
     ),
     # ── Strings ──────────────────────────────────────────────────────────────────
@@ -95,7 +97,8 @@ MARIADB_TO_ORACLE: dict[str, TypeMappingMariaToOracle] = {
         ddl_comment="-- AVISO: VARBINARY → RAW (máx 2000 bytes Oracle); usar BLOB si n>2000",
         requires_ddl_comment=True,
     ),
-    "TINYBLOB": TypeMappingMariaToOracle("TINYBLOB", "BLOB"),
+    # 255 bytes como máximo: cabe en línea, como TINYTEXT en VARCHAR2(255) (corrección F-2, 9.3.0; antes BLOB)
+    "TINYBLOB": TypeMappingMariaToOracle("TINYBLOB", "RAW(255)"),
     "BLOB": TypeMappingMariaToOracle("BLOB", "BLOB"),
     "MEDIUMBLOB": TypeMappingMariaToOracle("MEDIUMBLOB", "BLOB"),
     "LONGBLOB": TypeMappingMariaToOracle("LONGBLOB", "BLOB"),
@@ -169,8 +172,9 @@ MARIADB_TO_ORACLE: dict[str, TypeMappingMariaToOracle] = {
     "UUID": TypeMappingMariaToOracle(
         "UUID",
         "CHAR(36)",
-        warning_msg="UUID mapeado a CHAR(36) (formato string estándar 8-4-4-4-12)",
+        warning_msg="UUID MariaDB mapeado a CHAR(36) Oracle (formato 8-4-4-4-12); RAW(16) es alternativa compacta",
         severity="INFO",
+        proposals=("CHAR(36)", "RAW(16)"),
     ),
     # ── Tipos espaciales ─────────────────────────────────────────────────────────
     "GEOMETRY": TypeMappingMariaToOracle(

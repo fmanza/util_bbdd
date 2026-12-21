@@ -21,9 +21,8 @@ from ..ir.models import (
     MigrationWarning,
 )
 from ._base_transformer import BaseTransformer
+from ._mariadb_limits import binary_type, text_type
 
-# NVARCHAR max en MariaDB VARCHAR (sin LONGTEXT): 65535 bytes / charset factor
-_MARIADB_VARCHAR_MAX: int = 65535
 # char_length sentinel de SQL Server para tipos MAX
 _SS_MAX_SENTINEL: int = -1
 
@@ -33,10 +32,17 @@ class SQLServerToMariaDBTransformer(BaseTransformer):
 
     El campo ``CanonicalColumn.source_type`` contiene el tipo fuente SQL Server
     (DATA_TYPE de INFORMATION_SCHEMA); el nombre del campo es histórico.
+
+    Args:
+        charset: Charset MariaDB de la tabla; fija la longitud máxima de ``VARCHAR`` (9.3.0).
     """
 
     MAX_IDENTIFIER_LENGTH = MAX_MARIADB_IDENTIFIER_LENGTH
     _TARGET_DIALECT = "MariaDB"
+    _TARGET_FAMILY = "mariadb"
+
+    def __init__(self, charset: str = "utf8mb4") -> None:
+        self._charset = charset
 
     def _transform_column(self, table_name: str, col: CanonicalColumn) -> CanonicalColumn:
         new_col = deepcopy(col)
@@ -74,25 +80,10 @@ class SQLServerToMariaDBTransformer(BaseTransformer):
             )
             return new_col
 
-        target_type = self._resolve_mariadb_type(table_name, new_col, ss_base, mapping.target_type)
+        target_type = self._resolve_mariadb_type(table_name, col, ss_base, mapping.target_type, new_col.warnings)
         new_col.target_type = target_type
 
-        if mapping.requires_ddl_comment and mapping.ddl_comment:
-            new_col.ddl_comment = mapping.ddl_comment
-
-        if mapping.warning_msg:
-            new_col.warnings.append(
-                MigrationWarning(
-                    table=table_name,
-                    column=col.name,
-                    category="TYPE",
-                    source_type=col.source_type,
-                    target_type=target_type,
-                    message=mapping.warning_msg,
-                    severity=mapping.severity,
-                    proposals=mapping.proposals,
-                )
-            )
+        self._add_mapping_warning(table_name, col, new_col, mapping)
 
         return new_col
 
@@ -102,27 +93,36 @@ class SQLServerToMariaDBTransformer(BaseTransformer):
         col: CanonicalColumn,
         ss_base: str,
         mariadb_base: str,
+        warnings: list[MigrationWarning],
     ) -> str:
-        """Construye el tipo MariaDB con parámetros según el tipo SQL Server fuente."""
+        """Construye el tipo MariaDB con parámetros según el tipo SQL Server fuente (avisos en ``warnings``)."""
         is_max = col.char_length == _SS_MAX_SENTINEL
 
+        # Límites de MariaDB/MySQL (CHAR y BINARY hasta 255): CHAR(8000) de SQL Server daba DDL inválido (R-0, 9.3.0)
         if ss_base in ("VARCHAR", "NVARCHAR"):
             if is_max:
                 return "LONGTEXT"
-            length = col.char_length or 255
-            return f"VARCHAR({length})"
+            return text_type(
+                col.char_length or 255,
+                fixed=False,
+                charset=self._charset,
+                table=table_name,
+                column=col,
+                warnings=warnings,
+            )
 
         if ss_base in ("CHAR", "NCHAR"):
-            return f"CHAR({col.char_length or 1})"
+            return text_type(
+                col.char_length or 1, fixed=True, charset=self._charset, table=table_name, column=col, warnings=warnings
+            )
 
         if ss_base == "BINARY":
-            return f"BINARY({col.char_length or 1})"
+            return binary_type(col.char_length or 1, fixed=True, table=table_name, column=col, warnings=warnings)
 
         if ss_base == "VARBINARY":
             if is_max:
                 return "LONGBLOB"
-            length = col.char_length or 255
-            return f"VARBINARY({length})"
+            return binary_type(col.char_length or 255, fixed=False, table=table_name, column=col, warnings=warnings)
 
         if ss_base in ("DECIMAL", "NUMERIC"):
             p = col.precision or 18

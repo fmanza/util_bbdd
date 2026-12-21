@@ -32,7 +32,7 @@ def test_every_engine_has_a_default_driver_with_the_same_shape(db_type: str) -> 
 
 def test_driver_info_keeps_its_shape() -> None:
     sqlserver = SyncDatabaseManager.get_db_type_info_static("sqlserver")
-    assert [option["name"] for option in sqlserver["driver_info"]] == ["pymssql", "pyodbc"]  # lista conservada
+    assert [option["name"] for option in sqlserver["driver_info"]] == ["pymssql", "pyodbc", "mssql_python"]
     assert sqlserver["default_driver"]["name"] == "pymssql"
     for db_type in ENGINES:
         assert type(SyncDatabaseManager.get_db_type_info_static(db_type)["driver_info"]) is type(

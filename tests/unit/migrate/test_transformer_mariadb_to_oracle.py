@@ -145,10 +145,11 @@ class TestColumnTypeMappingOracle:
         result = self.t.transform([_table(columns=[col])])[0]
         assert result.columns[0].target_type == "NUMBER(1,0)"
 
-    def test_bit8_maps_to_raw1(self) -> None:
+    def test_bit8_maps_to_char8(self) -> None:
+        """La cadena de bits como texto, como desde PostgreSQL (D-5, 9.3.0; antes RAW(1))."""
         col = _col(mariadb_type="BIT", precision=8, char_length=None)
         result = self.t.transform([_table(columns=[col])])[0]
-        assert result.columns[0].target_type == "RAW(1)"
+        assert result.columns[0].target_type == "CHAR(8)"
 
     def test_enum_maps_to_varchar2_255(self) -> None:
         col = _col(mariadb_type="ENUM", char_length=None)

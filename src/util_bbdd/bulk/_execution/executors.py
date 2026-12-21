@@ -174,6 +174,7 @@ class BatchStatementExecutor:
                     lambda columns: strategy.execute_columns(connection=connection, stmt=stmt, block=columns),
                     lambda records: self._send(connection, records, stmt, strategy),
                     first_row=first_row,
+                    batch_errors=bool(getattr(strategy, "supports_batch_errors", False)),
                 )
             if self.cadence.on_batch(len(block)):
                 _commit_periodico(connection, self.session.commit_hook)

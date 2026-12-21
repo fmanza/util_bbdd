@@ -1,0 +1,2231 @@
+{
+ "cases": {
+  "mariadb dorado zz_mt_child.id: INT": {
+   "byte_size": 4,
+   "display_width": 11,
+   "kind": "integer"
+  },
+  "mariadb dorado zz_mt_child.tid: BIGINT": {
+   "byte_size": 8,
+   "display_width": 20,
+   "kind": "integer"
+  },
+  "mariadb dorado zz_mt_types.bi: BINARY": {
+   "fixed": true,
+   "kind": "binary",
+   "length": 4
+  },
+  "mariadb dorado zz_mt_types.bl: BLOB": {
+   "kind": "binary",
+   "length": 65535
+  },
+  "mariadb dorado zz_mt_types.bo: TINYINT": {
+   "byte_size": 1,
+   "display_width": 1,
+   "kind": "integer"
+  },
+  "mariadb dorado zz_mt_types.bt: BIT": {
+   "fixed": true,
+   "kind": "bits",
+   "length": 3
+  },
+  "mariadb dorado zz_mt_types.ch: CHAR": {
+   "fixed": true,
+   "kind": "text",
+   "length": 3,
+   "length_unit": "CHAR"
+  },
+  "mariadb dorado zz_mt_types.d: DATE": {
+   "kind": "date"
+  },
+  "mariadb dorado zz_mt_types.db: DOUBLE": {
+   "byte_size": 8,
+   "kind": "float"
+  },
+  "mariadb dorado zz_mt_types.dec2: DECIMAL": {
+   "kind": "decimal",
+   "precision": 12,
+   "scale": 2
+  },
+  "mariadb dorado zz_mt_types.dt: DATETIME": {
+   "fsp": 3,
+   "kind": "datetime",
+   "time_zone": "none"
+  },
+  "mariadb dorado zz_mt_types.en: ENUM": {
+   "kind": "enum",
+   "values": [
+    "a",
+    "b"
+   ]
+  },
+  "mariadb dorado zz_mt_types.fl: FLOAT": {
+   "byte_size": 4,
+   "kind": "float"
+  },
+  "mariadb dorado zz_mt_types.gs: INT": {
+   "byte_size": 4,
+   "display_width": 11,
+   "kind": "integer"
+  },
+  "mariadb dorado zz_mt_types.gv: INT": {
+   "byte_size": 4,
+   "display_width": 11,
+   "kind": "integer"
+  },
+  "mariadb dorado zz_mt_types.id: BIGINT": {
+   "byte_size": 8,
+   "display_width": 20,
+   "kind": "integer"
+  },
+  "mariadb dorado zz_mt_types.iu: INT": {
+   "byte_size": 4,
+   "display_width": 10,
+   "kind": "integer",
+   "unsigned": true
+  },
+  "mariadb dorado zz_mt_types.js: LONGTEXT": {
+   "kind": "text",
+   "unlimited": true
+  },
+  "mariadb dorado zz_mt_types.lb: LONGBLOB": {
+   "kind": "binary",
+   "unlimited": true
+  },
+  "mariadb dorado zz_mt_types.lt: LONGTEXT": {
+   "kind": "text",
+   "unlimited": true
+  },
+  "mariadb dorado zz_mt_types.mi: MEDIUMINT": {
+   "byte_size": 3,
+   "display_width": 9,
+   "kind": "integer"
+  },
+  "mariadb dorado zz_mt_types.mt: MEDIUMTEXT": {
+   "kind": "text",
+   "length": 16777215,
+   "length_unit": "BYTE"
+  },
+  "mariadb dorado zz_mt_types.si: SMALLINT": {
+   "byte_size": 2,
+   "display_width": 6,
+   "kind": "integer"
+  },
+  "mariadb dorado zz_mt_types.st: SET": {
+   "kind": "set",
+   "values": [
+    "x",
+    "y"
+   ]
+  },
+  "mariadb dorado zz_mt_types.ti: TINYINT": {
+   "byte_size": 1,
+   "display_width": 4,
+   "kind": "integer"
+  },
+  "mariadb dorado zz_mt_types.tm: TIME": {
+   "fsp": 0,
+   "kind": "time",
+   "time_zone": "none"
+  },
+  "mariadb dorado zz_mt_types.ts: TIMESTAMP": {
+   "fsp": 0,
+   "kind": "datetime",
+   "time_zone": "local"
+  },
+  "mariadb dorado zz_mt_types.tt: TINYTEXT": {
+   "kind": "text",
+   "length": 255,
+   "length_unit": "BYTE"
+  },
+  "mariadb dorado zz_mt_types.tx: TEXT": {
+   "kind": "text",
+   "length": 65535,
+   "length_unit": "BYTE"
+  },
+  "mariadb dorado zz_mt_types.vb: VARBINARY": {
+   "kind": "binary",
+   "length": 16
+  },
+  "mariadb dorado zz_mt_types.vc: VARCHAR": {
+   "kind": "text",
+   "length": 30,
+   "length_unit": "CHAR"
+  },
+  "mariadb dorado zz_mt_types.vn: VARCHAR": {
+   "kind": "text",
+   "length": 10,
+   "length_unit": "CHAR"
+  },
+  "mariadb dorado zz_mt_types.vq: VARCHAR": {
+   "kind": "text",
+   "length": 30,
+   "length_unit": "CHAR"
+  },
+  "mariadb dorado zz_mt_types.yr: YEAR": {
+   "kind": "year"
+  },
+  "mariadb gemela C001 gemelas: TINYTEXT (char_length=255)": {
+   "kind": "text",
+   "length": 255,
+   "length_unit": "BYTE"
+  },
+  "mariadb gemela C002 gemelas: TINYBLOB (char_length=255)": {
+   "kind": "binary",
+   "length": 255
+  },
+  "mariadb gemela C003 gemelas: MEDIUMBLOB (char_length=16777215)": {
+   "kind": "binary",
+   "length": 16777215
+  },
+  "mariadb gemela C004 gemelas: VARBINARY (char_length=255)": {
+   "kind": "binary",
+   "length": 255
+  },
+  "mariadb gemela C005 gemelas: POINT": {
+   "kind": "spatial"
+  },
+  "mariadb sonda C001 texto variable: VARCHAR (char_length=100)": {
+   "kind": "text",
+   "length": 100,
+   "length_unit": "CHAR"
+  },
+  "mariadb sonda C002 texto variable: VARCHAR (char_length=1500)": {
+   "kind": "text",
+   "length": 1500,
+   "length_unit": "CHAR"
+  },
+  "mariadb sonda C003 texto variable: VARCHAR (char_length=5000)": {
+   "kind": "text",
+   "length": 5000,
+   "length_unit": "CHAR"
+  },
+  "mariadb sonda C004 texto variable: VARCHAR (char_length=16383)": {
+   "kind": "text",
+   "length": 16383,
+   "length_unit": "CHAR"
+  },
+  "mariadb sonda C005 texto variable: VARCHAR (char_length=20000)": {
+   "kind": "text",
+   "length": 20000,
+   "length_unit": "CHAR"
+  },
+  "mariadb sonda C006 texto sin límite: TEXT (char_length=65535)": {
+   "kind": "text",
+   "length": 65535,
+   "length_unit": "BYTE"
+  },
+  "mariadb sonda C007 texto sin límite: MEDIUMTEXT": {
+   "kind": "text",
+   "length": 16777215,
+   "length_unit": "BYTE"
+  },
+  "mariadb sonda C008 texto sin límite: LONGTEXT (char_length=4294967295)": {
+   "kind": "text",
+   "unlimited": true
+  },
+  "mariadb sonda C009 texto fijo: CHAR (char_length=1)": {
+   "fixed": true,
+   "kind": "text",
+   "length": 1,
+   "length_unit": "CHAR"
+  },
+  "mariadb sonda C010 texto fijo: CHAR (char_length=10)": {
+   "fixed": true,
+   "kind": "text",
+   "length": 10,
+   "length_unit": "CHAR"
+  },
+  "mariadb sonda C011 texto fijo: CHAR (char_length=255)": {
+   "fixed": true,
+   "kind": "text",
+   "length": 255,
+   "length_unit": "CHAR"
+  },
+  "mariadb sonda C012 binario variable: VARBINARY (char_length=16)": {
+   "kind": "binary",
+   "length": 16
+  },
+  "mariadb sonda C013 binario variable: VARBINARY (char_length=3000)": {
+   "kind": "binary",
+   "length": 3000
+  },
+  "mariadb sonda C014 binario variable: VARBINARY (char_length=9000)": {
+   "kind": "binary",
+   "length": 9000
+  },
+  "mariadb sonda C015 binario fijo: BINARY (char_length=16)": {
+   "fixed": true,
+   "kind": "binary",
+   "length": 16
+  },
+  "mariadb sonda C016 binario fijo: BINARY (char_length=255)": {
+   "fixed": true,
+   "kind": "binary",
+   "length": 255
+  },
+  "mariadb sonda C017 binario sin límite: BLOB (char_length=65535)": {
+   "kind": "binary",
+   "length": 65535
+  },
+  "mariadb sonda C018 binario sin límite: LONGBLOB (char_length=4294967295)": {
+   "kind": "binary",
+   "unlimited": true
+  },
+  "mariadb sonda C019 entero: TINYINT (precision=3,display_width=4)": {
+   "byte_size": 1,
+   "display_width": 4,
+   "kind": "integer"
+  },
+  "mariadb sonda C020 entero: TINYINT (precision=3,display_width=4,unsigned=True)": {
+   "byte_size": 1,
+   "display_width": 4,
+   "kind": "integer",
+   "unsigned": true
+  },
+  "mariadb sonda C021 entero: SMALLINT (precision=5,display_width=6)": {
+   "byte_size": 2,
+   "display_width": 6,
+   "kind": "integer"
+  },
+  "mariadb sonda C022 entero: SMALLINT (precision=5,display_width=6,unsigned=True)": {
+   "byte_size": 2,
+   "display_width": 6,
+   "kind": "integer",
+   "unsigned": true
+  },
+  "mariadb sonda C023 entero: MEDIUMINT (precision=7,display_width=9)": {
+   "byte_size": 3,
+   "display_width": 9,
+   "kind": "integer"
+  },
+  "mariadb sonda C024 entero: MEDIUMINT (precision=7,display_width=9,unsigned=True)": {
+   "byte_size": 3,
+   "display_width": 9,
+   "kind": "integer",
+   "unsigned": true
+  },
+  "mariadb sonda C025 entero: INT (precision=10,display_width=11)": {
+   "byte_size": 4,
+   "display_width": 11,
+   "kind": "integer"
+  },
+  "mariadb sonda C026 entero: INT (precision=10,display_width=11,unsigned=True)": {
+   "byte_size": 4,
+   "display_width": 11,
+   "kind": "integer",
+   "unsigned": true
+  },
+  "mariadb sonda C027 entero: BIGINT (precision=19,display_width=20)": {
+   "byte_size": 8,
+   "display_width": 20,
+   "kind": "integer"
+  },
+  "mariadb sonda C028 entero: BIGINT (precision=19,display_width=20,unsigned=True)": {
+   "byte_size": 8,
+   "display_width": 20,
+   "kind": "integer",
+   "unsigned": true
+  },
+  "mariadb sonda C029 entero: INT (precision=10,display_width=11,auto_increment=True)": {
+   "byte_size": 4,
+   "display_width": 11,
+   "kind": "integer"
+  },
+  "mariadb sonda C030 decimal: DECIMAL (precision=12,scale=2)": {
+   "kind": "decimal",
+   "precision": 12,
+   "scale": 2
+  },
+  "mariadb sonda C031 decimal: DECIMAL (precision=65,scale=30)": {
+   "kind": "decimal",
+   "precision": 65,
+   "scale": 30
+  },
+  "mariadb sonda C032 decimal: DECIMAL (precision=12,scale=2,unsigned=True)": {
+   "kind": "decimal",
+   "precision": 12,
+   "scale": 2,
+   "unsigned": true
+  },
+  "mariadb sonda C033 decimal: DECIMAL": {
+   "kind": "decimal"
+  },
+  "mariadb sonda C034 coma flotante: FLOAT (precision=12)": {
+   "byte_size": 4,
+   "kind": "float"
+  },
+  "mariadb sonda C035 coma flotante: DOUBLE (precision=22)": {
+   "byte_size": 8,
+   "kind": "float"
+  },
+  "mariadb sonda C036 booleano: TINYINT (precision=3,display_width=1)": {
+   "byte_size": 1,
+   "display_width": 1,
+   "kind": "integer"
+  },
+  "mariadb sonda C037 fecha: DATE": {
+   "kind": "date"
+  },
+  "mariadb sonda C038 fecha con hora: DATETIME": {
+   "kind": "datetime",
+   "time_zone": "none"
+  },
+  "mariadb sonda C039 fecha con hora: DATETIME (fractional_precision=0)": {
+   "fsp": 0,
+   "kind": "datetime",
+   "time_zone": "none"
+  },
+  "mariadb sonda C040 fecha con hora: DATETIME (fractional_precision=3)": {
+   "fsp": 3,
+   "kind": "datetime",
+   "time_zone": "none"
+  },
+  "mariadb sonda C041 fecha con hora: DATETIME (fractional_precision=6)": {
+   "fsp": 6,
+   "kind": "datetime",
+   "time_zone": "none"
+  },
+  "mariadb sonda C042 fecha con hora y zona: TIMESTAMP": {
+   "kind": "datetime",
+   "time_zone": "local"
+  },
+  "mariadb sonda C043 fecha con hora y zona: TIMESTAMP (fractional_precision=6)": {
+   "fsp": 6,
+   "kind": "datetime",
+   "time_zone": "local"
+  },
+  "mariadb sonda C044 hora: TIME": {
+   "kind": "time",
+   "time_zone": "none"
+  },
+  "mariadb sonda C045 hora: TIME (fractional_precision=3)": {
+   "fsp": 3,
+   "kind": "time",
+   "time_zone": "none"
+  },
+  "mariadb sonda C046 hora: TIME (fractional_precision=6)": {
+   "fsp": 6,
+   "kind": "time",
+   "time_zone": "none"
+  },
+  "mariadb sonda C047 año: YEAR": {
+   "kind": "year"
+  },
+  "mariadb sonda C048 UUID: UUID": {
+   "kind": "uuid"
+  },
+  "mariadb sonda C049 JSON: JSON": {
+   "kind": "json"
+  },
+  "mariadb sonda C050 ENUM y SET: ENUM (enum_values=['a', 'b'])": {
+   "kind": "enum",
+   "values": [
+    "a",
+    "b"
+   ]
+  },
+  "mariadb sonda C051 ENUM y SET: SET (enum_values=['x', 'y'])": {
+   "kind": "set",
+   "values": [
+    "x",
+    "y"
+   ]
+  },
+  "mariadb sonda C052 cadena de bits: BIT (precision=1)": {
+   "fixed": true,
+   "kind": "bits",
+   "length": 1
+  },
+  "mariadb sonda C053 cadena de bits: BIT (precision=3)": {
+   "fixed": true,
+   "kind": "bits",
+   "length": 3
+  },
+  "mariadb sonda C054 cadena de bits: BIT (precision=64)": {
+   "fixed": true,
+   "kind": "bits",
+   "length": 64
+  },
+  "mariadb sonda C055 red y otros: GEOMETRY": {
+   "kind": "spatial"
+  },
+  "mariadb sonda C056 red y otros: FOO": {
+   "kind": "unknown"
+  },
+  "mysql dorado zz_mt_child.id: INT": {
+   "byte_size": 4,
+   "kind": "integer"
+  },
+  "mysql dorado zz_mt_child.tid: BIGINT": {
+   "byte_size": 8,
+   "kind": "integer"
+  },
+  "mysql dorado zz_mt_types.bi: BINARY": {
+   "fixed": true,
+   "kind": "binary",
+   "length": 4
+  },
+  "mysql dorado zz_mt_types.bl: BLOB": {
+   "kind": "binary",
+   "length": 65535
+  },
+  "mysql dorado zz_mt_types.bo: TINYINT": {
+   "byte_size": 1,
+   "display_width": 1,
+   "kind": "integer"
+  },
+  "mysql dorado zz_mt_types.bt: BIT": {
+   "fixed": true,
+   "kind": "bits",
+   "length": 3
+  },
+  "mysql dorado zz_mt_types.ch: CHAR": {
+   "fixed": true,
+   "kind": "text",
+   "length": 3,
+   "length_unit": "CHAR"
+  },
+  "mysql dorado zz_mt_types.d: DATE": {
+   "kind": "date"
+  },
+  "mysql dorado zz_mt_types.db: DOUBLE": {
+   "byte_size": 8,
+   "kind": "float"
+  },
+  "mysql dorado zz_mt_types.dec2: DECIMAL": {
+   "kind": "decimal",
+   "precision": 12,
+   "scale": 2
+  },
+  "mysql dorado zz_mt_types.dt: DATETIME": {
+   "fsp": 3,
+   "kind": "datetime",
+   "time_zone": "none"
+  },
+  "mysql dorado zz_mt_types.en: ENUM": {
+   "kind": "enum",
+   "values": [
+    "a",
+    "b"
+   ]
+  },
+  "mysql dorado zz_mt_types.fl: FLOAT": {
+   "byte_size": 4,
+   "kind": "float"
+  },
+  "mysql dorado zz_mt_types.gs: INT": {
+   "byte_size": 4,
+   "kind": "integer"
+  },
+  "mysql dorado zz_mt_types.gv: INT": {
+   "byte_size": 4,
+   "kind": "integer"
+  },
+  "mysql dorado zz_mt_types.id: BIGINT": {
+   "byte_size": 8,
+   "kind": "integer"
+  },
+  "mysql dorado zz_mt_types.iu: INT": {
+   "byte_size": 4,
+   "kind": "integer",
+   "unsigned": true
+  },
+  "mysql dorado zz_mt_types.js: JSON": {
+   "kind": "json"
+  },
+  "mysql dorado zz_mt_types.lb: LONGBLOB": {
+   "kind": "binary",
+   "unlimited": true
+  },
+  "mysql dorado zz_mt_types.lt: LONGTEXT": {
+   "kind": "text",
+   "unlimited": true
+  },
+  "mysql dorado zz_mt_types.mi: MEDIUMINT": {
+   "byte_size": 3,
+   "kind": "integer"
+  },
+  "mysql dorado zz_mt_types.mt: MEDIUMTEXT": {
+   "kind": "text",
+   "length": 16777215,
+   "length_unit": "BYTE"
+  },
+  "mysql dorado zz_mt_types.si: SMALLINT": {
+   "byte_size": 2,
+   "kind": "integer"
+  },
+  "mysql dorado zz_mt_types.st: SET": {
+   "kind": "set",
+   "values": [
+    "x",
+    "y"
+   ]
+  },
+  "mysql dorado zz_mt_types.ti: TINYINT": {
+   "byte_size": 1,
+   "kind": "integer"
+  },
+  "mysql dorado zz_mt_types.tm: TIME": {
+   "fsp": 0,
+   "kind": "time",
+   "time_zone": "none"
+  },
+  "mysql dorado zz_mt_types.ts: TIMESTAMP": {
+   "fsp": 0,
+   "kind": "datetime",
+   "time_zone": "local"
+  },
+  "mysql dorado zz_mt_types.tt: TINYTEXT": {
+   "kind": "text",
+   "length": 255,
+   "length_unit": "BYTE"
+  },
+  "mysql dorado zz_mt_types.tx: TEXT": {
+   "kind": "text",
+   "length": 65535,
+   "length_unit": "BYTE"
+  },
+  "mysql dorado zz_mt_types.vb: VARBINARY": {
+   "kind": "binary",
+   "length": 16
+  },
+  "mysql dorado zz_mt_types.vc: VARCHAR": {
+   "kind": "text",
+   "length": 30,
+   "length_unit": "CHAR"
+  },
+  "mysql dorado zz_mt_types.vn: VARCHAR": {
+   "kind": "text",
+   "length": 10,
+   "length_unit": "CHAR"
+  },
+  "mysql dorado zz_mt_types.vq: VARCHAR": {
+   "kind": "text",
+   "length": 30,
+   "length_unit": "CHAR"
+  },
+  "mysql dorado zz_mt_types.yr: YEAR": {
+   "kind": "year"
+  },
+  "mysql gemela C001 gemelas: TINYTEXT (char_length=255)": {
+   "kind": "text",
+   "length": 255,
+   "length_unit": "BYTE"
+  },
+  "mysql gemela C002 gemelas: TINYBLOB (char_length=255)": {
+   "kind": "binary",
+   "length": 255
+  },
+  "mysql gemela C003 gemelas: MEDIUMBLOB (char_length=16777215)": {
+   "kind": "binary",
+   "length": 16777215
+  },
+  "mysql gemela C004 gemelas: VARBINARY (char_length=255)": {
+   "kind": "binary",
+   "length": 255
+  },
+  "mysql gemela C005 gemelas: POINT": {
+   "kind": "spatial"
+  },
+  "mysql sonda C001 texto variable: VARCHAR (char_length=100)": {
+   "kind": "text",
+   "length": 100,
+   "length_unit": "CHAR"
+  },
+  "mysql sonda C002 texto variable: VARCHAR (char_length=1500)": {
+   "kind": "text",
+   "length": 1500,
+   "length_unit": "CHAR"
+  },
+  "mysql sonda C003 texto variable: VARCHAR (char_length=5000)": {
+   "kind": "text",
+   "length": 5000,
+   "length_unit": "CHAR"
+  },
+  "mysql sonda C004 texto variable: VARCHAR (char_length=16383)": {
+   "kind": "text",
+   "length": 16383,
+   "length_unit": "CHAR"
+  },
+  "mysql sonda C005 texto variable: VARCHAR (char_length=20000)": {
+   "kind": "text",
+   "length": 20000,
+   "length_unit": "CHAR"
+  },
+  "mysql sonda C006 texto sin límite: TEXT (char_length=65535)": {
+   "kind": "text",
+   "length": 65535,
+   "length_unit": "BYTE"
+  },
+  "mysql sonda C007 texto sin límite: MEDIUMTEXT": {
+   "kind": "text",
+   "length": 16777215,
+   "length_unit": "BYTE"
+  },
+  "mysql sonda C008 texto sin límite: LONGTEXT (char_length=4294967295)": {
+   "kind": "text",
+   "unlimited": true
+  },
+  "mysql sonda C009 texto fijo: CHAR (char_length=1)": {
+   "fixed": true,
+   "kind": "text",
+   "length": 1,
+   "length_unit": "CHAR"
+  },
+  "mysql sonda C010 texto fijo: CHAR (char_length=10)": {
+   "fixed": true,
+   "kind": "text",
+   "length": 10,
+   "length_unit": "CHAR"
+  },
+  "mysql sonda C011 texto fijo: CHAR (char_length=255)": {
+   "fixed": true,
+   "kind": "text",
+   "length": 255,
+   "length_unit": "CHAR"
+  },
+  "mysql sonda C012 binario variable: VARBINARY (char_length=16)": {
+   "kind": "binary",
+   "length": 16
+  },
+  "mysql sonda C013 binario variable: VARBINARY (char_length=3000)": {
+   "kind": "binary",
+   "length": 3000
+  },
+  "mysql sonda C014 binario variable: VARBINARY (char_length=9000)": {
+   "kind": "binary",
+   "length": 9000
+  },
+  "mysql sonda C015 binario fijo: BINARY (char_length=16)": {
+   "fixed": true,
+   "kind": "binary",
+   "length": 16
+  },
+  "mysql sonda C016 binario fijo: BINARY (char_length=255)": {
+   "fixed": true,
+   "kind": "binary",
+   "length": 255
+  },
+  "mysql sonda C017 binario sin límite: BLOB (char_length=65535)": {
+   "kind": "binary",
+   "length": 65535
+  },
+  "mysql sonda C018 binario sin límite: LONGBLOB (char_length=4294967295)": {
+   "kind": "binary",
+   "unlimited": true
+  },
+  "mysql sonda C019 entero: TINYINT (precision=3,display_width=4)": {
+   "byte_size": 1,
+   "display_width": 4,
+   "kind": "integer"
+  },
+  "mysql sonda C020 entero: TINYINT (precision=3,display_width=4,unsigned=True)": {
+   "byte_size": 1,
+   "display_width": 4,
+   "kind": "integer",
+   "unsigned": true
+  },
+  "mysql sonda C021 entero: SMALLINT (precision=5,display_width=6)": {
+   "byte_size": 2,
+   "display_width": 6,
+   "kind": "integer"
+  },
+  "mysql sonda C022 entero: SMALLINT (precision=5,display_width=6,unsigned=True)": {
+   "byte_size": 2,
+   "display_width": 6,
+   "kind": "integer",
+   "unsigned": true
+  },
+  "mysql sonda C023 entero: MEDIUMINT (precision=7,display_width=9)": {
+   "byte_size": 3,
+   "display_width": 9,
+   "kind": "integer"
+  },
+  "mysql sonda C024 entero: MEDIUMINT (precision=7,display_width=9,unsigned=True)": {
+   "byte_size": 3,
+   "display_width": 9,
+   "kind": "integer",
+   "unsigned": true
+  },
+  "mysql sonda C025 entero: INT (precision=10,display_width=11)": {
+   "byte_size": 4,
+   "display_width": 11,
+   "kind": "integer"
+  },
+  "mysql sonda C026 entero: INT (precision=10,display_width=11,unsigned=True)": {
+   "byte_size": 4,
+   "display_width": 11,
+   "kind": "integer",
+   "unsigned": true
+  },
+  "mysql sonda C027 entero: BIGINT (precision=19,display_width=20)": {
+   "byte_size": 8,
+   "display_width": 20,
+   "kind": "integer"
+  },
+  "mysql sonda C028 entero: BIGINT (precision=19,display_width=20,unsigned=True)": {
+   "byte_size": 8,
+   "display_width": 20,
+   "kind": "integer",
+   "unsigned": true
+  },
+  "mysql sonda C029 entero: INT (precision=10,display_width=11,auto_increment=True)": {
+   "byte_size": 4,
+   "display_width": 11,
+   "kind": "integer"
+  },
+  "mysql sonda C030 decimal: DECIMAL (precision=12,scale=2)": {
+   "kind": "decimal",
+   "precision": 12,
+   "scale": 2
+  },
+  "mysql sonda C031 decimal: DECIMAL (precision=65,scale=30)": {
+   "kind": "decimal",
+   "precision": 65,
+   "scale": 30
+  },
+  "mysql sonda C032 decimal: DECIMAL (precision=12,scale=2,unsigned=True)": {
+   "kind": "decimal",
+   "precision": 12,
+   "scale": 2,
+   "unsigned": true
+  },
+  "mysql sonda C033 decimal: DECIMAL": {
+   "kind": "decimal"
+  },
+  "mysql sonda C034 coma flotante: FLOAT (precision=12)": {
+   "byte_size": 4,
+   "kind": "float"
+  },
+  "mysql sonda C035 coma flotante: DOUBLE (precision=22)": {
+   "byte_size": 8,
+   "kind": "float"
+  },
+  "mysql sonda C036 booleano: TINYINT (precision=3,display_width=1)": {
+   "byte_size": 1,
+   "display_width": 1,
+   "kind": "integer"
+  },
+  "mysql sonda C037 fecha: DATE": {
+   "kind": "date"
+  },
+  "mysql sonda C038 fecha con hora: DATETIME": {
+   "kind": "datetime",
+   "time_zone": "none"
+  },
+  "mysql sonda C039 fecha con hora: DATETIME (fractional_precision=0)": {
+   "fsp": 0,
+   "kind": "datetime",
+   "time_zone": "none"
+  },
+  "mysql sonda C040 fecha con hora: DATETIME (fractional_precision=3)": {
+   "fsp": 3,
+   "kind": "datetime",
+   "time_zone": "none"
+  },
+  "mysql sonda C041 fecha con hora: DATETIME (fractional_precision=6)": {
+   "fsp": 6,
+   "kind": "datetime",
+   "time_zone": "none"
+  },
+  "mysql sonda C042 fecha con hora y zona: TIMESTAMP": {
+   "kind": "datetime",
+   "time_zone": "local"
+  },
+  "mysql sonda C043 fecha con hora y zona: TIMESTAMP (fractional_precision=6)": {
+   "fsp": 6,
+   "kind": "datetime",
+   "time_zone": "local"
+  },
+  "mysql sonda C044 hora: TIME": {
+   "kind": "time",
+   "time_zone": "none"
+  },
+  "mysql sonda C045 hora: TIME (fractional_precision=3)": {
+   "fsp": 3,
+   "kind": "time",
+   "time_zone": "none"
+  },
+  "mysql sonda C046 hora: TIME (fractional_precision=6)": {
+   "fsp": 6,
+   "kind": "time",
+   "time_zone": "none"
+  },
+  "mysql sonda C047 año: YEAR": {
+   "kind": "year"
+  },
+  "mysql sonda C048 UUID: UUID": {
+   "kind": "uuid"
+  },
+  "mysql sonda C049 JSON: JSON": {
+   "kind": "json"
+  },
+  "mysql sonda C050 ENUM y SET: ENUM (enum_values=['a', 'b'])": {
+   "kind": "enum",
+   "values": [
+    "a",
+    "b"
+   ]
+  },
+  "mysql sonda C051 ENUM y SET: SET (enum_values=['x', 'y'])": {
+   "kind": "set",
+   "values": [
+    "x",
+    "y"
+   ]
+  },
+  "mysql sonda C052 cadena de bits: BIT (precision=1)": {
+   "fixed": true,
+   "kind": "bits",
+   "length": 1
+  },
+  "mysql sonda C053 cadena de bits: BIT (precision=3)": {
+   "fixed": true,
+   "kind": "bits",
+   "length": 3
+  },
+  "mysql sonda C054 cadena de bits: BIT (precision=64)": {
+   "fixed": true,
+   "kind": "bits",
+   "length": 64
+  },
+  "mysql sonda C055 red y otros: GEOMETRY": {
+   "kind": "spatial"
+  },
+  "mysql sonda C056 red y otros: FOO": {
+   "kind": "unknown"
+  },
+  "oracle dorado ZZ_MT_CHILD.A: NUMBER": {
+   "kind": "decimal",
+   "precision": 10,
+   "scale": 0
+  },
+  "oracle dorado ZZ_MT_CHILD.B: NUMBER": {
+   "kind": "decimal",
+   "precision": 10,
+   "scale": 0
+  },
+  "oracle dorado ZZ_MT_CHILD.TID: NUMBER": {
+   "kind": "decimal",
+   "precision": 10,
+   "scale": 0
+  },
+  "oracle dorado ZZ_MT_GRAND.A: NUMBER": {
+   "kind": "decimal",
+   "precision": 10,
+   "scale": 0
+  },
+  "oracle dorado ZZ_MT_GRAND.B: NUMBER": {
+   "kind": "decimal",
+   "precision": 10,
+   "scale": 0
+  },
+  "oracle dorado ZZ_MT_GRAND.ID: NUMBER": {
+   "kind": "decimal",
+   "precision": 10,
+   "scale": 0
+  },
+  "oracle dorado ZZ_MT_TYPES.BD: BINARY_DOUBLE": {
+   "byte_size": 8,
+   "kind": "float"
+  },
+  "oracle dorado ZZ_MT_TYPES.BF: BINARY_FLOAT": {
+   "byte_size": 4,
+   "kind": "float"
+  },
+  "oracle dorado ZZ_MT_TYPES.BL: BLOB": {
+   "kind": "binary",
+   "unlimited": true
+  },
+  "oracle dorado ZZ_MT_TYPES.CH: CHAR": {
+   "fixed": true,
+   "kind": "text",
+   "length": 3
+  },
+  "oracle dorado ZZ_MT_TYPES.CL: CLOB": {
+   "kind": "text",
+   "unlimited": true
+  },
+  "oracle dorado ZZ_MT_TYPES.D: DATE": {
+   "fsp": 0,
+   "kind": "datetime",
+   "time_zone": "none"
+  },
+  "oracle dorado ZZ_MT_TYPES.FL10: FLOAT": {
+   "byte_size": 8,
+   "kind": "float",
+   "precision": 10
+  },
+  "oracle dorado ZZ_MT_TYPES.FL: FLOAT": {
+   "byte_size": 8,
+   "kind": "float",
+   "precision": 126
+  },
+  "oracle dorado ZZ_MT_TYPES.ID: NUMBER": {
+   "kind": "decimal",
+   "precision": 10,
+   "scale": 0
+  },
+  "oracle dorado ZZ_MT_TYPES.IDS: INTERVAL DAY(2) TO SECOND(6)": {
+   "fsp": 6,
+   "kind": "interval_day_second",
+   "precision": 2
+  },
+  "oracle dorado ZZ_MT_TYPES.IYM: INTERVAL YEAR(2) TO MONTH": {
+   "kind": "interval_year_month",
+   "precision": 2
+  },
+  "oracle dorado ZZ_MT_TYPES.N10: NUMBER": {
+   "kind": "decimal",
+   "precision": 10,
+   "scale": 0
+  },
+  "oracle dorado ZZ_MT_TYPES.N122: NUMBER": {
+   "kind": "decimal",
+   "precision": 12,
+   "scale": 2
+  },
+  "oracle dorado ZZ_MT_TYPES.N: NUMBER": {
+   "kind": "decimal"
+  },
+  "oracle dorado ZZ_MT_TYPES.NC: NCHAR": {
+   "fixed": true,
+   "kind": "text",
+   "length": 2,
+   "length_unit": "CHAR",
+   "national": true
+  },
+  "oracle dorado ZZ_MT_TYPES.NCL: NCLOB": {
+   "kind": "text",
+   "national": true,
+   "unlimited": true
+  },
+  "oracle dorado ZZ_MT_TYPES.NS: NUMBER": {
+   "kind": "decimal",
+   "scale": 0
+  },
+  "oracle dorado ZZ_MT_TYPES.NV: NVARCHAR2": {
+   "kind": "text",
+   "length": 20,
+   "length_unit": "CHAR",
+   "national": true
+  },
+  "oracle dorado ZZ_MT_TYPES.RID: ROWID": {
+   "kind": "rowid"
+  },
+  "oracle dorado ZZ_MT_TYPES.RW: RAW": {
+   "kind": "binary",
+   "length": 16
+  },
+  "oracle dorado ZZ_MT_TYPES.TLZ: TIMESTAMP(6) WITH LOCAL TIME ZONE": {
+   "fsp": 6,
+   "kind": "datetime",
+   "time_zone": "local"
+  },
+  "oracle dorado ZZ_MT_TYPES.TS3: TIMESTAMP(3)": {
+   "fsp": 3,
+   "kind": "datetime",
+   "time_zone": "none"
+  },
+  "oracle dorado ZZ_MT_TYPES.TS: TIMESTAMP(6)": {
+   "fsp": 6,
+   "kind": "datetime",
+   "time_zone": "none"
+  },
+  "oracle dorado ZZ_MT_TYPES.TZ: TIMESTAMP(6) WITH TIME ZONE": {
+   "fsp": 6,
+   "kind": "datetime",
+   "time_zone": "offset"
+  },
+  "oracle dorado ZZ_MT_TYPES.VC: VARCHAR2": {
+   "kind": "text",
+   "length": 30
+  },
+  "oracle dorado ZZ_MT_TYPES.VIRT: NUMBER": {
+   "kind": "decimal"
+  },
+  "oracle dorado ZZ_MT_TYPES.VQ: VARCHAR2": {
+   "kind": "text",
+   "length": 30
+  },
+  "oracle gemela C001 gemelas: NUMBER (precision=38,scale=0)": {
+   "kind": "decimal",
+   "precision": 38,
+   "scale": 0
+  },
+  "oracle gemela C002 gemelas: FLOAT (precision=53)": {
+   "byte_size": 8,
+   "kind": "float",
+   "precision": 53
+  },
+  "oracle gemela C003 gemelas: RAW (char_length=8)": {
+   "kind": "binary",
+   "length": 8
+  },
+  "oracle sonda C001 texto variable: VARCHAR2 (char_length=100)": {
+   "kind": "text",
+   "length": 100
+  },
+  "oracle sonda C002 texto variable: VARCHAR2 (char_length=1500)": {
+   "kind": "text",
+   "length": 1500
+  },
+  "oracle sonda C003 texto variable: VARCHAR2 (char_length=4000)": {
+   "kind": "text",
+   "length": 4000
+  },
+  "oracle sonda C004 texto variable: VARCHAR2 (char_length=5000)": {
+   "kind": "text",
+   "length": 5000
+  },
+  "oracle sonda C005 texto variable: VARCHAR2 (char_length=20000)": {
+   "kind": "text",
+   "length": 20000
+  },
+  "oracle sonda C006 texto nacional variable: NVARCHAR2 (char_length=100)": {
+   "kind": "text",
+   "length": 100,
+   "length_unit": "CHAR",
+   "national": true
+  },
+  "oracle sonda C007 texto nacional variable: NVARCHAR2 (char_length=2000)": {
+   "kind": "text",
+   "length": 2000,
+   "length_unit": "CHAR",
+   "national": true
+  },
+  "oracle sonda C008 texto nacional variable: NVARCHAR2 (char_length=3000)": {
+   "kind": "text",
+   "length": 3000,
+   "length_unit": "CHAR",
+   "national": true
+  },
+  "oracle sonda C009 texto sin límite: CLOB": {
+   "kind": "text",
+   "unlimited": true
+  },
+  "oracle sonda C010 texto sin límite: NCLOB": {
+   "kind": "text",
+   "national": true,
+   "unlimited": true
+  },
+  "oracle sonda C011 texto sin límite: LONG": {
+   "kind": "text",
+   "unlimited": true
+  },
+  "oracle sonda C012 texto fijo: CHAR (char_length=1)": {
+   "fixed": true,
+   "kind": "text",
+   "length": 1
+  },
+  "oracle sonda C013 texto fijo: CHAR (char_length=10)": {
+   "fixed": true,
+   "kind": "text",
+   "length": 10
+  },
+  "oracle sonda C014 texto fijo: CHAR (char_length=300)": {
+   "fixed": true,
+   "kind": "text",
+   "length": 300
+  },
+  "oracle sonda C015 texto fijo: CHAR (char_length=1500)": {
+   "fixed": true,
+   "kind": "text",
+   "length": 1500
+  },
+  "oracle sonda C016 texto fijo: NCHAR (char_length=10)": {
+   "fixed": true,
+   "kind": "text",
+   "length": 10,
+   "length_unit": "CHAR",
+   "national": true
+  },
+  "oracle sonda C017 binario variable: RAW (char_length=16)": {
+   "kind": "binary",
+   "length": 16
+  },
+  "oracle sonda C018 binario variable: RAW (char_length=100)": {
+   "kind": "binary",
+   "length": 100
+  },
+  "oracle sonda C019 binario variable: RAW (char_length=2000)": {
+   "kind": "binary",
+   "length": 2000
+  },
+  "oracle sonda C020 binario variable: RAW (char_length=3000)": {
+   "kind": "binary",
+   "length": 3000
+  },
+  "oracle sonda C021 binario variable: RAW (char_length=9000)": {
+   "kind": "binary",
+   "length": 9000
+  },
+  "oracle sonda C022 binario sin límite: BLOB": {
+   "kind": "binary",
+   "unlimited": true
+  },
+  "oracle sonda C023 binario sin límite: LONG RAW": {
+   "kind": "binary",
+   "unlimited": true
+  },
+  "oracle sonda C024 entero: NUMBER (precision=1,scale=0)": {
+   "kind": "decimal",
+   "precision": 1,
+   "scale": 0
+  },
+  "oracle sonda C025 entero: NUMBER (precision=2,scale=0)": {
+   "kind": "decimal",
+   "precision": 2,
+   "scale": 0
+  },
+  "oracle sonda C026 entero: NUMBER (precision=3,scale=0)": {
+   "kind": "decimal",
+   "precision": 3,
+   "scale": 0
+  },
+  "oracle sonda C027 entero: NUMBER (precision=4,scale=0)": {
+   "kind": "decimal",
+   "precision": 4,
+   "scale": 0
+  },
+  "oracle sonda C028 entero: NUMBER (precision=5,scale=0)": {
+   "kind": "decimal",
+   "precision": 5,
+   "scale": 0
+  },
+  "oracle sonda C029 entero: NUMBER (precision=9,scale=0)": {
+   "kind": "decimal",
+   "precision": 9,
+   "scale": 0
+  },
+  "oracle sonda C030 entero: NUMBER (precision=10,scale=0)": {
+   "kind": "decimal",
+   "precision": 10,
+   "scale": 0
+  },
+  "oracle sonda C031 entero: NUMBER (precision=18,scale=0)": {
+   "kind": "decimal",
+   "precision": 18,
+   "scale": 0
+  },
+  "oracle sonda C032 entero: NUMBER (precision=19,scale=0)": {
+   "kind": "decimal",
+   "precision": 19,
+   "scale": 0
+  },
+  "oracle sonda C033 entero: NUMBER (precision=38,scale=0)": {
+   "kind": "decimal",
+   "precision": 38,
+   "scale": 0
+  },
+  "oracle sonda C034 entero: NUMBER (scale=0)": {
+   "kind": "decimal",
+   "scale": 0
+  },
+  "oracle sonda C035 entero: INTEGER": {
+   "kind": "decimal",
+   "precision": 38,
+   "scale": 0
+  },
+  "oracle sonda C036 decimal: NUMBER (precision=12,scale=2)": {
+   "kind": "decimal",
+   "precision": 12,
+   "scale": 2
+  },
+  "oracle sonda C037 decimal: NUMBER (precision=38,scale=10)": {
+   "kind": "decimal",
+   "precision": 38,
+   "scale": 10
+  },
+  "oracle sonda C038 decimal: NUMBER (precision=5,scale=-2)": {
+   "kind": "decimal",
+   "precision": 5,
+   "scale": -2
+  },
+  "oracle sonda C039 decimal: NUMBER": {
+   "kind": "decimal"
+  },
+  "oracle sonda C040 coma flotante: BINARY_FLOAT": {
+   "byte_size": 4,
+   "kind": "float"
+  },
+  "oracle sonda C041 coma flotante: BINARY_DOUBLE": {
+   "byte_size": 8,
+   "kind": "float"
+  },
+  "oracle sonda C042 coma flotante: FLOAT (precision=126)": {
+   "byte_size": 8,
+   "kind": "float",
+   "precision": 126
+  },
+  "oracle sonda C043 booleano: BOOLEAN": {
+   "kind": "boolean"
+  },
+  "oracle sonda C044 fecha con hora: DATE": {
+   "fsp": 0,
+   "kind": "datetime",
+   "time_zone": "none"
+  },
+  "oracle sonda C045 fecha con hora: TIMESTAMP(0) (scale=0,fractional_precision=0)": {
+   "fsp": 0,
+   "kind": "datetime",
+   "time_zone": "none"
+  },
+  "oracle sonda C046 fecha con hora: TIMESTAMP(3) (scale=3,fractional_precision=3)": {
+   "fsp": 3,
+   "kind": "datetime",
+   "time_zone": "none"
+  },
+  "oracle sonda C047 fecha con hora: TIMESTAMP(6) (scale=6,fractional_precision=6)": {
+   "fsp": 6,
+   "kind": "datetime",
+   "time_zone": "none"
+  },
+  "oracle sonda C048 fecha con hora: TIMESTAMP(9) (scale=9,fractional_precision=9)": {
+   "fsp": 9,
+   "kind": "datetime",
+   "time_zone": "none"
+  },
+  "oracle sonda C049 fecha con hora y zona: TIMESTAMP(6) WITH TIME ZONE (scale=6,fractional_precision=6)": {
+   "fsp": 6,
+   "kind": "datetime",
+   "time_zone": "offset"
+  },
+  "oracle sonda C050 fecha con hora y zona: TIMESTAMP(6) WITH LOCAL TIME ZONE (scale=6,fractional_precision=6)": {
+   "fsp": 6,
+   "kind": "datetime",
+   "time_zone": "local"
+  },
+  "oracle sonda C051 intervalo: INTERVAL DAY(2) TO SECOND(6) (precision=2,scale=6)": {
+   "fsp": 6,
+   "kind": "interval_day_second",
+   "precision": 2
+  },
+  "oracle sonda C052 intervalo: INTERVAL YEAR(2) TO MONTH (precision=2)": {
+   "kind": "interval_year_month",
+   "precision": 2
+  },
+  "oracle sonda C053 UUID: RAW (char_length=16)": {
+   "kind": "binary",
+   "length": 16
+  },
+  "oracle sonda C054 JSON: JSON": {
+   "kind": "json"
+  },
+  "oracle sonda C055 XML: XMLTYPE": {
+   "kind": "xml"
+  },
+  "oracle sonda C056 red y otros: ROWID": {
+   "kind": "rowid"
+  },
+  "oracle sonda C057 red y otros: SDO_GEOMETRY": {
+   "kind": "spatial"
+  },
+  "postgresql dorado zz_mt_child.a: INTEGER": {
+   "byte_size": 4,
+   "kind": "integer"
+  },
+  "postgresql dorado zz_mt_child.b: INTEGER": {
+   "byte_size": 4,
+   "kind": "integer"
+  },
+  "postgresql dorado zz_mt_child.tid: INTEGER": {
+   "byte_size": 4,
+   "kind": "integer"
+  },
+  "postgresql dorado zz_mt_grand.a: INTEGER": {
+   "byte_size": 4,
+   "kind": "integer"
+  },
+  "postgresql dorado zz_mt_grand.b: INTEGER": {
+   "byte_size": 4,
+   "kind": "integer"
+  },
+  "postgresql dorado zz_mt_grand.id: INTEGER": {
+   "byte_size": 4,
+   "kind": "integer"
+  },
+  "postgresql dorado zz_mt_types.arr: ARRAY": {
+   "kind": "unknown"
+  },
+  "postgresql dorado zz_mt_types.b: BOOLEAN": {
+   "kind": "boolean"
+  },
+  "postgresql dorado zz_mt_types.big: BIGINT": {
+   "byte_size": 8,
+   "kind": "integer"
+  },
+  "postgresql dorado zz_mt_types.bt: BIT": {
+   "fixed": true,
+   "kind": "bits",
+   "length": 3
+  },
+  "postgresql dorado zz_mt_types.by: BYTEA": {
+   "kind": "binary",
+   "unlimited": true
+  },
+  "postgresql dorado zz_mt_types.ch: CHARACTER": {
+   "fixed": true,
+   "kind": "text",
+   "length": 3,
+   "length_unit": "CHAR"
+  },
+  "postgresql dorado zz_mt_types.d: DOUBLE PRECISION": {
+   "byte_size": 8,
+   "kind": "float"
+  },
+  "postgresql dorado zz_mt_types.dom: CHARACTER VARYING": {
+   "kind": "text",
+   "length": 10,
+   "length_unit": "CHAR"
+  },
+  "postgresql dorado zz_mt_types.dt: DATE": {
+   "kind": "date"
+  },
+  "postgresql dorado zz_mt_types.e: USER-DEFINED": {
+   "kind": "unknown"
+  },
+  "postgresql dorado zz_mt_types.ext_id: INTEGER": {
+   "byte_size": 4,
+   "kind": "integer"
+  },
+  "postgresql dorado zz_mt_types.g: INTEGER": {
+   "byte_size": 4,
+   "kind": "integer"
+  },
+  "postgresql dorado zz_mt_types.i: INTEGER": {
+   "byte_size": 4,
+   "kind": "integer"
+  },
+  "postgresql dorado zz_mt_types.id: INTEGER": {
+   "byte_size": 4,
+   "kind": "integer"
+  },
+  "postgresql dorado zz_mt_types.idd: INTEGER": {
+   "byte_size": 4,
+   "kind": "integer"
+  },
+  "postgresql dorado zz_mt_types.ident: BIGINT": {
+   "byte_size": 8,
+   "kind": "integer"
+  },
+  "postgresql dorado zz_mt_types.ip: INET": {
+   "kind": "network"
+  },
+  "postgresql dorado zz_mt_types.iv: INTERVAL": {
+   "kind": "interval"
+  },
+  "postgresql dorado zz_mt_types.j: JSON": {
+   "kind": "json"
+  },
+  "postgresql dorado zz_mt_types.jb: JSONB": {
+   "binary_json": true,
+   "kind": "json"
+  },
+  "postgresql dorado zz_mt_types.m: MONEY": {
+   "kind": "money"
+  },
+  "postgresql dorado zz_mt_types.n2: NUMERIC": {
+   "kind": "decimal",
+   "precision": 12,
+   "scale": 2
+  },
+  "postgresql dorado zz_mt_types.n3: NUMERIC": {
+   "kind": "decimal",
+   "precision": 5,
+   "scale": 0
+  },
+  "postgresql dorado zz_mt_types.n: NUMERIC": {
+   "kind": "decimal"
+  },
+  "postgresql dorado zz_mt_types.r: REAL": {
+   "byte_size": 4,
+   "kind": "float"
+  },
+  "postgresql dorado zz_mt_types.sm: SMALLINT": {
+   "byte_size": 2,
+   "kind": "integer"
+  },
+  "postgresql dorado zz_mt_types.t: TEXT": {
+   "kind": "text",
+   "unlimited": true
+  },
+  "postgresql dorado zz_mt_types.tarr: ARRAY": {
+   "kind": "unknown"
+  },
+  "postgresql dorado zz_mt_types.tm: TIME WITHOUT TIME ZONE": {
+   "fsp": 6,
+   "kind": "time",
+   "time_zone": "none"
+  },
+  "postgresql dorado zz_mt_types.tmz: TIME WITH TIME ZONE": {
+   "fsp": 6,
+   "kind": "time",
+   "time_zone": "offset"
+  },
+  "postgresql dorado zz_mt_types.ts3: TIMESTAMP WITHOUT TIME ZONE": {
+   "fsp": 3,
+   "kind": "datetime",
+   "time_zone": "none"
+  },
+  "postgresql dorado zz_mt_types.ts: TIMESTAMP WITHOUT TIME ZONE": {
+   "fsp": 6,
+   "kind": "datetime",
+   "time_zone": "none"
+  },
+  "postgresql dorado zz_mt_types.tz: TIMESTAMP WITH TIME ZONE": {
+   "fsp": 6,
+   "kind": "datetime",
+   "time_zone": "local"
+  },
+  "postgresql dorado zz_mt_types.u: UUID": {
+   "kind": "uuid"
+  },
+  "postgresql dorado zz_mt_types.vb: BIT VARYING": {
+   "kind": "bits",
+   "length": 5
+  },
+  "postgresql dorado zz_mt_types.vc: CHARACTER VARYING": {
+   "kind": "text",
+   "length": 30,
+   "length_unit": "CHAR"
+  },
+  "postgresql dorado zz_mt_types.vcu: CHARACTER VARYING": {
+   "kind": "text",
+   "unlimited": true
+  },
+  "postgresql dorado zz_mt_types.vq: CHARACTER VARYING": {
+   "kind": "text",
+   "length": 30,
+   "length_unit": "CHAR"
+  },
+  "postgresql dorado zz_mt_types.x: XML": {
+   "kind": "xml"
+  },
+  "postgresql gemela C001 gemelas: POINT": {
+   "kind": "spatial"
+  },
+  "postgresql gemela C002 gemelas: ARRAY": {
+   "kind": "unknown"
+  },
+  "postgresql gemela C003 gemelas: USER-DEFINED": {
+   "kind": "unknown"
+  },
+  "postgresql gemela C004 gemelas: BIT (char_length=10)": {
+   "fixed": true,
+   "kind": "bits",
+   "length": 10
+  },
+  "postgresql sonda C001 texto variable: CHARACTER VARYING (char_length=100)": {
+   "kind": "text",
+   "length": 100,
+   "length_unit": "CHAR"
+  },
+  "postgresql sonda C002 texto variable: CHARACTER VARYING (char_length=1500)": {
+   "kind": "text",
+   "length": 1500,
+   "length_unit": "CHAR"
+  },
+  "postgresql sonda C003 texto variable: CHARACTER VARYING (char_length=5000)": {
+   "kind": "text",
+   "length": 5000,
+   "length_unit": "CHAR"
+  },
+  "postgresql sonda C004 texto variable: CHARACTER VARYING (char_length=16383)": {
+   "kind": "text",
+   "length": 16383,
+   "length_unit": "CHAR"
+  },
+  "postgresql sonda C005 texto variable: CHARACTER VARYING (char_length=16384)": {
+   "kind": "text",
+   "length": 16384,
+   "length_unit": "CHAR"
+  },
+  "postgresql sonda C006 texto variable: CHARACTER VARYING (char_length=20000)": {
+   "kind": "text",
+   "length": 20000,
+   "length_unit": "CHAR"
+  },
+  "postgresql sonda C007 texto sin límite: TEXT": {
+   "kind": "text",
+   "unlimited": true
+  },
+  "postgresql sonda C008 texto sin límite: CHARACTER VARYING": {
+   "kind": "text",
+   "unlimited": true
+  },
+  "postgresql sonda C009 texto fijo: CHARACTER (char_length=1)": {
+   "fixed": true,
+   "kind": "text",
+   "length": 1,
+   "length_unit": "CHAR"
+  },
+  "postgresql sonda C010 texto fijo: CHARACTER (char_length=10)": {
+   "fixed": true,
+   "kind": "text",
+   "length": 10,
+   "length_unit": "CHAR"
+  },
+  "postgresql sonda C011 texto fijo: CHARACTER (char_length=300)": {
+   "fixed": true,
+   "kind": "text",
+   "length": 300,
+   "length_unit": "CHAR"
+  },
+  "postgresql sonda C012 texto fijo: CHARACTER (char_length=1500)": {
+   "fixed": true,
+   "kind": "text",
+   "length": 1500,
+   "length_unit": "CHAR"
+  },
+  "postgresql sonda C013 texto fijo: CHARACTER (char_length=5000)": {
+   "fixed": true,
+   "kind": "text",
+   "length": 5000,
+   "length_unit": "CHAR"
+  },
+  "postgresql sonda C014 binario variable: BYTEA": {
+   "kind": "binary",
+   "unlimited": true
+  },
+  "postgresql sonda C015 entero: SMALLINT (precision=16)": {
+   "byte_size": 2,
+   "kind": "integer"
+  },
+  "postgresql sonda C016 entero: INTEGER (precision=32)": {
+   "byte_size": 4,
+   "kind": "integer"
+  },
+  "postgresql sonda C017 entero: BIGINT (precision=64)": {
+   "byte_size": 8,
+   "kind": "integer"
+  },
+  "postgresql sonda C018 entero: INTEGER (precision=32,auto_increment=True)": {
+   "byte_size": 4,
+   "kind": "integer"
+  },
+  "postgresql sonda C019 entero: OID": {
+   "byte_size": 4,
+   "kind": "integer",
+   "unsigned": true
+  },
+  "postgresql sonda C020 decimal: NUMERIC (precision=12,scale=2)": {
+   "kind": "decimal",
+   "precision": 12,
+   "scale": 2
+  },
+  "postgresql sonda C021 decimal: NUMERIC (precision=50,scale=10)": {
+   "kind": "decimal",
+   "precision": 50,
+   "scale": 10
+  },
+  "postgresql sonda C022 decimal: NUMERIC": {
+   "kind": "decimal"
+  },
+  "postgresql sonda C023 coma flotante: REAL (precision=24)": {
+   "byte_size": 4,
+   "kind": "float"
+  },
+  "postgresql sonda C024 coma flotante: DOUBLE PRECISION (precision=53)": {
+   "byte_size": 8,
+   "kind": "float"
+  },
+  "postgresql sonda C025 booleano: BOOLEAN": {
+   "kind": "boolean"
+  },
+  "postgresql sonda C026 fecha: DATE": {
+   "kind": "date"
+  },
+  "postgresql sonda C027 fecha con hora: TIMESTAMP WITHOUT TIME ZONE (fractional_precision=0)": {
+   "fsp": 0,
+   "kind": "datetime",
+   "time_zone": "none"
+  },
+  "postgresql sonda C028 fecha con hora: TIMESTAMP WITHOUT TIME ZONE (fractional_precision=3)": {
+   "fsp": 3,
+   "kind": "datetime",
+   "time_zone": "none"
+  },
+  "postgresql sonda C029 fecha con hora: TIMESTAMP WITHOUT TIME ZONE (fractional_precision=6)": {
+   "fsp": 6,
+   "kind": "datetime",
+   "time_zone": "none"
+  },
+  "postgresql sonda C030 fecha con hora y zona: TIMESTAMP WITH TIME ZONE (fractional_precision=0)": {
+   "fsp": 0,
+   "kind": "datetime",
+   "time_zone": "local"
+  },
+  "postgresql sonda C031 fecha con hora y zona: TIMESTAMP WITH TIME ZONE (fractional_precision=6)": {
+   "fsp": 6,
+   "kind": "datetime",
+   "time_zone": "local"
+  },
+  "postgresql sonda C032 hora: TIME WITHOUT TIME ZONE (fractional_precision=6)": {
+   "fsp": 6,
+   "kind": "time",
+   "time_zone": "none"
+  },
+  "postgresql sonda C033 hora: TIME WITH TIME ZONE (fractional_precision=6)": {
+   "fsp": 6,
+   "kind": "time",
+   "time_zone": "offset"
+  },
+  "postgresql sonda C034 intervalo: INTERVAL": {
+   "kind": "interval"
+  },
+  "postgresql sonda C035 UUID: UUID": {
+   "kind": "uuid"
+  },
+  "postgresql sonda C036 JSON: JSON": {
+   "kind": "json"
+  },
+  "postgresql sonda C037 JSON: JSONB": {
+   "binary_json": true,
+   "kind": "json"
+  },
+  "postgresql sonda C038 XML: XML": {
+   "kind": "xml"
+  },
+  "postgresql sonda C039 moneda: MONEY": {
+   "kind": "money"
+  },
+  "postgresql sonda C040 cadena de bits: BIT (char_length=1)": {
+   "fixed": true,
+   "kind": "bits",
+   "length": 1
+  },
+  "postgresql sonda C041 cadena de bits: BIT (char_length=3)": {
+   "fixed": true,
+   "kind": "bits",
+   "length": 3
+  },
+  "postgresql sonda C042 cadena de bits: BIT (char_length=64)": {
+   "fixed": true,
+   "kind": "bits",
+   "length": 64
+  },
+  "postgresql sonda C043 cadena de bits: BIT (char_length=70)": {
+   "fixed": true,
+   "kind": "bits",
+   "length": 70
+  },
+  "postgresql sonda C044 cadena de bits: BIT (char_length=300)": {
+   "fixed": true,
+   "kind": "bits",
+   "length": 300
+  },
+  "postgresql sonda C045 cadena de bits: BIT VARYING (char_length=10)": {
+   "kind": "bits",
+   "length": 10
+  },
+  "postgresql sonda C046 cadena de bits: BIT VARYING (char_length=70000)": {
+   "kind": "bits",
+   "length": 70000
+  },
+  "postgresql sonda C047 red y otros: INET": {
+   "kind": "network"
+  },
+  "postgresql sonda C048 red y otros: CIDR": {
+   "kind": "network"
+  },
+  "postgresql sonda C049 red y otros: MACADDR": {
+   "kind": "network"
+  },
+  "postgresql sonda C050 red y otros: TSVECTOR": {
+   "kind": "unknown"
+  },
+  "postgresql sonda C051 red y otros: FOO": {
+   "kind": "unknown"
+  },
+  "sqlserver dorado zz_mt_child.a: INT": {
+   "byte_size": 4,
+   "kind": "integer"
+  },
+  "sqlserver dorado zz_mt_child.b: INT": {
+   "byte_size": 4,
+   "kind": "integer"
+  },
+  "sqlserver dorado zz_mt_child.tid: INT": {
+   "byte_size": 4,
+   "kind": "integer"
+  },
+  "sqlserver dorado zz_mt_grand.a: INT": {
+   "byte_size": 4,
+   "kind": "integer"
+  },
+  "sqlserver dorado zz_mt_grand.b: INT": {
+   "byte_size": 4,
+   "kind": "integer"
+  },
+  "sqlserver dorado zz_mt_grand.id: INT": {
+   "byte_size": 4,
+   "kind": "integer"
+  },
+  "sqlserver dorado zz_mt_types.b: BIT": {
+   "kind": "boolean"
+  },
+  "sqlserver dorado zz_mt_types.bi: BIGINT": {
+   "byte_size": 8,
+   "kind": "integer"
+  },
+  "sqlserver dorado zz_mt_types.bn: BINARY": {
+   "fixed": true,
+   "kind": "binary",
+   "length": 4
+  },
+  "sqlserver dorado zz_mt_types.calc: INT": {
+   "byte_size": 4,
+   "kind": "integer"
+  },
+  "sqlserver dorado zz_mt_types.calcp: INT": {
+   "byte_size": 4,
+   "kind": "integer"
+  },
+  "sqlserver dorado zz_mt_types.ch: CHAR": {
+   "fixed": true,
+   "kind": "text",
+   "length": 3
+  },
+  "sqlserver dorado zz_mt_types.code: VARCHAR": {
+   "kind": "text",
+   "length": 10
+  },
+  "sqlserver dorado zz_mt_types.d: DATE": {
+   "kind": "date"
+  },
+  "sqlserver dorado zz_mt_types.dec2: DECIMAL": {
+   "kind": "decimal",
+   "precision": 12,
+   "scale": 2
+  },
+  "sqlserver dorado zz_mt_types.dt23: DATETIME2": {
+   "fsp": 3,
+   "kind": "datetime",
+   "time_zone": "none"
+  },
+  "sqlserver dorado zz_mt_types.dt2: DATETIME2": {
+   "fsp": 7,
+   "kind": "datetime",
+   "time_zone": "none"
+  },
+  "sqlserver dorado zz_mt_types.dt: DATETIME": {
+   "fsp": 3,
+   "kind": "datetime",
+   "time_zone": "none"
+  },
+  "sqlserver dorado zz_mt_types.dto: DATETIMEOFFSET": {
+   "fsp": 7,
+   "kind": "datetime",
+   "time_zone": "offset"
+  },
+  "sqlserver dorado zz_mt_types.ext_id: INT": {
+   "byte_size": 4,
+   "kind": "integer"
+  },
+  "sqlserver dorado zz_mt_types.fl24: REAL": {
+   "byte_size": 4,
+   "kind": "float"
+  },
+  "sqlserver dorado zz_mt_types.fl: FLOAT": {
+   "byte_size": 8,
+   "kind": "float"
+  },
+  "sqlserver dorado zz_mt_types.id: INT": {
+   "byte_size": 4,
+   "kind": "integer"
+  },
+  "sqlserver dorado zz_mt_types.im: IMAGE": {
+   "kind": "binary",
+   "unlimited": true
+  },
+  "sqlserver dorado zz_mt_types.mo: MONEY": {
+   "kind": "money",
+   "precision": 19,
+   "scale": 4
+  },
+  "sqlserver dorado zz_mt_types.n5: NUMERIC": {
+   "kind": "decimal",
+   "precision": 5,
+   "scale": 0
+  },
+  "sqlserver dorado zz_mt_types.nc: NCHAR": {
+   "fixed": true,
+   "kind": "text",
+   "length": 2,
+   "length_unit": "CHAR",
+   "national": true
+  },
+  "sqlserver dorado zz_mt_types.ntx: NTEXT": {
+   "kind": "text",
+   "national": true,
+   "unlimited": true
+  },
+  "sqlserver dorado zz_mt_types.nv: NVARCHAR": {
+   "kind": "text",
+   "length": 50,
+   "length_unit": "CHAR",
+   "national": true
+  },
+  "sqlserver dorado zz_mt_types.nvm: NVARCHAR": {
+   "kind": "text",
+   "national": true,
+   "unlimited": true
+  },
+  "sqlserver dorado zz_mt_types.re: REAL": {
+   "byte_size": 4,
+   "kind": "float"
+  },
+  "sqlserver dorado zz_mt_types.rv: TIMESTAMP": {
+   "fixed": true,
+   "kind": "binary",
+   "length": 8
+  },
+  "sqlserver dorado zz_mt_types.sdt: SMALLDATETIME": {
+   "fsp": 0,
+   "kind": "datetime",
+   "time_zone": "none"
+  },
+  "sqlserver dorado zz_mt_types.si: SMALLINT": {
+   "byte_size": 2,
+   "kind": "integer"
+  },
+  "sqlserver dorado zz_mt_types.sm: SMALLMONEY": {
+   "kind": "money",
+   "precision": 10,
+   "scale": 4
+  },
+  "sqlserver dorado zz_mt_types.sv: SQL_VARIANT": {
+   "kind": "unknown"
+  },
+  "sqlserver dorado zz_mt_types.tm: TIME": {
+   "fsp": 0,
+   "kind": "time",
+   "time_zone": "none"
+  },
+  "sqlserver dorado zz_mt_types.tx: TEXT": {
+   "kind": "text",
+   "unlimited": true
+  },
+  "sqlserver dorado zz_mt_types.ty: TINYINT": {
+   "byte_size": 1,
+   "kind": "integer",
+   "unsigned": true
+  },
+  "sqlserver dorado zz_mt_types.u: UNIQUEIDENTIFIER": {
+   "kind": "uuid"
+  },
+  "sqlserver dorado zz_mt_types.vbm: VARBINARY": {
+   "kind": "binary",
+   "unlimited": true
+  },
+  "sqlserver dorado zz_mt_types.vbn: VARBINARY": {
+   "kind": "binary",
+   "length": 16
+  },
+  "sqlserver dorado zz_mt_types.vc: VARCHAR": {
+   "kind": "text",
+   "length": 30
+  },
+  "sqlserver dorado zz_mt_types.vm: VARCHAR": {
+   "kind": "text",
+   "unlimited": true
+  },
+  "sqlserver dorado zz_mt_types.vq: VARCHAR": {
+   "kind": "text",
+   "length": 30
+  },
+  "sqlserver dorado zz_mt_types.x: XML": {
+   "kind": "xml"
+  },
+  "sqlserver gemela C001 gemelas: DECIMAL (precision=19,scale=4)": {
+   "kind": "decimal",
+   "precision": 19,
+   "scale": 4
+  },
+  "sqlserver gemela C002 gemelas: DECIMAL (precision=10,scale=4)": {
+   "kind": "decimal",
+   "precision": 10,
+   "scale": 4
+  },
+  "sqlserver gemela C003 gemelas: NUMERIC (precision=12,scale=2)": {
+   "kind": "decimal",
+   "precision": 12,
+   "scale": 2
+  },
+  "sqlserver gemela C004 gemelas: BINARY (char_length=8)": {
+   "fixed": true,
+   "kind": "binary",
+   "length": 8
+  },
+  "sqlserver gemela C005 gemelas: TIMESTAMP": {
+   "fixed": true,
+   "kind": "binary",
+   "length": 8
+  },
+  "sqlserver gemela C006 gemelas: GEOMETRY": {
+   "kind": "spatial"
+  },
+  "sqlserver gemela C007 gemelas: GEOGRAPHY": {
+   "kind": "spatial"
+  },
+  "sqlserver sonda C001 texto variable: VARCHAR (char_length=100)": {
+   "kind": "text",
+   "length": 100
+  },
+  "sqlserver sonda C002 texto variable: VARCHAR (char_length=1500)": {
+   "kind": "text",
+   "length": 1500
+  },
+  "sqlserver sonda C003 texto variable: VARCHAR (char_length=5000)": {
+   "kind": "text",
+   "length": 5000
+  },
+  "sqlserver sonda C004 texto variable: VARCHAR (char_length=8000)": {
+   "kind": "text",
+   "length": 8000
+  },
+  "sqlserver sonda C005 texto nacional variable: NVARCHAR (char_length=100)": {
+   "kind": "text",
+   "length": 100,
+   "length_unit": "CHAR",
+   "national": true
+  },
+  "sqlserver sonda C006 texto nacional variable: NVARCHAR (char_length=2000)": {
+   "kind": "text",
+   "length": 2000,
+   "length_unit": "CHAR",
+   "national": true
+  },
+  "sqlserver sonda C007 texto nacional variable: NVARCHAR (char_length=3000)": {
+   "kind": "text",
+   "length": 3000,
+   "length_unit": "CHAR",
+   "national": true
+  },
+  "sqlserver sonda C008 texto nacional variable: NVARCHAR (char_length=4000)": {
+   "kind": "text",
+   "length": 4000,
+   "length_unit": "CHAR",
+   "national": true
+  },
+  "sqlserver sonda C009 texto sin límite: VARCHAR (char_length=-1)": {
+   "kind": "text",
+   "unlimited": true
+  },
+  "sqlserver sonda C010 texto sin límite: NVARCHAR (char_length=-1)": {
+   "kind": "text",
+   "national": true,
+   "unlimited": true
+  },
+  "sqlserver sonda C011 texto sin límite: TEXT": {
+   "kind": "text",
+   "unlimited": true
+  },
+  "sqlserver sonda C012 texto sin límite: NTEXT": {
+   "kind": "text",
+   "national": true,
+   "unlimited": true
+  },
+  "sqlserver sonda C013 texto fijo: CHAR (char_length=1)": {
+   "fixed": true,
+   "kind": "text",
+   "length": 1
+  },
+  "sqlserver sonda C014 texto fijo: CHAR (char_length=10)": {
+   "fixed": true,
+   "kind": "text",
+   "length": 10
+  },
+  "sqlserver sonda C015 texto fijo: CHAR (char_length=300)": {
+   "fixed": true,
+   "kind": "text",
+   "length": 300
+  },
+  "sqlserver sonda C016 texto fijo: CHAR (char_length=1500)": {
+   "fixed": true,
+   "kind": "text",
+   "length": 1500
+  },
+  "sqlserver sonda C017 texto fijo: NCHAR (char_length=10)": {
+   "fixed": true,
+   "kind": "text",
+   "length": 10,
+   "length_unit": "CHAR",
+   "national": true
+  },
+  "sqlserver sonda C018 texto fijo: NCHAR (char_length=300)": {
+   "fixed": true,
+   "kind": "text",
+   "length": 300,
+   "length_unit": "CHAR",
+   "national": true
+  },
+  "sqlserver sonda C019 texto fijo: NCHAR (char_length=3000)": {
+   "fixed": true,
+   "kind": "text",
+   "length": 3000,
+   "length_unit": "CHAR",
+   "national": true
+  },
+  "sqlserver sonda C020 binario variable: VARBINARY (char_length=16)": {
+   "kind": "binary",
+   "length": 16
+  },
+  "sqlserver sonda C021 binario variable: VARBINARY (char_length=3000)": {
+   "kind": "binary",
+   "length": 3000
+  },
+  "sqlserver sonda C022 binario variable: VARBINARY (char_length=8000)": {
+   "kind": "binary",
+   "length": 8000
+  },
+  "sqlserver sonda C023 binario fijo: BINARY (char_length=16)": {
+   "fixed": true,
+   "kind": "binary",
+   "length": 16
+  },
+  "sqlserver sonda C024 binario fijo: BINARY (char_length=300)": {
+   "fixed": true,
+   "kind": "binary",
+   "length": 300
+  },
+  "sqlserver sonda C025 binario sin límite: VARBINARY (char_length=-1)": {
+   "kind": "binary",
+   "unlimited": true
+  },
+  "sqlserver sonda C026 binario sin límite: IMAGE": {
+   "kind": "binary",
+   "unlimited": true
+  },
+  "sqlserver sonda C027 entero: TINYINT (precision=3)": {
+   "byte_size": 1,
+   "kind": "integer",
+   "unsigned": true
+  },
+  "sqlserver sonda C028 entero: SMALLINT (precision=5)": {
+   "byte_size": 2,
+   "kind": "integer"
+  },
+  "sqlserver sonda C029 entero: INT (precision=10)": {
+   "byte_size": 4,
+   "kind": "integer"
+  },
+  "sqlserver sonda C030 entero: BIGINT (precision=19)": {
+   "byte_size": 8,
+   "kind": "integer"
+  },
+  "sqlserver sonda C031 entero: INT (precision=10,auto_increment=True)": {
+   "byte_size": 4,
+   "kind": "integer"
+  },
+  "sqlserver sonda C032 decimal: DECIMAL (precision=12,scale=2)": {
+   "kind": "decimal",
+   "precision": 12,
+   "scale": 2
+  },
+  "sqlserver sonda C033 decimal: NUMERIC (precision=38,scale=10)": {
+   "kind": "decimal",
+   "precision": 38,
+   "scale": 10
+  },
+  "sqlserver sonda C034 decimal: DECIMAL": {
+   "kind": "decimal"
+  },
+  "sqlserver sonda C035 coma flotante: REAL (precision=24)": {
+   "byte_size": 4,
+   "kind": "float"
+  },
+  "sqlserver sonda C036 coma flotante: FLOAT (precision=53)": {
+   "byte_size": 8,
+   "kind": "float"
+  },
+  "sqlserver sonda C037 booleano: BIT": {
+   "kind": "boolean"
+  },
+  "sqlserver sonda C038 fecha: DATE": {
+   "kind": "date"
+  },
+  "sqlserver sonda C039 fecha con hora: SMALLDATETIME": {
+   "fsp": 0,
+   "kind": "datetime",
+   "time_zone": "none"
+  },
+  "sqlserver sonda C040 fecha con hora: DATETIME (fractional_precision=3)": {
+   "fsp": 3,
+   "kind": "datetime",
+   "time_zone": "none"
+  },
+  "sqlserver sonda C041 fecha con hora: DATETIME2 (fractional_precision=0)": {
+   "fsp": 0,
+   "kind": "datetime",
+   "time_zone": "none"
+  },
+  "sqlserver sonda C042 fecha con hora: DATETIME2 (fractional_precision=3)": {
+   "fsp": 3,
+   "kind": "datetime",
+   "time_zone": "none"
+  },
+  "sqlserver sonda C043 fecha con hora: DATETIME2 (fractional_precision=6)": {
+   "fsp": 6,
+   "kind": "datetime",
+   "time_zone": "none"
+  },
+  "sqlserver sonda C044 fecha con hora: DATETIME2 (fractional_precision=7)": {
+   "fsp": 7,
+   "kind": "datetime",
+   "time_zone": "none"
+  },
+  "sqlserver sonda C045 fecha con hora y zona: DATETIMEOFFSET (fractional_precision=0)": {
+   "fsp": 0,
+   "kind": "datetime",
+   "time_zone": "offset"
+  },
+  "sqlserver sonda C046 fecha con hora y zona: DATETIMEOFFSET (fractional_precision=7)": {
+   "fsp": 7,
+   "kind": "datetime",
+   "time_zone": "offset"
+  },
+  "sqlserver sonda C047 hora: TIME (fractional_precision=0)": {
+   "fsp": 0,
+   "kind": "time",
+   "time_zone": "none"
+  },
+  "sqlserver sonda C048 hora: TIME (fractional_precision=7)": {
+   "fsp": 7,
+   "kind": "time",
+   "time_zone": "none"
+  },
+  "sqlserver sonda C049 UUID: UNIQUEIDENTIFIER": {
+   "kind": "uuid"
+  },
+  "sqlserver sonda C050 JSON: JSON": {
+   "kind": "json"
+  },
+  "sqlserver sonda C051 XML: XML (char_length=-1)": {
+   "kind": "xml"
+  },
+  "sqlserver sonda C052 moneda: MONEY (precision=19,scale=4)": {
+   "kind": "money",
+   "precision": 19,
+   "scale": 4
+  },
+  "sqlserver sonda C053 moneda: SMALLMONEY (precision=10,scale=4)": {
+   "kind": "money",
+   "precision": 10,
+   "scale": 4
+  },
+  "sqlserver sonda C054 red y otros: SQL_VARIANT": {
+   "kind": "unknown"
+  },
+  "sqlserver sonda C055 red y otros: HIERARCHYID": {
+   "kind": "unknown"
+  },
+  "sqlserver sonda C056 red y otros: ROWVERSION": {
+   "fixed": true,
+   "kind": "binary",
+   "length": 8
+  }
+ }
+}

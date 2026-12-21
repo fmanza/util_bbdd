@@ -73,11 +73,12 @@ class TestResolveOracleTypePostgreSQL:
         assert m.pg_type == "TIMESTAMPTZ"
         assert m.severity == "INFO"
 
-    def test_timestamp_with_local_tz_maps_to_timestamp_with_warning(self) -> None:
+    def test_timestamp_with_local_tz_maps_to_timestamptz(self) -> None:
+        # Un instante, como el TIMESTAMP de MariaDB → TIMESTAMPTZ (C-2 de R-0, 9.3.0)
         m = resolve_oracle_type_postgresql("TIMESTAMP WITH LOCAL TIME ZONE")
         assert m is not None
-        assert m.pg_type == "TIMESTAMP"
-        assert m.severity == "WARNING"
+        assert m.pg_type == "TIMESTAMPTZ"
+        assert m.severity == "INFO"
 
     def test_clob_maps_to_text(self) -> None:
         m = resolve_oracle_type_postgresql("CLOB")

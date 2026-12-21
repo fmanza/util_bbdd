@@ -1,0 +1,9 @@
+pandas 3.1.2, numpy 2.5.5; 2M filas (400 lotes de 5000), segundos:
+  DataFrame(rows, dtype=object)  [hoy]         0.39
+  DataFrame(rows) sin dtype                    1.02
+  from_records(rows) + astype(object)          1.17
+  dict de listas, dtype=object                 0.68
+  dict de np.array(object), dtype=object, copy=False   2.65
+  tuplas → dict(zip) (sin pandas)              0.91
+  records sobre DataFrame de hoy               2.11
+  records sobre DataFrame por columnas         2.01

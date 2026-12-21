@@ -162,7 +162,7 @@ class DriverValidator:
             conn_params: Parámetros de conexión
 
         Returns:
-            Driver SQL Server a usar ('pymssql' o 'pyodbc')
+            Driver SQL Server a usar ('pymssql', 'pyodbc' o 'mssql_python')
 
         Raises:
             ValidationError: Si el driver especificado es inválido
@@ -173,10 +173,10 @@ class DriverValidator:
         DriverValidator.logger.debug(f"🔍 Driver SQL Server detectado: {sql_server_driver}")
 
         # Validar que el driver especificado es válido
-        if sql_server_driver not in ["pymssql", "pyodbc"]:
+        if sql_server_driver not in ["pymssql", "pyodbc", "mssql_python"]:
             DriverValidator.logger.error(f"❌ Driver SQL Server inválido: {sql_server_driver}")
             raise ValidationError(
-                f"Driver SQL Server inválido: {sql_server_driver}. Use 'pymssql' o 'pyodbc'",
+                f"Driver SQL Server inválido: {sql_server_driver}. Use 'pymssql', 'pyodbc' o 'mssql_python'",
                 db_type="sqlserver",
             )
 
@@ -198,6 +198,14 @@ class DriverValidator:
                 "SQL Server driver pyodbc no disponible",
                 "pyodbc",
                 "pip install pyodbc",
+                "sqlserver",
+            )
+        elif sql_server_driver == "mssql_python" and importlib.util.find_spec("mssql_python") is None:
+            DriverValidator.logger.error("❌ Driver mssql-python para SQL Server no disponible")
+            raise DriverError(
+                "SQL Server driver mssql-python no disponible",
+                "mssql_python",
+                'pip install "util_bbdd[sqlserver-mssql-python]"  (o: pip install mssql-python)',
                 "sqlserver",
             )
 

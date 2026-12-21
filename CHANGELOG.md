@@ -7,6 +7,216 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [9.3.0] - 2026-12-21
+
+MINOR. Tipos de `MigrationPlanner` y del volcado revisados entre todos los pares de motores (inventario R-0 y motor de
+tipos nuevo, TY-11); tablas de MariaDB/MySQL cuya fila no cabe; INSERT de Oracle con tuplas; driver `mssql_python` para
+SQL Server; arreglos de `bulk` en Oracle 11 y SQL Server, y `local_infile` desactivado en MariaDB.
+
+### Migración
+
+- **El DDL de `MigrationPlanner` cambia en algunos pares de motores**, por las correcciones de tipos de «Corregido»
+  (p. ej. `TINYBLOB` → `RAW(255)` hacia Oracle, `REAL` → tipo de 8 bytes, `BIT(n)` de PostgreSQL a MariaDB/MySQL,
+  tablas con la fila demasiado grande en MariaDB/MySQL). Revisa el plan antes de aplicarlo en un esquema que ya migraste
+  con 9.2.x: `MigrationPlan.fingerprint()` cambia en esos casos.
+- **Tablas anchas hacia MariaDB/MySQL**: por defecto (`mariadb_row_size="fit"`), las columnas de texto o binario que no
+  caben pasan a `TEXT`/`BLOB` con el aviso `TYPE_ROW_SIZE_TEXT`. Con `mariadb_row_size="warn"` el plan las deja como
+  estaban y avisa con `TABLE_ROW_TOO_LARGE`.
+- **Motor de tipos**: `UTIL_BBDD_TYPE_ENGINE=v1` vuelve al motor anterior, pero da el **mismo** DDL que el nuevo
+  (incluye las correcciones). Para recuperar el DDL de antes, fija 9.2.1. `v1` se retira en la versión siguiente.
+- Sin cambios incompatibles en la API pública.
+
+### Added
+
+- **`ExecutionOptions.insert_via_tuples_oracle`** (`bool`, default `True`): activa el INSERT de Oracle con tuplas descrito en «Performance». Con `False`, el `executemany` de SQLAlchemy de siempre. Se ignora con `cx_Oracle`, en otros motores y si se pasa `insert_resolver`.
+- **SQL Server con `mssql-python`, el driver oficial de Microsoft** (`conn_params["driver"] = "mssql_python"`, extra `sqlserver-mssql-python`): sync, sin ODBC Driver aparte. `tls_mode` como pyodbc (admite `verify-full`); `connect_timeout` es el del login y `query_timeout`, el de cada consulta; el pool interno del driver se desactiva (el pool es el de SQLAlchemy o el de la librería). Engine `mssql+mssqlpython`. `BulkCrud` inserta por `OPENJSON` como con pymssql (1M filas: 26,86 s → 25,29 s, −6 %, mediana de 6 rondas alternas) y reintenta por el `sqlstate` ODBC del driver. En los lotes que van por `executemany` (p. ej. con binarios) los `datetime` de columnas `DATETIME`/`SMALLDATETIME` se envían en milisegundos, como pymssql, pyodbc y `OPENJSON` (el driver redondearía `.998999` al segundo siguiente); `DATETIME2` conserva los microsegundos (pymssql los corta a milisegundos por esa vía). Limitaciones: sin async (`AsyncDatabaseManager` sigue con aioodbc); un valor demasiado largo llega como `ProgrammingError` y `on_error="isolate"` no lo aparta. El driver por defecto sigue siendo pymssql. Sesión `2026-12-20-p04-mssql-python` (P-04, B-4 de la ola 16).
+- **Elección de tipo `BIT(1)` hacia Oracle** (`type_choices`, `type_overrides`, `column_overrides`). Desde MariaDB/MySQL el tipo por defecto sigue siendo `NUMBER(1,0)`, con las alternativas `BOOLEAN` (Oracle 23ai) y `CHAR(1)`. Desde PostgreSQL sigue siendo `CHAR(1)` (`'0'`/`'1'`), con las alternativas `NUMBER(1,0)` y `BOOLEAN` (Oracle 23ai). `DumpOrchestrator` convierte el bit según el tipo de la columna destino. `column_key` lee los bits de `precision` (MariaDB/MySQL) o de `char_length` (PostgreSQL): `{"BIT(1)": …}` no cambia las columnas `BIT(n > 1)`. El plan tiene un aviso INFO `TYPE_CHOICE_AVAILABLE` más por cada columna `BIT(1)` hacia Oracle; el DDL y `MigrationPlan.fingerprint()` no cambian. Sesión `2026-12-21-d6-bit1-oracle` (D-6).
+- **`MigrationPlanner(mariadb_row_size="fit" | "warn")`** (destino MariaDB/MySQL): qué hacer con una tabla cuya fila no cabe (ver «Corregido»). `"fit"` (por defecto) ajusta los tipos; `"warn"` solo avisa. Un valor no válido lanza `InvalidArgumentError` (`MIGRATE_ROW_SIZE_POLICY_INVALID`). Avisos nuevos: `TYPE_ROW_SIZE_TEXT` y `TABLE_ROW_TOO_LARGE`.
+
+### Performance
+
+- **`BulkCrud`, INSERT en Oracle con oracledb**: cada lote va como tuplas al `executemany` del driver (`INSERT … VALUES (:1, …)`) en lugar de un `dict` por fila por SQLAlchemy, con las mismas conversiones de tipo (`bind_processor`; p. ej. `NUMBER(10,2)` cuantiza un `float` a `Decimal`) y el mismo `setinputsizes`. INSERT de 1M filas en Oracle 23: 15,52 s → 11,97 s (−23 %), con la tabla igual valor a valor y tipo a tipo. Las tablas con LOB, `JSON` o intervalos siguen por la vía anterior. `on_error="isolate"` sigue aislando con `batcherrors` (un envío por lote). También acelera el volcado (`DumpOrchestrator`) hacia Oracle. Sesión `2026-12-20-p09-oracle-tuplas` (P-09, B-3 de la ola 16).
+- **Volcado (`DumpOrchestrator`), lectura del origen**: cada lote se convierte a tuplas antes de crear el DataFrame.
+  Un `Row` de SQLAlchemy 2.1 no es una `tuple` y pandas 3.1 lo recorría por su camino genérico: 9,6 s por 2M filas
+  frente a 0,6 s, con el mismo DataFrame. Volcado completo del banco `large` (3,5M filas): −33 % en PostgreSQL,
+  −20 % en MariaDB, −16 % en Oracle y −9 % en MySQL; SQL Server (pymssql) sin cambio. Sesión
+  `2026-12-20-h1-dataframe-tuplas` (H-1 de B-2).
+
+### Changed
+
+- **`MigrationPlanner`: motor de tipos nuevo por defecto** (R-4 de TY-11, sesión `2026-12-21-r4-v2-por-defecto`). El
+  tipo de cada columna ya no sale de una tabla por par de motores. Un lector por motor origen da un tipo independiente
+  del motor, y un escritor por destino lo traduce con sus límites, su versión y las opciones del planificador. **El
+  resultado no cambia**: en cada fila de los mapas de tipos, en cada esquema dorado y en cada sonda con sus opciones, los
+  dos motores dan el mismo DDL, los mismos avisos (`code`, nivel, texto y `proposals`), las mismas alternativas de
+  `type_choices()`, los mismos `value_adapters` y la misma `MigrationPlan.fingerprint()`. Lo comprueba también la
+  integración contra PostgreSQL, MySQL, MariaDB, SQL Server y Oracle con los dos motores, incluida la fidelidad del
+  volcado. Entre MariaDB y MySQL el tipo se sigue copiando tal cual.
+  - Respaldo temporal: `UTIL_BBDD_TYPE_ENGINE=v1` vuelve al motor anterior y deja un aviso `WARNING` en el log del
+    planificador. La variable no forma parte de la API estable (`docs/guides/ddl_migration_guide.md` § 5.1).
+  - Código de error nuevo: un valor distinto de `v1` o `v2` lanza `InvalidArgumentError` (un `ValueError`) con
+    `code="MIGRATE_TYPE_ENGINE_INVALID"` y `params` `value` y `supported`.
+
+### Deprecated
+
+- **Motor de tipos anterior de `MigrationPlanner` (`UTIL_BBDD_TYPE_ENGINE=v1`)**: se retira en la versión siguiente a
+  9.3.0 (R-5 de TY-11), junto con la variable. Hasta entonces da el mismo resultado que el nuevo; si un esquema real
+  necesita `v1` para salir bien, es un fallo del motor nuevo y conviene informar del caso.
+
+### Corregido
+
+- **Oracle 11: el índice de la PK se tomaba por un índice único suelto** (sesión `2026-12-21-oracle11-bulk`, C-2).
+  Oracle 11 deja `ALL_CONSTRAINTS.INDEX_OWNER` vacío, y dos consultas casaban el índice con su constraint por ese
+  campo. Con `BulkCrud` y `disable_indexes="all"`, el índice de la PK salía también como índice único y quedaba
+  `skipped`. En el catálogo (`Kind.INDEXES`) no llevaba la marca `primary`: con un origen Oracle 11, `migrate` lo
+  copiaba como un índice único más y `doc` lo mostraba como índice normal. Ahora se compara
+  `NVL(index_owner, owner)`; en Oracle 12 o posterior el resultado no cambia.
+- **`BulkCrud(rejects=RejectOptions(on_error="isolate"))` en Oracle 11 con LOB: filas buenas rechazadas con
+  `ORA-03106`** (sesión `2026-12-21-oracle11-bulk`, C-1). En un INSERT con una columna `CLOB`/`BLOB`, Oracle 11.2
+  devuelve en `batcherrors` el error `ORA-03106` para las filas que siguen a una errónea del lote, también las buenas.
+  Ahora, si aparece ese error, el lote se deshace y sus filas se aíslan por bisección: solo se rechazan las erróneas.
+  Sin `ORA-03106`, `batcherrors` sigue con un envío por lote.
+- **`MigrationPlanner` hacia MariaDB/MySQL: tablas cuya fila no cabe** (sesión `2026-12-21-limite-fila-mariadb`). El
+  plan ajustaba cada columna a su límite, pero no la fila, y `CREATE TABLE` fallaba con el error 1118. Hay dos límites,
+  medidos en MariaDB 11.4 y MySQL 8.4:
+  - 65535 bytes por fila (con utf8mb4 y una PK `INT` ya no cabe un `VARCHAR(16383)`);
+  - la página de InnoDB, unos 8100 bytes en línea. En MariaDB bastan 33 `VARCHAR(63)` en utf8mb4, por ejemplo 33
+    `VARCHAR2(63 CHAR)` de Oracle.
+
+  Ahora el plan pasa columnas `VARCHAR`/`CHAR`/`VARBINARY`/`BINARY` a `TEXT`/`BLOB` hasta que la fila cabe, con un
+  `WARNING` `TYPE_ROW_SIZE_TEXT` en cada una: se pierde la longitud máxima y, en `CHAR`, el relleno. No toca las
+  columnas de PK, índices y FK, las elegidas con `type_overrides`/`column_overrides` ni, hacia MySQL, las que tienen
+  `DEFAULT`. Si no basta, `ERROR` `TABLE_ROW_TOO_LARGE`. La huella solo cambia en las tablas que antes no se podían
+  crear. Una prueba de integración compara el modelo con el servidor en tablas aleatorias junto a los dos límites.
+- **`MigrationPlanner` de Oracle a MariaDB/MySQL: `CLOB` y los tipos nacionales perdían la `collation` del
+  planificador** (sesión `2026-12-21-fix-v1-tipos`, F-1). Su tipo llevaba `CHARACTER SET` explícito (`LONGTEXT
+  CHARACTER SET utf8mb4`, `VARCHAR(n) CHARACTER SET utf8mb4`), y un `CHARACTER SET` sin `COLLATE` toma la collation
+  por defecto del servidor, no la de la tabla. Medido en MariaDB 11 y MySQL 8: con `collation="utf8mb4_spanish_ci"`,
+  esas columnas quedaban en `utf8mb4_uca1400_ai_ci` o `utf8mb4_0900_ai_ci`. Afectaba a `CLOB`, `NVARCHAR2`, `NCHAR` y
+  `NCLOB`, y a comparaciones, orden e índices únicos.
+  - Ahora el tipo lleva `CHARACTER SET` solo si el charset de la columna no es el de la tabla: un tipo nacional con un
+    `charset` del planificador que no es `utf8mb4`. Si no lo lleva, la columna hereda charset y collation.
+  - Con el `charset` por defecto cambia el DDL (`LONGTEXT` en lugar de `LONGTEXT CHARACTER SET utf8mb4`) y la
+    collation de esas columnas pasa a ser la elegida. `CLOB` y `LONG` dan ya el mismo tipo.
+- **`MigrationPlanner` de MariaDB/MySQL a Oracle: `TINYBLOB` pasa a `RAW(255)`** (F-2). Antes iba a `BLOB` (LOB) aunque
+  cabe en línea, mientras `TINYTEXT` iba a `VARCHAR2(255)` y `TINYBLOB` a `VARBINARY(255)` en SQL Server. `BLOB` y
+  `MEDIUMBLOB` siguen en `BLOB`. El volcado copia los valores igual (comprobado en Oracle).
+- **`MigrationPlanner`: `REAL` de Oracle y de MariaDB/MySQL a un tipo de 8 bytes** (F-3). En los dos orígenes `REAL` es
+  de doble precisión (`FLOAT(63)` en Oracle, `DOUBLE` en MariaDB/MySQL) y los mapas lo llevaban a uno de 4 bytes
+  (`REAL`, `FLOAT`, `BINARY_FLOAT`). Ahora va a `DOUBLE PRECISION`, `FLOAT(53)`, `DOUBLE` o `BINARY_DOUBLE`, como
+  `DOUBLE`. No cambia ninguna migración desde una base real: el catálogo de esos motores no devuelve `REAL` (Oracle lo
+  da como `FLOAT`, MariaDB/MySQL como `double`); solo afecta al IR construido a mano.
+- **Volcado (`DumpOrchestrator`): cadenas de bits hacia un destino booleano o numérico** (sesión
+  `2026-12-21-d5-cadenas-de-bits`, D-5). El `BIT(1)` de MariaDB/MySQL llegaba como bytes (`b'\x01'`) y el de
+  PostgreSQL como `'1'`. Hacia SQL Server `BIT` (`Not a boolean value`), Oracle `NUMBER(1,0)` (ORA-01722) y PostgreSQL
+  `BIT(1)` la tabla terminaba en `error`.
+  - Ahora el `BIT(1)` de MariaDB/MySQL también se lee como texto de bits, como el `BIT(n > 1)`.
+  - Hacia un booleano la cadena pasa a `False`/`True`, y hacia un entero o un número, a su entero.
+  - Un valor de más de un bit hacia un booleano se deja como está: el driver lo rechaza en lugar de perder bits.
+  - Medido contra el banco: 15 casos de bits en la fidelidad de volcado. `BulkCrud` no cambia.
+- **`MigrationPlanner`: cadenas de bits sin tipo nativo en el destino, como texto `'0'`/`'1'`** (sesión
+  `2026-12-21-d5-cadenas-de-bits`, D-5). Es lo que ya hacían PostgreSQL → Oracle y PostgreSQL `BIT(n > 64)` →
+  MariaDB/MySQL. Con el DDL anterior, el volcado de todos estos casos fallaba siempre (medido contra el banco):
+  - `BIT(n > 1)` de MariaDB/MySQL y de PostgreSQL → SQL Server pasa de `BIT` (un solo bit) a `CHAR(n)`, y a
+    `VARCHAR(MAX)` por encima de 8000.
+  - `BIT(1)` → SQL Server sigue en `BIT` y ya no lleva aviso: es exacto.
+  - `BIT(n > 1)` de MariaDB/MySQL → Oracle pasa de `RAW(ceil(n/8))` a `CHAR(n)`, como el `BIT(n)` de PostgreSQL.
+  - `BIT VARYING(n)` de PostgreSQL → SQL Server pasa de `VARBINARY(ceil(n/8))` a `VARCHAR(n)` (`VARCHAR(MAX)` por
+    encima de 8000).
+  - `BIT VARYING(n)` de PostgreSQL → MariaDB/MySQL pasa de `VARBINARY(ceil(n/8))` a `VARCHAR(n)`. Si no cabe con el
+    `charset`, pasa a `LONGTEXT` con aviso. Antes, por encima de 524 256 bits la tabla no se creaba (error 1074).
+  - El texto conserva la longitud exacta y los ceros a la izquierda, y ocupa un byte por bit.
+- **`BulkCrud` en SQL Server: UPDATE y DELETE por una PK de fecha.** Con pyodbc y mssql-python, `bulk_update_from_df` y `bulk_delete_from_df` no encontraban las filas cuya PK `DATETIME`/`SMALLDATETIME` tenía milisegundos que no acaban en 0 (`.997`, `.123`): el driver envía el valor como `datetime2` y SQL Server lo comparaba sin redondearlo al valor guardado (`.997` es `.9966667`). Ahora la PK se compara truncada a milisegundos y convertida al tipo de la columna en el servidor (`CAST(… AS DATETIME)`, sobre el parámetro: se sigue buscando por el índice), por OPENJSON y por la vía fila a fila, con los tres drivers. Además, el UPDATE y el DELETE por OPENJSON admiten PK de fecha (antes iban fila a fila) y el DELETE de pymssql con PK `DATETIME2` de microsegundos (que pymssql cortaba a milisegundos en el `IN`) y con PK `SMALLDATETIME` encuentra todas las filas. Medido: 24 combinaciones (3 drivers × 4 formas de PK × 2 vías); antes fallaban 14. Sesión `2026-12-20-fix-mssql-pk-datetime`.
+- **`BulkCrud` en Oracle 11.2 (modo thick): ORA-24816 con LOB de más de 4000.** Una tabla con un `CLOB`, `NCLOB` o `BLOB` de más de 4000 caracteres/bytes seguido de un `NVARCHAR2`, `CHAR` o `NCHAR` no se podía insertar ni actualizar (ni volcar hacia ella): Oracle 11 no admite un texto ligado por tipo detrás de un LOB, y SQLAlchemy liga así los `NVARCHAR2` y sigue el orden de la tabla. Ahora, en Oracle, el INSERT lleva las columnas LOB al final y el UPDATE también en el `SET` (el orden de las columnas no cambia el resultado; sin cambios en tablas sin LOB ni en otros motores). Sigue fallando en Oracle 11 el UPDATE de una columna LOB cuando la PK es `NVARCHAR2`, `CHAR` o `NCHAR` (el `WHERE` va detrás del `SET`; ver la guía de problemas frecuentes). Oracle 12 y posteriores no tienen la restricción. Verificado en Oracle 11.2 (Instant Client 19c) y Oracle 23. Sesión `2026-12-20-fix-oracle11-clob`.
+
+- **`MigrationPlanner` y volcado: `BIT(n)` de PostgreSQL a MariaDB/MySQL** (sesión `2026-12-21-r1-canonical-type`).
+  Medido en MariaDB 11.4 y MySQL 8.4:
+  - `BIT(n)` con `n > 64` daba DDL inválido (error 1439: el máximo es `BIT(64)`). Ahora pasa a `CHAR(n)` (o
+    `VARCHAR(n)` por encima de 255) con la cadena de bits (`'0101…'`) y un aviso `WARNING`.
+  - El volcado de cualquier `BIT(n)` de PostgreSQL a `BIT(n)` de MariaDB/MySQL fallaba (error 1406): psycopg devuelve
+    el valor como texto (`'10100101'`). Ahora `BulkCrud` lo envía como entero a las columnas `BIT` de MariaDB/MySQL.
+
+- **`MigrationPlanner`: tipos que el destino rechaza o con pérdida de datos** (ola 1 de las contradicciones de tipos
+  de R-0; sesión `2026-12-21-r0-contradicciones`). Límites medidos en MariaDB 11.4, MySQL 8.4 y SQL Server:
+  - **Hacia MariaDB/MySQL**:
+    - `CHAR(n)`/`BINARY(n)` con `n > 255` desde Oracle, SQL Server o PostgreSQL daban DDL inválido. Ahora pasan a
+      `VARCHAR(n)`/`VARBINARY(n)` con aviso.
+    - `VARCHAR2(n)` de Oracle, y `CHARACTER VARYING(n)` de PostgreSQL entre 16384 y 65535, daban `VARCHAR(n)`
+      inválido. PostgreSQL comparaba con 65535 bytes, y el límite real son caracteres: `(65535 - 3) / bytes por
+      carácter` del `charset` (16383 en `utf8mb4`). Ahora pasan a `LONGTEXT` con aviso.
+    - El tipo desconocido de Oracle pasa a `LONGTEXT` (antes `TEXT`, 64 KB).
+  - **Hacia SQL Server**:
+    - `RAW(n > 8000)` de Oracle (`EXTENDED`) pasa a `VARBINARY(MAX)`, con el mismo aviso que ahora lleva también el
+      de MariaDB.
+    - `CHARACTER(n > 4000)` de PostgreSQL pasa a `NVARCHAR(MAX)` (antes `NCHAR(n)`, inválido).
+    - `OID` de PostgreSQL pasa a `BIGINT` (antes `INT`, que desbordaba por encima de 2^31 − 1).
+  - **Pérdida de rango o de fracciones**:
+    - `NUMBER(1,0)`/`NUMBER(2,0)` de Oracle → SQL Server pasa a `SMALLINT` (antes `TINYINT`, 0–255, y un negativo
+      fallaba al cargar).
+    - `DATETIME` de SQL Server → MariaDB/MySQL pasa a `DATETIME(3)` (antes perdía los milisegundos sin aviso).
+    - `DATETIME2(n)` de SQL Server → Oracle pasa a `TIMESTAMP(n)` (antes `TIMESTAMP`, que truncaba el 7.º dígito).
+  - Tabla en `docs/guides/ddl_migration_guide.md` § 3.2. Cambia el DDL generado en esos casos; el resto no cambia.
+  - Queda sin comprobar el límite de 65535 bytes por **fila** de MariaDB/MySQL.
+
+- **`MigrationPlanner`: avisos coherentes entre pares** (ola 2 de las contradicciones de tipos de R-0). El DDL no
+  cambia, salvo un comentario o `FLOAT` → `FLOAT(53)`, que es el mismo tipo. Cambian el nivel, el texto y el número de
+  avisos, para que la misma decisión se avise igual venga del motor que venga. Los códigos de aviso no cambian.
+  - **Un aviso por decisión, con el tipo final**. Cuando el tipo cambia por la longitud (p. ej. `NVARCHAR(3000)` →
+    `NCLOB` hacia Oracle), ya no sale además el aviso del mapa con el tipo de partida («mapeado a `NVARCHAR2`»). Si el
+    tipo final es otro, el aviso del mapa dice «`<origen>` mapeado a `<tipo final>`» y el comentario DDL del mapa, que
+    describía otro tipo, no se escribe.
+  - **`NUMERIC` sin precisión de PostgreSQL**: nuevo aviso `WARNING` cuando pasa a un tipo acotado (`NUMBER(38,10)`,
+    `DECIMAL(38,10)`, `NUMERIC(38,10)`, `DOUBLE`…), que redondea o rechaza valores. Hasta ahora no avisaba. Con
+    `numeric_fallback="NUMERIC"` hacia Oracle (`NUMBER` sin precisión) no avisa. El valor por defecto no cambia.
+  - **Texto de más de 4000 hacia SQL Server** (`NVARCHAR(MAX)`): el mismo `WARNING` y comentario desde Oracle y
+    MariaDB que desde PostgreSQL (antes `INFO`). `TEXT`, `BLOB` o `CLOB`, cuyo destino natural es `(MAX)`, no avisan.
+  - **Mismo nivel entre orígenes**:
+    - `BOOLEAN` de PostgreSQL → Oracle pasa a `INFO`, como el `BIT` de SQL Server. La propuesta `CHAR(1)` dice
+      `'1'/'0'`, que es lo que escribe la carga (decía `'Y'/'N'`).
+    - `XMLTYPE` de Oracle → `XML` de PostgreSQL o SQL Server pasa a `INFO`, como `XML` → `XML`. Hacia MariaDB ya no
+      propone `JSON` para un XML.
+    - `JSON` y `JSONB` de PostgreSQL → MariaDB: los dos `WARNING`, con la propuesta `JSON` nativo.
+    - `DOUBLE PRECISION` de PostgreSQL → SQL Server: `FLOAT(53)` sin aviso, como `BINARY_DOUBLE` y `DOUBLE`.
+
+- **`MigrationPlanner`: tipos de fecha y hora, texto sin límite y elecciones hacia Oracle** (ola 3 de las
+  contradicciones de tipos de R-0). Cambia el DDL por defecto en estos casos:
+  - **Precisión fraccionaria**: el destino de fecha y hora lleva la del origen, acotada a su máximo, en todos los
+    pares. Antes casi todos ensanchaban a 6 o 7 o la ignoraban. Ejemplos: `DATETIME(3)` de MariaDB → `DATETIME2(3)`
+    (antes `DATETIME2`), `TIMESTAMP(3)` de PostgreSQL → `DATETIME(3)` (antes `DATETIME(6)`) y `DATETIME2(7)` de SQL
+    Server → `TIMESTAMP(6)` en PostgreSQL. Una columna sin fracciones pasa a `DATETIME2(0)`, `TIMESTAMP(0)` o
+    `TIME(0)` (en MariaDB/MySQL, `DATETIME`). No cambia entre MariaDB y MySQL.
+  - **`TIMESTAMP WITH LOCAL TIME ZONE` de Oracle** es un instante: hacia PostgreSQL pasa a `TIMESTAMPTZ` (antes
+    `TIMESTAMP`, con aviso de zona perdida), como el `TIMESTAMP` de MariaDB. Tiene elección hacia los tres destinos:
+    `TIMESTAMP` en PostgreSQL, `DATETIMEOFFSET` en SQL Server y `TIMESTAMP` en MariaDB/MySQL. En MariaDB/MySQL sigue
+    `DATETIME` por defecto, porque su `TIMESTAMP` solo admite fechas de 1970 a 2038.
+  - **Texto nacional de SQL Server que no cabe en Oracle**: `NVARCHAR(MAX)` y `NTEXT` pasan a `NCLOB` (antes `CLOB`), como ya hacía `NVARCHAR(2001..4000)`. `CLOB` queda como alternativa.
+  - **Elecciones nuevas** (solo se añaden; ninguna clave ni tipo de 9.2.x deja de valer, con un test que lo comprueba):
+    - `CHAR(1)` (`'1'`/`'0'`) para `TINYINT(1)` de MariaDB → Oracle, como desde PostgreSQL y SQL Server;
+    - `RAW(16)` para el `UUID` de MariaDB → Oracle, como desde PostgreSQL y SQL Server (y su aviso lo propone, como
+      el de `UNIQUEIDENTIFIER`);
+    - el `CHARACTER VARYING` sin longitud de PostgreSQL tiene la elección de `TEXT` (clave `CHARACTER VARYING(MAX)`).
+  - **`charset` de Oracle → MariaDB**: el `CLOB` usa el `charset` del planificador (antes `utf8mb4` fijo, y el
+    parámetro no se leía). Los tipos nacionales (`NVARCHAR2`, `NCHAR`, `NCLOB`) siguen en `utf8mb4`. Ver también la
+    corrección de la collation de estas columnas.
+  - No cambian, y se documentan: `int_display_width` solo para Oracle → MariaDB; la representación de las cadenas de
+    bits (queda para R-1); y el `number_fallback` por defecto (`DOUBLE`).
+- **`BulkCrud` y `DumpOrchestrator`: un UUID en texto hacia una columna binaria se guarda como sus 16 bytes.** El
+  `UUID` de MariaDB y el `UNIQUEIDENTIFIER` de pyodbc y mssql-python llegan como texto (`8-4-4-4-12`), y hacia
+  `RAW(16)` fallaban (ORA-12899). Cambio de comportamiento: un texto con esa forma exacta en una columna binaria se
+  guarda como 16 bytes, no como sus 36 caracteres en UTF-8. Otro texto no cambia.
+
+### Security
+
+- **MariaDB (Connector/Python, sync y pool): `local_infile` desactivado siempre.** El conector anuncia por defecto la
+  capacidad de enviar ficheros del cliente (`CLIENT_LOCAL_FILES`) y la librería no la apagaba: un
+  `LOAD DATA LOCAL INFILE` ejecutado con la conexión de la librería subía el fichero, y un servidor hostil (o un atacante
+  en la red; MariaDB usa `tls_mode="disable"` por defecto) podía pedir **otro** fichero del cliente en su lugar.
+  Ahora `MariaDBConnectionConfig` envía `local_infile=False` a `mariadb.connect`, `mariadb.ConnectionPool` y aiomysql,
+  y `conn_params` no puede activarlo. Las consultas normales no estaban expuestas (el conector rechaza peticiones de
+  fichero fuera de un `LOAD DATA LOCAL`). MySQL (PyMySQL/aiomysql) ya lo tenía desactivado. Cambio de comportamiento:
+  un `LOAD DATA LOCAL INFILE` propio contra MariaDB a través de la librería falla ahora («local infile capability»).
+  Sesión `2026-12-20-p06-load-data-local` (S-1 del `/security-review` de B-5).
+
 ## [9.2.1] - 2026-12-20
 
 ### Corregido

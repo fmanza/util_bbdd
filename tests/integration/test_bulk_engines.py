@@ -787,6 +787,7 @@ def test_generated_insert_without_pk_runs_and_keeps_pyformat_text(engine: Engine
     Known issue de 0.12.0: ``%(x)s`` dentro de un texto se generaba como ``?`` en SQLite y SQL Server + pyodbc."""
     from sqlalchemy import Identity
 
+    _skip_identity_before_oracle_12(engine)
     n = partial(_name, engine=engine)
     auto: list[Any] = [] if engine.dialect.name in ("sqlite", "mysql", "mariadb") else [Identity()]
     table = Table(
@@ -1182,6 +1183,25 @@ def test_innodb_all_duplicates_do_not_leave_secondary_indexes_dropped(engine: En
             conn.execute(text(f"DROP TABLE {name}"))
 
 
+def _skip_identity_before_oracle_12(engine: Engine) -> None:
+    """Salta el test en Oracle anterior a 12: no hay columnas identidad y SQLAlchemy no emite ``Identity()``."""
+    if engine.dialect.name != "oracle":
+        return
+    with engine.connect():
+        version = engine.dialect.server_version_info or (99,)
+    if version[0] < 12:
+        pytest.skip(f"columnas identidad: Oracle 12c+ (servidor {'.'.join(map(str, version[:2]))})")
+
+
+def _skip_without_get_ddl(engine: Engine, table_name: str) -> None:
+    """Salta el test si ``DBMS_METADATA.GET_DDL`` no funciona en el servidor (p. ej. Oracle XE 11 slim, ORA-39212)."""
+    with engine.connect() as conn:
+        try:
+            conn.execute(text("SELECT DBMS_METADATA.GET_DDL('TABLE', UPPER(:t)) FROM DUAL"), {"t": table_name}).scalar()
+        except SQLAlchemyError as exc:
+            pytest.skip(f"DBMS_METADATA.GET_DDL no funciona en este servidor: {str(exc.orig or exc).splitlines()[0]}")
+
+
 def _oracle_unique_indexes_table(engine: Engine, owner: str | None = None) -> tuple[Table, list[str]]:
     """Oracle: tabla sin constraints con dos índices únicos sin constraint (uno basado en función con ``'HH24:MI'``)."""
     suffix = uuid.uuid4().hex[:8].upper()
@@ -1222,6 +1242,7 @@ def test_oracle_all_recreates_unique_indexes_without_constraint(engine: Engine) 
 
     table, indexes = _oracle_unique_indexes_table(engine)
     try:
+        _skip_without_get_ddl(engine, table.name)
         before = _oracle_index_state(engine, table)
         assert [name for name, _, _ in before] == indexes
         crud = BulkCrud(engine, audit=AuditOptions(warn_if_disabled=False))
@@ -1245,6 +1266,7 @@ def test_oracle_all_duplicates_leave_the_unique_index_dropped_with_its_ddl(engin
 
     table, indexes = _oracle_unique_indexes_table(engine)
     try:
+        _skip_without_get_ddl(engine, table.name)
         before = _oracle_index_state(engine, table)
         crud = BulkCrud(engine, audit=AuditOptions(warn_if_disabled=False))
         with pytest.raises(IndexRebuildError) as info, crud.bulk_session():
@@ -1557,6 +1579,7 @@ def test_sync_pk_sequences_with_name_that_needs_quoting(engine: Engine) -> None:
     (aquí, un guion) la sincronización terminaba en ``error``/``unsupported`` y el contador quedaba atrasado."""
     from sqlalchemy import Identity
 
+    _skip_identity_before_oracle_12(engine)
     n = partial(_name, engine=engine)
     auto: list[Any] = [] if engine.dialect.name in ("sqlite", "mysql", "mariadb") else [Identity()]
     table = Table(

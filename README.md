@@ -4,7 +4,7 @@ Librería Python para **operaciones de base de datos** en MariaDB, MySQL, Oracle
 async) y HSQLDB (sync): conexiones con pool, carga masiva desde DataFrames, volcado entre motores, migración DDL,
 comparación de esquemas y documentación de la base de datos.
 
-**Version:** 9.2.1 | **Status:** ✅ Estable | **Python:** 3.15+
+**Version:** 9.3.0 | **Status:** ✅ Estable | **Python:** 3.15+
 
 ---
 
@@ -29,11 +29,11 @@ comparación de esquemas y documentación de la base de datos.
 `util_bbdd` no está publicado en PyPI: se instala desde el repositorio, fijando la versión con su tag.
 
 ```bash
-pip install "util_bbdd @ git+https://github.com/fmanza/util_bbdd.git@v9.2.1"
+pip install "util_bbdd @ git+https://github.com/fmanza/util_bbdd.git@v9.3.0"
 
-# Con los drivers de un motor (extras: postgresql, mariadb, mysql, oracle, sqlserver, sqlserver-odbc, hsqldb,
-# sqlite-async; se combinan con comas)
-pip install "util_bbdd[postgresql] @ git+https://github.com/fmanza/util_bbdd.git@v9.2.1"
+# Con los drivers de un motor (extras: postgresql, mariadb, mysql, oracle, sqlserver, sqlserver-odbc,
+# sqlserver-mssql-python, hsqldb, sqlite-async; se combinan con comas)
+pip install "util_bbdd[postgresql] @ git+https://github.com/fmanza/util_bbdd.git@v9.3.0"
 ```
 
 La documentación de BD (`openpyxl`, `python-docx`, `jinja2`) y pandas van en la instalación base; los drivers de
@@ -348,7 +348,7 @@ pruebas (`scripts/bench_env.example.sh`). Flujo con asistentes de IA (Claude Cod
 [Semantic Versioning](https://semver.org/): desde 1.0.0, la API pública (la raíz y los submódulos públicos listados
 arriba) solo cambia de forma incompatible en una versión MAJOR.
 
-**Current Version: v9.2.1** (PATCH: desde Oracle, `TIMESTAMP WITH [LOCAL] TIME ZONE` e `INTERVAL` usan su tipo destino (antes perdían la zona sin aviso o caían en texto); el volcado avisa `TYPE_TZ_LOSS` con fechas con zona de Oracle y `timezone_policy="naive"`; ver CHANGELOG)
+**Current Version: v9.3.0** (MINOR: tipos de `MigrationPlanner` y del volcado revisados entre todos los pares de motores, con motor de tipos nuevo por defecto; tablas de MariaDB/MySQL cuya fila no cabe (`mariadb_row_size`); INSERT de Oracle con tuplas; driver `mssql_python`; `local_infile` desactivado en MariaDB; el DDL cambia en algunos pares: ver «Migración» en el CHANGELOG)
 
 Historial completo: [CHANGELOG.md](CHANGELOG.md) · Hoja de ruta: [docs/roadmap.md](docs/roadmap.md).
 

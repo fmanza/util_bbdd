@@ -138,6 +138,8 @@ planner = MigrationPlanner("mariadb", "oracle", type_overrides={"DATETIME": "TIM
 | MariaDB/MySQL → SQL Server (9.1.0) | `TINYINT(1)` | `SMALLINT` | `BIT`, `TINYINT` |
 | MariaDB/MySQL → Oracle (9.1.0) | `TINYINT(1)` | `NUMBER(3,0)` | `NUMBER(1,0)`, `BOOLEAN` (Oracle 23ai) |
 | SQL Server → Oracle (9.1.0) | `NVARCHAR(MAX)`, `VARCHAR(MAX)` | `CLOB` | `VARCHAR2(4000 CHAR)` |
+| MariaDB/MySQL → Oracle (9.3.0) | `BIT(1)` | `NUMBER(1,0)` | `BOOLEAN` (Oracle 23ai), `CHAR(1)` (`'0'`/`'1'`) |
+| PostgreSQL → Oracle (9.3.0) | `BIT(1)` | `CHAR(1)` (`'0'`/`'1'`) | `NUMBER(1,0)`, `BOOLEAN` (Oracle 23ai) |
 | Oracle → PostgreSQL / SQL Server / MariaDB (9.1.0) | `RAW(16)` | `BYTEA` / `VARBINARY(16)` | `UUID` / `UNIQUEIDENTIFIER` / `UUID` (MariaDB 10.7+) ⇄ |
 | PostgreSQL, SQL Server → Oracle (9.1.0) | `UUID`, `UNIQUEIDENTIFIER` | `CHAR(36)` | `RAW(16)` ⇄ |
 | PostgreSQL, SQL Server → Oracle (9.1.0) | `BOOLEAN`, `BIT` | `NUMBER(1,0)` | `CHAR(1)` (`'1'`/`'0'`) ⇄ |
@@ -156,13 +158,15 @@ alternativa `... CHECK` de un `ENUM` (9.2.0) añade `CHECK (columna IN (...))` c
 `CHECK` de conjuntos no es fiable) y sigue como texto.
 
 Los `proposals` de los avisos que no están en la tabla piden trabajo manual (`CHECK`, `CREATE TYPE … AS ENUM`, tipos
-espaciales) o ya se aplican solos según la longitud (`BIT(1)`, `VARBINARY` > 2000): siguen siendo solo texto del
+espaciales) o ya se aplican solos según la longitud (`VARBINARY` > 2000): siguen siendo solo texto del
 aviso.
 
 - La elección es por tipo origen, para todas las columnas de ese tipo (una FK y su columna referenciada reciben el
   mismo tipo). Las claves y los valores no distinguen mayúsculas ni parámetros (`"datetime(3)"` vale como `DATETIME`),
-  salvo las claves con parámetros del catálogo (9.1.0): `TINYINT(1)` y `NVARCHAR(MAX)`/`VARCHAR(MAX)` son elecciones
-  propias y ganan a la del tipo base (`{"TINYINT": "TINYINT"}` no cambia las columnas `tinyint(1)`).
+  salvo las claves con parámetros del catálogo (9.1.0): `TINYINT(1)`, `NVARCHAR(MAX)`/`VARCHAR(MAX)` y `BIT(1)` (9.3.0)
+  son elecciones propias y ganan a la del tipo base (`{"TINYINT": "TINYINT"}` no cambia las columnas `tinyint(1)`, y
+  `{"BIT(1)": "CHAR(1)"}` no cambia las `BIT(12)`). Al volcar, el bit de `BIT(1)` se convierte según el tipo
+  elegido (`'1'` → `True`, `1` o `'1'`).
 - **Fechas con zona de Oracle al volcar (9.2.1)**: `python-oracledb` entrega `TIMESTAMP WITH TIME ZONE` sin zona. Para
   copiarlo a `TIMESTAMPTZ` o `DATETIMEOFFSET` conservando el instante, usa `DumpConfig(timezone_policy="utc")`; con
   `"naive"` (por defecto) la vista previa avisa con `TYPE_TZ_LOSS`.
@@ -180,6 +184,8 @@ aviso.
   conviene perfilar antes (`DumpConfig(profile_data=True)`). Con `32767` no hay elección: la columna ya es `NVARCHAR2(n)`.
 - **Binarios hacia Oracle (9.2.0)**: `VARBINARY(n)`/`BINARY(n)` van a `RAW(n)` mientras quepan (2000 bytes con
   `oracle_max_string_size=4000`, 32767 con `32767`) y si no a `BLOB`, con aviso `ORACLE_LENGTH_EXCEEDED`.
+  `TINYBLOB` de MariaDB/MySQL (255 bytes) va a `RAW(255)`, como `TINYTEXT` a `VARCHAR2(255)` (9.3.0; antes `BLOB`).
+  `BLOB` y `MEDIUMBLOB` siguen en `BLOB`: no caben en `RAW` ni con `32767`.
 - **Versión mínima (9.1.0)**: `TypeChoice.min_version` da, por alternativa, la versión del destino desde la que existe
   (`None`: cualquiera). `type_choices()` no ofrece las que el motor destino no tiene (`UUID` hacia MySQL) y, con
   `target_version`, tampoco las de una versión posterior. `MigrationPlanner(..., target_version="10.6")` rechaza esa
@@ -204,6 +210,91 @@ planner = MigrationPlanner("mariadb", "oracle", column_overrides={"PEDIDOS.BAJA"
 ```
 - **Cambio de comportamiento en 6.0.0**: sin `type_overrides`, `DATETIME(n)` de MariaDB/MySQL con fracciones va a
   `TIMESTAMP(n)` y `DATETIME` de SQL Server a `TIMESTAMP(3)` (hasta 5.10.0 iban a `DATE` y se perdían las fracciones).
+- **Límites de longitud del destino (9.3.0)**: el plan ya no emite tipos que el destino rechaza. Cada cambio lleva un
+  aviso `WARNING` con el límite.
+  - **MariaDB/MySQL**: `CHAR(n)`/`BINARY(n)` por encima de 255 pasan a `VARCHAR(n)`/`VARBINARY(n)`, y se pierde el
+    relleno con espacios. Un `VARCHAR(n)` que no cabe pasa a `LONGTEXT`. El límite es `(65535 - 3) / bytes por
+    carácter` del `charset` del planificador: 16383 en `utf8mb4`, 21844 en `utf8` y 65532 en `latin1`. Lo cumplen
+    Oracle, SQL Server y PostgreSQL como origen.
+  - **`VARBINARY`** admite hasta 65532 bytes. Por encima pasa a `LONGBLOB`.
+  - **Límite por fila (9.3.0)**: MariaDB y MySQL rechazan con el error 1118 una tabla cuya fila no cabe, y hay dos
+    límites:
+    - **65535 bytes por fila**, con cualquier motor de almacenamiento. Un `VARCHAR(n)` cuenta `n` por los bytes por
+      carácter del `charset`, más 1 o 2; un `TEXT` o `BLOB`, entre 9 y 12. Con utf8mb4 y una PK `INT` ya no cabe un
+      `VARCHAR(16383)`.
+    - **La página de InnoDB**, unos 8100 bytes de dato en línea (página de 16 KB y `innodb_strict_mode`, los valores
+      por defecto). En MariaDB, un `VARCHAR` de hasta 255 bytes cuenta entero y uno más largo o un `TEXT`, 21 bytes.
+      Bastan 33 `VARCHAR(63)` en utf8mb4 para pasarlo. En MySQL cada columna variable cuenta como mucho 41 bytes.
+
+    Con `mariadb_row_size="fit"` (por defecto), el plan pasa columnas `VARCHAR`, `CHAR`, `VARBINARY` o `BINARY` a
+    `TEXT`/`BLOB` hasta que la fila cabe. Va primero la que más bytes libera y, en empate, la última. Cada una lleva el
+    aviso `TYPE_ROW_SIZE_TEXT`: los datos caben igual, pero se pierde la longitud máxima y, en `CHAR`, el relleno con
+    espacios. No se tocan:
+    - las columnas de la PK, de un índice o de una FK (propia o referenciada);
+    - las elegidas con `type_overrides`/`column_overrides`;
+    - hacia MySQL, las que tienen `DEFAULT` (MySQL no lo admite en `TEXT`).
+
+    Si aun así no cabe, el plan lleva un `ERROR` `TABLE_ROW_TOO_LARGE`. Con `mariadb_row_size="warn"` el plan no cambia
+    tipos: avisa con `TABLE_ROW_TOO_LARGE`, con las columnas que pasaría a `TEXT`/`BLOB` en `proposals`. El aviso es
+    `ERROR` si pasa de 65535 bytes y `WARNING` si solo pasa de la página, porque ese límite depende del servidor (otro
+    `innodb_page_size` o `innodb_strict_mode=OFF`). Con un `engine` distinto de InnoDB solo cuenta el de 65535 bytes.
+
+    ```python
+    planner = MigrationPlanner("oracle", "mariadb", mariadb_row_size="warn")
+    ```
+  - **SQL Server**: `VARBINARY(n)` por encima de 8000 pasa a `VARBINARY(MAX)`, venga de Oracle (`RAW` con `EXTENDED`)
+    o de MariaDB. `CHARACTER(n)` de PostgreSQL por encima de 4000 pasa a `NVARCHAR(MAX)`.
+  - **`BIT(n)` de PostgreSQL a MariaDB/MySQL**: hasta `BIT(64)` se mantiene; por encima pasa a `CHAR(n)` (o
+    `VARCHAR(n)` por encima de 255) con la cadena de bits (`'0101…'`).
+- **Cadenas de bits (9.3.0)**: si el destino no tiene un tipo de bits que las admita, van como texto `'0'`/`'1'`
+  (`'0101…'`). El texto conserva la longitud exacta y los ceros a la izquierda, y el volcado las copia tal cual.
+
+  | Origen | SQL Server | Oracle | MariaDB/MySQL | PostgreSQL |
+  |---|---|---|---|---|
+  | `BIT(1)` de MariaDB/MySQL | `BIT` | `NUMBER(1,0)` | — | `BIT(1)` |
+  | `BIT(n > 1)` de MariaDB/MySQL | `CHAR(n)` | `CHAR(n)` | — | `BIT(n)` |
+  | `BIT(1)` de PostgreSQL | `BIT` | `CHAR(1)` | `BIT(1)` | — |
+  | `BIT(n > 1)` de PostgreSQL | `CHAR(n)`; por encima de 8000, `VARCHAR(MAX)` | `CHAR(n)`; por encima de 2000, `VARCHAR2`/`CLOB` | `BIT(n)` hasta 64; por encima, `CHAR(n)`/`VARCHAR(n)` | — |
+  | `BIT VARYING(n)` de PostgreSQL | `VARCHAR(n)`; por encima de 8000, `VARCHAR(MAX)` | `VARCHAR2(n)`; por encima del límite, `CLOB` | `VARCHAR(n)`; si no cabe con el `charset`, `LONGTEXT` | — |
+
+  Hasta 9.2.x, `BIT(n > 1)` iba a SQL Server como `BIT` y perdía los bits. `BIT(n > 1)` de MariaDB iba a Oracle como
+  `RAW`, y `BIT VARYING` iba a `VARBINARY` en SQL Server y MariaDB. El volcado de esos casos fallaba.
+  Hacia Oracle, `BIT(1)` admite otro tipo con `type_overrides` o `column_overrides` (elecciones de tipo, 9.3.0).
+- **Otros cambios de tipo por defecto en 9.3.0**:
+
+  | Par | Origen | Hasta 9.2.x | Desde 9.3.0 | Motivo |
+  |---|---|---|---|---|
+  | Oracle → SQL Server | `NUMBER(1,0)`, `NUMBER(2,0)` | `TINYINT` (con aviso) | `SMALLINT` | `TINYINT` es 0–255 y un negativo fallaba al cargar |
+  | SQL Server → MariaDB/MySQL | `DATETIME` | `DATETIME` | `DATETIME(3)` | Se perdían los milisegundos |
+  | SQL Server → Oracle | `DATETIME2(n)` | `TIMESTAMP` (6) | `TIMESTAMP(n)` | Truncaba el 7.º dígito |
+  | Oracle → MariaDB/MySQL | Tipo desconocido | `TEXT` (64 KB) | `LONGTEXT` | Truncaba; como desde SQL Server y PostgreSQL |
+  | PostgreSQL → SQL Server | `OID` | `INT` | `BIGINT` | `OID` es de 32 bits sin signo |
+  | Oracle → PostgreSQL | `TIMESTAMP WITH LOCAL TIME ZONE` | `TIMESTAMP` | `TIMESTAMPTZ` | Es un instante, como el `TIMESTAMP` de MariaDB |
+  | SQL Server → Oracle | `NVARCHAR(MAX)`, `NTEXT` | `CLOB` | `NCLOB` | Texto nacional, como `NVARCHAR(2001..4000)`; `CLOB` queda como alternativa |
+  | Todos | Fecha y hora con fracciones (`DATETIME(3)`, `TIMESTAMP(3)`…) | 6 o 7 fracciones, o las del destino por defecto | Las del origen, acotadas al máximo del destino | Mismo tipo que el origen; `DATETIME2(7)` → `TIMESTAMP(6)` en PostgreSQL |
+
+- **Elecciones añadidas en 9.3.0** (ninguna de 9.2.x desaparece):
+  - `TIMESTAMP WITH LOCAL TIME ZONE` de Oracle: `TIMESTAMP` en PostgreSQL, `DATETIMEOFFSET` en SQL Server y
+    `TIMESTAMP` en MariaDB/MySQL. En MariaDB/MySQL el valor por defecto sigue siendo `DATETIME`, porque su
+    `TIMESTAMP` solo admite fechas de 1970 a 2038.
+  - Hacia Oracle: `CHAR(1)` para `TINYINT(1)` de MariaDB y `RAW(16)` para su `UUID`, como desde PostgreSQL y SQL Server.
+  - `CHARACTER VARYING` sin longitud de PostgreSQL: la misma elección que `TEXT`, con la clave
+    `CHARACTER VARYING(MAX)`.
+- **`charset` y `collation` (Oracle → MariaDB/MySQL)**: el texto (`VARCHAR2`, `CHAR`, `CLOB`, `LONG`) usa el
+  `charset` del planificador y los tipos nacionales (`NVARCHAR2`, `NCHAR`, `NCLOB`), siempre `utf8mb4`.
+  - El tipo de la columna lleva `CHARACTER SET` solo si su charset no es el de la tabla. Pasa con un tipo nacional
+    cuando el `charset` no es `utf8mb4`. Si no lo lleva, la columna hereda el charset y la `collation` de la tabla.
+  - Un `CHARACTER SET` explícito sin `COLLATE` toma la collation por defecto de ese charset en el servidor, no la de
+    la tabla. Por eso, con `charset="latin1"`, un `NVARCHAR2` va en `utf8mb4` con la collation por defecto de
+    `utf8mb4` (`utf8mb4_uca1400_ai_ci` en MariaDB 11, `utf8mb4_0900_ai_ci` en MySQL 8).
+
+- **Avisos coherentes entre pares (9.3.0)**: la misma decisión se avisa igual venga del motor que venga.
+  - Un solo aviso por columna, calculado con el tipo final. Si el tipo cambia por la longitud, el aviso es el del
+    límite, no el del mapa.
+  - El `NUMERIC` sin precisión de PostgreSQL avisa (`WARNING`) cuando `numeric_fallback` lo lleva a un tipo acotado.
+    Solo `numeric_fallback="NUMERIC"` hacia Oracle (`NUMBER`) no avisa.
+  - Hacia SQL Server, el texto de más de 4000 caracteres que pasa a `NVARCHAR(MAX)` avisa (`WARNING`) desde los tres
+    orígenes.
 
 ### 3.3 Generar el plan
 
@@ -372,7 +463,7 @@ Cada aviso (`MigrationWarning`) indica **qué** es con `category` y, cuando trat
 | `FK_TYPE_UNRESOLVED` | `FOREIGN_KEY` | La columna FK no puede tomar ese tipo: referenciada inexistente u omitida, o dos FK hacia tipos distintos (`ERROR`, 4.3.0) |
 | `INDEX_EXPRESSION_SKIPPED` | `INDEX` | Índice sobre expresiones que no se migra (crearlo a mano) |
 | `ORACLE_LENGTH_EXCEEDED` | `TYPE` | Longitud de texto o binario que no cabe en el tipo en línea de Oracle (`VARCHAR2`, `NVARCHAR2`, `CHAR`, `NCHAR`, `RAW`): `target_type` es el tipo que cabe (otro en línea o un LOB) y, con `oracle_max_string_size=4000`, `proposals` lleva el que tendría con `32767` si así no fuera LOB (`WARNING`, 9.2.0) |
-| `TYPE_CHOICE_AVAILABLE` | `TYPE` | La columna admite otro tipo destino con `column_overrides`; el tipo por defecto y las alternativas van en `proposals` (`INFO`, 9.1.0) |
+| `TYPE_CHOICE_AVAILABLE` | `TYPE` | La columna admite otro tipo destino con `column_overrides`; el tipo por defecto y las alternativas van en `proposals` (`INFO`, 9.1.0). `target_type` es el tipo que emite el plan y `proposals[0]`, el tipo por defecto del catálogo de elecciones, que puede no coincidir (p. ej. `DATETIME(3)` de MariaDB → Oracle emite `TIMESTAMP(3)` y `proposals` es `DATE`, `TIMESTAMP`) |
 | `TYPE_OVERRIDDEN` | `TYPE` | Tipo destino elegido con `type_overrides` o `column_overrides` (`INFO`, 6.0.0) |
 | `VIEW_PASSTHROUGH` | `VIEW` | Vista copiada sin reescribir por la estrategia `"passthrough"` (o sin sqlglot) |
 | `VIEW_NOT_REWRITTEN` | `VIEW` | Vista sin traducción fiable, copiada sin reescribir (motivo en `message`) |
@@ -422,6 +513,30 @@ print(format_plan_text(plan))          # resumen de avisos por severidad
 | FKs a tablas fuera del schema migrado | Referencias externas excluidas del script | Gestiona esas FKs manualmente tras la migración |
 | Identificadores demasiado largos | Superan el límite del motor destino | Se truncan con sufijo hash determinista; cada truncado queda como aviso |
 | Columnas `ROWID`/`UROWID` (Oracle) | Sin equivalente en el destino | Se omiten con un comentario SQL explicativo en su lugar |
+| Un plan da otro tipo de columna desde 9.3.0 | Debería dar lo mismo: el motor de tipos nuevo está comprobado contra el anterior (§5.1) | Compara con `UTIL_BBDD_TYPE_ENGINE=v1` y, si difiere, informa del caso (origen, tipo y opciones) |
+| `MIGRATE_TYPE_ENGINE_INVALID` al construir `MigrationPlanner` | `UTIL_BBDD_TYPE_ENGINE` con un valor distinto de `v1` o `v2` | Quita la variable o usa `v1`/`v2` |
+
+### 5.1 Motor de tipos y respaldo `UTIL_BBDD_TYPE_ENGINE`
+
+Desde 9.3.0, `MigrationPlanner` decide el tipo de cada columna con un motor de tipos nuevo. Primero lee el tipo del
+origen y obtiene un tipo independiente del motor. Después lo escribe en el destino según sus límites, su versión y las
+opciones del planificador. Antes había una tabla de tipos por cada par de motores.
+
+El resultado es el mismo. Para cada caso de prueba (tipos de cada origen, esquemas reales y combinaciones de opciones)
+los dos motores dan el mismo DDL, los mismos avisos, las mismas alternativas de `type_choices()` y la misma huella de
+`MigrationPlan.fingerprint()`. Un plan guardado con 9.2.x conserva su huella.
+
+El motor anterior se mantiene **una versión** como respaldo, por si un esquema real da un resultado distinto:
+
+```bash
+UTIL_BBDD_TYPE_ENGINE=v1 python mi_migracion.py   # motor anterior; sin la variable (o con v2), el nuevo
+```
+
+- La variable se lee al crear el `MigrationPlanner`. Con `v1`, el planificador deja un aviso `WARNING` en el log.
+- Un valor distinto de `v1` o `v2` lanza `InvalidArgumentError` con `code="MIGRATE_TYPE_ENGINE_INVALID"`.
+- Es un respaldo temporal y no forma parte de la API estable: se retirará en la versión siguiente a 9.3.0, junto con el
+  motor anterior. Si necesitas `v1` para obtener un resultado correcto, informa del caso antes de actualizar.
+- Entre MariaDB y MySQL el tipo se copia tal cual, con cualquiera de los dos motores.
 
 Para un script completo por motor origen, ver los ejemplos de migración
 ([Oracle](../examples/migrate_oracle_mariadb.md), [MariaDB](../examples/migrate_mariadb_source.md),

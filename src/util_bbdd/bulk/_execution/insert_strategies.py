@@ -10,17 +10,20 @@ import decimal
 import threading
 import uuid
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any, ClassVar, Literal, Protocol
 
 from sqlalchemy import (
     Insert,
     text,
+    types as sqltypes,
 )
+from sqlalchemy.dialects.oracle import types as oracle_types
 
 from util_bbdd._core.exceptions import InvalidArgumentError
 
 from ...metadata.column_types import pg_type_oids
+from .._support import oracle_batch_errors
 from .._support.dialect import MYSQL_FAMILY
 from .._support.sql_helpers import SqlColumns
 from ._driver_quirks import _MYSQL_MAX_STATEMENT_PARAMS, _begin_if_needed, _wrap_driver_error
@@ -529,6 +532,137 @@ class MySQLDriverExecutemanyStrategy(_RawInsertStrategy):
         connection.exec_driver_sql(sql, rows)
 
 
+class OracleTuplesInsertStrategy(_RawInsertStrategy):
+    """INSERT para Oracle con ``oracledb``: tuplas posicionales al ``executemany`` del driver (P-09, B-3 de la ola 16).
+
+    Hoy Oracle usa :class:`DefaultInsertStrategy`: un ``dict`` por fila y el procesado de parámetros de SQLAlchemy. Esta
+    estrategia arma las tuplas desde los bloques por columnas (``supports_columns``) y envía ``INSERT … VALUES (:1, …)``
+    por el cursor del driver. INSERT de 1M filas en Oracle 23: −23 % con los mismos datos (sesión
+    ``2026-12-20-p09-oracle-tuplas``).
+
+    Para enviar lo mismo que SQLAlchemy, por columna aplica el ``bind_processor`` del tipo en el dialecto (p. ej.
+    ``NUMBER(10,2)`` cuantiza un ``float`` a ``Decimal``) y fija en ``setinputsizes`` el tipo del driver que fijaría
+    SQLAlchemy (``include_set_input_sizes`` del dialecto); el resto lo infiere el driver, como hoy.
+
+    Va por la vía de hoy (``connection.execute(stmt, registros)``) el lote de una tabla con alguna columna fuera de
+    :attr:`_SAFE_TYPES` (LOB, ``JSON``, intervalos, tipos desconocidos) o que no está en la tabla, y, como en el resto de
+    estrategias, la sentencia que no es un ``Insert`` (``Update``, ``TextClause`` de ``override_identity``).
+
+    Con ``RejectOptions(on_error="isolate")`` usa ``batcherrors`` cuando hay un colector activo
+    (:func:`~util_bbdd.bulk._support.oracle_batch_errors.active_sink`): el listener de SQLAlchemy no ve lo que va por el
+    cursor del driver (``supports_batch_errors``).
+    """
+
+    supports_columns: ClassVar[bool] = True
+    #: Recoge los errores de fila con ``batcherrors`` cuando el aislador lo pide (``Isolator.run_columns``).
+    supports_batch_errors: ClassVar[bool] = True
+
+    #: Tipos cuyo valor se envía igual por el driver que por SQLAlchemy con su ``bind_processor`` y ``setinputsizes``.
+    _SAFE_TYPES: ClassVar[tuple[type, ...]] = (
+        sqltypes.Integer,
+        sqltypes.Numeric,
+        sqltypes.Float,
+        sqltypes.String,
+        sqltypes.DateTime,
+        sqltypes.Date,
+        sqltypes.Boolean,
+        oracle_types.RAW,
+        oracle_types.DATE,
+    )
+    #: Subtipos de los anteriores que van por la vía de hoy (LOB, ``JSON``, intervalos).
+    _UNSAFE_TYPES: ClassVar[tuple[type, ...]] = (
+        sqltypes.Text,
+        sqltypes.LargeBinary,
+        sqltypes.JSON,
+        sqltypes.Interval,
+        oracle_types.INTERVAL,
+    )
+
+    def execute_columns(self, *, connection: Any, stmt: Insert, block: SqlColumns) -> None:
+        if not len(block):
+            return
+        cols: list[str] = list(block.keys())
+        self._send(
+            connection=connection,
+            stmt=stmt,
+            cols=cols,
+            columns=[block.column(c) or [] for c in cols],
+            records=lambda: [block[index] for index in range(len(block))],
+        )
+
+    def _insert(
+        self,
+        *,
+        connection: Any,
+        stmt: Insert,
+        records: Sequence[Mapping[str, Any]],
+        cols: list[str],
+        quoted_table: str,  # NOSONAR: se recalcula en _send, igual que en execute_columns
+        quoted_cols: str,  # NOSONAR
+    ) -> None:
+        self._send(
+            connection=connection,
+            stmt=stmt,
+            cols=cols,
+            columns=[[r[c] for r in records] for c in cols],
+            records=lambda: list(records),
+        )
+
+    @classmethod
+    def _is_safe(cls, column_type: Any) -> bool:
+        return isinstance(column_type, cls._SAFE_TYPES) and not isinstance(column_type, cls._UNSAFE_TYPES)
+
+    def _send(
+        self,
+        *,
+        connection: Any,
+        stmt: Insert,
+        cols: list[str],
+        columns: list[list[Any]],
+        records: Callable[[], list[Mapping[str, Any]]],
+    ) -> None:
+        """Envía las columnas como tuplas por el driver; si alguna columna no es segura, por la vía de hoy."""
+        table_columns = [stmt.table.c.get(c) for c in cols]
+        if any(column is None or not self._is_safe(column.type) for column in table_columns):
+            connection.execute(stmt, records())
+            return
+        dialect = connection.dialect
+        dbapi = dialect.loaded_dbapi
+        include: Any = getattr(dialect, "include_set_input_sizes", None) or ()
+        values: list[list[Any]] = []
+        sizes: list[Any] = []
+        for column, column_values in zip(table_columns, columns, strict=True):
+            impl = column.type.dialect_impl(dialect)  # type: ignore[union-attr]  # None descartado arriba
+            processor = impl.bind_processor(dialect)
+            values.append([processor(v) for v in column_values] if processor else column_values)
+            dbapi_type = impl.get_dbapi_type(dbapi)
+            sizes.append(dbapi_type if dbapi_type is not None and dbapi_type in include else None)
+        preparer = dialect.identifier_preparer
+        sql: str = (
+            f"INSERT INTO {preparer.format_table(stmt.table)} ({', '.join(preparer.quote(c) for c in cols)}) "
+            f"VALUES ({', '.join(f':{position}' for position in range(1, len(cols) + 1))})"
+        )
+        self._executemany(connection, sql, list(zip(*values, strict=True)), sizes)
+
+    @staticmethod
+    def _executemany(connection: Any, sql: str, rows: list[tuple[Any, ...]], sizes: list[Any]) -> None:
+        _begin_if_needed(connection)
+        sink = oracle_batch_errors.active_sink()
+        cursor = connection.connection.cursor()
+        try:
+            if any(size is not None for size in sizes):
+                cursor.setinputsizes(*sizes)
+            if sink is None:
+                cursor.executemany(sql, rows)
+            else:
+                cursor.executemany(sql, rows, batcherrors=True)
+                sink.extend(cursor.getbatcherrors())
+        except connection.dialect.loaded_dbapi.Error as exc:
+            raise _wrap_driver_error(connection, sql, exc) from exc
+        finally:
+            cursor.close()
+
+
 class MariaDBConnectorInsertStrategy:
     """INSERT para MySQL/MariaDB con MariaDB Connector/Python (``mariadbconnector``).
 
@@ -583,10 +717,13 @@ class InsertStrategyResolver:
       driver si los tipos del lote son uniformes; si no, multi-fila).
     - ``mysql`` / ``mariadb`` con otro driver → :class:`MySQLMultiRowInsertStrategy`.
     - ``mysql_strategy`` explícito → se usa para mysql/mariadb con cualquier driver.
-    - ``mssql`` + ``pymssql`` con ``mssql_openjson=True`` (9.1.0, por defecto) →
+    - ``mssql`` + ``pymssql`` o ``mssqlpython`` (9.3.0) con ``mssql_openjson=True`` (9.1.0, por defecto) →
       :class:`~util_bbdd.bulk._execution.mssql_insert.MSSQLOpenJsonInsertStrategy` (un ``INSERT … SELECT FROM
       OPENJSON`` por lote; los lotes que no van exactos, por ``executemany``).
-    - resto (Oracle, SQL Server con pyodbc, SQLite, HSQLDB) → :class:`DefaultInsertStrategy`
+    - ``oracle`` + ``oracledb`` con ``oracle_tuples=True`` (9.3.0, por defecto) → :class:`OracleTuplesInsertStrategy`
+      (tuplas al ``executemany`` del driver; las tablas con LOB, ``JSON`` o intervalos, por ``executemany`` de
+      SQLAlchemy).
+    - resto (Oracle con otro driver, SQL Server con pyodbc, SQLite, HSQLDB) → :class:`DefaultInsertStrategy`
       (``executemany``; en SQL Server con pyodbc acelerado por ``fast_executemany``).
     """
 
@@ -599,6 +736,7 @@ class InsertStrategyResolver:
         default_strategy: InsertExecutionStrategyProtocol | None = None,
         mssql_openjson: bool = True,
         pg_copy_format: Literal["text", "auto"] = "text",
+        oracle_tuples: bool = True,
     ) -> None:
         self._pg_copy_strategy: InsertExecutionStrategyProtocol = pg_copy_strategy or PostgresCopyStrategy(
             pg_copy_format
@@ -613,6 +751,9 @@ class InsertStrategyResolver:
         self._default_strategy: InsertExecutionStrategyProtocol = default_strategy or DefaultInsertStrategy()
         self._mssql_openjson_strategy: InsertExecutionStrategyProtocol | None = (
             MSSQLOpenJsonInsertStrategy() if mssql_openjson else None
+        )
+        self._oracle_tuples_strategy: InsertExecutionStrategyProtocol | None = (
+            OracleTuplesInsertStrategy() if oracle_tuples else None
         )
 
     def resolve(self, dialect_name: str, drivername: str) -> InsertExecutionStrategyProtocol:
@@ -631,9 +772,15 @@ class InsertStrategyResolver:
             if "mariadbconnector" in drivername:
                 return self._mariadb_connector_strategy
             return self._mysql_multirow_strategy
-        # Con pyodbc el executemany va acelerado por fast_executemany (ODBC Driver 17/18); OPENJSON solo con pymssql.
-        if dialect_name == "mssql" and "pymssql" in drivername and self._mssql_openjson_strategy is not None:
+        # Con pyodbc el executemany va acelerado por fast_executemany (ODBC Driver 17/18); OPENJSON con pymssql y con
+        # mssql-python (B-4, 9.3.0: su executemany es ~18× más lento que OPENJSON).
+        openjson_driver: bool = "pymssql" in drivername or "mssqlpython" in drivername
+        if dialect_name == "mssql" and openjson_driver and self._mssql_openjson_strategy is not None:
             return self._mssql_openjson_strategy
+        # ``oracle://`` sin driver es python-oracledb en SQLAlchemy 2.x; ``cx_oracle`` sigue por la vía de hoy.
+        oracledb: bool = "oracledb" in drivername or drivername == "oracle"
+        if dialect_name == "oracle" and oracledb and self._oracle_tuples_strategy is not None:
+            return self._oracle_tuples_strategy
         return self._default_strategy
 
 
@@ -644,6 +791,7 @@ __all__: list[str] = [
     "MariaDBConnectorInsertStrategy",
     "MySQLDriverExecutemanyStrategy",
     "MySQLMultiRowInsertStrategy",
+    "OracleTuplesInsertStrategy",
     "PostgreSQLExecuteValuesStrategy",
     "PostgresCopyStrategy",
 ]

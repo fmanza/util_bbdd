@@ -6,6 +6,8 @@ un MigrationPlan ejecutable o exportable como script SQL.
 
 from __future__ import annotations
 
+import logging
+
 from collections.abc import Mapping
 from typing import Any, Literal
 
@@ -26,6 +28,8 @@ from ._compat.type_choices import (
     split_check,
     type_choices as _type_choices,
 )
+from ._types.engine import ENV_VAR as _TYPE_ENGINE_ENV, type_engine, type_writer
+from ._types.writers import WriterOptions
 from .charset import (
     DEFAULT_CHARSET,
     DEFAULT_COLLATION,
@@ -48,6 +52,7 @@ from .extractors.postgresql import PostgreSQLSchemaExtractor
 from .extractors.sqlserver import SQLServerSchemaExtractor
 from .ir.models import CanonicalTable, CanonicalView, MigrationPlan, MigrationWarning
 from .transformers._fk_types import align_fk_types
+from .transformers._mariadb_row_size import ROW_SIZE_POLICIES, MariaDBRowSize, fit_row_size
 from .transformers._oracle_strings import OracleLengthSemantics, OracleMaxStringSize, OracleTextMixin
 from .transformers.mariadb_to_mysql import MariaDBToMySQLTransformer
 from .transformers.mariadb_to_oracle import MariaDBToOracleTransformer
@@ -146,6 +151,12 @@ class MigrationPlanner:
             tipo que no es una alternativa lanzan ``InvalidArgumentError`` en :meth:`plan`. Cada columna con
             alternativas lleva un aviso ``TYPE_CHOICE_AVAILABLE`` (INFO) con ellas en ``proposals``, haya o no
             ``column_overrides``; las cambiadas llevan además ``TYPE_OVERRIDDEN``.
+        mariadb_row_size: Destino MariaDB/MySQL (9.3.0). Qué hacer con una tabla cuya fila no cabe: el límite de
+            65535 bytes por fila o, con ``engine="InnoDB"``, el de la página (unos 8100 bytes en línea con página de
+            16 KB y ``innodb_strict_mode``, los valores por defecto). ``"fit"`` (por defecto) pasa columnas de texto o
+            binario a ``TEXT``/``BLOB`` hasta que quepa, con un aviso ``TYPE_ROW_SIZE_TEXT`` en cada una; ``"warn"``
+            no cambia tipos. Si no cabe, aviso ``TABLE_ROW_TOO_LARGE`` (``ERROR``; ``WARNING`` con ``"warn"`` en el
+            límite de página, que depende de la configuración del servidor).
 
     Raises:
         ValueError: Si source_engine o target_engine no están soportados,
@@ -153,7 +164,10 @@ class MigrationPlanner:
                     no son válidos para MariaDB, si engine no es un nombre de motor de
                     almacenamiento válido (destino MariaDB/MySQL), si view_strategy no es válida o si
                     type_overrides tiene un tipo origen sin alternativas, una alternativa que no existe o una que
-                    el motor destino (o su target_version) no tiene, o si target_version no es una versión.
+                    el motor destino (o su target_version) no tiene, si target_version no es una versión o si la
+                    variable de entorno UTIL_BBDD_TYPE_ENGINE no es ``v1`` ni ``v2``
+                    (``MIGRATE_TYPE_ENGINE_INVALID``), o si mariadb_row_size no es ``"fit"`` ni ``"warn"``
+                    (``MIGRATE_ROW_SIZE_POLICY_INVALID``).
         ImportError: Si view_strategy="transpile" y sqlglot no está instalado.
     """
 
@@ -176,6 +190,7 @@ class MigrationPlanner:
         oracle_length_semantics: OracleLengthSemantics = "CHAR",
         oracle_max_string_size: OracleMaxStringSize = 4000,
         column_overrides: Mapping[str, str] | None = None,
+        mariadb_row_size: MariaDBRowSize = "fit",
     ) -> None:
         src = source_engine.strip().lower()
         tgt = target_engine.strip().lower()
@@ -232,8 +247,25 @@ class MigrationPlanner:
                 params={"value": oracle_max_string_size, "supported": [4000, 32767]},
             )
 
+        if mariadb_row_size not in ROW_SIZE_POLICIES:
+            raise InvalidArgumentError(
+                f"mariadb_row_size {mariadb_row_size!r} no es válido. Valores aceptados: {', '.join(ROW_SIZE_POLICIES)}",
+                code="MIGRATE_ROW_SIZE_POLICY_INVALID",
+                params={"value": mariadb_row_size, "supported": list(ROW_SIZE_POLICIES)},
+            )
+
         self._source_engine = src
         self._target_engine = tgt
+        self._mariadb_row_size: MariaDBRowSize = mariadb_row_size
+        self.logger: logging.Logger = logging.getLogger(__name__)
+        # Motor de tipos (TY-11): v2 por defecto desde R-4; UTIL_BBDD_TYPE_ENGINE=v1 es el respaldo temporal hasta R-5.
+        # Un valor no válido falla aquí (MIGRATE_TYPE_ENGINE_INVALID).
+        self._type_engine = type_engine()
+        if self._type_engine == "v1":
+            self.logger.warning(
+                f"{_TYPE_ENGINE_ENV}=v1: el plan usa el motor de tipos v1, respaldo temporal que da lo mismo que v2 "
+                "y se retirará en la versión siguiente a 9.3.0"
+            )
         self._oracle_length_semantics: OracleLengthSemantics = oracle_length_semantics
         self._oracle_max_string_size: OracleMaxStringSize = oracle_max_string_size
         self._number_fallback = number_fallback
@@ -413,6 +445,18 @@ class MigrationPlanner:
         remap = _NUMERIC_FALLBACK_TYPES.get(target_engine.strip().lower(), {})
         return {value: remap.get(value, value) for value in _NUMERIC_FALLBACKS}
 
+    def _writer_options(self) -> WriterOptions:
+        """Opciones de tipos para el escritor de v2, resueltas para el destino como las reciben los transformers."""
+        return WriterOptions(
+            number_fallback=self.number_fallback_choices(self._target_engine)[self._number_fallback],
+            numeric_fallback=self.numeric_fallback_choices(self._target_engine)[self._numeric_fallback],
+            int_display_width=self._int_display_width,
+            charset=self._charset,
+            oracle_length_semantics=self._oracle_length_semantics,
+            oracle_max_string_size=self._oracle_max_string_size,
+            target_version=self._target_version,
+        )
+
     # ─── Pipelines por motor origen ───────────────────────────────────────────
 
     def _mysql_family_emitter(self) -> MariaDBDDLEmitter:
@@ -515,7 +559,7 @@ class MigrationPlanner:
             transformer: Any = SQLServerToOracleTransformer()
             emitter: Any = OracleDDLEmitter(oracle_identity_mode=self._oracle_identity_mode)
         elif self._target_engine in _MYSQL_FAMILY_TARGETS:
-            transformer = SQLServerToMariaDBTransformer()
+            transformer = SQLServerToMariaDBTransformer(charset=self._charset)
             emitter = self._mysql_family_emitter()
         else:  # postgresql
             transformer = SQLServerToPostgreSQLTransformer()
@@ -537,7 +581,7 @@ class MigrationPlanner:
             transformer: Any = PostgreSQLToOracleTransformer(numeric_fallback=numeric)
             emitter: Any = OracleDDLEmitter(oracle_identity_mode=self._oracle_identity_mode)
         elif self._target_engine in _MYSQL_FAMILY_TARGETS:
-            transformer = PostgreSQLToMariaDBTransformer(numeric_fallback=numeric)
+            transformer = PostgreSQLToMariaDBTransformer(numeric_fallback=numeric, charset=self._charset)
             emitter = self._mysql_family_emitter()
         else:  # sqlserver
             transformer = PostgreSQLToSQLServerTransformer(numeric_fallback=numeric)
@@ -630,6 +674,9 @@ class MigrationPlanner:
         schema: str,
         table_filter: TableFilter | None = None,
     ) -> MigrationPlan:
+        writer = type_writer(self._type_engine, self._source_engine, self._target_engine, self._writer_options())
+        if writer is not None:
+            transformer.use_type_writer(writer)
         if isinstance(transformer, OracleTextMixin):
             transformer.configure_oracle_text(
                 length_semantics=self._oracle_length_semantics, max_string_size=self._oracle_max_string_size
@@ -647,6 +694,15 @@ class MigrationPlanner:
         self._apply_type_overrides(raw_tables, transformed, schema)
         # G28 (util_bbdd_web): la FK con el tipo destino de la columna referenciada, o ERROR si no se puede.
         align_fk_types(transformed)
+        # 9.3.0: la fila de MariaDB/MySQL cabe en 65535 bytes y en la página de InnoDB (error 1118), antes de las vistas.
+        if self._target_engine in _MYSQL_FAMILY_TARGETS:
+            fit_row_size(
+                transformed,
+                charset=self._charset,
+                mysql=self._target_engine == "mysql",
+                storage_engine=self._engine,
+                policy=self._mariadb_row_size,
+            )
         transformed_views = self._transform_views(transformer, raw_views, raw_tables, transformed, schema)
         transformed_routines = transformer.transform_routines(raw_routines)
         if selection is not None:
@@ -743,6 +799,7 @@ class MigrationPlanner:
                         raw_column.source_type,
                         char_length=raw_column.char_length,
                         display_width=raw_column.display_width,
+                        precision=raw_column.precision,
                     ),
                     char_length=raw_column.char_length,
                     oracle_max_string_size=self._oracle_max_string_size,

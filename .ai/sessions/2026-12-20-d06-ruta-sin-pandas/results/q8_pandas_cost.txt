@@ -1,0 +1,15 @@
+postgresql         customers    rows=  500000 fetch=  1.19 df= 2.36 rebatch= 0.06 records= 0.61 | pandas= 3.03 tuples= 0.25 ahorro= 2.78s
+postgresql         orders       rows= 1000000 fetch=  2.06 df= 4.62 rebatch= 0.09 records= 1.08 | pandas= 5.78 tuples= 0.65 ahorro= 5.14s
+postgresql         order_items  rows= 2000000 fetch=  4.53 df=10.35 rebatch= 0.26 records= 2.76 | pandas=13.37 tuples= 1.22 ahorro=12.15s
+mariadb            customers    rows=  500000 fetch=  2.96 df= 2.44 rebatch= 0.04 records= 0.60 | pandas= 3.08 tuples= 0.23 ahorro= 2.86s
+mariadb            orders       rows= 1000000 fetch=  6.03 df= 4.90 rebatch= 0.05 records= 1.18 | pandas= 6.12 tuples= 0.70 ahorro= 5.42s
+mariadb            order_items  rows= 2000000 fetch=  8.92 df= 9.81 rebatch= 0.11 records= 2.59 | pandas=12.51 tuples= 1.11 ahorro=11.40s
+mysql              customers    rows=  500000 fetch=  2.85 df= 2.42 rebatch= 0.04 records= 0.47 | pandas= 2.93 tuples= 0.33 ahorro= 2.60s
+mysql              orders       rows= 1000000 fetch=  6.32 df= 4.90 rebatch= 0.05 records= 0.96 | pandas= 5.91 tuples= 0.71 ahorro= 5.19s
+mysql              order_items  rows= 2000000 fetch=  9.68 df=10.49 rebatch= 0.11 records= 2.85 | pandas=13.45 tuples= 1.31 ahorro=12.14s
+mssql              customers    rows=  500000 fetch=  1.81 df= 2.45 rebatch= 0.05 records= 0.59 | pandas= 3.09 tuples= 0.27 ahorro= 2.82s
+mssql              orders       rows= 1000000 fetch=  3.11 df= 5.17 rebatch= 0.07 records= 1.12 | pandas= 6.37 tuples= 0.64 ahorro= 5.72s
+mssql              order_items  rows= 2000000 fetch=  6.66 df= 9.96 rebatch= 0.12 records= 2.26 | pandas=12.34 tuples= 1.47 ahorro=10.87s
+oracle             customers    rows=  500000 fetch=  1.08 df= 2.43 rebatch= 0.04 records= 0.48 | pandas= 2.95 tuples= 0.33 ahorro= 2.62s
+oracle             orders       rows= 1000000 fetch=  2.09 df= 4.72 rebatch= 0.05 records= 1.15 | pandas= 5.92 tuples= 0.81 ahorro= 5.10s
+oracle             order_items  rows= 2000000 fetch=  4.55 df= 9.92 rebatch= 0.11 records= 2.36 | pandas=12.39 tuples= 1.35 ahorro=11.04s

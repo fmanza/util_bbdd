@@ -44,6 +44,7 @@ class OracleToPostgreSQLTransformer(BaseTransformer):
 
     MAX_IDENTIFIER_LENGTH = MAX_POSTGRESQL_IDENTIFIER_LENGTH
     _TARGET_DIALECT = "PostgreSQL"
+    _TARGET_FAMILY = "postgresql"
 
     def __init__(self, number_fallback: str = "DOUBLE PRECISION") -> None:
         self._number_fallback = number_fallback
@@ -93,7 +94,7 @@ class OracleToPostgreSQLTransformer(BaseTransformer):
             if col.name.upper() in pk_set:
                 col.is_primary_key = True
 
-        new_table.columns = [self._transform_column(table.name, col) for col in new_table.columns]
+        new_table.columns = [self._column_for(table.name, col) for col in new_table.columns]
         new_table.primary_key = self._adapt_identifiers(table.name, table.primary_key, new_table)
         new_table.indexes = [self._transform_index(table.name, idx, new_table) for idx in table.indexes]
         new_table.foreign_keys = [self._transform_fk(table.name, fk, new_table) for fk in table.foreign_keys]
@@ -203,22 +204,7 @@ class OracleToPostgreSQLTransformer(BaseTransformer):
         target_type = self._build_target_type(mapping.target_type, oracle_base, col)
         new_col.target_type = target_type
 
-        if mapping.requires_ddl_comment and mapping.ddl_comment:
-            new_col.ddl_comment = mapping.ddl_comment
-
-        if mapping.warning_msg:
-            new_col.warnings.append(
-                MigrationWarning(
-                    table=table_name,
-                    column=col.name,
-                    category="TYPE",
-                    source_type=col.source_type,
-                    target_type=target_type,
-                    message=mapping.warning_msg,
-                    severity=mapping.severity,
-                    proposals=mapping.proposals,
-                )
-            )
+        self._add_mapping_warning(table_name, col, new_col, mapping)
 
         return new_col
 

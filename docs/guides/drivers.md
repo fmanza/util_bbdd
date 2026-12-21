@@ -256,15 +256,19 @@ manager = SyncDatabaseManager(
 
 ### SQL Server
 
-**Driver:** `pymssql` (sync, por defecto) o `pyodbc` (sync, con `driver="pyodbc"`); `aioodbc` en async.
+**Driver:** `pymssql` (sync, por defecto), `pyodbc` (sync, con `driver="pyodbc"`) o `mssql_python` (sync, con
+`driver="mssql_python"`, 9.3.0); `aioodbc` en async.
 pyodbc y aioodbc necesitan el [Microsoft ODBC Driver for SQL Server](https://learn.microsoft.com/en-us/sql/connect/odbc/download-odbc-driver-for-sql-server)
-del sistema operativo.
+del sistema operativo; `mssql_python`, el driver oficial de Microsoft, trae su propio controlador (en Linux y macOS
+pide algunas bibliotecas del sistema, como `libltdl` y OpenSSL: ver su documentación).
 
 **Instalación:**
 ```bash
 pip install pyodbc aioodbc
 # o, solo sync
 pip install pymssql
+# o, solo sync, el driver de Microsoft
+pip install "util_bbdd[sqlserver-mssql-python]"
 ```
 
 **Configuración:**
@@ -287,8 +291,28 @@ manager = SyncDatabaseManager(
 
 **Limitación del driver (pymssql):** la validación del certificado depende de FreeTDS (`freetds.conf`) y no de la
 conexión, así que pymssql admite `tls_mode` `disable`, `prefer` y `require`, y rechaza `verify-full`
-(`CONNECTION_TLS_MODE_UNSUPPORTED`). Para validar el certificado por conexión, usa pyodbc o aioodbc. Ver
-[TLS](connection_guide.md#tls-tls_mode).
+(`CONNECTION_TLS_MODE_UNSUPPORTED`). Para validar el certificado por conexión, usa pyodbc, aioodbc o mssql_python.
+Ver [TLS](connection_guide.md#tls-tls_mode).
+
+**mssql_python (9.3.0):**
+
+- `tls_mode` como pyodbc (`require` → `Encrypt=yes;TrustServerCertificate=yes`; `verify-full` →
+  `TrustServerCertificate=no`); `connect_timeout` es el tiempo de espera del login y `query_timeout`, el de cada
+  consulta. `odbc_driver`, `use_mars` y `charset` no se aplican.
+- El pool es el de SQLAlchemy o el de la librería: el pool interno del driver se desactiva al conectar.
+- `BulkCrud` inserta por `OPENJSON`, como con pymssql: 1M filas, −6 % frente a pymssql (ver
+  [benchmarks](benchmarks.md)). En los lotes que van por `executemany` (con binarios, por ejemplo), los
+  `datetime` de columnas `DATETIME`/`SMALLDATETIME` se envían en milisegundos, como hacen pymssql, pyodbc y
+  `OPENJSON` (el driver redondearía `.998999` al segundo siguiente); `DATETIME2` conserva los microsegundos, que
+  pymssql corta a milisegundos por esa vía.
+- Solo síncrono: `AsyncDatabaseManager` sigue con aioodbc.
+- Un valor demasiado largo para la columna llega como `ProgrammingError`, que `on_error="isolate"` no aparta (la
+  carga se deshace); las PK duplicadas y los `NOT NULL` sí se aíslan.
+
+```python
+conn_params = {"host": "localhost", "user": "sa", "password": "contraseña", "database": "mibd",
+               "driver": "mssql_python", "tls_mode": "require", "query_timeout": 30}
+```
 
 ### SQLite
 

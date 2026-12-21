@@ -68,6 +68,7 @@ from ._execution.batch import (
 )
 from ._execution.executors import batch_failure_note
 from ._execution.maintenance import TableMaintenance
+from ._execution.mssql_datetime import pk_bind
 from ._execution.mssql_update import MSSQLOpenJsonUpdateStrategy
 from ._execution.parallel_planner import ParallelPlan, ParallelPlanner, PlanInput
 from ._execution.progress import BatchProgress
@@ -81,6 +82,7 @@ from ._support.dialect import (
     MYSQL_FAMILY,
 )
 from ._support.iterables import closing_iterable
+from ._support.oracle_lob_order import insert_table as lob_insert_table, lob_columns_last, needs_lob_reorder
 from ._support.persistence import BulkPersistenceManager
 from ._support.pk_sync import PKSequenceSyncer
 from ._support.pool import pool_capacity
@@ -336,6 +338,7 @@ class BulkCrud:
             or InsertStrategyResolver(
                 mssql_openjson=execution_options.insert_via_openjson,
                 pg_copy_format=execution_options.pg_copy_format,
+                oracle_tuples=execution_options.insert_via_tuples_oracle,
             ),
             commit_every_n_chunks=commit_every_n_chunks,
             session=self._session,
@@ -369,7 +372,7 @@ class BulkCrud:
         }
 
     def __detectar_sqlserver_driver(self) -> None:
-        """Detecta el driver específico de SQL Server (pymssql o pyodbc) y actualiza db_info."""
+        """Detecta el driver específico de SQL Server (pymssql, pyodbc o mssql-python) y actualiza db_info."""
         sqlserver_driver: str = ""
         if self.engine.dialect.name == "mssql":
             driver_name: str = str(self.engine.url.drivername).lower()
@@ -377,6 +380,8 @@ class BulkCrud:
                 sqlserver_driver = "pymssql"
             elif "pyodbc" in driver_name:
                 sqlserver_driver = "pyodbc"
+            elif "mssqlpython" in driver_name:
+                sqlserver_driver = "mssql_python"
             else:
                 sqlserver_driver = "mssql"  # Dialecto genérico
             # Actualizar db_info con el driver específico
@@ -1629,15 +1634,22 @@ class BulkCrud:
         self, tabla: Table, update_plan: UpdatePlan, blocks: Iterator[list[dict[str, Any]]]
     ) -> None:
         """Ejecuta el UPDATE bloque a bloque en una sola transacción (P-07), por staging si está activo (P-04)."""
-        where_clause: ColumnElement[bool] = and_(
-            *(tabla.c[col] == bindparam(update_plan.pk_param_map[col]) for col in update_plan.pk_cols)
+        dialect_name: str = self.engine.dialect.name
+        where_clause: ColumnElement[bool] = and_(  # PK de fecha en SQL Server: CAST (mssql_datetime, 9.3.0)
+            *(
+                tabla.c[col] == pk_bind(tabla.c[col], update_plan.pk_param_map[col], dialect_name)
+                for col in update_plan.pk_cols
+            )
         )
         json_binds = json_passthrough_binds(tabla, update_plan.update_cols)  # P-19: sin doble serialización
-        stmt: Update = (
-            update(tabla)
-            .where(where_clause)
-            .values({col: json_binds.get(col, bindparam(col)) for col in update_plan.update_cols})
-        )
+        set_values = {col: json_binds.get(col, bindparam(col)) for col in update_plan.update_cols}
+        stmt: Update = update(tabla).where(where_clause)
+        if needs_lob_reorder(update_plan.update_cols, tabla, dialect_name):  # ORA-24816 en Oracle 11 (9.3.0)
+            stmt = stmt.ordered_values(
+                *((col, set_values[col]) for col in lob_columns_last(update_plan.update_cols, tabla))
+            )
+        else:
+            stmt = stmt.values(set_values)
         executor = self._batch_statement_executor
         if self._rejects.isolator is not None:
             # S-5: con un bind LOB grande y una fila mala, batcherrors da ORA-03106 en el UPDATE (oracledb thin 4.0.1,
@@ -1687,10 +1699,12 @@ class BulkCrud:
             execute=lambda: self.__ejecutar_delete_batch(df, tabla, pk_cols, numero_registros),
         )
 
-    @staticmethod
-    def __insert_stmt(tabla: Table, insert_cols: list[str]) -> Insert:
-        """``insert(tabla)`` con las columnas JSON enlazadas sin volver a serializar (P-19)."""
-        stmt: Insert = insert(tabla)
+    def __insert_stmt(self, tabla: Table, insert_cols: list[str]) -> Insert:
+        """``insert(tabla)`` con las columnas JSON enlazadas sin volver a serializar (P-19).
+
+        En Oracle, con las columnas LOB al final (ORA-24816 en Oracle 11: :mod:`._support.oracle_lob_order`, 9.3.0).
+        """
+        stmt: Insert = insert(lob_insert_table(tabla, self.engine.dialect.name))
         json_binds = json_passthrough_binds(tabla, insert_cols)
         return stmt.values(json_binds) if json_binds else stmt
 

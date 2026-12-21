@@ -35,7 +35,7 @@ from sqlalchemy import (
     create_engine,
     select,
 )
-from sqlalchemy.dialects import oracle
+from sqlalchemy.dialects import mysql, oracle
 from sqlalchemy.dialects.oracle import oracledb
 
 from util_bbdd.bulk import BulkCrud
@@ -111,6 +111,17 @@ class TestBinaryTarget:
         assert _column(df, "binary") == ["s", None, None, 3]
         assert _column(df, "binary", strip_strings=False) == [" s ", None, None, 3]
 
+    def test_uuid_text_to_16_bytes(self) -> None:
+        # 9.3.0 (C-12 de R-0): el UUID de MariaDB y el UNIQUEIDENTIFIER de pyodbc llegan como texto; en RAW(16) son
+        # sus 16 bytes. Otro texto (aunque se parezca) sigue igual.
+        upper = str(UUID_1).upper()
+        df = pd.DataFrame({"c": [str(UUID_1), f" {upper} ", "no-es-un-uuid", "{" + str(UUID_1) + "}"]}, dtype=object)
+        assert _column(df, "binary") == [UUID_1.bytes, UUID_1.bytes, "no-es-un-uuid", "{" + str(UUID_1) + "}"]
+
+    def test_uuid_text_in_string_dtype_to_16_bytes(self) -> None:
+        df = pd.DataFrame({"c": [str(UUID_1), None]}, dtype="string")
+        assert _column(df, "binary") == [UUID_1.bytes, None]
+
 
 class TestIntegerTarget:
     def test_timedelta_to_microseconds(self) -> None:
@@ -120,6 +131,23 @@ class TestIntegerTarget:
     def test_numpy_int_column_unchanged(self) -> None:
         df = pd.DataFrame({"c": [1, 2, 3]})
         assert _column(df, "integer") == [1, 2, 3]
+
+
+class TestBitsTarget:
+    """9.3.0 (R-1, D-4): psycopg devuelve ``BIT(n)`` de PostgreSQL como ``'0101'``; ``BIT(n)`` de MariaDB/MySQL lo
+    rechaza como texto (error 1406) y lo admite como entero."""
+
+    def test_mysql_bit_column_is_bits(self) -> None:
+        table = Table("t", MetaData(), Column("b", mysql.BIT(8)), Column("s", String(8)))
+        assert column_targets(table, ["b", "s"]) == {"b": "bits", "s": "text"}
+
+    def test_bit_string_to_int(self) -> None:
+        df = pd.DataFrame({"c": ["10100101", "0", None, 5, "10x1", ""]}, dtype=object)
+        assert _column(df, "bits") == [0b10100101, 0, None, 5, "10x1", ""]
+
+    def test_bit_string_in_string_dtype_to_int(self) -> None:
+        df = pd.DataFrame({"c": ["11", None]}, dtype="string")
+        assert _column(df, "bits") == [3, None]
 
 
 class TestExactNumericBinds:

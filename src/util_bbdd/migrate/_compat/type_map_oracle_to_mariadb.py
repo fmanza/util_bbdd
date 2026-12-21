@@ -42,7 +42,8 @@ ORACLE_TO_MARIADB: dict[str, TypeMapping] = {
     "DECIMAL": TypeMapping("DECIMAL", "DECIMAL"),
     # ── Punto flotante ────────────────────────────────────────────────────────
     "FLOAT": TypeMapping("FLOAT", "DOUBLE"),
-    "REAL": TypeMapping("REAL", "FLOAT"),
+    # REAL es de 8 bytes en el origen (FLOAT(63) en Oracle; DOUBLE en MariaDB/MySQL): corrección F-3, 9.3.0
+    "REAL": TypeMapping("REAL", "DOUBLE"),
     "DOUBLE PRECISION": TypeMapping("DOUBLE PRECISION", "DOUBLE"),
     "BINARY_FLOAT": TypeMapping(
         "BINARY_FLOAT",
@@ -67,15 +68,15 @@ ORACLE_TO_MARIADB: dict[str, TypeMapping] = {
         warning_msg="TIMESTAMP WITH TIME ZONE: MariaDB no tiene tipo TZ nativo; información de zona perdida",
         severity="WARNING",
         proposals=("DATETIME(6)", "VARCHAR(35) -- guardar como ISO8601"),
-        ddl_comment="-- AVISO: TIMESTAMP WITH TIME ZONE → DATETIME(6); zona horaria no preservada",
+        ddl_comment="-- AVISO: TIMESTAMP WITH TIME ZONE → DATETIME; zona horaria no preservada",
         requires_ddl_comment=True,
     ),
     "TIMESTAMP WITH LOCAL TIME ZONE": TypeMapping(
         "TIMESTAMP WITH LOCAL TIME ZONE",
         "DATETIME(6)",
-        warning_msg="TIMESTAMP WITH LOCAL TIME ZONE convertido a DATETIME(6); zona horaria no preservada",
+        warning_msg="TIMESTAMP WITH LOCAL TIME ZONE convertido a DATETIME; zona horaria no preservada",
         severity="WARNING",
-        ddl_comment="-- AVISO: TIMESTAMP WITH LOCAL TIME ZONE → DATETIME(6)",
+        ddl_comment="-- AVISO: TIMESTAMP WITH LOCAL TIME ZONE → DATETIME; zona horaria perdida",
         requires_ddl_comment=True,
     ),
     # ── Intervalos (sin equivalente directo) ─────────────────────────────────
@@ -122,10 +123,9 @@ ORACLE_TO_MARIADB: dict[str, TypeMapping] = {
     "XMLTYPE": TypeMapping(
         "XMLTYPE",
         "LONGTEXT",
-        warning_msg="XMLType sin equivalente nativo; mapeado a LONGTEXT (propuesta A)",
+        warning_msg="XMLType sin equivalente nativo en MariaDB; mapeado a LONGTEXT; sin validación de estructura XML",
         severity="WARNING",
-        proposals=("LONGTEXT", "JSON -- MariaDB 10.2+"),
-        ddl_comment="-- AVISO: XMLType → LONGTEXT [A] | JSON [B] (MariaDB 10.2+)",
+        ddl_comment="-- AVISO: XMLType → LONGTEXT; MariaDB no tiene tipo XML nativo",
         requires_ddl_comment=True,
     ),
     # ROWID/UROWID: columna omitida — sin equivalente semántico

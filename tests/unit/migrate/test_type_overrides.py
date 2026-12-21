@@ -60,9 +60,10 @@ def test_type_choices_mariadb_to_oracle() -> None:
     choices = MigrationPlanner.type_choices("mariadb", "oracle")
 
     assert [c.source_type for c in choices] == [
-        "DATETIME", "ENUM", "JSON", "LONGTEXT", "MEDIUMTEXT", "TEXT", "TIME", "TIMESTAMP", "TINYINT(1)"
+        "BIT(1)", "DATETIME", "ENUM", "JSON", "LONGTEXT", "MEDIUMTEXT", "TEXT", "TIME", "TIMESTAMP", "TINYINT(1)",
+        "UUID",
     ]  # fmt: skip
-    datetime = choices[0]
+    datetime = choices[1]
     assert isinstance(datetime, TypeChoice)
     assert (datetime.default, datetime.alternatives) == ("DATE", ("TIMESTAMP",))
     assert datetime.code == "TYPE_CHOICE_FRACTIONAL_SECONDS"

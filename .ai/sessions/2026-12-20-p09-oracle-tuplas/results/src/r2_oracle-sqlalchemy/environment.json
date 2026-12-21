@@ -1,0 +1,29 @@
+{
+  "timestamp": "2026-12-20T20:09:42",
+  "python": "3.15.3",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "pandas": "3.1.2",
+  "numpy": "2.5.5",
+  "sqlalchemy": "2.1.10",
+  "chunk_size": "auto",
+  "repeat": 1,
+  "memory": false,
+  "label": "",
+  "util_bbdd_path": "C:\\Desarrollo\\python\\libs\\util_bbdd\\src\\util_bbdd",
+  "shape": {
+    "pk": "simple",
+    "secondary_indexes": 0,
+    "identity": null
+  },
+  "chunks": null,
+  "disable_indexes": false,
+  "commit_every": null,
+  "engines": {
+    "oracle": {
+      "status": "ok",
+      "url": "oracle+oracledb://bench:***@127.0.0.1:51521/?service_name=FREEPDB1",
+      "driver": "oracle+oracledb",
+      "server_version": "23.26.4.0.0"
+    }
+  }
+}

@@ -202,7 +202,7 @@ class ConnectionParamsManager:
         Args:
             db_type: Tipo de motor.
             conn_params: Parámetros del usuario; los que el driver no usa se descartan (con log en DEBUG).
-            driver: Driver de SQL Server (``pymssql`` o ``pyodbc``); en el resto de motores no se usa.
+            driver: Driver de SQL Server (``pymssql``, ``pyodbc`` o ``mssql_python``); en el resto de motores no se usa.
 
         Returns:
             Argumentos para el ``connect`` del driver.
@@ -266,7 +266,7 @@ class ConnectionParamsManager:
         Args:
             db_type: Tipo de motor.
             conn_params: Parámetros de conexión del usuario.
-            driver: Driver de SQL Server (``pymssql`` o ``pyodbc``); en el resto de motores no se usa.
+            driver: Driver de SQL Server (``pymssql``, ``pyodbc`` o ``mssql_python``); en el resto de motores no se usa.
 
         Raises:
             InvalidDatabaseType: Si ``db_type`` no está soportado.

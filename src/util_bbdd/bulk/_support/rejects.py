@@ -35,6 +35,8 @@ from . import oracle_batch_errors
 #: problema de una fila y aislarlo acabaría rechazando todas.
 ISOLATED_ERRORS: tuple[type[Exception], ...] = (IntegrityError, DataError)
 
+_LOGGER = logging.getLogger(__name__)
+
 
 def optional_non_negative_int(value: Any, name: str) -> int | None:
     """``value`` como ``int`` si es ``None`` o un entero ≥ 0 (también de numpy, como ``chunk_size``); si no, ``ValueError``.
@@ -178,8 +180,9 @@ class Isolator:
         self, connection: Any, records: Sequence[Mapping[str, Any]], send: Callable[[Any], None], *, first_row: int
     ) -> None:
         """Lote de registros (``list[dict]``)."""
-        if self.batch_errors:
-            self._run_batch_errors(connection, records, send, first_row=first_row, at=lambda items, i: items[i])
+        if self.batch_errors and self._run_batch_errors(
+            connection, records, send, first_row=first_row, at=lambda items, i: items[i]
+        ):
             return
         self._run(
             connection,
@@ -192,10 +195,9 @@ class Isolator:
 
     def run_frame(self, connection: Any, frame: Any, send: Callable[[Any], None], *, first_row: int) -> None:
         """Lote como DataFrame (DELETE)."""
-        if self.batch_errors:
-            self._run_batch_errors(
-                connection, frame, send, first_row=first_row, at=lambda items, i: items.iloc[i].to_dict()
-            )
+        if self.batch_errors and self._run_batch_errors(
+            connection, frame, send, first_row=first_row, at=lambda items, i: items.iloc[i].to_dict()
+        ):
             return
         self._run(
             connection,
@@ -214,8 +216,21 @@ class Isolator:
         send_records: Callable[[Any], None],
         *,
         first_row: int,
+        batch_errors: bool = False,
     ) -> None:
-        """Bloque por columnas (``SqlColumns``): se intenta entero; si falla, se pasa a registros solo en ese camino."""
+        """Bloque por columnas (``SqlColumns``): se intenta entero; si falla, se pasa a registros solo en ese camino.
+
+        Con ``batch_errors`` (la estrategia recoge los errores de fila con ``batcherrors``, P-09) y :attr:`batch_errors`
+        activo, el bloque se envía una vez con ``batcherrors``, como :meth:`run_records`.
+        """
+        if (
+            self.batch_errors
+            and batch_errors
+            and self._run_batch_errors(
+                connection, block, send_columns, first_row=first_row, at=lambda items, i: items[i]
+            )
+        ):
+            return
         savepoint = _savepoint(connection)
         try:
             send_columns(block)
@@ -267,11 +282,15 @@ class Isolator:
         *,
         first_row: int,
         at: Callable[[Any, int], Mapping[str, Any]],
-    ) -> None:
+    ) -> bool:
         """Un envío con ``batcherrors``: las filas buenas se aplican y las erróneas se rechazan con su posición.
 
         Si el lote tiene más filas erróneas de las que ``max_rejects`` admite, se rechazan las que caben, se vuelve al
         SAVEPOINT y se reenvía el lote sin ``batcherrors`` para que el driver lance su error real (clase y mensaje).
+
+        Returns:
+            ``True`` si el lote quedó resuelto. ``False`` si los errores no son fiables (``ORA-03106``, Oracle 11 con un
+            LOB, 9.3.0): se vuelve al SAVEPOINT sin rechazar nada y quien llama aísla el lote por bisección.
         """
         savepoint = _savepoint(connection)
         try:
@@ -282,6 +301,13 @@ class Isolator:
             with contextlib.suppress(Exception):
                 savepoint.rollback()
             raise
+        if oracle_batch_errors.unreliable(errors):
+            savepoint.rollback()
+            _LOGGER.debug(
+                f"bulk: batcherrors devolvió ORA-03106 en el lote que empieza en la fila {first_row}; se aísla por "
+                "bisección"
+            )
+            return False
         errors.sort(key=lambda batch_error: batch_error.offset)
         budget: int | None = (
             None if self._max_rejects is None else self._max_rejects - self._already_rejected - self.rejected
@@ -292,7 +318,7 @@ class Isolator:
             self._reject(first_row + offset, at(items, offset), oracle_batch_errors.as_exception(batch_error))
         if len(accepted) == len(errors):
             savepoint.commit()
-            return
+            return True
         savepoint.rollback()
         note = (
             f"bulk: el lote que empieza en la fila {first_row} de la entrada tiene {len(errors)} filas con error y "

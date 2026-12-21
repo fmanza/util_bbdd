@@ -82,6 +82,7 @@ Una opción que no corresponde al par se acepta y no tiene efecto.
 | `view_strategy` | Todos los pares | `auto` | Acepta `auto`, `transpile` o `passthrough`. Ver [API Vistas](migrate_views.md) |
 | `type_overrides` | Todos los pares | `None` | Las alternativas válidas de cada par las da `MigrationPlanner.type_choices(origen, destino)`. MySQL ↔ MariaDB no tiene ninguna |
 | `column_overrides` | Todos los pares | `None` | 9.1.0. Tipo destino por columna (`"TABLA.COLUMNA"` o `"ESQUEMA.TABLA.COLUMNA"`), con las alternativas de su tipo origen; gana a `type_overrides`. Se valida en `plan()` (`MIGRATE_COLUMN_OVERRIDE_*`). Las columnas elegibles llevan el aviso `TYPE_CHOICE_AVAILABLE` |
+| `mariadb_row_size` | Destino MariaDB/MySQL | `fit` | 9.3.0. Tabla cuya fila no cabe (65535 bytes por fila o, con `engine="InnoDB"`, la página; error 1118). `fit`: pasa columnas de texto o binario fuera de claves e índices a `TEXT`/`BLOB` hasta que cabe (aviso `TYPE_ROW_SIZE_TEXT`); `warn`: no cambia tipos. Si no cabe, `TABLE_ROW_TOO_LARGE`. Otro valor: `MIGRATE_ROW_SIZE_POLICY_INVALID` |
 
 ### Rutinas
 

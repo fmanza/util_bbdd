@@ -1,0 +1,6 @@
+r1 baseline exit=0 [p09] lotes por la estrategia: 0
+r1 p09-oracle-tuples exit=0 [p09] lotes por la estrategia: 200
+r2 p09-oracle-tuples exit=0 [p09] lotes por la estrategia: 200
+r2 baseline exit=0 [p09] lotes por la estrategia: 0
+r3 baseline exit=0 [p09] lotes por la estrategia: 0
+r3 p09-oracle-tuples exit=0 [p09] lotes por la estrategia: 200

@@ -91,6 +91,35 @@ def collect(*, single_row: bool = False) -> Generator[list[Any]]:
         _SINK.reset(token)
 
 
+def active_sink() -> list[Any] | None:
+    """Lista del colector activo en este hilo, o ``None``.
+
+    Para las estrategias que escriben por el cursor del driver sin pasar por SQLAlchemy (P-09,
+    ``OracleTuplesInsertStrategy``): el listener de ``do_executemany`` no las ve, así que usan ``batcherrors`` ellas mismas
+    y añaden aquí los errores de fila.
+    """
+    return _SINK.get()
+
+
+#: Error de protocolo que Oracle 11 devuelve con ``batcherrors`` y un LOB en las filas que siguen a una errónea, también
+#: en las buenas (sesión 2026-12-21-oracle11-bulk; S-5 lo vio en el UPDATE con oracledb thin).
+_PROTOCOL_ERROR: int = 3106
+
+
+def unreliable(errors: list[Any]) -> bool:
+    """``True`` si los errores de ``getbatcherrors()`` no son fiables: alguno es ``ORA-03106`` (9.3.0).
+
+    Con ese error, las filas que lo llevan pueden ser buenas: el lote se deshace y se aísla por bisección.
+    """
+    full_code = f"ORA-{_PROTOCOL_ERROR:05d}"
+    return any(
+        getattr(error, "code", None) == _PROTOCOL_ERROR
+        or getattr(error, "full_code", None) == full_code
+        or str(getattr(error, "message", "")).startswith(full_code)
+        for error in errors
+    )
+
+
 def as_exception(batch_error: Any) -> Exception:
     """Excepción del driver para un error de fila (para el CSV de rechazos): ``DatabaseError: ORA-xxxxx: …``."""
     import oracledb  # solo se llega aquí con oracledb (supports)
@@ -98,4 +127,12 @@ def as_exception(batch_error: Any) -> Exception:
     return oracledb.DatabaseError(batch_error)
 
 
-__all__: list[str] = ["as_exception", "collect", "execute_single_row", "install", "supports"]
+__all__: list[str] = [
+    "active_sink",
+    "as_exception",
+    "collect",
+    "execute_single_row",
+    "install",
+    "supports",
+    "unreliable",
+]

@@ -65,7 +65,12 @@ def test_raises_driver_error_with_install_hint_when_module_is_missing(db_type: s
 
 @pytest.mark.parametrize(
     ("conn_params", "expected"),
-    [({}, "pymssql"), ({"driver": "PYODBC"}, "pyodbc"), ({"driver": None}, "pymssql")],
+    [
+        ({}, "pymssql"),
+        ({"driver": "PYODBC"}, "pyodbc"),
+        ({"driver": None}, "pymssql"),
+        ({"driver": "mssql_python"}, "mssql_python"),
+    ],
 )
 def test_sqlserver_driver_defaults_to_pymssql_and_accepts_pyodbc(conn_params: dict[str, Any], expected: str) -> None:
     with patch("importlib.util.find_spec", _find_spec_without()):
@@ -73,11 +78,13 @@ def test_sqlserver_driver_defaults_to_pymssql_and_accepts_pyodbc(conn_params: di
 
 
 def test_sqlserver_rejects_an_unknown_driver() -> None:
-    with pytest.raises(ValidationError, match="pymssql' o 'pyodbc"):
+    with pytest.raises(ValidationError, match="'pymssql', 'pyodbc' o 'mssql_python'"):
         DriverValidator.check_driver_availability("sqlserver", {"driver": "odbc"})
 
 
-@pytest.mark.parametrize(("driver", "module"), [("pymssql", "pymssql"), ("pyodbc", "pyodbc")])
+@pytest.mark.parametrize(
+    ("driver", "module"), [("pymssql", "pymssql"), ("pyodbc", "pyodbc"), ("mssql_python", "mssql_python")]
+)
 def test_sqlserver_raises_when_the_chosen_driver_is_missing(driver: str, module: str) -> None:
     with patch("importlib.util.find_spec", _find_spec_without(module)), pytest.raises(DriverError) as info:
         DriverValidator.check_driver_availability("sqlserver", {"driver": driver})

@@ -92,12 +92,12 @@ class TestColumnTypeMapping:
         assert result.columns[0].target_type == "DATETIME"
         assert len(result.columns[0].warnings) > 0
 
-    def test_clob_maps_to_longtext_utf8mb4(self) -> None:
+    def test_clob_maps_to_longtext_with_the_table_charset(self) -> None:
+        """Sin ``CHARACTER SET`` propio: hereda charset (utf8mb4) y collation de la tabla (corrección F-1, 9.3.0)."""
         col = _make_column(source_type="CLOB", char_length=None)
         table = _make_table(columns=[col])
         result = self.t.transform([table])[0]
-        assert "LONGTEXT" in result.columns[0].target_type
-        assert "utf8mb4" in result.columns[0].target_type
+        assert result.columns[0].target_type == "LONGTEXT"
 
     def test_blob_maps_to_longblob(self) -> None:
         col = _make_column(source_type="BLOB", char_length=None)
@@ -130,11 +130,13 @@ class TestColumnTypeMapping:
         result = self.t.transform([table])[0]
         assert result.columns[0].target_type == "DATETIME(6)"
 
-    def test_unknown_type_maps_to_text_with_warning(self) -> None:
+    def test_unknown_type_maps_to_longtext_with_warning(self) -> None:
+        """C-16 de R-0 (9.3.0): LONGTEXT como desde SQL Server y PostgreSQL; TEXT (64 KB) truncaba."""
         col = _make_column(source_type="MYWEIRDTYPE", char_length=None)
         table = _make_table(columns=[col])
         result = self.t.transform([table])[0]
-        assert result.columns[0].target_type == "TEXT"
+        assert result.columns[0].target_type == "LONGTEXT"
+        assert "LONGTEXT" in result.columns[0].warnings[0].message
         assert len(result.columns[0].warnings) > 0
 
 

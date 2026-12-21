@@ -30,7 +30,7 @@ pip install "util_bbdd[postgresql] @ git+https://github.com/fmanza/util_bbdd.git
 | `postgresql` | Drivers PostgreSQL: `psycopg[binary]` + `psycopg-pool` (sync) y `asyncpg` (async) |
 | `mariadb` | Drivers MariaDB: `mariadb` (MariaDB Connector/Python, sync) y `aiomysql` (async) |
 | `mysql` | Drivers MySQL: `pymysql[rsa]` (sync) y `aiomysql` (async) |
-| `oracle`, `sqlserver`, `sqlserver-odbc`, `hsqldb`, `sqlite-async` | Drivers del resto de motores (ver [Paso 3](#3-drivers-por-motor)) |
+| `oracle`, `sqlserver`, `sqlserver-odbc`, `sqlserver-mssql-python`, `hsqldb`, `sqlite-async` | Drivers del resto de motores (ver [Paso 3](#3-drivers-por-motor)) |
 | `migrate` | `sqlglot`: reescribe el SQL de las vistas al dialecto destino en `MigrationPlanner` |
 | `analysis` | Grafos de relaciones entre tablas (Graphviz) |
 | `analysis-matplotlib` | `MatplotlibRelationshipGraph` (matplotlib + networkx) |
@@ -86,7 +86,7 @@ Los drivers **no se incluyen** en la instalación básica; instálalos con el ex
 | MySQL (`db_type="mysql"`) | `pymysql` | `aiomysql` | extra `mysql` (o `pip install "pymysql[rsa]" aiomysql`) |
 | SQLite | `sqlite3` (stdlib) | `aiosqlite` | extra `sqlite-async` (o `pip install aiosqlite`); sync incluido en Python |
 | Oracle | `oracledb` | `oracledb` | extra `oracle` (o `pip install oracledb`) |
-| SQL Server | `pymssql` (por defecto) o `pyodbc` | `aioodbc` | extra `sqlserver` (o `pip install pymssql`); con ODBC, extra `sqlserver-odbc` (o `pip install pyodbc aioodbc`) + ODBC Driver for SQL Server del SO |
+| SQL Server | `pymssql` (por defecto), `pyodbc` o `mssql_python` (9.3.0) | `aioodbc` | extra `sqlserver` (o `pip install pymssql`); con ODBC, extra `sqlserver-odbc` (o `pip install pyodbc aioodbc`) + ODBC Driver for SQL Server del SO; el driver de Microsoft, extra `sqlserver-mssql-python` (o `pip install mssql-python`), sin ODBC Driver aparte |
 | HSQLDB | `jaydebeapi` | N/A (sin async) | extra `hsqldb` (o `pip install JayDeBeApi`) + Java 8+ y el JAR de HSQLDB |
 
 ## 4. Verificación

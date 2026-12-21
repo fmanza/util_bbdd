@@ -11,8 +11,6 @@ Responsabilidades:
 
 from __future__ import annotations
 
-import math
-
 from copy import deepcopy
 
 from .._compat.identifier_rules import MAX_ORACLE_IDENTIFIER_LENGTH
@@ -37,6 +35,7 @@ class MariaDBToOracleTransformer(OracleTextMixin, BaseTransformer):
 
     MAX_IDENTIFIER_LENGTH = MAX_ORACLE_IDENTIFIER_LENGTH
     _TARGET_DIALECT = "Oracle"
+    _TARGET_FAMILY = "oracle"
 
     def _transform_column(self, table_name: str, col: CanonicalColumn) -> CanonicalColumn:
         from .._compat.identifier_rules import check_identifier
@@ -96,22 +95,7 @@ class MariaDBToOracleTransformer(OracleTextMixin, BaseTransformer):
 
         new_col.target_type = target_type
 
-        if mapping.requires_ddl_comment and mapping.ddl_comment:
-            new_col.ddl_comment = mapping.ddl_comment
-
-        if mapping.warning_msg:
-            new_col.warnings.append(
-                MigrationWarning(
-                    table=table_name,
-                    column=col.name,
-                    category="TYPE",
-                    source_type=col.source_type,
-                    target_type=target_type,
-                    message=mapping.warning_msg,
-                    severity=mapping.severity,
-                    proposals=mapping.proposals,
-                )
-            )
+        self._add_mapping_warning(table_name, col, new_col, mapping)
 
         return new_col
 
@@ -188,11 +172,11 @@ class MariaDBToOracleTransformer(OracleTextMixin, BaseTransformer):
         return f"RAW({length})"
 
     def _resolve_bit_type(self, col: CanonicalColumn) -> str:
-        """Resuelve BIT(n): NUMBER(1,0) para n=1, RAW(ceil(n/8)) para n>1."""
+        """Resuelve BIT(n): NUMBER(1,0) para n=1; CHAR(n) con la cadena de bits para n>1 (n ≤ 64, D-5 de 9.3.0)."""
         n = col.precision or 1
         if n == 1:
             return "NUMBER(1,0)"
-        return f"RAW({math.ceil(n / 8)})"
+        return f"CHAR({n})"
 
     def _extra_fk_warnings(self, table_name: str, fk: CanonicalFK, target_table: CanonicalTable) -> None:
         if fk.on_update and fk.on_update.upper() not in ("NO ACTION", "RESTRICT", ""):

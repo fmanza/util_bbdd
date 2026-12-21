@@ -23,6 +23,7 @@ from ..ir.models import (
     MigrationWarning,
 )
 from ._base_transformer import BaseTransformer, source_base_type
+from ._sqlserver_limits import VARBINARY_MAX as _SS_VARBINARY_MAX, mark_max
 from ._view_rewriter import rewrite_oracle_view
 
 _NEXTVAL_RE = re.compile(r"\b(\w+)\.NEXTVAL\b", re.IGNORECASE)
@@ -44,6 +45,7 @@ class OracleToSQLServerTransformer(BaseTransformer):
 
     MAX_IDENTIFIER_LENGTH = MAX_SQLSERVER_IDENTIFIER_LENGTH
     _TARGET_DIALECT = "SQL Server"
+    _TARGET_FAMILY = "sqlserver"
 
     def __init__(self, number_fallback: str = "FLOAT") -> None:
         self._number_fallback = number_fallback
@@ -93,7 +95,7 @@ class OracleToSQLServerTransformer(BaseTransformer):
             if col.name.upper() in pk_set:
                 col.is_primary_key = True
 
-        new_table.columns = [self._transform_column(table.name, col) for col in new_table.columns]
+        new_table.columns = [self._column_for(table.name, col) for col in new_table.columns]
         new_table.primary_key = self._adapt_identifiers(table.name, table.primary_key, new_table)
         new_table.indexes = [self._transform_index(table.name, idx, new_table) for idx in table.indexes]
         new_table.foreign_keys = [self._transform_fk(table.name, fk, new_table) for fk in table.foreign_keys]
@@ -149,7 +151,7 @@ class OracleToSQLServerTransformer(BaseTransformer):
             if ddl_comment:
                 new_col.ddl_comment = ddl_comment
                 # El mensaje del warning refleja el aviso real (p. ej. "NUMBER sin precisión" o
-                # "TINYINT unsigned"), no un texto fijo que no aplicaría a todas las ramas de
+                # "PK NUMBER sin precisión"), no un texto fijo que no aplicaría a todas las ramas de
                 # resolve_number_type_sqlserver() (ver AUDIT_CODE CMP-01, 2026-09-22).
                 warning_message = ddl_comment.removeprefix("-- AVISO: ").strip()
                 new_col.warnings.append(
@@ -206,23 +208,9 @@ class OracleToSQLServerTransformer(BaseTransformer):
 
         target_type = self._build_target_type(mapping.target_type, oracle_base, col)
         new_col.target_type = target_type
+        mark_max(table_name, col, new_col, mapping.target_type)
 
-        if mapping.requires_ddl_comment and mapping.ddl_comment:
-            new_col.ddl_comment = mapping.ddl_comment
-
-        if mapping.warning_msg:
-            new_col.warnings.append(
-                MigrationWarning(
-                    table=table_name,
-                    column=col.name,
-                    category="TYPE",
-                    source_type=col.source_type,
-                    target_type=target_type,
-                    message=mapping.warning_msg,
-                    severity=mapping.severity,
-                    proposals=mapping.proposals,
-                )
-            )
+        self._add_mapping_warning(table_name, col, new_col, mapping)
 
         return new_col
 
@@ -246,10 +234,11 @@ class OracleToSQLServerTransformer(BaseTransformer):
             s = col.scale or 0
             return f"{sqlserver_base}({p},{s})"
 
-        # RAW con longitud → VARBINARY(n)
+        # RAW con longitud → VARBINARY(n); por encima de 8000 (RAW(32767) con EXTENDED), VARBINARY(MAX): hasta 9.2.x
+        # daba DDL inválido (C-10 de R-0, 9.3.0)
         if oracle_base == "RAW":
             length = col.char_length or 255
-            return f"VARBINARY({length})"
+            return f"VARBINARY({length})" if length <= _SS_VARBINARY_MAX else "VARBINARY(MAX)"
 
         # TIMESTAMP con precision (scale en Oracle, max 7 en SQL Server)
         if oracle_base == "TIMESTAMP":
