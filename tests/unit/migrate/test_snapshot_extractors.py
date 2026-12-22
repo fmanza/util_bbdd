@@ -43,7 +43,7 @@ class TestSource:
         extractor.extract_routines("s")
         assert source.invalidations == ["s"]
         assert source.reads == [TABLE_KINDS, VIEW_KINDS, ROUTINE_KINDS]
-        assert Kind.IDENTITY not in TABLE_KINDS  # la identidad va en ColumnMeta
+        assert {Kind.IDENTITY, Kind.CHECKS} <= TABLE_KINDS  # inicio e incremento, y avisos de CHECK (9.7.0)
 
 
 class TestTables:

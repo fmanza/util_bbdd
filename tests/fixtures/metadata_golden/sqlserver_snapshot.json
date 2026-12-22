@@ -343,9 +343,11 @@
  "identity": [
   {
    "column": "id",
+   "increment": 1,
    "kind": "identity",
    "sequence": null,
    "sequence_schema": null,
+   "start": 1,
    "table": "zz_gold_identity"
   }
  ],
@@ -354,9 +356,12 @@
    "columns": [
     "label"
    ],
+   "descending": [],
+   "include": [],
    "method": "NONCLUSTERED",
    "name": "ix_zz_gold_child_label",
    "predicate": null,
+   "prefix_lengths": [],
    "primary": false,
    "table": "zz_gold_child",
    "unique": false
@@ -365,9 +370,12 @@
    "columns": [
     "id"
    ],
+   "descending": [],
+   "include": [],
    "method": "CLUSTERED",
    "name": "pk_zz_gold_child",
    "predicate": null,
+   "prefix_lengths": [],
    "primary": true,
    "table": "zz_gold_child",
    "unique": true
@@ -377,9 +385,12 @@
     "a",
     "b"
    ],
+   "descending": [],
+   "include": [],
    "method": "CLUSTERED",
    "name": "pk_zz_gold_composite",
    "predicate": null,
+   "prefix_lengths": [],
    "primary": true,
    "table": "zz_gold_composite",
    "unique": true
@@ -388,9 +399,12 @@
    "columns": [
     "id"
    ],
+   "descending": [],
+   "include": [],
    "method": "CLUSTERED",
    "name": "pk_zz_gold_identity",
    "predicate": null,
+   "prefix_lengths": [],
    "primary": true,
    "table": "zz_gold_identity",
    "unique": true
@@ -399,9 +413,12 @@
    "columns": [
     "id"
    ],
+   "descending": [],
+   "include": [],
    "method": "CLUSTERED",
    "name": "pk_zz_gold_parent",
    "predicate": null,
+   "prefix_lengths": [],
    "primary": true,
    "table": "zz_gold_parent",
    "unique": true
@@ -410,9 +427,12 @@
    "columns": [
     "code"
    ],
+   "descending": [],
+   "include": [],
    "method": "NONCLUSTERED",
    "name": "uk_zz_gold_parent_code",
    "predicate": null,
+   "prefix_lengths": [],
    "primary": false,
    "table": "zz_gold_parent",
    "unique": true
@@ -421,9 +441,12 @@
    "columns": [
     "id"
    ],
+   "descending": [],
+   "include": [],
    "method": "CLUSTERED",
    "name": "pk_zz_gold_ref_composite",
    "predicate": null,
+   "prefix_lengths": [],
    "primary": true,
    "table": "zz_gold_ref_composite",
    "unique": true

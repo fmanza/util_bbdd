@@ -14,6 +14,7 @@ import re
 
 from collections import deque
 
+from .._compat.default_normalizer import is_quoted_literal
 from ..charset import validate_storage_engine
 from ..ir.models import (
     CanonicalColumn,
@@ -25,6 +26,9 @@ from ..ir.models import (
 )
 from ._comment_limits import MYSQL_COLUMN_COMMENT, MYSQL_TABLE_COMMENT, fit_comment
 from ._default_fallback import default_fallback_warning
+from ._default_functions import function_default
+from ._generated import check_constraints, generated_column
+from ._index_sql import create_index
 from ._trailing_comment import external_fk_reason, join_definitions, one_line, with_trailing_comment
 
 
@@ -236,6 +240,8 @@ class MariaDBDDLEmitter:
                 continue
             ddl_lines.append(self._emit_fk_inline(fk))
 
+        ddl_lines.extend("  " + check for check in check_constraints(table.checks, _bt))
+
         if not ddl_lines:
             comment_lines.append("  -- ERROR: tabla sin columnas activas tras omisión de tipos incompatibles")
 
@@ -247,6 +253,9 @@ class MariaDBDDLEmitter:
 
         lines.append("\n".join(body_parts))
         lines.append(f") ENGINE={self._engine} DEFAULT CHARSET={self._charset} COLLATE={self._collation}")
+        start = next((c.identity_start for c in table.columns if c.auto_increment and not c.omit), None)
+        if start is not None and start > 1:
+            lines[-1] += f" AUTO_INCREMENT={start}"
         if table.comment:
             comment = fit_comment(table.warnings, table.name, None, table.comment, MYSQL_TABLE_COMMENT, "MySQL/MariaDB")
             lines[-1] += f" COMMENT='{_mysql_text(comment)}'"
@@ -258,6 +267,13 @@ class MariaDBDDLEmitter:
             comment = one_line(col.ddl_comment or f"-- AVISO: columna '{col.original_name}' omitida")
             return f"  {comment}"
 
+        generated = generated_column(col, _bt(col.name), "mariadb")
+        if generated is not None:
+            comment = fit_comment(
+                col.warnings, table_name, col.name, col.comment or "", MYSQL_COLUMN_COMMENT, "MySQL/MariaDB"
+            )
+            return f"  {generated}" + (f" COMMENT '{_mysql_text(comment)}'" if comment else "")
+
         col_type = _auto_increment_col_type(col.target_type) if col.auto_increment else col.target_type
         parts = [f"  {_bt(col.name)}", col_type]
 
@@ -267,7 +283,8 @@ class MariaDBDDLEmitter:
         if col.auto_increment:
             parts.append("AUTO_INCREMENT")
         elif col.default is not None:
-            default_val = _with_timestamp_precision(_format_default(col.default), col_type)
+            default_val = _with_timestamp_precision(self._default_sql(col.default, col.target_type), col_type)
+            default_val = self._long_type_default(default_val, col_type)
             parts.append(f"DEFAULT {default_val}")
             fallback_warning = default_fallback_warning(
                 raw_value=col.default,
@@ -279,6 +296,9 @@ class MariaDBDDLEmitter:
             )
             if fallback_warning is not None and fallback_warning not in col.warnings:
                 col.warnings.append(fallback_warning)
+
+        if col.on_update and _is_current_timestamp(col.on_update):  # solo entre MySQL y MariaDB (9.7.0)
+            parts.append(f"ON UPDATE {_with_timestamp_precision(_CURRENT_TIMESTAMP, col_type)}")
 
         if col.comment:
             comment = fit_comment(
@@ -336,6 +356,19 @@ class MariaDBDDLEmitter:
         lines.append(view.query)
         return "\n".join(lines)
 
+    # ─── DEFAULT ──────────────────────────────────────────────────────────────
+
+    def known_default(self, value: str, target_type: str) -> str | None:
+        """DEFAULT ``value`` (forma canónica) en el destino; ``None`` si el emitter no lo reconoce (9.7.0)."""
+        return function_default("mariadb", value, target_type) or _known_default(value)
+
+    def _long_type_default(self, default_val: str, column_type: str) -> str:
+        """DEFAULT de una columna ``TEXT``/``BLOB``/``JSON``: MariaDB admite el literal; MySQL, no (lo redefine)."""
+        return default_val
+
+    def _default_sql(self, value: str, target_type: str) -> str:
+        return function_default("mariadb", value, target_type) or _format_default(value)
+
     # ─── Índices ──────────────────────────────────────────────────────────────
 
     def _emit_indexes(self, table: CanonicalTable) -> list[str]:
@@ -352,10 +385,7 @@ class MariaDBDDLEmitter:
             if idx_col_set & omitted_cols:
                 continue
 
-            unique_kw = "UNIQUE " if idx.unique else ""
-            cols = ", ".join(_bt(c) for c in idx.columns)
-            stmt = f"CREATE {unique_kw}INDEX {_bt(idx.name)} ON {_bt(table.name)} ({cols})"
-            stmts.append(stmt)
+            stmts.append(create_index(idx, _bt(idx.name), _bt(table.name), _bt))
 
         return stmts
 
@@ -363,22 +393,35 @@ class MariaDBDDLEmitter:
 # ─── Topological sort ─────────────────────────────────────────────────────────
 
 
-def _detect_view_deps(view: CanonicalView, all_views: list[CanonicalView]) -> set[str]:
-    """Detecta nombres de vistas del schema referenciadas en view.query.
+#: Nombre formado solo por caracteres de palabra: se busca entre las palabras de la consulta.
+_WORD: re.Pattern[str] = re.compile(r"\w+")
 
-    Comprueba tanto el nombre final (posiblemente truncado) como el
-    original_name de Oracle, para cubrir vistas con identificadores truncados.
+
+def _view_dependencies(views: list[CanonicalView]) -> dict[str, set[str]]:
+    """Vistas de ``views`` que nombra la consulta de cada una (como palabra completa, sin distinguir mayúsculas).
+
+    Busca el nombre final (posiblemente truncado) y el original. Las palabras de cada consulta se cruzan con un índice
+    de nombres en lugar de buscar cada vista en todas las demás (M-2, 9.7.0: 400 vistas, de 1,2 a 0,1 s); solo los
+    nombres con otros caracteres (espacios, ``$``, ``-``) se siguen buscando uno a uno.
     """
-    deps: set[str] = set()
-    query_upper = view.query.upper()
-    for candidate in all_views:
-        if candidate.name == view.name:
-            continue
-        for check_name in (candidate.name, candidate.original_name):
-            if re.search(r"\b" + re.escape(check_name.upper()) + r"\b", query_upper):
-                deps.add(candidate.name)
-                break
-    return deps
+    by_word: dict[str, set[str]] = {}
+    others: list[tuple[re.Pattern[str], str]] = []
+    for view in views:
+        for name in {view.name.upper(), view.original_name.upper()}:
+            if _WORD.fullmatch(name):
+                by_word.setdefault(name, set()).add(view.name)
+            else:
+                others.append((re.compile(r"\b" + re.escape(name) + r"\b"), view.name))
+    dependencies: dict[str, set[str]] = {}
+    for view in views:
+        query = view.query.upper()
+        found: set[str] = set()
+        for word in set(_WORD.findall(query)):
+            found |= by_word.get(word, set())
+        found.update(name for pattern, name in others if pattern.search(query))
+        found.discard(view.name)
+        dependencies[view.name] = found
+    return dependencies
 
 
 def _topological_sort_views(
@@ -398,7 +441,7 @@ def _topological_sort_views(
         return [], []
 
     name_to_view: dict[str, CanonicalView] = {v.name: v for v in views}
-    deps: dict[str, set[str]] = {v.name: _detect_view_deps(v, views) for v in views}
+    deps: dict[str, set[str]] = _view_dependencies(views)
     in_degree: dict[str, int] = {name: len(d) for name, d in deps.items()}
 
     queue: deque[str] = deque(n for n, d in in_degree.items() if d == 0)
@@ -491,6 +534,10 @@ def _collect_circular_fk_pairs(
 _FRACTIONAL_TEMPORAL_RE: re.Pattern[str] = re.compile(r"^(DATETIME|TIMESTAMP)\s*\(\s*([1-6])\s*\)", re.IGNORECASE)
 
 
+def _is_current_timestamp(expression: str) -> bool:
+    return expression.upper().startswith((_CURRENT_TIMESTAMP, "NOW("))
+
+
 def _with_timestamp_precision(default_val: str, column_type: str) -> str:
     """``CURRENT_TIMESTAMP`` con la precisión de la columna (``DATETIME(6)`` → ``CURRENT_TIMESTAMP(6)``).
 
@@ -503,8 +550,8 @@ def _with_timestamp_precision(default_val: str, column_type: str) -> str:
     return f"CURRENT_TIMESTAMP({match.group(2)})" if match else default_val
 
 
-def _format_default(value: str) -> str:
-    """Formatea un valor DEFAULT para DDL MariaDB."""
+def _known_default(value: str) -> str | None:
+    """Formatea un valor DEFAULT para DDL MariaDB; ``None`` si no lo reconoce."""
     if not value:
         return "NULL"
 
@@ -521,7 +568,6 @@ def _format_default(value: str) -> str:
         "SYSDATE",
         "SYSTIMESTAMP",
         "SYS_GUID()",
-        "USER",
     }
     if v.upper() in {f.upper() for f in sql_functions}:
         return v
@@ -543,11 +589,16 @@ def _format_default(value: str) -> str:
 
     # String literal ya entrecomillado en forma canónica (comillas internas duplicadas; Oracle almacena DATA_DEFAULT
     # con comillas, p.ej. '6'): en MariaDB/MySQL la barra también escapa (A4)
-    if len(v) >= 2 and v.startswith("'") and v.endswith("'"):
+    if is_quoted_literal(v):
         return "'" + v[1:-1].replace("\\", "\\\\") + "'"
 
-    # String literal sin entrecomillar
-    return f"'{_mysql_text(v)}'"
+    return None
+
+
+def _format_default(value: str) -> str:
+    """DEFAULT del destino; lo que :func:`_known_default` no reconoce, como literal de texto."""
+    known = _known_default(value)
+    return known if known is not None else f"'{_mysql_text(value.strip())}'"
 
 
 def _mysql_text(text: str) -> str:

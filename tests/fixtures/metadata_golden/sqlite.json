@@ -78,9 +78,12 @@
       "columns": [
        "label"
       ],
+      "descending": [],
+      "include": [],
       "method": null,
       "name": "ix_zz_gold_child_label",
       "predicate": null,
+      "prefix_lengths": [],
       "primary": false,
       "table": "zz_gold_child",
       "unique": false
@@ -157,9 +160,12 @@
        "a",
        "b"
       ],
+      "descending": [],
+      "include": [],
       "method": null,
       "name": "sqlite_autoindex_zz_gold_composite_1",
       "predicate": null,
+      "prefix_lengths": [],
       "primary": true,
       "table": "zz_gold_composite",
       "unique": true
@@ -319,9 +325,12 @@
       "columns": [
        "code"
       ],
+      "descending": [],
+      "include": [],
       "method": null,
       "name": "sqlite_autoindex_zz_gold_parent_1",
       "predicate": null,
+      "prefix_lengths": [],
       "primary": false,
       "table": "zz_gold_parent",
       "unique": true

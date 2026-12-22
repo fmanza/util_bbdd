@@ -22,6 +22,7 @@ from sqlglot import exp
 from sqlglot.errors import ErrorLevel
 from sqlglot.optimizer.annotate_types import annotate_types
 from sqlglot.optimizer.qualify import qualify
+from sqlglot.schema import MappingSchema
 
 from ..ir.models import CanonicalView, MigrationWarning, WarningCode
 from . import _rewrites
@@ -90,8 +91,12 @@ def _passthrough(view: CanonicalView, reason: str) -> CanonicalView:
     return result
 
 
-def _schema_for_sqlglot(ctx: ViewTranspileContext, dialect: str) -> dict[str, object]:
-    """Esquema de tipos para sqlglot; los tipos que no sabe interpretar se omiten (quedan como desconocidos)."""
+def _schema_for_sqlglot(ctx: ViewTranspileContext, dialect: str) -> MappingSchema | None:
+    """Esquema de tipos para sqlglot, ya construido; ``None`` si no hay ningún tipo.
+
+    Los tipos que no sabe interpretar se omiten (quedan como desconocidos). Es un ``MappingSchema`` y no un ``dict``
+    porque sqlglot vuelve a normalizar el ``dict`` entero en cada llamada, dos por vista (M-1, 9.7.0).
+    """
     schema: dict[str, object] = {}
     for table, columns in ctx.column_types.items():
         parsed: dict[str, str] = {}
@@ -102,7 +107,7 @@ def _schema_for_sqlglot(ctx: ViewTranspileContext, dialect: str) -> dict[str, ob
                 continue
         if parsed:
             schema[table] = parsed
-    return schema
+    return MappingSchema(schema, dialect=dialect) if schema else None
 
 
 def _external_tables(tree: exp.Expr, ctx: ViewTranspileContext) -> list[str]:
@@ -237,7 +242,7 @@ def transpile_view(view: CanonicalView, ctx: ViewTranspileContext) -> CanonicalV
 
 
 def _transpile_view(
-    view: CanonicalView, ctx: ViewTranspileContext, schemas: dict[str, dict[str, object]]
+    view: CanonicalView, ctx: ViewTranspileContext, schemas: dict[str, MappingSchema | None]
 ) -> CanonicalView:
     """Cuerpo de :func:`transpile_view`; ``schemas`` guarda el esquema de sqlglot por dialecto entre vistas (H-14)."""
     if not view.query:
@@ -321,9 +326,9 @@ def _unsupported_reason(tree: Any, ctx: ViewTranspileContext, connect_by: Connec
     return f"contiene {', '.join(unsupported)}, sin traducción automática fiable"
 
 
-def _resolve_types(tree: Any, source_dialect: str, schema: dict[str, object]) -> Any:
+def _resolve_types(tree: Any, source_dialect: str, schema: MappingSchema | None) -> Any:
     """Columnas y tipos resueltos con el esquema del plan; si falla, se sigue sin tipos."""
-    if not schema:
+    if schema is None:
         return tree
     try:
         tree = qualify(
@@ -428,7 +433,7 @@ def transpile_views(views: list[CanonicalView], ctx: ViewTranspileContext) -> li
     O(vistas × columnas del plan) (H-14, sesión 2026-10-03-metadata-centralization: 500 tablas y 50 vistas, 17,7 de
     20,4 s de ``MigrationPlanner.plan()``).
     """
-    schemas: dict[str, dict[str, object]] = {}
+    schemas: dict[str, MappingSchema | None] = {}
     return [_transpile_view(view, ctx, schemas) for view in views]
 
 

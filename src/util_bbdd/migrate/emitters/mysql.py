@@ -22,6 +22,9 @@ _INT_DISPLAY_WIDTH: re.Pattern[str] = re.compile(
 )
 
 
+_LONG_TYPE: re.Pattern[str] = re.compile(r"^(TINY|MEDIUM|LONG)?(TEXT|BLOB)\b|^JSON\b", re.IGNORECASE)
+
+
 def strip_int_display_width(column_type: str) -> str:
     """Quita el ancho de visualización de un tipo entero MySQL (``INT(11) UNSIGNED`` → ``INT UNSIGNED``).
 
@@ -46,6 +49,14 @@ class MySQLDDLEmitter(MariaDBDDLEmitter):
         collation: COLLATE para tablas (obligatorio; válida en MySQL).
         engine: Motor de almacenamiento (default: InnoDB).
     """
+
+    def _long_type_default(self, default_val: str, column_type: str) -> str:
+        """MySQL solo admite como expresión, entre paréntesis, el DEFAULT de ``TEXT``/``BLOB``/``JSON`` y la fecha."""
+        if default_val == "NULL" or default_val.startswith("("):
+            return default_val
+        if _LONG_TYPE.match(column_type.strip()) or default_val.upper() in ("CURRENT_DATE", "CURRENT_DATE()"):
+            return f"({default_val})"
+        return default_val
 
     def _emit_column(self, col: CanonicalColumn, table_name: str) -> str:
         line = super()._emit_column(col, table_name)

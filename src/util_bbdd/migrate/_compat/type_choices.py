@@ -220,6 +220,15 @@ _TEXT_TO_SQLSERVER = (
     "VARCHAR(MAX) ocupa la mitad con texto latino, pero solo conserva todos los caracteres con una collation *_UTF8 "
     "(SQL Server 2019+) en la base de datos o en sql_server_collation"
 )
+_KEY_TEXT = "TYPE_CHOICE_KEY_TEXT"
+_TEXT_KEY_SQLSERVER = (
+    "NVARCHAR(450) admite clave, índice y DISTINCT rápido (el máximo de una clave, 900 bytes), pero rechaza al cargar "
+    "los valores de más de 450 caracteres"
+)
+_TEXT_KEY_MARIADB = (
+    "LONGTEXT no se puede usar en la clave primaria ni, en MySQL, en un índice; VARCHAR(255) sí, pero rechaza al cargar "
+    "los valores de más de 255 caracteres"
+)
 _UUID_MARIADB = "MariaDB 10.7+ tiene UUID (16 bytes en lugar de 36); MySQL no lo tiene"
 _JSON_SQLSERVER = "SQL Server 2025 tiene tipo JSON nativo (con validación); NVARCHAR(MAX) en versiones anteriores"
 _BOOL_ORACLE = "Oracle 23ai tiene BOOLEAN nativo; NUMBER(1,0) en versiones anteriores"
@@ -284,8 +293,21 @@ def split_check(target_type: str) -> tuple[str, bool]:
     return target_type, False
 
 
-def _text_to_sqlserver(source_type: str) -> TypeChoice:
-    return _choice(source_type, "NVARCHAR(MAX)", ("VARCHAR(MAX)",), _SMALLER, _TEXT_TO_SQLSERVER)
+def _text_to_sqlserver(source_type: str, *, key: bool = False) -> TypeChoice:
+    """``key`` (9.7.0, M-5): añade una alternativa con longitud, para orígenes que admiten ese tipo en una clave."""
+    if not key:
+        return _choice(source_type, "NVARCHAR(MAX)", ("VARCHAR(MAX)",), _SMALLER, _TEXT_TO_SQLSERVER)
+    return _choice(
+        source_type,
+        "NVARCHAR(MAX)",
+        ("VARCHAR(MAX)", "NVARCHAR(450)"),
+        _SMALLER,
+        f"{_TEXT_TO_SQLSERVER}; {_TEXT_KEY_SQLSERVER}",
+    )
+
+
+def _text_to_mariadb(source_type: str) -> TypeChoice:
+    return _choice(source_type, "LONGTEXT", ("VARCHAR(255)",), _KEY_TEXT, _TEXT_KEY_MARIADB)
 
 
 _XML_ORACLE = "Oracle tiene XMLTYPE (valida el XML); CLOB lo guarda como texto"
@@ -427,6 +449,8 @@ _CATALOG: dict[tuple[str, str], dict[str, TypeChoice]] = {
         "XML": _choice("XML", "CLOB", ("XMLTYPE",), _NATIVE, _XML_ORACLE),
     },
     ("postgresql", "mariadb"): {
+        "CHARACTER VARYING(MAX)": _text_to_mariadb("CHARACTER VARYING(MAX)"),
+        "TEXT": _text_to_mariadb("TEXT"),
         "JSON": _choice(
             "JSON",
             "LONGTEXT",
@@ -451,8 +475,8 @@ _CATALOG: dict[tuple[str, str], dict[str, TypeChoice]] = {
     ("postgresql", "sqlserver"): {
         "JSON": _choice("JSON", "NVARCHAR(MAX)", ("JSON",), _NATIVE, _JSON_SQLSERVER, _SQLSERVER_JSON),
         "JSONB": _choice("JSONB", "NVARCHAR(MAX)", ("JSON",), _NATIVE, _JSON_SQLSERVER, _SQLSERVER_JSON),
-        "CHARACTER VARYING(MAX)": _text_to_sqlserver("CHARACTER VARYING(MAX)"),
-        "TEXT": _text_to_sqlserver("TEXT"),
+        "CHARACTER VARYING(MAX)": _text_to_sqlserver("CHARACTER VARYING(MAX)", key=True),
+        "TEXT": _text_to_sqlserver("TEXT", key=True),
         "INTERVAL": _choice(
             "INTERVAL", "VARCHAR(30)", ("BIGINT",), _CONVERTED, _INTERVAL_MICROS, adapters=("timedelta_to_micros",)
         ),  # fmt: skip
@@ -555,9 +579,9 @@ _CATALOG: dict[tuple[str, str], dict[str, TypeChoice]] = {
     ("mariadb", "sqlserver"): {
         "ENUM": _enum_check("NVARCHAR(255)", f"NVARCHAR({_LENGTH})"),
         "JSON": _choice("JSON", "NVARCHAR(MAX)", ("JSON",), _NATIVE, _JSON_SQLSERVER, _SQLSERVER_JSON),
-        "LONGTEXT": _text_to_sqlserver("LONGTEXT"),
-        "MEDIUMTEXT": _text_to_sqlserver("MEDIUMTEXT"),
-        "TEXT": _text_to_sqlserver("TEXT"),
+        "LONGTEXT": _text_to_sqlserver("LONGTEXT", key=True),
+        "MEDIUMTEXT": _text_to_sqlserver("MEDIUMTEXT", key=True),
+        "TEXT": _text_to_sqlserver("TEXT", key=True),
         "TINYINT": _choice(
             "TINYINT",
             "SMALLINT",

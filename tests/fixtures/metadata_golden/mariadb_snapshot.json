@@ -343,9 +343,11 @@
  "identity": [
   {
    "column": "id",
+   "increment": null,
    "kind": "identity",
    "sequence": null,
    "sequence_schema": null,
+   "start": null,
    "table": "zz_gold_identity"
   }
  ],
@@ -354,9 +356,12 @@
    "columns": [
     "parent_id"
    ],
+   "descending": [],
+   "include": [],
    "method": "BTREE",
    "name": "fk_zz_gold_child_parent",
    "predicate": null,
+   "prefix_lengths": [],
    "primary": false,
    "table": "zz_gold_child",
    "unique": false
@@ -365,9 +370,12 @@
    "columns": [
     "label"
    ],
+   "descending": [],
+   "include": [],
    "method": "BTREE",
    "name": "ix_zz_gold_child_label",
    "predicate": null,
+   "prefix_lengths": [],
    "primary": false,
    "table": "zz_gold_child",
    "unique": false
@@ -376,9 +384,12 @@
    "columns": [
     "id"
    ],
+   "descending": [],
+   "include": [],
    "method": "BTREE",
    "name": "PRIMARY",
    "predicate": null,
+   "prefix_lengths": [],
    "primary": true,
    "table": "zz_gold_child",
    "unique": true
@@ -388,9 +399,12 @@
     "a",
     "b"
    ],
+   "descending": [],
+   "include": [],
    "method": "BTREE",
    "name": "PRIMARY",
    "predicate": null,
+   "prefix_lengths": [],
    "primary": true,
    "table": "zz_gold_composite",
    "unique": true
@@ -399,9 +413,12 @@
    "columns": [
     "id"
    ],
+   "descending": [],
+   "include": [],
    "method": "BTREE",
    "name": "PRIMARY",
    "predicate": null,
+   "prefix_lengths": [],
    "primary": true,
    "table": "zz_gold_identity",
    "unique": true
@@ -410,9 +427,12 @@
    "columns": [
     "id"
    ],
+   "descending": [],
+   "include": [],
    "method": "BTREE",
    "name": "PRIMARY",
    "predicate": null,
+   "prefix_lengths": [],
    "primary": true,
    "table": "zz_gold_parent",
    "unique": true
@@ -421,9 +441,12 @@
    "columns": [
     "code"
    ],
+   "descending": [],
+   "include": [],
    "method": "BTREE",
    "name": "uk_zz_gold_parent_code",
    "predicate": null,
+   "prefix_lengths": [],
    "primary": false,
    "table": "zz_gold_parent",
    "unique": true
@@ -433,9 +456,12 @@
     "a",
     "b"
    ],
+   "descending": [],
+   "include": [],
    "method": "BTREE",
    "name": "fk_zz_gold_ref_composite",
    "predicate": null,
+   "prefix_lengths": [],
    "primary": false,
    "table": "zz_gold_ref_composite",
    "unique": false
@@ -444,9 +470,12 @@
    "columns": [
     "id"
    ],
+   "descending": [],
+   "include": [],
    "method": "BTREE",
    "name": "PRIMARY",
    "predicate": null,
+   "prefix_lengths": [],
    "primary": true,
    "table": "zz_gold_ref_composite",
    "unique": true

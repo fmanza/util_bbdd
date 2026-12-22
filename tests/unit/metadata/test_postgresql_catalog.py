@@ -88,10 +88,14 @@ def test_parse_foreign_keys_rules() -> None:
 
 
 def test_parse_indexes_identity_routines_and_parameters() -> None:
-    ix = PG.parse(Kind.INDEXES, [("t", "ix", False, False, "btree", "(x > 0)", ["lower(name)"])], "s")[0]
+    ix = PG.parse(Kind.INDEXES, [("t", "ix", False, False, "btree", "(x > 0)", ["lower(name)"], ["b"], [True])], "s")[0]
     assert (ix.columns, ix.predicate, ix.unique) == (("lower(name)",), "(x > 0)", False)
-    ident = PG.parse(Kind.IDENTITY, [("t", "id", "", "s", "t_id_seq"), ("u", "id", "a", "s", "u_id_seq")], "s")
+    assert (ix.include, ix.descending) == (("b",), (True,))
+    ident = PG.parse(
+        Kind.IDENTITY, [("t", "id", "", "s", "t_id_seq", 1, 1), ("u", "id", "a", "s", "u_id_seq", 10, 5)], "s"
+    )
     assert [i.kind for i in ident] == ["sequence", "identity"]
+    assert (ident[1].start, ident[1].increment) == (10, 5)
     routine = PG.parse(Kind.ROUTINES, [("f", "f", "x integer", "integer", "CREATE …", None, "sql")], "s")[0]
     assert routine.key == RoutineKey("f", "x integer", "FUNCTION")
     assert routine.key.matches(RoutineKey("f", "x integer"))  # los parámetros de PostgreSQL no llevan tipo

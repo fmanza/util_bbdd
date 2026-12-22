@@ -13,8 +13,10 @@ from unittest.mock import MagicMock
 
 from util_bbdd.metadata.model import (
     ALL_KINDS,
+    CheckMeta,
     ColumnMeta,
     ForeignKeyMeta,
+    IdentityMeta,
     IndexMeta,
     Kind,
     PrimaryKeyMeta,
@@ -31,6 +33,8 @@ _KIND_OF: dict[type, Kind] = {
     PrimaryKeyMeta: Kind.PRIMARY_KEYS,
     ForeignKeyMeta: Kind.FOREIGN_KEYS,
     IndexMeta: Kind.INDEXES,
+    CheckMeta: Kind.CHECKS,
+    IdentityMeta: Kind.IDENTITY,
     RoutineMeta: Kind.ROUTINES,
 }
 

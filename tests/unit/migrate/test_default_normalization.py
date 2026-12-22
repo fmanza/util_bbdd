@@ -30,7 +30,7 @@ from util_bbdd.migrate.ir.models import CanonicalColumn, CanonicalTable
         ("postgresql", "false", "0"),
         ("postgresql", "NULL::character varying", "NULL"),
         ("postgresql", "nextval('t_id_seq'::regclass)", "nextval('t_id_seq'::regclass)"),
-        ("postgresql", "gen_random_uuid()", "gen_random_uuid()"),
+        ("postgresql", "gen_random_uuid()", "UUID()"),
         # Cast final (v2.2.2: desde el último '::', precisión sin validar su forma)
         ("postgresql", "'x'::character varying(30)", "'x'"),
         ("postgresql", "'0'::numeric( 10 , 2 )", "0"),
@@ -48,7 +48,7 @@ from util_bbdd.migrate.ir.models import CanonicalColumn, CanonicalTable
         ("sqlserver", "(getdate())", "CURRENT_TIMESTAMP"),
         ("sqlserver", "(sysdatetime())", "CURRENT_TIMESTAMP"),
         ("sqlserver", "(NULL)", "NULL"),
-        ("sqlserver", "(newid())", "newid()"),
+        ("sqlserver", "(newid())", "UUID()"),
         # Oracle
         ("oracle", "SYSDATE", "CURRENT_TIMESTAMP"),
         ("oracle", "sysdate ", "CURRENT_TIMESTAMP"),

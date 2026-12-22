@@ -1240,8 +1240,8 @@
   },
   "oracle sonda C038 decimal: NUMBER (precision=5,scale=-2)": {
    "kind": "decimal",
-   "precision": 5,
-   "scale": -2
+   "precision": 7,
+   "scale": 0
   },
   "oracle sonda C039 decimal: NUMBER": {
    "kind": "decimal"

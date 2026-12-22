@@ -7,6 +7,54 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+MINOR (9.7.0). `migrate`: lo que la migración DDL perdía en silencio se traduce o se avisa, el modo seco puede validar
+todos los objetos y planificar un schema con muchas vistas tarda unas cinco veces menos.
+
+### Migración
+
+- **Índice único parcial sin equivalente en el destino**: ya no se crea (sin su condición rechazaba filas válidas). Queda
+  comentado en el script, con el aviso `INDEX_PREDICATE_LOST`.
+- **`DEFAULT` con una función sin equivalente**: se omite con el aviso `DEFAULT_EXPRESSION_SKIPPED`. Antes la columna
+  guardaba el texto de la expresión (`'md5(...)'`). En una columna `NOT NULL`, los `INSERT` deben darle valor.
+- **`CHECK` y columnas calculadas sencillas** se crean en el destino: una carga que incluya una columna calculada, o que no
+  cumpla el `CHECK`, falla.
+- **Planes guardados con una versión anterior**: se leen con el DDL y la huella que tenían, sin estas mejoras. Vuelve a
+  planificar para obtenerlas. `MigrationPlan.from_dict()` rechaza los que hoy emitirían otras sentencias (por ejemplo,
+  hacia MySQL con un `DEFAULT` en una columna de texto largo).
+- **`IndexMeta`, `IdentityMeta`**, `CanonicalTable`, `CanonicalColumn`, `CanonicalIndex` y `TargetCheck` tienen campos
+  opcionales nuevos. Sin cambios incompatibles en las firmas públicas.
+
+### Added
+
+- **`check_target(validate_objects=True)`**: crea tablas, índices, claves y comentarios en una transacción que se deshace
+  (PostgreSQL y SQL Server) o comprueba las reglas conocidas (MySQL, MariaDB y Oracle). Resultado en
+  `TargetCheck.objects`, `objects_method`, `objects_complete` y `partial`.
+- **Traducción** de inicio e incremento del autoincremental, orden `DESC`, columnas `INCLUDE`, condiciones de índice
+  sencillas entre PostgreSQL y SQL Server, `CHECK` y columnas calculadas sencillas, y `ON UPDATE CURRENT_TIMESTAMP` entre
+  MySQL y MariaDB.
+- **`DEFAULT` de UUID nuevo y de hora UTC**: usan la función de cada motor.
+- **13 códigos de aviso**, uno por tabla con los elementos en `proposals`: tabla en `docs/guides/ddl_migration_guide.md`.
+- **Alternativas de tipo con longitud para claves e índices**: `NVARCHAR(450)` (SQL Server) y `VARCHAR(255)` (MariaDB y
+  MySQL desde PostgreSQL).
+
+### Changed
+
+- **`migrate` lee dos consultas de catálogo más por plan** (identidades y `CHECK`).
+- **Rendimiento**: el esquema de tipos de las vistas se construye una vez y su orden se busca por nombre. Con 800 tablas y
+  400 vistas, planificar baja de 15,3 a 2,8 s y emitir de 1,9 a 0,1 s, con el mismo DDL. Con `table_filter` solo se
+  reescriben las vistas del plan.
+
+### Fixed
+
+- **`NUMBER(p,-s)` de Oracle** perdía cifras enteras: `NUMBER(4,-2)` llega a 999900 y pasaba a 4 dígitos.
+- **`DEFAULT ''`, `'NULL'` o con espacios en MySQL** se leía como ausencia de `DEFAULT` o recortado. Afecta también a
+  `comparar`, `doc` y el resto de lectores de metadatos.
+- **Texto fuera de ASCII en un `DEFAULT` hacia SQL Server**: se guardaba con `?`; ahora lleva el prefijo `N`.
+- **`DEFAULT` en columnas `TEXT`, `BLOB` o `JSON`, y `CURRENT_DATE`, hacia MySQL**: el `CREATE TABLE` fallaba.
+- **`DEFAULT USER` de Oracle hacia MySQL y MariaDB**: el `CREATE TABLE` fallaba; se omite con aviso.
+- **`check_target(validate_views=True)` hacia SQL Server** terminaba en excepción si una sentencia deshacía la transacción
+  (por ejemplo, un índice sobre `NVARCHAR(MAX)`).
+
 MINOR (9.6.0). `dump`: la copia dentro del servidor solo se hace si se demuestra que los dos lados son el mismo, una tabla
 que no se puede vaciar no se carga, las constraints vuelven a como estaban y varios tipos dejan de perder datos.
 

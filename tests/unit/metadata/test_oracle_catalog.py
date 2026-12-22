@@ -113,9 +113,16 @@ def test_generated_not_null_checks_are_skipped() -> None:
 
 
 def test_function_based_index_uses_the_expression() -> None:
-    rows = [("T", "IX", "NONUNIQUE", "FUNCTION-BASED NORMAL", "SYS_NC00005$", 'UPPER("NAME")', 1, 0)]
+    rows = [("T", "IX", "NONUNIQUE", "FUNCTION-BASED NORMAL", "SYS_NC00005$", 'UPPER("NAME")', 1, 0, "DESC")]
     ix = ORA.parse(Kind.INDEXES, rows, "S")[0]
     assert (ix.columns, ix.unique, ix.method) == (('UPPER("NAME")',), False, "FUNCTION-BASED NORMAL")
+    assert ix.descending == (True,)
+
+
+def test_identity_options_give_start_and_increment() -> None:
+    options = "START WITH: 1000, INCREMENT BY: -5, MAX_VALUE: 9999999999999999999999999999"
+    (identity,) = ORA.parse(Kind.IDENTITY, [("T", "ID", "BY DEFAULT", "ISEQ$$_1", options)], "S")
+    assert (identity.start, identity.increment) == (1000, -5)
 
 
 def test_routines_join_source_lines_and_list_package_members() -> None:

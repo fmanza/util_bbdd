@@ -29,6 +29,7 @@ from ._compat.type_choices import (
     split_check,
     type_choices as _type_choices,
 )
+from ._losses import adapt_to_target
 from ._types.engine import ENV_VAR as _TYPE_ENGINE_ENV, type_writer
 from ._types.writers import WriterOptions
 from .charset import (
@@ -595,10 +596,15 @@ class MigrationPlanner:
         raw_tables: list[CanonicalTable],
         transformed: list[CanonicalTable],
         schema: str,
+        kept: list[bool] | None = None,
     ) -> list[CanonicalView]:
-        """Vistas del destino: reescritas con sqlglot (``view_strategy``) o sin reescribir (transformer)."""
+        """Vistas del destino: reescritas con sqlglot (``view_strategy``) o sin reescribir (transformer).
+
+        ``kept`` dice, por vista, si el filtro la deja en el plan (``None``: todas); las demás no se reescriben.
+        """
+        kept = kept if kept is not None else [True] * len(raw_views)
         if self._view_strategy == "passthrough" or not raw_views:
-            return list(transformer.transform_views(raw_views))
+            return list(transformer.transform_views([v for v, keep in zip(raw_views, kept, strict=True) if keep]))
 
         from .views.transpiler import ViewTranspileContext, transpile_views
 
@@ -657,7 +663,7 @@ class MigrationPlanner:
             column_types=column_types,
             integer_columns=integer_columns,
         )
-        return transpile_views(views, context)
+        return transpile_views([v for v, keep in zip(views, kept, strict=True) if keep], context)
 
     # ─── Construcción del plan ─────────────────────────────────────────────────
 
@@ -685,8 +691,9 @@ class MigrationPlanner:
 
         selection = _FilterSelection.of(table_filter, raw_tables, raw_views, schema) if table_filter else None
 
-        # Con filtro se transforman también las tablas y vistas que quedan fuera (y se descartan después): las vistas
-        # del plan se reescriben con los nombres y tipos de todo el schema, como sin filtro.
+        # Con filtro se transforman también las tablas que quedan fuera (y se descartan después): las vistas del plan se
+        # reescriben con los nombres y tipos de todo el schema, como sin filtro. De las vistas que quedan fuera solo se
+        # usa el nombre (M-1, 9.7.0).
         transformed = transformer.transform(raw_tables)
         self._apply_type_overrides(raw_tables, transformed, schema)
         # G28 (util_bbdd_web): la FK con el tipo destino de la columna referenciada, o ERROR si no se puede.
@@ -700,11 +707,13 @@ class MigrationPlanner:
                 storage_engine=self._engine,
                 policy=self._mariadb_row_size,
             )
-        transformed_views = self._transform_views(transformer, raw_views, raw_tables, transformed, schema)
+        # 9.7.0: con los tipos ya definitivos, lo que el destino no puede llevar igual se adapta o se avisa.
+        adapt_to_target(raw_tables, transformed, self._source_engine, self._target_engine, emitter)
+        kept_views = selection.kept_views if selection is not None else None
+        transformed_views = self._transform_views(transformer, raw_views, raw_tables, transformed, schema, kept_views)
         transformed_routines = transformer.transform_routines(raw_routines)
         if selection is not None:
             transformed = selection.tables(raw_tables, transformed)
-            transformed_views = selection.views(transformed_views)
 
         all_warnings: list[MigrationWarning] = []
         for table in transformed:
@@ -865,7 +874,8 @@ class _FilterSelection:
 
     def __init__(self, kept_tables: set[str], kept_views: list[bool], frontier: list[str]) -> None:
         self._kept_tables = kept_tables
-        self._kept_views = kept_views
+        #: Por vista extraída, si queda en el plan.
+        self.kept_views = kept_views
         self.frontier = frontier
 
     @classmethod
@@ -911,10 +921,6 @@ class _FilterSelection:
         return [
             new for raw, new in zip(raw_tables, transformed, strict=True) if raw.name.casefold() in self._kept_tables
         ]
-
-    def views(self, transformed_views: list[CanonicalView]) -> list[CanonicalView]:
-        """Vistas transformadas del plan (en el orden de las extraídas)."""
-        return [view for keep, view in zip(self._kept_views, transformed_views, strict=True) if keep]
 
 
 #: Destinos en los que dos columnas de una tabla que solo difieren en mayúsculas chocan SIEMPRE (Oracle las emite en

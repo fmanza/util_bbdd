@@ -140,3 +140,25 @@ def test_system_versioned_tables_are_tables() -> None:
 
     assert "'SYSTEM VERSIONED'" in MariaDBCatalog().query(Kind.TABLES).sql  # type: ignore[union-attr]
     assert "'SYSTEM VERSIONED'" in TABLES_SQL
+
+
+def test_index_order_and_prefix() -> None:
+    rows = [
+        ("t", "ix", 1, "BTREE", "a", None, 1, "D", None),
+        ("t", "ix", 1, "BTREE", "b", None, 2, "A", 10),
+        ("t", "sp", 1, "SPATIAL", "g", None, 1, "A", 32),
+    ]
+    ix, spatial = MY.parse(Kind.INDEXES, rows, "s")
+    assert (ix.descending, ix.prefix_lengths) == ((True, False), (None, 10))
+    assert (spatial.descending, spatial.prefix_lengths) == ((), ())
+
+
+def test_mysql_literal_defaults_are_values() -> None:
+    """M-8: ``''``, ``'NULL'`` y los espacios son valores del usuario, no ausencia de DEFAULT."""
+
+    def default(value: str | None, extra: str = "") -> str | None:
+        row = ("t", "c", 1, "varchar(20)", "varchar", "YES", 20, None, None, value, "", None, extra, "")
+        return MY.parse(Kind.COLUMNS, [row], "s")[0].default
+
+    assert [default(v) for v in ("", "NULL", " x ", None)] == ["''", "'NULL'", "' x '", None]
+    assert default("uuid()", "DEFAULT_GENERATED") == "uuid()"

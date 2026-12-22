@@ -125,7 +125,11 @@ _SQL: dict[Kind, tuple[str, bool]] = {
         "SELECT c.relname, ic.relname, i.indisunique, i.indisprimary, am.amname, "
         "pg_catalog.pg_get_expr(i.indpred, i.indrelid), "
         "ARRAY(SELECT pg_catalog.pg_get_indexdef(i.indexrelid, k, true) "
-        "FROM generate_series(1, i.indnkeyatts) AS k ORDER BY k) "
+        "FROM generate_series(1, i.indnkeyatts) AS k ORDER BY k), "
+        # INCLUDE y orden descendente (bit 0 de indoption, que empieza en 0)
+        "ARRAY(SELECT pg_catalog.pg_get_indexdef(i.indexrelid, k, true) "
+        "FROM generate_series(i.indnkeyatts + 1, i.indnatts) AS k ORDER BY k), "
+        "ARRAY(SELECT (i.indoption[k - 1] & 1) = 1 FROM generate_series(1, i.indnkeyatts) AS k ORDER BY k) "
         "FROM pg_catalog.pg_index i "
         "JOIN pg_catalog.pg_class ic ON ic.oid = i.indexrelid "
         "JOIN pg_catalog.pg_class c ON c.oid = i.indrelid "
@@ -135,10 +139,11 @@ _SQL: dict[Kind, tuple[str, bool]] = {
         True,
     ),
     Kind.IDENTITY: (
-        "SELECT c.relname, a.attname, a.attidentity, sn.nspname, s.relname "
+        "SELECT c.relname, a.attname, a.attidentity, sn.nspname, s.relname, sq.seqstart, sq.seqincrement "
         "FROM pg_catalog.pg_depend dep "
         "JOIN pg_catalog.pg_class s ON s.oid = dep.objid AND s.relkind = 'S' "
         "JOIN pg_catalog.pg_namespace sn ON sn.oid = s.relnamespace "
+        "JOIN pg_catalog.pg_sequence sq ON sq.seqrelid = s.oid "
         "JOIN pg_catalog.pg_class c ON c.oid = dep.refobjid "
         "JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace "
         "JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid AND a.attnum = dep.refobjsubid "
@@ -325,6 +330,8 @@ class PostgreSQLCatalog:
                 primary=bool(r[3]),
                 method=_text(r[4]),
                 predicate=_text(r[5]),
+                include=_names(r[7]),
+                descending=tuple(bool(d) for d in r[8]) if any(r[8]) else (),
             )
             for r in rows
         ]
@@ -338,6 +345,8 @@ class PostgreSQLCatalog:
                 kind="identity" if _char(r[2]) in _IDENTITY else "sequence",
                 sequence=str(r[4]),
                 sequence_schema=str(r[3]),
+                start=int(r[5]),
+                increment=int(r[6]),
             )
             for r in rows
         ]

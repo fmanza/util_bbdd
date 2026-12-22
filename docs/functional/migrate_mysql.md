@@ -75,8 +75,7 @@ tabla y, de MariaDB a MySQL, los tipos que MySQL no tiene.
 - No migra filas de datos, solo la estructura (DDL); para los datos, ver el volcado entre motores (`dump`)
 - Las rutinas se copian sin reescribir su SQL; las vistas se reescriben al destino ([reescritura de vistas](migrate_views.md)); revisar los avisos del plan antes de ejecutar
 - Los valores por defecto se traducen al destino (literales, números, `NULL`, `CURRENT_TIMESTAMP`, `CURRENT_DATE` y
-  booleanos); una función propia del motor origen sin equivalente (p. ej. `newid()`) se emite como literal con un
-  aviso en el plan para revisarla
+  booleanos); las de UUID y hora UTC usan la función del destino; una función sin equivalente se omite con un aviso (9.7.0)
 
 ## 4. Criterios de Aceptación
 

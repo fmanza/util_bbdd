@@ -112,7 +112,7 @@ _SQL: dict[Kind, tuple[str, str | None]] = {
     ),
     Kind.INDEXES: (
         "SELECT i.table_name, i.index_name, i.uniqueness, i.index_type, ic.column_name, ie.column_expression, "
-        "ic.column_position, CASE WHEN pk.constraint_name IS NULL THEN 0 ELSE 1 END "
+        "ic.column_position, CASE WHEN pk.constraint_name IS NULL THEN 0 ELSE 1 END, ic.descend "
         "FROM all_indexes i "
         "JOIN all_ind_columns ic ON ic.index_owner = i.owner AND ic.index_name = i.index_name "
         "LEFT JOIN all_ind_expressions ie ON ie.index_owner = ic.index_owner AND ie.index_name = ic.index_name "
@@ -125,7 +125,8 @@ _SQL: dict[Kind, tuple[str, str | None]] = {
         "i.table_name",
     ),
     Kind.IDENTITY: (
-        "SELECT table_name, column_name, generation_type, sequence_name FROM all_tab_identity_cols "
+        "SELECT table_name, column_name, generation_type, sequence_name, identity_options "
+        "FROM all_tab_identity_cols "
         "WHERE owner = :schema{filter} ORDER BY table_name, column_name",
         "table_name",
     ),
@@ -188,6 +189,12 @@ def _text(value: Any) -> str | None:
         return None
     text = str(value).strip()
     return text or None
+
+
+def _identity_option(options: Any, name: str) -> int | None:
+    """Valor de ``IDENTITY_OPTIONS`` (``"START WITH: 1, INCREMENT BY: 1, MAX_VALUE: ..."``)."""
+    match = re.search(rf"{name}:\s*(-?\d+)", str(options or ""))
+    return int(match.group(1)) if match else None
 
 
 def _int(value: Any) -> int | None:
@@ -358,13 +365,25 @@ class OracleCatalog:
                 unique=str(g[0][2]) == "UNIQUE",
                 primary=bool(int(g[0][7] or 0)),
                 method=_text(g[0][3]),
+                descending=tuple(str(r[8]) == "DESC" for r in g) if any(str(r[8]) == "DESC" for r in g) else (),
             )
             for (t, n), g in _grouped(rows).items()
         ]
 
     @staticmethod
     def _parse_identity(rows: Sequence[Sequence[Any]], schema: str) -> list[IdentityMeta]:
-        return [IdentityMeta(str(r[0]), str(r[1]), "identity", _text(r[3]), schema) for r in rows]
+        return [
+            IdentityMeta(
+                str(r[0]),
+                str(r[1]),
+                "identity",
+                _text(r[3]),
+                schema,
+                start=_identity_option(r[4], "START WITH"),
+                increment=_identity_option(r[4], "INCREMENT BY"),
+            )
+            for r in rows
+        ]
 
     @staticmethod
     def _parse_routines(rows: Sequence[Sequence[Any]], schema: str) -> list[RoutineMeta]:

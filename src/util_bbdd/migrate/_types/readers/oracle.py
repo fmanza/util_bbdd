@@ -21,18 +21,28 @@ _Rule = Callable[[CanonicalColumn], CanonicalType]
 _TIMESTAMP = re.compile(r"TIMESTAMP(?:\((?P<fsp>\d+)\))?(?P<zone> WITH (?:LOCAL )?TIME ZONE)?")
 _DAY_SECOND = re.compile(r"INTERVAL DAY(?:\((?P<p>\d+)\))? TO SECOND(?:\((?P<s>\d+)\))?")
 _YEAR_MONTH = re.compile(r"INTERVAL YEAR(?:\((?P<p>\d+)\))? TO MONTH")
+
+
+def _number(column: CanonicalColumn) -> CanonicalType:
+    """``NUMBER``/``DECIMAL``. Una escala negativa añade cifras enteras (M-12, 9.7.0): ``NUMBER(4,-2)`` llega a 999900."""
+    precision, scale = positive(column.precision), column.scale
+    if precision is None or scale is None or scale >= 0:
+        return decimal(column)
+    return make(TypeKind.DECIMAL, column, precision=precision - scale, scale=0)
+
+
 #: Sin valores por defecto: lo que no declaran ``source_type`` ni el IR queda sin declarar (el extractor ya rellena las
 #: fracciones por defecto de Oracle en ``fractional_precision``).
 
 _RULES: dict[str, _Rule] = {
-    "NUMBER": decimal,
+    "NUMBER": _number,
     "INTEGER": lambda c: make(TypeKind.DECIMAL, c, precision=38, scale=0),
     # Alias ANSI (R-3a): Oracle los guarda como NUMBER(38), NUMBER(p,s), FLOAT(63) y FLOAT(126); el catálogo da NUMBER y
     # FLOAT, pero v1 los conoce por nombre.
     "INT": lambda c: make(TypeKind.DECIMAL, c, precision=38, scale=0),
     "SMALLINT": lambda c: make(TypeKind.DECIMAL, c, precision=38, scale=0),
-    "NUMERIC": decimal,
-    "DECIMAL": decimal,
+    "NUMERIC": _number,
+    "DECIMAL": _number,
     "REAL": lambda c: make(TypeKind.FLOAT, c, byte_size=8, precision=63),
     "DOUBLE PRECISION": lambda c: make(TypeKind.FLOAT, c, byte_size=8, precision=126),
     "FLOAT": lambda c: make(TypeKind.FLOAT, c, byte_size=8, precision=positive(c.precision)),
