@@ -107,9 +107,18 @@ def test_identifiers(engine: str, limit: int) -> None:
     assert caps.identifier_unit == ("BYTE" if isinstance(limit, identifier_rules.ByteLimit) else "CHAR")
 
 
-@pytest.mark.parametrize("engine", ENGINES)
-def test_unsigned_integers(engine: str) -> None:
-    # Los escritores de los destinos sin enteros sin signo llevan su tabla de tipos mayores (_UNSIGNED_WIDER)
+@pytest.mark.parametrize(
+    ("engine", "wider_sizes"),
+    [
+        ("oracle", {3, 8}),  # 1, 2 y 4 bytes ya caben en el NUMBER de su tipo base
+        ("mariadb", None),
+        ("mysql", None),
+        ("postgresql", {2, 4, 8}),
+        ("sqlserver", {2, 4, 8}),
+    ],
+)
+def test_unsigned_integers(engine: str, wider_sizes: set[int] | None) -> None:
+    # Los escritores de los destinos sin enteros sin signo llevan su tabla de tipos mayores por tamaño en bytes
     writers = {
         "mariadb": mariadb_writer,
         "mysql": mariadb_writer,
@@ -119,6 +128,8 @@ def test_unsigned_integers(engine: str) -> None:
     }
     assert type_capabilities(engine).unsigned_integers == (engine in ("mariadb", "mysql"))
     assert type_capabilities(engine).unsigned_integers is not hasattr(writers[engine], "_UNSIGNED_WIDER")
+    if wider_sizes is not None:
+        assert set(writers[engine]._UNSIGNED_WIDER) == wider_sizes
 
 
 def test_decimal_precision_as_fallbacks() -> None:
