@@ -109,3 +109,37 @@ Estas lecturas usan `projection()` en `_value_policies.py`. Hoy, cualquier proye
 ## Veredicto: GO_CONDICIONAL
 
 Condiciones: bulk 9.5.0 publicada, D-D1 a D-D4 aprobadas y método de D-1 demostrado en F0 en cada motor. En el motor donde no se demuestre, la copia en servidor queda desactivada.
+
+## Decisiones tomadas (2026-12-22)
+
+D-D1: error de la tabla, sin cargarla. D-D2: aviso, sigue en `success`. D-D3: aviso en la vista previa. D-D4: error claro.
+
+## Implementación en la librería (2026-12-22)
+
+Rama `feat/dump-9.6.0`, sobre `feat/bulk-9.5.0`, sin publicar. Diferencias con el plan:
+
+- **D-1**: comparar parámetros o `@@hostname` no basta. El origen deja una marca con nombre aleatorio y el destino tiene que verla (`dump/_same_server.py`). Además el nombre del origen va con su base: en MySQL y SQL Server fallaba también dentro del mismo servidor.
+- **D-3**: `DELETE` de respaldo también en Oracle. En PostgreSQL no: con los triggers desactivados dejaría huérfanas.
+- **D-16**: por partes (`EXTRACT`), no `::text`, que depende de `IntervalStyle` y cambiaba el texto ISO de 9.1.0.
+- **D-7**: también en `BulkCrud.reflect_table`: `"Foo"` se buscaba siempre como `foo`.
+- **D-10 descartado**: 1,88 → 1,70 s y 1,86 → 1,68 s (10 %) en PostgreSQL, con una tabla de 400 000 filas y una cadena de tres de 120 000. La puerta era 15 %. Confirmado por el responsable.
+- **Copia en servidor con proyecciones que solo sirven a Python**: 200 000 filas en PostgreSQL, `jsonb` de 0,87 a 0,47 s e `interval` de 0,86 a 0,30 s. Aprobada por el responsable; D-8, también, sin medir.
+- **D-11 sin hacer**: no hay Oracle 11 donde reproducirlo.
+- Un `DumpError` de una política de valores detenía el volcado entero; ahora es el error de su tabla.
+
+## Implementación en la web (2026-12-22)
+
+Rama `feat/dump-3.10.0`, sobre `feat/bulk-3.9.0`, sin publicar. Probada con la librería local; no funciona sola hasta publicar la 9.6.0.
+
+- Copia en el servidor ofrecida otra vez, apagada por defecto (decisión del responsable).
+- Diferencia de filas, motivo de la copia, tablas hijas fuera del vaciado y mensajes propios para los dos errores nuevos.
+- Sin ejecutar: E2E de Playwright y revisión visual en el navegador.
+
+## Directrices para Futuras IAs
+
+- **[dump/copia en servidor]**: «mismo servidor» solo se afirma con `same_server`; ante la duda, vía normal.
+- **[dump/constraints]**: el estado previo se lee antes de escribir el diario y viaja en `previous_states`.
+- **[dump/valores]**: una proyección nueva tiene que decidir si bloquea la copia en servidor (`blocks_server_copy`, `only_for_python`).
+- **[dump/tablas]**: `_load_parallel` sigue por niveles a propósito (D-10 medido y descartado).
+- **[pruebas]**: `test_dump_same_server.py` crea la misma tabla con otro contenido en los dos lados; así se ve una copia equivocada.
+- **[rendimiento]**: ninguna mejora de rendimiento se aplica ni se descarta sin preguntar al responsable, con cifras.
