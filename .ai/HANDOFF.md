@@ -8,21 +8,21 @@ Estado de los dos proyectos al traspasarlos y qué queda pendiente. Detalle de c
 | | util_bbdd (librería) | util_bbdd_web (web) |
 |---|---|---|
 | Ruta local | `c:\Desarrollo\python\libs\util_bbdd` | `c:\Desarrollo\python\libs\util_bbdd_web` |
-| Última versión | **9.4.0** (2026-12-22): tag `v9.4.0`; release de GitHub con wheel, `.sha256` y ZIP de documentación | **3.8.0** (2026-12-22): tag `v3.8.0` (`3626143`); fija util_bbdd 9.4.0 |
-| Ramas | `develop` con todo subido, por delante de `main` (9.4.0) con refactors de `migrate` posteriores a la release | `main` y `develop` = 3.8.0, todo subido |
+| Última versión | **9.4.0** (2026-12-22): tag `v9.4.0`; release de GitHub con wheel, `.sha256` y ZIP de documentación | **3.8.1** (2026-12-22): tag `v3.8.1` (`d64695a`); fija util_bbdd 9.4.0 |
+| Ramas | `develop` con todo subido, por delante de `main` (9.4.0) con refactors de `migrate` posteriores a la release | `main` y `develop` = 3.8.1, todo subido |
 | Trabajo a medias | Ninguno | Ninguno |
 
-**Despliegue local de la web**: 3.8.0 con `docker-compose.yml` del propio repositorio (`UBW_TAG=3.8.0` en `.env`,
+**Despliegue local de la web**: 3.8.1 con `docker-compose.yml` del propio repositorio (`UBW_TAG=3.8.1` en `.env`,
 contenedores `util_bbdd_web-web-1` y `util_bbdd_web-worker-1`), en `http://127.0.0.1:8080`, con Oracle thick y la BD en
 la revisión `0023`. Topes de memoria: `web` 2 GB y `worker` 4 GB.
 
-Copia previa, de la 3.7.0 (revisión `0022`): `/data/backups/ubw-backup-20261222T145540Z` (volumen `data`) y en
-`build/backups/` de la web (git-ignored), junto a `env-3.7.0.txt`. Vuelta atrás: con la 3.8.0 aún en `.env`, parar
-`web` y `worker`, `docker compose run --rm web alembic downgrade 0022` (borra los tokens de API), y después
-`UBW_TAG=3.7.0` y `docker compose up -d --no-build`; se conservan las imágenes 3.7.0, 3.6.0 y 3.2.0. Si solo falla
-`forkserver`: `UBW_WORKER_START_METHOD=spawn` (jobs) o `UBW_ISOLATED_START_METHOD=spawn` (tareas de la API).
+Copia previa, de la 3.8.0 (revisión `0023`): `/data/backups/ubw-backup-20261222T180928Z` (volumen `data`) y en
+`build/backups/` de la web (git-ignored), junto a `env-3.8.0.txt`. Vuelta atrás: la 3.8.1 no tiene migración, así que
+basta `UBW_TAG=3.8.0` y `docker compose up -d --no-build`; se conserva la imagen 3.8.0 (las anteriores ya no están: se
+reconstruyen desde su tag). Si solo falla `forkserver`: `UBW_WORKER_START_METHOD=spawn` (jobs) o
+`UBW_ISOLATED_START_METHOD=spawn` (tareas de la API).
 
-`/data/backups` guarda 35 copias y ocupa 82 GB (2026-12-22): no se borran solas; revísalas antes de borrar.
+`/data/backups` guarda 36 copias y ocupa 85 GB (2026-12-22): no se borran solas; revísalas antes de borrar.
 
 ## 2. Por dónde empezar
 
@@ -37,13 +37,13 @@ Copia previa, de la 3.7.0 (revisión `0022`): `/data/backups/ubw-backup-20261222
 
 | # | Qué | Repositorio | Estado | Dónde |
 |---|---|---|---|---|
-| 1 | `memory_warning` de la vista previa avisa también en el INSERT paralelo, que va por bloques | web | Deuda menor | `.ai/sessions/2026-12-22-worker-mem-limit/TRACEABILITY.md` (web) |
-| 2 | Dos altas simultáneas de un proyecto con el mismo nombre y dueño: la segunda responde 500 (`IntegrityError`) en vez de 409 | web | Deuda menor, sin pérdida de datos | `create_project` en `backend/app/domain/projects/service.py` (web) |
-| 3 | P-1: una cookie de sesión inventada esquiva el límite de peticiones anónimas (no da acceso). P-2: `POST /auth/password` no limita los intentos con la contraseña actual incorrecta | web | Leves, anteriores a M4 | `SECURITY_REVIEW_M4.md` en `.ai/sessions/2026-12-22-mejoras-opcionales/` (web) |
-| 4 | Etiquetas antiguas: `v0.35.3`, `v1.2.0`, `v2.0.0` y `v2.1.0` solo están en local (sus commits sí están en `develop`), y `v0.18.1` apunta a un commit distinto en local y en GitHub | librería | Sin decidir; no mover la publicada | — |
+| 1 | Etiquetas antiguas: `v0.35.3`, `v1.2.0`, `v2.0.0` y `v2.1.0` solo están en local (sus commits sí están en `develop`), y `v0.18.1` apunta a un commit distinto en local y en GitHub | librería | Sin decidir; no mover la publicada | — |
 
 **Cerrados desde el traspaso anterior**:
 
+- Correcciones de la web (`94ea5ba`), publicadas en la 3.8.1: altas y cambios simultáneos (409 en vez de 500, también si
+  los nombres solo difieren en mayúsculas), P-1 y P-2 de `SECURITY_REVIEW_M4.md` y `memory_warning` en el INSERT
+  paralelo.
 - M4, tokens de API personales (`46ea0c0`), publicada en la 3.8.0. Informes: `AUDIT_CODE_M4.md` y
   `SECURITY_REVIEW_M4.md`, en `.ai/sessions/2026-12-22-mejoras-opcionales/` (web). Con ella acaban las mejoras opcionales
   planificadas.
@@ -70,8 +70,8 @@ Copia previa, de la 3.7.0 (revisión `0022`): `/data/backups/ubw-backup-20261222
   una decisión de seguridad (ADR-003 de la web).
 - **Release de la librería**: rama `release/X.Y.Z` → PR a `main` (merge commit) → tag. El workflow `docs-release.yml`
   crea la release de GitHub al subir el tag; el wheel y su `.sha256` se añaden después con `gh release upload`.
-- **Release de la web**: commit `release: vX.Y.Z` en `develop` con los ficheros de versión (ver el de 3.8.0,
-  `3626143`); con la CI de `develop` en verde, `main` avanza en rápido hasta ese commit; tag y release con las notas
+- **Release de la web**: commit `release: vX.Y.Z` en `develop` con los ficheros de versión (ver el de 3.8.1,
+  `d64695a`); con la CI de `develop` en verde, `main` avanza en rápido hasta ese commit; tag y release con las notas
   (`docs/guides/publicar_version.md` de la web).
 - Logs de pruebas y medidas (`.txt`) en `build/logs/`.
 
