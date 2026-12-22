@@ -1,4 +1,4 @@
-# Traspaso — util_bbdd y util_bbdd_web (2026-12-21)
+# Traspaso — util_bbdd y util_bbdd_web (2026-12-22)
 
 Estado de los dos proyectos al traspasarlos y qué queda pendiente. Detalle de cada trabajo: su sesión en
 `.ai/sessions/` (índice en `.ai/sessions/INDEX.md`). Este documento no contiene credenciales.
@@ -8,15 +8,20 @@ Estado de los dos proyectos al traspasarlos y qué queda pendiente. Detalle de c
 | | util_bbdd (librería) | util_bbdd_web (web) |
 |---|---|---|
 | Ruta local | `c:\Desarrollo\python\libs\util_bbdd` | `c:\Desarrollo\python\libs\util_bbdd_web` |
-| Última versión | **9.3.0** (2026-12-21): tag `v9.3.0`; release de GitHub con wheel, `.sha256` y ZIP de documentación | **3.5.0** (2026-12-21): tag `v3.5.0`; fija util_bbdd 9.3.0 |
-| Ramas | `develop` con todo subido; `main` = 9.3.0 | `develop` = `main` (+ un commit de índice) |
-| Trabajo a medias | Ninguno: 9.4.0 (R-5) publicada el 2026-12-22 | Ninguno |
+| Última versión | **9.4.0** (2026-12-22): tag `v9.4.0`; release de GitHub con wheel, `.sha256` y ZIP de documentación | **3.6.0** (2026-12-22): tag `v3.6.0` (`72c1b2b`); fija util_bbdd 9.3.0 |
+| Ramas | `develop` con todo subido, por delante de `main` (9.4.0) con refactors de `migrate` posteriores a la release | `main` = 3.6.0; `develop` añade util_bbdd 9.4.0 (`11f1f23`), en `[Unreleased]` |
+| Trabajo a medias | Ninguno | Ninguno |
 
-**Despliegue local de la web**: 3.5.0 con `docker-compose.yml` del propio repositorio (`UBW_TAG=3.5.0` en `.env`,
-contenedores `util_bbdd_web-web-1` y `util_bbdd_web-worker-1`), en `http://127.0.0.1:8081`. El worker arranca los
-jobs con `forkserver`. Copia de la 3.4.0 anterior al despliegue, verificada: `/data/backups/ubw-backup-20261221T210220Z`
-(volumen `data`). Vuelta atrás: `UBW_TAG=3.4.0` y `docker compose up -d` (la 3.5.0 no trae migraciones de Alembic); si
-solo falla `forkserver`, `UBW_WORKER_START_METHOD=spawn` sin cambiar de imagen.
+**Despliegue local de la web**: 3.6.0 con `docker-compose.yml` del propio repositorio (`UBW_TAG=3.6.0` en `.env`,
+contenedores `util_bbdd_web-web-1` y `util_bbdd_web-worker-1`), en `http://127.0.0.1:8080`, con Oracle thick y la BD en
+la revisión `0021`. Topes de memoria: `web` 2 GB y `worker` 4 GB. Se actualizó desde la 3.2.0, que es la que había en
+marcha (una versión anterior de este documento decía 3.5.0 en el 8081).
+
+Copia previa, de la 3.2.0 (revisión `0019`): `/data/backups/ubw-backup-20261222T113444Z` (volumen `data`) y en
+`build/backups/` de la web (git-ignored), junto al `.env` anterior. Vuelta atrás: con la 3.6.0 aún en `.env`, parar
+`web` y `worker`, `docker compose run --rm web alembic downgrade 0019` (borra ejecuciones guardadas y notificaciones),
+y después `UBW_TAG=3.2.0` y `docker compose up -d --no-build`; la imagen 3.2.0 se conserva. Si solo falla
+`forkserver`: `UBW_WORKER_START_METHOD=spawn` (jobs) o `UBW_ISOLATED_START_METHOD=spawn` (tareas de la API).
 
 ## 2. Por dónde empezar
 
@@ -31,16 +36,20 @@ solo falla `forkserver`, `UBW_WORKER_START_METHOD=spawn` sin cambiar de imagen.
 
 | # | Qué | Repositorio | Estado | Dónde |
 |---|---|---|---|---|
-| 1 | Corregir la «Versión actual» de `.ai/product.md` (dice 1.22.0) | web | **Hecho** (2026-12-21, `f852660`); desde entonces la actualiza el cierre de versión de la web | `.ai/product.md` |
-| 2 | **R-5 de TY-11**: retirar el motor de tipos v1 (`UTIL_BBDD_TYPE_ENGINE`, mapas `_compat/type_map_*`) | librería | **Hecho** (D-1 a D-7 en a; `25833656` y `3d759bce`): barrido v1 = v2 limpio tras un fix del lector de Oracle | `.ai/sessions/2026-12-21-r5-retirar-v1/` |
-| 3 | Publicar util_bbdd 9.4.0 con R-5 (MINOR) | librería **Hecho** (2026-12-22): PR #49, tag `v9.4.0`, release con wheel y `.sha256`. La web sigue en 9.3.0 (D-1 de la sesión) | `.ai/sessions/2026-12-22-release-940/` |
-| 4 | `/security-review`: Parquet manipulado con tamaños de página falsos en la carga bulk | web | Riesgo residual anotado | `.ai/sessions/2026-12-21-w11-carga-gz-parquet/NOTAS.md` (web) |
-| 5 | Pasar a `forkserver` la ejecución aislada (`isolated.py`) | web | Candidato a sesión propia | `.ai/sessions/2026-12-21-w12-forkserver/NOTAS.md` (web) |
+| 1 | Publicar util_bbdd 9.4.0 en la web (ya fijada en `develop`) | web | En `[Unreleased]`; sin cambios para el usuario, puede ir con la versión siguiente | `CHANGELOG.md` (web) |
+| 2 | M3: ejecuciones programadas por proyecto | web | Plan hecho, sin empezar; se apoya en las ejecuciones guardadas (M2) | `.ai/sessions/2026-12-22-mejoras-opcionales/` (web) |
+| 3 | M4: tokens de API personales | web | Plan hecho, sin empezar | Igual que M3 |
+| 4 | `memory_warning` de la vista previa avisa también en el INSERT paralelo, que va por bloques | web | Deuda menor | `.ai/sessions/2026-12-22-worker-mem-limit/TRACEABILITY.md` (web) |
 
-**Sobre R-5**: es un refactor grande con red de seguridad. Lo primero es el escritor propio de los transformers y un
-barrido v1 = v2 de todas las entradas de los mapas; si el barrido da una sola diferencia, se para (D-6). No conviene
-empezarlo sin terminarlo: el primer paso deja v1 y v2 conviviendo. Antes, lee las sesiones de TY-11 (`r0`, `r1`, `r2`,
-`r3`, `r4` del 2026-12-20 y 2026-12-21).
+**Cerrados desde el traspaso anterior**:
+
+- «Versión actual» de `.ai/product.md` de la web (`f852660`): la actualiza cada cierre de versión.
+- R-5 de TY-11 (`25833656`, `3d759bce`) y util_bbdd 9.4.0 (PR #49): `.ai/sessions/2026-12-21-r5-retirar-v1/` y
+  `.ai/sessions/2026-12-22-release-940/`. La web la fija desde `11f1f23`, lo que sustituye a la D-1 de esa sesión.
+- Parquet manipulado en la carga bulk (`aa64f83`, `5c40a6e`, `34b4b69`) y tareas aisladas con `forkserver`
+  (`18a98d3`), en la web 3.6.0.
+- El trabajo del 2026-12-22 en la web se unificó en `.ai/sessions/2026-12-22-unificacion/` (web): contenido de la
+  3.6.0, AUDIT_CODE y directrices.
 
 ## 4. Reglas que no son obvias
 
@@ -53,8 +62,9 @@ empezarlo sin terminarlo: el primer paso deja v1 y v2 conviviendo. Antes, lee la
   reordenan las `proposals`. La web depende de ellas.
 - **Release de la librería**: rama `release/X.Y.Z` → PR a `main` (merge commit) → tag. El workflow `docs-release.yml`
   crea la release de GitHub al subir el tag; el wheel y su `.sha256` se añaden después con `gh release upload`.
-- **Release de la web**: commit `release: vX.Y.Z` con los ficheros de versión (ver el de 3.5.0, `febbd78`), PR
-  `release/X.Y.Z` y, con la CI en verde, `main` avanza en rápido hasta esa rama; tag y release con las notas.
+- **Release de la web**: commit `release: vX.Y.Z` en `develop` con los ficheros de versión (ver el de 3.6.0,
+  `919c6c5`); con la CI de `develop` en verde, `main` avanza en rápido hasta ese commit; tag y release con las notas
+  (`docs/guides/publicar_version.md` de la web).
 - Logs de pruebas y medidas (`.txt`) en `build/logs/`.
 
 ## 5. Entorno: problemas ya resueltos
@@ -67,14 +77,22 @@ empezarlo sin terminarlo: el primer paso deja v1 y v2 conviviendo. Antes, lee la
   con `-rs` para ver por qué se omite cada prueba.
 - **Oracle 11**: ejecutor `bash .ai/sessions/2026-12-20-p09-oracle-tuplas/scripts/oracle11/run.sh <args de pytest>`
   (contenedor Linux con Instant Client 19c).
-- **Docker**: la VM tiene 8 GB y el banco ocupa unos 5,7. Construye la imagen de la web con un solo servicio
-  (`UBW_TAG=X.Y.Z docker compose build web`; `web` y `worker` comparten imagen): los dos a la vez cortan BuildKit.
+- **Docker**: la VM tiene unos 23 GB y el banco ocupa unos 5,7. Construye la imagen de la web con un solo servicio
+  (`UBW_TAG=X.Y.Z docker compose build web`; `web` y `worker` comparten imagen): los dos a la vez cortaron BuildKit
+  cuando la VM tenía 8 GB.
+- **Suites de la web**: el backend se reparte en procesos simultáneos de pytest (`tests/unit`, `tests/integration`
+  entera y `tests/api` en cuatro partes): 4,5 min en vez de 21. Nunca dos integraciones a la vez contra el mismo banco,
+  ni Vitest a la vez que otra cosa pesada. Las del banco de la web leen `UTIL_BBDD_BENCH_PASSWORD`: 14 *skipped* con
+  banco, 114 sin él.
+- **E2E de la web**: pásala en local antes de subir cambios de pestañas, menús o textos; Vitest no detecta los
+  selectores ambiguos (el primer CI de la 3.6.0 falló por eso).
 - **Git Bash**: `MSYS_NO_PATHCONV=1` antes de `docker compose exec ... /data/...`, o convierte la ruta. Comprueba
   el código de salida: `| tail` oculta los fallos.
 - **Frontend**: `npx vitest run --maxWorkers=4` (con más hilos, las pruebas caducan a los 5 s); antes del E2E,
   `npx playwright install chromium`. E2E local en una instancia aparte (`COMPOSE_PROJECT_NAME=ubw-e2e UBW_PORT=8082`)
   con **una sola** contraseña de admin por instancia (ver `onboarding_dev.md` de la web).
-- **Imágenes locales de pruebas**: `util_bbdd_web:w12` y `util_bbdd_web:backend-dev` se pueden borrar.
+- **Imágenes locales**: `util_bbdd_web:backend-dev` y las de medición ya se borraron (la primera se reconstruye con
+  `docker build --target backend-dev`). `util_bbdd_oracle11_thick:local` se conserva: es local, para Oracle 11.
 
 ## 6. Credenciales
 
