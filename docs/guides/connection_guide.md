@@ -128,6 +128,23 @@ driver no está instalado, el manager síncrono lanza `DriverError` (ver §5); e
 abrir el manager: `DatabaseConfigurationError` si falla la creación del pool (lo habitual, `use_pool=True`) o
 `ConnectionError` con conexión única.
 
+## Saber si dos conexiones van a la misma base (9.5.0)
+
+`target_identity(db_type, conn_params)` da el motor, el servidor, el puerto y la base de una conexión, normalizados y sin
+usuario ni contraseña. No conecta. Dos conexiones a la misma base con distinto usuario dan la misma identidad.
+
+```python
+from util_bbdd.connection import target_identity
+
+first = target_identity("postgresql", {"host": "DB", "database": "ventas", "user": "ana"})
+second = target_identity("postgresql", {"host": "db", "port": 5432, "database": "ventas", "user": "luis"})
+assert first == second
+print(first.fingerprint())  # SHA-256: para compararla o guardarla sin mostrar el servidor
+```
+
+Compara los parámetros, no los servidores: una IP y su nombre, o dos nombres DNS de la misma máquina, dan identidades
+distintas.
+
 ## 5. Variantes y Solución de Problemas
 
 ### Referencia de `conn_params` por motor
