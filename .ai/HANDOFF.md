@@ -8,20 +8,21 @@ Estado de los dos proyectos al traspasarlos y qué queda pendiente. Detalle de c
 | | util_bbdd (librería) | util_bbdd_web (web) |
 |---|---|---|
 | Ruta local | `c:\Desarrollo\python\libs\util_bbdd` | `c:\Desarrollo\python\libs\util_bbdd_web` |
-| Última versión | **9.4.0** (2026-12-22): tag `v9.4.0`; release de GitHub con wheel, `.sha256` y ZIP de documentación | **3.6.0** (2026-12-22): tag `v3.6.0` (`72c1b2b`); fija util_bbdd 9.3.0 |
-| Ramas | `develop` con todo subido, por delante de `main` (9.4.0) con refactors de `migrate` posteriores a la release | `main` = 3.6.0; `develop` añade util_bbdd 9.4.0 (`11f1f23`), en `[Unreleased]` |
-| Trabajo a medias | Ninguno | Ninguno |
+| Última versión | **9.4.0** (2026-12-22): tag `v9.4.0`; release de GitHub con wheel, `.sha256` y ZIP de documentación | **3.7.0** (2026-12-22): tag `v3.7.0` (`4def9cf`); fija util_bbdd 9.4.0 |
+| Ramas | `develop` con todo subido, por delante de `main` (9.4.0) con refactors de `migrate` posteriores a la release | `main` = 3.7.0; M4 irá a `develop`, en `[Unreleased]` |
+| Trabajo a medias | Ninguno | M4, tokens de API (ver § 3) |
 
-**Despliegue local de la web**: 3.6.0 con `docker-compose.yml` del propio repositorio (`UBW_TAG=3.6.0` en `.env`,
+**Despliegue local de la web**: 3.7.0 con `docker-compose.yml` del propio repositorio (`UBW_TAG=3.7.0` en `.env`,
 contenedores `util_bbdd_web-web-1` y `util_bbdd_web-worker-1`), en `http://127.0.0.1:8080`, con Oracle thick y la BD en
-la revisión `0021`. Topes de memoria: `web` 2 GB y `worker` 4 GB. Se actualizó desde la 3.2.0, que es la que había en
-marcha (una versión anterior de este documento decía 3.5.0 en el 8081).
+la revisión `0022`. Topes de memoria: `web` 2 GB y `worker` 4 GB.
 
-Copia previa, de la 3.2.0 (revisión `0019`): `/data/backups/ubw-backup-20261222T113444Z` (volumen `data`) y en
-`build/backups/` de la web (git-ignored), junto al `.env` anterior. Vuelta atrás: con la 3.6.0 aún en `.env`, parar
-`web` y `worker`, `docker compose run --rm web alembic downgrade 0019` (borra ejecuciones guardadas y notificaciones),
-y después `UBW_TAG=3.2.0` y `docker compose up -d --no-build`; la imagen 3.2.0 se conserva. Si solo falla
+Copia previa, de la 3.6.0 (revisión `0021`): `/data/backups/ubw-backup-20261222T124709Z` (volumen `data`) y en
+`build/backups/` de la web (git-ignored), junto a `env-3.6.0.txt`. Vuelta atrás: con la 3.7.0 aún en `.env`, parar
+`web` y `worker`, `docker compose run --rm web alembic downgrade 0021` (borra las programaciones), y después
+`UBW_TAG=3.6.0` y `docker compose up -d --no-build`; se conservan las imágenes 3.6.0 y 3.2.0. Si solo falla
 `forkserver`: `UBW_WORKER_START_METHOD=spawn` (jobs) o `UBW_ISOLATED_START_METHOD=spawn` (tareas de la API).
+
+`/data/backups` guarda 34 copias y ocupa 79 GB (2026-12-22): no se borran solas; revísalas antes de borrar.
 
 ## 2. Por dónde empezar
 
@@ -36,13 +37,14 @@ y después `UBW_TAG=3.2.0` y `docker compose up -d --no-build`; la imagen 3.2.0 
 
 | # | Qué | Repositorio | Estado | Dónde |
 |---|---|---|---|---|
-| 1 | Publicar util_bbdd 9.4.0 en la web (ya fijada en `develop`) | web | En `[Unreleased]`; sin cambios para el usuario, puede ir con la versión siguiente | `CHANGELOG.md` (web) |
-| 2 | M3: ejecuciones programadas por proyecto | web | Plan hecho, sin empezar; se apoya en las ejecuciones guardadas (M2) | `.ai/sessions/2026-12-22-mejoras-opcionales/` (web) |
-| 3 | M4: tokens de API personales | web | Plan hecho, sin empezar | Igual que M3 |
-| 4 | `memory_warning` de la vista previa avisa también en el INSERT paralelo, que va por bloques | web | Deuda menor | `.ai/sessions/2026-12-22-worker-mem-limit/TRACEABILITY.md` (web) |
+| 1 | M4: tokens de API personales | web | Aprobada y en curso el 2026-12-22; antes del commit, AUDIT_CODE y revisión de seguridad | `.ai/sessions/2026-12-22-mejoras-opcionales/` (web) |
+| 2 | `memory_warning` de la vista previa avisa también en el INSERT paralelo, que va por bloques | web | Deuda menor | `.ai/sessions/2026-12-22-worker-mem-limit/TRACEABILITY.md` (web) |
+| 3 | Dos altas simultáneas de un proyecto con el mismo nombre y dueño: la segunda responde 500 (`IntegrityError`) en vez de 409 | web | Deuda menor, sin pérdida de datos | `create_project` en `backend/app/domain/projects/service.py` (web) |
 
 **Cerrados desde el traspaso anterior**:
 
+- M3, ejecuciones programadas (`731241d`), y util_bbdd 9.4.0 en la web (`11f1f23`): publicadas en la 3.7.0. Informe:
+  `AUDIT_CODE_M3.md` en `.ai/sessions/2026-12-22-mejoras-opcionales/` (web).
 - «Versión actual» de `.ai/product.md` de la web (`f852660`): la actualiza cada cierre de versión.
 - R-5 de TY-11 (`25833656`, `3d759bce`) y util_bbdd 9.4.0 (PR #49): `.ai/sessions/2026-12-21-r5-retirar-v1/` y
   `.ai/sessions/2026-12-22-release-940/`. La web la fija desde `11f1f23`, lo que sustituye a la D-1 de esa sesión.
@@ -62,8 +64,8 @@ y después `UBW_TAG=3.2.0` y `docker compose up -d --no-build`; la imagen 3.2.0 
   reordenan las `proposals`. La web depende de ellas.
 - **Release de la librería**: rama `release/X.Y.Z` → PR a `main` (merge commit) → tag. El workflow `docs-release.yml`
   crea la release de GitHub al subir el tag; el wheel y su `.sha256` se añaden después con `gh release upload`.
-- **Release de la web**: commit `release: vX.Y.Z` en `develop` con los ficheros de versión (ver el de 3.6.0,
-  `919c6c5`); con la CI de `develop` en verde, `main` avanza en rápido hasta ese commit; tag y release con las notas
+- **Release de la web**: commit `release: vX.Y.Z` en `develop` con los ficheros de versión (ver el de 3.7.0,
+  `ed5c0ad`); con la CI de `develop` en verde, `main` avanza en rápido hasta ese commit; tag y release con las notas
   (`docs/guides/publicar_version.md` de la web).
 - Logs de pruebas y medidas (`.txt`) en `build/logs/`.
 
@@ -85,7 +87,8 @@ y después `UBW_TAG=3.2.0` y `docker compose up -d --no-build`; la imagen 3.2.0 
   ni Vitest a la vez que otra cosa pesada. Las del banco de la web leen `UTIL_BBDD_BENCH_PASSWORD`: 14 *skipped* con
   banco, 114 sin él.
 - **E2E de la web**: pásala en local antes de subir cambios de pestañas, menús o textos; Vitest no detecta los
-  selectores ambiguos (el primer CI de la 3.6.0 falló por eso).
+  selectores ambiguos (el primer CI de la 3.6.0 falló por eso). El navegador del CI está en UTC: fija `timezoneId` en
+  las pruebas que dependan de la zona (el primer CI de la 3.7.0 falló por eso).
 - **Git Bash**: `MSYS_NO_PATHCONV=1` antes de `docker compose exec ... /data/...`, o convierte la ruta. Comprueba
   el código de salida: `| tail` oculta los fallos.
 - **Frontend**: `npx vitest run --maxWorkers=4` (con más hilos, las pruebas caducan a los 5 s); antes del E2E,
