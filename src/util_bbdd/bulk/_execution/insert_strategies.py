@@ -15,6 +15,7 @@ from typing import Any, ClassVar, Literal, Protocol
 
 from sqlalchemy import (
     Insert,
+    Table,
     text,
     types as sqltypes,
 )
@@ -27,6 +28,7 @@ from .._support import oracle_batch_errors
 from .._support.dialect import MYSQL_FAMILY
 from .._support.sql_helpers import SqlColumns
 from ._driver_quirks import _MYSQL_MAX_STATEMENT_PARAMS, _begin_if_needed, _wrap_driver_error
+from .mssql_datetime import legacy_datetimes_as_driver
 from .mssql_insert import MSSQLOpenJsonInsertStrategy
 
 
@@ -44,7 +46,11 @@ class InsertExecutionStrategyProtocol(Protocol):
 
 
 class DefaultInsertStrategy:
-    """INSERT por defecto: SQLAlchemy executemany (todos los motores)."""
+    """INSERT por defecto: SQLAlchemy executemany (todos los motores).
+
+    En SQL Server prepara las fechas según el driver (:func:`legacy_datetimes_as_driver`), como la vía de respaldo de
+    OPENJSON: con ``insert_via_openjson=False``, pymssql truncaba los microsegundos (B-1, 9.5.0).
+    """
 
     def execute(
         self,
@@ -53,6 +59,9 @@ class DefaultInsertStrategy:
         stmt: Any,
         records: Sequence[Mapping[str, Any]],
     ) -> None:
+        table = stmt.table if isinstance(stmt, Insert) else None
+        if isinstance(table, Table):
+            records = legacy_datetimes_as_driver(table, records, connection.dialect)
         connection.execute(stmt, list(records))
 
 

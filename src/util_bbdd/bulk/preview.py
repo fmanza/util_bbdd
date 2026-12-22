@@ -14,8 +14,8 @@ from __future__ import annotations
 import hashlib
 import json
 
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from typing import Any, Literal
 
 import pandas as pd
@@ -24,6 +24,7 @@ from sqlalchemy import Engine, Table
 
 from ._execution.match_count import count_pk_matches
 from ._models import BulkUpdateStrategy
+from ._support.coerce import TableCoercer
 from ._support.validation import is_identity_pk
 
 PreviewOperation = Literal["insert", "update", "delete"]
@@ -65,6 +66,12 @@ class BulkPreview:
             fila y por qué (:class:`~util_bbdd.bulk.BulkUpdateStrategy`); se calcula también con
             ``count_matches=False`` (es una lectura del catálogo). ``None`` en ``insert`` y ``delete``. No entra en
             :meth:`fingerprint`.
+        unconvertible: Columna de la tabla → textos del ``DataFrame`` que no son del tipo de la columna (9.5.0, con
+            ``coerce_to_table``): se enviarán como están y lo normal es que el motor los rechace (una fecha en otro
+            formato puede aceptarla). Solo recuentos, nunca los valores. No impiden la carga ni entran en
+            :meth:`fingerprint`.
+        warnings: Avisos que no impiden la carga (9.5.0): ``BULK_PREVIEW_TIMEZONE_DROPPED`` (``columns``), fechas con
+            zona hacia columnas que no la guardan con ``timezone_policy="naive"``. No entran en :meth:`fingerprint`.
     """
 
     operation: PreviewOperation
@@ -78,6 +85,8 @@ class BulkPreview:
     rows: int
     matches: int | None
     update_strategy: BulkUpdateStrategy | None = None
+    unconvertible: Mapping[str, int] = field(default_factory=dict)
+    warnings: tuple[BulkPreviewIssue, ...] = ()
 
     @property
     def ok(self) -> bool:
@@ -199,6 +208,7 @@ def build_preview(
     exclude_autoincrement_pk: bool,
     count: bool,
     update_strategy: BulkUpdateStrategy | None = None,
+    coercer: TableCoercer | None = None,
 ) -> BulkPreview:
     """Implementación de ``BulkCrud.preview`` (la tabla ya reflejada)."""
     table_columns = [column.name for column in table.columns]
@@ -227,12 +237,19 @@ def build_preview(
         override_identity=override_identity,
         exclude_autoincrement_pk=exclude_autoincrement_pk,
     )
+    coercer = coercer or TableCoercer(table, coerce=False)
+    sent_sources = [(target, df[source]) for source, target in resolved.items() if target in sent]
+    unconvertible = {
+        target: total for target, series in sent_sources if (total := coercer.unconvertible(target, series))
+    }
+    zoned = [target for target, series in sent_sources if coercer.loses_timezone(target, series)]
     matches: int | None = None
     if count and not issues and pk and set(pk) <= loaded and not set(pk) & excluded:
         by_table = {target: source for source, target in resolved.items()}
+        sources = [by_table[column] for column in pk]
         keys = [
             tuple(None if value != value else value for value in row)  # NaN != NaN
-            for row in df[[by_table[column] for column in pk]].itertuples(index=False)
+            for row in coercer.keys(df[sources], sources, names=pk).itertuples(index=False)
         ]
         matches = count_matches(engine, table, keys, pk)
     return BulkPreview(
@@ -247,7 +264,41 @@ def build_preview(
         rows=len(df),
         matches=matches,
         update_strategy=update_strategy,
+        unconvertible=unconvertible,
+        warnings=(BulkPreviewIssue("BULK_PREVIEW_TIMEZONE_DROPPED", {"columns": zoned}),) if zoned else (),
     )
+
+
+def merge_previews(parts: Iterable[BulkPreview]) -> BulkPreview | None:
+    """Una sola vista previa de las de cada bloque: la estructura, del primero; los recuentos, sumados."""
+    merged: BulkPreview | None = None
+    for part in parts:
+        if merged is None:
+            merged = part
+            continue
+        unconvertible = dict(merged.unconvertible)
+        for column, total in part.unconvertible.items():
+            unconvertible[column] = unconvertible.get(column, 0) + total
+        merged = replace(
+            merged,
+            rows=merged.rows + part.rows,
+            matches=None if merged.matches is None or part.matches is None else merged.matches + part.matches,
+            issues=merged.issues + tuple(issue for issue in part.issues if issue not in merged.issues),
+            unconvertible=unconvertible,
+            warnings=_merge_warnings(merged.warnings, part.warnings),
+        )
+    return merged
+
+
+def _merge_warnings(
+    first: tuple[BulkPreviewIssue, ...], second: tuple[BulkPreviewIssue, ...]
+) -> tuple[BulkPreviewIssue, ...]:
+    """Un aviso por código, con las columnas de los dos bloques sin repetir."""
+    columns: dict[str, list[str]] = {}
+    for warning in (*first, *second):
+        known = columns.setdefault(warning.code, [])
+        known += [column for column in warning.params.get("columns", []) if column not in known]
+    return tuple(BulkPreviewIssue(code, {"columns": names}) for code, names in columns.items())
 
 
 __all__: list[str] = ["BulkPreview", "BulkPreviewIssue", "BulkUpdateStrategy", "PreviewOperation"]

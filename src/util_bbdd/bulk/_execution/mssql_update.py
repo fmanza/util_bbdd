@@ -21,7 +21,8 @@ from sqlalchemy import Boolean, Date, Float, Table, Text, text
 from sqlalchemy.dialects.mssql import DATETIME2
 
 from .delete_strategies import MSSQLOpenJsonDeleteStrategy, _column_fits, _sql_type, _to_json
-from .mssql_datetime import LEGACY_SOURCE_TYPE, is_legacy_datetime, pk_match
+from .mssql_datetime import LEGACY_SOURCE_TYPE, is_legacy_datetime, legacy_datetimes_as_driver, pk_match
+from .row_update import row_update_params, warn_colliding_keys
 
 _log = logging.getLogger("util_bbdd.bulk._execution.batch")
 
@@ -60,7 +61,7 @@ class MSSQLOpenJsonUpdateStrategy:
             return
         payload = self._payload(records)
         if payload is None or not MSSQLOpenJsonDeleteStrategy._openjson_available(connection):
-            connection.execute(stmt, legacy_datetimes_as_driver(self._table, records, connection.dialect))
+            connection.execute(stmt, row_update_params(self._table, self._pk_cols, records, connection.dialect))
             return
         connection.execute(text(self._statement(connection.dialect)), {"j": payload})
 
@@ -74,6 +75,7 @@ class MSSQLOpenJsonUpdateStrategy:
                 rows_by_pk[key] = tuple(record[c] for c in cols)
         if not rows_by_pk:
             return "[]"
+        warn_colliding_keys(self._table, self._pk_cols, rows_by_pk.keys(), "mssql")
         columns: list[list[Any]] = [list(values) for values in zip(*rows_by_pk.values(), strict=True)]
         converted: list[list[Any]] = []
         for name, values in zip(cols, columns, strict=True):
@@ -102,41 +104,6 @@ class MSSQLOpenJsonUpdateStrategy:
                 f"JOIN OPENJSON(:j) WITH ({with_clause}) AS {_SOURCE} ON {on}"
             )
         return self._sql
-
-
-def legacy_datetimes_as_driver(table: Table, records: Sequence[Mapping[str, Any]], dialect: Any) -> list[Any]:
-    """``records`` con los ``datetime`` de columnas ``DATETIME``/``SMALLDATETIME`` truncados a milisegundos con mssql-python.
-
-    B-4 (9.3.0, D-3): pymssql y pyodbc envían esos parámetros truncados a milisegundos, y OPENJSON hace lo mismo
-    (:func:`_json_column`); mssql-python envía los microsegundos y SQL Server redondea desde ellos a 1/300 s
-    (``.998999`` → segundo siguiente, ``.997`` con los otros). Así el valor guardado no depende de si el lote fue por
-    OPENJSON o por ``executemany``, ni del driver. Las claves ``pk_<columna>`` (alias del WHERE del UPDATE) cuentan
-    como su columna. Con otros drivers devuelve los registros tal cual.
-
-    La comparación del WHERE la resuelve el ``CAST`` de :func:`~util_bbdd.bulk._execution.mssql_datetime.pk_bind`, con
-    los tres drivers.
-    """
-    if getattr(dialect, "driver", None) != "mssqlpython" or not records:
-        return list(records)
-    legacy = [column.name for column in table.c if _is_legacy_datetime(column.type)]
-    if not legacy:
-        return list(records)
-
-    def is_legacy(key: str) -> bool:
-        return key in legacy or any(key == f"pk_{name}" or key.startswith(f"pk_{name}_") for name in legacy)
-
-    keys = [key for key in records[0] if is_legacy(key)]
-    if not keys:
-        return list(records)
-    result: list[Any] = []
-    for record in records:
-        row = dict(record)
-        for key in keys:
-            value = row.get(key)
-            if isinstance(value, datetime.datetime) and value.microsecond % 1000:
-                row[key] = value.replace(microsecond=value.microsecond // 1000 * 1000)
-        result.append(row)
-    return result
 
 
 _is_legacy_datetime = is_legacy_datetime
@@ -202,4 +169,4 @@ def _json_column(values: list[Any], column_type: Any, *, legacy_datetime: bool =
     return None
 
 
-__all__: list[str] = ["MSSQLOpenJsonUpdateStrategy"]
+__all__: list[str] = ["MSSQLOpenJsonUpdateStrategy", "legacy_datetimes_as_driver"]

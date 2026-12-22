@@ -43,7 +43,7 @@ from sqlalchemy import (
     insert,
     update,
 )
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import NoSuchTableError, SQLAlchemyError
 
 from util_bbdd._core.exceptions import InvalidArgumentError
 
@@ -73,11 +73,13 @@ from ._execution.mssql_update import MSSQLOpenJsonUpdateStrategy
 from ._execution.parallel_planner import ParallelPlan, ParallelPlanner, PlanInput
 from ._execution.progress import BatchProgress
 from ._execution.range_partitioner import HashPartitioner, RangePartitioner
+from ._execution.row_update import RowUpdateStrategy
 from ._execution.session import SessionScope
 from ._execution.staging_update import resolve_update_strategy
 from ._models import BulkUpdateStrategy, MaintenanceScopeResult, PKSyncResult
 from ._support import oracle_batch_errors
 from ._support.batch_sizes import DEFAULT_CHUNK_SIZE, BulkOperation, resolve_batch_sizes
+from ._support.coerce import TableCoercer
 from ._support.dialect import (
     MYSQL_FAMILY,
 )
@@ -123,7 +125,7 @@ from ._support.validation import (
 from .audit import AuditError, AuditManager
 from .normalize import dataframe_to_sql_columns, dataframe_to_sql_records
 from .options import AuditOptions, BatchOptions, BulkOptions, ExecutionOptions, ParallelOptions, RejectOptions
-from .preview import BulkPreview, build_preview
+from .preview import BulkPreview, build_preview, merge_previews
 
 if TYPE_CHECKING:
     from ._execution.parallel_loader import ParallelLoadResult
@@ -1108,23 +1110,71 @@ class BulkCrud:
             >>> preview.ok, preview.matches  # doctest: +SKIP
             (True, 120)
         """
+        return self.preview_from_chunks(
+            [df],
+            tabla_destino,
+            operation=operation,
+            mapping=mapping,
+            override_identity=override_identity,
+            exclude_autoincrement_pk=exclude_autoincrement_pk,
+            count_matches=count_matches,
+        )
+
+    def preview_from_chunks(
+        self,
+        chunks: Iterable[pd.DataFrame],
+        tabla_destino: str,
+        *,
+        operation: Literal["insert", "update", "delete"],
+        mapping: Mapping[str, str] | None = None,
+        override_identity: bool = False,
+        exclude_autoincrement_pk: bool = False,
+        count_matches: bool = True,
+    ) -> BulkPreview:
+        """:meth:`preview` de un fichero que no cabe en memoria: recorre los bloques y suma los recuentos (9.5.0).
+
+        ``rows``, ``matches`` y ``unconvertible`` son los de todos los bloques. Las claves se comparan dentro de cada
+        bloque: una repetida en dos bloques cuenta dos veces en ``matches``.
+
+        Args:
+            chunks: Bloques con las mismas columnas, como los de :func:`~util_bbdd.bulk.iter_tabular`. Sin ninguno,
+                como un ``DataFrame`` vacío.
+            tabla_destino: Como en :meth:`preview`, igual que el resto de argumentos.
+
+        Returns:
+            :class:`~util_bbdd.bulk.BulkPreview`, con la misma ``fingerprint()`` que la de cualquiera de los bloques.
+
+        Raises:
+            sqlalchemy.exc.NoSuchTableError: La tabla no existe.
+
+        Example:
+            >>> preview = crud.preview_from_chunks(  # doctest: +SKIP
+            ...     iter_tabular("clientes.csv"), "clientes", operation="update"
+            ... )
+        """
         table: Table = self.reflect_table(tabla_destino)
         update_strategy: BulkUpdateStrategy | None = None
         if operation == "update":
             with self.engine.connect() as conn:
                 update_strategy = resolve_update_strategy(conn, enabled=self._update_via_staging, schema=table.schema)
-        return build_preview(
-            self.engine,
-            table,
-            tabla_destino,
-            df,
-            operation,
-            mapping=mapping,
-            override_identity=override_identity,
-            exclude_autoincrement_pk=exclude_autoincrement_pk,
-            count=count_matches,
-            update_strategy=update_strategy,
-        )
+        coercer = self.__coercer(table)
+
+        def part(df: pd.DataFrame) -> BulkPreview:
+            return build_preview(
+                self.engine,
+                table,
+                tabla_destino,
+                df,
+                operation,
+                mapping=mapping,
+                override_identity=override_identity,
+                exclude_autoincrement_pk=exclude_autoincrement_pk,
+                count=count_matches,
+                update_strategy=update_strategy,
+                coercer=coercer,
+            )
+
+        return merge_previews(map(part, chunks)) or part(pd.DataFrame())
 
     def parallel_plan(self, operation: Literal["insert", "update", "delete"], rows: int) -> ParallelPlan:
         """Plan de ejecución de un ``bulk_*_from_df`` de ``rows`` filas con las ``ParallelOptions`` de la instancia.
@@ -1245,6 +1295,10 @@ class BulkCrud:
         columns = self.__partition_columns(df, tabla_destino)
         if columns is None:
             return None
+        # Repartir por la clave como se guardará: "1" y "01" son la misma fila en una columna numérica (B-4, 9.5.0).
+        tabla = self.reflect_table(tabla_destino)
+        real = {column.name.lower(): column.name for column in tabla.columns}
+        df = self.__coercer(tabla).keys(df, columns, names=[real.get(name.lower(), name) for name in columns])
         if len(columns) == 1 and RangePartitioner.is_rangeable(df[columns[0]]) and df[columns[0]].is_unique:
             return RangePartitioner.partition_dataframe(df, columns[0], n)
         return HashPartitioner.partition_dataframe(df, columns, n)
@@ -1489,6 +1543,7 @@ class BulkCrud:
         )
 
         insert_df: pd.DataFrame = df[insert_cols]
+        self.__warn_nanoseconds(insert_df, tabla)
         numero_registros: int = len(insert_df)
         dialect = self.engine.dialect
 
@@ -1549,6 +1604,31 @@ class BulkCrud:
             execute=lambda: execute_blocks(stmt),
         )
 
+    def __coercer(self, tabla: Table) -> TableCoercer:
+        """Conversión de los valores al tipo de las columnas de ``tabla`` según ``ExecutionOptions`` (9.5.0)."""
+        options = self._options.execution
+        return TableCoercer(
+            tabla,
+            coerce=options.coerce_to_table,
+            null_markers=options.null_markers,
+            timezone_policy=options.timezone_policy,
+            strip_strings=options.strip_strings,
+        )
+
+    def __warn_nanoseconds(self, df: pd.DataFrame, tabla: Table) -> None:
+        """Avisa si se truncan nanosegundos: ``datetime`` de Python y las columnas llegan a microsegundos (B-5)."""
+        truncated = [
+            str(name)
+            for name, dtype in df.dtypes.items()
+            if pd.api.types.is_datetime64_any_dtype(dtype)
+            and df[name].dt.unit == "ns"
+            and bool((df[name].dt.nanosecond > 0).any())
+        ]
+        if truncated:
+            self.logger.warning(
+                f"⚠️ {tabla.fullname}: se truncan a microsegundos las fechas con nanosegundos de {', '.join(truncated)}."
+            )
+
     def __record_blocks(self, df: pd.DataFrame, tabla: Table, size: int) -> Iterator[list[dict[str, Any]]]:
         """Registros de ``chunk_size`` en ``chunk_size`` filas, el lote del ejecutor (P-07).
 
@@ -1556,12 +1636,14 @@ class BulkCrud:
         el DataFrame al ejecutar y 8,9–9,5 veces al generar SQL (200K filas).
         """
         targets = column_targets(tabla, (str(column) for column in df.columns))  # L1.2
+        coerce = self.__coercer(tabla).frame_columns
         for start in range(0, len(df), size):
             records: list[dict[str, Any]] = dataframe_to_sql_records(
                 df.iloc[start : start + size],
                 strip_strings=self._strip_strings,
                 targets=targets,
                 keep_nan=self._keep_nan,
+                coerce=coerce,
             )
             restore_binary_values(records, tabla)  # P-21
             yield records
@@ -1569,6 +1651,7 @@ class BulkCrud:
     def __sql_blocks(self, df: pd.DataFrame, tabla: Table, size: int) -> Iterator[SqlColumns]:
         """Como :meth:`__record_blocks`, por columnas, para generar SQL sin un diccionario por fila (P-34)."""
         targets = column_targets(tabla, (str(column) for column in df.columns))  # L1.2
+        coerce = self.__coercer(tabla).frame_columns
         for start in range(0, len(df), size):
             block = SqlColumns(
                 *dataframe_to_sql_columns(
@@ -1576,6 +1659,7 @@ class BulkCrud:
                     strip_strings=self._strip_strings,
                     targets=targets,
                     keep_nan=self._keep_nan,
+                    coerce=coerce,
                 )
             )
             restore_binary_values(block, tabla)  # P-21
@@ -1599,6 +1683,7 @@ class BulkCrud:
         update_plan = build_update_plan(tabla, list(df.columns), tabla_destino)
         # P-09: solo PK + columnas actualizables; el resto del DataFrame no se usa.
         update_df: pd.DataFrame = df[update_plan.pk_cols + update_plan.update_cols]
+        self.__warn_nanoseconds(update_df, tabla)
         numero_registros: int = len(update_df)
 
         def blocks() -> Iterator[list[dict[str, Any]]]:
@@ -1658,6 +1743,7 @@ class BulkCrud:
                 _lob_like(tabla.c[column].type) for column in update_plan.update_cols
             )
         staging: StagingUpdateStrategy | MSSQLOpenJsonUpdateStrategy | None = None
+        row_by_row = RowUpdateStrategy(table=tabla, pk_cols=update_plan.pk_cols, sender=executor.insert_strategy)
         if self._update_via_staging:
             key = (id(tabla), tuple(update_plan.pk_cols), tuple(update_plan.update_cols))
             staging = self._staging_strategies.get(key)
@@ -1678,7 +1764,10 @@ class BulkCrud:
             for index, block in enumerate(update_items):
                 with self.__batch_note("update", tabla, index, len(block)):
                     executor.execute(
-                        records=block, stmt=stmt, strategy=staging, first_row=self.__first_row("update", index)
+                        records=block,
+                        stmt=stmt,
+                        strategy=staging or row_by_row,
+                        first_row=self.__first_row("update", index),
                     )
         if staging is not None and staging.staging_denied:
             # Sin privilegio: no volver a intentarlo en esta instancia (el aviso ya quedó en el log).
@@ -1688,6 +1777,7 @@ class BulkCrud:
         tabla: Table = self.reflect_table(tabla_destino)
         pk_cols: list[str] = self.__obtener_pk_cols(tabla, df.columns)
         numero_registros: int = len(df)
+        df = self.__coercer(tabla).keys(df[pk_cols], pk_cols)  # B-4: como las claves del INSERT y el UPDATE
 
         def delete_lines() -> Iterator[str]:
             for start in range(0, len(df), self.chunk_size):  # P-07: por bloques
@@ -1827,9 +1917,28 @@ class BulkCrud:
             schema = None
         tabla = Table(tabla_normalizada, metadata, schema=schema)
         # Q9: sin leer las FK salvo reflect_foreign_keys=True (metadata.reflection, ADR-003 C5)
-        reflect_table(self.engine, tabla, foreign_keys=self._reflect_foreign_keys)
+        try:
+            reflect_table(self.engine, tabla, foreign_keys=self._reflect_foreign_keys)
+        except SQLAlchemyError:
+            # B-11 (9.5.0): no existe como esquema.tabla; puede ser una tabla con un punto en el nombre.
+            dotted = self.__reflect_dotted(tabla_destino) if schema is not None else None
+            if dotted is None:
+                raise
+            tabla = dotted
         exact_numeric_binds(tabla)  # L1.2: NUMBER sin precisión de Oracle, sin pasar el Decimal a float
         self._table_cache[tabla_destino] = tabla
+        return tabla
+
+    def __reflect_dotted(self, nombre: str) -> Table | None:
+        """La tabla cuyo nombre es ``nombre`` entero, con sus puntos, en el esquema por defecto; ``None`` si no existe."""
+        dialect_name: str = self.engine.dialect.name
+        tabla = Table(
+            nombre if dialect_name in MYSQL_FAMILY else normalize_identifier(nombre, dialect_name), MetaData()
+        )
+        try:
+            reflect_table(self.engine, tabla, foreign_keys=self._reflect_foreign_keys)
+        except NoSuchTableError:
+            return None
         return tabla
 
     @property
@@ -2204,16 +2313,22 @@ class BulkCrud:
         """
         self._persistence.persist_sql(sql_lines, fichero_sql)
 
-    def sync_pk_sequences(self, tables: list[str] | None = None) -> list[PKSyncResult]:
+    def sync_pk_sequences(self, tables: list[str] | None = None, *, allow_rewind: bool = False) -> list[PKSyncResult]:
         """Sincroniza los contadores PK tras una carga masiva con PKs explícitas.
 
         Debe llamarse **después** de haber insertado los datos, cuando los contadores
         de sequence/identity/auto_increment han quedado por detrás del MAX real de la tabla.
 
+        Desde 9.5.0 el contador **solo avanza**: con la tabla vacía no se toca y, si ya va por delante del máximo, se
+        deja (retrocederlo volvería a dar ids de filas borradas).
+
         Args:
             tables: Nombres de tabla a sincronizar (misma convención que
                 ``bulk_insert_from_df``). ``None`` = sincronizar todas las tablas
                 reflejadas en esta sesión (``_table_cache``).
+            allow_rewind: ``True`` iguala el contador al máximo aunque retroceda (tabla vacía: a su valor inicial).
+                Solo si el contenido anterior de la tabla se ha sustituido entero, como en un ``dump`` con
+                ``truncate_target``.
 
         Returns:
             Lista de ``PKSyncResult``, uno por columna PK identity procesada.
@@ -2235,5 +2350,5 @@ class BulkCrud:
         if not table_objects:
             return []
 
-        syncer = PKSequenceSyncer(self.engine)
+        syncer = PKSequenceSyncer(self.engine, allow_rewind=allow_rewind)
         return syncer.sync_all(table_objects)

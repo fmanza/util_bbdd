@@ -9,6 +9,7 @@ import pytest
 from sqlalchemy.sql.elements import TextClause
 
 from util_bbdd.bulk._models import PKSyncResult
+from util_bbdd.bulk._support import pk_sync
 from util_bbdd.bulk._support.pk_sync import PKSequenceSyncer, _get_identity_pk_cols
 
 # ---------------------------------------------------------------------------
@@ -165,6 +166,10 @@ class TestPostgreSQL:
     def _make_pg_engine(self) -> MagicMock:
         return _make_engine("postgresql")
 
+    @pytest.fixture(autouse=True)
+    def _new_sequence(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(pk_sync.facts, "sequence_next_value", lambda *_: 1)
+
     def test_synced_with_rows(self):
         engine = self._make_pg_engine()
         conn = engine.connect.return_value
@@ -187,7 +192,21 @@ class TestPostgreSQL:
         sql_calls = _text_sql_calls(conn)
         assert any("setval" in s and "true" in s for s in sql_calls)
 
-    def test_no_rows_empty_table(self):
+    @pytest.mark.parametrize(("next_value", "moves"), [(1, True), (99, True), (100, False), (500, False)])
+    def test_only_moves_forward(self, monkeypatch: pytest.MonkeyPatch, next_value: int, moves: bool):
+        """B-9: con ids borrados por encima del máximo, el contador no retrocede y no se repiten."""
+        engine = self._make_pg_engine()
+        conn = engine.connect.return_value
+        conn.execute.return_value.scalar.side_effect = ["public.users_id_seq", 99]
+        monkeypatch.setattr(pk_sync.facts, "sequence_next_value", lambda *_: next_value)
+
+        results = PKSequenceSyncer(engine).sync_table(_make_table("users", [_make_col("id", autoincrement=True)]))
+
+        assert results[0].status == "synced"
+        assert any("setval" in s for s in _text_sql_calls(conn)) is moves
+
+    @pytest.mark.parametrize("allow_rewind", [False, True])
+    def test_no_rows_empty_table(self, allow_rewind: bool):
         engine = self._make_pg_engine()
         conn = engine.connect.return_value
         conn.execute.return_value.scalar.side_effect = ["public.orders_id_seq", None]
@@ -195,14 +214,14 @@ class TestPostgreSQL:
         col = _make_col("id", autoincrement=True)
         table = _make_table("orders", [col], schema="public")
 
-        syncer = PKSequenceSyncer(engine)
+        syncer = PKSequenceSyncer(engine, allow_rewind=allow_rewind)
         results = syncer.sync_table(table)
 
         assert results[0].status == "no_rows"
         assert results[0].max_value is None
-        # Verifica setval con is_called=false (tabla vacía)
+        # La tabla vacía solo vuelve a su valor inicial con allow_rewind (9.5.0; antes, siempre)
         sql_calls = _text_sql_calls(conn)
-        assert any("setval" in s and "false" in s for s in sql_calls)
+        assert ("ALTER SEQUENCE public.orders_id_seq RESTART" in sql_calls) is allow_rewind
 
     def test_skipped_when_no_sequence(self):
         engine = self._make_pg_engine()
@@ -243,6 +262,10 @@ class TestSQLServer:
     def _make_mssql_engine(self) -> MagicMock:
         return _make_engine("mssql")
 
+    @pytest.fixture(autouse=True)
+    def _new_counter(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(pk_sync.facts, "identity_last_value", lambda *_: (None, 0))
+
     def test_synced_with_rows(self):
         engine = self._make_mssql_engine()
         conn = engine.connect.return_value
@@ -260,7 +283,22 @@ class TestSQLServer:
         sql_calls = _text_sql_calls(conn)
         assert any("RESEED" in s and "500" in s for s in sql_calls)
 
-    def test_no_rows_reseeds_to_zero(self):
+    @pytest.mark.parametrize(("last_value", "moves"), [(None, True), (10, True), (500, False), (900, False)])
+    def test_only_moves_forward(self, monkeypatch: pytest.MonkeyPatch, last_value: int | None, moves: bool):
+        engine = self._make_mssql_engine()
+        conn = engine.connect.return_value
+        conn.execute.return_value.scalar.return_value = 500
+        monkeypatch.setattr(pk_sync.facts, "identity_last_value", lambda *_: (last_value, 0))
+
+        PKSequenceSyncer(engine).sync_table(_make_table("t", [_make_col("id", identity=_make_identity())]))
+
+        assert any("RESEED, 500" in s for s in _text_sql_calls(conn)) is moves
+
+    @pytest.mark.parametrize(
+        ("allow_rewind", "last_value", "reseeds"), [(False, 15, False), (True, 15, True), (True, None, False)]
+    )
+    def test_no_rows(self, monkeypatch: pytest.MonkeyPatch, allow_rewind: bool, last_value: int | None, reseeds: bool):
+        monkeypatch.setattr(pk_sync.facts, "identity_last_value", lambda *_: (last_value, 0))
         engine = self._make_mssql_engine()
         conn = engine.connect.return_value
         conn.execute.return_value.scalar.return_value = None
@@ -268,12 +306,12 @@ class TestSQLServer:
         col = _make_col("id", identity=_make_identity())
         table = _make_table("t", [col])
 
-        syncer = PKSequenceSyncer(engine)
+        syncer = PKSequenceSyncer(engine, allow_rewind=allow_rewind)
         results = syncer.sync_table(table)
 
         assert results[0].status == "no_rows"
         sql_calls = _text_sql_calls(conn)
-        assert any("RESEED" in s and ", 0" in s for s in sql_calls)
+        assert any("RESEED" in s and ", 0" in s for s in sql_calls) is reseeds
 
     def test_skipped_when_no_identity_property(self):
         engine = self._make_mssql_engine()
@@ -296,6 +334,10 @@ class TestSQLServerTableRefQuoting:
     ``identifier_preparer`` real del dialecto ``mssql`` de SQLAlchemy para
     verificar el bracket-quoting (``[nombre]``) efectivo.
     """
+
+    @pytest.fixture(autouse=True)
+    def _used_counter(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(pk_sync.facts, "identity_last_value", lambda *_: (3, 0))
 
     @staticmethod
     def _make_mssql_engine_real_quoting() -> MagicMock:
@@ -334,7 +376,7 @@ class TestSQLServerTableRefQuoting:
         col = _make_col("id", identity=_make_identity())
         table = _make_table("weird'table", [col])
 
-        syncer = PKSequenceSyncer(engine)
+        syncer = PKSequenceSyncer(engine, allow_rewind=True)
         results = syncer.sync_table(table)
 
         assert results[0].status == "no_rows"
@@ -351,6 +393,21 @@ class TestSQLServerTableRefQuoting:
 
 
 class TestMariaDB:
+    @pytest.fixture(autouse=True)
+    def _counter(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(pk_sync.facts, "auto_increment_value", lambda *_: 1)
+
+    @pytest.mark.parametrize(("current", "moves"), [(200, True), (201, False), (900, False)])
+    def test_only_moves_forward(self, monkeypatch: pytest.MonkeyPatch, current: int, moves: bool):
+        monkeypatch.setattr(pk_sync.facts, "auto_increment_value", lambda *_: current)
+        engine = _make_engine("mysql")
+        conn = engine.connect.return_value
+        conn.execute.return_value.scalar.return_value = 200
+
+        PKSequenceSyncer(engine).sync_table(_make_table("t", [_make_col("id", autoincrement=True)]))
+
+        assert any("AUTO_INCREMENT = 201" in s for s in _text_sql_calls(conn)) is moves
+
     @pytest.mark.parametrize("dialect", ["mariadb", "mysql"])
     def test_synced_with_rows(self, dialect):
         engine = _make_engine(dialect)
@@ -369,8 +426,9 @@ class TestMariaDB:
         sql_calls = _text_sql_calls(conn)
         assert any("AUTO_INCREMENT" in s and "201" in s for s in sql_calls)
 
+    @pytest.mark.parametrize("allow_rewind", [False, True])
     @pytest.mark.parametrize("dialect", ["mariadb", "mysql"])
-    def test_no_rows_sets_auto_increment_to_1(self, dialect):
+    def test_no_rows(self, dialect, allow_rewind: bool):
         engine = _make_engine(dialect)
         conn = engine.connect.return_value
         conn.execute.return_value.scalar.return_value = None
@@ -378,13 +436,13 @@ class TestMariaDB:
         col = _make_col("id", autoincrement=True)
         table = _make_table("t", [col])
 
-        syncer = PKSequenceSyncer(engine)
+        syncer = PKSequenceSyncer(engine, allow_rewind=allow_rewind)
         results = syncer.sync_table(table)
 
         assert results[0].status == "no_rows"
         assert results[0].max_value is None
         sql_calls = _text_sql_calls(conn)
-        assert any("AUTO_INCREMENT" in s and "= 1" in s for s in sql_calls)
+        assert any("AUTO_INCREMENT" in s and "= 1" in s for s in sql_calls) is allow_rewind
 
 
 # ---------------------------------------------------------------------------
@@ -400,6 +458,22 @@ class TestOracle:
         engine = _make_engine("oracle")
         engine.dialect.denormalize_name.side_effect = lambda name: name.upper()
         return engine
+
+    @pytest.fixture(autouse=True)
+    def _bound(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(pk_sync.facts, "identity_sequence_bound", lambda *_: 1)
+
+    @pytest.mark.parametrize(("bound", "expected"), [(1, 51), (900, 900), (None, 51)])
+    def test_only_moves_forward(self, monkeypatch: pytest.MonkeyPatch, bound: int | None, expected: int):
+        monkeypatch.setattr(pk_sync.facts, "identity_sequence_bound", lambda *_: bound)
+        engine = self._make_oracle_engine()
+        conn = engine.connect.return_value
+        conn.execute.return_value.fetchone.return_value = ("ALWAYS", "NO")
+        conn.execute.return_value.scalar.return_value = 50
+
+        PKSequenceSyncer(engine).sync_table(_make_table("t", [_make_col("id", identity=_make_identity())]))
+
+        assert any(f"(START WITH {expected})" in s for s in _text_sql_calls(conn))
 
     def test_synced_12c_with_schema(self):
         engine = self._make_oracle_engine()
@@ -482,7 +556,8 @@ class TestOracle:
         assert results[0].status == "unsupported"
         assert "not found" in results[0].error_msg.lower()
 
-    def test_no_rows_restarts_at_1(self):
+    @pytest.mark.parametrize("allow_rewind", [False, True])
+    def test_no_rows(self, allow_rewind: bool):
         engine = self._make_oracle_engine()
         conn = engine.connect.return_value
 
@@ -492,13 +567,13 @@ class TestOracle:
         col = _make_col("id", identity=_make_identity())
         table = _make_table("t", [col])
 
-        syncer = PKSequenceSyncer(engine)
+        syncer = PKSequenceSyncer(engine, allow_rewind=allow_rewind)
         results = syncer.sync_table(table)
 
         assert results[0].status == "no_rows"
         assert results[0].max_value is None
         sql_calls = _text_sql_calls(conn)
-        assert any("AS IDENTITY (START WITH 1)" in s for s in sql_calls)
+        assert any("AS IDENTITY (START WITH 1)" in s for s in sql_calls) is allow_rewind
 
 
 # ---------------------------------------------------------------------------
@@ -507,6 +582,10 @@ class TestOracle:
 
 
 class TestSyncAll:
+    @pytest.fixture(autouse=True)
+    def _new_sequences(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(pk_sync.facts, "sequence_next_value", lambda *_: 1)
+
     def test_aggregates_results_from_all_tables(self):
         engine = _make_engine("postgresql")
         conn = engine.connect.return_value

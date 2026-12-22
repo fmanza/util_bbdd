@@ -384,7 +384,7 @@ class TestParallelBulkLoaderConstraintHoist:
         engine.dialect.name = "mssql"
         executed_sqls: list[str] = []
         conn_mock = engine.begin.return_value.__enter__.return_value
-        conn_mock.execute.side_effect = lambda stmt: executed_sqls.append(str(stmt))
+        conn_mock.execute.side_effect = lambda stmt, *_: executed_sqls.append(str(stmt)) or MagicMock()
 
         readers = [lambda: iter([])]
         with patch.object(pl_mod, "BulkCrud") as crud_cls:
@@ -619,6 +619,7 @@ class TestParallelBulkLoaderIndexHoist:
             )
             loader.load("orders", [lambda: iter([])])
 
+        assert executed.pop(0).startswith("SELECT name")  # cómo estaban las constraints (B-10, 9.5.0)
         kinds = [sql.split()[0:3] for sql in executed]
         assert [" ".join(k) for k in kinds] == [
             "ALTER TABLE dbo.orders",  # NOCHECK

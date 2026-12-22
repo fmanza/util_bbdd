@@ -110,7 +110,8 @@ El volcado es correcto cuando: `errores` está vacío, `result.report` apunta a 
 - Sus hojas **Auditoría Tablas**, **Tablas Faltantes** y **Columnas Inexistentes** no listan incidencias inesperadas.
 - La hoja **Errores de Reactivación** **no debe existir** (solo aparece si hay error general de reactivación de constraints).
 - Con `bulk_audit_path`, la hoja **Auditoría Bulk** no debe tener celdas resaltadas en rojo ni naranja.
-- Con `sync_pk_sequences=True` (por defecto), la hoja **Secuencias PK** no debe tener estados `ERROR`.
+- Con `sync_pk_sequences=True` (por defecto), la hoja **Secuencias PK** no debe tener estados `ERROR`. Desde 9.5.0 los
+  contadores solo avanzan, salvo con `truncate_target=True`, que los iguala al máximo volcado.
 
 ## 5. Variantes y Solución de Problemas
 

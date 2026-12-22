@@ -12,6 +12,7 @@ from __future__ import annotations
 import contextlib
 import logging
 import operator
+import re
 import sqlite3
 
 from collections.abc import Callable, Generator, Mapping, Sequence
@@ -21,7 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from sqlalchemy import Table
-from sqlalchemy.exc import DataError, IntegrityError
+from sqlalchemy.exc import DataError, DBAPIError, IntegrityError
 
 from util_bbdd._core.exceptions import InvalidArgumentError
 
@@ -31,11 +32,52 @@ from . import oracle_batch_errors
 # El CSV de rechazos (``RejectsWriter``, ``REJECT_COLUMNS``) vive en ``util_bbdd.audit.rejects`` desde la sesión
 # 2026-10-02c y se re-exporta aquí para los imports existentes. Este módulo conserva el aislamiento por SAVEPOINT.
 
-#: Errores que se aíslan. Cualquier otro (columna inexistente, permisos, sintaxis, desconexión) se propaga: no es un
+#: Clases de error que se aíslan, además de :data:`_ROW_ERROR_NUMBERS`. Cualquier otro (columna inexistente, permisos, sintaxis, desconexión) se propaga: no es un
 #: problema de una fila y aislarlo acabaría rechazando todas.
 ISOLATED_ERRORS: tuple[type[Exception], ...] = (IntegrityError, DataError)
 
+#: Errores de una fila que el driver clasifica como otra cosa (``OperationalError``, ``ProgrammingError``), por motor
+#: (B-8, 9.5.0). Medidos: todos permiten volver al SAVEPOINT.
+#:
+#: - MySQL/MariaDB: 1292 fecha o número incorrecto, 3819 y 4025 CHECK.
+#: - SQL Server: 220 y 8115 desbordamiento, 2628 texto recortado. **No** están 241, 245 y 8114 (texto que no es una fecha
+#:   o un número): deshacen la transacción entera y no hay SAVEPOINT al que volver.
+_ROW_ERROR_NUMBERS: dict[str, frozenset[int]] = {
+    "mysql": frozenset({1292, 3819, 4025}),
+    "mariadb": frozenset({1292, 3819, 4025}),
+    "mssql": frozenset({220, 2628, 8115}),
+}
+#: Número nativo en los mensajes de pyodbc: ``… (8115) (SQLExecDirectW)``.
+_ODBC_NATIVE_NUMBER = re.compile(r"\((\d+)\) \(SQL\w+\)")
+_ANY_NUMBER = re.compile(r"\((\d+)\)")
+
 _LOGGER = logging.getLogger(__name__)
+
+
+def is_row_error(error: BaseException, dialect_name: str) -> bool:
+    """Si ``error`` es de los datos de una fila (se aísla) y no de la sentencia, los permisos o la conexión."""
+    if isinstance(error, ISOLATED_ERRORS):
+        return True
+    numbers = _ROW_ERROR_NUMBERS.get(dialect_name)
+    if numbers is None or not isinstance(error, DBAPIError) or error.connection_invalidated:
+        return False
+    return not numbers.isdisjoint(_native_numbers(error.orig))
+
+
+def _native_numbers(orig: Any) -> set[int]:
+    """Números de error del servidor que trae la excepción del driver (ver ``_support/retry.py``)."""
+    errno = getattr(orig, "errno", None)  # conector mariadb
+    if isinstance(errno, int) and not isinstance(errno, bool):
+        return {errno}
+    ddbc_error = getattr(orig, "ddbc_error", None)  # mssql-python
+    if isinstance(ddbc_error, str):
+        return {int(number) for number in _ANY_NUMBER.findall(ddbc_error)}
+    args: tuple[Any, ...] = tuple(getattr(orig, "args", ()))
+    if args and isinstance(args[0], int):  # PyMySQL, pymssql
+        return {args[0]}
+    if len(args) > 1:  # pyodbc: (sqlstate, mensaje)
+        return {int(number) for number in _ODBC_NATIVE_NUMBER.findall(str(args[1]))}
+    return set()
 
 
 def optional_non_negative_int(value: Any, name: str) -> int | None:
@@ -142,10 +184,19 @@ def _rollback_after_data_error(savepoint: Any, error: BaseException) -> None:
         lines = str(getattr(rollback_error, "orig", None) or rollback_error).strip().splitlines()
         error.add_note(
             f"bulk: no se pudo volver al SAVEPOINT tras el error de datos ({type(rollback_error).__name__}: "
-            f"{lines[0] if lines else ''}); en SQL Server suele deberse a XACT_ABORT ON, que deshace la transacción "
-            "entera con el primer error: on_error='isolate' no puede aislar filas así"
+            f"{lines[0] if lines else ''}); SQL Server deshace la transacción entera con el primer error con XACT_ABORT ON "
+            "o si un texto no se puede convertir a fecha o número (241, 245, 8114): on_error='isolate' no puede "
+            "aislar filas así. BulkCrud.preview cuenta esos textos en unconvertible antes de cargar"
         )
         raise error from rollback_error
+
+
+def _leave_unless_row_error(connection: Any, savepoint: Any, error: BaseException) -> None:
+    """Relanza ``error`` si no es de una fila, tras deshacer el SAVEPOINT si la conexión aún lo admite."""
+    if not is_row_error(error, getattr(getattr(connection, "dialect", None), "name", "")):
+        with contextlib.suppress(Exception):
+            savepoint.rollback()
+        raise error
 
 
 class Isolator:
@@ -234,7 +285,8 @@ class Isolator:
         savepoint = _savepoint(connection)
         try:
             send_columns(block)
-        except ISOLATED_ERRORS as error:
+        except DBAPIError as error:
+            _leave_unless_row_error(connection, savepoint, error)
             _rollback_after_data_error(savepoint, error)
             records = [block[index] for index in range(len(block))]
             self._bisect(
@@ -260,7 +312,8 @@ class Isolator:
         savepoint = _savepoint(connection)
         try:
             send(items)
-        except ISOLATED_ERRORS as error:
+        except DBAPIError as error:
+            _leave_unless_row_error(connection, savepoint, error)
             _rollback_after_data_error(savepoint, error)
             if len(items) == 1:
                 self._reject(first_row, row(items), error)

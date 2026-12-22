@@ -28,6 +28,7 @@ from .options import (
     RetryOptions,
 )
 from .preview import BulkPreview, BulkPreviewIssue
+from .tabular import DEFAULT_NULL_MARKERS, TabularKind, iter_tabular, read_tabular
 
 __all__: list[str] = [
     "UpdateAutoIncrement",
@@ -65,6 +66,11 @@ __all__: list[str] = [
     # Auditoría
     "AuditManager",
     "AuditError",
+    # Lectura de ficheros sin deducir tipos (9.5.0)
+    "DEFAULT_NULL_MARKERS",
+    "TabularKind",
+    "iter_tabular",
+    "read_tabular",
     # Normalización
     "normalize_records_for_sql",
     "normalize_sql_literal",

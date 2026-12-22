@@ -629,7 +629,13 @@ class TestMaintenanceScopeOracle:
         from sqlalchemy.exc import SQLAlchemyError
 
         crud, conn, mock_insp = _make_oracle_crud(fk_names=["fk_bad"])
-        conn.execute.side_effect = SQLAlchemyError("permission denied")
+
+        def execute(stmt: object, *_args: object) -> MagicMock:
+            if "ALTER TABLE" in str(stmt):
+                raise SQLAlchemyError("permission denied")
+            return MagicMock()
+
+        conn.execute.side_effect = execute
         with patch.object(BulkCrud, "_table_snapshot", return_value=mock_insp):
             with caplog.at_level(logging.WARNING):
                 with crud.maintenance_scope("t"):

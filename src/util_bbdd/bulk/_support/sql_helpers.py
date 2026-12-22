@@ -7,6 +7,7 @@ import re
 from collections.abc import Callable, Iterable, Iterator, KeysView, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, time
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any, overload
 
@@ -232,6 +233,26 @@ def _safe_filename_part(value: str) -> str:
 _TEMPORAL_TYPES = (Date, DateTime, Time)  # sin anotar: mypy acota el tipo en isinstance
 
 
+# Sin anotar: mypy acota el tipo en isinstance. En SQLAlchemy 2.1, Float no deriva de Numeric.
+_NUMBER_TYPES = (sqltypes.Numeric, sqltypes.Float, sqltypes.Integer, sqltypes.Boolean)
+
+
+def _is_foreign_text(column_type: TypeEngine[Any], value: Any) -> bool:
+    """Si ``value`` es un texto que no se puede escribir como literal de una columna numérica o lógica (``"uno"``)."""
+    if not isinstance(value, str) or not isinstance(column_type, _NUMBER_TYPES):
+        return False
+    if isinstance(column_type, sqltypes.Boolean):
+        return True
+    try:
+        if isinstance(column_type, sqltypes.Integer):
+            int(value)
+        else:
+            Decimal(value)
+    except ValueError, InvalidOperation:
+        return True
+    return False
+
+
 def _json_as_string_literals(table: TableClause, values: SqlRecord) -> SqlRecord:
     """Valores de columnas JSON, y textos de columnas temporales, como literal de cadena para la generación de SQL.
 
@@ -241,7 +262,8 @@ def _json_as_string_literals(table: TableClause, values: SqlRecord) -> SqlRecord
 
     G48 de util_bbdd_web (U-10.1): un ``str`` en una columna ``Date``/``DateTime``/``Time`` (fechas de un CSV) daba
     ``CompileError`` en todos los dialectos; se escribe tal cual, como cadena, sin convertir ni interpretar el formato.
-    Se decide por valor: los objetos fecha siguen el literal de su tipo.
+    Se decide por valor: los objetos fecha siguen el literal de su tipo. Desde 9.5.0, igual con un texto que no es un
+    número en una columna numérica o lógica: el SQL lo muestra y es el motor quien lo rechaza.
     """
     return {
         name: literal(value, String())
@@ -250,6 +272,7 @@ def _json_as_string_literals(table: TableClause, values: SqlRecord) -> SqlRecord
         and (
             isinstance(table.c[name].type, JSON)
             or (isinstance(value, str) and isinstance(table.c[name].type, _TEMPORAL_TYPES))
+            or _is_foreign_text(table.c[name].type, value)
         )
         else value
         for name, value in values.items()

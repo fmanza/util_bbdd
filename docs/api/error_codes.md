@@ -31,6 +31,7 @@ faltar en uno de ellos: compruébala con `exc.params.get(...)`).
 | `AUDIT_SINK_CLOSED` | `InvalidArgumentError` | `sink` | `util_bbdd.audit.sinks` |
 | `BULK_AUTO_INCREMENT_NEEDS_ENGINE` | `InvalidArgumentTypeError` | — | `util_bbdd.bulk._support.auto_increment` |
 | `BULK_CHUNKS_DISABLE_INDEXES_ALL` | `InvalidArgumentError` | — | `util_bbdd.bulk.crud` |
+| `BULK_CONSTRAINTS_JOURNAL_PENDING` | `InvalidArgumentError` | `journal` | `util_bbdd.bulk._execution.parallel_loader` |
 | `BULK_DATABASE_NAME_UNKNOWN` | `InvalidArgumentError` | — | `util_bbdd.bulk._support.sql_helpers` |
 | `BULK_DISABLE_INDEXES_ALL_NEEDS_CONSTRAINTS` | `InvalidArgumentError` | — | `util_bbdd.bulk.crud`, `util_bbdd.bulk.options` |
 | `BULK_DISABLE_INDEXES_ALL_WITH_ISOLATE` | `InvalidArgumentError` | — | `util_bbdd.bulk.crud`, `util_bbdd.bulk.options` |
@@ -168,7 +169,7 @@ faltar en uno de ellos: compruébala con `exc.params.get(...)`).
 | `OPTION_NOT_NON_NEGATIVE_INT_OR_NONE` | `InvalidArgumentError` | `option`, `value` | `util_bbdd.bulk._support.rejects` |
 | `OPTION_NOT_POSITIVE_INT` | `InvalidArgumentError` | `option`, `value` | `util_bbdd._core.validation.chunk_size`, `util_bbdd.bulk._execution.insert_strategies`, `util_bbdd.bulk._execution.range_partitioner`, `util_bbdd.bulk.options`, `util_bbdd.metadata.snapshot_cache` |
 | `OPTION_NOT_POSITIVE_INT_OR_NONE` | `InvalidArgumentError` | `option`, `value` | `util_bbdd._core.validation.batch_config`, `util_bbdd._core.validation.commit_cadence`, `util_bbdd.bulk.options`, `util_bbdd.executors._read_only` |
-| `OPTION_VALUE_INVALID` | `InvalidArgumentError` | `option`, `supported`, `value` | `util_bbdd.bulk._support.rejects`, `util_bbdd.bulk._support.secondary_indexes`, `util_bbdd.bulk.options` |
+| `OPTION_VALUE_INVALID` | `InvalidArgumentError` | `option`, `supported`, `value` | `util_bbdd.bulk._support.rejects`, `util_bbdd.bulk._support.secondary_indexes`, `util_bbdd.bulk.options`, `util_bbdd.bulk.tabular` |
 | `ORACLE_CLIENT_MODE_EFFECTIVE` | `InvalidArgumentError` | `db_type`, `issues`, `param`, `replacement` | `util_bbdd.connection.migrate_params` |
 | `POOL_DB_TYPE_UNSUPPORTED` | `InvalidArgumentError` | `db_type` | `util_bbdd.factory.pool_factory` |
 | `PROGRESS_NEGATIVE` | `InvalidArgumentError` | `field`, `value` | `util_bbdd.progress.events` |

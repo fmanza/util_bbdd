@@ -111,7 +111,8 @@ def test_inexact_batches_go_by_executemany(record: dict[str, Any]) -> None:
 
     _strategy().execute(connection=connection, stmt=stmt, records=[record])
 
-    connection.execute.assert_called_once_with(stmt, [record])
+    sent = {key: value for key, value in record.items() if key != "id"}  # la PK original no va al SET (B-12)
+    connection.execute.assert_called_once_with(stmt, [sent])
 
 
 @pytest.mark.parametrize("level", [120, None])
@@ -122,7 +123,7 @@ def test_without_openjson_goes_by_executemany(level: Any) -> None:
 
     _strategy().execute(connection=connection, stmt=stmt, records=records)
 
-    assert connection.execute.call_args.args == (stmt, records)
+    assert connection.execute.call_args.args == (stmt, [{"name": "a", "amount": None, "at": None}])
 
 
 @pytest.mark.parametrize(

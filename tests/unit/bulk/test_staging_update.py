@@ -162,7 +162,11 @@ def test_denied_temporary_table_falls_back_to_row_update_and_logs_once(caplog: p
     assert strategy.staging_denied is True
     loader.execute.assert_not_called()
     assert connection._run_ddl_visitor.call_count == 1  # el segundo lote no reintenta la temporal
-    assert [call.args for call in connection.execute.call_args_list] == [(update_stmt, batch_1), (update_stmt, batch_2)]
+    assert [call.args for call in connection.execute.call_args_list] == [
+        (update_stmt, [{"a": 1, "pk_id": 1}]),  # sin la PK original: iría al SET (B-12, 9.5.0)
+        (update_stmt, [{"a": 2, "pk_id": 2}]),
+    ]
+    assert batch_1 == [{"id": 1, "a": 1, "pk_id": 1}]  # el lote no se modifica: los rechazos lo usan entero
     warnings = [r for r in caplog.records if r.levelno == logging.WARNING]
     assert len(warnings) == 1
     assert "CREATE TEMPORARY TABLES" in warnings[0].getMessage()

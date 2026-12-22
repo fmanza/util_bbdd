@@ -1,0 +1,133 @@
+"""Restauración fiel, diario y errores de fila con otra clase (B-10 y B-8, 9.5.0)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+from unittest.mock import MagicMock
+
+import pytest
+
+from sqlalchemy import MetaData, Table
+from sqlalchemy.dialects import mssql, oracle, postgresql
+from sqlalchemy.exc import DataError, OperationalError, ProgrammingError
+
+from util_bbdd.bulk import ParallelBulkLoader
+from util_bbdd.bulk._support import dialect as dialect_mod
+from util_bbdd.bulk._support.dialect import integrity_restore_sql, without_already_disabled
+from util_bbdd.bulk._support.rejects import is_row_error
+from util_bbdd.bulk.options import ParallelOptions
+from util_bbdd.dump._constraints import ConstraintManager
+
+pytestmark = pytest.mark.unit
+
+TABLE = Table("t", MetaData(), schema="s")
+
+
+def test_postgresql_puts_back_the_non_default_triggers(monkeypatch: pytest.MonkeyPatch) -> None:
+    states = [("audit", "D"), ("Repl", "R"), ("siempre", "A")]
+    monkeypatch.setattr(dialect_mod.facts, "non_default_triggers", lambda *_: states)
+
+    assert integrity_restore_sql(MagicMock(), postgresql.dialect(), TABLE) == [
+        "ALTER TABLE s.t ENABLE TRIGGER ALL",
+        'ALTER TABLE s.t DISABLE TRIGGER "audit"',
+        'ALTER TABLE s.t ENABLE REPLICA TRIGGER "Repl"',
+        'ALTER TABLE s.t ENABLE ALWAYS TRIGGER "siempre"',
+    ]
+
+
+@pytest.mark.parametrize(
+    ("states", "expected"),
+    [
+        ([("fk", False), ("ck", False)], ["ALTER TABLE s.t WITH CHECK CHECK CONSTRAINT ALL"]),
+        ([("fk", True), ("ck", False)], ["ALTER TABLE s.t WITH CHECK CHECK CONSTRAINT [ck]"]),
+        ([("fk", True)], []),
+    ],
+)
+def test_sqlserver_only_enables_what_was_enabled(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    states: list[tuple[str, bool]],
+    expected: list[str],
+) -> None:
+    monkeypatch.setattr(dialect_mod.facts, "constraint_states", lambda *_: states)
+
+    assert integrity_restore_sql(MagicMock(), mssql.dialect(), TABLE) == expected
+    assert ("ya estaban desactivados" in caplog.text) is any(disabled for _, disabled in states)
+
+
+def test_oracle_skips_what_was_disabled(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(dialect_mod.facts, "disabled_constraints", lambda *_: {"FK_A"})
+
+    assert without_already_disabled(MagicMock(), oracle.dialect(), TABLE, ["FK_A", "FK_B"]) == ["FK_B"]
+
+
+def _loader(monkeypatch: pytest.MonkeyPatch, journal: Path) -> ParallelBulkLoader:
+    monkeypatch.setattr(dialect_mod.facts, "constraint_states", lambda *_: [("fk", False)])
+    engine = MagicMock()
+    engine.dialect = mssql.dialect()
+    options = ParallelOptions(max_workers=2, disable_constraints=True, constraints_journal=journal)
+    loader = ParallelBulkLoader(engine, parallel=options)
+    monkeypatch.setattr(loader, "_resolve_table", lambda _name: TABLE)
+    return loader
+
+
+def test_journal_lives_while_constraints_are_off_and_dump_reads_it(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    journal = tmp_path / "j" / "constraints.json"
+    loader = _loader(monkeypatch, journal)
+
+    with loader._hoist_constraints_for_workers("s.t"):
+        manager = ConstraintManager.from_journal(loader._engine, journal)
+        assert (manager._schema, manager._nocheck_tables) == ("s", ["t"])
+
+    assert not journal.exists()
+
+
+def test_pending_journal_stops_the_load(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    journal = tmp_path / "constraints.json"
+    journal.write_text("{}", encoding="utf-8")
+    loader = _loader(monkeypatch, journal)
+
+    with pytest.raises(ValueError, match="restore_constraints"), loader._hoist_constraints_for_workers("s.t"):
+        pass
+
+    sent = [
+        str(call.args[0]) for call in loader._engine.begin.return_value.__enter__.return_value.execute.call_args_list
+    ]
+    assert not any("NOCHECK" in sql for sql in sent)
+    assert journal.exists()
+
+
+class _Mssql(Exception):
+    ddbc_error = "[Microsoft][SQL Server]Arithmetic overflow error (8115)"
+
+
+@pytest.mark.parametrize(
+    ("dialect", "error", "expected"),
+    [
+        ("mysql", OperationalError("s", {}, Exception(1292, "Incorrect date value")), True),
+        ("mariadb", OperationalError("s", {}, Exception(4025, "CONSTRAINT failed")), True),
+        ("mysql", OperationalError("s", {}, Exception(1213, "Deadlock")), False),
+        ("mssql", OperationalError("s", {}, Exception(8115, b"overflow")), True),
+        ("mssql", OperationalError("s", {}, Exception(245, b"conversion failed")), False),
+        (
+            "mssql",
+            ProgrammingError("s", {}, Exception("42000", "[42000] truncated: 'x'. (2628) (SQLExecDirectW); (3621)")),
+            True,
+        ),
+        # Un número entre paréntesis dentro de un dato no es el número del error.
+        (
+            "mssql",
+            ProgrammingError("s", {}, Exception("42000", "[42000] value '(2628)'. (102) (SQLExecDirectW)")),
+            False,
+        ),
+        ("mssql", ProgrammingError("s", {}, _Mssql()), True),
+        ("postgresql", OperationalError("s", {}, Exception(1292, "x")), False),
+        ("postgresql", DataError("s", {}, Exception("x")), True),
+        ("mysql", RuntimeError("x"), False),
+    ],
+)
+def test_row_errors(dialect: str, error: Any, expected: bool) -> None:
+    assert is_row_error(error, dialect) is expected

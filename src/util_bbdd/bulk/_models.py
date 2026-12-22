@@ -18,9 +18,9 @@ class PKSyncResult:
             ``None`` si la tabla estaba vacía.
         status: Resultado de la operación:
 
-            - ``"synced"`` — contador actualizado correctamente.
+            - ``"synced"`` — contador por delante del máximo (se avanzó si hacía falta).
             - ``"skipped"`` — columna sin sequence vinculada (PK natural / UUID).
-            - ``"no_rows"`` — tabla vacía; contador reiniciado al valor semilla.
+            - ``"no_rows"`` — tabla vacía; el contador no se toca (o vuelve a su semilla con ``allow_rewind``).
             - ``"unsupported"`` — motor o patrón no soportado (Oracle pre-12c).
             - ``"error"`` — fallo durante la sincronización; ver ``error_msg``.
         error_msg: Detalle del error cuando ``status="error"`` o ``"unsupported"``.

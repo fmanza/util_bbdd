@@ -159,7 +159,7 @@ def test_same_result_as_executemany(engine: Engine, tables: tuple[Table, Table])
 
 
 def test_datetime2_keeps_microseconds(engine: Engine, tables: tuple[Table, Table]) -> None:
-    """OPENJSON guarda los microsegundos de DATETIME2 también con pymssql, cuyo executemany los trunca a milisegundos."""
+    """Los microsegundos de DATETIME2 se guardan por OPENJSON y por executemany (B-1, 9.5.0: pymssql los truncaba)."""
     at = datetime.datetime(2026, 5, 6, 7, 8, 9, 123456)
     df = pd.DataFrame(
         {
@@ -176,8 +176,7 @@ def test_datetime2_keeps_microseconds(engine: Engine, tables: tuple[Table, Table
     _update_both(engine, tables, df)
 
     assert _rows(engine, tables[0])[0][2] == at
-    expected_legacy = at.replace(microsecond=123000) if engine.dialect.driver == "pymssql" else at
-    assert _rows(engine, tables[1])[0][2] == expected_legacy
+    assert _rows(engine, tables[1])[0][2] == at
 
 
 def test_columns_without_exact_json_go_by_executemany(engine: Engine) -> None:

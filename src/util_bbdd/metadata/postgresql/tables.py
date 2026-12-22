@@ -41,6 +41,25 @@ def fetch_can_disable_triggers_sql() -> str:
     )
 
 
+def fetch_non_default_triggers_sql() -> str:
+    """SQL con los triggers de una tabla que no están en su estado normal (``O``), internos de las FK incluidos (9.5.0).
+
+    ``ENABLE TRIGGER ALL`` los pondría todos en ``O``: hay que saber cuáles eran ``D`` (desactivado), ``R`` (réplica) o
+    ``A`` (siempre) para reponerlos.
+
+    Parámetros: ``:schema`` (``None`` = ``current_schema()``) y ``:tbl``.
+
+    Returns:
+        str: SQL para (nombre, estado).
+    """
+    return (
+        "SELECT t.tgname, CAST(t.tgenabled AS text) FROM pg_trigger t "
+        "JOIN pg_class c ON c.oid = t.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace "
+        "WHERE c.relname = :tbl AND n.nspname = COALESCE(:schema, current_schema()) AND t.tgenabled <> 'O' "
+        "ORDER BY t.tgname"
+    )
+
+
 def fetch_can_create_temp_tables_sql() -> str:
     """SQL que devuelve si el usuario actual puede crear tablas temporales en la base de datos actual (privilegio TEMP).
 
@@ -175,6 +194,7 @@ def fetch_fk_definition_sql() -> str:
 
 
 __all__: list[str] = [
+    "fetch_non_default_triggers_sql",
     "fetch_can_disable_triggers_sql",
     "fetch_secondary_nonunique_indexes_sql",
     "fetch_fk_definition_sql",

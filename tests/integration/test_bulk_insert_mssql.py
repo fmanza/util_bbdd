@@ -108,13 +108,11 @@ def _rows(engine: Engine, table: Table) -> list[tuple[Any, ...]]:
         return [tuple(row) for row in conn.execute(select(table).order_by(table.c.id))]
 
 
-def _same_except_datetime2(openjson: list[tuple[Any, ...]], legacy: list[tuple[Any, ...]], df: pd.DataFrame) -> None:
-    """Filas iguales salvo ``at2`` (índice 2), que con OPENJSON es exactamente el valor del origen."""
-    assert [row[:2] + row[3:] for row in openjson] == [row[:2] + row[3:] for row in legacy]
+def _same_rows(openjson: list[tuple[Any, ...]], legacy: list[tuple[Any, ...]], df: pd.DataFrame) -> None:
+    """Filas iguales, con ``at2`` (índice 2) exacto por las dos vías (B-1, 9.5.0: el executemany de pymssql truncaba)."""
+    assert openjson == legacy
     expected = {int(i): (None if pd.isna(v) else v.to_pydatetime()) for i, v in zip(df["id"], df["at2"], strict=True)}
     assert {row[0]: row[2] for row in openjson} == expected
-    # executemany de pymssql: milisegundos
-    assert legacy[0][2] == datetime.datetime(2026, 1, 2, 3, 4, 5, 123000)
 
 
 def _insert_both(engine: Engine, pair: tuple[Table, Table], df: pd.DataFrame) -> list[str]:
@@ -138,7 +136,7 @@ def test_same_rows_as_executemany(engine: Engine, pair: tuple[Table, Table]) -> 
     seen = _insert_both(engine, pair, _frame())
 
     assert any("OPENJSON" in sql for sql in seen)
-    _same_except_datetime2(_rows(engine, pair[0]), _rows(engine, pair[1]), _frame())
+    _same_rows(_rows(engine, pair[0]), _rows(engine, pair[1]), _frame())
 
 
 def test_binary_batches_keep_the_current_path(engine: Engine, pair: tuple[Table, Table]) -> None:
@@ -168,7 +166,7 @@ def test_identity_values_are_kept_and_identity_insert_is_turned_off(engine: Engi
     seen = _insert_both(engine, pair, _frame())
 
     assert any("SET IDENTITY_INSERT" in sql and "OPENJSON" in sql for sql in seen)
-    _same_except_datetime2(_rows(engine, pair[0]), _rows(engine, pair[1]), _frame())
+    _same_rows(_rows(engine, pair[0]), _rows(engine, pair[1]), _frame())
     # Con IDENTITY_INSERT activo en otra tabla, este INSERT fallaría.
     BulkCrud(engine).bulk_insert_from_df(_frame().assign(id=[11, 12, 13, 14]), pair[1].name, generar_sql=False)
 

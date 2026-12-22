@@ -79,6 +79,22 @@ def fetch_index_columns_for_schema_sql() -> str:
     )
 
 
+def fetch_constraint_states_sql() -> str:
+    """SQL con las FK y CHECK de una tabla y si están desactivadas (9.5.0).
+
+    Parámetro: ``:tbl``, como lo admite ``OBJECT_ID`` (con esquema).
+
+    Returns:
+        str: SQL para (nombre, desactivada 0/1).
+    """
+    return (
+        "SELECT name, CAST(is_disabled AS int) FROM sys.foreign_keys WHERE parent_object_id = OBJECT_ID(:tbl) "
+        "UNION ALL "
+        "SELECT name, CAST(is_disabled AS int) FROM sys.check_constraints WHERE parent_object_id = OBJECT_ID(:tbl) "
+        "ORDER BY 1"
+    )
+
+
 def fetch_table_comments_for_schema_sql() -> str:
     """SQL de los comentarios (``MS_Description``) de las tablas de un schema SQL Server (uso: comparar).
 

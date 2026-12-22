@@ -21,6 +21,7 @@ import math
 
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
+from pathlib import Path
 from typing import Any, Literal
 
 from util_bbdd._core.exceptions import InvalidArgumentError
@@ -28,6 +29,7 @@ from util_bbdd._core.exceptions import InvalidArgumentError
 from .._core.validation import OptionalPathField
 from ..audit.contracts import AuditSink
 from ._execution.batch import InsertStrategyResolver, validate_chunk_size
+from ._support.coerce import TimezonePolicy
 from ._support.rejects import optional_non_negative_int, validate_isolation
 from ._support.retry import is_retriable
 from ._support.secondary_indexes import IndexMode, resolve_index_mode
@@ -176,6 +178,18 @@ class ExecutionOptions:
         keep_nan: Escribe los ``NaN`` de ``float`` tal cual en lugar de convertirlos en ``NULL`` (9.1.0). Solo en
             ``DataFrame`` de ``dtype=object``, donde ``None`` y ``NaN`` se distinguen; lo usa ``dump`` con
             ``DumpConfig.nan_policy="keep"``. El motor destino debe admitir ``NaN`` en la columna (``float``).
+        coerce_to_table: Convierte el **texto** que va a una columna numérica, lógica o de fecha al tipo de la columna,
+            si es exacto (9.5.0): ``"1234"`` → entero, ``"1.50"`` → ``Decimal``, ``"true"`` → booleano, fechas ISO
+            completas. El resto del texto se envía como está. No cambia los valores que ya tienen su tipo ni las
+            columnas de texto. Igual en INSERT, UPDATE, DELETE, vista previa y carga paralela. ``dump`` lo desactiva.
+            Default ``True``.
+        null_markers: Textos que son NULL en una columna numérica, lógica o de fecha (9.5.0), con ``coerce_to_table``;
+            en las de texto se guardan tal cual. Para un fichero, ``DEFAULT_NULL_MARKERS``. Default ``()``.
+        timezone_policy: Fechas con zona hacia una columna que no la guarda (9.5.0). ``"naive"`` (default): la hora
+            local que trae el valor, sin la zona (``BulkCrud.preview`` avisa). ``"utc"``: la hora UTC.
+
+    Raises:
+        ValueError: Si ``timezone_policy`` no es ``"naive"`` ni ``"utc"``.
     """
 
     fast_executemany: bool = True
@@ -187,6 +201,21 @@ class ExecutionOptions:
     strip_strings: bool = True
     reflect_foreign_keys: bool = True
     keep_nan: bool = False
+    coerce_to_table: bool = True
+    null_markers: tuple[str, ...] = ()
+    timezone_policy: TimezonePolicy = "naive"
+
+    def __post_init__(self) -> None:
+        if self.timezone_policy not in ("naive", "utc"):
+            raise InvalidArgumentError(
+                f"timezone_policy debe ser 'naive' o 'utc', recibido: {self.timezone_policy!r}",
+                code="OPTION_VALUE_INVALID",
+                params={
+                    "option": "timezone_policy",
+                    "value": repr(self.timezone_policy),
+                    "supported": ["naive", "utc"],
+                },
+            )
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -267,6 +296,10 @@ class ParallelOptions:
             ``bulk_*_from_df`` vaya en una transacción (``ParallelPlan.atomic``), sea cual sea ``mode``. Útil para
             dejar ``ParallelOptions`` configurado y pedir la atomicidad por carga. Exige ``BatchOptions`` sin
             ``commit_every_n_chunks``; ``ParallelBulkLoader`` no lo admite (cada partición es una transacción).
+        constraints_journal: Con ``disable_constraints`` en SQL Server, PostgreSQL y Oracle (9.5.0): fichero donde se
+            anota qué se desactiva, antes de hacerlo; se borra al restaurarlo. Si el proceso muere a mitad, el fichero
+            queda y ``util_bbdd.dump.restore_constraints`` lo reactiva. Una carga con el diario de otra pendiente falla.
+            Uno por carga. Default ``None``: sin diario.
 
     Raises:
         ValueError: Si ``mode`` no es ``"off"``, ``"manual"`` ni ``"auto"``, ``max_workers`` no es un entero ≥ 1 o
@@ -282,6 +315,7 @@ class ParallelOptions:
     disable_indexes: bool | IndexMode = False
     retry: RetryOptions = field(default_factory=RetryOptions)
     require_atomic: bool = False
+    constraints_journal: Path | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.require_atomic, bool):

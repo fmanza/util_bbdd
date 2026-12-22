@@ -1221,7 +1221,7 @@ class TestSyncPkSequencesLogicalName:
 
         results = orch._sync_pk_sequences(crud=crud, effective_dst_order=["customers", "orders"])
 
-        crud.sync_pk_sequences.assert_called_once_with(["dst.customers", "dst.orders"])
+        crud.sync_pk_sequences.assert_called_once_with(["dst.customers", "dst.orders"], allow_rewind=False)
         assert results is not None
 
     def test_without_target_schema_uses_bare_names(self):
@@ -1230,7 +1230,7 @@ class TestSyncPkSequencesLogicalName:
 
         orch._sync_pk_sequences(crud=crud, effective_dst_order=["customers", "orders"])
 
-        crud.sync_pk_sequences.assert_called_once_with(["customers"])
+        crud.sync_pk_sequences.assert_called_once_with(["customers"], allow_rewind=False)
 
     def test_sqlite_dump_with_target_schema_runs_pk_sync(self, tmp_path: Path):
         """E2E: volcado real a un esquema adjunto de SQLite; la Fase 5a recibe la tabla con su nombre lógico.

@@ -31,6 +31,7 @@ from .._support.dialect import MYSQL_FAMILY
 from .._support.sql_helpers import json_passthrough_binds
 from .delete_strategies import MSSQLOpenJsonDeleteStrategy
 from .insert_strategies import InsertExecutionStrategyProtocol
+from .row_update import row_update_params, warn_colliding_keys
 
 # Mismo logger que antes de separar este código de ``batch`` (R10b): los registros no cambian de nombre.
 _log = logging.getLogger("util_bbdd.bulk._execution.batch")
@@ -150,13 +151,15 @@ class StagingUpdateStrategy:
             if not facts.can_create_temp_tables(connection):
                 self._deny(privilege="TEMP", detail="has_database_privilege(current_database(), 'TEMP') = false")
         if self.staging_denied:
-            connection.execute(stmt, list(records))
+            connection.execute(stmt, row_update_params(self._table, self._pk_cols, records, connection.dialect))
             return
         cols: list[str] = [*self._pk_cols, *self._update_cols]
         # Última aparición por PK, como el executemany secuencial (el dict conserva el orden de primera aparición).
         rows_by_pk: dict[tuple[Any, ...], dict[str, Any]] = {}
         for record in records:
             rows_by_pk[tuple(record[c] for c in self._pk_cols)] = {c: record[c] for c in cols}
+
+        warn_colliding_keys(self._table, self._pk_cols, rows_by_pk.keys(), connection.dialect.name)
 
         # PD-12 (2026-09-26): en MySQL, en el esquema de la tabla destino; sin esquema, con una conexión sin base de
         # datos por defecto y la destino como esquema.tabla, CREATE TEMPORARY TABLE fallaba con "No database selected".
@@ -175,7 +178,7 @@ class StagingUpdateStrategy:
             else f"DROP TEMPORARY TABLE IF EXISTS {quoted_staging}"
         )
         if not self._create_staging(connection, staging, cols):
-            connection.execute(stmt, list(records))
+            connection.execute(stmt, row_update_params(self._table, self._pk_cols, records, connection.dialect))
             return
         try:
             json_binds = json_passthrough_binds(staging, cols)
