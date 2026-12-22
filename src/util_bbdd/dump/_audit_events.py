@@ -67,6 +67,8 @@ class DumpAuditEvents:
                 "skipped_columns": len(result.skipped_columns),
                 "load_order_position": result.load_order_position,
                 "in_cycle": result.in_cycle,
+                "row_difference": result.row_difference,
+                "server_copy": result.server_copy,
             },
         )
 

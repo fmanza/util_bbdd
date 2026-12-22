@@ -1915,6 +1915,11 @@ class BulkCrud:
                 tabla_destino if skip_normalization else normalize_identifier(tabla_destino, self.engine.dialect.name)
             )
             schema = None
+        exacta = tabla_destino.split(".", 1)[-1]
+        if self.engine.dialect.name in ("postgresql", "oracle") and exacta not in (exacta.lower(), exacta.upper()):
+            # 9.6.0: «Foo» creada entre comillas. Antes solo se buscaba foo: no se encontraba o se escribía en la otra.
+            if self.__reflects(Table(exacta, MetaData(), schema=schema)):
+                tabla_normalizada = exacta
         tabla = Table(tabla_normalizada, metadata, schema=schema)
         # Q9: sin leer las FK salvo reflect_foreign_keys=True (metadata.reflection, ADR-003 C5)
         try:
@@ -1928,6 +1933,14 @@ class BulkCrud:
         exact_numeric_binds(tabla)  # L1.2: NUMBER sin precisión de Oracle, sin pasar el Decimal a float
         self._table_cache[tabla_destino] = tabla
         return tabla
+
+    def __reflects(self, tabla: Table) -> bool:
+        """Existe una tabla con ese nombre exacto."""
+        try:
+            reflect_table(self.engine, tabla, foreign_keys=False)
+        except NoSuchTableError:
+            return False
+        return True
 
     def __reflect_dotted(self, nombre: str) -> Table | None:
         """La tabla cuyo nombre es ``nombre`` entero, con sus puntos, en el esquema por defecto; ``None`` si no existe."""

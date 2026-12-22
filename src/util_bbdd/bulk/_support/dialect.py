@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 
+from collections.abc import Sequence
 from typing import Any
 
 from sqlalchemy import Table
@@ -41,7 +42,28 @@ def enable_table_integrity_sql(dialect: str, quoted_table: str) -> str:
 _PG_TRIGGER_CLAUSES: dict[str, str] = {"D": "DISABLE", "R": "ENABLE REPLICA", "A": "ENABLE ALWAYS"}
 
 
-def integrity_restore_sql(conn: Any, dialect: Dialect, table: Table) -> list[str]:
+def integrity_states(conn: Any, dialect: Dialect, table: Table) -> list[tuple[str, str]]:
+    """Lo que **ahora** no está en su estado normal en ``table``: ``[(nombre, estado)]`` (9.6.0).
+
+    Estados: ``D`` desactivado; ``R``/``A``, trigger de réplica o siempre (PostgreSQL); ``N``, constraint activa pero sin
+    validar (``NOT VALID``, ``is_not_trusted``).
+    """
+    if dialect.name == "postgresql":
+        return [
+            *facts.non_default_triggers(conn, table.schema, table.name),
+            *((n, "N") for n in facts.unvalidated_constraints(conn, table.schema, table.name, dialect.name)),
+        ]
+    quoted: str = dialect.identifier_preparer.format_table(table)
+    return [
+        (name, "D" if disabled else "N")
+        for name, disabled, untrusted in facts.constraint_states(conn, quoted)
+        if disabled or untrusted
+    ]
+
+
+def integrity_restore_sql(
+    conn: Any, dialect: Dialect, table: Table, states: Sequence[tuple[str, str]] | None = None
+) -> list[str]:
     """Sentencias que devuelven la integridad de ``table`` a como está **ahora**: hay que pedirlas antes de desactivar.
 
     B-10 (9.5.0): ``ENABLE TRIGGER ALL`` y ``CHECK CONSTRAINT ALL`` activaban también lo que ya estaba desactivado antes
@@ -49,27 +71,37 @@ def integrity_restore_sql(conn: Any, dialect: Dialect, table: Table) -> list[str
     avisa: puede ser a propósito o el resto de una carga interrumpida.
 
     - PostgreSQL: ``ENABLE TRIGGER ALL`` y, después, los que no estaban en su estado normal.
-    - SQL Server: ``WITH CHECK CHECK CONSTRAINT`` de las que estaban activas; ``ALL`` si lo estaban todas.
+    - SQL Server: ``WITH CHECK CHECK CONSTRAINT`` de las que estaban activas; ``ALL`` si lo estaban todas. Las que ya
+      estaban sin validar se activan sin validar (9.6.0): sus filas de antes podían incumplirlas.
+
+    ``states`` (9.6.0): los de :func:`integrity_states`, si ya se leyeron antes de desactivar.
     """
+    if states is None:
+        states = integrity_states(conn, dialect, table)
     prep = dialect.identifier_preparer
     quoted: str = prep.format_table(table)
     if dialect.name == "postgresql":
-        states = facts.non_default_triggers(conn, table.schema, table.name)
         _warn_already_disabled(table, [name for name, state in states if state == "D"])
         return [
             enable_table_integrity_sql(dialect.name, quoted),
             *(
                 f"ALTER TABLE {quoted} {_PG_TRIGGER_CLAUSES[state]} TRIGGER {prep.quote_identifier(name)}"
                 for name, state in states
+                if state in _PG_TRIGGER_CLAUSES
             ),
         ]
-    constraints = facts.constraint_states(conn, quoted)
-    disabled = [name for name, is_disabled in constraints if is_disabled]
-    if not disabled:
+    if not states:
         return [enable_table_integrity_sql(dialect.name, quoted)]
-    _warn_already_disabled(table, disabled)
-    active = ", ".join(prep.quote_identifier(name) for name, is_disabled in constraints if not is_disabled)
-    return [f"ALTER TABLE {quoted} WITH CHECK CHECK CONSTRAINT {active}"] if active else []
+    before = dict(states)
+    _warn_already_disabled(table, [name for name, state in states if state == "D"])
+    names = [name for name, *_ in facts.constraint_states(conn, quoted)]
+    trusted = ", ".join(prep.quote_identifier(name) for name in names if name not in before)
+    untrusted = ", ".join(prep.quote_identifier(name) for name in names if before.get(name) == "N")
+    return [
+        f"ALTER TABLE {quoted} WITH {check} CHECK CONSTRAINT {group}"
+        for check, group in (("CHECK", trusted), ("NOCHECK", untrusted))
+        if group
+    ]
 
 
 def without_already_disabled(conn: Any, dialect: Dialect, table: Table, names: list[str]) -> list[str]:
@@ -105,5 +137,6 @@ __all__: list[str] = [
     "disable_table_integrity_sql",
     "enable_table_integrity_sql",
     "integrity_restore_sql",
+    "integrity_states",
     "without_already_disabled",
 ]

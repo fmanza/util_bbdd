@@ -112,6 +112,21 @@ def fetch_table_fk_columns_sql() -> str:
     )
 
 
+def fetch_schema_fk_edges_sql() -> str:
+    """SQL con las tablas que referencian por FK a las de una base de datos, desde cualquier otra (9.6.0). También MySQL.
+
+    Parámetro: ``:schema`` (``None`` = ``DATABASE()``), la de las tablas referenciadas.
+
+    Returns:
+        str: SQL para (child_schema, child_table, parent_table).
+    """
+    return (
+        "SELECT DISTINCT CONSTRAINT_SCHEMA, TABLE_NAME, REFERENCED_TABLE_NAME "
+        "FROM information_schema.REFERENTIAL_CONSTRAINTS "
+        "WHERE UNIQUE_CONSTRAINT_SCHEMA = COALESCE(:schema, DATABASE())"
+    )
+
+
 def fetch_table_storage_engine_sql() -> str:
     """SQL con el motor de almacenamiento (``InnoDB``, ``MyISAM``, ``Aria``…) de una tabla. Vale también para MySQL.
 

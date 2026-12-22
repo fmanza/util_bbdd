@@ -80,18 +80,35 @@ def fetch_index_columns_for_schema_sql() -> str:
 
 
 def fetch_constraint_states_sql() -> str:
-    """SQL con las FK y CHECK de una tabla y si están desactivadas (9.5.0).
+    """SQL con las FK y CHECK de una tabla, si están desactivadas y si están sin validar (9.5.0; validación, 9.6.0).
 
     Parámetro: ``:tbl``, como lo admite ``OBJECT_ID`` (con esquema).
 
     Returns:
-        str: SQL para (nombre, desactivada 0/1).
+        str: SQL para (nombre, desactivada 0/1, sin validar 0/1).
     """
     return (
-        "SELECT name, CAST(is_disabled AS int) FROM sys.foreign_keys WHERE parent_object_id = OBJECT_ID(:tbl) "
+        "SELECT name, CAST(is_disabled AS int), CAST(is_not_trusted AS int) "
+        "FROM sys.foreign_keys WHERE parent_object_id = OBJECT_ID(:tbl) "
         "UNION ALL "
-        "SELECT name, CAST(is_disabled AS int) FROM sys.check_constraints WHERE parent_object_id = OBJECT_ID(:tbl) "
+        "SELECT name, CAST(is_disabled AS int), CAST(is_not_trusted AS int) "
+        "FROM sys.check_constraints WHERE parent_object_id = OBJECT_ID(:tbl) "
         "ORDER BY 1"
+    )
+
+
+def fetch_schema_fk_edges_sql() -> str:
+    """SQL con las tablas que referencian por FK a las de un schema, desde cualquier schema (9.6.0).
+
+    Parámetro: ``:schema`` (``None`` = ``SCHEMA_NAME()``), el de las tablas referenciadas.
+
+    Returns:
+        str: SQL para (child_schema, child_table, parent_table).
+    """
+    return (
+        "SELECT DISTINCT OBJECT_SCHEMA_NAME(fk.parent_object_id), OBJECT_NAME(fk.parent_object_id), pt.name "
+        "FROM sys.foreign_keys fk JOIN sys.tables pt ON pt.object_id = fk.referenced_object_id "
+        "WHERE fk.is_disabled = 0 AND pt.schema_id = SCHEMA_ID(COALESCE(:schema, SCHEMA_NAME()))"
     )
 
 

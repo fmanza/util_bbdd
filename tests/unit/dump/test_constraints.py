@@ -526,8 +526,8 @@ class TestConstraintManagerPostgreSQL:
             mgr._disabled_pg = ["orders"]
             results = mgr.enable_all()
 
-        # FK validation skipped → no results
-        assert results == []
+        # Sin validar la FK; el fallo queda en el resultado (9.6.0: solo iba al log y se borraba el diario)
+        assert [(r.constraint_name, r.status) for r in results] == [("TRIGGERS", "failed")]
         # Inspector no consultado para FK (tabla excluida)
         insp.get_foreign_keys.assert_not_called()
 

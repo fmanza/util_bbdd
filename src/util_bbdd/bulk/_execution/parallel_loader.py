@@ -50,6 +50,7 @@ from .._support.dialect import (
     can_disable_pg_triggers,
     disable_table_integrity_sql,
     integrity_restore_sql,
+    integrity_states,
     without_already_disabled,
 )
 from .._support.iterables import closing_iterable, skip_rows as skip_leading_rows
@@ -1025,8 +1026,9 @@ class ParallelBulkLoader:
 
         if dialect == "mssql":
             with self._engine.begin() as conn:
-                restore_sql = integrity_restore_sql(conn, self._engine.dialect, tabla)
-                self._write_constraints_journal(tabla)
+                states = integrity_states(conn, self._engine.dialect, tabla)
+                restore_sql = integrity_restore_sql(conn, self._engine.dialect, tabla, states)
+                self._write_constraints_journal(tabla, states=states)
                 conn.execute(text(disable_table_integrity_sql(dialect, quoted)))
             try:
                 yield True
@@ -1037,8 +1039,9 @@ class ParallelBulkLoader:
             with self._engine.begin() as conn:
                 can_disable: bool = can_disable_pg_triggers(conn, tabla)
                 if can_disable:
-                    restore_sql = integrity_restore_sql(conn, self._engine.dialect, tabla)
-                    self._write_constraints_journal(tabla)
+                    states = integrity_states(conn, self._engine.dialect, tabla)
+                    restore_sql = integrity_restore_sql(conn, self._engine.dialect, tabla, states)
+                    self._write_constraints_journal(tabla, states=states)
                     conn.execute(text(disable_table_integrity_sql(dialect, quoted)))
             if not can_disable:
                 # Fuera del `with` (auditoría de bulk 2026-09-24): antes se cedía el control dentro de él y esa conexión
@@ -1062,7 +1065,9 @@ class ParallelBulkLoader:
                 conn.execute(text(sql))
         self._remove_constraints_journal()
 
-    def _write_constraints_journal(self, tabla: Table, constraints: Sequence[str] = ()) -> None:
+    def _write_constraints_journal(
+        self, tabla: Table, constraints: Sequence[str] = (), states: Sequence[tuple[str, str]] = ()
+    ) -> None:
         """``ParallelOptions.constraints_journal``: anota lo que se va a desactivar, antes de hacerlo (B-10, 9.5.0)."""
         path = self._parallel.constraints_journal
         if path is None:
@@ -1080,6 +1085,7 @@ class ParallelBulkLoader:
             schema=tabla.schema,
             tables=() if constraints else (tabla.name,),
             constraints=[(tabla.name, name) for name in constraints],
+            previous_states=[(tabla.name, name, state) for name, state in states],
         )
 
     def _remove_constraints_journal(self) -> None:

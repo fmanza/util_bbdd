@@ -21,6 +21,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from .mariadb.tables import (
     fetch_nonunique_index_columns_sql,
+    fetch_schema_fk_edges_sql as _mysql_fk_edges_sql,
     fetch_table_fk_columns_sql,
     fetch_table_storage_engine_sql,
     fetch_temp_tables_privilege_sql,
@@ -37,6 +38,8 @@ from .oracle.tables import (
     fetch_disabled_constraints_sql,
     fetch_identity_generation_sql,
     fetch_identity_sequence_bound_sql,
+    fetch_schema_fk_edges_sql as _oracle_fk_edges_sql,
+    fetch_unvalidated_constraints_sql,
 )
 from .postgresql.tables import (
     fetch_can_create_temp_tables_sql,
@@ -45,8 +48,10 @@ from .postgresql.tables import (
     fetch_fk_definition_sql,
     fetch_inbound_foreign_keys_sql as _pg_inbound_fks_sql,
     fetch_non_default_triggers_sql,
+    fetch_schema_fk_edges_sql as _pg_fk_edges_sql,
     fetch_secondary_nonunique_indexes_sql as _pg_secondary_indexes_sql,
     fetch_unique_indexes_sql as _pg_unique_indexes_sql,
+    fetch_unvalidated_foreign_keys_sql,
 )
 from .sqlserver.common import fetch_compatibility_level_sql
 from .sqlserver.indexes import (
@@ -55,7 +60,7 @@ from .sqlserver.indexes import (
     fetch_secondary_nonunique_indexes_sql as _mssql_secondary_indexes_sql,
     fetch_unique_nonclustered_index_columns_sql as _mssql_unique_indexes_sql,
 )
-from .sqlserver.tables import fetch_constraint_states_sql
+from .sqlserver.tables import fetch_constraint_states_sql, fetch_schema_fk_edges_sql as _mssql_fk_edges_sql
 
 #: Opción ``AUTO_INCREMENT`` de la última línea de ``SHOW CREATE TABLE``.
 _AUTO_INCREMENT_OPTION = re.compile(r"\bAUTO_INCREMENT=(\d+)")
@@ -201,10 +206,36 @@ def non_default_triggers(conn: Any, schema: str | None, table: str) -> list[tupl
     return [(str(name), str(state)) for name, state in rows]
 
 
-def constraint_states(conn: Any, table_ref: str) -> list[tuple[str, bool]]:
-    """SQL Server: ``[(FK o CHECK, desactivada)]`` de una tabla (``table_ref`` como lo admite ``OBJECT_ID``)."""
+def constraint_states(conn: Any, table_ref: str) -> list[tuple[str, bool, bool]]:
+    """SQL Server: ``[(FK o CHECK, desactivada, sin validar)]`` de una tabla (``table_ref``, para ``OBJECT_ID``)."""
     rows = conn.execute(text(fetch_constraint_states_sql()), {"tbl": table_ref}).all()
-    return [(str(name), bool(disabled)) for name, disabled in rows]
+    return [(str(name), bool(disabled), bool(untrusted)) for name, disabled, untrusted in rows]
+
+
+def unvalidated_constraints(conn: Any, schema: str | None, table: str, dialect: str) -> list[str]:
+    """PostgreSQL (FK ``NOT VALID``) y Oracle (``ENABLE NOVALIDATE``): constraints activas sin validar (9.6.0).
+
+    En Oracle, ``schema``, ``table`` y el resultado van como los guarda el catálogo.
+    """
+    if dialect == "postgresql":
+        sql, params = fetch_unvalidated_foreign_keys_sql(), {"schema": schema, "tbl": table}
+    elif dialect == "oracle":
+        sql, params = fetch_unvalidated_constraints_sql(), {"owner": schema, "tbl": table}
+    else:
+        return []
+    return [str(row[0]) for row in conn.execute(text(sql), params).all()]
+
+
+def schema_fk_edges(conn: Any, schema: str | None, dialect: str | None = None) -> list[tuple[str, str, str]]:
+    """``[(schema de la hija, tabla hija, tabla referenciada)]`` de las FK hacia las tablas de ``schema`` (9.6.0).
+
+    Una consulta por schema; incluye las hijas de otros schemas (en MariaDB/MySQL, de otras bases). SQL Server y Oracle:
+    solo las FK activas. ``[]`` en el resto de motores.
+    """
+    sql = _FK_EDGES_SQL.get(dialect or conn.dialect.name)
+    if sql is None:
+        return []
+    return [(str(s), str(child), str(parent)) for s, child, parent in conn.execute(text(sql()), {"schema": schema})]
 
 
 def disabled_constraints(conn: Any, schema: str | None, table: str) -> set[str]:
@@ -447,6 +478,15 @@ _UNIQUE_INDEX_READERS: dict[str, Any] = {
     "oracle": _oracle_unique_indexes,
     "postgresql": _pg_unique_indexes,
     "mysql": _mysql_unique_indexes,
+}
+
+
+_FK_EDGES_SQL: dict[str, Any] = {
+    "mssql": _mssql_fk_edges_sql,
+    "oracle": _oracle_fk_edges_sql,
+    "postgresql": _pg_fk_edges_sql,
+    "mysql": _mysql_fk_edges_sql,
+    "mariadb": _mysql_fk_edges_sql,
 }
 
 

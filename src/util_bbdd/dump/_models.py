@@ -370,6 +370,12 @@ class DumpConfig:
             )
 
 
+#: Qué pasó con la copia dentro del servidor de una tabla (``TableDumpResult.server_copy``, 9.6.0).
+ServerCopyStatus = Literal[
+    "applied", "different_engine", "different_server", "isolate", "value_conversion", "rejected_by_engine"
+]
+
+
 @dataclass
 class TableDumpResult:
     """Resultado del volcado de una tabla individual.
@@ -381,6 +387,13 @@ class TableDumpResult:
     ``error_msg`` (G34, 4.4.0): primera línea de cada error, sin la sentencia ni sus parámetros (filas del origen) y con
     los valores que MySQL/MariaDB, SQL Server y PostgreSQL ponen en ella enmascarados (``…``); varios errores, con
     ``"; "``. El CSV de rechazos sí lleva las filas: es su función.
+
+    ``server_copy`` (9.6.0): con ``DumpConfig(server_side_copy="auto")``, ``"applied"`` si la tabla se copió dentro del
+    servidor o por qué fue por la vía normal: ``"different_engine"``, ``"different_server"`` (no se pudo demostrar que
+    los dos lados son el mismo), ``"isolate"`` (``on_error="isolate"``), ``"value_conversion"`` (la tabla necesita
+    convertir valores) o ``"rejected_by_engine"``. ``None`` si no se pidió o la tabla no se cargó.
+
+    ``source_rows_estimated`` (9.6.0): ``source_rows`` sale de las estadísticas (``row_count_mode="estimate"``).
     """
 
     table_name: str
@@ -393,6 +406,21 @@ class TableDumpResult:
     in_cycle: bool = False
     error_msg: str = ""
     rows_rejected: int = 0
+    server_copy: ServerCopyStatus | None = None
+    source_rows_estimated: bool = False
+
+    @property
+    def row_difference(self) -> int | None:
+        """Filas de más (positivo) o de menos (negativo) en el destino al terminar (D-2, 9.6.0).
+
+        Lo esperado son las que había más las del origen menos las apartadas. Distinto de ``0`` no es un error: otra
+        aplicación pudo escribir en cualquiera de los dos lados durante el volcado. ``None`` si no se puede saber: la
+        tabla no terminó en ``success``, no se contaron las filas o las del origen son estimadas.
+        """
+        counts = (self.source_rows, self.target_rows_before, self.target_rows_after)
+        if self.status != "success" or self.source_rows_estimated or min(counts) < 0:
+            return None
+        return self.target_rows_after - (self.target_rows_before + self.source_rows - self.rows_rejected)
 
 
 @dataclass
@@ -453,6 +481,7 @@ DumpWarningCode = Literal[
     "TYPE_TZ_LOSS",
     "TYPE_UNSUPPORTED_SOURCE",
     "ORACLE_EMPTY_STRING",
+    "TRUNCATE_OUTSIDE_CHILDREN",
 ]
 """Códigos estables de :class:`DumpPlanWarning` (4.4.0):
 
@@ -473,6 +502,9 @@ DumpWarningCode = Literal[
 - ``TYPE_UNSUPPORTED_SOURCE`` (9.1.0): columna de un tipo que el volcado no sabe leer (ver ``unsupported_columns``).
 - ``ORACLE_EMPTY_STRING`` (9.1.0): hacia Oracle, una cadena vacía se guarda como NULL y la columna es NOT NULL (ver
   ``empty_string_policy``).
+- ``TRUNCATE_OUTSIDE_CHILDREN`` (9.6.0): con ``truncate_target``, una tabla que se vacía tiene hijas por FK fuera del
+  volcado. En MariaDB/MySQL (y SQLite) sus filas quedan huérfanas; en los demás motores el vaciado puede fallar y dejar la
+  tabla en ``error``.
 
 Los avisos de tipos (``TYPE_*`` y ``ORACLE_EMPTY_STRING``) dependen de ``type_check`` y no entran en la huella.
 """
@@ -611,3 +643,8 @@ class DumpResult:
     def rows_rejected(self) -> int:
         """Filas apartadas al CSV de rechazos en todo el volcado (``DumpConfig(on_error="isolate")``)."""
         return sum(result.rows_rejected for result in self.table_results)
+
+    @property
+    def row_differences(self) -> dict[str, int]:
+        """Tablas cuyo recuento final no cuadra y cuánto (:attr:`TableDumpResult.row_difference`, 9.6.0)."""
+        return {r.table_name: r.row_difference for r in self.table_results if r.row_difference}
