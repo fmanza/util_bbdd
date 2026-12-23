@@ -1362,7 +1362,7 @@ class TestEdgeCasesBuildLabel:
         inspector = MagicMock()
         inspector.engine.url = "no-url://user:pass@host"
         inspector.dialect.name = "postgresql"
-        with patch.object(SchemaComparator, "_parse_url_safe", return_value=None):
+        with patch("util_bbdd.comparar._labels.parse_url_safe", return_value=None):
             label = SchemaComparator._build_label(inspector, None)
         assert label == "postgresql"
 

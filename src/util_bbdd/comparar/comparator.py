@@ -10,9 +10,6 @@ from dataclasses import dataclass
 from functools import partial
 from typing import TYPE_CHECKING, Any, ClassVar, Literal, cast
 
-from sqlalchemy.engine import make_url
-from sqlalchemy.exc import ArgumentError
-
 from util_bbdd._core.exceptions import MetadataIntrospectionError
 
 from ..metadata.model import Kind
@@ -29,6 +26,18 @@ from ._columns import column_definition, default_text, generated_text, same_type
 from ._constraints import column_checks, compare_checks, compare_primary_key_order
 from ._ddl import DdlNormalizer
 from ._indexes import IndexInfo, index_info
+from ._labels import build_label, build_short_label
+from ._matching import (
+    case_insensitive_key_map,
+    fk_action,
+    fk_key,
+    fk_structure,
+    is_generated_fk_name,
+    is_generated_index_name,
+    join_columns,
+    match_by_structure,
+    routine_key,
+)
 from ._sides import DETAIL_KINDS, Side, SideReader, can_read_together
 from .models import (
     ColumnDefinition,
@@ -53,9 +62,9 @@ type _RoutineType = Literal["PROCEDURE", "FUNCTION"]
 
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Mapping, Sequence
+    from collections.abc import Callable, Iterable, Mapping
 
-    from sqlalchemy.engine import URL, Inspector
+    from sqlalchemy.engine import Inspector
     from sqlalchemy.engine.interfaces import (
         ReflectedColumn,
         ReflectedForeignKeyConstraint,
@@ -685,13 +694,13 @@ class SchemaComparator:
         def key_of(index: IndexInfo) -> tuple[Any, ...]:
             return index.same_engine_key() if same_engine else index.other_engine_key()
 
-        source_map: dict[str, IndexInfo] = self._case_insensitive_key_map(source_idx, name, kind="índices origen")
-        target_map: dict[str, IndexInfo] = self._case_insensitive_key_map(target_idx, name, kind="índices destino")
+        source_map: dict[str, IndexInfo] = case_insensitive_key_map(source_idx, name, kind="índices origen")
+        target_map: dict[str, IndexInfo] = case_insensitive_key_map(target_idx, name, kind="índices destino")
 
         # Índices con nombre generado (UQ__…, SYS_C… de un UNIQUE sin nombre): emparejados por estructura.
         only_source: list[str] = sorted(source_map.keys() - target_map.keys())
         only_target: list[str] = sorted(target_map.keys() - source_map.keys())
-        by_structure: dict[str, str] = self._match_by_structure(
+        by_structure: dict[str, str] = match_by_structure(
             source_map,
             target_map,
             only_source,
@@ -746,23 +755,16 @@ class SchemaComparator:
     # Foreign Keys
     # ------------------------------------------------------------------
 
-    @staticmethod
-    def _fk_action(fk: ReflectedForeignKeyConstraint, event: str) -> str:
-        """Acción ``ondelete``/``onupdate`` de la FK; vacío si es la de por defecto (``NO ACTION``)."""
-        options: Any = fk.get("options")
-        action = str(options.get(event) or "").upper() if isinstance(options, dict) else ""
-        return "" if action == "NO ACTION" else action
-
     def _removed_fk(self, fk: ReflectedForeignKeyConstraint, table: str) -> ForeignKeyDiff:
         return ForeignKeyDiff(
-            fk_name=self._fk_key(fk),
+            fk_name=fk_key(fk),
             table_name=table,
             status="removed",
-            target_columns=self._join_columns(fk.get("constrained_columns")),
+            target_columns=join_columns(fk.get("constrained_columns")),
             target_referred_table=fk.get("referred_table") or "",
-            target_referred_columns=self._join_columns(fk.get("referred_columns")),
-            target_on_delete=self._fk_action(fk, "ondelete"),
-            target_on_update=self._fk_action(fk, "onupdate"),
+            target_referred_columns=join_columns(fk.get("referred_columns")),
+            target_on_delete=fk_action(fk, "ondelete"),
+            target_on_update=fk_action(fk, "onupdate"),
         )
 
     def _compare_foreign_keys(
@@ -776,19 +778,19 @@ class SchemaComparator:
     ) -> tuple[ForeignKeyDiff, ...]:
         # Comparación case-insensitive del nombre/clave de la FK (igual que tablas/columnas)
         # para soportar motores con convenciones de case distintas.
-        source_map: dict[str, ReflectedForeignKeyConstraint] = self._case_insensitive_key_map(
-            source_fks, SchemaComparator._fk_key, kind="foreign keys origen"
+        source_map: dict[str, ReflectedForeignKeyConstraint] = case_insensitive_key_map(
+            source_fks, fk_key, kind="foreign keys origen"
         )
-        target_map: dict[str, ReflectedForeignKeyConstraint] = self._case_insensitive_key_map(
-            target_fks, SchemaComparator._fk_key, kind="foreign keys destino"
+        target_map: dict[str, ReflectedForeignKeyConstraint] = case_insensitive_key_map(
+            target_fks, fk_key, kind="foreign keys destino"
         )
-        structure = partial(self._fk_structure, engines=engines)
+        structure = partial(fk_structure, engines=engines)
 
         # FKs con nombre generado por el motor (SYS_C…, FK__…__XXXXXXXX) cambian de nombre entre schemas: las que
         # no casan por nombre se emparejan por estructura (y, al ser igual, no hay diferencia).
         only_source: list[str] = sorted(source_map.keys() - target_map.keys())
         only_target: list[str] = sorted(target_map.keys() - source_map.keys())
-        by_structure: dict[str, str] = self._match_by_structure(
+        by_structure: dict[str, str] = match_by_structure(
             source_map,
             target_map,
             only_source,
@@ -809,14 +811,14 @@ class SchemaComparator:
             fk = source_map[key]
             diffs.append(
                 ForeignKeyDiff(
-                    fk_name=SchemaComparator._fk_key(fk),
+                    fk_name=fk_key(fk),
                     table_name=src_table,
                     status="added",
-                    source_columns=self._join_columns(fk.get("constrained_columns")),
+                    source_columns=join_columns(fk.get("constrained_columns")),
                     source_referred_table=fk.get("referred_table") or "",
-                    source_referred_columns=self._join_columns(fk.get("referred_columns")),
-                    source_on_delete=self._fk_action(fk, "ondelete"),
-                    source_on_update=self._fk_action(fk, "onupdate"),
+                    source_referred_columns=join_columns(fk.get("referred_columns")),
+                    source_on_delete=fk_action(fk, "ondelete"),
+                    source_on_update=fk_action(fk, "onupdate"),
                 ),
             )
 
@@ -829,19 +831,19 @@ class SchemaComparator:
             if structure(s_fk) != structure(t_fk):
                 diffs.append(
                     ForeignKeyDiff(
-                        fk_name=SchemaComparator._fk_key(s_fk),
+                        fk_name=fk_key(s_fk),
                         table_name=src_table,
                         status="modified",
-                        source_columns=self._join_columns(s_fk.get("constrained_columns")),
-                        target_columns=self._join_columns(t_fk.get("constrained_columns")),
+                        source_columns=join_columns(s_fk.get("constrained_columns")),
+                        target_columns=join_columns(t_fk.get("constrained_columns")),
                         source_referred_table=s_fk.get("referred_table") or "",
                         target_referred_table=t_fk.get("referred_table") or "",
-                        source_referred_columns=self._join_columns(s_fk.get("referred_columns")),
-                        target_referred_columns=self._join_columns(t_fk.get("referred_columns")),
-                        source_on_delete=self._fk_action(s_fk, "ondelete"),
-                        target_on_delete=self._fk_action(t_fk, "ondelete"),
-                        source_on_update=self._fk_action(s_fk, "onupdate"),
-                        target_on_update=self._fk_action(t_fk, "onupdate"),
+                        source_referred_columns=join_columns(s_fk.get("referred_columns")),
+                        target_referred_columns=join_columns(t_fk.get("referred_columns")),
+                        source_on_delete=fk_action(s_fk, "ondelete"),
+                        target_on_delete=fk_action(t_fk, "ondelete"),
+                        source_on_update=fk_action(s_fk, "onupdate"),
+                        target_on_update=fk_action(t_fk, "onupdate"),
                     ),
                 )
 
@@ -906,7 +908,7 @@ class SchemaComparator:
         """
         # Case-insensitive como las tablas (Oracle "V_EMP" frente a PostgreSQL "v_emp"); cada lado consulta su
         # definición con su nombre real.
-        names = self._case_insensitive_key_map(view_names(side.inspector, side.schema), str, kind=kind)
+        names = case_insensitive_key_map(view_names(side.inspector, side.schema), str, kind=kind)
         definitions = view_definitions(side.inspector, side.schema, list(names.values()))
         if with_columns and names:
             details = schema_details(side.inspector, side.schema, list(names.values()), kinds=(Kind.COLUMNS,))
@@ -994,12 +996,12 @@ class SchemaComparator:
         by_signature: bool = all("signature" in r for r in [*(source_routines or []), *(target_routines or [])])
 
         def key_fn(routine: Mapping[str, str]) -> str:
-            return self._routine_key(routine, by_signature=by_signature)
+            return routine_key(routine, by_signature=by_signature)
 
-        source_map: dict[str, dict[str, str]] = self._case_insensitive_key_map(
+        source_map: dict[str, dict[str, str]] = case_insensitive_key_map(
             source_routines or [], key_fn, kind="routines origen"
         )
-        target_map: dict[str, dict[str, str]] = self._case_insensitive_key_map(
+        target_map: dict[str, dict[str, str]] = case_insensitive_key_map(
             target_routines or [], key_fn, kind="routines destino"
         )
 
@@ -1051,58 +1053,9 @@ class SchemaComparator:
     # ------------------------------------------------------------------
 
     @staticmethod
-    def _parse_url_safe(inspector: Inspector) -> URL | None:
-        """Parsea la URL del engine asociado al inspector; devuelve None si no es posible."""
-        engine: Any | None = getattr(inspector, "engine", None)
-        url_raw: Any = getattr(engine, "url", None)
-        if url_raw is None:
-            return None
-        try:
-            return make_url(str(url_raw))
-        except ArgumentError, ValueError:
-            return None
-
-    @staticmethod
-    def _engine_name(inspector: Inspector, url_obj: URL | None) -> str:
-        """Nombre del motor (``postgresql``, ``oracle``…) sin driver; ``db`` si no se puede saber."""
-        if url_obj is not None and url_obj.drivername:
-            return url_obj.drivername.split("+")[0].lower()
-        dialect_name: Any = getattr(getattr(inspector, "dialect", None), "name", None)
-        return dialect_name.lower() if isinstance(dialect_name, str) and dialect_name else "db"
-
-    @staticmethod
-    def _effective_schema(inspector: Inspector, schema: str | None, url_obj: URL | None) -> str | None:
-        """Schema que identifica el lado comparado: el pedido, el ``default_schema_name`` del inspector o el de la URL.
-
-        Sin los dos primeros, la URL solo aporta lo que en el motor ya es el schema: el usuario en Oracle y la base de
-        datos en MariaDB/MySQL. Nunca host, puerto ni ruta.
-        """
-        if schema:
-            return schema
-        default_schema: Any = getattr(inspector, "default_schema_name", None)
-        if isinstance(default_schema, str) and default_schema:
-            return default_schema
-        if url_obj is None:
-            return None
-        dialect = (url_obj.drivername or "").split("+")[0].lower()
-        if dialect == "oracle":
-            return url_obj.username or None
-        if dialect in ("mariadb", "mysql"):
-            return (url_obj.database or "").split("?")[0] or None
-        return None
-
-    @staticmethod
     def _build_label(inspector: Inspector, schema: str | None) -> str:
-        """Etiqueta por defecto de un lado de la comparación: ``motor [schema]``.
-
-        No lleva datos de conexión (host, puerto, usuario, ruta del fichero SQLite ni parámetros de la URL): la etiqueta
-        llega al log, al ``SchemaDiff`` y a todos los informes (G23). Para distinguir dos lados con el mismo motor y
-        schema, pasa ``source_label``/``target_label`` a :meth:`compare`.
-        """
-        url_obj = SchemaComparator._parse_url_safe(inspector)
-        engine = SchemaComparator._engine_name(inspector, url_obj)
-        effective_schema = SchemaComparator._effective_schema(inspector, schema, url_obj)
-        return f"{engine} [{effective_schema}]" if effective_schema else engine
+        """Etiqueta por defecto de un lado de la comparación: ``motor [schema]`` (:func:`build_label`)."""
+        return build_label(inspector, schema)
 
     #: Nombres de FK que genera el motor cuando la FK no se nombra; cambian entre schemas con la misma FK.
     #: Ampliable: ``SchemaComparator._GENERATED_FK_NAME_PATTERNS += (re.compile(...),)``.
@@ -1119,31 +1072,10 @@ class SchemaComparator:
         re.compile(r"^UQ__.+__[0-9A-F]{16}$", re.IGNORECASE),  # SQL Server: UQ__<tabla>__<hex16>
     )
 
-    #: Longitud máxima de un nombre en PostgreSQL: al llegar a ella recorta la tabla y las columnas.
-    _POSTGRESQL_NAME_LENGTH: ClassVar[int] = 63
-
-    #: Abreviaturas de dialect SQLAlchemy para nombres de fichero de reporte.
-    _DIALECT_ABBREV: ClassVar[dict[str, str]] = {
-        "postgresql": "pg",
-        "mariadb": "maria",
-        "mysql": "mysql",
-        "oracle": "ora",
-        "mssql": "mssql",
-        "sqlite": "sqlite",
-        "hsqldb": "hsqldb",
-    }
-
     @staticmethod
     def _build_short_label(inspector: Inspector, schema: str | None) -> str:
-        """Etiqueta compacta para el nombre de fichero de reporte: ``<motor abreviado>_<schema>``.
-
-        Mismo schema que :meth:`_build_label` y, como ella, sin host, puerto, usuario ni ruta (G23).
-        """
-        url_obj = SchemaComparator._parse_url_safe(inspector)
-        engine = SchemaComparator._engine_name(inspector, url_obj)
-        effective_schema = SchemaComparator._effective_schema(inspector, schema, url_obj)
-        engine_short = SchemaComparator._DIALECT_ABBREV.get(engine, engine[:6])
-        return "_".join(part for part in (engine_short, effective_schema) if part)
+        """Etiqueta compacta para el nombre de fichero de reporte (:func:`build_short_label`)."""
+        return build_short_label(inspector, schema)
 
     @staticmethod
     def _unqualify(definition: str, schema: str | None) -> str:
@@ -1168,153 +1100,12 @@ class SchemaComparator:
         return DdlNormalizer.normalize_for_comparison(definition, same_engine=same_engine)
 
     @classmethod
-    def _match_by_structure[T](
-        cls,
-        source_map: Mapping[str, T],
-        target_map: Mapping[str, T],
-        only_source: list[str],
-        only_target: list[str],
-        *,
-        generated: tuple[Callable[[T], bool], Callable[[T], bool]],
-        structure: Callable[[T], tuple[Any, ...]],
-    ) -> dict[str, str]:
-        """Empareja por estructura las FKs o índices sin pareja por nombre cuyo nombre generó el motor en ambos lados.
-
-        Los nombres que genera el motor cuando no se da uno (Oracle ``SYS_C…``, SQL Server ``FK__…``/``UQ__…``)
-        cambian entre schemas con el mismo objeto. Solo se emparejan si los dos nombres son generados (o no hay
-        nombre): un nombre puesto por el usuario que cambia es una diferencia real. Uno a uno, en el orden de las
-        claves.
-
-        Returns:
-            Clave del objeto origen → clave del objeto destino emparejado.
-        """
-        is_generated_source, is_generated_target = generated
-        free_target: list[str] = [k for k in only_target if is_generated_target(target_map[k])]
-        matches: dict[str, str] = {}
-        for s_key in only_source:
-            s_obj = source_map[s_key]
-            if not is_generated_source(s_obj):
-                continue
-            wanted = structure(s_obj)
-            t_key = next((k for k in free_target if structure(target_map[k]) == wanted), None)
-            if t_key is not None:
-                matches[s_key] = t_key
-                free_target.remove(t_key)
-        return matches
-
-    @staticmethod
-    def _is_generated_name(name: str | None, patterns: tuple[re.Pattern[str], ...]) -> bool:
-        """Si el nombre de una FK o índice lo generó el motor (o no tiene nombre)."""
-        return not name or any(pattern.search(name) for pattern in patterns)
-
-    @classmethod
-    def _is_table_name_pattern(cls, name: str, table: str, columns: Sequence[str], suffix: str) -> bool:
-        """Si ``name`` es el que PostgreSQL da a un objeto sin nombre: ``<tabla>_<columnas>_<sufijo>[N]`` (C-13).
-
-        Un índice puesto a mano también suele acabar en ``_idx`` o ``_key``: tienen que coincidir la tabla y las
-        columnas. ``columns`` vacío admite cualquier texto (índices de expresión: ``<tabla>_lower_idx``).
-        """
-        if len(name.encode()) >= cls._POSTGRESQL_NAME_LENGTH:
-            return re.search(rf"_(?:{suffix})\d*$", name, re.IGNORECASE) is not None
-        middle = re.escape("_".join(columns)) if columns else r"\w+"
-        return re.fullmatch(rf"{re.escape(table)}_{middle}_(?:{suffix})\d*", name, re.IGNORECASE) is not None
-
-    @classmethod
     def _is_generated_index_name(cls, index: IndexInfo, table: str) -> bool:
-        if cls._is_generated_name(index.name, cls._GENERATED_INDEX_NAME_PATTERNS):
-            return True
-        columns = [] if "expression" in index.features else index.columns.split(",")
-        return cls._is_table_name_pattern(index.name, table, columns, "key|idx")
+        return is_generated_index_name(index, table, cls._GENERATED_INDEX_NAME_PATTERNS)
 
     @classmethod
     def _is_generated_fk_name(cls, fk: ReflectedForeignKeyConstraint, table: str) -> bool:
-        name = fk.get("name")
-        if not name or cls._is_generated_name(name, cls._GENERATED_FK_NAME_PATTERNS):
-            return True
-        if re.fullmatch(rf"{re.escape(table)}_ibfk_\d+", name, re.IGNORECASE):  # MySQL/MariaDB
-            return True
-        return cls._is_table_name_pattern(name, table, fk.get("constrained_columns") or [], "fkey")
-
-    @classmethod
-    def _fk_structure(cls, fk: ReflectedForeignKeyConstraint, *, engines: tuple[str, str]) -> tuple[str, ...]:
-        """Columnas, tabla y columnas referenciadas de una FK, en minúsculas, y sus acciones.
-
-        ``RESTRICT`` equivale a ``NO ACTION`` en MySQL y MariaDB, y se trata igual entre motores distintos. Oracle no
-        tiene ``ON UPDATE``: frente a otro motor no se compara.
-        """
-        same_restrict = engines[0] != engines[1] or engines[0] in ("mariadb", "mysql")
-        delete, update = (
-            "" if same_restrict and action == "RESTRICT" else action
-            for action in (cls._fk_action(fk, "ondelete"), cls._fk_action(fk, "onupdate"))
-        )
-        return (
-            cls._join_columns(fk.get("constrained_columns")).lower(),
-            (fk.get("referred_table") or "").lower(),
-            cls._join_columns(fk.get("referred_columns")).lower(),
-            delete,
-            "" if engines[0] != engines[1] and "oracle" in engines else update,
-        )
-
-    @staticmethod
-    def _fk_key(fk: ReflectedForeignKeyConstraint) -> str:
-        """Genera una clave única para una FK, incluyendo FKs anónimas (name=None).
-
-        Para FKs con nombre usa el nombre como clave.
-        Para FKs anónimas (comunes en SQLite) genera una clave sintética basada en
-        columnas restringidas, tabla referenciada y columnas referenciadas.
-        """
-        name = fk.get("name")
-        if name:
-            return str(name)
-        cols = ",".join(fk.get("constrained_columns") or [])
-        ref_table = fk.get("referred_table") or ""
-        ref_cols = ",".join(fk.get("referred_columns") or [])
-        return f"__anon__{cols}__{ref_table}__{ref_cols}"
-
-    @staticmethod
-    def _routine_key(routine: Mapping[str, str], *, by_signature: bool) -> str:
-        """Clave de emparejamiento de una routine: firma (si ``by_signature``) o nombre, y tipo."""
-        ident: str = routine["signature"] if by_signature else routine["name"]
-        return f"{ident}\x00{routine.get('type', 'PROCEDURE')}"
-
-    @staticmethod
-    def _case_insensitive_key_map[T](
-        items: Iterable[T],
-        key_fn: Callable[[T], str],
-        *,
-        kind: str,
-    ) -> dict[str, T]:
-        """Agrupa items en un dict indexado por ``key_fn(item).lower()``.
-
-        Soporta motores con convenciones de case distintas (p.ej. índices/FKs
-        UPPERCASE en Oracle vs lowercase en PostgreSQL) evitando falsos
-        positivos "added+removed" por diferencia de case únicamente. El nombre
-        canónico de cada item se recupera llamando de nuevo a ``key_fn`` sobre
-        el item almacenado. Advierte (no falla) si dos items colisionan al
-        normalizar el case.
-        """
-        result: dict[str, T] = {}
-        for item in items:
-            raw_key = key_fn(item)
-            lowered_key = raw_key.lower()
-            if lowered_key in result:
-                logger.warning(
-                    "Colisión de case en %s: '%s' y '%s' colisionan al normalizar; se usará '%s'.",
-                    kind,
-                    key_fn(result[lowered_key]),
-                    raw_key,
-                    key_fn(result[lowered_key]),
-                )
-            else:
-                result[lowered_key] = item
-        return result
-
-    @staticmethod
-    def _join_columns(column_names: Sequence[str | None] | None) -> str:
-        """Une nombres de columnas filtrando Nones (columnas de índices por expresión)."""
-        if not column_names:
-            return ""
-        return ",".join(c for c in column_names if c is not None)
+        return is_generated_fk_name(fk, table, cls._GENERATED_FK_NAME_PATTERNS)
 
     @staticmethod
     def _get_routines_safe(inspector: Inspector, schema: str | None) -> list[dict[str, str]] | None:
