@@ -14,6 +14,7 @@ import pytest
 
 from util_bbdd._core.exceptions import QueryNotFoundError
 from util_bbdd.managers._catalog_facade import AsyncCatalogFacade, SyncCatalogFacade
+from util_bbdd.metadata import AsyncCatalogSource, CatalogSource, get_catalog_dialect
 from util_bbdd.metadata.model import (
     ColumnMeta,
     DatabaseMeta,
@@ -25,6 +26,7 @@ from util_bbdd.metadata.model import (
     RoutineMeta,
     RoutineParameterMeta,
     SchemaSnapshot,
+    TableDdlMeta,
     TableMeta,
     UniqueMeta,
     ViewMeta,
@@ -73,9 +75,11 @@ class _Executor:
         return self.rows
 
 
-class _Source:
-    def __init__(self, rows: list[tuple[Any, ...]]) -> None:
-        self.executor = _Executor(rows)
+class _Source(CatalogSource):
+    executor: _Executor
+
+    def __init__(self, rows: list[tuple[Any, ...]], db_type: str = "postgresql") -> None:
+        super().__init__(get_catalog_dialect(db_type), _Executor(rows), source_id="t")
 
     def current_schema(self) -> str:
         return "public"
@@ -86,9 +90,9 @@ class _AsyncExecutor(_Executor):
         return super().fetch_all(sql, params)
 
 
-class _AsyncSource:
-    def __init__(self, rows: list[tuple[Any, ...]]) -> None:
-        self.executor = _AsyncExecutor(rows)
+class _AsyncSource(AsyncCatalogSource):
+    def __init__(self, rows: list[tuple[Any, ...]], db_type: str = "postgresql") -> None:
+        super().__init__(get_catalog_dialect(db_type), _AsyncExecutor(rows), source_id="t")
 
     async def current_schema(self) -> str:
         return "public"
@@ -100,7 +104,7 @@ class _SyncManager(SyncCatalogFacade):
     ) -> None:
         self.data = data
         self.db_type = db_type
-        self.metadata_source = _Source(rows or [])
+        self.metadata_source = _Source(rows or [], db_type)
         self.calls: list[frozenset[Kind]] = []
 
     def get_schema_metadata(self, schema: str | None = None, *, kinds: Collection[Kind]) -> SchemaSnapshot:
@@ -114,7 +118,7 @@ class _AsyncManager(AsyncCatalogFacade):
     ) -> None:
         self.data = data
         self.db_type = db_type
-        self.metadata_source = _AsyncSource(rows or [])
+        self.metadata_source = _AsyncSource(rows or [], db_type)
 
     async def get_schema_metadata(self, schema: str | None = None, *, kinds: Collection[Kind]) -> SchemaSnapshot:
         return _snapshot(kinds, self.data)
@@ -205,13 +209,23 @@ async def test_async_facade_mirrors_sync() -> None:
     assert await manager.get_database_charset_collation() == {"charset": "UTF8"}
 
 
-def test_native_table_ddl_is_read_once_per_table_and_cleared_with_the_catalog() -> None:
-    manager = _SyncManager(rows=[("CREATE TABLE public.emp (id integer);",)])
-    assert manager.get_ddl("emp") == "CREATE TABLE public.emp (id integer);"
-    assert manager.get_ddl("emp") == "CREATE TABLE public.emp (id integer);"
+def _pg_rows(*columns: str) -> list[tuple[Any, ...]]:
+    empty = (None, None, None, None)
+    return [
+        ("emp", 1, "", 0, "CREATE TABLE public.emp", *empty),
+        *(("emp", 2, "", i, column, *empty) for i, column in enumerate(columns)),
+    ]
+
+
+def test_table_ddl_is_read_once_per_table_and_cleared_with_the_catalog() -> None:
+    manager = _SyncManager(rows=_pg_rows("id integer"))
+    expected = TableDdlMeta("emp", "CREATE TABLE public.emp (\n    id integer\n);", "rebuilt")
+    assert manager.get_table_ddl("emp") == expected
+    assert manager.get_ddl("emp") == expected.text
     ((sql, params),) = manager.metadata_source.executor.calls
-    assert "quote_ident" in sql and params == {"schema": "public", "table_name": "emp"}
+    assert "quote_ident" in sql and params == {"schema": "public", "tables": ["emp"]}
     manager.__dict__.pop("_table_ddl_cache")  # lo que hace _invalidate_catalog() con clear_cache()
+    manager.metadata_source.invalidate()
     manager.get_ddl("emp")
     assert len(manager.metadata_source.executor.calls) == 2
 
@@ -220,10 +234,10 @@ def test_native_table_ddl_of_missing_table_is_empty() -> None:
     assert _SyncManager(rows=[]).get_ddl("nope") == ""
 
 
-def test_mysql_table_ddl_comes_from_the_snapshot() -> None:
-    manager = _SyncManager(db_type="mariadb")
-    assert manager.get_ddl("emp").startswith("CREATE TABLE `emp` (\n  `ID` integer NOT NULL")
-    assert manager.metadata_source.executor.calls == []
+def test_mysql_table_ddl_comes_from_show_create() -> None:
+    manager = _SyncManager(db_type="mariadb", rows=[("emp", "CREATE TABLE `emp` (\n) ENGINE=InnoDB")])
+    assert manager.get_table_ddl("emp").origin == "engine"
+    assert manager.metadata_source.executor.calls == [("SHOW CREATE TABLE `public`.`emp`", {})]
 
 
 def test_columns_charset_collation_lists_columns_with_their_own_collation() -> None:
@@ -255,9 +269,10 @@ def test_storage_inventory_requires_tablespace_where_needed() -> None:
 
 @pytest.mark.asyncio
 async def test_async_ddl_charset_and_storage() -> None:
+    assert await _AsyncManager(rows=_pg_rows("a int")).get_ddl("emp") == "CREATE TABLE public.emp (\n    a int\n);"
     manager = _AsyncManager(rows=[("CREATE TABLE x ();",)])
-    assert await manager.get_ddl("x") == "CREATE TABLE x ();"
     assert await manager.get_columns_charset_collation("emp") == []
     assert await manager.get_storage_rows("temp_tablespaces") == [("CREATE TABLE x ();",)]
     assert set(await manager.get_storage_inventory("pg_default")) == {"primary", "temp_tablespaces"}
-    assert (await _AsyncManager(db_type="mysql").get_ddl("emp")).startswith("CREATE TABLE `emp`")
+    mysql = _AsyncManager(db_type="mysql", rows=[("emp", "CREATE TABLE `emp` (\n) ENGINE=InnoDB")])
+    assert await mysql.get_ddl("emp") == "CREATE TABLE `emp` (\n) ENGINE=InnoDB"

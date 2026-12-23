@@ -14,6 +14,8 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
+from .._schema_objects import OBJECT_COUNTS_SQL, SEQUENCES_SQL, TRIGGER_SOURCES_SQL, TRIGGERS_SQL, SchemaObjectsParser
+from .._table_ddl import POSTGRESQL_SQL
 from ..contracts import CatalogQuery
 from ..model import (
     CheckMeta,
@@ -182,6 +184,11 @@ _SQL: dict[Kind, tuple[str, bool]] = {
         "FROM pg_catalog.pg_database db WHERE db.datname = pg_catalog.current_database()",
         False,
     ),
+    Kind.TABLE_DDL: (POSTGRESQL_SQL, True),
+    Kind.TRIGGERS: (TRIGGERS_SQL["postgresql"], False),
+    Kind.TRIGGER_SOURCES: (TRIGGER_SOURCES_SQL["postgresql"], False),
+    Kind.SEQUENCES: (SEQUENCES_SQL["postgresql"], False),
+    Kind.OBJECT_COUNTS: (OBJECT_COUNTS_SQL["postgresql"], False),
 }
 
 
@@ -225,7 +232,7 @@ def _type_modifiers(type_oid: int, typmod: int) -> tuple[int | None, int | None,
     return None, None, None
 
 
-class PostgreSQLCatalog:
+class PostgreSQLCatalog(SchemaObjectsParser):
     """:class:`~util_bbdd.metadata.contracts.CatalogDialect` de PostgreSQL."""
 
     name = "postgresql"

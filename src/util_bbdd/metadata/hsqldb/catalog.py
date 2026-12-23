@@ -16,6 +16,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
+from .._schema_objects import OBJECT_COUNTS_SQL, SEQUENCES_SQL, TRIGGER_SOURCES_SQL, TRIGGERS_SQL, SchemaObjectsParser
 from ..contracts import CatalogQuery
 from ..model import (
     CheckMeta,
@@ -123,6 +124,10 @@ _SQL: dict[Kind, tuple[str, str | None]] = {
         f"SELECT DATABASE_VERSION(), s.DEFAULT_CHARACTER_SET_NAME FROM {_IS}.SCHEMATA s WHERE s.SCHEMA_NAME = :schema",
         None,
     ),
+    Kind.TRIGGERS: (TRIGGERS_SQL["hsqldb"], None),
+    Kind.TRIGGER_SOURCES: (TRIGGER_SOURCES_SQL["hsqldb"], None),
+    Kind.SEQUENCES: (SEQUENCES_SQL["hsqldb"], None),
+    Kind.OBJECT_COUNTS: (OBJECT_COUNTS_SQL["hsqldb"], None),
 }
 
 
@@ -178,7 +183,7 @@ def _column_from_row(r: Sequence[Any]) -> ColumnMeta:
     )
 
 
-class HSQLDBCatalog:
+class HSQLDBCatalog(SchemaObjectsParser):
     """:class:`~util_bbdd.metadata.contracts.CatalogDialect` de HSQLDB 2.x."""
 
     name = "hsqldb"

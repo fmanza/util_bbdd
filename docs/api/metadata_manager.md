@@ -44,7 +44,8 @@ La primera llamada de cada tipo cuesta una consulta; el resto sale de la caché 
 | `get_database_version()` | `str` (`"Unknown"` si no se puede leer) |
 | `get_database_charset_collation()` | `dict` con `charset`/`collation` cuando el motor los da |
 | `get_columns_charset_collation(tabla, *, schema=None)` | `list[tuple]`: `(columna, charset, collation)` de las columnas con collation distinta de la de la base (charset solo en MySQL/MariaDB, prefijo de la collation) |
-| `get_ddl(tabla, *, schema=None)` | `str`: en MySQL/MariaDB, `CREATE TABLE` desde columnas y PK del snapshot; en el resto, el del motor (`DBMS_METADATA` en Oracle, el guardado en SQLite, reconstruido en el catálogo en PostgreSQL, SQL Server y HSQLDB), una consulta por tabla cacheada hasta `clear_cache()` |
+| `get_ddl(tabla, *, schema=None)` | `str`: `CREATE TABLE`: el del motor (`DBMS_METADATA` en Oracle, `SHOW CREATE TABLE` en MySQL y MariaDB, el guardado en SQLite) o, en PostgreSQL y SQL Server, reconstruido con columnas, claves, `CHECK` e índices; en HSQLDB, solo columnas y clave primaria. Una consulta por tabla (en PostgreSQL y SQL Server también se puede leer por schema), cacheada hasta `clear_cache()` |
+| `get_table_ddl(tabla, *, schema=None)` | `TableDdlMeta` (9.9.0): el mismo texto en `text` y su procedencia en `origin`: `engine`, `rebuilt` o `partial` |
 | `get_storage_rows(query_name, **params)` | `list[tuple]`: filas de una consulta de almacenamiento de `metadata.storage` (`schema` por defecto, el del contexto); `QueryNotFoundError` si el motor no la tiene |
 | `get_storage_inventory(tablespace=None)` | `dict` con el inventario de almacenamiento (`metadata.storage.read_storage_inventory`); `ValueError` sin `tablespace` en Oracle o PostgreSQL |
 | `get_schema_metadata(schema=None, *, kinds=ALL_KINDS, tables=None)` | `SchemaSnapshot` |
@@ -63,6 +64,16 @@ Los modelos están en `util_bbdd.metadata.model` (dataclasses inmutables). Los c
 `ordinal`, `data_type` (tipo completo, `varchar(50)`), `base_type`, `nullable`, `length`, `precision`, `scale`,
 `default` (expresión SQL, literales entre comillas en todos los motores), `comment`, `collation`, `identity`,
 `generated` y `on_update` (MySQL/MariaDB).
+
+`ALL_KINDS` no incluye los tipos de `EXTRA_KINDS` (9.9.0), para que una lectura completa no haga más consultas. Se piden
+por su nombre:
+
+| `Kind` | Método del snapshot | Contenido |
+|---|---|---|
+| `TABLE_DDL` | `table_ddl(tabla)` | DDL reconstruido de todas las tablas en una consulta (solo PostgreSQL y SQL Server) |
+| `TRIGGERS` / `TRIGGER_SOURCES` | `triggers(tabla=None)` / `trigger_sources()` | Triggers y, aparte, su código |
+| `SEQUENCES` | `sequences()` | Secuencias, sin las internas de las columnas identidad |
+| `OBJECT_COUNTS` | `object_counts()` | Cuántos objetos hay de los tipos sin modelo propio |
 
 ### Errores y casos especiales
 
@@ -142,7 +153,7 @@ los managers costaba 2503 consultas: 70 s en PostgreSQL, 121 s en SQL Server y 3
 | `CatalogDialect` (por motor) | SQL de catálogo y parseo a modelos neutros |
 | `SnapshotCache` | Caché LRU de snapshots por schema |
 | `SchemaSnapshot` | Vista inmutable del schema, con búsqueda por tabla |
-| `metadata.ddl` | DDL: desde los modelos (`view_ddl`, `routine_ddl`, `mysql_table_ddl`) y SQL del DDL nativo de tabla (`native_table_ddl_sql`) |
+| `metadata.ddl` | DDL: `table_ddl(source, tabla, schema)` para cualquier motor (9.9.0), desde los modelos (`view_ddl`, `routine_ddl`, `mysql_table_ddl`) y SQL del DDL nativo de tabla (`native_table_ddl_sql`) |
 | `metadata.storage` | SQL del inventario de almacenamiento por motor (`storage_query`, `read_storage_inventory`) |
 
 ## 4. Dependencias y Requisitos

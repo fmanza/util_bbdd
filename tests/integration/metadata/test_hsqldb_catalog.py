@@ -15,7 +15,15 @@ from typing import Any
 
 import pytest
 
-from util_bbdd.metadata import ALL_KINDS, CatalogSource, Kind, RoutineKey, get_catalog_dialect
+from util_bbdd.metadata import (
+    ALL_KINDS,
+    CatalogSource,
+    Kind,
+    RoutineKey,
+    SequenceMeta,
+    TriggerMeta,
+    get_catalog_dialect,
+)
 from util_bbdd.metadata.source import DbapiCatalogExecutor
 
 JAR_ENV = "UTIL_BBDD_TEST_HSQLDB_JAR"
@@ -114,3 +122,17 @@ def test_one_query_per_kind_and_lowercase_names(source: CatalogSource, connectio
     filtered = source.snapshot("zz_gold", kinds={Kind.COLUMNS}, tables=["child"])
     assert {c.table for c in filtered.data[Kind.COLUMNS]} == {"CHILD"}
     assert s.schema == "ZZ_GOLD"
+
+
+def test_triggers_sequences_and_counts(source: CatalogSource, connection: Any) -> None:
+    cursor = connection.cursor()
+    cursor.execute(
+        "CREATE TRIGGER TRG BEFORE UPDATE ON PARENT REFERENCING NEW AS N FOR EACH ROW SET N.CODE = UPPER(N.CODE)"
+    )
+    cursor.execute("CREATE SEQUENCE SQ_UNO START WITH 7 INCREMENT BY 3")
+    cursor.close()
+    s = source.snapshot("ZZ_GOLD", kinds={Kind.TRIGGERS, Kind.TRIGGER_SOURCES, Kind.SEQUENCES, Kind.OBJECT_COUNTS})
+    assert s.triggers("PARENT") == (TriggerMeta("PARENT", "TRG", "BEFORE", ("UPDATE",)),)
+    assert "UPPER" in str(s.trigger_sources()[0].definition)
+    assert SequenceMeta("SQ_UNO", 7, 3, "INTEGER") in s.sequences()
+    assert {c.code: c.count for c in s.object_counts()} == {"TRIGGERS": 1, "SEQUENCES": len(s.sequences())}

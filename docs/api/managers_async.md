@@ -37,7 +37,7 @@ flowchart TD
 | `get_server_version_info` | `async ()` | Los números del principio de `get_server_version()`, sin sufijos de distribución: `(11, 4, 2)` de `11.4.2-MariaDB-…`; `None` si no hay versión (desde 5.0.0) | `tuple[int, ...] \| None` |
 | `get_schema_names` | `async ()` | Schemas visibles, ordenados, con el nombre del catálogo (Oracle `BENCH`, no `bench`; PostgreSQL sin `pg_*`) (desde 4.6.0) | `list[str]` |
 | `get_tables`, `get_columns`, `get_primary_keys`, `get_foreign_keys`, `get_indices`… | `async`, mismas firmas que en `SyncDatabaseManager` | Lecturas del snapshot | Modelos de `util_bbdd.metadata.model` |
-| `get_ddl`, `get_columns_charset_collation`, `get_storage_inventory`, `get_storage_rows` | `async`, mismas firmas que en `SyncDatabaseManager` | DDL de tabla, collations de columnas e inventario de almacenamiento | Ver `SyncDatabaseManager` |
+| `get_ddl`, `get_table_ddl` (9.9.0), `get_columns_charset_collation`, `get_storage_inventory`, `get_storage_rows` | `async`, mismas firmas que en `SyncDatabaseManager` | DDL de tabla, collations de columnas e inventario de almacenamiento | Ver `SyncDatabaseManager` |
 | `get_database_version` | `async ()` | Versión del motor | `str` |
 | `execute_query_many` / `execute_query_one` | `async (query_name, **params)` | Query registrada → varias filas / una fila (sin `timeout`, a diferencia del manager síncrono). Las consultas salen del `queries_file` del constructor (9.0.0); sin él, del `data/sql_queries.json` empaquetado, que no trae consultas, así que lanza `QueryNotFoundError`. Como en el manager síncrono, las filas son tuplas del driver | `Rows` / `RowOrNone` |
 | `resolve_query` | `async (query_name, **params)` | SQL final y metadatos de una query registrada, sin ejecutarla | `ResolvedQuery` |

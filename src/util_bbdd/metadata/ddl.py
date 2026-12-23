@@ -1,18 +1,27 @@
 """DDL de tablas, vistas y routines (E2 de ADR-003).
 
-Vistas, routines y tablas de MySQL/MariaDB salen del modelo neutro del snapshot. Las tablas del resto de motores se
-leen tabla a tabla con el SQL de ``_NATIVE_TABLE_DDL_SQL`` (``DBMS_METADATA`` en Oracle, el ``CREATE`` guardado en
-SQLite, reconstrucción en el catálogo en PostgreSQL, SQL Server y HSQLDB): el snapshot no guarda lo necesario para
-reproducirlo igual (semilla de ``IDENTITY``, ``CLUSTERED``/``DESC`` de la PK, ``quote_ident``).
+Vistas y routines salen del modelo neutro del snapshot. Para las tablas, :func:`table_ddl` es el punto de entrada
+(9.9.0) y elige el método de cada motor:
+
+- MySQL y MariaDB: ``SHOW CREATE TABLE``, sin el contador de ``AUTO_INCREMENT``; si no está permitido, columnas y clave
+  primaria (:func:`mysql_table_ddl`).
+- Oracle (``DBMS_METADATA``) y SQLite: el texto que da el motor.
+- PostgreSQL y SQL Server: reconstruido desde el catálogo (``Kind.TABLE_DDL``); para muchas tablas, pide ese tipo al
+  snapshot y se lee todo el schema con una consulta.
+- HSQLDB: reconstruido solo con columnas y clave primaria.
 """
 
 from __future__ import annotations
 
+import re
+
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
+from .contracts import CatalogDialect
 from .mariadb.common import format_mariadb_default, quote_mariadb_identifier
-from .model import ColumnMeta, PrimaryKeyMeta, RoutineMeta, ViewMeta
+from .model import ColumnMeta, Kind, PrimaryKeyMeta, RoutineMeta, SchemaSnapshot, TableDdlMeta, ViewMeta
+from .source import AsyncCatalogSource, CatalogSource
 
 
 def view_ddl(view: ViewMeta | None, name: str = "") -> str:
@@ -36,7 +45,8 @@ def mysql_table_ddl(table: str, columns: Sequence[ColumnMeta], primary_key: Prim
     """``CREATE TABLE`` de MySQL/MariaDB con columnas (tipo, nulabilidad, default, ``AUTO_INCREMENT``,
     ``ON UPDATE``) y clave primaria; ``""`` si la tabla no tiene columnas.
 
-    No incluye índices, claves foráneas ni opciones de tabla: para el DDL completo, ``SHOW CREATE TABLE``.
+    No incluye índices, claves foráneas, ``CHECK``, columnas calculadas ni opciones de tabla: para el DDL completo,
+    :func:`table_ddl`, que solo recurre a esta función si no puede ejecutar ``SHOW CREATE TABLE``.
     """
     if not columns:
         return ""
@@ -45,6 +55,81 @@ def mysql_table_ddl(table: str, columns: Sequence[ColumnMeta], primary_key: Prim
         definitions.append(f"  PRIMARY KEY ({', '.join(quote_mariadb_identifier(c) for c in primary_key.columns)})")
     body = ",\n".join(definitions)
     return f"CREATE TABLE {quote_mariadb_identifier(table)} (\n{body}\n)"
+
+
+_MYSQL = frozenset({"mysql", "mariadb"})
+_PARTIAL_KINDS = frozenset({Kind.COLUMNS, Kind.PRIMARY_KEYS})
+#: ``) ENGINE=InnoDB AUTO_INCREMENT=42 DEFAULT CHARSET…``: el contador es un dato y cambia con cada carga
+_AUTO_INCREMENT = re.compile(r"^(\)[^'\n]*?ENGINE=\w+) AUTO_INCREMENT=\d+", re.MULTILINE)
+
+
+def _show_create_sql(schema: str, table: str) -> str:
+    """``SHOW CREATE TABLE``; ``\\:`` para que un ``:`` del nombre no se tome por un parámetro."""
+    return f"SHOW CREATE TABLE {quote_mariadb_identifier(schema)}.{quote_mariadb_identifier(table)}"
+
+
+def _shown(table: str, rows: Sequence[Sequence[Any]]) -> TableDdlMeta:
+    text = rows[0][1] if rows else ""
+    if isinstance(text, (bytes, bytearray)):
+        text = text.decode("utf-8", errors="replace")
+    return TableDdlMeta(table, _AUTO_INCREMENT.sub(r"\1", str(text)), "engine")
+
+
+def _partial(table: str, snapshot: SchemaSnapshot) -> TableDdlMeta:
+    return TableDdlMeta(table, mysql_table_ddl(table, snapshot.columns(table), snapshot.primary_key(table)), "partial")
+
+
+def _from_snapshot(dialect: CatalogDialect) -> bool:
+    return dialect.query(Kind.TABLE_DDL) is not None
+
+
+def _native(engine: str, table: str, rows: Sequence[Sequence[Any]]) -> TableDdlMeta:
+    return TableDdlMeta(table, native_table_ddl(rows), "partial" if engine == "hsqldb" else "engine")
+
+
+def table_ddl(source: CatalogSource, table: str, schema: str | None = None) -> TableDdlMeta:
+    """``CREATE TABLE`` de una tabla en cualquier motor, con el origen del texto (9.9.0).
+
+    Args:
+        source: Lector del catálogo (``CatalogSource.from_engine(engine)`` o ``manager.metadata_source``).
+        table: Tabla.
+        schema: Schema de la tabla; por defecto, el de la conexión.
+
+    Returns:
+        TableDdlMeta: ``text`` es ``""`` si la tabla no existe (en Oracle, el motor lanza ``ORA-31603``). Los índices
+        que no son de una clave no están en el texto de Oracle.
+    """
+    schema = source.dialect.normalize_name(schema) if schema else source.current_schema()
+    engine = source.dialect.name
+    if engine in _MYSQL:
+        try:
+            return _shown(table, source.executor.fetch_all(_show_create_sql(schema, table), {}))
+        except Exception:  # sin permiso o tabla inexistente: cada driver lanza la suya
+            return _partial(table, source.snapshot(schema, kinds=_PARTIAL_KINDS))
+    if _from_snapshot(source.dialect):
+        found = source.snapshot(schema, kinds={Kind.TABLE_DDL}, tables=[table]).table_ddl(table)
+        return found or TableDdlMeta(table, "", "rebuilt")
+    sql = native_table_ddl_sql(engine)
+    return _native(
+        engine, table, source.executor.fetch_all(sql, {"schema": schema, "table_name": table}) if sql else ()
+    )
+
+
+async def atable_ddl(source: AsyncCatalogSource, table: str, schema: str | None = None) -> TableDdlMeta:
+    """Variante async de :func:`table_ddl`."""
+    schema = source.dialect.normalize_name(schema) if schema else await source.current_schema()
+    engine = source.dialect.name
+    if engine in _MYSQL:
+        try:
+            return _shown(table, await source.executor.fetch_all(_show_create_sql(schema, table), {}))
+        except Exception:
+            return _partial(table, await source.snapshot(schema, kinds=_PARTIAL_KINDS))
+    if _from_snapshot(source.dialect):
+        found = (await source.snapshot(schema, kinds={Kind.TABLE_DDL}, tables=[table])).table_ddl(table)
+        return found or TableDdlMeta(table, "", "rebuilt")
+    sql = native_table_ddl_sql(engine)
+    params = {"schema": schema, "table_name": table}
+    return _native(engine, table, await source.executor.fetch_all(sql, params) if sql else ())
 
 
 def _mysql_column(column: ColumnMeta) -> str:
@@ -107,7 +192,7 @@ _NATIVE_TABLE_DDL_SQL: dict[str, str] = {
         "THEN ' ON UPDATE CASCADE' WHEN 2 THEN ' ON UPDATE SET NULL' WHEN 3 THEN ' ON UPDATE SET DEFAULT' "
         "ELSE '' END FROM sys.foreign_keys fk JOIN sys.tables rt ON rt.object_id = fk.referenced_object_id "
         "JOIN sys.schemas rs ON rs.schema_id = rt.schema_id WHERE fk.parent_object_id = t.object_id ORDER BY "
-        "fk.name FOR XML PATH(''), TYPE).value('.', 'NVARCHAR(MAX)'), 1, 2, '')), '') + ')' AS ddl FROM "
+        "fk.name FOR XML PATH(''), TYPE).value('.', 'NVARCHAR(MAX)'), 1, 0, '')), '') + ')' AS ddl FROM "
         "sys.tables t JOIN sys.schemas s ON s.schema_id = t.schema_id WHERE s.name = :schema AND t.name = "
         ":table_name"
     ),
@@ -140,6 +225,9 @@ FetchAll = Callable[[str, Mapping[str, Any]], Sequence[Sequence[Any]]]
 def native_table_ddl_sql(engine: str) -> str | None:
     """SQL que devuelve el ``CREATE TABLE`` de una tabla; ``None`` si el motor no lo tiene.
 
+    En PostgreSQL y SQL Server el texto es incompleto (sin columnas calculadas ni ``CHECK``) y se mantiene por
+    compatibilidad: usa :func:`table_ddl` (9.9.0).
+
     Parámetros ``:schema`` y ``:table_name`` (``:table`` no vale como bind en Oracle: ORA-01745).
     """
     return _NATIVE_TABLE_DDL_SQL.get(engine)
@@ -153,9 +241,11 @@ def native_table_ddl(rows: Sequence[Sequence[Any]]) -> str:
 
 __all__: list[str] = [
     "FetchAll",
+    "atable_ddl",
     "mysql_table_ddl",
     "native_table_ddl",
     "native_table_ddl_sql",
     "routine_ddl",
+    "table_ddl",
     "view_ddl",
 ]

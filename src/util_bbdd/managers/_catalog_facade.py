@@ -14,7 +14,7 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 from .._core.exceptions import QueryNotFoundError
-from ..metadata.ddl import mysql_table_ddl, native_table_ddl, native_table_ddl_sql, routine_ddl, view_ddl
+from ..metadata.ddl import atable_ddl, routine_ddl, table_ddl, view_ddl
 from ..metadata.model import (
     ColumnMeta,
     DatabaseMeta,
@@ -25,6 +25,7 @@ from ..metadata.model import (
     RoutineMeta,
     RoutineParameterMeta,
     SchemaSnapshot,
+    TableDdlMeta,
     TableMeta,
     UniqueMeta,
     ViewMeta,
@@ -56,8 +57,8 @@ def _columns_charset(engine: str, columns: tuple[ColumnMeta, ...]) -> list[tuple
     ]
 
 
-def _ddl_cache(manager: Any) -> dict[tuple[str, str], str]:
-    cache: dict[tuple[str, str], str] = manager.__dict__.setdefault("_table_ddl_cache", {})
+def _ddl_cache(manager: Any) -> dict[tuple[str, str], TableDdlMeta]:
+    cache: dict[tuple[str, str], TableDdlMeta] = manager.__dict__.setdefault("_table_ddl_cache", {})
     return cache
 
 
@@ -146,23 +147,26 @@ class SyncCatalogFacade:
     def get_ddl(self, tabla: str, *, schema: str | None = None) -> str:
         """``CREATE TABLE`` de la tabla (``""`` si no existe); cacheado hasta ``clear_cache()``.
 
-        MySQL/MariaDB lo construyen desde el snapshot (columnas y PK); el resto lo lee del motor tabla a tabla
-        (``metadata.ddl``).
+        Es el texto de :meth:`get_table_ddl`, que además dice si lo da el motor o es una reconstrucción.
 
         Args:
             tabla: Tabla.
             schema: Schema de la tabla; por defecto el contexto de metadatos del manager (4.1.0).
         """
-        if self.db_type in _MYSQL:
-            snapshot = self._snapshot(Kind.COLUMNS, Kind.PRIMARY_KEYS, schema=schema)
-            return mysql_table_ddl(tabla, snapshot.columns(tabla), snapshot.primary_key(tabla))
+        return self.get_table_ddl(tabla, schema=schema).text
+
+    def get_table_ddl(self, tabla: str, *, schema: str | None = None) -> TableDdlMeta:
+        """``CREATE TABLE`` de la tabla y su origen: el motor o una reconstrucción (``metadata.ddl.table_ddl``, 9.9.0).
+
+        Args:
+            tabla: Tabla.
+            schema: Schema de la tabla; por defecto el contexto de metadatos del manager.
+        """
         source = self.metadata_source
         schema = source.dialect.normalize_name(schema) if schema else source.current_schema()
         cache = _ddl_cache(self)
         if (schema, tabla) not in cache:
-            sql = native_table_ddl_sql(self.db_type)
-            rows = source.executor.fetch_all(sql, {"schema": schema, "table_name": tabla}) if sql else []
-            cache[(schema, tabla)] = native_table_ddl(rows)
+            cache[(schema, tabla)] = table_ddl(source, tabla, schema)
         return cache[(schema, tabla)]
 
     def get_columns_charset_collation(
@@ -268,16 +272,15 @@ class AsyncCatalogFacade:
 
     async def get_ddl(self, tabla: str, *, schema: str | None = None) -> str:
         """Ver :meth:`SyncCatalogFacade.get_ddl`."""
-        if self.db_type in _MYSQL:
-            snapshot = await self._snapshot(Kind.COLUMNS, Kind.PRIMARY_KEYS, schema=schema)
-            return mysql_table_ddl(tabla, snapshot.columns(tabla), snapshot.primary_key(tabla))
+        return (await self.get_table_ddl(tabla, schema=schema)).text
+
+    async def get_table_ddl(self, tabla: str, *, schema: str | None = None) -> TableDdlMeta:
+        """Ver :meth:`SyncCatalogFacade.get_table_ddl`."""
         source = self.metadata_source
         schema = source.dialect.normalize_name(schema) if schema else await source.current_schema()
         cache = _ddl_cache(self)
         if (schema, tabla) not in cache:
-            sql = native_table_ddl_sql(self.db_type)
-            rows = await source.executor.fetch_all(sql, {"schema": schema, "table_name": tabla}) if sql else []
-            cache[(schema, tabla)] = native_table_ddl(rows)
+            cache[(schema, tabla)] = await atable_ddl(source, tabla, schema)
         return cache[(schema, tabla)]
 
     async def get_columns_charset_collation(

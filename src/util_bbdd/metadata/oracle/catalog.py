@@ -21,6 +21,7 @@ import re
 from collections.abc import Sequence
 from typing import Any
 
+from .._schema_objects import OBJECT_COUNTS_SQL, SEQUENCES_SQL, TRIGGER_SOURCES_SQL, TRIGGERS_SQL, SchemaObjectsParser
 from ..contracts import CatalogQuery
 from ..model import (
     CheckMeta,
@@ -166,6 +167,10 @@ _SQL: dict[Kind, tuple[str, str | None]] = {
         "(SELECT value FROM nls_database_parameters WHERE parameter = 'NLS_SORT') FROM dual",
         None,
     ),
+    Kind.TRIGGERS: (TRIGGERS_SQL["oracle"], None),
+    Kind.TRIGGER_SOURCES: (TRIGGER_SOURCES_SQL["oracle"], None),
+    Kind.SEQUENCES: (SEQUENCES_SQL["oracle"], None),
+    Kind.OBJECT_COUNTS: (OBJECT_COUNTS_SQL["oracle"], None),
 }
 
 
@@ -235,7 +240,7 @@ def _grouped(rows: Sequence[Sequence[Any]]) -> dict[tuple[str, str], list[Sequen
     return groups
 
 
-class OracleCatalog:
+class OracleCatalog(SchemaObjectsParser):
     """:class:`~util_bbdd.metadata.contracts.VersionedCatalogDialect` de Oracle (12c+; 11g con :class:`Oracle11Catalog`)."""
 
     name = "oracle"

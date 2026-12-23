@@ -37,7 +37,8 @@ flowchart TD
 | `get_columns` | `(tabla)` | Columnas de una tabla o vista | `list[ColumnMeta]` |
 | `get_primary_keys` | `(tabla)` | Clave primaria | `PrimaryKeyMeta \| None` |
 | `get_foreign_keys` / `get_unique_constraints` / `get_indices` | `(tabla)` | Claves foráneas, UNIQUE e índices | `list[ForeignKeyMeta]` / `list[UniqueMeta]` / `list[IndexMeta]` |
-| `get_ddl` | `(tabla, *, schema=None)` | `CREATE TABLE` de una tabla: en MySQL/MariaDB desde el snapshot; en el resto, el del motor (una consulta por tabla, cacheada) | `str` |
+| `get_ddl` | `(tabla, *, schema=None)` | `CREATE TABLE` de una tabla: el del motor (`DBMS_METADATA` en Oracle, `SHOW CREATE TABLE` en MySQL y MariaDB, el guardado en SQLite) o, en PostgreSQL y SQL Server, reconstruido con columnas, claves, `CHECK` e índices; en HSQLDB, solo columnas y clave primaria. Una consulta por tabla, cacheada | `str` |
+| `get_table_ddl` | `(tabla, *, schema=None)` | Lo mismo, con la procedencia del texto en `origin` (9.9.0) | `TableDdlMeta` |
 | `get_columns_charset_collation` | `(tabla, *, schema=None)` | Columnas con collation propia: `(columna, charset, collation)` (charset solo en MySQL/MariaDB) | `list[tuple]` |
 | `get_view_ddl` | `(vista)` | `CREATE VIEW … AS` + definición | `str` |
 | `get_routine_ddl` | `(rutina, tipo_rutina)` | Definición de una rutina | `str` |
