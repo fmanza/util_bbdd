@@ -1,0 +1,115 @@
+"""Vistas y rutinas del script de nivelación, con su definición original.
+
+Separado de ``sql_reporter`` en 9.9.2 (división de ficheros grandes) sin cambios en el script generado.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Literal
+
+from ._base import DdlNormalizer
+from ._sql_syntax import SqlSyntax
+
+if TYPE_CHECKING:
+    from util_bbdd.comparar.models import RoutineDiff, ViewDiff
+
+    from ._sql_source import SourceSchema
+
+
+class DefinitionSql:
+    """``CREATE``/``DROP`` de vistas y rutinas."""
+
+    def __init__(self, sql: SqlSyntax, src: SourceSchema) -> None:
+        self._sql = sql
+        self._src = src
+
+    # ------------------------------------------------------------------
+    # Vistas
+    # ------------------------------------------------------------------
+
+    def _build_view_create_sql(self, view_name: str, raw_ddl: str, or_replace: bool = False) -> str:
+        """``CREATE [OR REPLACE] VIEW`` con el cuerpo original de la vista, sin punto y coma final.
+
+        En el mismo motor, si el catálogo da la sentencia ``CREATE VIEW`` entera (SQL Server, SQLite), se usa tal cual;
+        si no, se rehace la cabecera y se conserva la lista de columnas que tuviera.
+
+        Args:
+            view_name: Nombre de la vista (sin comillas).
+            raw_ddl: DDL crudo procedente de ``ViewDiff.source_definition``.
+            or_replace: Si ``True`` genera ``CREATE OR REPLACE VIEW``. SQL Server y SQLite no lo tienen: se elimina antes
+                la vista.
+        """
+        original: str = self._src.original(raw_ddl).rstrip(";").rstrip()
+        columns, body = DdlNormalizer.split_view(original)
+        if self._src.same_engine and self._sql.dialect in ("sqlserver", "sqlite") and body != original:
+            return original
+        header = (
+            "CREATE OR REPLACE VIEW"
+            if or_replace and self._sql.dialect not in ("sqlserver", "sqlite")
+            else "CREATE VIEW"
+        )
+        return f"{header} {self._sql.quote(view_name)}{f' {columns}' if columns else ''} AS\n{body}"
+
+    def render_view_diffs(self, view_diffs: tuple[ViewDiff, ...]) -> list[str]:
+        lines: list[str] = []
+        for vd in view_diffs:
+            lines.extend(self._render_single_view_diff(vd))
+        return lines
+
+    def _render_single_view_diff(self, vd: ViewDiff) -> list[str]:
+        drop_tpl: str = SqlSyntax.DROP_VIEW.get(self._sql.dialect, SqlSyntax.DROP_VIEW["generic"])
+
+        if vd.status == "removed":
+            return [drop_tpl.format(name=self._sql.quote(vd.view_name)), ""]
+
+        if vd.status == "added" and not vd.source_definition:
+            return [
+                f"-- {self._sql.t('sql.new_view', view=vd.view_name)}",
+                f"-- {self._sql.t('sql.definition_unavailable')}",
+                f"-- CREATE VIEW {vd.view_name} AS {self._sql.t('sql.placeholder.source_definition')};",
+                "",
+            ]
+        if not vd.source_definition:
+            return [f"-- {self._sql.t('sql.view_modified_no_definition', view=vd.view_name)}", ""]
+
+        modified = vd.status == "modified"
+        create = f"{self._build_view_create_sql(vd.view_name, vd.source_definition, or_replace=modified)};"
+        drop = [drop_tpl.format(name=self._sql.quote(vd.view_name))]
+        if self._sql.dialect == "sqlserver":  # CREATE VIEW tiene que ser la primera sentencia de su lote (C-7)
+            return [*(drop if modified else []), "GO", create.removesuffix(";"), "GO", ""]
+        return [*(drop if modified and self._sql.dialect == "sqlite" else []), create, ""]
+
+    # ------------------------------------------------------------------
+    # Rutinas
+    # ------------------------------------------------------------------
+
+    def render_routine_diffs(self, routine_diffs: tuple[RoutineDiff, ...]) -> list[str]:
+        lines: list[str] = []
+        for rd in routine_diffs:
+            lines.extend(self._render_single_routine_diff(rd))
+        return lines
+
+    def _render_single_routine_diff(self, rd: RoutineDiff) -> list[str]:
+        drop_tpl: str = self._sql.localize_template(
+            SqlSyntax.DROP_ROUTINE.get(self._sql.dialect, SqlSyntax.DROP_ROUTINE["generic"])
+        )
+        rtype: Literal["PROCEDURE", "FUNCTION"] = rd.routine_type  # "PROCEDURE" | "FUNCTION"
+
+        if rd.status == "removed":
+            return [drop_tpl.format(rtype=rtype, name=self._sql.quote_routine(rd.routine_name)), ""]
+
+        if rd.status == "added" and not rd.source_definition:
+            return [
+                f"-- {self._sql.t('sql.new_routine', routine=rd.routine_name, rtype=rtype)}",
+                f"-- {self._sql.t('sql.definition_unavailable')}",
+                "",
+            ]
+        if not rd.source_definition:
+            return [f"-- {self._sql.t('sql.routine_modified_no_definition', routine=rd.routine_name)}", ""]
+
+        # Dialectos sin CREATE OR REPLACE PROCEDURE (mariadb, mysql, sqlserver, generic)
+        # requieren DROP previo para evitar error si la rutina ya existe en destino.
+        lines: list[str] = []
+        if rd.status == "modified" and self._sql.dialect in ("mariadb", "mysql", "sqlserver", "generic"):
+            lines.append(drop_tpl.format(rtype=rtype, name=self._sql.quote_routine(rd.routine_name)))
+        return [*lines, *self._sql.routine_statement(self._src.original(rd.source_definition).rstrip(";").rstrip()), ""]
