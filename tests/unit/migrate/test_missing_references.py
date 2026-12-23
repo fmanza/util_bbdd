@@ -46,6 +46,7 @@ class Target(FakeSource):
 
     def __init__(self, engine: str, *objects: Any, answers: dict[str, list[tuple[Any, ...]]] | None = None) -> None:
         super().__init__(engine)
+        self.charset: str | None = None
         self.collation = "utf8mb4_bin"
         self.by_schema: dict[str, list[Any]] = {"": list(objects)}
         self.asked: list[str] = []
@@ -63,7 +64,7 @@ class Target(FakeSource):
             Kind.TABLES: tuple(o for o in objects if isinstance(o, TableMeta)),
             Kind.VIEWS: (),
             Kind.COLUMNS: tuple(o for o in objects if isinstance(o, ColumnMeta) and (not tables or o.table in tables)),
-            Kind.DATABASE: (DatabaseMeta("1", None, self.collation),),
+            Kind.DATABASE: (DatabaseMeta("1", self.charset, self.collation),),
         }
         return SchemaSnapshot(self.engine, schema or "", {kind: data[kind] for kind in kinds})
 

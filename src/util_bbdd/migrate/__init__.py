@@ -153,6 +153,7 @@ from .ir.models import (
     CanonicalView,
     ExecutionResult,
     KeptObject,
+    LongKey,
     MigrationPlan,
     MigrationWarning,
     MissingReference,
@@ -161,6 +162,8 @@ from .ir.models import (
     StatementFailure,
     TargetCheck,
     TargetConflict,
+    TextOrigin,
+    TextSettings,
     UndoneObject,
     UndoReason,
     UndoResult,
@@ -216,6 +219,10 @@ __all__: list[str] = [
     "DatabaseCreationOptions",
     "create_database",
     "database_creation_options",
+    # Charset y collation que tendrán las tablas (9.11.0)
+    "LongKey",
+    "TextOrigin",
+    "TextSettings",
     # Borrado de lo creado (9.11.0)
     "KeptObject",
     "UndoReason",

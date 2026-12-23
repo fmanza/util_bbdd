@@ -29,6 +29,9 @@ from ._trailing_comment import external_fk_reason, join_definitions, one_line, w
 from .mariadb import _topological_sort, _topological_sort_views
 
 # Tipos PG que admiten SERIAL: mapa tipo → variante SERIAL
+#: Tipos con COLLATE.
+_TEXT_TYPE: re.Pattern[str] = re.compile(r"(?:CHARACTER VARYING|CHARACTER|VARCHAR|CHAR|TEXT)\b(?!.*\[)", re.IGNORECASE)
+
 _PG_SERIAL_MAP: dict[str, str] = {
     "SMALLINT": "SMALLSERIAL",
     "INTEGER": "SERIAL",
@@ -69,8 +72,9 @@ class PostgreSQLDDLEmitter:
             al inicio del script (útil para ejecutar en esquemas no públicos).
     """
 
-    def __init__(self, pg_schema: str | None = None) -> None:
+    def __init__(self, pg_schema: str | None = None, pg_collation: str | None = None) -> None:
         self._pg_schema = pg_schema
+        self._pg_collation = pg_collation or None
 
     # ─── API pública ──────────────────────────────────────────────────────────
 
@@ -271,6 +275,8 @@ class PostgreSQLDDLEmitter:
 
     def _emit_regular_column(self, col: CanonicalColumn, table_name: str) -> str:
         parts = [f"    {_dq(col.name)}", col.target_type]
+        if self._pg_collation is not None and _TEXT_TYPE.match(col.target_type):
+            parts.append(f"COLLATE {_dq(self._pg_collation)}")
         parts.append("NOT NULL" if not col.nullable else "NULL")
 
         if col.default is not None:

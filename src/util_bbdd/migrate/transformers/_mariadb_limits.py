@@ -8,6 +8,8 @@ big»). El límite de 65535 bytes por **fila** (suma de columnas) no se comprueb
 
 from __future__ import annotations
 
+from ..charset import BYTES_PER_CHAR
+
 #: Longitud máxima de ``CHAR`` y ``BINARY``.
 FIXED_MAX: int = 255
 #: Bits máximos de ``BIT(n)`` (error 1439 por encima; medido en MariaDB 11.4 y MySQL 8.4, 9.3.0).
@@ -17,7 +19,7 @@ _ROW_BYTES: int = 65535 - 3
 #: Longitud máxima de ``VARBINARY``.
 VARBINARY_MAX: int = _ROW_BYTES
 #: Bytes por carácter de los charsets multibyte de ``charset.VALID_CHARSETS``; el resto son de 1 byte.
-_BYTES_PER_CHAR: dict[str, int] = {"utf8mb4": 4, "utf8": 3, "utf8mb3": 3, "ucs2": 2, "utf16": 4, "utf32": 4}
+_BYTES_PER_CHAR: dict[str, int] = BYTES_PER_CHAR
 
 
 def varchar_max(charset: str = "utf8mb4") -> int:

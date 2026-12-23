@@ -93,7 +93,58 @@ def default_collation(source: Any, charset: str) -> str | None:
     return str(rows[0][0]) if rows and rows[0][0] is not None else None
 
 
+def current_database(source: Any, engine: str) -> str | None:
+    """Base de datos de la conexión; ``None`` si no se sabe."""
+    sql = {
+        "postgresql": "SELECT current_database()",
+        "sqlserver": "SELECT DB_NAME()",
+        "mysql": "SELECT DATABASE()",
+        "mariadb": "SELECT DATABASE()",
+        "oracle": "SELECT SYS_CONTEXT('USERENV', 'CON_NAME') FROM dual",
+    }.get(engine)
+    rows = [] if sql is None else _fetch(source, sql)
+    return str(rows[0][0]) if rows and rows[0][0] is not None else None
+
+
+def collation_charsets(source: Any, engine: str, collation: str | None = None) -> dict[str, set[str]] | None:
+    """Collations del servidor y los charsets con los que valen, en minúsculas; ``None`` si no se sabe.
+
+    MariaDB y MySQL: todas, con su nombre completo y, en MariaDB, también el corto (``uca1400_ai_ci``). PostgreSQL y SQL
+    Server: solo ``collation``, con mayúsculas y minúsculas como está en el catálogo; el charset es ``*`` si vale para
+    cualquiera.
+
+    Args:
+        source: Fuente de metadatos de la conexión.
+        engine: Motor.
+        collation: Collation que se busca (PostgreSQL y SQL Server).
+    """
+    if getattr(source, "executor", None) is None:
+        return None
+    found: dict[str, set[str]] = {}
+    if engine in ("mariadb", "mysql"):
+        rows = _fetch(source, "SELECT * FROM information_schema.COLLATION_CHARACTER_SET_APPLICABILITY")
+        for short, charset, *extra in rows:
+            if charset is not None:
+                for name in (short, *extra[:1]):  # MariaDB ≥ 10.10 añade el nombre completo
+                    found.setdefault(str(name).lower(), set()).add(str(charset).lower())
+        return found
+    if collation is None:
+        return found
+    sql = {
+        "postgresql": "SELECT collname, CASE WHEN collencoding < 0 THEN '*' ELSE pg_encoding_to_char(collencoding) END "
+        "FROM pg_collation WHERE collname = :name AND pg_collation_is_visible(oid)",
+        "sqlserver": "SELECT name, '*' FROM sys.fn_helpcollations() WHERE name = :name",
+    }.get(engine)
+    if sql is None:
+        return None
+    for name, charset in _fetch(source, sql, {"name": collation}):
+        found.setdefault(str(name), set()).add(str(charset))
+    return found
+
+
 __all__: list[str] = [
+    "collation_charsets",
+    "current_database",
     "default_collation",
     "other_visible_schemas",
     "synonym_targets",

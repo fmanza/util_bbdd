@@ -133,6 +133,64 @@ class TargetConflict:
     existing_kind: Literal["table", "view"]
 
 
+TextOrigin = Literal["plan", "server", "database"]
+"""De dónde sale el charset o la collation de las tablas (9.11.0).
+
+- ``plan``: los fija el plan (o el charset sale de la collation que fija).
+- ``server``: la que el servidor tiene por defecto para el charset del plan.
+- ``database``: los de la base de datos de destino.
+"""
+
+
+@dataclass(frozen=True, slots=True)
+class TextSettings:
+    """Charset y collation que tendrán las tablas del plan en el destino (9.11.0).
+
+    Attributes:
+        charset: Charset; ``None`` si el motor no lo separa de la collation (SQL Server) o no se sabe.
+        collation: Collation; ``None`` si no se sabe o no se elige (Oracle).
+        charset_origin: De dónde sale ``charset`` (ver :data:`TextOrigin`).
+        collation_origin: De dónde sale ``collation``.
+        exists: ``False`` si el servidor no tiene ese charset o esa collation, o no van juntos; ``None`` si no se sabe.
+        unicode: ``False`` si algún carácter Unicode no cabe en esas columnas: se rechazará o se perderá al cargar los
+            datos. ``None`` si no se sabe.
+        database_charset: Charset de la base de datos, para compararlo.
+        database_collation: Collation de la base de datos.
+    """
+
+    charset: str | None
+    collation: str | None
+    charset_origin: TextOrigin
+    collation_origin: TextOrigin
+    exists: bool | None
+    unicode: bool | None
+    database_charset: str | None
+    database_collation: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class LongKey:
+    """Clave o índice que pasa del límite de InnoDB con el charset de las tablas (9.11.0; MariaDB y MySQL).
+
+    Attributes:
+        table: Tabla.
+        key: Nombre del índice; ``"PRIMARY"`` en la clave primaria.
+        columns: Columnas.
+        size: Bytes que ocupa la clave.
+        limit: Bytes que admite InnoDB con su tamaño de página habitual (16 KB).
+        effect: ``"rejected"``: el servidor no la crea. ``"truncated"``: MariaDB indexa solo el principio. ``"hash"``:
+            MariaDB crea la clave única con ``USING HASH``, que comprueba los duplicados pero no sirve para buscar por
+            rangos.
+    """
+
+    table: str
+    key: str
+    columns: tuple[str, ...]
+    size: int
+    limit: int
+    effect: Literal["rejected", "truncated", "hash"]
+
+
 @dataclass(frozen=True, slots=True)
 class TargetCheck:
     """Resultado de :meth:`MigrationPlan.check_target` (4.3.0).
@@ -149,6 +207,9 @@ class TargetCheck:
             rechaza muchos objetos con errores que deshacen la transacción.
         missing_references: Claves foráneas a tablas que el plan no crea y que el destino no podría crear (9.11.0).
             ``execute(skip_missing_references=True)`` las omite.
+        database: Base de datos comprobada, si se pidió ``validate_objects`` (9.11.0; en Oracle, el contenedor).
+        text: Charset y collation que tendrán las tablas, si se pidió ``validate_objects`` (9.11.0).
+        long_keys: Claves e índices demasiado largos, si se pidió ``validate_objects`` (9.11.0).
     """
 
     schema: str
@@ -158,6 +219,9 @@ class TargetCheck:
     objects_method: Literal["transaction", "rules"] | None = None
     objects_complete: bool = True
     missing_references: tuple[MissingReference, ...] = ()
+    database: str | None = None
+    text: TextSettings | None = None
+    long_keys: tuple[LongKey, ...] = ()
 
     @property
     def partial(self) -> bool:
@@ -171,8 +235,15 @@ class TargetCheck:
 
     @property
     def ok(self) -> bool:
-        """``True`` sin conflictos, vistas inválidas, objetos rechazados ni referencias que falten."""
-        return not self.conflicts and not self.invalid_views and not self.objects and not self.missing_references
+        """``True`` sin conflictos, vistas inválidas, objetos o claves rechazados, referencias ni collation que falten."""
+        return not (
+            self.conflicts
+            or self.invalid_views
+            or self.objects
+            or self.missing_references
+            or any(key.effect == "rejected" for key in self.long_keys)
+            or (self.text is not None and self.text.exists is False)
+        )
 
 
 UndoReason = Literal[
@@ -248,12 +319,15 @@ class UndoResult:
 __all__: list[str] = [
     "ExecutionResult",
     "KeptObject",
+    "LongKey",
     "MissingReference",
     "ReferenceReason",
     "SkippedStatement",
     "StatementFailure",
     "TargetCheck",
     "TargetConflict",
+    "TextOrigin",
+    "TextSettings",
     "UndoReason",
     "UndoResult",
     "UndoneObject",

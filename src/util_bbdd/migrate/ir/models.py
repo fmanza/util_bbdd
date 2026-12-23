@@ -3,19 +3,22 @@
 from __future__ import annotations
 
 from collections.abc import Iterable, Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any, ClassVar, Literal, Self
 
 from ...progress import ProgressReporter
 from .results import (
     ExecutionResult,
     KeptObject,
+    LongKey,
     MissingReference,
     ReferenceReason,
     SkippedStatement,
     StatementFailure,
     TargetCheck,
     TargetConflict,
+    TextOrigin,
+    TextSettings,
     UndoneObject,
     UndoReason,
     UndoResult,
@@ -743,11 +746,13 @@ class MigrationPlan:
             validate_objects: ``True``: también valida tablas, índices, claves y comentarios (9.7.0). En PostgreSQL y
                 SQL Server los crea todos en una transacción que se deshace, salvo los de las tablas que ya existen, y
                 espera como mucho 5 segundos por un bloqueo. En MySQL, MariaDB y Oracle el DDL no se puede deshacer:
-                no crea nada y solo comprueba las reglas conocidas (``TargetCheck.partial``).
+                no crea nada y solo comprueba las reglas conocidas (``TargetCheck.partial``). Desde 9.11.0 también dice
+                en qué base se ha comprobado (``database``), con qué charset y collation quedarán las tablas (``text``)
+                y, en MariaDB y MySQL, qué claves pasan del límite de InnoDB (``long_keys``).
 
         Returns:
             ``TargetCheck`` con ``conflicts``, ``views``, ``invalid_views``, ``objects`` y ``missing_references``; ``ok``
-            si no hay ninguno.
+            si no hay ninguno, el servidor tiene la collation y ninguna clave larga se rechaza.
 
         Example:
             >>> check = plan.check_target(target_manager)  # doctest: +SKIP
@@ -778,7 +783,17 @@ class MigrationPlan:
         if not validate_objects:
             views = tuple(self.validate_views(target_connection, include_tables=True)) if validate_views else ()
             return TargetCheck(snapshot.schema, conflicts, views, missing_references=missing)
-        return self._check_objects(target_connection, snapshot.schema, conflicts, missing, validate_views)
+        from ...metadata.name_resolution import current_database
+        from .._text_settings import long_keys, resolve_text_settings
+
+        text = resolve_text_settings(self, source, snapshot.schema)
+        check = self._check_objects(target_connection, snapshot.schema, conflicts, missing, validate_views)
+        return replace(
+            check,
+            database=current_database(source, self.target_engine),
+            text=text,
+            long_keys=tuple(long_keys(self, text.charset)),
+        )
 
     def _check_objects(
         self,
@@ -899,12 +914,15 @@ __all__: list[str] = [
     "MigrationPlan",
     "ExecutionResult",
     "KeptObject",
+    "LongKey",
     "MissingReference",
     "ReferenceReason",
     "SkippedStatement",
     "StatementFailure",
     "TargetCheck",
     "TargetConflict",
+    "TextOrigin",
+    "TextSettings",
     "UndoReason",
     "UndoResult",
     "UndoneObject",
