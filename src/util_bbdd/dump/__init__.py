@@ -41,6 +41,7 @@ from ._models import (
     PKSyncResult,
     TableDumpResult,
 )
+from ._plan_excel import write_dump_plan_excel
 from .orchestrator import DumpOrchestrator
 from .reporters import DumpReporter
 
@@ -65,4 +66,5 @@ __all__: list[str] = [
     "PKSyncResult",
     "TableDumpResult",
     "restore_constraints",
+    "write_dump_plan_excel",
 ]
