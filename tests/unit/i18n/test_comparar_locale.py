@@ -205,6 +205,7 @@ def test_key_texts_in_each_language(tmp_path: Path) -> None:
         "ForeignKeys",
         "Vistas",
         "Rutinas",
+        "Comentarios",
     ]
     assert openpyxl.load_workbook(en_paths[0]).sheetnames == [
         "Summary",
@@ -214,6 +215,7 @@ def test_key_texts_in_each_language(tmp_path: Path) -> None:
         "ForeignKeys",
         "Views",
         "Routines",
+        "Comments",
     ]
     es_html = es_paths[1].read_text(encoding="utf-8")
     en_html = en_paths[1].read_text(encoding="utf-8")

@@ -1,9 +1,10 @@
 """Idioma de los resultados: textos visibles y separadores numéricos de informes y documentación (5.10.0).
 
 Los catálogos viven en ``util_bbdd/data/i18n/<locale>/<módulo>.json``: un fichero por módulo dueño de sus textos (``doc``,
-``comparar``, ``dump``, ``audit``, ``analysis``) con claves planas, y ``_format.json`` con los separadores numéricos. La
-clave completa es ``<módulo>.<clave>`` (``"dump.sheet.pk_sync"``). Solo afecta a lo que lee una persona: los datos para
-máquinas (``catalog.json``, front matter, JSON de auditoría, rutas) y las excepciones y logs no se traducen.
+``comparar``, ``dump``, ``migrate``, ``audit``, ``analysis``) con claves planas, ``_format.json`` con los separadores
+numéricos y ``_excel.json`` con los textos del escritor común de hojas (``_core/excel_sheets.py``). La clave completa es
+``<módulo>.<clave>`` (``"dump.sheet.pk_sync"``). Solo afecta a lo que lee una persona: los datos para máquinas
+(``catalog.json``, front matter, JSON de auditoría, rutas) y las excepciones y logs no se traducen.
 
 Las fechas no dependen del idioma: los informes usan ISO 8601 (``2026-11-25 14:30:00``), que se lee igual en todos y no
 tiene la ambigüedad de ``11/12/2026``. Los números sí: ``format_int`` y ``format_decimal`` aplican los separadores del

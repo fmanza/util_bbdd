@@ -30,6 +30,7 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.worksheet import Worksheet
 
+from .._core.excel_sheets import add_autofilter
 from .._core.exceptions import DumpReportError
 from .._core.export_safety import SafeWorkbook
 from .._core.i18n import Translator
@@ -55,7 +56,8 @@ class DumpReporter:
       Solo aparece si ``constraint_reactivation_error`` != None.
     - **Condiciones del motor** (opcional): condiciones de ejecución de origen y destino (``EngineReadinessAdvisor``).
 
-    Las hojas opcionales se añaden siempre al final, para no mover las demás.
+    Las hojas opcionales se añaden siempre al final, para no mover las demás. Las que tienen una fila por tabla, columna o
+    índice llevan autofiltro (9.12.0); en la primera no entra lo que va debajo de las tablas.
     """
 
     logger: ClassVar[logging.Logger] = logging.getLogger(__name__)
@@ -285,6 +287,7 @@ class DumpReporter:
                 self._cell(ws, row, 6, pr.error_msg or "—")
 
         self._autowidth(ws)
+        add_autofilter(ws, columns=len(headers), last_row=len(pk_sync_results) + 1)
 
     # ------------------------------------------------------------------
     # Hoja 5: Auditoría bulk (opcional)
@@ -391,6 +394,7 @@ class DumpReporter:
                 self._cell(ws, row, 5, ir.error_msg or "—")
 
         self._autowidth(ws)
+        add_autofilter(ws, columns=len(headers), last_row=len(index_results) + 1)
 
     # ------------------------------------------------------------------
     # Hoja 1: Auditoría de tablas
@@ -424,6 +428,7 @@ class DumpReporter:
             self._cell(ws, row, 2, self._t(f"consistent_read.{consistent_read}"))
         self._write_constraint_section(ws, constraint_results, len(table_results))
         self._autowidth(ws)
+        add_autofilter(ws, columns=len(headers), last_row=len(table_results) + 1)
 
     # ------------------------------------------------------------------
     # Hoja 2: Tablas faltantes en destino
@@ -451,6 +456,7 @@ class DumpReporter:
                 self._cell(ws, row, 3, self._t("missing_tables.action"))
 
         self._autowidth(ws)
+        add_autofilter(ws, columns=len(headers), last_row=len(missing_tables) + 1)
 
     # ------------------------------------------------------------------
     # Hoja 3: Columnas inexistentes en destino
@@ -492,3 +498,4 @@ class DumpReporter:
                 self._cell(ws, row, 5, self._t("missing_columns.action"))
 
         self._autowidth(ws)
+        add_autofilter(ws, columns=len(headers), last_row=len(missing_col_pairs) + 1)

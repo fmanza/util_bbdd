@@ -1,0 +1,6 @@
+{
+  "yes": "Sí",
+  "no": "No",
+  "empty": "Sin datos",
+  "truncated": " […] (texto cortado: no cabe en una celda de Excel)"
+}

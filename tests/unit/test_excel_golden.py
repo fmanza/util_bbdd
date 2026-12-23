@@ -125,7 +125,14 @@ def _sheet(ws: Worksheet) -> dict[str, Any]:
             if cell.value is None and not cell.has_style:
                 continue
             fill = cell.fill.fgColor.rgb if cell.fill.fill_type else None
-            style = [cell.data_type, fill, cell.font.b, cell.font.i, cell.font.sz, cell.font.color and cell.font.color.rgb]
+            style = [
+                cell.data_type,
+                fill,
+                cell.font.b,
+                cell.font.i,
+                cell.font.sz,
+                cell.font.color and cell.font.color.rgb,
+            ]
             align = [cell.alignment.horizontal, cell.alignment.vertical, cell.alignment.wrap_text]
             cells[cell.coordinate] = [cell.value, *map(_plain, style), *align]
     return {
@@ -146,6 +153,17 @@ def snapshot(path: Path) -> list[dict[str, Any]]:
     return json.loads(json.dumps([_sheet(ws) for ws in openpyxl.load_workbook(path).worksheets]))  # type: ignore[no-any-return]
 
 
+#: Hojas añadidas después de tomar los dorados: siempre detrás de las que había.
+ADDED = {"comparar": {"es": ["Comentarios"], "en": ["Comments"]}, "dump": {"es": [], "en": []}}
+
+#: Rango del autofiltro por hoja, en el orden del libro; ``None`` en las de concepto y valor, notas o varios bloques.
+FILTERS = {
+    "comparar": [None, "A1:G4", "A1:F3", "A1:G2", "A1:G2", "A1:F2", "A1:D2", "A1:E2", None, "A1:D3"],
+    # La primera: solo las tres tablas, no la línea de lectura consistente ni las constraints que van debajo.
+    "dump": ["A1:L4", "A1:C2", "A1:E2", "A1:E2", None, "A1:F2", None, None],
+}
+
+
 @pytest.mark.parametrize("locale", ["es", "en"])
 @pytest.mark.parametrize("kind", sorted(WORKBOOKS))
 def test_existing_sheets_do_not_change(tmp_path: Path, kind: str, locale: str) -> None:
@@ -153,4 +171,35 @@ def test_existing_sheets_do_not_change(tmp_path: Path, kind: str, locale: str) -
     current = snapshot(WORKBOOKS[kind](tmp_path, locale))
     if os.environ.get("UPDATE_EXCEL_GOLDEN"):
         golden.write_bytes((json.dumps(current, ensure_ascii=False, indent=1) + "\n").encode("utf-8"))
-    assert current == json.loads(golden.read_text(encoding="utf-8"))
+    expected = json.loads(golden.read_text(encoding="utf-8"))
+    assert current[: len(expected)] == expected
+    assert [sheet["title"] for sheet in current[len(expected) :]] == ADDED[kind][locale]
+
+
+@pytest.mark.parametrize("kind", sorted(WORKBOOKS))
+def test_autofilter_covers_only_the_rows_of_the_table(tmp_path: Path, kind: str) -> None:
+    sheets = openpyxl.load_workbook(WORKBOOKS[kind](tmp_path, "es")).worksheets
+    assert [ws.auto_filter.ref for ws in sheets] == FILTERS[kind]
+
+
+def test_sheets_without_rows_have_no_autofilter(tmp_path: Path) -> None:
+    path = DumpReporter(tmp_path).generate(
+        table_results=[], missing_tables=[], constraint_results=[], cycles=[], index_results=[], pk_sync_results=[]
+    )
+    assert {ws.auto_filter.ref for ws in openpyxl.load_workbook(path).worksheets} == {None}
+
+
+def test_comments_sheet_shows_both_comments_as_text(tmp_path: Path) -> None:
+    ws = openpyxl.load_workbook(comparison_workbook(tmp_path, "es"))["Comentarios"]
+    assert [[cell.value for cell in row] for row in ws.iter_rows()] == [
+        ["Objeto", "Columna", "Comentario origen", "Comentario destino"],
+        ["users", "email", "=HYPERLINK(1)", "Mail"],
+        ["users", "(tabla)", "Users", None],
+    ]
+    assert ws["C2"].data_type == "s"
+
+
+def test_without_comment_differences_there_is_no_comments_sheet(tmp_path: Path) -> None:
+    diff = SchemaDiff("a", "b", table_diffs=(TableDiff(table_name="t", status="added"),))
+    path = ExcelDiffReporter().render(diff, tmp_path / "d.xlsx")
+    assert "Comentarios" not in openpyxl.load_workbook(path).sheetnames
