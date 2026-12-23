@@ -14,6 +14,7 @@ Salida en la carpeta del formato (``<directorio_salida>/<nombre>/MARKDOWN``)::
     docs/tables/index.md, index-<letra>.md, <slug>.md
     docs/views/…, docs/routines/…
     docs/database/info.md | storage.md | engine-conditions.md
+    docs/database/triggers.md | sequences.md | not-included.md  # 9.9.0
     docs/catalog.json                           # markdown.catalog_json (ADR-006)
     docs/llms.txt, docs/llms-full.txt           # markdown.llms_txt / llms_full_txt
     docs/assets/javascripts/mermaid.min.js      # markdown.mermaid_js
@@ -27,9 +28,13 @@ from contextlib import AbstractContextManager, nullcontext
 from pathlib import Path
 from typing import Any
 
+from ....._core.exceptions import DatabaseException
 from ....._core.i18n import Translator
+from ....._core.sanitize import sanitize_error_message
 from .....analysis.mermaid_er import MermaidRelationshipGraph
+from .....metadata.model import Kind, SchemaSnapshot
 from ....application.ports import DocumentationManagerPort
+from ....application.use_cases.schema_sections import schema_sections_of
 from ....domain.table_filter import TableFilter
 from ..shared.generator_shared import GeneratorInventoryRuntime, GeneratorRoutineRuntime, GeneratorTableRuntime
 from ..shared.print_config_manager import PrintConfigManager
@@ -48,6 +53,7 @@ from ._site_pages import (
     home_page,
     index_page_titles,
     index_pages,
+    schema_section_page,
     storage_page,
 )
 from ._slugs import sort_key, unique_slugs
@@ -56,6 +62,12 @@ from ._trace import TracedObject, TraceEntry, TraceMap, Unmatched, match_columns
 from ._writer import PageEntry, StagedWriter, TextStream, library_version
 
 _ROUTINE_TYPES: frozenset[str] = frozenset({"PROCEDURE", "FUNCTION"})
+#: Página de cada apartado del esquema (9.9.0), relativa a ``docs/``
+_SCHEMA_PAGES: dict[str, str] = {
+    "triggers": "database/triggers.md",
+    "sequences": "database/sequences.md",
+    "scope": "database/not-included.md",
+}
 _FRONT_MATTER_LINES = 4  # "---", JSON, "---", ""
 
 
@@ -127,7 +139,7 @@ class MarkdownGenerator:
         )
         routine_rows = sorted(self._routines(routines, resolved), key=lambda row: (sort_key(row[0]), row[1]))
 
-        records = ObjectRecords(data_provider.get_schema_metadata(kinds=RECORD_KINDS))
+        records = ObjectRecords(data_provider.get_schema_metadata(kinds=RECORD_KINDS), self._checks(data_provider))
         table_filter: TableFilter | None = resolved["filter"]
         # La sesión calcula la frontera al leer el catálogo (5.5.0); otro data_provider puede no tenerla
         frontier: list[str] = list(getattr(data_provider, "frontera", None) or []) if table_filter is not None else []
@@ -162,6 +174,8 @@ class MarkdownGenerator:
                 entries += self._write_tables(writer, ctx, table_rows, records, full, tracer, pages)
                 entries += self._write_views(writer, ctx, view_rows, records, full, tracer, pages)
                 entries += self._write_routines(writer, ctx, routine_rows, records, full, tracer, pages)
+            # Después de todo lo demás: recoge lo que no se haya podido leer
+            self._write_schema_pages(writer, ctx, pages, last=True)
             nav = [(self._t("nav.home"), "index.md"), *sections]
             if tracer.enabled:
                 trace_page = traceability_page(tracer.objects, tracer.unmatched, self._tr)
@@ -534,6 +548,10 @@ class MarkdownGenerator:
                 sections.append((self._t(f"title.{title_key}"), path))
                 writer.write(f"docs/{path}", _join(self._database_page(path, ctx)))
                 pages.append(PageEntry(path, self._manifest_title(title_key), "database", "page"))
+        builder = schema_sections_of(ctx.data_provider)
+        if builder is not None:
+            sections += [(builder.title(key), _SCHEMA_PAGES[key]) for key in builder.keys()]
+        self._write_schema_pages(writer, ctx, pages, last=False)
         inventory = GeneratorInventoryRuntime.build_summary_rows_from_entities(
             tables=list(tables),
             views=list(views),
@@ -554,6 +572,25 @@ class MarkdownGenerator:
         home_title = plain_text(self._manifest_title("home", database=self.database))
         pages.append(PageEntry("index.md", home_title, "home", "home"))
         return lines, sections
+
+    @staticmethod
+    def _write_schema_pages(writer: StagedWriter, ctx: PageContext, pages: list[PageEntry], *, last: bool) -> None:
+        """Páginas de triggers y secuencias o, con ``last``, «Qué no incluye este documento» (9.9.0)."""
+        builder = schema_sections_of(ctx.data_provider)
+        for key in builder.keys() if builder is not None else ():
+            if builder is None or (key == "scope") is not last:
+                continue
+            section = builder.build(key)
+            writer.write(f"docs/{_SCHEMA_PAGES[key]}", _join(schema_section_page(section)))
+            pages.append(PageEntry(_SCHEMA_PAGES[key], plain_text(section.title), "database", "page"))
+
+    def _checks(self, data_provider: DocumentationManagerPort) -> SchemaSnapshot | None:
+        """``CHECK`` de ``catalog.json``; si no se pueden leer, el catálogo no los lleva y la página lo dice."""
+        try:
+            return data_provider.get_schema_metadata(kinds=frozenset({Kind.CHECKS}))
+        except DatabaseException as error:
+            self.logger.warning(f"⚠️ Restricciones CHECK no disponibles: {sanitize_error_message(error)}")
+            return None
 
     def _database_page(self, path: str, ctx: PageContext) -> list[str]:
         provider = ctx.data_provider

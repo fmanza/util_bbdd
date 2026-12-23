@@ -114,3 +114,27 @@ Fase recortable: si se deja fuera, F2 ya informa de que existen.
 ## Veredicto: GO_CONDICIONAL
 
 Condiciones: migrate 9.7.0 publicada, DOC-D1 a DOC-D3 aprobadas y DDL ejecutable en PostgreSQL, SQL Server, MySQL y MariaDB.
+
+# Decisiones y medidas (2026-12-23)
+
+| Decisión | Respuesta |
+|---|---|
+| DOC-D1 | Quitar el valor de `AUTO_INCREMENT` del DDL |
+| DOC-D2 | Triggers y secuencias, con el cuerpo del trigger como opción apagada |
+| DOC-D3 | **Todo activado por defecto**, triggers y secuencias incluidos |
+| DDL de PostgreSQL y SQL Server | Una consulta por schema |
+| DDL de MySQL y MariaDB | `SHOW CREATE TABLE`, una por tabla |
+| `tables_all.html` | Filas como datos en una sola página, no dividirla: la búsqueda, el orden y la exportación trabajan sobre todas las filas |
+| Excel | Limitar el recorrido a las celdas de la fila |
+
+| Medida | Antes | Después |
+|---|---|---|
+| DDL PostgreSQL, 800 tablas (0 / 20 ms) | 0,64 / 17,5 s | 0,10 / 0,12 s |
+| DDL SQL Server, 400 tablas | 2,59 / 11,9 s | 1,74 / 1,77 s |
+| `SHOW CREATE TABLE` en MariaDB, 400 tablas | sin consultas | 0,24 / 8,6 s |
+| Página de columnas, 800 tablas (prototipo) | 16 MB, 2,5 s | 2,2 MB, 0,07 s |
+| Excel, 800 tablas y 400 vistas (prototipo) | 9,5 s | 6,8 s |
+
+**Comprobado con el código final**: página de columnas 2,1 MB con 800 tablas (19.200 filas; búsqueda, orden, paginación y
+exportación probadas en el navegador integrado); Excel 7,0 s con cinco hojas más, y las 400.125 celdas iguales en valor y
+formato a las del recorrido anterior.

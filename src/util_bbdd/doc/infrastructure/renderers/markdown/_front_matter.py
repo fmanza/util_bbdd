@@ -14,7 +14,7 @@ import json
 from collections.abc import Collection
 from typing import Any, Protocol
 
-from .....metadata.model import ColumnMeta, Kind, RoutineMeta, SchemaSnapshot, ViewMeta
+from .....metadata.model import ColumnMeta, IndexMeta, Kind, RoutineMeta, SchemaSnapshot, ViewMeta
 
 #: Tipos de objeto que el registro necesita del snapshot
 RECORD_KINDS: frozenset[Kind] = frozenset(
@@ -68,10 +68,12 @@ class ObjectRecords:
 
     Args:
         snapshot: Snapshot con :data:`RECORD_KINDS` cargados.
+        checks: Snapshot con ``Kind.CHECKS`` (9.9.0); ``None`` si no se pudo leer: el registro no los lleva.
     """
 
-    def __init__(self, snapshot: SchemaSnapshot) -> None:
+    def __init__(self, snapshot: SchemaSnapshot, checks: SchemaSnapshot | None = None) -> None:
         self._snapshot = snapshot
+        self._checks = checks
         self.engine: str = snapshot.engine
         self.schema: str = snapshot.schema
         # FK entrantes por tabla referenciada (en minúsculas): ids de las tablas hijas, ordenados
@@ -156,7 +158,26 @@ class ObjectRecords:
                 for i in sorted(snapshot.indexes(name), key=lambda i: (i.name, i.columns))
             ],
         }
-        return _with_hash(record)
+        return self._with_details(name, _with_hash(record))
+
+    def _with_details(self, name: str, record: dict[str, Any]) -> dict[str, Any]:
+        """``checks`` y detalle de los índices (9.9.0), **fuera de** ``hash``.
+
+        Con ellos dentro, la primera generación tras actualizar marcaría como modificadas tablas que no han cambiado.
+        """
+        indexes = sorted(self._snapshot.indexes(name), key=lambda i: (i.name, i.columns))
+        details: dict[str, Any] = {
+            "indexes": [
+                {**published, **_index_details(index)}
+                for published, index in zip(record["indexes"], indexes, strict=True)
+            ]
+        }
+        if self._checks is not None:
+            details["checks"] = [
+                {"name": check.name, "expression": check.expression}
+                for check in sorted(self._checks.checks(name), key=lambda c: (c.name, c.expression))
+            ]
+        return {**record, **details}
 
     def view(self, name: str, comment: str) -> dict[str, Any]:
         """Registro de una vista: columnas y hash de su definición."""
@@ -180,6 +201,17 @@ class ObjectRecords:
             "definition_hash": sha256_text("\n".join(r.definition or "" for r in overloads)) if overloads else None,
         }
         return _with_hash(record)
+
+
+def _index_details(index: IndexMeta) -> dict[str, Any]:
+    """Orden, prefijo, ``INCLUDE`` y predicado de un índice; solo lo que tenga."""
+    details: dict[str, Any] = {
+        "descending": list(index.descending),
+        "prefix_lengths": list(index.prefix_lengths),
+        "include": list(index.include),
+        "predicate": index.predicate,
+    }
+    return {key: value for key, value in details.items() if value}
 
 
 def _with_hash(record: dict[str, Any]) -> dict[str, Any]:

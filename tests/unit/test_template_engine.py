@@ -1,10 +1,13 @@
 """Unit tests for the standalone Jinja2 template engine."""
 
+import json
+
 from pathlib import Path
 
 from util_bbdd.doc.infrastructure.renderers.shared.template_engine import (
     TemplateEngine,
     header_key,
+    js_json,
     routine_label,
     status_class,
 )
@@ -91,7 +94,16 @@ def test_template_engine_autoescapes_html_payloads_in_j2_templates() -> None:
     assert "<script>alert(1)</script>" not in rendered
     assert "<img src=x onerror=alert(2)>" not in rendered
     assert "&lt;script&gt;alert(1)&lt;/script&gt;" in rendered
-    assert "&lt;img src=x onerror=alert(2)&gt;" in rendered
+    # 9.9.0: las filas son datos del script; nada en ellas puede cerrar la etiqueta ni salir de su cadena
+    assert r"\u003cimg src=x onerror=alert(2)\u003e" in rendered
+
+
+def test_rows_as_json_survive_hostile_values() -> None:
+    values = ["</script><script>x", "<!--", "a\u2028b", 'c"\\', "é&", None]
+    text = str(js_json([values]))
+
+    assert not set("<>&\u2028") & set(text)
+    assert json.loads(text) == [values]
 
 
 def test_template_engine_filters_normalize_values() -> None:

@@ -8,9 +8,12 @@ no por tabla) y presenta lo mismo en todos los motores. Formas (texto, ``""`` si
 - tablas ``(nombre, comentario, collation)`` · vistas ``(nombre, comentario)`` · routines ``(nombre, tipo, comentario)``
   (una sobrecarga se nombra con su firma: ``f(a integer)``);
 - columnas ``(campo, tipo declarado, nulo YES/NO, por defecto, generación, comentario)``; la generación es
-  ``IDENTITY (ALWAYS|BY DEFAULT)`` o ``CALCULADA: <expresión>``;
+  ``IDENTITY (ALWAYS|BY DEFAULT)`` (con ``START WITH … INCREMENT BY …`` si no son 1 y 1), ``CALCULADA: <expresión>`` o
+  ``ON UPDATE <expresión>`` (9.9.0);
 - PK ``(columna,)`` · FK ``(restricción, columna, tabla ref., columna ref., ON DELETE, ON UPDATE)`` por par de
-  columnas · UNIQUE ``(restricción, columna)`` · índices ``(índice, columna o expresión, Sí/No, método)``;
+  columnas · UNIQUE ``(restricción, columna)`` · CHECK ``(restricción, expresión)`` · índices ``(índice, columna o
+  expresión, Sí/No, método y detalle)``: el detalle es ``DESC`` y el prefijo de esa columna, ``INCLUDE`` y ``WHERE``
+  (9.9.0);
 - parámetros ``(modo, nombre, tipo, por defecto, posición)``.
 
 ``CALCULADA`` y ``Sí``/``No`` salen en el idioma del ``Translator`` que se pase (español por defecto, 5.10.0).
@@ -19,11 +22,26 @@ no por tabla) y presenta lo mismo en todos los motores. Formas (texto, ``""`` si
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any
 
+from ...._core.exceptions import DatabaseException
 from ...._core.i18n import Translator
-from ....metadata.model import ColumnMeta, Kind, RoutineMeta, SchemaSnapshot, ViewMeta
+from ....metadata.model import (
+    UNKNOWN_EXPRESSION,
+    ColumnMeta,
+    IdentityMeta,
+    IndexMeta,
+    Kind,
+    ObjectCountMeta,
+    RoutineMeta,
+    SchemaSnapshot,
+    SequenceMeta,
+    TableDdlMeta,
+    TriggerMeta,
+    TriggerSourceMeta,
+    ViewMeta,
+)
 
 Row = tuple[Any, ...]
 
@@ -32,12 +50,32 @@ def _text(value: Any) -> str:
     return "" if value is None else str(value)
 
 
-def _generation(column: ColumnMeta, translator: Translator) -> str:
+def _generation(column: ColumnMeta, identity: IdentityMeta | None, translator: Translator) -> str:
     if column.identity:
-        return f"IDENTITY ({column.identity.upper()})"
+        text = f"IDENTITY ({column.identity.upper()})"
+        if identity is None or identity.start is None or (identity.start, identity.increment) == (1, 1):
+            return text
+        return f"{text} START WITH {identity.start} INCREMENT BY {identity.increment}"
     if column.generated:
         return translator.t("doc.catalog.generated", expression=column.generated)
-    return ""
+    return f"ON UPDATE {column.on_update}" if column.on_update else ""
+
+
+def _index_detail(index: IndexMeta, position: int, translator: Translator) -> str:
+    """Método del índice y lo que lo distingue de otro con las mismas columnas (9.9.0)."""
+    parts = [_text(index.method)]
+    if any(index.descending[position : position + 1]):
+        parts.append("DESC")
+    prefix = next(iter(index.prefix_lengths[position : position + 1]), None)
+    if prefix:
+        parts.append(translator.t("doc.catalog.index_prefix", length=prefix))
+    if index.include:
+        parts.append(f"INCLUDE ({', '.join(index.include)})")
+    if index.predicate == UNKNOWN_EXPRESSION:  # SQLite solo dice que lo tiene
+        parts.append(translator.t("doc.catalog.index_partial"))
+    elif index.predicate:
+        parts.append(f"WHERE {index.predicate}")
+    return " · ".join(part for part in parts if part)
 
 
 class CatalogRows:
@@ -62,8 +100,13 @@ class CatalogRows:
     def tables(self) -> list[Row]:
         return [(t.name, _text(t.comment), _text(t.collation)) for t in self._snapshot(Kind.TABLES).tables()]
 
-    def views(self) -> list[Row]:
-        return [(v.name, _text(v.comment)) for v in self._snapshot(Kind.VIEWS).views() if not v.materialized]
+    def views(self, translator: Translator | None = None) -> list[Row]:
+        """Vistas; las materializadas (9.9.0) lo dicen delante del comentario."""
+        mark = (translator or Translator()).t("doc.catalog.materialized")
+        return [
+            (v.name, f"{mark} {_text(v.comment)}".rstrip() if v.materialized else _text(v.comment))
+            for v in self._snapshot(Kind.VIEWS).views()
+        ]
 
     def routines(self) -> list[Row]:
         return [(name, kind, _text(r.comment)) for (name, kind), group in self._routines().items() for r in group[:1]]
@@ -90,18 +133,36 @@ class CatalogRows:
         return found[0] if found else None
 
     # ── tablas y vistas ──────────────────────────────────────────────────────
+    def table_ddl(self, table: str) -> TableDdlMeta | None:
+        """``CREATE TABLE`` leído con el schema entero; ``None`` si el motor no lo da por lotes (9.9.0)."""
+        return self._snapshot(Kind.TABLE_DDL).table_ddl(table)
+
+    def _identity(self, table: str, columns: Sequence[ColumnMeta]) -> dict[str, IdentityMeta]:
+        """Inicio e incremento por columna; solo se consulta si la tabla tiene alguna identidad.
+
+        Si esa lectura falla, la columna sale como hasta 9.8.0 (``IDENTITY (ALWAYS)``): el dato no se inventa.
+        """
+        if not any(column.identity for column in columns):
+            return {}
+        try:
+            return {item.column: item for item in self._snapshot(Kind.IDENTITY).identity(table)}
+        except DatabaseException:
+            return {}
+
     def columns(self, table: str, translator: Translator | None = None) -> list[Row]:
         tr = translator or Translator()
+        columns = self._snapshot(Kind.COLUMNS).columns(table)
+        identity = self._identity(table, columns)
         return [
             (
                 c.name,
                 c.data_type,
                 "YES" if c.nullable else "NO",
                 "" if c.identity else _text(c.default),
-                _generation(c, tr),
+                _generation(c, identity.get(c.name), tr),
                 _text(c.comment),
             )  # fmt: skip
-            for c in self._snapshot(Kind.COLUMNS).columns(table)
+            for c in columns
         ]
 
     def primary_keys(self, table: str) -> list[Row]:
@@ -122,10 +183,27 @@ class CatalogRows:
         tr = translator or Translator()
         yes, no = tr.t("doc.common.yes"), tr.t("doc.common.no")
         return [
-            (index.name, column, yes if index.unique else no, _text(index.method))
+            (index.name, column, yes if index.unique else no, _index_detail(index, position, tr))
             for index in self._snapshot(Kind.INDEXES).indexes(table)
-            for column in index.columns
+            for position, column in enumerate(index.columns)
         ]
+
+    def checks(self, table: str) -> list[Row]:
+        """Restricciones ``CHECK`` ``(nombre, expresión)`` (9.9.0)."""
+        return [(c.name, c.expression) for c in self._snapshot(Kind.CHECKS).checks(table)]
+
+    # ── objetos del esquema (9.9.0) ──────────────────────────────────────────
+    def triggers(self) -> tuple[TriggerMeta, ...]:
+        return self._snapshot(Kind.TRIGGERS).triggers()
+
+    def trigger_sources(self) -> tuple[TriggerSourceMeta, ...]:
+        return self._snapshot(Kind.TRIGGER_SOURCES).trigger_sources()
+
+    def sequences(self) -> tuple[SequenceMeta, ...]:
+        return self._snapshot(Kind.SEQUENCES).sequences()
+
+    def object_counts(self) -> tuple[ObjectCountMeta, ...]:
+        return self._snapshot(Kind.OBJECT_COUNTS).object_counts()
 
     def view_ddl(self, view: str) -> str:
         if self._views_by_name is None:  # P-03: un índice en lugar de recorrer todas las vistas en cada vista
@@ -136,7 +214,8 @@ class CatalogRows:
         definition = _text(found.definition if found else None).strip()
         if not definition or definition[:6].upper() == "CREATE":
             return definition
-        return f"CREATE VIEW {found.name if found else view} AS\n{definition}"
+        kind = "MATERIALIZED VIEW" if found and found.materialized else "VIEW"
+        return f"CREATE {kind} {found.name if found else view} AS\n{definition}"
 
     # ── routines ─────────────────────────────────────────────────────────────
     def routine_ddl(self, name: str, routine_type: str) -> str:

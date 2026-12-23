@@ -26,9 +26,12 @@ from docx.text.run import Run
 from ...._core.exceptions import DatabaseException, DocumentationConfigError
 from ...._core.export_safety import safe_text
 from ...._core.i18n import Translator
+from ...._core.sanitize import sanitize_error_message
 from ....analysis.graphviz_ext import GraphvizRelationshipGraphExt
 from ...application.ports import DocumentationManagerPort, HeadersConfig
 from ...application.use_cases.engine_conditions import EngineConditionsSectionBuilder
+from ...application.use_cases.schema_sections import schema_sections_of
+from ...domain.models import SchemaSection
 from ..runtime.headers_runtime import DocumentationHeadersRuntime
 from .shared.diagram_legend import (
     build_diagram_legend_payload,
@@ -324,6 +327,9 @@ class WordGenerator:
             if config.include_engine_conditions and idx == total_chunks:
                 self._add_engine_conditions_section(document=document, data_provider=data_provider)
 
+            if idx == total_chunks:
+                self._add_schema_sections(document=document, data_provider=data_provider)
+
             target_file: Path = self._build_output_file_for_chunk(output_file, idx, total_chunks)
             document.save(str(target_file))
             self.logger.info(f"✅ Documento Word generado: {target_file}")
@@ -547,10 +553,11 @@ class WordGenerator:
             (3, lambda: self._add_foreign_keys_section(document, tabla, data_provider)),
             (4, lambda: self._add_unique_constraints_section(document, tabla, data_provider)),
             (5, lambda: self._add_indices_section(document, tabla, data_provider)),
+            (6, lambda: self._add_checks_section(document, tabla, data_provider)),
         ]
 
         for idx, metodo in secciones:
-            if section_flags[idx]:
+            if idx < len(section_flags) and section_flags[idx]:
                 metodo()
 
         # Solo tablas: insertar diagrama con salto de página
@@ -990,12 +997,24 @@ class WordGenerator:
         self, document: Document, tabla: str, data_provider: DocumentationManagerPort, is_view: bool = False
     ) -> None:
         """Agrega la sección DDL"""
-        ddl: str = data_provider.get_view_ddl(tabla) if is_view else data_provider.get_ddl(tabla)
-        text_ddl: str = ddl if ddl is not None else ""
+        if is_view:
+            text_ddl: str = data_provider.get_view_ddl(tabla) or ""
+        else:
+            try:
+                text_ddl = data_provider.get_ddl(tabla) or ""
+            except DatabaseException as error:  # el documento sigue y dice qué falta (DOC-7)
+                message = self._tr.t("doc.error.table_ddl", error=sanitize_error_message(error))
+                self._add_empty_section(document, "DDL", f"⚠️ {message}")
+                return
 
         document.add_heading("DDL", level=2)
+        self._add_code(document, text_ddl)
+
+    @staticmethod
+    def _add_code(document: Document, code: str) -> None:
+        """Texto de código en letra de ancho fijo."""
         paragraph: Paragraph = document.add_paragraph()
-        run: Run = paragraph.add_run(safe_text(text_ddl))
+        run: Run = paragraph.add_run(safe_text(code))
         run.font.name = "Courier New"
         run.font.size = Pt(10.5)
         paragraph.style = "No Spacing"
@@ -1032,6 +1051,8 @@ class WordGenerator:
                     charset_headers = [self._tr.t("doc.col.column"), "Charset", "Collation"]
                     charset_rows = [[row[0], row[1] or "", row[2] or ""] for row in charset_info]
                     self._add_table(document, section_charset, charset_headers, charset_rows)
+                elif charset_info is None:
+                    self._add_empty_section(document, section_charset, f"{self._tr.t('doc.error.charset_unread')}.")
                 else:
                     self._add_empty_section(document, section_charset, f"{self._tr.t('doc.empty.charset')}.")
             except DatabaseException as e:
@@ -1039,7 +1060,7 @@ class WordGenerator:
                 self._add_empty_section(
                     document,
                     section_charset,
-                    self._tr.t("doc.error.charset", error=str(e)),
+                    self._tr.t("doc.error.charset", error=sanitize_error_message(e)),
                 )
 
     def _add_primary_keys_section(
@@ -1123,7 +1144,7 @@ class WordGenerator:
             self._add_empty_section(
                 document=document,
                 title=self._tr.t("doc.section.database_info_error"),
-                message=self._tr.t("doc.error.info", error=error),
+                message=self._tr.t("doc.error.info", error=sanitize_error_message(error)),
             )
 
     def __render_database_info_to_document(self, document: Document, info_data: list[list[str]]) -> None:
@@ -1177,6 +1198,32 @@ class WordGenerator:
                 data=[list(row) for row in section.rows],
             )
 
+    def _add_schema_sections(self, document: Document, data_provider: DocumentationManagerPort) -> None:
+        """Triggers, secuencias y «Qué no incluye este documento» (9.9.0), al final del último documento."""
+        builder = schema_sections_of(data_provider)
+        for key in builder.keys() if builder else ():
+            section = cast(Any, builder).build(key)
+            document.add_page_break()
+            document.add_heading(safe_text(section.title), level=1)
+            if section.rows:
+                self._add_table(document, section.title, list(section.headers), list(section.rows))
+            for notice in section.notices:
+                document.add_paragraph(safe_text(notice))
+            for title, code in section.code:
+                document.add_heading(safe_text(title), level=2)
+                self._add_code(document, code)
+
+    def _add_checks_section(self, document: Document, tabla: str, data_provider: DocumentationManagerPort) -> None:
+        """Agrega las restricciones ``CHECK`` de la tabla (9.9.0)."""
+        builder = schema_sections_of(data_provider)
+        if builder is None:
+            return
+        section: SchemaSection = builder.checks([tabla])
+        if section.rows:
+            self._add_table(document, section.title, list(section.headers), list(section.rows))
+        else:
+            self._add_empty_section(document, section.title, " ".join(section.notices))
+
     def _add_storage_inventory_section(self, document: Document, data_provider: DocumentationManagerPort) -> None:
         """Agrega al final un resumen de almacenamiento físico/tablespaces."""
         document.add_page_break()
@@ -1188,7 +1235,7 @@ class WordGenerator:
             self._add_empty_section(
                 document=document,
                 title=self._tr.t("doc.storage.inventory_title"),
-                message=self._tr.t("doc.storage.error.report", error=error),
+                message=self._tr.t("doc.storage.error.report", error=sanitize_error_message(error)),
             )
             return
 

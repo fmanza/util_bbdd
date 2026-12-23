@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Collection
+from collections.abc import Collection, Iterable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
@@ -11,7 +11,7 @@ from ...audit.readiness import ReadinessFindingView, ReadinessReportView
 from ...metadata.model import ALL_KINDS, Kind, SchemaSnapshot
 
 if TYPE_CHECKING:
-    from ..domain.models import EngineConditionsSection
+    from ..domain.models import EngineConditionsSection, SchemaSection
 
 HeadersConfig = dict[str, Any]
 ConnectionParams = dict[str, Any]
@@ -112,6 +112,29 @@ class EngineConditionsPort(Protocol):
     """Sección «Condiciones del motor» ya preparada (opcional en ``data_provider``: la cumple ``DocumentationSession``)."""
 
     def get_engine_conditions(self) -> EngineConditionsSection: ...
+
+
+@runtime_checkable
+class SchemaSectionsPort(Protocol):
+    """Apartados del esquema ya preparados (9.9.0; opcional en ``data_provider``: la cumple ``DocumentationSession``)."""
+
+    def schema_sections(self) -> SchemaSectionsBuilderPort: ...
+
+
+class SchemaSectionsBuilderPort(Protocol):
+    """Lo que usan los renderers de ``SchemaSectionsBuilder``."""
+
+    def keys(self) -> tuple[str, ...]: ...
+
+    def title(self, key: str) -> str: ...
+
+    def build(self, key: str) -> SchemaSection: ...
+
+    def checks(self, tables: Iterable[str]) -> SchemaSection: ...
+
+    def indexes(self, tables: Iterable[str], headers: list[str]) -> SchemaSection: ...
+
+    def note_unread(self, kind: str, name: str, error: BaseException) -> None: ...
 
 
 class DocumentationCatalogPort(Protocol):

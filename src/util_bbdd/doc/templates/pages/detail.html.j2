@@ -167,7 +167,7 @@
         {% endfor %}
       </ul>
     {% endif %}
-    {% if entity_kind not in ['almacenamiento', 'condiciones del motor'] %}
+    {% if entity_kind not in ['almacenamiento', 'condiciones del motor', 'esquema'] %}
       <p><strong>{{ t("doc_html.detail.comment") }}</strong> {{ entity.comment or '' }}</p>
       {% if entity.charset_collation %}
         <p><strong>Charset & Collation:</strong> {{ entity.charset_collation }}</p>
@@ -225,6 +225,11 @@
       {% if entity.show_indices %}
         <h4>{{ t("doc_html.detail.indexes") }}</h4>
         {{ ui.render_data_table(headers.INDICES, entity.indices, empty_message=t('doc_html.detail.no_indexes')) }}
+      {% endif %}
+
+      {% if entity.checks %}
+        <h4>{{ entity.checks.title }}</h4>
+        {{ ui.render_data_table(entity.checks.headers, entity.checks.rows, empty_message=entity.checks.message) }}
       {% endif %}
 
       {% if entity.diagram_tabs %}
@@ -467,11 +472,18 @@
       {% endif %}
       {% for section in storage.sections %}
         <div class="storage-card">
+          {% if section.title or section.status %}
           <p><strong>{{ section.title }}</strong>{% if section.status %}{{ ui.render_status_badge(section.status) }}{% endif %}</p>
+          {% endif %}
           {{ ui.render_data_table(section.headers, section.rows, numeric_columns=section.numeric_columns or [], empty_message=section.message) }}
         </div>
       {% endfor %}
     {% endif %}
+
+    {% for block in entity.code_blocks or [] %}
+      <h4>{{ block.title }}</h4>
+      <pre class="sql-block"><code class="language-sql">{{ block.code }}</code></pre>
+    {% endfor %}
   </section>
 {% endblock %}
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 
 from collections.abc import Mapping
@@ -61,6 +62,14 @@ def js_string(value: Any) -> Markup:
     return Markup("".join(_JS_ESCAPES.get(char, char) for char in str(value)))
 
 
+def js_json(value: Any) -> Markup:
+    """Datos como literal JavaScript dentro de un ``<script>``: JSON sin nada que pueda cerrar la etiqueta (9.9.0)."""
+    text: str = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+    for char in "<>&\u2028\u2029":  # solo pueden aparecer dentro de cadenas JSON
+        text = text.replace(char, f"\\u{ord(char):04x}")
+    return Markup(text)
+
+
 class TemplateEngine:
     """Encapsula la carga y renderizado de plantillas Jinja2.
 
@@ -101,6 +110,7 @@ class TemplateEngine:
         environment.filters["status_class"] = status_class
         environment.filters["routine_label"] = self._routine_label
         environment.filters["js_str"] = js_string
+        environment.filters["js_json"] = js_json
         environment.globals["t"] = self._tr.t
         environment.globals["lang"] = self._tr.locale
         return environment

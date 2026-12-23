@@ -405,8 +405,11 @@ def test_documentation_session_caches_manager_metadata_calls(tmp_path: Path) -> 
     assert session.get_primary_keys("users") == [("users_id",)]
     assert session.get_primary_keys("users") == [("users_id",)]
     assert manager.calls == {"get_query_context_database": 1, "get_ddl": 1}
-    # D1: cada tipo de objeto se lee una vez para todo el schema, no por tabla
-    assert manager.loaded == [frozenset({Kind.COLUMNS}), frozenset({Kind.PRIMARY_KEYS})]
+    # D1: cada tipo de objeto se lee una vez para todo el schema, no por tabla. El DDL, también (9.9.0); aquí no viene y
+    # se lee el de la tabla
+    assert manager.loaded == [
+        frozenset({kind}) for kind in (Kind.TABLE_DDL, Kind.COLUMNS, Kind.IDENTITY, Kind.PRIMARY_KEYS)
+    ]
 
 
 def test_documentation_session_metadata_helpers_delegate_successfully(tmp_path: Path) -> None:

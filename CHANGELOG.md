@@ -7,6 +7,47 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+MINOR (9.9.0). `doc`: el documento recoge `CHECK`, triggers, secuencias y el detalle de los índices, dice qué deja fuera, y
+el DDL de las tablas se puede ejecutar.
+
+### Migración
+
+- **Los documentos cambian de aspecto**: hay apartados nuevos activados por defecto y el DDL de MySQL, MariaDB, PostgreSQL y
+  SQL Server es más completo. Para quitarlos: `tablas.checks`, `triggers.imprimir_triggers`,
+  `secuencias.imprimir_secuencias` y `alcance.imprimir_alcance` a `False`.
+- **`get_ddl()` en MySQL y MariaDB** devuelve el texto de `SHOW CREATE TABLE`, sin el valor de `AUTO_INCREMENT`, y hace una
+  consulta por tabla (antes, ninguna).
+- **Markdown**: el `hash` de cada tabla en `catalog.json` no cambia. Por eso `changes.md` no detecta un cambio que solo
+  afecte a un `CHECK` o al detalle de un índice.
+- **Vistas materializadas**: ahora se documentan junto a las vistas, así que su número puede subir.
+- Sin cambios incompatibles en las firmas públicas.
+
+### Added
+
+- **Restricciones `CHECK`**, y en los índices, orden `DESC`, prefijo, `INCLUDE` y condición, en los cuatro formatos.
+- **Triggers y secuencias** del esquema. El código de los triggers, solo con `triggers.cuerpo`.
+- **«Qué no incluye este documento»**: cuántos objetos hay de los tipos que no se detallan.
+- **`get_table_ddl()`** en los gestores síncrono y asíncrono, y `metadata.ddl.table_ddl()`: el DDL y si es del motor o reconstruido.
+- **`Kind.TABLE_DDL`, `TRIGGERS`, `TRIGGER_SOURCES`, `SEQUENCES` y `OBJECT_COUNTS`** (`EXTRA_KINDS`): solo se leen si se
+  piden.
+- **Inicio e incremento de las columnas identidad** y `ON UPDATE` en la columna «Generación».
+
+### Changed
+
+- **Rendimiento, DDL de PostgreSQL y SQL Server**: una consulta por esquema en vez de una por tabla. Con 20 ms de latencia,
+  800 tablas de PostgreSQL pasan de 17,5 a 0,12 s, y 400 de SQL Server, de 11,9 a 1,8 s.
+- **Rendimiento, HTML**: «Todas las tablas y columnas» guarda las filas como datos y solo pinta la página visible. Con 800
+  tablas baja de 15,9 a 2,1 MB; la búsqueda, el orden y la exportación siguen usando todas las filas.
+- **Rendimiento, Excel**: las cabeceras solo recorren sus celdas; mismo contenido y formato.
+
+### Fixed
+
+- **DDL incompleto**: en MySQL y MariaDB solo llevaba columnas y clave primaria; en PostgreSQL y SQL Server no siempre se
+  podía ejecutar. Ahora, en los cinco motores de servidor, crea las mismas tablas al ejecutarlo.
+- **Lo que no se podía leer aparecía como inexistente** (columnas, parámetros, charset, DDL). Ahora se dice.
+- **Mensajes de error en los documentos**: se sanean y no se repiten.
+- **Nombres de fichero del HTML**: se acortan para no superar el límite de ruta de Windows.
+
 MINOR (9.8.0). `comparar`: el script SQL se puede aplicar sin perder nada, se detectan diferencias que antes pasaban por
 iguales y el resultado dice qué no se ha podido comparar.
 

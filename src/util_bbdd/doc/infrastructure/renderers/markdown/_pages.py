@@ -13,8 +13,10 @@ from typing import Any
 
 from ....._core.exceptions import DatabaseException
 from ....._core.i18n import Translator
+from ....._core.sanitize import sanitize_error_message
 from .....analysis.mermaid_er import MermaidErResult
 from ....application.ports import DocumentationManagerPort
+from ....application.use_cases.schema_sections import schema_sections_of
 from ..shared.diagram_summary import build_diagram_summary_line, build_diagram_summary_payload_from_document
 from ..shared.generator_shared import GeneratorRoutineRuntime, GeneratorTabularRuntime
 from ._front_matter import front_matter_data
@@ -119,8 +121,8 @@ def table_page(
     if charset_collation and str(charset_collation).strip():
         lines += [f"**Charset & Collation:** {md_text(charset_collation)}", ""]
     flags: list[bool] = ctx.resolved["table_section_flags"]
-    # Orden y flags de Word: [ddl, columnas, pk, fk, unicas, indices]
-    sections = (_table_ddl, _columns, _primary_keys, _foreign_keys, _unique_constraints, _indices)
+    # Orden y flags de Word: [ddl, columnas, pk, fk, unicas, indices, checks]
+    sections = (_table_ddl, _columns, _primary_keys, _foreign_keys, _unique_constraints, _indices, _checks)
     for enabled, section in zip(flags, sections, strict=False):
         if enabled:
             lines += section(ctx, name)
@@ -134,7 +136,11 @@ def _ddl(ddl: Any) -> list[str]:
 
 
 def _table_ddl(ctx: PageContext, name: str) -> list[str]:
-    return _ddl(ctx.data_provider.get_ddl(name))
+    try:
+        return _ddl(ctx.data_provider.get_ddl(name))
+    except DatabaseException as error:  # la página sigue y dice qué falta (DOC-7)
+        message = ctx.tr.t("doc.error.table_ddl", error=sanitize_error_message(error))
+        return [SECTION_DDL, "", md_text(f"⚠️ {message}"), ""]
 
 
 def _primary_keys(ctx: PageContext, name: str) -> list[str]:
@@ -180,6 +186,17 @@ def _indices(ctx: PageContext, name: str) -> list[str]:
     )
 
 
+def _checks(ctx: PageContext, name: str) -> list[str]:
+    """Restricciones ``CHECK`` (9.9.0)."""
+    builder = schema_sections_of(ctx.data_provider)
+    if builder is None:
+        return []
+    section = builder.checks([name])
+    if not section.rows:
+        return _empty(section.title, " ".join(section.notices))
+    return _section(section.title, md_table(list(section.headers), _rows(section.rows)))
+
+
 def _table_link(ctx: PageContext, ref: Any) -> str:
     """Tabla relacionada: enlace si se documenta; si no, texto y, con un filtro activo, la marca de por qué no está."""
     name = "" if ref is None else str(ref)
@@ -217,7 +234,9 @@ def _columns_charset(ctx: PageContext, name: str) -> list[str]:
     try:
         info = ctx.data_provider.get_columns_charset_collation(name)
     except DatabaseException as error:
-        return _empty(title, ctx.t("error.charset", error=error))
+        return _empty(title, ctx.t("error.charset", error=sanitize_error_message(error)))
+    if info is None:
+        return _empty(title, f"⚠️ {ctx.tr.t('doc.error.charset_unread')}.")
     if not info:
         return _empty(title, ctx.t("empty.charset"))
     rows = [[row[0], row[1] or "", row[2] or ""] for row in info]

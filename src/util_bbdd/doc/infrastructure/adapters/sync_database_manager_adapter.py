@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from ....metadata.model import TableDdlMeta
 from ...application.ports import DocumentationSourcePort, EngineReadinessReportView, EngineReadinessSourcePort
 
 
@@ -42,6 +43,14 @@ class SyncDatabaseManagerAdapter:
         if resolved is None:
             return self._db_manager.get_ddl(table_name)
         return self._db_manager.get_ddl(table_name, schema=resolved)
+
+    def get_table_ddl(self, table_name: str, /) -> TableDdlMeta:
+        """DDL y su origen (9.9.0); un origen que solo ofrece ``get_ddl`` cuenta como texto del motor."""
+        getter = getattr(self._db_manager, "get_table_ddl", None)
+        if getter is None:
+            return TableDdlMeta(table_name, self.get_ddl(table_name), "engine")
+        result: TableDdlMeta = getter(table_name) if self._schema is None else getter(table_name, schema=self._schema)
+        return result
 
     def get_schema_metadata(self, schema: str | None = None, **kwargs: Any) -> Any:
         """Lectura por lotes del manager (ADR-003); de ella salen todas las lecturas por objeto de la sesión."""

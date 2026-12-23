@@ -104,3 +104,10 @@ catálogo es igual que en 5.4.0. Son campos opcionales: `format_version` sigue e
 Sesión `2026-11-12-doc-filtro-relaciones`.
 
 Fecha de última revisión: 2026-11-12
+
+### Enmienda 2026-12-23 (9.9.0): restricciones `CHECK` y detalle de los índices
+
+Cada tabla añade `checks` (`name`, `expression`; no aparece si no se pudo leer), y cada índice, `descending`,
+`prefix_lengths`, `include` y `predicate`, solo cuando los tiene. Son campos opcionales: `format_version` sigue en 1.
+Quedan **fuera de `hash`**: con ellos dentro, la primera generación tras actualizar daría por modificadas tablas que no
+han cambiado.

@@ -74,7 +74,8 @@ formatos; cada formato ignora lo que no le aplica (las plantillas o `tablas_por_
 - Es un `dict`; cualquier otro tipo lanza `DocumentationConfigError` al crear la instancia. `None` equivale a `{}`.
 - Las claves pueden ir directamente o dentro de un bloque `{"imprimir": {...}}` (la forma de una sección `[imprimir]` de
   un fichero TOML cargado con `tomllib`).
-- **Todo está desactivado por defecto**: sin activar ninguna sección, los documentos solo llevan el título y el
+- **Todo está desactivado por defecto**, salvo `checks`, `triggers`, `secuencias` y `alcance`, que siguen a otras
+  opciones (columna «Por defecto»): sin activar ninguna sección, los documentos solo llevan el título y el
   «Resumen de inventario».
 - Cada sección es un `dict` de banderas. Se convierten con `bool()`: usa `True`/`False`. Una cadena no vacía, incluida
   `"false"`, cuenta como `True`. Una sección que no es un `dict` se trata como vacía.
@@ -87,12 +88,13 @@ formatos; cada formato ignora lo que no le aplica (las plantillas o `tablas_por_
 | Sección | Clave | Por defecto | Qué añade |
 |---|---|---|---|
 | `tablas` | `imprimir_tablas` | `False` | Activa la documentación de tablas: una entrada por tabla con su comentario |
-| | `ddl` | `False` | DDL de la tabla |
+| | `ddl` | `False` | DDL de la tabla: el del motor o, en PostgreSQL y SQL Server, reconstruido desde el catálogo (el documento lo dice) |
 | | `columnas` | `False` | Columnas: nombre, tipo, nulo, valor por defecto, generación y comentario |
 | | `pk` | `False` | Clave primaria |
 | | `fk` | `False` | Claves foráneas, con tabla y columna referenciadas y reglas `ON DELETE`/`ON UPDATE` |
 | | `unicas` | `False` | Restricciones `UNIQUE` |
-| | `indices` | `False` | Índices |
+| | `indices` | `False` | Índices, con orden `DESC`, prefijo, `INCLUDE` y condición (9.9.0) |
+| | `checks` | lo que `unicas` | Restricciones `CHECK` (9.9.0) |
 | | `charset_collation` | `False` | Sin efecto: se admite por compatibilidad. El charset y la collation de columnas se piden con `columnas_charset` |
 | `vistas` | `imprimir_vistas` | `False` | Activa la documentación de vistas |
 | | `ddl` | `False` | Definición de la vista |
@@ -105,6 +107,14 @@ formatos; cada formato ignora lo que no le aplica (las plantillas o `tablas_por_
 | | `version` | `False` | Versión del servidor |
 | | `charset_collation` | `False` | Charset y collation de la base de datos |
 | `columnas_charset` | `charset_collation` | `False` | Charset y collation de cada columna (Word y HTML junto a la tabla; Excel en la hoja «Charset & Collation») |
+| `triggers` | `imprimir_triggers` | lo que `imprimir_tablas` | Triggers del esquema: tabla, momento, eventos y si está activo (9.9.0) |
+| | `cuerpo` | `False` | Código de cada trigger. Puede contener lógica o literales sensibles: hay que pedirlo |
+| `secuencias` | `imprimir_secuencias` | lo que `imprimir_tablas` | Secuencias del esquema (9.9.0). MySQL y SQLite no tienen y no llevan el apartado |
+| `alcance` | `imprimir_alcance` | `True` si se documenta algún objeto | «Qué no incluye este documento»: cuántos objetos hay de los tipos que no se detallan (9.9.0) |
+
+Con el [filtro](#filtro-de-tablas-y-vistas-filtro), triggers y secuencias siguen siendo los de todo el esquema. Lo que
+no se puede leer (por permisos, por ejemplo) aparece como «No se pudo leer» o «No se pudo comprobar», nunca como
+ausente.
 
 Las subclaves de `tablas` y `vistas` solo tienen efecto con `imprimir_tablas` / `imprimir_vistas` a `True`, y las de
 `info_database` con `imprimir_info_database` a `True`.
@@ -326,6 +336,19 @@ mode = "relations"
 max_items = 10
 ```
 
+### Apartados del esquema (9.9.0)
+
+| Formato | Restricciones `CHECK` e índices | Triggers, secuencias y alcance |
+|---|---|---|
+| Word | Junto a cada tabla | Al final del último documento |
+| Excel | Hojas «Restricciones CHECK» e «Índices» | Hojas «Triggers», «Secuencias» y «Qué no incluye este documento» |
+| HTML | En la página de la tabla | `schema/triggers.html`, `schema/sequences.html` y `schema/scope.html`, enlazadas desde el índice |
+| Markdown | En la página de la tabla y en `catalog.json` | `database/triggers.md`, `database/sequences.md` y `database/not-included.md` |
+
+**Límites**: el catálogo de SQLite no da las restricciones `CHECK` ni la condición de un índice parcial; el documento lo
+indica. `changes.md` no detecta un cambio que solo afecte a un `CHECK` o al detalle de un índice, porque esos datos
+quedan fuera del `hash` de la tabla.
+
 ### Sección «Condiciones del motor»
 
 `imprimir={"condiciones_motor": {"imprimir_condiciones_motor": True}}` (por defecto `False`) añade al final de la
@@ -366,6 +389,7 @@ generación continúa con el aviso.
       tables/index.md, tables/index-<letra>.md, tables/<slug>.md
       views/…, routines/<tipo>-<slug>.md
       database/info.md | storage.md | engine-conditions.md
+      database/triggers.md | sequences.md | not-included.md   # 9.9.0
       catalog.json, llms.txt, llms-full.txt
       traceability.md        # con markdown.trace_map
       changes.md, changes.json   # con markdown.previous

@@ -14,11 +14,13 @@ from typing import Any
 from ....._core.exceptions import DatabaseException
 from ....._core.i18n import Translator
 from ....._core.markdown import code_span
+from ....._core.sanitize import sanitize_error_message
 from ....application.ports import DocumentationManagerPort
 from ....application.use_cases.engine_conditions import EngineConditionsSectionBuilder
+from ....domain.models import SchemaSection
 from ..shared.generator_shared import GeneratorDatabaseInfoRuntime
 from ._slugs import index_letter
-from ._text import md_link, md_table, md_text
+from ._text import md_code_block, md_link, md_table, md_text
 
 #: Leyenda de la notación de los diagramas ER de Mermaid (pata de gallo); no la de Graphviz, cuyos colores y
 #: direcciones no existen aquí.
@@ -284,7 +286,7 @@ def database_info_page(
             data_provider=provider, database_info_flags=flags, logger=logger, include_error_rows=True, translator=tr
         )
     except DatabaseException as error:
-        return [*lines, md_text(_t(tr, "error.database_info", error=error)), ""]
+        return [*lines, md_text(_t(tr, "error.database_info", error=sanitize_error_message(error))), ""]
     if not rows:
         return [*lines, _t(tr, "empty.database_info"), ""]
     table = md_table([_t(tr, "col.property"), _t(tr, "col.value")], [list(r) for r in rows])
@@ -298,7 +300,7 @@ def storage_page(provider: DocumentationManagerPort, translator: Translator | No
     try:
         report: dict[str, Any] = provider.get_storage_inventory_report()
     except DatabaseException as error:
-        return [*lines, md_text(_t(tr, "error.storage", error=error)), ""]
+        return [*lines, md_text(_t(tr, "error.storage", error=sanitize_error_message(error))), ""]
     sections: list[dict[str, Any]] = report.get("sections", [])
     if sections:
         summary = [
@@ -341,6 +343,17 @@ def engine_conditions_page(provider: DocumentationManagerPort, translator: Trans
     return lines
 
 
+def schema_section_page(section: SchemaSection) -> list[str]:
+    """``database/triggers.md``, ``sequences.md`` y ``not-included.md``: un apartado del esquema (9.9.0)."""
+    lines = [f"# {md_text(section.title)}", ""]
+    lines += [line for notice in section.notices for line in (md_text(notice), "")]
+    if section.rows:
+        lines += [*md_table(list(section.headers), [list(row) for row in section.rows]), ""]
+    for title, code in section.code:
+        lines += [f"## {md_text(title)}", "", *md_code_block(code, "sql"), ""]
+    return lines
+
+
 __all__: list[str] = [
     "DIAGRAM_LEVELS_HELP",
     "ER_LEGEND_ROWS",
@@ -351,6 +364,7 @@ __all__: list[str] = [
     "home_page",
     "index_page_titles",
     "index_pages",
+    "schema_section_page",
     "scope_section",
     "storage_page",
 ]

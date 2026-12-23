@@ -85,7 +85,7 @@
   "empty.unique": "No se encontraron claves únicas.",
   "empty.indices": "No se encontraron índices.",
   "empty.columns": "No se encontraron columnas.",
-  "empty.charset": "No hay información de charset/collation disponible.",
+  "empty.charset": "Todas las columnas usan el charset y la collation de la base de datos.",
   "empty.parameters": "No se encontraron parámetros.",
   "empty.database_info": "No se configuró información de base de datos para mostrar.",
   "empty.storage_section": "Sin datos",

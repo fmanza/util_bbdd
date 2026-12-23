@@ -16,9 +16,11 @@ from jinja2 import Template
 from ...._core.exceptions import DatabaseException
 from ...._core.filenames import safe_file_stem
 from ...._core.i18n import Translator
+from ...._core.sanitize import sanitize_error_message
 from ....analysis.graphviz_ext import GraphvizRelationshipGraphExt
 from ...application.ports import DocumentationManagerPort, HeadersConfig
 from ...application.use_cases.engine_conditions import EngineConditionsSectionBuilder
+from ...application.use_cases.schema_sections import schema_sections_of
 from .shared.diagram_legend import (
     build_diagram_direction_help,
     build_diagram_legend_payload,
@@ -51,7 +53,10 @@ class HtmlGenerator:
         "almacenamiento": "kind.almacenamiento",
         "condiciones del motor": "kind.condiciones",
         "información": "kind.informacion",
+        "esquema": "kind.esquema",
     }
+    #: Longitud máxima del nombre de fichero de un objeto, sin extensión (la del Markdown; DOC-9)
+    _MAX_FILE_STEM: ClassVar[int] = 80
 
     def __init__(
         self,
@@ -222,6 +227,11 @@ class HtmlGenerator:
             data_provider=data_provider,
         )
 
+        # Después de todo lo demás: «Qué no incluye este documento» recoge lo que no se haya podido leer
+        schema_entries: list[dict[str, str]] = self._process_schema_sections(
+            data_provider, detail_template, output_target, generated_at
+        )
+
         self._render_index_page(
             index_template,
             generated_at,
@@ -235,6 +245,7 @@ class HtmlGenerator:
             database_info_entries,
             collection_links,
             engine_conditions_entries,
+            schema_entries,
         )
 
     def _resolve_print_config(
@@ -514,6 +525,44 @@ class HtmlGenerator:
             )
         return storage_entries
 
+    def _process_schema_sections(
+        self,
+        data_provider: DocumentationManagerPort,
+        detail_template: Template,
+        output_dir: Path,
+        generated_at: str,
+    ) -> list[dict[str, str]]:
+        """Páginas de triggers, secuencias y «Qué no incluye este documento» (9.9.0) y sus entradas del índice."""
+        builder = schema_sections_of(data_provider)
+        if builder is None:
+            return []
+        entries: list[dict[str, str]] = []
+        for key in builder.keys():
+            section = builder.build(key)
+            rel_path: Path = Path("schema") / f"{key}.html"
+            block: dict[str, Any] = {
+                "title": "",
+                "status": "",
+                "headers": list(section.headers),
+                "rows": [list(row) for row in section.rows],
+            }
+            self._render_detail_page(
+                template=detail_template,
+                output_file=output_dir / rel_path,
+                entity_kind="esquema",
+                entity={
+                    "name": section.title,
+                    "ddl": None,
+                    "notices": list(section.notices),
+                    "code_blocks": [{"title": title, "code": code} for title, code in section.code],
+                },
+                generated_at=generated_at,
+                storage_report={"heading": section.title, "sections": [block] if section.rows else []},
+            )
+            comment: str = "" if section.rows else " ".join(section.notices)
+            entries.append({"name": section.title, "comment": comment, "path": rel_path.as_posix()})
+        return entries
+
     def _process_engine_conditions(
         self,
         data_provider: DocumentationManagerPort,
@@ -694,6 +743,7 @@ class HtmlGenerator:
         database_info_entries: list[dict[str, str]] | None = None,
         collection_links: dict[str, str] | None = None,
         engine_conditions_entries: list[dict[str, str]] | None = None,
+        schema_entries: list[dict[str, str]] | None = None,
     ) -> None:
         """Renderiza y escribe la página de índice."""
         if database_info_entries is None:
@@ -743,6 +793,7 @@ class HtmlGenerator:
             storage_total_rows=int(storage_report.get("total_rows", 0) or 0),
             database_info=database_info_entries,
             engine_conditions=engine_conditions_entries or [],
+            schema_sections=schema_entries or [],
             routines=routines_index,
             inventory_summary=inventory_summary,
             collection_links=collection_links,
@@ -1033,8 +1084,29 @@ class HtmlGenerator:
                 )
             except DatabaseException as error:
                 self.logger.warning(f"⚠️ No se pudo construir dataset HTML global para tabla {table_name}: {error}")
+                rows.append(self._unread_row(headers, table_name, table_comment, detail_path, error, data_provider))
 
         return headers, rows
+
+    def _unread(self, kind: str, name: str, error: DatabaseException, data_provider: DocumentationManagerPort) -> str:
+        """Anota lo que no se pudo leer (sale en «Qué no incluye…») y devuelve el aviso para la página (DOC-7)."""
+        builder = schema_sections_of(data_provider)
+        if builder is not None:
+            builder.note_unread(kind, name, error)
+        return self._tr.t("doc.error.not_read", error=sanitize_error_message(error))
+
+    def _unread_row(
+        self,
+        headers: list[str],
+        name: str,
+        comment: str,
+        detail_path: str,
+        error: DatabaseException,
+        data_provider: DocumentationManagerPort,
+    ) -> list[str]:
+        """Fila de un objeto que no se pudo leer: el aviso donde irían sus columnas."""
+        cells: list[str] = [name, comment, self._unread("COLUMNS", name, error, data_provider)]
+        return [*cells, *[""] * max(0, len(headers) - 4), detail_path]
 
     def _build_view_collection_dataset(
         self,
@@ -1058,6 +1130,7 @@ class HtmlGenerator:
                     rows.append([view_name, view_comment] + [str(value) for value in column] + [detail_path])
             except DatabaseException as error:
                 self.logger.warning(f"⚠️ No se pudo construir dataset HTML global para vista {view_name}: {error}")
+                rows.append(self._unread_row(headers, view_name, view_comment, detail_path, error, data_provider))
 
         return headers, rows
 
@@ -1155,7 +1228,7 @@ class HtmlGenerator:
         """Construye un slug único para nombres de tablas/vistas."""
         normalized: str = "".join(char.lower() if char.isalnum() else "-" for char in raw_name)
         normalized = "-".join(part for part in normalized.split("-") if part)
-        base_slug: str = normalized or "item"
+        base_slug: str = normalized[: self._MAX_FILE_STEM].rstrip("-") or "item"
 
         candidate: str = base_slug
         suffix = 2
@@ -1211,7 +1284,7 @@ class HtmlGenerator:
                     {
                         "title": self._t("storage.default_title"),
                         "status": "error",
-                        "message": self._t("storage.error", error=error),
+                        "message": self._t("storage.error", error=sanitize_error_message(error)),
                         "headers": [],
                         "rows": [],
                     }
@@ -1329,6 +1402,8 @@ class HtmlGenerator:
             "unicas": None,
             "show_indices": bool(section_flags[5]),
             "indices": None,
+            "notices": [],
+            "checks": None,
             "diagram_tabs": [],
             "diagram_summary": {},
             "diagram_legend": {},
@@ -1395,7 +1470,7 @@ class HtmlGenerator:
                 ddl: str = data_provider.get_ddl(table_name)
                 payload["ddl"] = ddl or ""
             except DatabaseException as error:
-                payload["ddl"] = self._t("detail.ddl_error", error=error)
+                payload["ddl"] = self._t("detail.ddl_error", error=sanitize_error_message(error))
 
     def _populate_columns_section(
         self,
@@ -1413,8 +1488,9 @@ class HtmlGenerator:
             columnas = data_provider.get_columns(table_name)
             payload["columnas"]["rows"] = GeneratorTabularRuntime.process_columns_data(columnas)
             self._populate_columns_charset(payload, data_provider, table_name, include_columns_charset)
-        except DatabaseException:
-            payload["columnas"]["rows"] = []
+        except DatabaseException as error:
+            payload["show_columnas"] = payload["show_columns_charset"] = False
+            payload["notices"].append(self._unread("COLUMNS", table_name, error, data_provider))
 
     def _populate_columns_charset(
         self,
@@ -1429,10 +1505,18 @@ class HtmlGenerator:
 
         try:
             charset_info = data_provider.get_columns_charset_collation(table_name)
-            payload["columns_charset"]["rows"] = [[row[0], row[1] or "", row[2] or ""] for row in charset_info]
         except DatabaseException as e:
             self.logger.debug(f"⚠️  No se pudo obtener charset/collation de columnas para {table_name}: {e}")
-            payload["columns_charset"]["rows"] = []
+            charset_info = None
+        self._set_columns_charset(payload, charset_info)
+
+    def _set_columns_charset(self, payload: dict[str, Any], charset_info: list[Any] | None) -> None:
+        """Filas de charset; ``None`` = no se pudo leer, y se dice: no es «todas usan el de la base de datos»."""
+        if charset_info is None:
+            payload["show_columns_charset"] = False
+            payload["notices"].append(f"⚠️ {self._tr.t('doc.error.charset_unread')}")
+            return
+        payload["columns_charset"]["rows"] = [[row[0], row[1] or "", row[2] or ""] for row in charset_info]
 
     def _populate_constraints_and_indices(
         self,
@@ -1456,6 +1540,17 @@ class HtmlGenerator:
             indices = data_provider.get_indices(table_name)
             payload["indices"] = GeneratorTabularRuntime.process_indices_data(indices)
 
+        if len(section_flags) > 6 and section_flags[6]:
+            builder = schema_sections_of(data_provider)
+            if builder is not None:
+                section = builder.checks([table_name])
+                payload["checks"] = {
+                    "title": section.title,
+                    "headers": list(section.headers),
+                    "rows": [list(row) for row in section.rows],
+                    "message": " ".join(section.notices),
+                }
+
     def _build_view_payload(
         self,
         view_name: str,
@@ -1470,6 +1565,7 @@ class HtmlGenerator:
         payload: dict[str, Any] = {
             "name": view_name,
             "comment": comentario or "",
+            "notices": [],
             "ddl": None,
             "show_columnas": bool(section_flags[1]),
             "columnas": {"headers": self.headers.get("COLUMNAS", []), "rows": []},
@@ -1524,7 +1620,7 @@ class HtmlGenerator:
                 ddl: str = data_provider.get_view_ddl(view_name)
                 payload["ddl"] = ddl or ""
             except DatabaseException as error:
-                payload["ddl"] = self._t("detail.ddl_error", error=error)
+                payload["ddl"] = self._t("detail.ddl_error", error=sanitize_error_message(error))
 
     def _populate_view_columns_section(
         self,
@@ -1542,8 +1638,9 @@ class HtmlGenerator:
             columnas = data_provider.get_columns(view_name)
             payload["columnas"]["rows"] = GeneratorTabularRuntime.process_columns_data(columnas)
             self._populate_view_columns_charset(payload, data_provider, view_name, include_columns_charset)
-        except DatabaseException:
-            payload["columnas"]["rows"] = []
+        except DatabaseException as error:
+            payload["show_columnas"] = payload["show_columns_charset"] = False
+            payload["notices"].append(self._unread("COLUMNS", view_name, error, data_provider))
 
     def _populate_view_columns_charset(
         self,
@@ -1558,10 +1655,10 @@ class HtmlGenerator:
 
         try:
             charset_info = data_provider.get_columns_charset_collation(view_name)
-            payload["columns_charset"]["rows"] = [[row[0], row[1] or "", row[2] or ""] for row in charset_info]
         except DatabaseException as e:
             self.logger.debug(f"⚠️  No se pudo obtener charset/collation de columnas para {view_name}: {e}")
-            payload["columns_charset"]["rows"] = []
+            charset_info = None
+        self._set_columns_charset(payload, charset_info)
 
     def _build_routine_payload(
         self,
@@ -1575,6 +1672,7 @@ class HtmlGenerator:
             "name": routine_name,
             "routine_type": routine_type,
             "comment": comentario or "",
+            "notices": [],
             "ddl": None,
             "parametros": {"headers": self.headers.get("PARAMETROS_RUTINA", []), "rows": []},
         }
@@ -1583,13 +1681,13 @@ class HtmlGenerator:
             ddl: str = data_provider.get_routine_ddl(routine_name, routine_type)
             payload["ddl"] = ddl or ""
         except DatabaseException as error:
-            payload["ddl"] = self._t("detail.ddl_error", error=error)
+            payload["ddl"] = self._t("detail.ddl_error", error=sanitize_error_message(error))
 
         try:
             parametros = data_provider.get_routine_parameters(routine_name, routine_type)
             payload["parametros"]["rows"] = GeneratorRoutineRuntime.parameter_rows(parametros)
-        except DatabaseException:
-            payload["parametros"]["rows"] = []
+        except DatabaseException as error:
+            payload["notices"].append(self._unread("PARAMETERS", routine_name, error, data_provider))
 
         return payload
 

@@ -137,6 +137,10 @@
         </div>
       </div>
 
+      {% if schema_sections %}
+        {{ ui.render_sidebar_section(t('doc_html.index.schema'), schema_sections|length, schema_sections, 'schema-item') }}
+      {% endif %}
+
       {% if engine_conditions %}
         <div id="scope-engine-conditions-block" data-scope-block="engine-conditions">
           {{ ui.render_sidebar_section(t('audit.readiness.title'), engine_conditions|length, engine_conditions, 'engine-conditions-item') }}

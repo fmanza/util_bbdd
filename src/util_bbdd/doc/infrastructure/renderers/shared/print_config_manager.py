@@ -22,6 +22,7 @@ class PrintConfigManager:
         "unicas": False,
         "indices": False,
         "charset_collation": False,
+        "checks": False,
     }
 
     DEFAULT_VIEWS: dict[str, Any] = {
@@ -42,6 +43,23 @@ class PrintConfigManager:
     #: Sección «Condiciones del motor» (``EngineReadinessAdvisor``), al final como el almacenamiento.
     DEFAULT_ENGINE_CONDITIONS: dict[str, Any] = {
         "imprimir_condiciones_motor": False,
+    }
+
+    #: Triggers del esquema (9.9.0). ``imprimir_triggers`` vale, si no se indica, lo que ``tablas.imprimir_tablas``;
+    #: ``cuerpo`` añade el código, que puede contener lógica o literales sensibles: siempre hay que pedirlo.
+    DEFAULT_TRIGGERS: dict[str, Any] = {
+        "imprimir_triggers": False,
+        "cuerpo": False,
+    }
+
+    #: Secuencias del esquema (9.9.0); si no se indica, lo que ``tablas.imprimir_tablas``.
+    DEFAULT_SEQUENCES: dict[str, Any] = {
+        "imprimir_secuencias": False,
+    }
+
+    #: «Qué no incluye este documento» (9.9.0); si no se indica, siempre que se documente algún objeto.
+    DEFAULT_SCOPE: dict[str, Any] = {
+        "imprimir_alcance": False,
     }
 
     DEFAULT_INFO_DATABASE: dict[str, Any] = {
@@ -126,11 +144,25 @@ class PrintConfigManager:
         tablas: dict[str, bool] = PrintConfigManager._normalize_boolean_section(
             normalized_input, "tablas", PrintConfigManager.DEFAULT_TABLES
         )
+        tablas["checks"] = PrintConfigManager._flag_or(normalized_input, "tablas", "checks", tablas["unicas"])
         vistas: dict[str, bool] = PrintConfigManager._normalize_boolean_section(
             normalized_input, "vistas", PrintConfigManager.DEFAULT_VIEWS
         )
         rutinas: dict[str, bool] = PrintConfigManager._normalize_boolean_section(
             normalized_input, "rutinas", PrintConfigManager.DEFAULT_ROUTINES
+        )
+        triggers: dict[str, bool] = PrintConfigManager._normalize_boolean_section(
+            normalized_input,
+            "triggers",
+            PrintConfigManager.DEFAULT_TRIGGERS | {"imprimir_triggers": tablas["imprimir_tablas"]},
+        )
+        secuencias: dict[str, bool] = PrintConfigManager._normalize_boolean_section(
+            normalized_input, "secuencias", {"imprimir_secuencias": tablas["imprimir_tablas"]}
+        )
+        alcance: dict[str, bool] = PrintConfigManager._normalize_boolean_section(
+            normalized_input,
+            "alcance",
+            {"imprimir_alcance": tablas["imprimir_tablas"] or vistas["imprimir_vistas"] or any(rutinas.values())},
         )
         almacenamiento: dict[str, bool] = PrintConfigManager._normalize_boolean_section(
             normalized_input, "almacenamiento", PrintConfigManager.DEFAULT_STORAGE
@@ -239,6 +271,9 @@ class PrintConfigManager:
             "tablas": tablas,
             "vistas": vistas,
             "rutinas": rutinas,
+            "triggers": triggers,
+            "secuencias": secuencias,
+            "alcance": alcance,
             "almacenamiento": almacenamiento,
             "condiciones_motor": condiciones_motor,
             "info_database": info_database,
@@ -318,6 +353,9 @@ class PrintConfigManager:
             "tablas": dict(PrintConfigManager.DEFAULT_TABLES),
             "vistas": dict(PrintConfigManager.DEFAULT_VIEWS),
             "rutinas": dict(PrintConfigManager.DEFAULT_ROUTINES),
+            "triggers": dict(PrintConfigManager.DEFAULT_TRIGGERS),
+            "secuencias": dict(PrintConfigManager.DEFAULT_SEQUENCES),
+            "alcance": dict(PrintConfigManager.DEFAULT_SCOPE),
             "almacenamiento": dict(PrintConfigManager.DEFAULT_STORAGE),
             "condiciones_motor": dict(PrintConfigManager.DEFAULT_ENGINE_CONDITIONS),
             "info_database": dict(PrintConfigManager.DEFAULT_INFO_DATABASE),
@@ -347,8 +385,14 @@ class PrintConfigManager:
         return {key: bool(section_cfg.get(key, default_value)) for key, default_value in defaults.items()}
 
     @staticmethod
+    def _flag_or(normalized_input: dict[str, Any], section_name: str, key: str, default: bool) -> bool:
+        """Opción booleana de una sección o, si no se indica, ``default`` (el valor de otra opción)."""
+        section_cfg: Any = normalized_input.get(section_name, {})
+        return bool(section_cfg.get(key, default)) if isinstance(section_cfg, dict) else default
+
+    @staticmethod
     def get_table_section_flags(config: dict[str, Any]) -> list[bool]:
-        """Devuelve banderas de tabla en orden [ddl, columnas, pk, fk, unicas, indices]."""
+        """Devuelve banderas de tabla en orden [ddl, columnas, pk, fk, unicas, indices, checks (9.9.0)]."""
         tablas: dict[str, Any] = config.get("tablas", {})
         return [
             bool(tablas.get("ddl", False)),
@@ -357,6 +401,7 @@ class PrintConfigManager:
             bool(tablas.get("fk", False)),
             bool(tablas.get("unicas", False)),
             bool(tablas.get("indices", False)),
+            bool(tablas.get("checks", False)),
         ]
 
     @staticmethod
