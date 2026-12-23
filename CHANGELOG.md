@@ -7,7 +7,9 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-MINOR (9.6.0). `dump`: la copia dentro del servidor solo se hace si se demuestra que los dos lados son el mismo, una tabla
+## [9.6.0] - 2026-12-23
+
+MINOR. `dump`: la copia dentro del servidor solo se hace si se demuestra que los dos lados son el mismo, una tabla
 que no se puede vaciar no se carga, las constraints vuelven a como estaban y varios tipos dejan de perder datos.
 
 ### Migración
