@@ -32,6 +32,7 @@ X
 NUMBER
 1
 Abrir detalle
+Esta página necesita JavaScript para mostrar las filas.
 Todos los procedures - ZZ_GOLD_DOC
 Todos los procedures
 Base de datos: ZZ_GOLD_DOC · Generado: <fecha> · Registros: 1
@@ -66,6 +67,7 @@ X
 NUMBER
 1
 Abrir detalle
+Esta página necesita JavaScript para mostrar las filas.
 Todo el almacenamiento - ZZ_GOLD_DOC
 Todo el almacenamiento
 Base de datos: ZZ_GOLD_DOC · Generado: <fecha> · Registros: 0
@@ -88,6 +90,7 @@ Sección
 Estado
 Mensaje
 Detalle
+Esta página necesita JavaScript para mostrar las filas.
 Todas las tablas y columnas - ZZ_GOLD_DOC
 Todas las tablas y columnas
 Base de datos: ZZ_GOLD_DOC · Generado: <fecha> · Registros: 16
@@ -244,6 +247,7 @@ YES
 No
 FK_ZZ_GOLD_REF_COMPOSITE -> ZZ_GOLD_COMPOSITE(B)
 Abrir detalle
+Esta página necesita JavaScript para mostrar las filas.
 Todas las vistas y columnas - ZZ_GOLD_DOC
 Todas las vistas y columnas
 Base de datos: ZZ_GOLD_DOC · Generado: <fecha> · Registros: 2
@@ -281,6 +285,7 @@ CODE
 VARCHAR2(20)
 NO
 Abrir detalle
+Esta página necesita JavaScript para mostrar las filas.
 Índice documentación BD - ZZ_GOLD_DOC
 Índice de documentación - ZZ_GOLD_DOC
 Generado: <fecha>
@@ -342,6 +347,13 @@ No hay información de base de datos.
 Anterior
 Página 1/1
 Siguiente
+Esquema (3)
+Triggers
+No se encontraron triggers.
+Secuencias
+No se encontraron secuencias.
+Qué no incluye este documento
+No se ha encontrado nada más en el esquema entre los tipos de objeto que se comprueban. Nunca se recogen usuarios, permisos ni datos de las tablas.
 Rutina - ZZ_GOLD_F | ZZ_GOLD_DOC
 Rutina: ZZ_GOLD_F
 Generado: <fecha>
@@ -382,6 +394,22 @@ IN
 X
 NUMBER
 1
+Esquema - Qué no incluye este documento | ZZ_GOLD_DOC
+Esquema: Qué no incluye este documento
+Generado: <fecha>
+Base de datos: ZZ_GOLD_DOC
+No se ha encontrado nada más en el esquema entre los tipos de objeto que se comprueban.
+Nunca se recogen usuarios, permisos ni datos de las tablas.
+Esquema - Secuencias | ZZ_GOLD_DOC
+Esquema: Secuencias
+Generado: <fecha>
+Base de datos: ZZ_GOLD_DOC
+No se encontraron secuencias.
+Esquema - Triggers | ZZ_GOLD_DOC
+Esquema: Triggers
+Generado: <fecha>
+Base de datos: ZZ_GOLD_DOC
+No se encontraron triggers.
 Tabla - ZZ_GOLD_CHILD | ZZ_GOLD_DOC
 Tabla: ZZ_GOLD_CHILD
 Generado: <fecha>
@@ -448,6 +476,8 @@ PK_ZZ_GOLD_CHILD
 ID
 Sí
 NORMAL
+Restricciones CHECK
+No se encontraron restricciones CHECK.
 Tabla - ZZ_GOLD_COMPOSITE | ZZ_GOLD_DOC
 Tabla: ZZ_GOLD_COMPOSITE
 Generado: <fecha>
@@ -501,6 +531,8 @@ PK_ZZ_GOLD_COMPOSITE
 B
 Sí
 NORMAL
+Restricciones CHECK
+No se encontraron restricciones CHECK.
 Tabla - ZZ_GOLD_IDENTITY | ZZ_GOLD_DOC
 Tabla: ZZ_GOLD_IDENTITY
 Generado: <fecha>
@@ -547,6 +579,8 @@ PK_ZZ_GOLD_IDENTITY
 ID
 Sí
 NORMAL
+Restricciones CHECK
+No se encontraron restricciones CHECK.
 Tabla - ZZ_GOLD_PARENT | ZZ_GOLD_DOC
 Tabla: ZZ_GOLD_PARENT
 Generado: <fecha>
@@ -614,6 +648,8 @@ UK_ZZ_GOLD_PARENT_CODE
 CODE
 Sí
 NORMAL
+Restricciones CHECK
+No se encontraron restricciones CHECK.
 Tabla - ZZ_GOLD_REF_COMPOSITE | ZZ_GOLD_DOC
 Tabla: ZZ_GOLD_REF_COMPOSITE
 Generado: <fecha>
@@ -682,6 +718,8 @@ PK_ZZ_GOLD_REF_COMPOSITE
 ID
 Sí
 NORMAL
+Restricciones CHECK
+No se encontraron restricciones CHECK.
 Vista - ZZ_GOLD_V_PARENT | ZZ_GOLD_DOC
 Vista: ZZ_GOLD_V_PARENT
 Generado: <fecha>

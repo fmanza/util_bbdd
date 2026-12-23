@@ -174,16 +174,9 @@
         </tr>
       </thead>
       <tbody>
-        {% for row in rows %}
-          <tr>
-            {% for value in row %}
-              {% set header = headers[loop.index0] %}
-              {{ ui.render_collection_cell(header, value, header|header_key == 'detalle') }}
-            {% endfor %}
-          </tr>
-        {% endfor %}
       </tbody>
     </table>
+    <noscript><p class="muted">{{ t("doc_html.collection.needs_js") }}</p></noscript>
   </div>
 {% endblock %}
 
@@ -205,12 +198,17 @@
     const exportTsvButton = document.getElementById('exportTsv');
     const exportExcelButton = document.getElementById('exportExcel');
     const exportPdfButton = document.getElementById('exportPdf');
-    if (!table || !searchInput || !tableWrap) {
+    if (!table || !searchInput || !tableWrap || !table.querySelector('tbody')) {
       return;
     }
 
-    const rows = Array.from(table.querySelectorAll('tbody tr'));
+    {# 9.9.0: las filas son datos; solo se crean en la página las que se ven #}
+    const rows = {{ rows|js_json }};
+    const columnKinds = {{ headers|map('header_key')|list|js_json }};
+    const openDetailLabel = '{{ t("doc_html.common.open_detail")|js_str }}';
+    const tableBody = table.querySelector('tbody');
     let sortState = { index: -1, asc: true };
+    let sortedRows = rows;
     let filtered = rows.slice();
     let currentPage = 1;
     let syncingScroll = false;
@@ -232,8 +230,50 @@
       topHorizontalScrollbar.scrollLeft = tableWrap.scrollLeft;
     }
 
-    function cellValue(cell) {
-      return (cell.getAttribute('data-export-value') || cell.textContent || '').trim();
+    function cellValue(row, index) {
+      const value = row[index];
+      return (value === null || value === undefined ? '' : String(value)).trim();
+    }
+
+    function isDetailCell(row, index) {
+      return columnKinds[index] === 'detalle' && cellValue(row, index) !== '';
+    }
+
+    function rowMatches(row, term) {
+      return columnKinds.some(function (_kind, index) {
+        const text = isDetailCell(row, index) ? openDetailLabel : cellValue(row, index);
+        return text.toLowerCase().includes(term);
+      });
+    }
+
+    function buildRow(row) {
+      const tr = document.createElement('tr');
+      columnKinds.forEach(function (kind, index) {
+        const td = document.createElement('td');
+        const value = cellValue(row, index);
+        if (isDetailCell(row, index)) {
+          const link = document.createElement('a');
+          link.className = 'detail-link';
+          link.setAttribute('href', '../' + value);
+          link.target = '_blank';
+          link.rel = 'noopener';
+          link.textContent = openDetailLabel;
+          td.appendChild(link);
+        } else if (kind === 'comentario') {
+          td.className = 'is-comment-column';
+          if (value) {
+            const comment = document.createElement('span');
+            comment.className = 'comment-tooltip';
+            comment.title = value;
+            comment.textContent = value;
+            td.appendChild(comment);
+          }
+        } else {
+          td.textContent = value;
+        }
+        tr.appendChild(td);
+      });
+      return tr;
     }
 
     function filteredRows() {
@@ -255,11 +295,12 @@
 
       const start = (currentPage - 1) * pageSize;
       const end = start + pageSize;
-      const visibleRows = new Set(filtered.slice(start, end));
-
-      rows.forEach(function (row) {
-        row.style.display = visibleRows.has(row) ? '' : 'none';
+      const fragment = document.createDocumentFragment();
+      filtered.slice(start, end).forEach(function (row) {
+        fragment.appendChild(buildRow(row));
       });
+      tableBody.replaceChildren(fragment);
+      syncHorizontalScrollbar();
 
       if (pageInfo) {
         pageInfo.textContent = '{{ t("doc_html.pager.page_prefix")|js_str }}' + currentPage + '/' + totalPages;
@@ -277,8 +318,8 @@
 
     function applySearch() {
       const term = (searchInput.value || '').trim().toLowerCase();
-      filtered = rows.filter(function (row) {
-        return row.textContent.toLowerCase().includes(term);
+      filtered = sortedRows.filter(function (row) {
+        return rowMatches(row, term);
       });
       currentPage = 1;
       renderPagination();
@@ -298,25 +339,18 @@
     }
 
     function sortByColumn(index) {
-      const tbody = table.querySelector('tbody');
-      if (!tbody) {
-        return;
-      }
-
       const asc = sortState.index === index ? !sortState.asc : true;
       sortState = { index: index, asc: asc };
-      const sorted = rows.slice().sort(function (left, right) {
-        const a = cellValue(left.cells[index]);
-        const b = cellValue(right.cells[index]);
+      sortedRows = rows.slice().sort(function (left, right) {
+        const a = cellValue(left, index);
+        const b = cellValue(right, index);
         return asc
           ? a.localeCompare(b, '{{ lang|js_str }}', { numeric: true, sensitivity: 'base' })
           : b.localeCompare(a, '{{ lang|js_str }}', { numeric: true, sensitivity: 'base' });
       });
-      sorted.forEach(function (row) {
-        tbody.appendChild(row);
-      });
-      filtered = sorted.filter(function (row) {
-        return row.textContent.toLowerCase().includes((searchInput.value || '').trim().toLowerCase());
+      const term = (searchInput.value || '').trim().toLowerCase();
+      filtered = sortedRows.filter(function (row) {
+        return rowMatches(row, term);
       });
       updateSortIndicators();
       renderPagination();
@@ -337,8 +371,8 @@
       });
       lines.push(headerValues.join(separator));
       filteredRows().forEach(function (row) {
-        const values = Array.from(row.cells).map(function (cell) {
-          return '"' + cellValue(cell).replace(/"/g, '""') + '"';
+        const values = columnKinds.map(function (_kind, index) {
+          return '"' + cellValue(row, index).replace(/"/g, '""') + '"';
         });
         lines.push(values.join(separator));
       });
@@ -372,8 +406,8 @@
         return (th.textContent || '').trim();
       });
       const exportRows = filteredRows().map(function (row) {
-        return Array.from(row.cells).map(function (cell) {
-          return cellValue(cell);
+        return columnKinds.map(function (_kind, index) {
+          return cellValue(row, index);
         });
       });
       const allRows = [headerValues].concat(exportRows);

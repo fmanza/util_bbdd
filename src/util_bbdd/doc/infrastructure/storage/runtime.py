@@ -9,6 +9,7 @@ from typing import Any, cast
 
 from ...._core.exceptions import DatabaseException, QueryNotFoundError, QueryParameterError
 from ...._core.i18n import Translator
+from ...._core.sanitize import sanitize_error_message
 from ....metadata.storage import storage_query, storage_query_params
 from ...application._internal_ports import StorageReportServicePort
 from ...application.ports import DocumentationBackendPort, LoggerProtocol
@@ -129,7 +130,7 @@ class StorageInventoryRuntime:
             message: str = _flatten_exception_messages(error)
             explained: Section | None = spec.on_error(spec, message, self.translator) if spec.on_error else None
             return explained or section(
-                spec, "error", self.translator.t("doc.storage.message.query_error", error=message)
+                spec, "error", self.translator.t("doc.storage.message.query_error", error=_shown_error(error))
             )
 
     def ok_section(
@@ -185,6 +186,16 @@ def _flatten_exception_messages(error: BaseException) -> str:
             messages.append(current_message)
         current = current.__cause__ or current.__context__
     return " | ".join(messages)
+
+
+def _shown_error(error: BaseException) -> str:
+    """Mensaje para el documento: saneado y sin repetir el que cada excepción de la cadena copia de la anterior."""
+    shown: list[str] = []
+    for text in _flatten_exception_messages(error).split(" | "):
+        message = sanitize_error_message(text)
+        if message and not any(message in other for other in shown):
+            shown = [other for other in shown if other not in message] + [message]
+    return " | ".join(shown)
 
 
 def _headers_for(spec: StorageQuerySpec, rows: Rows, translator: Translator) -> list[str]:

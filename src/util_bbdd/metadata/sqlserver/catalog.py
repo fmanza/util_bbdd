@@ -13,6 +13,8 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
+from .._schema_objects import OBJECT_COUNTS_SQL, SEQUENCES_SQL, TRIGGER_SOURCES_SQL, TRIGGERS_SQL, SchemaObjectsParser
+from .._table_ddl import SQLSERVER_SQL
 from ..contracts import CatalogQuery
 from ..model import (
     CheckMeta,
@@ -156,6 +158,11 @@ _SQL: dict[Kind, tuple[str, str | None]] = {
         "'CodePage') AS NVARCHAR(20)), CAST(DATABASEPROPERTYEX(DB_NAME(), 'Collation') AS NVARCHAR(128))",
         None,
     ),
+    Kind.TABLE_DDL: (SQLSERVER_SQL, _T_NAME),
+    Kind.TRIGGERS: (TRIGGERS_SQL["sqlserver"], None),
+    Kind.TRIGGER_SOURCES: (TRIGGER_SOURCES_SQL["sqlserver"], None),
+    Kind.SEQUENCES: (SEQUENCES_SQL["sqlserver"], None),
+    Kind.OBJECT_COUNTS: (OBJECT_COUNTS_SQL["sqlserver"], None),
 }
 
 
@@ -196,7 +203,7 @@ def _rule(desc: Any) -> str:
     return str(desc or "NO_ACTION").replace("_", " ")
 
 
-class SQLServerCatalog:
+class SQLServerCatalog(SchemaObjectsParser):
     """:class:`~util_bbdd.metadata.contracts.CatalogDialect` de SQL Server (2012+)."""
 
     name = "sqlserver"

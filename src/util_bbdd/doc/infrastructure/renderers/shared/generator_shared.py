@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any
 
 from ....._core.exceptions import DatabaseException
 from ....._core.i18n import Translator
+from ....._core.sanitize import sanitize_error_message
 from .....metadata.catalog_registry import get_catalog_dialect
 from .....metadata.model import Kind
 
@@ -208,14 +209,21 @@ class GeneratorTabularRuntime:
         return [GeneratorTabularRuntime._to_text(value) for value in column]
 
     @staticmethod
-    def map_foreign_keys_by_column(*, foreign_keys: list[DbRow], arrow: str) -> dict[str, str]:
-        """``{columna: "restricción -> tabla(columna)"}`` desde filas ``(restricción, columna, tabla ref., col. ref., …)``."""
+    def map_foreign_keys_by_column(*, foreign_keys: list[DbRow], arrow: str, actions: bool = False) -> dict[str, str]:
+        """``{columna: "restricción -> tabla(columna)"}`` desde filas ``(restricción, columna, tabla ref., col. ref., …)``.
+
+        Con ``actions`` (9.9.0, Excel) añade ``ON DELETE``/``ON UPDATE`` si la fila los trae y no son ``NO ACTION``.
+        """
         mapped: dict[str, str] = {}
         for foreign_key in foreign_keys:
             constraint_name, source_column, target_table, target_column = (
                 GeneratorTabularRuntime._to_text(value) for value in foreign_key[:4]
             )
-            mapped[source_column] = f"{constraint_name} {arrow} {target_table}({target_column})"
+            text: str = f"{constraint_name} {arrow} {target_table}({target_column})"
+            for clause, rule in zip(("ON DELETE", "ON UPDATE"), foreign_key[4:6] if actions else (), strict=False):
+                if rule and str(rule).upper() != "NO ACTION":
+                    text += f" {clause} {rule}"
+            mapped[source_column] = text
         return mapped
 
     @staticmethod
@@ -272,6 +280,7 @@ class GeneratorTabularRuntime:
         detail_path: str | None,
         fk_arrow: str,
         translator: Translator | None = None,
+        fk_actions: bool = False,
     ) -> list[list[str]]:
         """Construye filas enriquecidas de una tabla usando metadata del proveedor."""
         db_type: str = str(getattr(data_provider, "db_type", "") or "").lower()
@@ -283,6 +292,7 @@ class GeneratorTabularRuntime:
         foreign_keys_by_column: dict[str, str] = GeneratorTabularRuntime.map_foreign_keys_by_column(
             foreign_keys=list(data_provider.get_foreign_keys(table_name)),
             arrow=fk_arrow,
+            actions=fk_actions,
         )
         indices_by_column: dict[str, list[str]] = GeneratorTabularRuntime.map_indices_by_column(
             indices=list(data_provider.get_indices(table_name)),
@@ -360,7 +370,7 @@ class GeneratorDatabaseInfoRuntime:
         except DatabaseException as error:
             logger.warning(f"Error obteniendo version: {error}")
             if include_error_rows:
-                info_data.append([version_label, f"Error: {error}"])
+                info_data.append([version_label, f"Error: {sanitize_error_message(error)}"])
 
     @staticmethod
     def _append_charset_info(
@@ -384,7 +394,7 @@ class GeneratorDatabaseInfoRuntime:
         except DatabaseException as error:
             logger.warning(f"Error obteniendo charset/collation: {error}")
             if include_error_rows:
-                info_data.append(["Charset/Collation", f"Error: {error}"])
+                info_data.append(["Charset/Collation", f"Error: {sanitize_error_message(error)}"])
 
     @staticmethod
     def collect_database_info_query_templates(

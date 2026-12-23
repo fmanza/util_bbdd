@@ -141,6 +141,31 @@ _EMBEDDED = re.compile(r"<(style|script)\b.*?</\1>", re.IGNORECASE | re.DOTALL)
 _VOLATILE = re.compile(r"\d{4}-\d{2}-\d{2}([ T]\d{2}:\d{2}(:\d{2})?)?|\d{2}/\d{2}/\d{4}( \d{2}:\d{2}(:\d{2})?)?")
 
 
+_EMPTY_BODY = re.compile(r"<tbody>\s*</tbody>")
+
+
+def _with_rows(page: str) -> str:
+    """Pone en la tabla las filas que la página lleva como datos y pinta con JavaScript (9.9.0), como las vería el lector."""
+    decoder = json.JSONDecoder()
+    values = []
+    for name in ("rows", "columnKinds"):
+        marker = f"const {name} = "
+        start = page.find(marker)
+        if start < 0:
+            return page
+        values.append(decoder.raw_decode(page, start + len(marker))[0])
+    rows, kinds = values
+    cells = [
+        "Abrir detalle" if kind == "detalle" and value else html.escape("" if value is None else str(value))
+        for row in rows
+        for kind, value in zip(kinds, row, strict=True)
+    ]
+    body = "\n".join(cells)
+    page, replaced = _EMPTY_BODY.subn(lambda _: f"<tbody>{body}</tbody>", page, count=1)
+    assert replaced == 1, "la página lleva filas como datos, pero no la tabla donde se pintan"
+    return page
+
+
 def _doc_text(mgr: SyncDatabaseManager, engine: str) -> str:
     from util_bbdd.doc import DatabaseDocumentation
 
@@ -166,7 +191,8 @@ def _doc_text(mgr: SyncDatabaseManager, engine: str) -> str:
         formatos=["html"],
     ).generate()
     pages = sorted(out.rglob("*.html"))
-    text = "\n".join(html.unescape(_TAG.sub(" ", _EMBEDDED.sub(" ", p.read_text(encoding="utf-8")))) for p in pages)
+    sources = (_with_rows(p.read_text(encoding="utf-8")) for p in pages)
+    text = "\n".join(html.unescape(_TAG.sub(" ", _EMBEDDED.sub(" ", source))) for source in sources)
     # La ruta del .db de SQLite depende del SO y del usuario (tempfile.gettempdir()): el dorado no puede llevarla.
     text = text.replace(str(sqlite_path()), "<sqlite_db>")
     lines = (" ".join(_VOLATILE.sub("<fecha>", line).split()) for line in text.splitlines())

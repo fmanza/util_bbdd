@@ -34,6 +34,8 @@ class DocumentationBootstrapState:
     #: 5.5.0: filtro de ``imprimir["filtro"]`` (None = todas) y tablas de la frontera (vecinas por FK no documentadas)
     table_filter: TableFilter | None = None
     frontera: list[str] = field(default_factory=list)
+    #: 9.9.0: tablas y vistas que quita el filtro (apartado «Qué no incluye este documento»)
+    filtradas: tuple[int, int] = (0, 0)
 
 
 @dataclass(slots=True, frozen=True)
@@ -63,6 +65,27 @@ class EngineConditionsSection:
     summary: tuple[tuple[str, int], ...]
     metadata: tuple[tuple[str, str], ...]
     notices: tuple[str, ...]
+
+
+@dataclass(slots=True, frozen=True)
+class SchemaSection:
+    """Apartado del esquema ya preparado, igual para todos los formatos (9.9.0).
+
+    Attributes:
+        key: Identificador estable (``triggers``, ``sequences``, ``scope``, ``checks``, ``indexes``).
+        title: Título en el idioma de la generación.
+        headers: Cabeceras de ``rows``.
+        rows: Filas como texto.
+        notices: Por qué no hay filas, qué no se pudo leer o qué no se incluye.
+        code: ``(título, código)`` que se muestra detrás de la tabla (código de los triggers).
+    """
+
+    key: str
+    title: str
+    headers: tuple[str, ...]
+    rows: tuple[tuple[str, ...], ...]
+    notices: tuple[str, ...] = ()
+    code: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(slots=True, frozen=True)

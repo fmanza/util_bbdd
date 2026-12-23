@@ -286,6 +286,7 @@ cd <directorio_salida>/<nombre>/MARKDOWN && zensical build --strict
 | `DocumentationConfigError: markdown.trace_map (...) no es válido: ...` | Errata o tipo incorrecto en el mapa | El mensaje lista todos los errores con su ruta (`tables.X.requirement`) |
 | `DocumentationConfigError: ... la generación anterior es de otro motor` | `previous` apunta a una documentación de otro motor | Compara solo generaciones del mismo motor; entre motores, usa `SchemaComparator` |
 | Una tabla cambió y no aparece en `changes.md` | Solo cambiaron restricciones únicas, identidad o columnas calculadas: el modelo `SchemaDiff` no las recoge | Revisa el `hash` de la tabla en `catalog.json` o la página de la tabla |
+| Cambió un `CHECK` o la condición de un índice y `hash` es el mismo | Esos datos están en `catalog.json` (9.9.0), pero fuera del `hash` | Compara `checks` e `indexes` de los dos `catalog.json` |
 | Una FK aparece «modificada» con las mismas columnas | Cambió solo `ON DELETE`/`ON UPDATE` (el modelo no tiene esos campos) | La página de la tabla muestra las acciones actuales |
 | Un `PACKAGE` de Oracle aparece en `changes.md` pero no en `changes.json` | `SchemaDiff` solo admite `PROCEDURE` y `FUNCTION` | Comportamiento esperado |
 | Dos funciones sobrecargadas comparten página | El catálogo de rutinas no las distingue (igual que Word y HTML) | Comportamiento esperado |

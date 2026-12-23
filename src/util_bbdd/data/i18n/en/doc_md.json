@@ -85,7 +85,7 @@
   "empty.unique": "No unique keys found.",
   "empty.indices": "No indexes found.",
   "empty.columns": "No columns found.",
-  "empty.charset": "No charset/collation information available.",
+  "empty.charset": "All columns use the database charset and collation.",
   "empty.parameters": "No parameters found.",
   "empty.database_info": "No database information was configured to display.",
   "empty.storage_section": "No data",

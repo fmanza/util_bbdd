@@ -5,7 +5,7 @@
 - fecha: 2026-12-22 a 2026-12-23
 - rama: una por módulo (`feat/bulk-9.5.0` …), encadenadas; publicación con `release/X.Y.Z`
 - skill: new-feature y version-closure
-- fase: VERSION de 9.8.0 (`comparar`)
+- fase: VERSION de 9.9.0 (`doc`)
 
 ## Solicitud recibida
 - «Preparar un plan y audit_plan, por módulo y fasear. Cada módulo una única versión.»
@@ -19,8 +19,8 @@
 | `bulk` | 9.5.0 | Publicada (2026-12-23); web 3.9.0, publicada |
 | `dump` | 9.6.0 | Publicada (2026-12-23) |
 | `migrate` | 9.7.0 | Publicada (2026-12-23) |
-| `comparar` | 9.8.0 | Preparada; se publica solo con confirmación expresa |
-| `doc` | 9.9.0 | Implementadas en su rama, sin publicar |
+| `comparar` | 9.8.0 | Publicada (2026-12-23) |
+| `doc` | 9.9.0 | Preparada; se publica solo con confirmación expresa |
 
 ## Verificación de 9.5.0
 
@@ -57,7 +57,18 @@
   son esos dos campos y pasan. Los otros cinco son los de TLS con CA propia de MariaDB (banco).
 - Sin probar: `mssql_python`, Oracle por TCPS, Oracle `EXTENDED` y Oracle 11.
 
+## Verificación de 9.9.0
+
+- ruff, `ruff format --check`, mypy (434 ficheros) y `zensical build --strict`: limpios.
+- Pruebas unitarias: 9148 passed, 7 skipped, 0 failed.
+- Integración contra los cinco motores: 1068 passed y 15 fallos en la primera pasada. Diez eran dorados sin regenerar (cuatro
+  de DDL y seis de documentos). Se revisó su diff: el DDL gana claves, índices e identidad, y no se pierde ninguna fila.
+  Los otros cinco son los de TLS con CA propia de MariaDB (banco).
+- Sin probar: `mssql_python`, Oracle por TCPS, Oracle `EXTENDED` y Oracle 11.
+
 ## Directrices para Futuras IAs
+- **[doc/dorados]**: `test_doc_matches_golden` coloca en la tabla las filas que el HTML lleva como datos (`_with_rows`); sin
+  eso el dorado dejaría de vigilar «Todas las tablas y columnas».
 - **[metadata/dorados]**: un campo nuevo en `metadata/model.py`, aunque sea opcional, obliga a regenerar
   `tests/fixtures/metadata_golden` (`UTIL_BBDD_UPDATE_GOLDEN=1`); solo lo detecta la integración, no el CI.
 - **[pruebas/oracle]**: los dorados de `tests/integration/metadata/characterization` necesitan que
@@ -72,4 +83,4 @@
   siguiente antes de preparar la suya.
 
 ## Veredicto final
-9.8.0 lista para publicar; la sesión sigue abierta hasta 9.9.0.
+9.9.0 lista para publicar; con ella termina el plan en la librería.

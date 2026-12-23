@@ -137,7 +137,13 @@ def test_llms_full_txt_streams_every_page(sqlite_db: Path, tmp_path: Path) -> No
 # --- zensical.toml (y mkdocs.yml en desuso) y Mermaid local ---
 
 HOSTILE_SITE_NAME = 'Ventas "prod": a\nb: !!python/object x\n[project]\nsite_name = "otro" # \\ é'
-SHORT_NAV = [{"Inicio": "index.md"}, {"Tablas": "tables/index.md"}, {"Vistas": "views/index.md"}]
+SHORT_NAV = [
+    {"Inicio": "index.md"},
+    {"Tablas": "tables/index.md"},
+    {"Vistas": "views/index.md"},
+    {"Triggers": "database/triggers.md"},
+    {"Qué no incluye este documento": "database/not-included.md"},
+]
 MERMAID_FENCE = {"name": "mermaid", "class": "mermaid", "format": "pymdownx.superfences.fence_code_format"}
 
 

@@ -176,6 +176,7 @@ class DatabaseDocumentation:
             output_lock=self._AUTO_OUTPUT_LOCK,
             word_template_check=WordTemplateValidator.check,
             excel_template_check=ExcelTemplate.check,
+            translator=self._translator,
         )
         self._settings: DocumentationSettings = self._bootstrap.settings()
         self._source.imprimir_config = self._settings.print_config

@@ -46,6 +46,9 @@ Sus diagramas entidad-relación son de Mermaid y no necesitan Graphviz. Guía:
 | Condiciones del motor | La sección final «Condiciones del motor» muestra si la configuración de conexión y del servidor es adecuada para cargas masivas; se verifica una vez por generación y un fallo de la verificación no detiene la documentación | Sin conexión al servidor solo se revisa la configuración de conexión; la sección lo indica con un aviso |
 | Documentar una parte del schema (5.5.0) | `imprimir["filtro"]` selecciona por patrones de inclusión y exclusión las tablas y vistas que se documentan, en todos los formatos; las rutinas no se filtran | Las tablas vecinas por clave foránea que quedan fuera se listan como frontera, para no perder el contexto |
 | Validar el mapa de trazabilidad sin conectar (5.7.0) | `validate_trace_map(path)` aplica al fichero las mismas reglas que la generación, sin abrir la base de datos | Permite revisar el mapa en CI o antes de una generación larga; los errores salen todos juntos |
+| El documento dice lo que no incluye (9.9.0) | El apartado «Qué no incluye este documento» cuenta los objetos del esquema que no se detallan (tipos enumerados, políticas, eventos, tablas particionadas…) | Lo que no se puede comprobar se indica como tal, nunca como «no hay» |
+| Código de triggers bajo demanda (9.9.0) | Los triggers se listan por defecto; su código solo con `triggers.cuerpo` | El código puede contener lógica o literales sensibles |
+| Procedencia del DDL (9.9.0) | El DDL es el del motor; en PostgreSQL y SQL Server, que no lo dan, se reconstruye con columnas, claves, `CHECK` e índices, y el documento lo avisa. Se omite el valor actual de `AUTO_INCREMENT` | Sin el aviso, se tomaría por el texto original de la tabla |
 
 ## 3. Casos de Uso
 
@@ -92,7 +95,8 @@ que ya no corresponden a ningún objeto.
 
 **Mismo formato en todos los motores:** columnas (campo, tipo declarado, nulo, por defecto, generación —identidad o
 columna calculada—, comentario), claves foráneas (con `ON DELETE`/`ON UPDATE`), restricciones únicas e índices se
-presentan con las mismas cabeceras sea cual sea el motor; la hoja y la página «Todas las tablas y columnas» marcan en
+presentan con las mismas cabeceras sea cual sea el motor, igual que las restricciones `CHECK`, los triggers y las
+secuencias (9.9.0); la hoja y la página «Todas las tablas y columnas» marcan en
 todos ellos si cada columna es PK, FK y en qué índices está.
 
 **Límites y exclusiones:**
@@ -123,6 +127,8 @@ Derivados de los tests de la generación de documentación.
 | AC-11 | Un mapa de trazabilidad con campos desconocidos | Se crea el generador | Error de configuración con todos los errores y sin escribir nada (`test_doc_markdown_trace.py`) |
 | AC-12 | Una generación anterior y cambios de columnas, índices, tablas y vistas | Se genera con `previous` | `changes.md` y `changes.json` (legible con `SchemaDiff.from_dict`) recogen los cambios; con otro motor, error (`test_doc_markdown_changes.py`) |
 | AC-13 | La salida Markdown con `zensical.toml`, trazabilidad y cambios | Se ejecuta `zensical build --strict` | Termina sin incidencias (tests `integration`) |
+| AC-14 | Un esquema con `CHECK`, triggers, secuencias e índices parciales en cada motor | Se genera en los cuatro formatos | Los cuatro los recogen, y MySQL no lleva apartado de secuencias (`test_doc_engines.py`, `integration`) |
+| AC-15 | El DDL de las tablas de cada motor | Se ejecuta en un esquema vacío | Se crean las mismas tablas (`test_table_ddl_roundtrip.py`, `integration`) |
 
 ## 5. Glosario y Términos
 

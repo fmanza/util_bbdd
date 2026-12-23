@@ -21,8 +21,10 @@ import re
 from collections.abc import Sequence
 from typing import Any
 
+from .._schema_objects import OBJECT_COUNTS_SQL, TRIGGER_SOURCES_SQL, TRIGGERS_SQL, SchemaObjectsParser
 from ..contracts import CatalogQuery
 from ..model import (
+    UNKNOWN_EXPRESSION,
     ColumnMeta,
     DatabaseMeta,
     ForeignKeyMeta,
@@ -35,7 +37,7 @@ from ..model import (
     ViewMeta,
 )
 
-EXPRESSION = "<expresión>"
+EXPRESSION = UNKNOWN_EXPRESSION
 _USER = "m.name NOT LIKE 'sqlite~_%' ESCAPE '~' AND :schema = 'main'"
 _ROWID_ALIAS = (
     "c.pk = 1 AND upper(c.type) = 'INTEGER' AND (SELECT count(*) FROM pragma_table_info(m.name) k WHERE k.pk > 0) = 1"
@@ -75,6 +77,9 @@ _SQL: dict[Kind, str] = {
         f"WHERE m.type = 'table' AND {_ROWID_ALIAS} AND {_USER}{{filter}} ORDER BY m.name"
     ),
     Kind.DATABASE: "SELECT sqlite_version(), (SELECT encoding FROM pragma_encoding)",
+    Kind.TRIGGERS: TRIGGERS_SQL["sqlite"],
+    Kind.TRIGGER_SOURCES: TRIGGER_SOURCES_SQL["sqlite"],
+    Kind.OBJECT_COUNTS: OBJECT_COUNTS_SQL["sqlite"],
 }
 
 
@@ -92,7 +97,7 @@ def _modifiers(declared: str) -> tuple[int | None, int | None]:
     return int(match.group(1)), int(match.group(2)) if match.group(2) else None
 
 
-class SQLiteCatalog:
+class SQLiteCatalog(SchemaObjectsParser):
     """:class:`~util_bbdd.metadata.contracts.CatalogDialect` de SQLite (3.16+; solo el schema ``main``)."""
 
     name = "sqlite"

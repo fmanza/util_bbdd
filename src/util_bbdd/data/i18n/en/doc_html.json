@@ -111,7 +111,7 @@
   "detail.columns": "Columns",
   "detail.no_columns": "No columns found.",
   "detail.columns_charset": "Column Charset/Collation",
-  "detail.no_columns_charset": "No charset/collation information found.",
+  "detail.no_columns_charset": "All columns use the database charset and collation.",
   "detail.type": "Type",
   "detail.parameters": "Parameters",
   "detail.no_parameters": "No parameters found.",
@@ -201,5 +201,8 @@
   "view_policy.description": "View {view} is documented with its DDL and columns, but it does not take part in the relationship graph generated for tables.",
   "view_policy.reason.fk": "The current relationship renderer works on foreign keys between tables and does not model views as graph nodes.",
   "view_policy.reason.noise": "Excluding views avoids visually noisy diagrams when a view references many base tables.",
-  "view_policy.note.future": "If a future version of analysis adds real support for views, this policy may be extended."
+  "view_policy.note.future": "If a future version of analysis adds real support for views, this policy may be extended.",
+  "kind.esquema": "schema",
+  "index.schema": "Schema",
+  "collection.needs_js": "This page needs JavaScript to show the rows."
 }

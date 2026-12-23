@@ -13,7 +13,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import Any
+from typing import Any, Literal
 
 from .._core.exceptions import MetadataError
 
@@ -33,9 +33,20 @@ class Kind(StrEnum):
     ROUTINES = "routines"
     ROUTINE_PARAMETERS = "routine_parameters"
     DATABASE = "database"
+    #: Solo si se piden (``EXTRA_KINDS``, 9.9.0)
+    TABLE_DDL = "table_ddl"
+    TRIGGERS = "triggers"
+    TRIGGER_SOURCES = "trigger_sources"
+    SEQUENCES = "sequences"
+    OBJECT_COUNTS = "object_counts"
 
 
-ALL_KINDS: frozenset[Kind] = frozenset(Kind)
+#: Tipos que hay que pedir expresamente: ``ALL_KINDS`` no los incluye, para que una lectura completa no haga más
+#: consultas que antes (9.9.0).
+EXTRA_KINDS: frozenset[Kind] = frozenset(
+    {Kind.TABLE_DDL, Kind.TRIGGERS, Kind.TRIGGER_SOURCES, Kind.SEQUENCES, Kind.OBJECT_COUNTS}
+)
+ALL_KINDS: frozenset[Kind] = frozenset(Kind) - EXTRA_KINDS
 
 #: Tipos de objeto que pertenecen a una tabla (o vista) y admiten filtrar la lectura por nombre de tabla.
 TABLE_SCOPED_KINDS: frozenset[Kind] = frozenset(
@@ -49,12 +60,19 @@ TABLE_SCOPED_KINDS: frozenset[Kind] = frozenset(
         Kind.FOREIGN_KEYS,
         Kind.INDEXES,
         Kind.IDENTITY,
+        Kind.TABLE_DDL,
+        Kind.TRIGGERS,
+        Kind.TRIGGER_SOURCES,
     }
 )
 
 
 class KindNotLoadedError(MetadataError):
     """Se pidió al snapshot un tipo de objeto que no se cargó (``snapshot(kinds=...)``)."""
+
+
+#: Lo que devuelve un catálogo que sabe que hay una expresión pero no su texto (SQLite: índices parciales y calculadas).
+UNKNOWN_EXPRESSION: str = "<expresión>"
 
 
 @dataclass(frozen=True, slots=True)
@@ -265,6 +283,64 @@ class DatabaseMeta:
     collation: str | None = None
 
 
+@dataclass(frozen=True, slots=True)
+class TableDdlMeta:
+    """``CREATE TABLE`` de una tabla y de dónde sale (9.9.0).
+
+    Attributes:
+        text: Sentencia; ``""`` si la tabla no existe.
+        origin: ``"engine"``, el texto que da el motor; ``"rebuilt"``, reconstruido desde el catálogo con columnas,
+            restricciones e índices; ``"partial"``, reconstruido solo con columnas y clave primaria.
+    """
+
+    table: str
+    text: str
+    origin: Literal["engine", "rebuilt", "partial"]
+
+
+@dataclass(frozen=True, slots=True)
+class TriggerMeta:
+    """Trigger de una tabla o vista (``timing``: ``BEFORE``, ``AFTER``, ``INSTEAD OF`` o, en Oracle, ``COMPOUND``)."""
+
+    table: str
+    name: str
+    timing: str
+    events: tuple[str, ...]
+    enabled: bool = True
+
+
+@dataclass(frozen=True, slots=True)
+class TriggerSourceMeta:
+    """Código de un trigger: la sentencia completa o, en MySQL, MariaDB, Oracle y HSQLDB, su cuerpo."""
+
+    table: str
+    name: str
+    definition: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class SequenceMeta:
+    """Secuencia, sin las internas de columnas identidad.
+
+    ``start`` e ``increment`` son ``None`` si el catálogo no los da (MariaDB; el inicio, tampoco en Oracle).
+    ``owned_by`` es ``tabla.columna`` en las ``serial`` de PostgreSQL.
+    """
+
+    name: str
+    start: int | None = None
+    increment: int | None = None
+    data_type: str | None = None
+    owned_by: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ObjectCountMeta:
+    """Cuántos objetos hay de un tipo (``TRIGGERS``, ``ENUM_TYPES``…); ``count`` es ``None`` si no se puede saber."""
+
+    code: str
+    count: int | None
+
+
 def _group(items: Iterable[Any], attr: str) -> dict[str, tuple[Any, ...]]:
     grouped: dict[str, list[Any]] = {}
     for item in items:
@@ -389,6 +465,27 @@ class SchemaSnapshot:
         """Columnas identidad o con secuencia asociada de ``table`` (``Kind.IDENTITY``)."""
         return self._for_table(Kind.IDENTITY, table)
 
+    def table_ddl(self, table: str) -> TableDdlMeta | None:
+        """``CREATE TABLE`` de ``table`` (``Kind.TABLE_DDL``; solo PostgreSQL y SQL Server); ver ``metadata.ddl``."""
+        items = self._for_table(Kind.TABLE_DDL, table)
+        return items[0] if items else None
+
+    def triggers(self, table: str | None = None) -> tuple[TriggerMeta, ...]:
+        """Triggers de ``table`` o de todo el schema (``Kind.TRIGGERS``)."""
+        return self._all(Kind.TRIGGERS) if table is None else self._for_table(Kind.TRIGGERS, table)
+
+    def trigger_sources(self) -> tuple[TriggerSourceMeta, ...]:
+        """Código de los triggers del schema (``Kind.TRIGGER_SOURCES``)."""
+        return self._all(Kind.TRIGGER_SOURCES)
+
+    def sequences(self) -> tuple[SequenceMeta, ...]:
+        """Secuencias del schema (``Kind.SEQUENCES``)."""
+        return self._all(Kind.SEQUENCES)
+
+    def object_counts(self) -> tuple[ObjectCountMeta, ...]:
+        """Recuento de los objetos sin modelo propio (``Kind.OBJECT_COUNTS``)."""
+        return self._all(Kind.OBJECT_COUNTS)
+
     def routine_parameters(self, routine: RoutineKey) -> tuple[RoutineParameterMeta, ...]:
         """Parámetros de ``routine`` (``Kind.ROUTINE_PARAMETERS``), emparejados con :meth:`RoutineKey.matches`."""
         self._all(Kind.ROUTINE_PARAMETERS)
@@ -398,6 +495,7 @@ class SchemaSnapshot:
 
 __all__: list[str] = [
     "ALL_KINDS",
+    "EXTRA_KINDS",
     "TABLE_SCOPED_KINDS",
     "CheckMeta",
     "ColumnMeta",
@@ -407,12 +505,17 @@ __all__: list[str] = [
     "IndexMeta",
     "Kind",
     "KindNotLoadedError",
+    "ObjectCountMeta",
     "PrimaryKeyMeta",
     "RoutineKey",
     "RoutineMeta",
     "RoutineParameterMeta",
     "SchemaSnapshot",
+    "SequenceMeta",
+    "TableDdlMeta",
     "TableMeta",
+    "TriggerMeta",
+    "TriggerSourceMeta",
     "UniqueMeta",
     "ViewMeta",
 ]

@@ -111,7 +111,7 @@
   "detail.columns": "Columnas",
   "detail.no_columns": "No se encontraron columnas.",
   "detail.columns_charset": "Charset/Collation de Columnas",
-  "detail.no_columns_charset": "No se encontró información de charset/collation.",
+  "detail.no_columns_charset": "Todas las columnas usan el charset y la collation de la base de datos.",
   "detail.type": "Tipo",
   "detail.parameters": "Parámetros",
   "detail.no_parameters": "No se encontraron parámetros.",
@@ -201,5 +201,8 @@
   "view_policy.description": "La vista {view} se documenta con su DDL y columnas, pero no participa en el grafo de relaciones generado para tablas.",
   "view_policy.reason.fk": "El renderer actual de relaciones trabaja sobre claves foráneas entre tablas y no modela vistas como nodos del grafo.",
   "view_policy.reason.noise": "Excluir vistas evita diagramas con ruido visual cuando una vista referencia muchas tablas base.",
-  "view_policy.note.future": "Si en una versión futura analysis incorpora soporte real para vistas, esta política podrá ampliarse."
+  "view_policy.note.future": "Si en una versión futura analysis incorpora soporte real para vistas, esta política podrá ampliarse.",
+  "kind.esquema": "esquema",
+  "index.schema": "Esquema",
+  "collection.needs_js": "Esta página necesita JavaScript para mostrar las filas."
 }

@@ -17,8 +17,11 @@ from openpyxl.worksheet.worksheet import Worksheet
 from ...._core.exceptions import DatabaseException
 from ...._core.export_safety import SafeWorkbook
 from ...._core.i18n import Translator
+from ...._core.sanitize import sanitize_error_message
 from ...application.ports import DocumentationManagerPort, HeadersConfig
 from ...application.use_cases.engine_conditions import EngineConditionsSectionBuilder
+from ...application.use_cases.schema_sections import schema_sections_of
+from ...domain.models import SchemaSection
 from ..runtime.headers_runtime import DocumentationHeadersRuntime
 from .excel_template import ExcelTemplate
 from .shared.generator_shared import (
@@ -213,6 +216,7 @@ class ExcelGenerator:
         if config["include_tables"]:
             # D1: hoja enriquecida (PK, FK, índices) en todos los motores
             self._create_enriched_sheet(wb, data_provider, tables)
+            self._create_table_detail_sheets(wb, data_provider, tables, config["table_section_flags"])
 
         if config["include_procedures"] or config["include_functions"]:
             self._create_routines_sheets(
@@ -227,6 +231,8 @@ class ExcelGenerator:
 
         if config.get("include_engine_conditions", False):
             self._create_engine_conditions_sheet(wb=wb, data_provider=data_provider)
+
+        self._create_schema_sheets(wb=wb, data_provider=data_provider)
 
         if config.get("include_columns_charset", False):
             self._create_columns_charset_collation_sheet(
@@ -430,8 +436,7 @@ class ExcelGenerator:
         headers: list[str] = self.headers["RUTINAS"]
         ws.append(headers)
 
-        for cell in ws[1]:
-            cell.font = Font(bold=True)
+        self._bold_header(ws, 1, len(headers))
 
         if not routines:
             ws.append([self._tr.t("doc.empty.routines")] + [""] * (len(headers) - 1))
@@ -556,8 +561,7 @@ class ExcelGenerator:
 
         header_row: int = fila
         ws.append([self._tr.t("doc.col.section"), self._tr.t("doc.col.total")])
-        for cell in ws[header_row]:
-            cell.font = Font(bold=True)
+        self._bold_header(ws, header_row, 2)
 
         for label, count in summary_rows:
             ws.append([label, count])
@@ -668,8 +672,7 @@ class ExcelGenerator:
         header_row: int = fila
         ws.append(headers)
 
-        for cell in ws[fila]:
-            cell.font = Font(bold=True)
+        self._bold_header(ws, fila, len(headers))
 
         try:
             parameters = data_provider.get_routine_parameters(routine_name, routine_type)
@@ -760,8 +763,13 @@ class ExcelGenerator:
         ws[f"A{fila}"].font = Font(bold=True)
         fila += 1
 
-        ddl: str = data_provider.get_view_ddl(tabla) if is_view else data_provider.get_ddl(tabla)
-        text_ddl: str = ddl if ddl is not None else ""
+        if is_view:
+            text_ddl: str = data_provider.get_view_ddl(tabla) or ""
+        else:
+            try:
+                text_ddl = data_provider.get_ddl(tabla) or ""
+            except DatabaseException as error:  # el documento sigue y dice qué falta (DOC-7)
+                text_ddl = f"⚠️ {self._tr.t('doc.error.table_ddl', error=sanitize_error_message(error))}"
         ws[f"A{fila}"] = text_ddl
         return fila + 2
 
@@ -787,8 +795,7 @@ class ExcelGenerator:
         ws.append(headers)
 
         # Poner en negrita la fila de cabecera
-        for cell in ws[fila]:
-            cell.font = Font(bold=True)
+        self._bold_header(ws, fila, len(headers))
 
         # Datos de columnas
         columnas = data_provider.get_columns(tabla)
@@ -839,6 +846,12 @@ class ExcelGenerator:
             if (row - start_row) % 2 == 0:
                 for col in range(1, column_count + 1):
                     ws.cell(row=row, column=col).fill = row_fill_even
+
+    @staticmethod
+    def _bold_header(ws: Worksheet, row: int, column_count: int) -> None:
+        """Negrita en las celdas de la cabecera, sin crear las del resto de la fila (DOC-12)."""
+        for column in range(1, column_count + 1):
+            ws.cell(row=row, column=column).font = Font(bold=True)
 
     def _create_flat_sheet(self, wb: Workbook, data_flat: list[Any]) -> None:
         """Crea la hoja plana con todas las columnas (MariaDB)."""
@@ -929,6 +942,51 @@ class ExcelGenerator:
             if rows:
                 current_row = self._add_engine_conditions_block(ws, current_row, title, headers, rows, prefix) + 1
 
+    def _create_table_detail_sheets(
+        self,
+        wb: Workbook,
+        data_provider: DocumentationManagerPort,
+        tables: list[tuple[Any, ...]],
+        section_flags: list[bool],
+    ) -> None:
+        """Hojas de índices (con predicado, ``INCLUDE``, orden y prefijo) y de restricciones ``CHECK`` (9.9.0)."""
+        builder = schema_sections_of(data_provider)
+        if builder is None:
+            return
+        names: list[str] = [str(row[0]) for row in tables]
+        if len(section_flags) > 5 and section_flags[5]:
+            self._create_schema_sheet(wb, builder.indexes(names, self.headers["INDICES"]))
+        if len(section_flags) > 6 and section_flags[6]:
+            self._create_schema_sheet(wb, builder.checks(names))
+
+    def _create_schema_sheets(self, wb: Workbook, data_provider: DocumentationManagerPort) -> None:
+        """Hojas de triggers, secuencias y «Qué no incluye este documento» (9.9.0)."""
+        builder = schema_sections_of(data_provider)
+        if builder is not None:
+            for key in builder.keys():
+                self._create_schema_sheet(wb, builder.build(key))
+
+    def _create_schema_sheet(self, wb: Workbook, section: SchemaSection) -> None:
+        """Una hoja con el título, los avisos, la tabla y el código de un apartado."""
+        ws = wb.create_sheet(section.title)
+        ws["A1"] = section.title
+        ws["A1"].font = Font(size=14, bold=True)
+        ws["A2"] = self._tr.t("doc.label.database", database=self.database)
+        row: int = 4
+        for notice in section.notices:
+            ws.cell(row=row, column=1, value=notice)
+            row += 1
+        if section.notices:
+            row += 1
+        if section.rows:
+            rows: list[list[Any]] = [list(item) for item in section.rows]
+            prefix: str = f"Schema{section.key}"
+            row = self._add_engine_conditions_block(ws, row, section.title, list(section.headers), rows, prefix) + 1
+        for title, code in section.code:
+            ws.cell(row=row, column=1, value=title).font = Font(bold=True)
+            ws.cell(row=row + 1, column=1, value=code)
+            row += 3
+
     def _add_engine_conditions_block(
         self, ws: Worksheet, start_row: int, title: str, headers: list[str], rows: list[list[Any]], prefix: str
     ) -> int:
@@ -957,7 +1015,7 @@ class ExcelGenerator:
         try:
             report: dict[str, Any] = data_provider.get_storage_inventory_report()
         except DatabaseException as error:
-            ws["A4"] = f"⚠️ {self._tr.t('doc.storage.error.inventory', error=error)}"
+            ws["A4"] = f"⚠️ {self._tr.t('doc.storage.error.inventory', error=sanitize_error_message(error))}"
             return
 
         sections: list[dict[str, Any]] = report.get("sections", [])
@@ -1018,8 +1076,7 @@ class ExcelGenerator:
 
         header_row: int = current_row
         ws.append(headers)
-        for cell in ws[header_row]:
-            cell.font = Font(bold=True)
+        self._bold_header(ws, header_row, len(headers))
 
         current_row = self._add_storage_rows(ws, rows, section, header_row, len(headers))
         return current_row + 2
@@ -1158,7 +1215,7 @@ class ExcelGenerator:
                 ws["A4"] = self._tr.t("doc.empty.database_info")
         except DatabaseException as error:
             self.logger.exception(f"❌ Error creando hoja de información de BD: {error}")
-            ws["A4"] = self._tr.t("doc.error.info", error=error)
+            ws["A4"] = self._tr.t("doc.error.info", error=sanitize_error_message(error))
 
     def _populate_database_info_sheet(self, ws: Worksheet, info_data: list[list[str]]) -> None:
         """Puebla la hoja de información de base de datos con los datos recopilados."""
@@ -1195,6 +1252,7 @@ class ExcelGenerator:
             detail_path=None,
             fk_arrow="→",
             translator=self._tr,
+            fk_actions=True,
         )
 
     def _create_columns_charset_collation_sheet(
@@ -1213,10 +1271,14 @@ class ExcelGenerator:
                 cell.font = Font(bold=True, color="FFFFFF")
                 cell.fill = PatternFill(start_color="366092", end_color="366092", fill_type="solid")
             current_row: int = start_row + 1
+            unread: list[str] = []
             for table_row in tables:
                 tabla = table_row[0]
                 try:
                     charset_collation_data = data_provider.get_columns_charset_collation(tabla)
+                    if charset_collation_data is None:
+                        unread.append(str(tabla))
+                        continue
                     for col_name, charset, collation in charset_collation_data:
                         ws.cell(row=current_row, column=1, value=str(tabla))
                         ws.cell(row=current_row, column=2, value=str(col_name))
@@ -1225,6 +1287,7 @@ class ExcelGenerator:
                         current_row += 1
                 except DatabaseException as e:
                     self.logger.warning(f"Error obteniendo charset/collation para tabla {tabla}: {e}")
+                    unread.append(str(tabla))
             if current_row > start_row + 1:
                 self._apply_table_style_to_range(
                     ws=ws,
@@ -1237,8 +1300,14 @@ class ExcelGenerator:
                 ws.column_dimensions["B"].width = 25
                 ws.column_dimensions["C"].width = 20
                 ws.column_dimensions["D"].width = 20
-            else:
+            elif not unread:
                 ws["A4"] = self._tr.t("doc.empty.charset")
+            if unread:
+                ws.cell(
+                    row=current_row + 1,
+                    column=1,
+                    value=f"⚠️ {self._tr.t('doc.error.charset_unread')}: {', '.join(unread)}",
+                )
         except DatabaseException as error:
             self.logger.exception(f"Error creando hoja de charset/collation: {error}")
-            ws["A4"] = self._tr.t("doc.error.info", error=error)
+            ws["A4"] = self._tr.t("doc.error.info", error=sanitize_error_message(error))

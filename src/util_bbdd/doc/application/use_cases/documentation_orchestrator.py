@@ -14,6 +14,8 @@ if TYPE_CHECKING:
 
 from ...._core.exceptions import DatabaseException, DocumentationConfigError, DocumentationRenderError, carried
 from ...._core.i18n import Translator
+from ...._core.sanitize import sanitize_error_message
+from ....metadata.model import TableDdlMeta
 from ....progress import ProgressReporter
 from ...domain.models import (
     DocumentationBootstrapState,
@@ -40,6 +42,7 @@ from ..ports import (
 )
 from .catalog_rows import CatalogRows
 from .engine_conditions import EngineConditionsSectionBuilder
+from .schema_sections import SchemaInventory, SchemaSectionsBuilder
 
 _UNSET_DATABASE_CHARSET_COLLATION: object = object()
 
@@ -68,7 +71,9 @@ class DocumentationBootstrap:
         output_lock: AbstractContextManager[Any] | None = None,
         word_template_check: Callable[[Path], None] | None = None,
         excel_template_check: Callable[[Path], None] | None = None,
+        translator: Translator | None = None,
     ) -> None:
+        self._translator = translator
         self._db_manager = db_manager
         self._directorio_salida = directorio_salida
         self._fichero_salida = fichero_salida
@@ -201,13 +206,16 @@ class DocumentationBootstrap:
         # D1 (ADR-003): el catálogo se lee por lotes, una consulta por tipo de objeto y no por tabla
         catalog = CatalogRows(lambda kinds: self._db_manager.get_schema_metadata(kinds=kinds))
         tablas = catalog.tables()
-        vistas = catalog.views()
+        vistas = catalog.views(self._translator)
+        filtradas = (0, 0)
         # 5.5.0: un único punto de filtrado para todos los formatos (los renderers ven solo lo que se documenta)
         table_filter = TableFilter.from_config(settings.print_config.get(FILTER_KEY))
         frontera: list[str] = []
         if table_filter is not None:
+            antes = (len(tablas), len(vistas))
             tablas = [row for row in tablas if table_filter.matches(str(row[0]))]
             vistas = [row for row in vistas if table_filter.matches(str(row[0]))]
+            filtradas = (antes[0] - len(tablas), antes[1] - len(vistas))
             if table_filter.frontier:
                 frontera = table_filter.frontier_of((str(row[0]) for row in tablas), catalog.foreign_key_edges())
         return DocumentationBootstrapState(
@@ -220,6 +228,7 @@ class DocumentationBootstrap:
             catalog=catalog,
             table_filter=table_filter,
             frontera=frontera,
+            filtradas=filtradas,
         )
 
 
@@ -246,6 +255,10 @@ class DocumentationSession:
     #: 5.5.0: filtro aplicado (None = todas) y tablas de su frontera; los renderers los leen para marcar y listar
     table_filter: TableFilter | None = None
     frontera: list[str] = field(default_factory=list)
+    #: 9.9.0: tablas y vistas que quita el filtro, y lo que no se pudo leer (``{(tipo, objeto): motivo}``)
+    filtradas: tuple[int, int] = (0, 0)
+    unread: dict[tuple[str, str], str] = field(default_factory=dict)
+    _ddl_by_schema: bool = True
     _ddl_cache: dict[tuple[str, str, str], str] | None = None
     _database_version_cache: str | None = ""
     _database_charset_collation_cache: dict[str, Any] | None | object = _UNSET_DATABASE_CHARSET_COLLATION
@@ -296,6 +309,7 @@ class DocumentationSession:
             catalog=state.catalog,
             table_filter=state.table_filter,
             frontera=list(state.frontera),
+            filtradas=state.filtradas,
             _ddl_cache={},
             _columns_charset_collation_cache={},
         )
@@ -327,8 +341,55 @@ class DocumentationSession:
         return list(self.rutinas)
 
     def get_ddl(self, tabla: str) -> str:
-        """Obtiene y cachea el DDL de una tabla."""
-        return self._get_cached_scalar(("ddl", "table", tabla), lambda: self.db_manager.get_ddl(tabla))
+        """DDL de una tabla, con un comentario delante si es una reconstrucción y no el texto del motor (9.9.0).
+
+        Raises:
+            DatabaseException: No se pudo leer; queda anotado para «Qué no incluye este documento».
+        """
+        return self._get_cached_scalar(("ddl", "table", tabla), lambda: self._load_table_ddl(tabla))
+
+    def _load_table_ddl(self, tabla: str) -> str:
+        try:
+            ddl = self._schema_table_ddl(tabla) or self._single_table_ddl(tabla)
+        except DatabaseException as error:
+            self.unread[("DDL", tabla)] = sanitize_error_message(error)
+            raise
+        if ddl.origin == "engine" or not ddl.text:
+            return ddl.text
+        return f"-- {self.translator.t(f'doc.ddl.{ddl.origin}')}\n{ddl.text}"
+
+    def _single_table_ddl(self, tabla: str) -> TableDdlMeta:
+        getter: Callable[[str], TableDdlMeta] | None = getattr(self.db_manager, "get_table_ddl", None)
+        return getter(tabla) if getter else TableDdlMeta(tabla, self.db_manager.get_ddl(tabla), "engine")
+
+    def _schema_table_ddl(self, tabla: str) -> TableDdlMeta | None:
+        """DDL leído con el schema entero (una consulta); si esa consulta falla, se lee tabla a tabla."""
+        if not self._ddl_by_schema:
+            return None
+        try:
+            return self._catalog().table_ddl(tabla)
+        except Exception as error:  # noqa: BLE001 - optimización: cualquier fallo deja el camino por tabla
+            self._ddl_by_schema = False
+            self.logger.warning(f"DDL del schema no disponible, se lee tabla a tabla: {type(error).__name__}")
+            return None
+
+    def schema_sections(self) -> SchemaSectionsBuilder:
+        """Triggers, secuencias, ``CHECK`` y «Qué no incluye este documento» (9.9.0)."""
+        return SchemaSectionsBuilder(
+            catalog=self._catalog(),
+            db_type=self.db_type,
+            config=self.imprimir_config,
+            inventory=SchemaInventory(
+                tables=tuple(str(row[0]) for row in self.tablas),
+                views=tuple(str(row[0]) for row in self.vistas),
+                routines=tuple(self.rutinas),
+                filtered_tables=self.filtradas[0],
+                filtered_views=self.filtradas[1],
+                filtered=self.table_filter is not None,
+            ),
+            unread=self.unread,
+            translator=self.translator,
+        )
 
     def _catalog(self) -> CatalogRows:
         if self.catalog is None:

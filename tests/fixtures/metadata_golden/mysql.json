@@ -772,7 +772,7 @@
       "table": "zz_gold_child"
      }
     ],
-    "ddl": "CREATE TABLE `zz_gold_child` (\n  `id` int NOT NULL,\n  `parent_id` int NOT NULL,\n  `label` varchar(50) NULL,\n  PRIMARY KEY (`id`)\n)",
+    "ddl": "CREATE TABLE `zz_gold_child` (\n  `id` int NOT NULL,\n  `parent_id` int NOT NULL,\n  `label` varchar(50) DEFAULT NULL,\n  PRIMARY KEY (`id`),\n  KEY `fk_zz_gold_child_parent` (`parent_id`),\n  KEY `ix_zz_gold_child_label` (`label`),\n  CONSTRAINT `fk_zz_gold_child_parent` FOREIGN KEY (`parent_id`) REFERENCES `zz_gold_parent` (`id`) ON DELETE CASCADE\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci",
     "fk": [
      {
       "columns": [
@@ -902,7 +902,7 @@
       "table": "zz_gold_composite"
      }
     ],
-    "ddl": "CREATE TABLE `zz_gold_composite` (\n  `a` int NOT NULL,\n  `b` int NOT NULL,\n  `note` varchar(30) NULL,\n  PRIMARY KEY (`a`, `b`)\n)",
+    "ddl": "CREATE TABLE `zz_gold_composite` (\n  `a` int NOT NULL,\n  `b` int NOT NULL,\n  `note` varchar(30) DEFAULT NULL,\n  PRIMARY KEY (`a`,`b`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci",
     "fk": [],
     "indices": [
      {
@@ -971,7 +971,7 @@
       "table": "zz_gold_identity"
      }
     ],
-    "ddl": "CREATE TABLE `zz_gold_identity` (\n  `id` int NOT NULL auto_increment,\n  `val` varchar(10) NULL,\n  PRIMARY KEY (`id`)\n)",
+    "ddl": "CREATE TABLE `zz_gold_identity` (\n  `id` int NOT NULL AUTO_INCREMENT,\n  `val` varchar(10) DEFAULT NULL,\n  PRIMARY KEY (`id`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci",
     "fk": [],
     "indices": [
      {
@@ -1092,7 +1092,7 @@
       "table": "zz_gold_parent"
      }
     ],
-    "ddl": "CREATE TABLE `zz_gold_parent` (\n  `id` int NOT NULL,\n  `code` varchar(20) NOT NULL,\n  `name` varchar(100) NULL,\n  `amount` decimal(12,2) NULL,\n  `created` date NULL,\n  PRIMARY KEY (`id`)\n)",
+    "ddl": "CREATE TABLE `zz_gold_parent` (\n  `id` int NOT NULL,\n  `code` varchar(20) NOT NULL,\n  `name` varchar(100) DEFAULT NULL,\n  `amount` decimal(12,2) DEFAULT NULL,\n  `created` date DEFAULT NULL,\n  PRIMARY KEY (`id`),\n  UNIQUE KEY `uk_zz_gold_parent_code` (`code`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='tabla padre'",
     "fk": [],
     "indices": [
      {
@@ -1200,7 +1200,7 @@
       "table": "zz_gold_ref_composite"
      }
     ],
-    "ddl": "CREATE TABLE `zz_gold_ref_composite` (\n  `id` int NOT NULL,\n  `a` int NULL,\n  `b` int NULL,\n  PRIMARY KEY (`id`)\n)",
+    "ddl": "CREATE TABLE `zz_gold_ref_composite` (\n  `id` int NOT NULL,\n  `a` int DEFAULT NULL,\n  `b` int DEFAULT NULL,\n  PRIMARY KEY (`id`),\n  KEY `fk_zz_gold_ref_composite` (`a`,`b`),\n  CONSTRAINT `fk_zz_gold_ref_composite` FOREIGN KEY (`a`, `b`) REFERENCES `zz_gold_composite` (`a`, `b`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci",
     "fk": [
      {
       "columns": [

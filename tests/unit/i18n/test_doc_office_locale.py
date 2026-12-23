@@ -93,10 +93,14 @@ def test_word_and_excel_in_english_have_no_spanish(tmp_path: Path) -> None:
     assert sheets == [
         "Documentation",
         "Columns",
+        "Indexes",
+        "CHECK constraints",
         "Procedures",
         "Functions",
         "Storage",
         "Engine conditions",
+        "Triggers",
+        "What this document leaves out",
         "Charset & Collation",
         "Database",
     ]

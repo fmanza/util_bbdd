@@ -23,6 +23,7 @@ from collections.abc import Sequence
 from dataclasses import replace
 from typing import Any
 
+from .._schema_objects import OBJECT_COUNTS_SQL, SEQUENCES_SQL, TRIGGER_SOURCES_SQL, TRIGGERS_SQL, SchemaObjectsParser
 from ..contracts import CatalogQuery
 from ..model import (
     CheckMeta,
@@ -235,6 +236,14 @@ _MYSQL: dict[Kind, tuple[str, str | None, tuple[str, ...]]] = {
 }
 
 
+_SCHEMA_OBJECTS: dict[Kind, dict[str, str]] = {
+    Kind.TRIGGERS: TRIGGERS_SQL,
+    Kind.TRIGGER_SOURCES: TRIGGER_SOURCES_SQL,
+    Kind.SEQUENCES: SEQUENCES_SQL,
+    Kind.OBJECT_COUNTS: OBJECT_COUNTS_SQL,
+}
+
+
 def _text(value: Any) -> str | None:
     if value is None:
         return None
@@ -343,7 +352,7 @@ def _column_from_row(r: Sequence[Any]) -> ColumnMeta:
     )
 
 
-class MariaDBCatalog:
+class MariaDBCatalog(SchemaObjectsParser):
     """:class:`~util_bbdd.metadata.contracts.CatalogDialect` de MariaDB (10.2+)."""
 
     name = "mariadb"
@@ -366,7 +375,7 @@ class MariaDBCatalog:
         return name[1:-1] if len(name) > 1 and name[0] == name[-1] == "`" else name
 
     def query(self, kind: Kind, *, filtered: bool = False) -> CatalogQuery | None:
-        entry = self._specific.get(kind) or _COMMON.get(kind)
+        entry = self._specific.get(kind) or _COMMON.get(kind) or self._extra(kind)
         if entry is None:
             return None
         sql, column, extra = entry
@@ -376,6 +385,11 @@ class MariaDBCatalog:
             filterable=column is not None,
             extra=tuple(e.replace("{filter}", fragment) for e in extra),
         )
+
+    def _extra(self, kind: Kind) -> tuple[str, str | None, tuple[str, ...]] | None:
+        """Tipos de ``_schema_objects``, por nombre de motor (MySQL no tiene secuencias)."""
+        sql = _SCHEMA_OBJECTS.get(kind, {}).get(self.name)
+        return (sql, None, ()) if sql else None
 
     def parse(self, kind: Kind, rows: Sequence[Any], schema: str) -> tuple[Any, ...]:
         return tuple(getattr(self, f"_parse_{kind.value}")(rows, schema))
