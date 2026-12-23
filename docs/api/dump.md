@@ -60,6 +60,7 @@ flowchart TD
 | `unsupported_columns` | `"error" \| "skip" \| "as_text"` | `"error"` | 9.1.0. Columnas del origen de un tipo que SQLAlchemy no reconoce y el volcado no sabe leer (p. ej. `SDO_GEOMETRY`). `"skip"`: no se copian; `"as_text"`: se leen como texto (`TO_CHAR`, `CAST … AS NVARCHAR(MAX)`…) |
 | `bfile_mode` | `"path" \| "content" \| "skip"` | `"path"` | 9.1.0. Columnas `BFILE` de Oracle. `"path"`: `DIRECTORIO/fichero` como texto (el tipo que da `MigrationPlanner`); `"content"`: los bytes del fichero (el directorio tiene que existir y ser legible; si no, `DumpError` `DUMP_BFILE_READ_FAILED`); `"skip"`: no se copian. Antes la tabla fallaba |
 | `row_count_mode` | `"exact" \| "estimate"` | `"exact"` | 9.1.0. Con `"estimate"`, `source_rows` (total del progreso y cota de `parallel_pk_ranges="auto"`) sale de las estadísticas del catálogo con [`estimate_row_counts`](metadata_autodoc.md#estimate_row_counts), sin `COUNT(*)`; una tabla sin estadísticas se cuenta. El destino se cuenta siempre: las filas cargadas son exactas |
+| `read_consistency` | `"off" \| "snapshot"` | `"off"` | 9.10.0. Con `"snapshot"`, todas las tablas se leen en el mismo instante del origen, o el volcado falla antes de tocar el destino. Ver [Lectura consistente](#lectura-consistente-del-origen-9100) |
 | `commit_every_n_chunks` | `int \| None` | `None` | Confirma cada N lotes en lugar de una transacción por tabla (acota el undo/redo log) |
 | `sync_pk_sequences` | `bool` | `True` | Resincronizar contadores PK tras la carga. Solo avanzan, salvo con `truncate_target=True` (9.5.0) |
 | `manage_indexes` | `bool \| "secondary" \| "all"` | `False` | Deshabilitar/reconstruir índices secundarios no únicos; misma estrategia que `BulkCrud.maintenance_scope(disable_indexes=...)` (desde v3.2.0 también MySQL/MariaDB: InnoDB `DROP`→`ADD INDEX` sin los que necesita una FK, MyISAM/Aria `DISABLE KEYS`). Medido a 3,5M filas con 2 índices secundarios: Oracle −14 %, SQL Server −8 %, PostgreSQL sin ganancia; compensa más con muchos índices. `"all"` (v3.3.0): también índices únicos y PK/UNIQUE con sus FK entrantes, sin control de duplicados durante la carga (solo para datos validados); exige `truncate_target=True` y no admite `on_error="isolate"`; un único que no se reconstruye queda `"failed"` con sus claves duplicadas en `error_msg` |
@@ -78,7 +79,7 @@ flowchart TD
 | Atributo | Tipo | Descripción |
 |---|---|---|
 | `row_difference` | `int \| None` (propiedad) | Filas de más (positivo) o de menos (negativo) en el destino: las que hay menos las que había, las del origen y las apartadas. Distinto de `0` no es un error (otra aplicación pudo escribir durante el volcado), pero conviene mirarlo. `None` si la tabla no terminó en `success`, sin recuentos o con `row_count_mode="estimate"` |
-| `server_copy` | `ServerCopyStatus \| None` | Con `server_side_copy="auto"`: `applied`, `different_engine`, `different_server`, `isolate` (`on_error="isolate"`), `value_conversion` (hay valores que convertir) o `rejected_by_engine` |
+| `server_copy` | `ServerCopyStatus \| None` | Con `server_side_copy="auto"`: `applied`, `different_engine`, `different_server`, `isolate` (`on_error="isolate"`), `value_conversion` (hay valores que convertir) `rejected_by_engine` o `consistent_read` (9.10.0: `read_consistency="snapshot"`) |
 | `source_rows_estimated` | `bool` | `source_rows` sale de las estadísticas |
 
 `DumpResult.row_differences` reúne las tablas que no cuadran: `{tabla: diferencia}`.
@@ -98,6 +99,7 @@ flowchart TD
 | `audit_run_id` | `str \| None` | Identificador de la ejecución en los eventos de `audit_sink` |
 | `constraint_reactivation_error` | `str \| None` | Mensaje de error si falló la reactivación general de constraints en el destino (fallo no recuperable en `ConstraintManager.enable_all()`). Distinto de `constraint_results` (fallos por-tabla/constraint). Si presente, aparece en la hoja «Errores de Reactivación» del informe Excel (con fondo rojo) y el evento `run` de `audit_sink` es `failed` con el atributo `constraint_reactivation_failed=True`. `None` si la reactivación fue exitosa. Desde 4.4.0 lleva la primera línea saneada del error, como los `error_msg` por tabla y constraint (ver abajo); el `error_msg` de los índices (`IndexActionResult`, de `bulk`) sigue con el texto completo, y con `manage_indexes="all"` lista las claves duplicadas: revisa el informe antes de compartirlo fuera del equipo |
 | `constraints_journal` | `Path \| None` | Ruta del diario de constraints si sigue en `output_dir` al terminar (4.4.0): alguna constraint no se pudo reactivar (SQL Server, PostgreSQL u Oracle). `None` si todo se reactivó o el destino no lleva diario |
+| `consistent_read` | `"shared" \| "single" \| None` | 9.10.0. Cómo se leyó el origen con `read_consistency="snapshot"`: varias conexiones con la misma foto o una sola. `None` con `"off"`. También sale bajo las tablas de la hoja «Auditoría Tablas» |
 | `rows_rejected` | `int` (propiedad) | Con `on_error="isolate"`: filas apartadas al CSV de rechazos en todo el volcado (suma de `TableDumpResult.rows_rejected`, que también sale en la columna «Filas Rechazadas» de la hoja «Auditoría Tablas»). En una tabla con estado `error` (p. ej. `max_rejects` superado) no se copió nada, aunque cuente los rechazos que llegó a escribir |
 
 `total_filas` sale del CSV filtrado por la hora de inicio, así que incluye lo que otros procesos escriban en el mismo
@@ -126,7 +128,36 @@ motor en el destino, calculadas o `rowversion`; no se copian), `OUTSIDE_REFERENC
 `CONSTRAINTS_NOT_MANAGED`, `SQLITE_SOURCE` y, con `type_check` (9.1.0), `TYPE_NARROWING`, `TYPE_LOB_TO_VARCHAR`,
 `TYPE_TZ_LOSS`, `TYPE_UNSUPPORTED_SOURCE` y `ORACLE_EMPTY_STRING`. `TRUNCATE_OUTSIDE_CHILDREN` (9.6.0): con
 `truncate_target`, una tabla que se vacía tiene hijas por FK que no se vuelcan; en MariaDB/MySQL (y SQLite) quedan
-huérfanas y en los demás motores el vaciado puede fallar.
+huérfanas y en los demás motores el vaciado puede fallar. Con `read_consistency="snapshot"` (9.10.0),
+`CONSISTENT_READ_SERIALIZED` (se pidió paralelo y este origen se lee tabla a tabla) y `CONSISTENT_READ_NON_TRANSACTIONAL`
+(tabla de MySQL/MariaDB que no es InnoDB: queda fuera de la foto). Ninguno cambia la huella del plan.
+
+#### Lectura consistente del origen (9.10.0)
+
+```python
+config = DumpConfig(
+    source_engine=source,
+    target_engine=target,
+    truncate_target=True,
+    read_consistency="snapshot",
+)
+result = DumpOrchestrator(config).run()
+print(result.consistent_read)  # "shared" o "single"
+```
+
+| Origen | Modo | Paralelo | Requisitos |
+|---|---|---|---|
+| PostgreSQL | `shared` | Sí | Dos conexiones o más en el pool (tres si el destino usa el mismo engine) |
+| MySQL, MariaDB | `single` | No | Tablas InnoDB |
+| SQL Server | `single` | No | `ALLOW_SNAPSHOT_ISOLATION ON` en la base de origen; la librería no la activa |
+| Oracle | `single` | No | No vale el usuario `SYS` |
+| SQLite | `single` | No | Base en fichero, distinta de la del destino |
+
+- La foto se toma antes de vaciar el destino y se cierra al terminar la carga, también con error o cancelación.
+- En modo `single` no se aplican `max_parallel_tables` ni `parallel_pk_ranges`. En ningún modo se usa `server_side_copy`.
+- Si se pierde la conexión que guarda la foto, las tablas que faltan quedan en `error`: no se leen de otro momento.
+- El origen mantiene una transacción abierta mientras dura la carga. Diseño y coste medido:
+  [ADR-007](../adr/ADR-007-lectura-consistente-volcado.md).
 
 **Proyección en el origen (9.1.0).** Sin opciones, el volcado lee con una expresión SQL los tipos que el driver no
 entrega en un formato que el destino acepte: `money` de PostgreSQL (`::numeric`), `BIT(n)` de MySQL/MariaDB (texto de
@@ -263,7 +294,7 @@ except DumpReportError as exc:
 |---|---|
 | `SQLAlchemyError` | Al crear el `DumpOrchestrator`, si no se puede conectar al origen o al destino |
 | `ValueError` | Al crear `DumpConfig`: `chunk_size`, `commit_every_n_chunks`, `write_batch_size` o la combinación `on_error`/`rejects_csv_path`/`max_rejects` no válidos, o `tables` y `table_filter` a la vez (5.9.0), o `locale` no soportado (5.10.0), o `row_count_mode` distinto de `"exact"` y `"estimate"` (9.1.0) |
-| `DumpError` | En `run()` y `plan()`, si falla la lectura de las tablas de origen o destino (con el `SQLAlchemyError` en `__cause__`), o si ninguna tabla del origen casa con `table_filter` (5.9.0). Desde 9.6.0, si origen y destino son la misma tabla (`DUMP_SAME_SOURCE_AND_TARGET`) o dos tablas del origen van a la misma del destino (`DUMP_TARGET_COLLISION`) |
+| `DumpError` | En `run()` y `plan()`, si falla la lectura de las tablas de origen o destino (con el `SQLAlchemyError` en `__cause__`), o si ninguna tabla del origen casa con `table_filter` (5.9.0). Desde 9.6.0, si origen y destino son la misma tabla (`DUMP_SAME_SOURCE_AND_TARGET`) o dos tablas del origen van a la misma del destino (`DUMP_TARGET_COLLISION`). Desde 9.10.0, si `read_consistency="snapshot"` no se puede garantizar (`DUMP_CONSISTENT_READ_UNAVAILABLE`, con `engine` y `reason` en `params`) |
 | `DumpConstraintError` (subclase de `DumpError`) | En `run()`, si no se pueden desactivar las constraints del destino, si no se puede escribir el diario o si ya hay uno pendiente en `output_dir` (4.4.0). Un fallo al reactivarlas no se lanza: se registra como ERROR en el log |
 | `ValueError` en `restore_constraints` | El fichero no es un diario válido o es de otro motor que el engine |
 | `DumpPlanChangedError` (subclase de `DumpError`, 9.1.0) | En `run(expected_fingerprint=…)`, si la huella del plan actual es otra. No se ha escrito nada |

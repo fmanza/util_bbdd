@@ -129,11 +129,33 @@ El volcado es correcto cuando: `errores` está vacío, `result.report` apunta a 
 | `DUMP_TIME_OUT_OF_RANGE` (9.6.0) | Un `TIME` de MySQL/MariaDB negativo o de 24 h o más | Corrige el dato, usa una columna de texto en el destino o `on_error="isolate"` |
 | `server_side_copy="auto"` y `server_copy="different_server"` (9.6.0) | No se pudo demostrar que los dos lados son el mismo servidor | Ninguna: la tabla se copia por la vía normal, más lenta e igual de exacta |
 
-!!! warning "No hay una foto única del origen"
-    Cada tabla se lee en su propio momento. Si el origen recibe escrituras durante el volcado, una tabla hija puede traer
-    filas cuyo padre no estaba al copiar la suya: la FK sale como `failed`. Vuelca con el origen parado o desde una réplica.
+| `DUMP_CONSISTENT_READ_UNAVAILABLE` (9.10.0) | El origen no puede dar una foto única; el mensaje dice por qué | En SQL Server, que el administrador active `ALLOW_SNAPSHOT_ISOLATION`; en el resto, ver la sección siguiente |
+| `ORA-01466` con `read_consistency="snapshot"` | La estructura de la tabla cambió justo antes o durante el volcado | Repite el volcado |
+| `ORA-01555` con `read_consistency="snapshot"` | Oracle ya no guarda los datos de ese instante | Vuelca en horas de menos escrituras o amplía el *undo* |
 
-**Palancas de rendimiento (opt-in, todas desactivadas por defecto y combinables):**
+### El origen recibe escrituras durante el volcado
+
+!!! warning "Por defecto no hay una foto única del origen"
+    Cada tabla se lee en su propio momento. Una tabla hija puede traer filas cuyo padre no estaba al copiar la suya. Si la
+    relación es una FK, sale como `failed`; **si no está declarada, nada lo indica**: `row_difference` da `0`.
+
+| Opción | Cuándo |
+|---|---|
+| `read_consistency="snapshot"` (9.10.0) | El origen sigue en uso. Todas las tablas se leen en el mismo instante |
+| *Database snapshot* de SQL Server | Quieres conservar el paralelo. Lo crea un administrador y la conexión de origen apunta a él; no hace falta la opción |
+| Origen parado o réplica sin aplicar cambios | Puedes parar las escrituras |
+
+Coste de `"snapshot"`:
+
+- **Tiempo**: solo PostgreSQL conserva el paralelo; los demás leen tabla a tabla. Tampoco se copia dentro del servidor, y eso
+  es lo que más se nota si lo usabas: en la medida del [ADR-007](../adr/ADR-007-lectura-consistente-volcado.md), unas cuatro veces más en
+  SQL Server.
+- **Origen**: queda una transacción abierta hasta que acaba la carga. El servidor guarda las versiones antiguas de las filas, y en
+  PostgreSQL y MySQL un `ALTER` o un `TRUNCATE` de esas tablas espera al final.
+
+### Palancas de rendimiento
+
+Todas están desactivadas por defecto y se pueden combinar:
 
 | Palanca | Parámetro `DumpConfig` | Efecto | Contrapartida |
 |---|---|---|---|

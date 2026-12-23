@@ -7,6 +7,15 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **Lectura consistente en el volcado**: `DumpConfig(read_consistency="snapshot")` lee todas las tablas en el mismo instante
+  del origen. Si no se puede garantizar, falla antes de tocar el destino (`DUMP_CONSISTENT_READ_UNAVAILABLE`). PostgreSQL
+  conserva el paralelo; MySQL, MariaDB, SQL Server, Oracle y SQLite leen tabla a tabla. Por defecto, `"off"`: sin cambios.
+- `DumpResult.consistent_read` y una línea en el informe Excel dicen cómo se leyó.
+- Avisos de `plan()`: `CONSISTENT_READ_SERIALIZED` y `CONSISTENT_READ_NON_TRANSACTIONAL`.
+- `TableDumpResult.server_copy` puede valer `"consistent_read"`: quien lo compare con una lista cerrada debe añadirlo.
+
 ## [9.9.2] - 2026-12-23
 
 PATCH. Reorganización interna: siete ficheros grandes divididos. Sin cambios de comportamiento ni de API.
