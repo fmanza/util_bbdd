@@ -7,7 +7,9 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-MINOR (9.9.0). `doc`: el documento recoge `CHECK`, triggers, secuencias y el detalle de los índices, dice qué deja fuera, y
+## [9.9.0] - 2026-12-23
+
+MINOR. `doc`: el documento recoge `CHECK`, triggers, secuencias y el detalle de los índices, dice qué deja fuera, y
 el DDL de las tablas se puede ejecutar.
 
 ### Migración
