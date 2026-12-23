@@ -128,6 +128,7 @@
 │    │   ├── _driver_quirks.py       # decimal de pyodbc/pymssql, fast_executemany, límites de parámetros
 │    │   ├── batch.py                # Fachada de compatibilidad (re-exporta los módulos anteriores)
 │    │   ├── parallel_loader.py      # ParallelBulkLoader — carga paralela por particiones (mecanismo)
+│    │   ├── parallel_dispatch.py    # ParallelDispatch — reparte un DataFrame o unos lotes de BulkCrud entre hilos
 │    │   ├── parallel_planner.py     # ParallelPlanner — hilos por motor/operación/volumen (política pura, RULES medidas)
 │    │   └── range_partitioner.py    # RangePartitioner (PK entera/datetime, validate_disjoint) + HashPartitioner
 │    │                               # (str/UUID/PK compuesta)
@@ -138,14 +139,23 @@
 │
 │    comparar/                       🔍 Comparación de esquemas
 │    ├── comparator.py               # SchemaComparator (cross-engine case-insensitive)
+│    ├── _matching.py                # Emparejar por estructura índices, FKs y rutinas (funciones puras)
+│    ├── _labels.py                  # Etiquetas de los dos lados (motor, base, esquema)
 │    ├── contracts.py
 │    ├── models.py                   # SchemaDiff
 │    └── reporters/                  # HTML (Jinja2+Mermaid), Excel, Word, Markdown, SQL, Text
+│                                    # SQL: sql_reporter (script) + _sql_syntax, _sql_source, _sql_tables, _sql_columns, _sql_definitions
 │
 │    dump/                           📤 Volcado entre motores (v0.8.0+)
 │    ├── orchestrator.py             # DumpOrchestrator (sin SchemaComparator en hot-path)
 │    ├── _source_reader.py           # Lectura del origen: cursor por driver, prefetch (Q3), reagrupado de lotes (Q5)
 │    ├── _fk_graph.py                # Grafo FK, orden topológico, niveles y ciclos
+│    ├── _catalog.py                 # Metadatos de los dos lados y columnas comunes
+│    ├── _planning.py                # Plan, colisiones de destino y avisos de tipos
+│    ├── _read_plans.py              # Proyecciones y políticas de lectura del origen
+│    ├── _cleanup.py                 # Vaciado del destino
+│    ├── _concurrency.py             # Hilos, rangos de PK y límite del pool
+│    ├── _engine_warnings.py         # Avisos de motor
 │    ├── _audit_summary.py           # Resumen del CSV de auditoría de bulk (DumpAuditSummary)
 │    ├── _constraints.py             # ConstraintManager (PG savepoints, Oracle batch, SS NOCHECK)
 │    ├── _indexes.py                 # IndexManager (índices secundarios no únicos)
@@ -170,7 +180,9 @@
 │    └── matplotlib_graph.py
 │
 │    doc/                            📄 Documentación de BD
-│    └── (Jinja2 templates → HTML/Word/Excel)
+│    ├── (Jinja2 templates → HTML/Word/Excel)
+│    └── infrastructure/renderers/   # html_generator + html/ (colecciones, detalle, diagramas); word_generator + word/
+│                                    # (diagramas, rutinas); excel_generator
 │
 │    __init__.py                     # API pública (re-exports); módulo raíz sin nivel
 ```
