@@ -7,10 +7,10 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
-from ..._core.excel_sheets import CellValue, SheetWriter, new_workbook
 from ..._core.i18n import Locale, Translator
 
 if TYPE_CHECKING:
+    from ..._core.excel_sheets import CellValue
     from ..ir.models import MigrationPlan
 
 _SEVERITY_FILL: Final[dict[str, str]] = {"ERROR": "FFFEE2E2", "WARNING": "FFFEF3C7", "INFO": "FFDDEBF7"}
@@ -43,6 +43,9 @@ def write_plan_excel(plan: MigrationPlan, output: str | Path, *, locale: Locale 
         >>> ddl = plan.emit_ddl()  # doctest: +SKIP
         >>> write_plan_excel(plan, "informes/plan.xlsx")  # doctest: +SKIP
     """
+    # Aquí y no arriba: openpyxl y pandas duplicarían lo que tarda ``import util_bbdd.migrate`` sin pedir ningún Excel.
+    from ..._core.excel_sheets import SheetWriter, new_workbook
+
     tr = Translator(locale)
     path = Path(output)
     workbook = new_workbook()
