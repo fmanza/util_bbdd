@@ -693,6 +693,7 @@
       "comment": null,
       "data_type": "int",
       "default": null,
+      "extra": null,
       "generated": null,
       "identity": null,
       "length": null,
@@ -710,6 +711,7 @@
       "comment": null,
       "data_type": "int",
       "default": null,
+      "extra": null,
       "generated": null,
       "identity": null,
       "length": null,
@@ -727,6 +729,7 @@
       "comment": null,
       "data_type": "varchar(50)",
       "default": null,
+      "extra": null,
       "generated": null,
       "identity": null,
       "length": 50,
@@ -761,6 +764,7 @@
       "columns": [
        "label"
       ],
+      "definition": null,
       "descending": [],
       "include": [],
       "method": "NONCLUSTERED",
@@ -775,6 +779,7 @@
       "columns": [
        "id"
       ],
+      "definition": null,
       "descending": [],
       "include": [],
       "method": "CLUSTERED",
@@ -803,6 +808,7 @@
       "comment": null,
       "data_type": "int",
       "default": null,
+      "extra": null,
       "generated": null,
       "identity": null,
       "length": null,
@@ -820,6 +826,7 @@
       "comment": null,
       "data_type": "int",
       "default": null,
+      "extra": null,
       "generated": null,
       "identity": null,
       "length": null,
@@ -837,6 +844,7 @@
       "comment": null,
       "data_type": "varchar(30)",
       "default": null,
+      "extra": null,
       "generated": null,
       "identity": null,
       "length": 30,
@@ -857,6 +865,7 @@
        "a",
        "b"
       ],
+      "definition": null,
       "descending": [],
       "include": [],
       "method": "CLUSTERED",
@@ -886,6 +895,7 @@
       "comment": null,
       "data_type": "int",
       "default": null,
+      "extra": null,
       "generated": null,
       "identity": "by default",
       "length": null,
@@ -903,6 +913,7 @@
       "comment": null,
       "data_type": "varchar(10)",
       "default": null,
+      "extra": null,
       "generated": null,
       "identity": null,
       "length": 10,
@@ -922,6 +933,7 @@
       "columns": [
        "id"
       ],
+      "definition": null,
       "descending": [],
       "include": [],
       "method": "CLUSTERED",
@@ -950,6 +962,7 @@
       "comment": null,
       "data_type": "int",
       "default": null,
+      "extra": null,
       "generated": null,
       "identity": null,
       "length": null,
@@ -967,6 +980,7 @@
       "comment": null,
       "data_type": "varchar(20)",
       "default": null,
+      "extra": null,
       "generated": null,
       "identity": null,
       "length": 20,
@@ -984,6 +998,7 @@
       "comment": null,
       "data_type": "varchar(100)",
       "default": null,
+      "extra": null,
       "generated": null,
       "identity": null,
       "length": 100,
@@ -1001,6 +1016,7 @@
       "comment": null,
       "data_type": "decimal(12,2)",
       "default": null,
+      "extra": null,
       "generated": null,
       "identity": null,
       "length": null,
@@ -1018,6 +1034,7 @@
       "comment": null,
       "data_type": "date",
       "default": null,
+      "extra": null,
       "generated": null,
       "identity": null,
       "length": null,
@@ -1037,6 +1054,7 @@
       "columns": [
        "id"
       ],
+      "definition": null,
       "descending": [],
       "include": [],
       "method": "CLUSTERED",
@@ -1051,6 +1069,7 @@
       "columns": [
        "code"
       ],
+      "definition": null,
       "descending": [],
       "include": [],
       "method": "NONCLUSTERED",
@@ -1087,6 +1106,7 @@
       "comment": null,
       "data_type": "int",
       "default": null,
+      "extra": null,
       "generated": null,
       "identity": null,
       "length": null,
@@ -1104,6 +1124,7 @@
       "comment": null,
       "data_type": "int",
       "default": null,
+      "extra": null,
       "generated": null,
       "identity": null,
       "length": null,
@@ -1121,6 +1142,7 @@
       "comment": null,
       "data_type": "int",
       "default": null,
+      "extra": null,
       "generated": null,
       "identity": null,
       "length": null,
@@ -1157,6 +1179,7 @@
       "columns": [
        "id"
       ],
+      "definition": null,
       "descending": [],
       "include": [],
       "method": "CLUSTERED",
