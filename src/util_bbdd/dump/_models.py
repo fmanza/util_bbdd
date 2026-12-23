@@ -9,14 +9,15 @@ from __future__ import annotations
 import hashlib
 import json
 
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
 
 from sqlalchemy import Engine
 
 from util_bbdd._core.exceptions import InvalidArgumentError
-from util_bbdd._core.i18n import Locale, validate_locale
+from util_bbdd._core.i18n import Locale, Translator, validate_locale
 from util_bbdd._core.validation import OptionalPathField, PathField, validate_batch_config
 from util_bbdd.audit.contracts import AuditSink
 from util_bbdd.bulk._models import IndexActionResult, PKSyncResult
@@ -547,11 +548,36 @@ class DumpPlanWarning:
         code: Código estable (:data:`DumpWarningCode`), para que quien lo muestre no dependa del texto.
         message: Explicación en español.
         table: Tabla de origen a la que se refiere, o ``None`` si es general.
+        key: Clave del texto en los catálogos de idioma (10.0.0), o ``None`` en un aviso construido solo con ``message``.
+        params: Datos del texto (columnas, tipos, motor), ya como texto (10.0.0).
     """
 
     code: DumpWarningCode
     message: str
     table: str | None = None
+    key: str | None = None
+    params: Mapping[str, str] = field(default_factory=dict, hash=False)
+
+    @classmethod
+    def from_catalog(
+        cls, code: DumpWarningCode, key: str, table: str | None = None, **params: object
+    ) -> DumpPlanWarning:
+        """Aviso con el texto ``dump.warning.<key>`` del catálogo; ``message`` queda en español."""
+        full_key, values = f"dump.warning.{key}", {name: str(value) for name, value in params.items()}
+        return cls(code, Translator("es").t(full_key, **values), table, full_key, values)
+
+    def localized(self, locale: Locale = "es") -> str:
+        """Texto del aviso en ``locale`` (10.0.0); sin ``key``, el ``message`` tal cual.
+
+        Raises:
+            ValueError: ``locale`` no soportado.
+
+        Example:
+            >>> DumpPlanWarning.from_catalog("MISSING_TARGET", "missing_target", "t").localized("en")
+            'The table does not exist in the target: it is not loaded.'
+        """
+        translator = Translator(locale)
+        return self.message if self.key is None or locale == "es" else translator.t(self.key, **self.params)
 
 
 @dataclass(frozen=True)

@@ -154,6 +154,12 @@ def test_import_does_not_load_heavy_dependencies() -> None:
     assert _run("import sys, util_bbdd; util_bbdd.BulkCrud; print('pandas' in sys.modules)") == "True"
 
 
+def test_migrate_does_not_load_excel_dependencies() -> None:
+    """El Excel del plan (10.0.0) carga openpyxl y pandas al escribirlo, no al importar ``util_bbdd.migrate``."""
+    out = _run("import sys, util_bbdd.migrate; print([m for m in ('pandas', 'openpyxl') if m in sys.modules])")
+    assert out == "[]"
+
+
 def test_subpackages_resolve_by_attribute_without_explicit_import() -> None:
     """Hasta 0.42 ``import util_bbdd`` cargaba ``dump``/``bulk``…; ``util_bbdd.dump`` sigue funcionando."""
     out = _run("import util_bbdd; print(util_bbdd.dump.DumpOrchestrator.__name__, util_bbdd.audit.__name__)")

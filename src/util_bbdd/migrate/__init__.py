@@ -127,6 +127,13 @@ from .charset import (
     validate_collation,
     validate_mysql_collation,
 )
+from .databases import (
+    CreatedDatabase,
+    DatabaseCollation,
+    DatabaseCreationOptions,
+    create_database,
+    database_creation_options,
+)
 from .emitters.mariadb import MariaDBDDLEmitter
 from .emitters.mysql import MySQLDDLEmitter
 from .emitters.oracle import OracleDDLEmitter
@@ -145,15 +152,26 @@ from .ir.models import (
     CanonicalTable,
     CanonicalView,
     ExecutionResult,
+    KeptObject,
+    LongKey,
     MigrationPlan,
     MigrationWarning,
+    MissingReference,
+    ReferenceReason,
+    SkippedStatement,
     StatementFailure,
     TargetCheck,
     TargetConflict,
+    TextOrigin,
+    TextSettings,
+    UndoneObject,
+    UndoReason,
+    UndoResult,
     WarningCategory,
     WarningCode,
 )
 from .planner import MigrationPlanner
+from .reporters.excel import write_plan_excel, write_target_excel
 from .reporters.markdown import format_plan_markdown
 from .reporters.text import format_plan_text
 from .transformers.mariadb_to_mysql import MariaDBToMySQLTransformer
@@ -192,6 +210,25 @@ __all__: list[str] = [
     "TargetConflict",
     "ExecutionResult",
     "StatementFailure",
+    # Claves foráneas a tablas que el plan no crea (10.0.0)
+    "MissingReference",
+    "ReferenceReason",
+    "SkippedStatement",
+    # Crear la base de destino (10.0.0)
+    "CreatedDatabase",
+    "DatabaseCollation",
+    "DatabaseCreationOptions",
+    "create_database",
+    "database_creation_options",
+    # Charset y collation que tendrán las tablas (10.0.0)
+    "LongKey",
+    "TextOrigin",
+    "TextSettings",
+    # Borrado de lo creado (10.0.0)
+    "KeptObject",
+    "UndoReason",
+    "UndoResult",
+    "UndoneObject",
     # Capas individuales Oracle → MariaDB
     "OracleSchemaExtractor",
     "OracleToMariaDBTransformer",
@@ -236,6 +273,8 @@ __all__: list[str] = [
     # Reporters
     "format_plan_text",
     "format_plan_markdown",
+    "write_plan_excel",
+    "write_target_excel",
     # Charset (MariaDB / MySQL)
     "DEFAULT_CHARSET",
     "DEFAULT_COLLATION",

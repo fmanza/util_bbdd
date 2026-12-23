@@ -4,6 +4,7 @@
 - id: 2026-12-23-plan-ficheros-consistencia-listados-excel
 - fecha: 2026-12-23
 - rama: `refactor/division-ficheros-9.9.2` (tema 1), en `.claude/worktrees/division-9.9.2`; publicado en la 9.9.2. `feature/lectura-consistente-9.10.0` (tema 2), en la misma carpeta; 9.10.0
+- rama del tema 4: `claude/excel-9-12-0-2ca582` (librería, 10.0.0)
 - skill: refactor y new_feature
 - fase: PLAN y AUDIT_PLAN de los cuatro temas; IMPLEMENT y AUDIT_CODE del tema 1 y de la parte de librería del 2
 
@@ -23,6 +24,10 @@ En [00_REQUEST.md](00_REQUEST.md).
 - **Tema 1**: siete ficheros divididos. Suite, `ruff`, `mypy`, capas, códigos de error y documentación en verde; detalle en [01](01_DIVISION_FICHEROS.md).
 - **Integración del tema 1** contra los cinco motores del banco: sin fallos.
 
+- **Tema 4, librería (10.0.0, sin publicar)**: E1 a E6. `write_plan_excel`, `write_dump_plan_excel` y `write_target_excel`; hoja de comentarios y autofiltro; avisos de volcado y migración en inglés (decisión del usuario del 2026-12-23).
+- Medido (600 tablas, 7 200 avisos): el Excel del plan añade unos 2,2 s y sube el pico de 78 a 182 MB; en inglés, 0,12 s más de CPU. Vista previa del volcado: +0,2 s y +3 MB.
+- `write_target_excel` probado con los cinco motores reales (`tests/integration/test_migrate_target_excel_e2e.py`). **No probado**: los libros en LibreOffice.
+
 ## Artefactos generados
 
 | Artefacto | Ruta | Estado |
@@ -32,7 +37,7 @@ En [00_REQUEST.md](00_REQUEST.md).
 | Lectura consistente | `02_LECTURA_CONSISTENTE.md` | librería implementada (9.10.0); web pendiente |
 | Borrador de ADR-007 | `02_ADR_BORRADOR_lectura_consistente.md` | sustituido por `docs/adr/ADR-007-lectura-consistente-volcado.md` |
 | Listados | `03_LISTADOS.md` | emitido |
-| Excel | `04_EXCEL.md` | emitido |
+| Excel | `04_EXCEL.md` | librería implementada (10.0.0, sin publicar); web pendiente |
 
 ## Directrices para Futuras IAs
 - **[dump/pruebas]**: 75 sustituciones apuntan a nombres de `util_bbdd.dump.orchestrator`. El código que usa `_read_chunks`, `ConstraintManager`, `BulkCrud`, `ParallelBulkLoader` o `copy_table` no se puede mudar sin adaptarlas: dejarían de interceptar sin fallar.
@@ -54,9 +59,15 @@ En [00_REQUEST.md](00_REQUEST.md).
 - **[web/letras]**: `initialOf` (web) e `index_letter` (librería) agrupan distinto las tildes y los dígitos.
 - **[docs/MySQL]**: `dev.mysql.com` responde 403 a `curl`; se lee con el navegador.
 
+- **[excel]**: `_core/excel_sheets.py` (`SheetWriter`) es el punto canónico para escribir hojas. En `migrate` se importa dentro de la función: arriba cargaría pandas y openpyxl con `import util_bbdd.migrate`.
+- **[migrate/i18n]**: los avisos se escriben en español y se traducen al mostrarlos (`migrate/_warning_texts.py`, plantillas de `migrate_warnings.json`). Un aviso nuevo necesita su plantilla en `es` y `en`; `test_warning_texts.py` lo exige.
+- **[migrate/i18n]**: los comentarios `-- AVISO` del DDL no se traducen: forman parte de `statements_sha256`.
+- **[pruebas]**: `tests/fixtures/migrate_gate/ir_plans.json` depende de `metadata_golden`: se regeneran juntos.
+
 ## Veredicto final
 Veredicto: GO_CONDICIONAL
 
 Pendientes al cierre:
 - Decisiones del [plan general](00_PLAN_GENERAL.md): **aprobadas todas** el 2026-12-23 («Apruebo todo»). Publicar cada versión sigue pidiendo confirmación.
-- Web 3.14.0 (H10 y H11 del tema 2) y temas 3 y 4, en ese orden.
+- Publicar la 10.0.0.
+- Web 3.14.0 (H10 y H11 del tema 2), tema 3 y web del tema 4 (E7 a E9), en ese orden. La web genera siempre el Excel del plan de migración (decisión del usuario del 2026-12-23).

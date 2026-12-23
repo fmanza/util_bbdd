@@ -727,6 +727,7 @@
       "ref_columns": [
        "id"
       ],
+      "ref_schema": "zz_mt",
       "ref_table": "zz_mt_types"
      }
     ],
@@ -864,6 +865,7 @@
        "b",
        "a"
       ],
+      "ref_schema": "zz_mt",
       "ref_table": "zz_mt_child"
      }
     ],
@@ -2055,6 +2057,7 @@
       "ref_columns": [
        "id"
       ],
+      "ref_schema": "zz_mt_ext",
       "ref_table": "zz_mt_ext"
      }
     ],

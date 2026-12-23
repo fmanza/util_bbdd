@@ -80,13 +80,14 @@ class MigrationAuditEvents:
         elapsed_s: float,
         error: BaseException | None,
         run_id: str | None,
+        skipped: bool = False,
     ) -> AuditEvent:
-        """Evento ``statement`` de una sentencia ejecutada por ``MigrationPlan.execute``."""
+        """Evento ``statement`` de una sentencia de ``MigrationPlan.execute``: aplicada, fallida u omitida."""
         preview = MigrationAuditEvents.first_sql_line(statement)
         return AuditEvent.now(
             source="migrate",
             kind="statement",
-            status="ok" if error is None else "failed",
+            status="skipped" if skipped else "ok" if error is None else "failed",
             engine=engine,
             operation=preview.split(maxsplit=1)[0].upper() if preview else None,
             elapsed_s=elapsed_s,
@@ -142,6 +143,7 @@ class MigrationAuditRecorder:
         #: Escrituras en el destino (llamadas a :meth:`write`) que fallaron; cada una se registró como ERROR.
         self.failures: int = 0
         self._ok: int = 0
+        self._skipped: int = 0
         self._started: float = time.perf_counter()
 
     def warnings(self) -> None:
@@ -164,6 +166,62 @@ class MigrationAuditRecorder:
                     elapsed_s=elapsed_s,
                     error=error,
                     run_id=self.run_id,
+                )
+            ]
+        )
+
+    def skipped(self, position: int, total: int, statement: str) -> None:
+        """Una clave foránea que no se envía porque falta lo que referencia (10.0.0)."""
+        self._skipped += 1
+        self.write(
+            lambda: [
+                MigrationAuditEvents.statement(
+                    engine=self.plan.target_engine,
+                    position=position,
+                    total=total,
+                    statement=statement,
+                    elapsed_s=0.0,
+                    error=None,
+                    run_id=self.run_id,
+                    skipped=True,
+                )
+            ]
+        )
+
+    def undo(self, kind: str, name: str, statement: str | None, detail: str | None) -> None:
+        """Un objeto que ``MigrationPlan.undo`` borró (``statement``) o dejó con su motivo (``detail``) (10.0.0)."""
+        self.write(
+            lambda: [
+                AuditEvent.now(
+                    source="migrate",
+                    kind="statement",
+                    status="skipped" if statement is None else "ok",
+                    engine=self.plan.target_engine,
+                    target=name,
+                    operation="DROP",
+                    message=detail if statement is None else statement,
+                    run_id=self.run_id,
+                    attributes={"object": kind},
+                )
+            ]
+        )
+
+    def finish_undo(self, *, undone: int, kept: int, error: BaseException | None, dry_run: bool) -> None:
+        """Evento ``run`` de cierre de ``MigrationPlan.undo``; ``ok`` aunque se conserven objetos (10.0.0)."""
+        elapsed_s = time.perf_counter() - self._started
+        self.write(
+            lambda: [
+                AuditEvent.now(
+                    source="migrate",
+                    kind="run",
+                    status="ok" if error is None else "failed",
+                    engine=self.plan.target_engine,
+                    operation="UNDO_DRY_RUN" if dry_run else "UNDO",
+                    elapsed_s=elapsed_s,
+                    error_type=None if error is None else type(error).__name__,
+                    message=None if error is None else str(error),
+                    run_id=self.run_id,
+                    attributes={"objects_undone": undone, "objects_kept": kept, "dry_run": dry_run},
                 )
             ]
         )
@@ -196,6 +254,7 @@ class MigrationAuditRecorder:
                         "statements_total": total,
                         "statements_ok": self._ok,
                         "statements_failed": failed,
+                        "statements_skipped": self._skipped,
                         "dry_run": dry_run,
                         "errors": self.plan.error_count,
                         "warnings": self.plan.warning_count,

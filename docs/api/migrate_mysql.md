@@ -38,7 +38,7 @@ flowchart TD
 | `MigrationPlanner.plan` | `(connection, schema: str, *, table_filter=None)` | Extrae, transforma y consolida en plan ejecutable; con `table_filter` (`TableFilter.from_patterns` de `util_bbdd.metadata`, 5.9.0) solo las tablas y vistas que casan con los patrones | `MigrationPlan` |
 | `MySQLSchemaExtractor` | `(source, *, full_column_types=False)` | Extractor de MySQL; `full_column_types=True` guarda `COLUMN_TYPE` | instancia |
 | `MariaDBFullTypeSchemaExtractor` | `(source)` | Extractor de MariaDB con `COLUMN_TYPE` (par MariaDB → MySQL) | instancia |
-| `MySQLDDLEmitter` | `(charset, collation, engine="InnoDB")` | DDL MySQL; enteros sin ancho salvo `TINYINT(1)` | instancia |
+| `MySQLDDLEmitter` | `(charset, collation, engine="InnoDB")` (`None` en los dos primeros: no se escribe, 10.0.0) | DDL MySQL; enteros sin ancho salvo `TINYINT(1)` | instancia |
 | `MariaDBToMySQLTransformer` / `MySQLToMariaDBTransformer` | `()` | Pares de la familia: tipo completo del origen | instancia |
 | `validate_mysql_collation` | `(collation: str)` | Valida la collation para MySQL | `str` |
 | `DEFAULT_COLLATION_MYSQL` | constante | `utf8mb4_0900_ai_ci` | `str` |
@@ -49,7 +49,7 @@ flowchart TD
 |---|---|---|---|
 | `source_engine` | `str` | Motor origen | `"oracle"`, `"mariadb"`, `"mysql"`, `"sqlserver"` o `"postgresql"` |
 | `target_engine` | `str` | Motor destino | Los mismos; distinto del origen |
-| `collation` | `str` | COLLATE de las tablas (destinos MariaDB y MySQL) | Con destino `"mysql"`, el valor por defecto se sustituye por `DEFAULT_COLLATION_MYSQL`; `utf8mb4_uca1400_ai_ci` explícita lanza `ValueError` |
+| `collation` | `str \| None` | COLLATE de las tablas (destinos MariaDB y MySQL) | Sin indicarla, la de la base de datos (10.0.0); con destino `"mysql"`, `utf8mb4_uca1400_ai_ci` lanza `ValueError` |
 | `connection` | `SyncDatabaseManager` o `MetadataSource` | Manager del origen (`db_type="mysql"` si el origen es MySQL) | Lee el catálogo con `metadata_source` (snapshot de `metadata/`, una consulta por tipo de objeto; ADR-003) |
 | `schema` | `str` | Schema origen; en MySQL, el nombre de la base de datos | — |
 | `table_filter` | `TableFilter \| None` | Tablas y vistas a migrar por patrones *glob* sin distinguir mayúsculas (5.9.0) | Las rutinas no se filtran; si no casa nada, `ValueError`. Una FK hacia una tabla de fuera va como `ALTER TABLE` al final, con el aviso `FK_OUTSIDE_FILTER` |
@@ -57,7 +57,7 @@ flowchart TD
 ### Contrato de salida
 
 - **`MigrationPlan.emit_ddl()`** — `str` con el script DDL, ordenado por dependencias FK. Con destino MySQL:
-  `ENGINE=InnoDB DEFAULT CHARSET=... COLLATE=utf8mb4_0900_ai_ci` (o la collation indicada).
+  `ENGINE=InnoDB` y, si se indican, `DEFAULT CHARSET=... COLLATE=...`.
 - **`MigrationPlan.warnings`** — incluye un aviso por cada tipo exclusivo de MariaDB sustituido (`UUID`, `INET4`,
   `INET6`).
 - **`MigrationPlan.table_filter`** / **`MigrationPlan.frontier`** (5.9.0) — el filtro aplicado y las tablas de fuera unidas por FK a las del plan (con `TableFilter.frontier`, `True` por defecto); viajan en `to_dict()`/`from_dict()` como claves opcionales (`format_version` no cambia). Las FK hacia tablas de fuera llevan `CanonicalFK.outside_filter=True`. Una vista del plan que lea una tabla de fuera falla en el destino si esa tabla no existe: compruébalo con `validate_views` (modo seco).

@@ -22,7 +22,7 @@ existen en MariaDB y el ancho de visualización de los enteros.
 
 | Regla | Descripción | Impacto si se viola |
 |---|---|---|
-| Collation por defecto en MySQL | Con destino MySQL, las tablas se crean con `utf8mb4_0900_ai_ci` | La collation por defecto de MariaDB (`utf8mb4_uca1400_ai_ci`) no existe en MySQL y el `CREATE TABLE` fallaría |
+| Charset y collation por defecto | Sin indicarlos, las tablas toman los de la base de datos de destino | Si la base no es Unicode, algunos caracteres no se podrán guardar |
 | Collations exclusivas de MariaDB rechazadas | Pedir `utf8mb4_uca1400_ai_ci` con destino MySQL es un error de configuración | El planificador lo rechaza antes de extraer nada |
 | Enteros sin ancho de visualización | En MySQL se emite `INT` en lugar de `INT(11)`; `TINYINT(1)` se conserva | MySQL 8 declara obsoleto el ancho y avisa en cada columna |
 | Tipo completo entre MySQL y MariaDB | En ambos sentidos se conserva el tipo tal cual (`enum('a','b')`, `int unsigned`) | Sin él se perderían los valores de `ENUM` y el `UNSIGNED` |
@@ -83,7 +83,7 @@ Derivados de los tests de la migración con MySQL como origen o destino.
 
 | ID | Dado | Cuando | Entonces |
 |---|---|---|---|
-| AC-01 | Destino MySQL sin collation explícita | Se crea el planificador | Se usa `utf8mb4_0900_ai_ci`; con destino MariaDB se mantiene `utf8mb4_uca1400_ai_ci` |
+| AC-01 | Destino MySQL sin collation explícita | Se crea el planificador | El `CREATE TABLE` no lleva charset ni collation: toma los de la base |
 | AC-02 | La collation `utf8mb4_uca1400_ai_ci` (exclusiva de MariaDB) | Se valida para destino MySQL | Se rechaza con `ValueError` |
 | AC-03 | Columnas `INT(11)` y `TINYINT(1)` | Se emite DDL para MySQL | Se escribe `INT` sin ancho y se conserva `TINYINT(1)` |
 | AC-04 | Columnas `UUID`, `INET4` e `INET6` de MariaDB | Se transforman a MySQL | Pasan a `CHAR(36)`, `VARCHAR(15)` y `VARCHAR(39)`, cada una con aviso |

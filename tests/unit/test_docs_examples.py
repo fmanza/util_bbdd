@@ -35,6 +35,7 @@ SQLITE_EXAMPLES: tuple[str, ...] = (
     "diff_reporters",
     "engine_readiness_advisor",
     "example_connect_introspect",
+    "excel_plans",
     "exception_handling",
     "graph_generation",
     "markdown_documentation",

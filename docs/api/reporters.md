@@ -65,7 +65,8 @@ Reporte Markdown portátil con tablas de diferencias.
 
 ## ExcelDiffReporter
 
-Reporte Excel con múltiples hojas por sección.
+Reporte Excel con múltiples hojas por sección. Desde 10.0.0, las hojas de tabla llevan autofiltro y, si hay comentarios
+distintos, la última hoja («Comentarios») muestra el texto en origen y en destino.
 
 ::: util_bbdd.comparar.reporters.excel_reporter.ExcelDiffReporter
     options:

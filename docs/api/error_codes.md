@@ -150,6 +150,15 @@ faltar en uno de ellos: compruébala con `exc.params.get(...)`).
 | `MIGRATE_COLUMN_OVERRIDE_NOT_TEXT` | `InvalidArgumentTypeError` | `key`, `target_type` | `util_bbdd.migrate._column_overrides` |
 | `MIGRATE_COLUMN_OVERRIDE_NO_CHOICES` | `InvalidArgumentError` | `key`, `source_type` | `util_bbdd.migrate._column_overrides` |
 | `MIGRATE_COLUMN_OVERRIDE_UNKNOWN_COLUMN` | `InvalidArgumentError` | `key`, `schema` | `util_bbdd.migrate._column_overrides` |
+| `MIGRATE_DATABASE_CHARSET_UNKNOWN` | `InvalidArgumentError` | `charset`, `supported` | `util_bbdd.migrate.databases` |
+| `MIGRATE_DATABASE_COLLATION_UNKNOWN` | `InvalidArgumentError` | `collation` | `util_bbdd.migrate.databases` |
+| `MIGRATE_DATABASE_COMBINATION_INVALID` | `InvalidArgumentError` | `charset`, `collation`, `collation_charset` | `util_bbdd.migrate.databases` |
+| `MIGRATE_DATABASE_CREATE_FAILED` | `DatabaseOperationError` | `name` | `util_bbdd.migrate.databases` |
+| `MIGRATE_DATABASE_ENGINE_UNSUPPORTED` | `InvalidArgumentError` | `engine`, `supported` | `util_bbdd.migrate.databases` |
+| `MIGRATE_DATABASE_EXISTS` | `DatabaseOperationError` | `name` | `util_bbdd.migrate.databases` |
+| `MIGRATE_DATABASE_NAME_INVALID` | `InvalidArgumentError` | `max_length`, `name` | `util_bbdd.migrate.databases` |
+| `MIGRATE_DATABASE_NEEDS_CONNECTION` | `InvalidArgumentTypeError` | `type` | `util_bbdd.migrate.databases` |
+| `MIGRATE_DATABASE_NOT_ALLOWED` | `DatabaseOperationError` | `name` | `util_bbdd.migrate.databases` |
 | `MIGRATE_ENGINE_PAIR_UNSUPPORTED` | `InvalidArgumentError` | `source_engine`, `target_engine` | `util_bbdd.migrate.planner` |
 | `MIGRATE_NUMBER_FALLBACK_INVALID` | `InvalidArgumentError` | `supported`, `value` | `util_bbdd.migrate.planner` |
 | `MIGRATE_NUMERIC_FALLBACK_INVALID` | `InvalidArgumentError` | `supported`, `value` | `util_bbdd.migrate.planner` |
@@ -163,11 +172,15 @@ faltar en uno de ellos: compruébala con `exc.params.get(...)`).
 | `MIGRATE_SOURCE_WITHOUT_METADATA` | `InvalidArgumentTypeError` | `type` | `util_bbdd.migrate.extractors._snapshot` |
 | `MIGRATE_STORAGE_ENGINE_INVALID` | `InvalidArgumentError` | `engine` | `util_bbdd.migrate.charset` |
 | `MIGRATE_TARGET_ENGINE_UNSUPPORTED` | `InvalidArgumentError` | `engine`, `supported` | `util_bbdd.migrate.planner` |
+| `MIGRATE_TARGET_EXCEL_EMPTY` | `InvalidArgumentError` | — | `util_bbdd.migrate.reporters.excel` |
 | `MIGRATE_TARGET_VERSION_INVALID` | `InvalidArgumentError` | `target_version` | `util_bbdd.migrate._compat.type_choices` |
+| `MIGRATE_TEXT_NAME_INVALID` | `InvalidArgumentError` | `name` | `util_bbdd.migrate.charset` |
 | `MIGRATE_TYPE_OVERRIDE_INVALID` | `InvalidArgumentError` | `source_engine`, `source_type`, `target_engine`, `target_type`, `valid` | `util_bbdd.migrate._compat.type_choices` |
 | `MIGRATE_TYPE_OVERRIDE_NEEDS_EXTENDED` | `InvalidArgumentError` | `source_types`, `target_type` | `util_bbdd.migrate.planner` |
 | `MIGRATE_TYPE_OVERRIDE_NOT_TEXT` | `InvalidArgumentTypeError` | `source_type`, `target_type` | `util_bbdd.migrate._compat.type_choices` |
 | `MIGRATE_TYPE_OVERRIDE_NO_CHOICES` | `InvalidArgumentError` | `available`, `source_engine`, `source_type`, `target_engine` | `util_bbdd.migrate._compat.type_choices` |
+| `MIGRATE_UNDO_NEEDS_CONNECTION` | `InvalidArgumentTypeError` | `type` | `util_bbdd.migrate._undo` |
+| `MIGRATE_UNDO_POSITION_INVALID` | `InvalidArgumentError` | `positions`, `total` | `util_bbdd.migrate._undo` |
 | `MIGRATE_VALIDATE_VIEWS_NEEDS_TARGET` | `InvalidArgumentError` | `target_engine` | `util_bbdd.migrate.views.validation` |
 | `MIGRATE_VIEW_STRATEGY_INVALID` | `InvalidArgumentError` | `strategy`, `supported` | `util_bbdd.migrate.views._dialects` |
 | `OPTION_NOT_A_PATH` | `InvalidArgumentError` | `option`, `type` | `util_bbdd._core.validation.paths` |

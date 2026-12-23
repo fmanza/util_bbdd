@@ -21,6 +21,8 @@ import re
 from dataclasses import dataclass
 from typing import Literal
 
+from ..charset import BYTES_PER_CHAR
+
 Engine = Literal["oracle", "mariadb", "mysql", "postgresql", "sqlserver"]
 Feature = Literal["json", "boolean", "uuid"]
 
@@ -30,7 +32,7 @@ _VERSION = re.compile(r"\d+(?:\.\d+)*")
 #: Fila de MariaDB/MySQL: 65535 bytes entre todas las columnas en línea.
 _MARIADB_ROW_BYTES = 65535
 #: Bytes por carácter de cada ``charset`` de MariaDB/MySQL que no es de un byte.
-_MARIADB_BYTES_PER_CHAR: dict[str, int] = {"utf8mb4": 4, "utf8": 3, "utf8mb3": 3, "ucs2": 2, "utf16": 4, "utf32": 4}
+_MARIADB_BYTES_PER_CHAR: dict[str, int] = BYTES_PER_CHAR
 
 #: Tipo nativo → motor → versión mínima (``()``: en todas las versiones que soporta util_bbdd). Un motor ausente no
 #: tiene el tipo en ninguna versión.

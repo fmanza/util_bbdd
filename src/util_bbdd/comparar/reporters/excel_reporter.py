@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, ClassVar
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
+from util_bbdd._core.excel_sheets import SheetWriter, add_autofilter
 from util_bbdd._core.export_safety import SafeWorkbook
 from util_bbdd._core.i18n import Translator
 
@@ -45,6 +46,10 @@ class ExcelDiffReporter:
     - **ForeignKeys**: detalle de diferencias de FK.
     - **Vistas**: diferencias de vistas.
     - **Rutinas**: diferencias de rutinas.
+    - **Restricciones** y **No comparado** (9.8.0), si hay alguna.
+    - **Comentarios** (10.0.0), la última y solo si hay alguna diferencia: comentario en el origen y en el destino.
+
+    Las hojas con una fila por diferencia llevan autofiltro (10.0.0).
 
     Args:
         translator: Idioma de los textos (hojas, cabeceras, estados); por defecto, español (5.10.0).
@@ -110,6 +115,8 @@ class ExcelDiffReporter:
             self._add_routines_sheet(wb, diff.routine_diffs)
         if diff.not_compared:
             self._add_not_compared_sheet(wb, diff)
+        if any(td.comment_diffs for td in diff.table_diffs):
+            self._add_comments_sheet(wb, diff.table_diffs)
 
         wb.save(output)
         self.logger.info("Excel diff report generado: %s", output)
@@ -198,6 +205,7 @@ class ExcelDiffReporter:
             ws.cell(row=row_idx, column=7, value=len(td.constraint_diffs)).alignment = self._ALIGN_CENTER
 
         self._autofit(ws)
+        add_autofilter(ws, columns=ws.max_column, last_row=ws.max_row)
 
     def _add_columns_sheet(self, wb: Workbook, table_diffs: tuple[TableDiff, ...]) -> None:
         ws: Worksheet = wb.create_sheet(self._t("sheet.columns"))
@@ -228,6 +236,7 @@ class ExcelDiffReporter:
                 row_idx += 1
 
         self._autofit(ws)
+        add_autofilter(ws, columns=ws.max_column, last_row=ws.max_row)
 
     def _add_indices_sheet(self, wb: Workbook, table_diffs: tuple[TableDiff, ...]) -> None:
         ws: Worksheet = wb.create_sheet(self._t("sheet.indexes"))
@@ -260,6 +269,7 @@ class ExcelDiffReporter:
                 row_idx += 1
 
         self._autofit(ws)
+        add_autofilter(ws, columns=ws.max_column, last_row=ws.max_row)
 
     def _add_fk_sheet(self, wb: Workbook, table_diffs: tuple[TableDiff, ...]) -> None:
         ws: Worksheet = wb.create_sheet(self._t("sheet.foreign_keys"))
@@ -292,6 +302,7 @@ class ExcelDiffReporter:
                 row_idx += 1
 
         self._autofit(ws)
+        add_autofilter(ws, columns=ws.max_column, last_row=ws.max_row)
 
     def _add_constraints_sheet(self, wb: Workbook, table_diffs: tuple[TableDiff, ...]) -> None:
         """CHECK y orden de la clave primaria (9.8.0)."""
@@ -315,6 +326,7 @@ class ExcelDiffReporter:
                 ws.cell(row=row_idx, column=4).fill = self._get_status_fill(ck.status)
                 row_idx += 1
         self._autofit(ws)
+        add_autofilter(ws, columns=ws.max_column, last_row=ws.max_row)
 
     def _add_not_compared_sheet(self, wb: Workbook, diff: SchemaDiff) -> None:
         """Lo que no se ha podido comparar (9.8.0)."""
@@ -324,6 +336,20 @@ class ExcelDiffReporter:
         for row_idx, text in enumerate(not_compared_texts(diff, self._tr), 3):
             ws.cell(row=row_idx, column=1, value=text).alignment = self._ALIGN_LEFT
         self._autofit(ws)
+
+    def _add_comments_sheet(self, wb: SafeWorkbook, table_diffs: tuple[TableDiff, ...]) -> None:
+        """Comentarios distintos en el origen y en el destino (10.0.0)."""
+        table_word = self._t("label.table_word")
+        SheetWriter(wb, self._tr, header_fill=self._FILL_HEADER).add_table(
+            self._t("section.comments"),
+            [self._t(f"col.{name}") for name in ("object", "column", "source_comment", "target_comment")],
+            (
+                (cm.object_name, cm.column_name or f"({table_word})", cm.source_comment, cm.target_comment)
+                for td in table_diffs
+                for cm in td.comment_diffs
+            ),
+            wrap={2, 3},
+        )
 
     def _add_views_sheet(self, wb: Workbook, view_diffs: tuple[ViewDiff, ...]) -> None:
         ws: Worksheet = wb.create_sheet(self._t("sheet.views"))
@@ -350,6 +376,7 @@ class ExcelDiffReporter:
             ws.cell(row=row_idx, column=4, value=tgt_ddl).alignment = self._ALIGN_LEFT
 
         self._autofit(ws)
+        add_autofilter(ws, columns=ws.max_column, last_row=ws.max_row)
 
     def _add_routines_sheet(self, wb: Workbook, routine_diffs: tuple[RoutineDiff, ...]) -> None:
         ws: Worksheet = wb.create_sheet(self._t("sheet.routines"))
@@ -378,3 +405,4 @@ class ExcelDiffReporter:
             ws.cell(row=row_idx, column=5, value=tgt_ddl).alignment = self._ALIGN_LEFT
 
         self._autofit(ws)
+        add_autofilter(ws, columns=ws.max_column, last_row=ws.max_row)

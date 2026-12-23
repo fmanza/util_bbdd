@@ -21,8 +21,8 @@ las capas de MariaDB; la diferencia está en el driver de la conexión y en las 
   `emit_ddl()`.
 - **`AUTO_INCREMENT`**: pasa a `SERIAL` en PostgreSQL.
 - **Índices de las FK**: MySQL crea un índice por cada clave foránea; se migra como índice normal (`cliente_id`).
-- **MySQL como destino**: con `target_engine="mysql"`, la collation por defecto es `utf8mb4_0900_ai_ci`; se puede
-  indicar otra válida en MySQL con `collation=` (p. ej.
+- **MySQL como destino**: con `target_engine="mysql"`, las tablas toman la collation de la base de datos; se puede
+  indicar una válida en MySQL con `collation=` (p. ej.
   `MigrationPlanner(source_engine="mariadb", target_engine="mysql", collation="utf8mb4_bin")`).
 
 ## 4. Ejecución y Pruebas

@@ -133,6 +133,7 @@
       "ref_columns": [
        "id"
       ],
+      "ref_schema": "zz_util_bbdd_gold",
       "ref_table": "zz_gold_parent"
      }
     ],
@@ -633,6 +634,7 @@
        "a",
        "b"
       ],
+      "ref_schema": "zz_util_bbdd_gold",
       "ref_table": "zz_gold_composite"
      }
     ],

@@ -79,6 +79,17 @@ Vista previa del volcado que devuelve `DumpOrchestrator.plan()` sin escribir en 
 
 ---
 
+## write_dump_plan_excel
+
+Vista previa del volcado en Excel, en español o en inglés (10.0.0).
+
+::: util_bbdd.dump._plan_excel.write_dump_plan_excel
+    options:
+      show_source: false
+      heading_level: 3
+
+---
+
 ## restore_constraints
 
 Reactiva lo que dejó desactivado un volcado interrumpido, a partir de su diario de constraints (4.4.0).

@@ -21,7 +21,7 @@ from ..metadata import facts
 from ..metadata.reflection import TableMetadata
 from ._catalog import generated_target_columns
 from ._constraints import _SUPPORTED_DIALECTS as _SUPPORTED_CONSTRAINT_DIALECTS
-from ._engine_warnings import sqlite_source_message
+from ._engine_warnings import sqlite_source_key
 from ._fk_graph import FkEdges, outside_children, referred_tables
 from ._models import DumpConfig, DumpPlan, DumpPlanTable, DumpPlanWarning
 from ._read_plans import source_raw_types
@@ -118,8 +118,7 @@ class PlanBuilder:
         except SQLAlchemyError as exc:
             raise DumpError(f"Error analizando columnas de origen/destino para el volcado: {exc}") from exc
         warnings.extend(
-            DumpPlanWarning("FK_CYCLE", f"Tablas con FK circular (se cargan al final): {', '.join(group)}.")
-            for group in cycles
+            DumpPlanWarning.from_catalog("FK_CYCLE", "fk_cycle", tables=", ".join(group)) for group in cycles
         )
         warnings.extend(self._outside_children_warnings(analysis))
         warnings.extend(self._consistent_read_warnings(src_tables))
@@ -127,13 +126,10 @@ class PlanBuilder:
         constraints_managed = dialect in _SUPPORTED_CONSTRAINT_DIALECTS
         if not constraints_managed:
             warnings.append(
-                DumpPlanWarning(
-                    "CONSTRAINTS_NOT_MANAGED",
-                    f"El destino {dialect} no admite desactivar constraints: se carga con ellas activas.",
-                )
+                DumpPlanWarning.from_catalog("CONSTRAINTS_NOT_MANAGED", "constraints_not_managed", engine=dialect)
             )
         if cfg.source_engine.dialect.name == "sqlite":
-            warnings.append(DumpPlanWarning("SQLITE_SOURCE", sqlite_source_message(dialect)))
+            warnings.append(DumpPlanWarning.from_catalog("SQLITE_SOURCE", sqlite_source_key(dialect)))
         return DumpPlan(
             load_order=load_order,
             cycles=cycles,
@@ -150,10 +146,8 @@ class PlanBuilder:
         found: list[DumpPlanWarning] = []
         if snapshot_mode(cfg) == "single" and (cfg.max_parallel_tables > 1 or cfg.parallel_pk_ranges != 1):
             found.append(
-                DumpPlanWarning(
-                    "CONSISTENT_READ_SERIALIZED",
-                    f"Con lectura consistente, el origen {engine.dialect.name} se lee por una sola conexión: las tablas "
-                    "se copian de una en una.",
+                DumpPlanWarning.from_catalog(
+                    "CONSISTENT_READ_SERIALIZED", "consistent_read_serialized", engine=engine.dialect.name
                 )
             )
         if cfg.read_consistency == "snapshot" and engine.dialect.name in MYSQL_FAMILY:
@@ -163,10 +157,11 @@ class PlanBuilder:
             except SQLAlchemyError as exc:
                 raise DumpError(f"Error leyendo el tipo de las tablas del origen: {exc}") from exc
             found.extend(
-                DumpPlanWarning(
+                DumpPlanWarning.from_catalog(
                     "CONSISTENT_READ_NON_TRANSACTIONAL",
-                    f"La tabla es {engines[table.lower()]}, no InnoDB: queda fuera de la lectura consistente.",
+                    "consistent_read_non_transactional",
                     table,
+                    storage=engines[table.lower()],
                 )
                 for table in src_tables
                 if engines.get(table.lower(), "InnoDB").lower() != "innodb"
@@ -190,17 +185,12 @@ class PlanBuilder:
         outside = tuple(sorted({r for r in referred if r and r.lower() not in inside}))
         if outside:
             warnings.append(
-                DumpPlanWarning(
-                    "OUTSIDE_REFERENCES",
-                    f"Tiene FK hacia tablas que no se vuelcan (sus filas deben existir en el destino): "
-                    f"{', '.join(outside)}.",
-                    src_table,
+                DumpPlanWarning.from_catalog(
+                    "OUTSIDE_REFERENCES", "outside_references", src_table, tables=", ".join(outside)
                 )
             )
         if dst_table is None:
-            warnings.append(
-                DumpPlanWarning("MISSING_TARGET", "La tabla no existe en el destino: no se carga.", src_table)
-            )
+            warnings.append(DumpPlanWarning.from_catalog("MISSING_TARGET", "missing_target", src_table))
             return DumpPlanTable(src_table, None, position, in_cycle, outside_references=outside)
         common, skipped, name_map = self._common_columns(src_table, dst_table)
         generated = generated_target_columns(self._source, self._target, src_table, dst_table)
@@ -213,33 +203,23 @@ class PlanBuilder:
             if c["name"].lower() not in source_lower and is_required(c)
         )
         if not common:
-            warnings.append(
-                DumpPlanWarning(
-                    "NO_COMMON_COLUMNS", "Ninguna columna del origen existe en el destino: no se carga.", src_table
-                )
-            )
+            warnings.append(DumpPlanWarning.from_catalog("NO_COMMON_COLUMNS", "no_common_columns", src_table))
         elif skipped:
             warnings.append(
-                DumpPlanWarning(
-                    "SKIPPED_COLUMNS",
-                    f"Columnas del origen sin destino (no se copian): {', '.join(skipped)}.",
-                    src_table,
+                DumpPlanWarning.from_catalog(
+                    "SKIPPED_COLUMNS", "skipped_columns", src_table, columns=", ".join(skipped)
                 )
             )
         if generated:
             warnings.append(
-                DumpPlanWarning(
-                    "GENERATED_TARGET_COLUMNS",
-                    f"Columnas que calcula el motor en el destino (no se copian): {', '.join(generated)}.",
-                    src_table,
+                DumpPlanWarning.from_catalog(
+                    "GENERATED_TARGET_COLUMNS", "generated_target_columns", src_table, columns=", ".join(generated)
                 )
             )
         if required and common:
             warnings.append(
-                DumpPlanWarning(
-                    "REQUIRED_TARGET_COLUMNS",
-                    f"Columnas obligatorias del destino que el origen no tiene (la carga fallará): {', '.join(required)}.",
-                    src_table,
+                DumpPlanWarning.from_catalog(
+                    "REQUIRED_TARGET_COLUMNS", "required_target_columns", src_table, columns=", ".join(required)
                 )
             )
         return DumpPlanTable(src_table, dst_table, position, in_cycle, tuple(skipped), required, outside)
@@ -250,16 +230,13 @@ class PlanBuilder:
             return []
         source_of = {dst: src for src, dst in analysis.src_to_dst.items()}
         dialect = self._cfg.target_engine.dialect.name
-        effect = (
-            "si se vacía, sus filas quedan huérfanas"
-            if dialect in MYSQL_FAMILY or dialect == "sqlite"
-            else "el destino puede no dejar vaciarla y entonces no se carga"
-        )
+        orphans = dialect in MYSQL_FAMILY or dialect == "sqlite"
         return [
-            DumpPlanWarning(
+            DumpPlanWarning.from_catalog(
                 "TRUNCATE_OUTSIDE_CHILDREN",
-                f"Tablas del destino que no se vuelcan y dependen de ella por FK: {', '.join(children)}; {effect}.",
+                "truncate_children_orphaned" if orphans else "truncate_children_blocked",
                 source_of.get(table, table),
+                tables=", ".join(children),
             )
             for table, children in outside_children(analysis.effective_dst_order, self._target_fk_edges).items()
         ]
@@ -279,17 +256,19 @@ class PlanBuilder:
             name = column["name"]
             if is_unsupported(src_dialect, column, raw_types.get(name.lower())):
                 found.append(
-                    DumpPlanWarning(
+                    DumpPlanWarning.from_catalog(
                         "TYPE_UNSUPPORTED_SOURCE",
-                        f"{name}: tipo que el volcado no sabe leer (unsupported_columns='{cfg.unsupported_columns}').",
+                        "unsupported_source",
                         src_table,
+                        column=name,
+                        policy=cfg.unsupported_columns,
                     )
                 )
         for name in common:
             src, dst = src_by_name.get(name), dst_by_lower.get(name_map.get(name, name).lower())
             if src is None or dst is None:
                 continue
-            for code, message in type_warnings(
+            for code, key, params in type_warnings(
                 src,
                 dst,
                 cfg.target_engine.dialect.name,
@@ -299,7 +278,7 @@ class PlanBuilder:
             ):
                 if code == "TYPE_NARROWING" and cfg.profile_data and self._fits(src_table, name, dst):
                     continue
-                found.append(DumpPlanWarning(code, f"{message}.", src_table))  # type: ignore[arg-type]
+                found.append(DumpPlanWarning.from_catalog(code, key, src_table, **params))
         return found
 
     def _fits(self, src_table: str, column: str, dst: Any) -> bool:

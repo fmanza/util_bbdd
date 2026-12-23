@@ -29,10 +29,12 @@ flowchart TD
 | `MigrationPlanner` | `(source_engine, target_engine, ...)` | Orquestador principal | instancia |
 | `MigrationPlanner.plan` | `(connection, schema: str, *, table_filter=None)` | Extrae, transforma y consolida en plan ejecutable; con `table_filter` (`TableFilter.from_patterns` de `util_bbdd.metadata`, 5.9.0) solo las tablas y vistas que casan con los patrones | `MigrationPlan` |
 | `MigrationPlan.emit_ddl` | `()` | Script DDL completo listo para guardar en `.sql` | `str` |
-| `MigrationPlan.execute` | `(target_connection, *, audit_sink=None, dry_run=False, stop_on_error=True, on_progress=None, cancel_token=None)` | Ejecuta cada sentencia DDL contra el motor destino; con `audit_sink`, un evento por sentencia ([auditoría](audit.md)). `dry_run`, `stop_on_error`, progreso, cancelación y `check_target()` previo (4.3.0): ver [Oracle como origen](migrate_oracle_source.md) | `ExecutionResult` (4.3.0; antes `None`) |
+| `MigrationPlan.execute` | `(target_connection, *, audit_sink=None, dry_run=False, stop_on_error=True, skip_missing_references=False, on_progress=None, cancel_token=None)` | Ejecuta cada sentencia DDL contra el motor destino; con `audit_sink`, un evento por sentencia ([auditoría](audit.md)). `dry_run`, `stop_on_error`, progreso, cancelación y `check_target()` previo (4.3.0): ver [Oracle como origen](migrate_oracle_source.md) | `ExecutionResult` (4.3.0; antes `None`) |
 | `MigrationPlan.error_count` | propiedad | Número de warnings con severidad `ERROR` | `int` |
 | `format_plan_text` | `(plan: MigrationPlan)` | Reporte de texto plano con avisos | `str` |
 | `format_plan_markdown` | `(plan: MigrationPlan)` | Reporte Markdown con tabla de avisos | `str` |
+| `write_plan_excel` | `(plan: MigrationPlan, output: str \| Path, *, locale="es")` | Libro de Excel con tablas, columnas, avisos, vistas y rutinas (10.0.0) | `Path` |
+| `write_target_excel` | `(output: str \| Path, *, check=None, result=None, undo=None, locale="es")` | Libro de Excel con lo que devuelven `check_target()`, `execute()` y `undo()` (10.0.0) | `Path` |
 
 ### Contrato de entrada
 
@@ -40,7 +42,7 @@ flowchart TD
 |---|---|---|---|
 | `source_engine` | `str` | Motor origen | `"sqlserver"` para este flujo |
 | `target_engine` | `str` | Motor destino | `"oracle"`, `"mariadb"`, `"mysql"` o `"postgresql"` |
-| `charset` / `collation` | `str` | CHARACTER SET / COLLATE MariaDB o MySQL | Solo si `target_engine` es `"mariadb"` o `"mysql"` (con `"mysql"`, la collation por defecto pasa a `utf8mb4_0900_ai_ci`) |
+| `charset` / `collation` | `str \| None` | CHARACTER SET / COLLATE MariaDB o MySQL | Solo si `target_engine` es `"mariadb"` o `"mysql"`; sin indicarlos, los de la base de datos (10.0.0) |
 | `sql_server_collation` | `str \| None` | COLLATE SQL Server | N/A como origen; aplica solo a destino SQL Server |
 | `oracle_identity_mode` | `Literal["sequence_trigger","identity_by_default_on_null"]` | Modo columnas IDENTITY en Oracle destino | Solo si `target_engine="oracle"` |
 | `connection` | `SyncDatabaseManager` o `MetadataSource` | Manager SQL Server activo | Lee el catálogo con `metadata_source` (snapshot de `metadata/`, una consulta por tipo de objeto; ADR-003) |

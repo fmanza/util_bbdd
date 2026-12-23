@@ -119,7 +119,7 @@ Si falla la introspección lanza `DumpError`.
 | `cycles` | `list[list[str]]` | Grupos de tablas con FK circular |
 | `missing_target` | `list[str]` | Tablas del origen que no existen en el destino |
 | `tables` | `tuple[DumpPlanTable, ...]` | Por tabla, en el orden de carga: `table_name`, `target_table` (nombre en el destino o `None`), `load_order_position` (`-1` sin destino), `in_cycle`, `skipped_columns`, `required_target_columns` (del destino, sin nulos ni valor por defecto y que el origen no tiene) y `outside_references` (tablas que no se vuelcan y a las que apunta por FK) |
-| `warnings` | `tuple[DumpPlanWarning, ...]` | `code`, `message` y `table` (`None` si es general) |
+| `warnings` | `tuple[DumpPlanWarning, ...]` | `code`, `message` (en español), `table` (`None` si es general), `key` y `params` (10.0.0). `localized(locale)` da el texto en `"es"` o `"en"` |
 | `constraints_managed` | `bool` | `True` si `run()` desactiva las constraints del destino durante la carga |
 
 Códigos de `DumpPlanWarning.code` (`DumpWarningCode`): `MISSING_TARGET`, `NO_COMMON_COLUMNS`, `SKIPPED_COLUMNS`,
@@ -194,6 +194,27 @@ for warning in plan.warnings:
 if not any(w.code == "REQUIRED_TARGET_COLUMNS" for w in plan.warnings):
     result = DumpOrchestrator(config).run()
 ```
+
+#### Vista previa en Excel: `write_dump_plan_excel()` (10.0.0)
+
+Guarda el plan en un libro para aprobarlo antes de escribir en el destino:
+
+```python
+from util_bbdd.dump import DumpOrchestrator, write_dump_plan_excel
+
+plan = DumpOrchestrator(config).plan()
+write_dump_plan_excel(plan, "informes/vista_previa.xlsx", source_rows={"clientes": 1200})
+```
+
+| Hoja | Contenido |
+|---|---|
+| Resumen | Tablas, tablas sin destino, ciclos, avisos, columnas sin correspondencia y si se desactivan las constraints |
+| Orden de carga | Una fila por tabla, numerada desde 1. Las filas de origen y destino solo salen si se pasan `source_rows` (por tabla de origen) y `target_rows` (por tabla de destino) |
+| Avisos | Todos los de `plan.warnings`: código, tabla y mensaje |
+| Columnas sin correspondencia | Las que no se copian y las obligatorias del destino que el origen no tiene |
+
+`locale="en"` traduce hojas, cabeceras y textos fijos, no el mensaje de los avisos. Un texto que no cabe en una celda
+(32 767 caracteres) se corta y se indica. Si no se puede escribir el fichero, lanza `DumpReportError`.
 
 #### Huella revisada: `run(expected_fingerprint=)` (9.1.0)
 
@@ -315,6 +336,7 @@ except DumpReportError as exc:
 | `ConstraintManager` | Gestión de desactivación/rehabilitación de constraints por motor |
 | `IndexManager` | Gestión de desactivación/reconstrucción de índices secundarios |
 | `DumpReporter` | Generación del informe Excel de auditoría |
+| `write_dump_plan_excel` | Vista previa (`DumpPlan`) en Excel (10.0.0) |
 
 ## 4. Dependencias y Requisitos
 

@@ -53,8 +53,8 @@ planner = MigrationPlanner(
     source_engine="oracle",
     target_engine="mariadb",
     number_fallback="DOUBLE",   # tipo para NUMBER Oracle sin precisión
-    charset="utf8mb4",                  # solo aplica a destino MariaDB/MySQL (por defecto)
-    collation="utf8mb4_uca1400_ai_ci",  # por defecto; requiere MariaDB ≥ 10.10
+    charset="utf8mb4",                  # opcional, solo MariaDB/MySQL; sin indicarlo, el de la base
+    collation="utf8mb4_uca1400_ai_ci",  # opcional; requiere MariaDB ≥ 10.10
 )
 ```
 
@@ -283,9 +283,12 @@ planner = MigrationPlanner("mariadb", "oracle", column_overrides={"PEDIDOS.BAJA"
   - `CHARACTER VARYING` sin longitud de PostgreSQL: la misma elección que `TEXT`, con la clave
     `CHARACTER VARYING(MAX)`.
 - **`charset` y `collation` (Oracle → MariaDB/MySQL)**: el texto (`VARCHAR2`, `CHAR`, `CLOB`, `LONG`) usa el
-  `charset` del planificador y los tipos nacionales (`NVARCHAR2`, `NCHAR`, `NCLOB`), siempre `utf8mb4`.
+  `charset` del planificador y los tipos nacionales (`NVARCHAR2`, `NCHAR`, `NCLOB`), `utf8mb4`, si se indica `charset` o
+  `collation`.
   - El tipo de la columna lleva `CHARACTER SET` solo si su charset no es el de la tabla. Pasa con un tipo nacional
     cuando el `charset` no es `utf8mb4`. Si no lo lleva, la columna hereda el charset y la `collation` de la tabla.
+  - Sin indicar ninguno (por defecto desde 10.0.0), todas las columnas toman los de la base de datos. Ver
+    [Charset y collation de la base](#charset-y-collation-de-la-base-1000).
   - Un `CHARACTER SET` explícito sin `COLLATE` toma la collation por defecto de ese charset en el servidor, no la de
     la tabla. Por eso, con `charset="latin1"`, un `NVARCHAR2` va en `utf8mb4` con la collation por defecto de
     `utf8mb4` (`utf8mb4_uca1400_ai_ci` en MariaDB 11, `utf8mb4_0900_ai_ci` en MySQL 8).
@@ -391,6 +394,110 @@ check.partial   # True si no se pudo comprobar todo
 
 Algunos errores de SQL Server deshacen la transacción entera. En ese caso se empieza otra sin la sentencia rechazada,
 hasta 10 veces; si hay más, `check.partial` es `True`.
+
+#### Claves a tablas que el plan no crea (10.0.0)
+
+Una clave foránea puede apuntar a una tabla de otro schema del origen o que el filtro deja fuera. `check_target()` dice
+si esa tabla está en el destino y si la clave es posible:
+
+```python
+check = plan.check_target(target)
+for clave in check.missing_references:
+    print(clave.table, clave.constraint, clave.reason, clave.detail)
+
+resultado = plan.execute(target, skip_missing_references=True)   # todo menos esas claves
+resultado.skipped        # sentencias omitidas, con su motivo
+resultado.pending_sql    # el SQL que queda por lanzar cuando exista la tabla
+```
+
+`reason` es `table`, `column`, `type` o `collation`. El script escribe la tabla referenciada sin schema: si el destino tiene
+otra tabla con ese nombre, la clave apuntará a ella.
+
+#### Si una sentencia falla (10.0.0)
+
+```python
+resultado = plan.execute(target, stop_on_error=False)
+for fallo in resultado.failures:
+    print(fallo.position, fallo.message, fallo.detail, fallo.caused_by)
+```
+
+- `detail`: la causa que MariaDB y MySQL no ponen en el error (`errno 150` → «Referenced table … not found»).
+- `caused_by`: la posición del fallo anterior que lo provoca (un índice de una tabla que no se creó).
+
+#### Deshacer una ejecución (10.0.0)
+
+`undo` borra lo que creó una ejecución. Necesita sus posiciones y **el mismo destino**:
+
+```python
+previa = plan.undo(target, resultado.applied_positions, dry_run=True)   # no borra nada
+hecho = plan.undo(target, resultado.applied_positions)
+hecho.undone                                                # lo borrado
+[(q.name, q.reason, q.detail) for q in hecho.kept]          # lo que se queda y por qué
+```
+
+Una tabla se queda si tiene filas (`has_rows`), si sus columnas ya no son las del plan (`changed`) o si la referencia otra
+que se queda (`referenced`). No usa `CASCADE` ni desactiva la comprobación de claves. Si se detuvo con un error, las
+posiciones están en `error.result.applied_positions` (también al cancelar).
+
+Para tener el informe completo y además dejar el destino como estaba, ejecuta con `stop_on_error=False` y deshaz solo si hay
+fallos. Las posiciones pueden tener huecos y `resultado` no cambia al deshacer:
+
+```python
+resultado = plan.execute(target, stop_on_error=False)
+if resultado.failures:
+    hecho = plan.undo(target, resultado.applied_positions)
+```
+
+Una tabla que se queda conserva sus claves. Solo pierde una si la tabla a la que apuntaba ya se ha borrado, y `detail` lo dice.
+
+Límites:
+
+- `execute()` sustituye una vista que ya existía con el mismo nombre; `undo` borra la nueva y no
+  recupera la anterior. `check_target()` avisa antes (`conflicts`).
+- Fuera de PostgreSQL, una vista ajena que lea una tabla borrada queda inválida.
+- En Oracle el `DROP` no puede bloquear antes la tabla: la tabla va a la papelera, sin `PURGE`.
+- Una política de seguridad de filas de SQL Server u Oracle puesta después puede ocultar filas a este usuario.
+- Las rutinas no se borran (`unsupported`).
+
+#### Crear la base de destino (10.0.0)
+
+En MariaDB, MySQL, PostgreSQL y SQL Server, conectado a cualquier base del servidor:
+
+```python
+from util_bbdd.migrate import create_database, database_creation_options
+
+[b.name for b in servidor.get_databases() if not b.system]     # las que hay
+opciones = database_creation_options(servidor)
+opciones.can_create, opciones.default_charset, opciones.default_collation
+create_database(servidor, "ventas", collation="utf8mb4_spanish_ci")
+```
+
+Charset y collation tienen que estar en `opciones`; si no van juntos, se rechaza sin crear nada. Una base que ya existe no se
+toca. Para migrar a la nueva hace falta otra conexión, abierta en ella. En PostgreSQL, un `charset` distinto de `UTF8` suele
+necesitar también `collation`: la del servidor solo admite su codificación.
+
+#### Charset y collation de la base (10.0.0)
+
+```python
+planner = MigrationPlanner(source_engine="oracle", target_engine="mariadb")
+check = planner.plan(origen, "HR").check_target(target, validate_objects=True)
+check.text.charset, check.text.collation, check.text.collation_origin
+```
+
+| `charset` | `collation` | Resultado en MariaDB y MySQL |
+|---|---|---|
+| `None` | `None` | Los de la base de datos |
+| fijado | `None` | La collation que el servidor tiene por defecto para ese charset, no la de la base |
+| `None` | fijada | El charset de la collation |
+
+- Es el valor por defecto desde 10.0.0. Hasta 9.10, sin indicar nada, `utf8mb4` y una collation fija.
+- Si la base es `latin1`, también lo serán las columnas nacionales de Oracle (`NVARCHAR2`): indica `charset="utf8mb4"` si
+  guardan otros caracteres.
+- Sin charset conocido, las longitudes se calculan con `utf8mb4`, el que más ocupa.
+- PostgreSQL: `pg_collation`. SQL Server: `sql_server_collation`. Sin ellas, la de la base, como hasta ahora.
+- `check.text.unicode` es `False` si algún carácter Unicode no cabe. Solo avisa: no cambia `check.ok`.
+- `check.long_keys`: claves de más de 3072 bytes con ese charset. MySQL las rechaza. MariaDB rechaza la clave primaria y el
+  índice de varias columnas, recorta el índice de una y crea la clave única con `USING HASH`.
 
 ### 3.5 Vistas: reescritura al dialecto destino
 
@@ -555,11 +662,34 @@ columnas comentadas o tipos que requieren revisión manual; corrige el origen o 
 `execute()`. Para un informe legible, usa los reporters:
 
 ```python
-from util_bbdd.migrate import format_plan_text, format_plan_markdown
+from util_bbdd.migrate import format_plan_markdown, format_plan_text, write_plan_excel
 
 print(format_plan_text(plan))          # resumen de avisos por severidad
 # format_plan_markdown(plan) → tabla Markdown para adjuntar a un PR
+
+plan.emit_ddl()  # algunos avisos solo se descubren al emitir el DDL
+write_plan_excel(plan, "informes/plan.xlsx")  # libro para repasarlo entre varias personas (10.0.0)
 ```
+
+El libro tiene seis hojas: Resumen, Tablas, Columnas (tipo en el origen y en el destino), Avisos (con código y propuestas),
+Vistas y Rutinas. No lleva SQL. Con `locale="en"` sale en inglés, también los avisos; fuera del Excel, usa
+`aviso.localized("en")`.
+
+Lo que pasó en el destino va en otro libro. Pasa lo que tengas de `check_target()`, `execute()` y `undo()`:
+
+```python
+from util_bbdd.migrate import write_target_excel
+
+check = plan.check_target(target, validate_objects=True)
+write_target_excel("informes/comprobacion.xlsx", check=check)
+
+resultado = plan.execute(target, stop_on_error=False)
+write_target_excel("informes/resultado.xlsx", check=check, result=resultado)
+```
+
+Tiene un resumen y una hoja por cada cosa que hay que corregir: conflictos, objetos y vistas rechazados, claves que no
+encajan, claves largas, sentencias con error y claves omitidas. De cada sentencia sale la primera línea, y de cada error, el
+mensaje sin valores de filas. Los errores del motor salen en el idioma del servidor.
 
 ## 5. Variantes y Solución de Problemas
 

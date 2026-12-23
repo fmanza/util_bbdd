@@ -35,6 +35,7 @@ from ..metadata import (
     Rows,
 )
 from ..metadata.catalog_registry import get_catalog_dialect
+from ..metadata.databases import ServerDatabase
 from ..metadata.model import ALL_KINDS, Kind, SchemaSnapshot
 from ..metadata.readiness_facts import CatalogReadinessFacts
 from ..metadata.source import AsyncCatalogSource
@@ -688,6 +689,10 @@ class AsyncDatabaseManager(AsyncCatalogFacade, DatabaseManagerSharedMixin):
     async def get_schema_names(self) -> list[str]:
         """Como ``SyncDatabaseManager.get_schema_names`` (v4.6.0, G17)."""
         return await self.metadata_source.schema_names()
+
+    async def get_databases(self) -> list[ServerDatabase]:
+        """Como ``SyncDatabaseManager.get_databases`` (10.0.0)."""
+        return await self.metadata_source.databases()
 
     async def get_sqlalchemy_engine(self) -> Any:
         """AsyncEngine de SQLAlchemy del manager: se crea en la primera llamada, se reutiliza y ``close()`` lo cierra."""

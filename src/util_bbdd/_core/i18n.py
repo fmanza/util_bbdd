@@ -1,9 +1,11 @@
 """Idioma de los resultados: textos visibles y separadores numéricos de informes y documentación (5.10.0).
 
 Los catálogos viven en ``util_bbdd/data/i18n/<locale>/<módulo>.json``: un fichero por módulo dueño de sus textos (``doc``,
-``comparar``, ``dump``, ``audit``, ``analysis``) con claves planas, y ``_format.json`` con los separadores numéricos. La
-clave completa es ``<módulo>.<clave>`` (``"dump.sheet.pk_sync"``). Solo afecta a lo que lee una persona: los datos para
-máquinas (``catalog.json``, front matter, JSON de auditoría, rutas) y las excepciones y logs no se traducen.
+``comparar``, ``dump``, ``migrate``, ``audit``, ``analysis``) con claves planas, ``_format.json`` con los separadores
+numéricos, ``_excel.json`` con los textos del escritor común de hojas (``_core/excel_sheets.py``) y
+``migrate_warnings.json`` con las plantillas de los avisos de migración (``migrate/_warning_texts.py``). La clave completa es
+``<módulo>.<clave>`` (``"dump.sheet.pk_sync"``). Solo afecta a lo que lee una persona: los datos para máquinas
+(``catalog.json``, front matter, JSON de auditoría, rutas) y las excepciones y logs no se traducen.
 
 Las fechas no dependen del idioma: los informes usan ISO 8601 (``2026-11-25 14:30:00``), que se lee igual en todos y no
 tiene la ambigüedad de ``11/12/2026``. Los números sí: ``format_int`` y ``format_decimal`` aplican los separadores del
@@ -68,6 +70,12 @@ def _load_catalog(locale: Locale) -> Mapping[str, str]:
         messages: dict[str, str] = json.loads(entry.read_text(encoding="utf-8"))
         merged.update({f"{namespace}.{key}": str(text) for key, text in messages.items()})
     return MappingProxyType(merged)
+
+
+def catalog_texts(locale: Locale, namespace: str) -> dict[str, str]:
+    """Textos de ``<namespace>.json`` en ``locale``, por clave sin el prefijo del módulo."""
+    prefix = f"{namespace}."
+    return {key[len(prefix) :]: text for key, text in _load_catalog(locale).items() if key.startswith(prefix)}
 
 
 class Translator:
@@ -154,4 +162,12 @@ class Translator:
         return text.translate({ord(","): "\x00", ord("."): self._decimal_sep}).replace("\x00", self._thousands_sep)
 
 
-__all__: list[str] = ["CATALOG_ROOT", "DEFAULT_LOCALE", "SUPPORTED_LOCALES", "Locale", "Translator", "validate_locale"]
+__all__: list[str] = [
+    "CATALOG_ROOT",
+    "DEFAULT_LOCALE",
+    "SUPPORTED_LOCALES",
+    "Locale",
+    "Translator",
+    "catalog_texts",
+    "validate_locale",
+]

@@ -32,7 +32,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-from util_bbdd.migrate import planner as planner_module
+from util_bbdd.migrate import charset, planner as planner_module
 from util_bbdd.migrate.ir import models
 from util_bbdd.migrate.ir.models import CanonicalColumn, CanonicalTable, MigrationPlan, MigrationWarning
 from util_bbdd.migrate.planner import MigrationPlanner
@@ -204,12 +204,18 @@ def plan_golden(engine: str, target: str) -> MigrationPlan:
     data = golden(engine)
     ir = data["full_types" if {engine, target} == {"mariadb", "mysql"} else "default"]
     return plan_without_db(
-        MigrationPlanner(source_engine=engine, target_engine=target),
+        MigrationPlanner(source_engine=engine, target_engine=target, **text_options(target)),
         ir["tables"][0]["schema"],
         lambda: [build_ir(models.CanonicalTable, t) for t in ir["tables"]],
         lambda: [build_ir(models.CanonicalView, v) for v in ir["views"]],
         lambda: [build_ir(models.CanonicalRoutine, r) for r in ir["routines"]],
     )
+
+
+def text_options(target: str) -> dict[str, str]:
+    """Charset y collation que ponía la 9.x si no se indicaban: las fixtures se generaron con ellos (10.0.0)."""
+    collations = {"mariadb": charset.DEFAULT_COLLATION, "mysql": charset.DEFAULT_COLLATION_MYSQL}
+    return {"charset": charset.DEFAULT_CHARSET, "collation": collations[target]} if target in collations else {}
 
 
 def tables_part(lines: list[str]) -> list[str]:
@@ -512,7 +518,7 @@ def probe_snapshot(source: str, target: str, options: Mapping[str, Any], *, twin
     probes, name = (TWINS, "GEMELAS") if twins else (PROBES, "SONDAS")
     # 9.3.0: con "warn" las sondas miden el tipo de cada columna sin el ajuste de la fila (mariadb_row_size="fit")
     options = {"mariadb_row_size": "warn", **options} if target in ("mariadb", "mysql") else dict(options)
-    planner = MigrationPlanner(source_engine=source, target_engine=target, **options)
+    planner = MigrationPlanner(source_engine=source, target_engine=target, **{**text_options(target), **options})
     plan = plan_without_db(planner, "S", lambda: [probe_table(source, probes, name)])
     snapshot = plan_snapshot(plan)
     snapshot["columns"] = {

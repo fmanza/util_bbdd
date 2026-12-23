@@ -49,6 +49,7 @@ from ..metadata import (
     Rows,
 )
 from ..metadata.catalog_registry import get_catalog_dialect
+from ..metadata.databases import ServerDatabase
 from ..metadata.model import ALL_KINDS, Kind, SchemaSnapshot
 from ..metadata.readiness_facts import CatalogReadinessFacts
 from ..metadata.source import CatalogSource
@@ -890,6 +891,19 @@ class SyncDatabaseManager(SyncCatalogFacade, DatabaseManagerSharedMixin):
         bases de datos; en SQLite, ``main`` y las adjuntas; en PostgreSQL, sin ``pg_*`` (como SQLAlchemy).
         """
         return self.metadata_source.schema_names()
+
+    def get_databases(self) -> list[ServerDatabase]:
+        """Bases de datos del servidor a las que puede entrar esta conexión, ordenadas por nombre (10.0.0).
+
+        De cada una dice si es la actual, si es del sistema y si el usuario puede crear tablas en ella (``None`` si no
+        se puede saber sin intentarlo). Se leen cada vez. En Oracle, SQLite y HSQLDB, donde una conexión no elige entre
+        bases del mismo servidor, devuelve ``[]``.
+
+        Examples:
+            >>> [db.name for db in manager.get_databases() if not db.system and db.can_create is not False]
+            ['ventas', 'ventas_pruebas']
+        """
+        return self.metadata_source.databases()
 
     # ==================== MÉTODO PARA SQLALCHEMY ====================
 
