@@ -3,9 +3,9 @@
 ## Metadatos de la sesión
 - id: 2026-12-23-plan-ficheros-consistencia-listados-excel
 - fecha: 2026-12-23
-- rama: `refactor/division-ficheros-9.9.2` (tema 1), en `.claude/worktrees/division-9.9.2`; publicado en la 9.9.2
+- rama: `refactor/division-ficheros-9.9.2` (tema 1), en `.claude/worktrees/division-9.9.2`; publicado en la 9.9.2. `feature/lectura-consistente-9.10.0` (tema 2), en la misma carpeta; 9.10.0
 - skill: refactor y new_feature
-- fase: PLAN y AUDIT_PLAN de los cuatro temas; IMPLEMENT y AUDIT_CODE del tema 1
+- fase: PLAN y AUDIT_PLAN de los cuatro temas; IMPLEMENT y AUDIT_CODE del tema 1 y de la parte de librería del 2
 
 ## Solicitud recibida
 En [00_REQUEST.md](00_REQUEST.md).
@@ -29,15 +29,19 @@ En [00_REQUEST.md](00_REQUEST.md).
 |---|---|---|
 | Plan general | `00_PLAN_GENERAL.md` | emitido |
 | División de ficheros | `01_DIVISION_FICHEROS.md` | implementado (9.9.2) |
-| Lectura consistente | `02_LECTURA_CONSISTENTE.md` | emitido |
-| Borrador de ADR-007 | `02_ADR_BORRADOR_lectura_consistente.md` | borrador |
+| Lectura consistente | `02_LECTURA_CONSISTENTE.md` | librería implementada (9.10.0); web pendiente |
+| Borrador de ADR-007 | `02_ADR_BORRADOR_lectura_consistente.md` | sustituido por `docs/adr/ADR-007-lectura-consistente-volcado.md` |
 | Listados | `03_LISTADOS.md` | emitido |
 | Excel | `04_EXCEL.md` | emitido |
 
 ## Directrices para Futuras IAs
 - **[dump/pruebas]**: 75 sustituciones apuntan a nombres de `util_bbdd.dump.orchestrator`. El código que usa `_read_chunks`, `ConstraintManager`, `BulkCrud`, `ParallelBulkLoader` o `copy_table` no se puede mudar sin adaptarlas: dejarían de interceptar sin fallar.
 - **[dump/consistencia]**: `row_difference = 0` no demuestra que las tablas correspondan al mismo instante; compara cada tabla consigo misma.
-- **[dump/lectura]**: `_read_chunks` no cierra el cursor. Hoy lo hace el cierre de la conexión; con una conexión compartida habría que cerrarlo.
+- **[dump/lectura]**: toda lectura de datos del origen pide su conexión a `DumpOrchestrator._reads()` (`dump/_source_snapshot.py`). Un `source_engine.connect()` directo en la carga quedaría fuera de la foto.
+- **[dump/foto]**: SQL Server y SQLite fijan la foto en la primera lectura, no al abrir la transacción. Oracle la pierde sin error si el engine está en `AUTOCOMMIT`.
+- **[dump/Oracle]**: una transacción de solo lectura da `ORA-01466` con tablas creadas segundos antes; las pruebas esperan a que se puedan leer.
+- **[banco/usuarios]**: solo `test_dump_same_server.py` y `test_dump_read_consistency.py` necesitan administrador; las cruzadas de Oracle fallan como `SYSTEM`.
+- **[banco/entorno]**: `scripts/bench_env.example.sh` deja las URL en la terminal; una suite local lanzada después ejecuta también la integración contra el banco.
 - **[migrate/rewrites]**: el bloque `CONNECT BY` de `_rewrites.py` solo depende de `_nodes` y `CONNECT_BY_CTE`.
 - **[comparar/sql_reporter]**: el SQL autorizado en `tests/unit/test_architecture_metadata_rules.py` está ahora en `comparar/reporters/_sql_syntax.py`.
 - **[división]**: los módulos separados en 9.9.2 no importan la clase de la que salen; reciben lo que necesitan. Sus registros conservan el nombre del módulo original.
@@ -55,4 +59,4 @@ Veredicto: GO_CONDICIONAL
 
 Pendientes al cierre:
 - Decisiones del [plan general](00_PLAN_GENERAL.md): **aprobadas todas** el 2026-12-23 («Apruebo todo»). Publicar cada versión sigue pidiendo confirmación.
-- Temas 2, 3 y 4, en ese orden.
+- Web 3.14.0 (H10 y H11 del tema 2) y temas 3 y 4, en ese orden.

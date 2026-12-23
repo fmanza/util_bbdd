@@ -7,6 +7,10 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [9.10.0] - 2026-12-23
+
+MINOR. `dump`: lectura consistente entre tablas, opcional. Sin cambios si no se activa.
+
 ### Added
 
 - **Lectura consistente en el volcado**: `DumpConfig(read_consistency="snapshot")` lee todas las tablas en el mismo instante
