@@ -9,6 +9,7 @@ comparan parámetros: el origen deja una marca con un nombre aleatorio y el dest
 - SQL Server: tabla temporal global (``##…``), por instancia (en Azure SQL, por base de datos).
 - Oracle: sin marca posible sin permisos especiales. Misma base única, contenedor, equipo e instancia, y además el número
   de cambio (SCN) del destino entre dos lecturas del origen: el de otra base, aunque sea un clon, no coincide.
+  Antes de Oracle 12 no hay contenedores: pedir ``CON_NAME`` da ORA-02003, así que no se consulta (9.9.1).
 - SQLite: el mismo fichero.
 
 Sin prueba positiva (también si falla cualquier consulta), son servidores distintos.
@@ -24,7 +25,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import Engine, text
+from sqlalchemy import Connection, Engine, text
 from sqlalchemy.exc import SQLAlchemyError
 
 from ._sql_utils import quote_identifier
@@ -32,7 +33,7 @@ from ._sql_utils import quote_identifier
 _log = logging.getLogger("util_bbdd.dump.server_copy")
 
 _ORACLE_IDENTITY = (
-    "SELECT SYS_CONTEXT('USERENV', 'DB_UNIQUE_NAME'), SYS_CONTEXT('USERENV', 'CON_NAME'), "
+    "SELECT SYS_CONTEXT('USERENV', 'DB_UNIQUE_NAME'), {container}, "
     "SYS_CONTEXT('USERENV', 'SERVER_HOST'), SYS_CONTEXT('USERENV', 'INSTANCE_NAME'), "
     "TIMESTAMP_TO_SCN(SYSTIMESTAMP) FROM DUAL"
 )
@@ -93,7 +94,11 @@ def same_server(source: Engine, target: Engine) -> bool:
     try:
         return probe(source, target)
     except SQLAlchemyError as exc:
-        _log.info("No se pudo comprobar si origen y destino son el mismo servidor (%s): se da por distinto", type(exc))
+        _log.warning(
+            "No se pudo comprobar si origen y destino son el mismo servidor (%s): se dan por distintos y no se detecta "
+            "un volcado de una tabla sobre sí misma",
+            type(exc).__name__,
+        )
         return False
 
 
@@ -130,11 +135,16 @@ def _mssql(source: Engine, target: Engine) -> bool:
             marked.commit()
 
 
+def _oracle_identity(conn: Connection) -> tuple[Any, ...]:
+    version = conn.dialect.server_version_info
+    # Sin versión se pregunta por el contenedor: dos bases del mismo servidor no deben pasar por la misma.
+    container = "NULL" if version and version < (12,) else "SYS_CONTEXT('USERENV', 'CON_NAME')"
+    return tuple(conn.execute(text(_ORACLE_IDENTITY.format(container=container))).one())
+
+
 def _oracle(source: Engine, target: Engine) -> bool:
     with source.connect() as origin, target.connect() as conn:
-        first = tuple(origin.execute(text(_ORACLE_IDENTITY)).one())
-        other = tuple(conn.execute(text(_ORACLE_IDENTITY)).one())
-        last = tuple(origin.execute(text(_ORACLE_IDENTITY)).one())
+        first, other, last = _oracle_identity(origin), _oracle_identity(conn), _oracle_identity(origin)
     return first[:4] == other[:4] == last[:4] and first[4] <= other[4] <= last[4]
 
 

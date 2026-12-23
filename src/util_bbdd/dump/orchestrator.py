@@ -1408,7 +1408,7 @@ class DumpOrchestrator:
     def _table_chunk_size(self, conn: Any, src_table: str, sql: str) -> int:
         """Filas por lote de lectura de ``src_table``: ``chunk_size`` o, con ``max_chunk_bytes`` (L2.5), las que caben.
 
-        Lee una muestra de :attr:`_CHUNK_SAMPLE_ROWS` filas (``LIMIT``/``TOP``/``FETCH FIRST``) y estima los bytes por
+        Lee una muestra de :attr:`_CHUNK_SAMPLE_ROWS` filas (``LIMIT``/``TOP``/``ROWNUM``) y estima los bytes por
         fila (longitud de ``bytes`` y ``str``; 8 por cualquier otro valor). El lote de la tabla es
         ``max_chunk_bytes // bytes_por_fila`` (al menos 1, como mucho ``chunk_size``). Se decide antes de abrir la
         lectura porque los búferes del driver (``arraysize``, ``max_row_buffer``) se dimensionan con él.
@@ -1422,7 +1422,7 @@ class DumpOrchestrator:
         if dialect == "mssql":
             sample_sql = sql.replace("SELECT ", f"SELECT TOP {n} ", 1)
         elif dialect == "oracle":
-            sample_sql = f"{sql} FETCH FIRST {n} ROWS ONLY"
+            sample_sql = f"SELECT * FROM ({sql}) WHERE ROWNUM <= {n}"  # Oracle 11 no tiene FETCH FIRST
         else:
             sample_sql = f"{sql} LIMIT {n}"
         try:

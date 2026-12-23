@@ -5,6 +5,8 @@ La marca de «mismo servidor» de cada motor la cubre ``tests/integration/test_d
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from itertools import count
 from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock
@@ -12,7 +14,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from sqlalchemy import Engine, create_engine, text
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import DatabaseError, OperationalError
 
 from util_bbdd.dump import DumpConfig, DumpOrchestrator, TableDumpResult
 from util_bbdd.dump._same_server import Location, same_server
@@ -47,11 +49,52 @@ def test_same_server_with_sqlite_is_the_same_file(tmp_path: Path) -> None:
     assert not same_server(create_engine("sqlite://"), create_engine("sqlite://"))
 
 
-def test_a_failing_probe_means_another_server() -> None:
+def test_a_failing_probe_means_another_server(caplog: pytest.LogCaptureFixture) -> None:
     source, target = MagicMock(), MagicMock()
     source.dialect.name = target.dialect.name = "postgresql"
     source.begin.side_effect = OperationalError("x", {}, Exception("caído"))
-    assert same_server(source, target) is False
+    with caplog.at_level("WARNING", logger="util_bbdd.dump.server_copy"):
+        assert same_server(source, target) is False
+    assert "OperationalError" in caplog.text
+
+
+class _OracleConn:
+    """Conexión simulada: hasta la 11, ``CON_NAME`` da ORA-02003, como el servidor."""
+
+    def __init__(self, version: tuple[int, ...] | None, scn: Iterator[int], database: str) -> None:
+        self.dialect = MagicMock(server_version_info=version)
+        self._scn, self._database = scn, database
+
+    def __enter__(self) -> _OracleConn:
+        return self
+
+    def __exit__(self, *_exc: object) -> None:
+        return None
+
+    def execute(self, statement: Any) -> MagicMock:
+        has_container = "CON_NAME" in str(statement)
+        if has_container and (self.dialect.server_version_info or (23,)) < (12,):
+            raise DatabaseError(str(statement), {}, Exception("ORA-02003: invalid USERENV parameter"))
+        row = (self._database, "PDB1" if has_container else None, "equipo", "XE", next(self._scn))
+        return MagicMock(one=lambda: row)
+
+
+def _oracle_engines(version: tuple[int, ...] | None, target_database: str) -> tuple[Any, Any]:
+    scn = count(100)
+    engines = []
+    for database in ("XE", target_database):
+        engine = MagicMock()
+        engine.dialect.name = "oracle"
+        engine.connect.return_value = _OracleConn(version, scn, database)
+        engines.append(engine)
+    return engines[0], engines[1]
+
+
+@pytest.mark.parametrize("version", [(11, 2, 0, 2, 0), (12, 1, 0, 2, 0), (23, 6, 0, 24, 10), None])
+def test_oracle_probe_works_with_and_without_containers(version: tuple[int, ...] | None) -> None:
+    """9.9.1: en Oracle 11 la consulta fallaba y un volcado sobre la misma tabla la vaciaba."""
+    assert same_server(*_oracle_engines(version, "XE")) is True
+    assert same_server(*_oracle_engines(version, "OTRA")) is False
 
 
 @pytest.mark.parametrize("truncate", [True, False])

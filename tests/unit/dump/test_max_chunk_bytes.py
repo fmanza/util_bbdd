@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -76,6 +77,16 @@ def test_never_more_than_chunk_size_nor_less_than_one(tmp_path: Path, monkeypatc
     DumpOrchestrator(_config(tmp_path / "b", max_chunk_bytes=1)).run()
 
     assert sizes == [100, 1]
+
+
+def test_oracle_sample_does_not_need_oracle_12(tmp_path: Path) -> None:
+    """9.9.1: ``FETCH FIRST`` da ORA-00933 en Oracle 11 y el tope se ignoraba."""
+    conn = MagicMock()
+    conn.dialect.name = "oracle"
+    conn.execute.return_value.fetchall.return_value = [("x" * 1024,)] * 32
+    size = DumpOrchestrator(_config(tmp_path, max_chunk_bytes=10_240))._table_chunk_size(conn, "t", "SELECT c FROM t")
+    assert size == 10
+    assert str(conn.execute.call_args.args[0]) == "SELECT * FROM (SELECT c FROM t) WHERE ROWNUM <= 32"
 
 
 @pytest.mark.parametrize("value", [0, -1, 1.5, True])

@@ -7,6 +7,17 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Volcado en Oracle 11 sobre la misma tabla**: con `truncate_target=True` la vaciaba y terminaba como `success`. La
+  protección de la 9.6.0 consultaba `CON_NAME`, que Oracle 11 no tiene. Ahora se rechaza con `DUMP_SAME_SOURCE_AND_TARGET`,
+  como en los demás motores, y la copia en el servidor vuelve a estar disponible.
+- **`max_chunk_bytes` en Oracle 11** se ignoraba: la muestra de filas usaba `FETCH FIRST` (Oracle 12).
+
+### Changed
+
+- Si no se puede comprobar que origen y destino son el mismo servidor, el registro lo avisa (`WARNING`, antes `INFO`).
+
 ## [9.9.0] - 2026-12-23
 
 MINOR. `doc`: el documento recoge `CHECK`, triggers, secuencias y el detalle de los índices, dice qué deja fuera, y
