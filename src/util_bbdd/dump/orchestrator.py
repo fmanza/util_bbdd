@@ -40,7 +40,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
 import pandas as pd
 
-from sqlalchemy import Engine, Inspector, Integer, literal, select, text
+from sqlalchemy import Engine, Inspector, literal, select, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.sql import sqltypes
 
@@ -53,7 +53,6 @@ from util_bbdd.bulk._execution.parallel_planner import SINGLE_WRITER_DIALECTS, P
 from util_bbdd.bulk._support.dialect import MYSQL_FAMILY
 from util_bbdd.bulk._support.iterables import close_if_closable
 from util_bbdd.bulk._support.pool import pool_capacity
-from util_bbdd.bulk._support.validation import is_generated_column
 from util_bbdd.bulk.options import (
     AuditOptions,
     BatchOptions,
@@ -80,6 +79,13 @@ from ..metadata.row_estimates import estimate_row_counts
 from ..progress import ProgressReporter
 from . import _audit_summary, _fk_graph
 from ._audit_events import DumpAuditEvents, DumpAuditWriter
+from ._catalog import (
+    common_columns,
+    detect_pk_range_col,
+    generated_target_columns,
+    source_tables,
+    sqlite_temporal_columns,
+)
 from ._constraints import (
     _JOURNALED_DIALECTS,
     _SUPPORTED_DIALECTS as _SUPPORTED_CONSTRAINT_DIALECTS,
@@ -110,7 +116,6 @@ from ._source_reader import (
     _prefetch,
     _read_chunks,
     _rebatch,
-    _sqlite_temporal_parsers,
 )
 from ._sql_utils import error_message, quote_identifier, quote_table
 from ._value_policies import (
@@ -527,7 +532,7 @@ class DumpOrchestrator:
             )
             return DumpPlanTable(src_table, None, position, in_cycle, outside_references=outside)
         common, skipped, name_map = self._common_columns(src_table, dst_table)
-        generated = self._generated_target_columns(src_table, dst_table)
+        generated = generated_target_columns(self._side_meta("src"), self._side_meta("dst"), src_table, dst_table)
         if self._cfg.type_check != "off":
             warnings.extend(self._type_check_warnings(src_table, dst_table, common, name_map))
         source_lower = {c.lower() for c in common + skipped + generated}
@@ -1672,27 +1677,8 @@ class DumpOrchestrator:
         ]
 
     def _detect_pk_range_col(self, src_table: str, common_cols: list[str]) -> str | None:
-        """Devuelve el nombre de la PK si es una única columna entera presente en ``common_cols``.
-
-        Usa el Inspector de origen (no thread-safe): debe invocarse en serie, nunca en hilos.
-        ``None`` si no hay PK de columna única entera o no está en las columnas comunes.
-        """
-        source = self._side_meta("src")
-        try:
-            pk = source.get("pk", src_table)
-        except SQLAlchemyError:
-            return None
-        cols = pk.get("constrained_columns") or []
-        if len(cols) != 1 or cols[0] not in common_cols:
-            return None
-        pk_col = cols[0]
-        try:
-            for column in source.get("columns", src_table):
-                if column["name"] == pk_col:
-                    return pk_col if isinstance(column.get("type"), Integer) else None
-        except SQLAlchemyError:
-            return None
-        return None
+        """PK entera de una sola columna por la que partir la tabla, o ``None`` (:func:`detect_pk_range_col`)."""
+        return detect_pk_range_col(self._side_meta("src"), src_table, common_cols)
 
     def _override_identity(self) -> bool:
         """``True`` con destino PostgreSQL: el volcado copia los valores de identity del origen (copia fiel, PD-05).
@@ -2127,19 +2113,7 @@ class DumpOrchestrator:
     # ------------------------------------------------------------------
 
     def _get_source_tables(self) -> list[str]:
-        if self._cfg.tables is not None:
-            return sorted(self._cfg.tables)
-        names = table_names(self._src_insp, self._cfg.source_schema)
-        table_filter = self._cfg.table_filter
-        if table_filter is None:
-            return names
-        selected = [name for name in names if table_filter.matches(name)]
-        if not selected:
-            raise DumpError(
-                f"Ninguna tabla del origen casa con el filtro de tablas (incluir={list(table_filter.include)}, "
-                f"excluir={list(table_filter.exclude)})"
-            )
-        return selected
+        return source_tables(self._cfg, self._src_insp)
 
     def _side_meta(self, side: str) -> TableMetadata:
         """Metadatos precargados de un lado (``"src"``/``"dst"``) o, sin precarga, consulta tabla a tabla."""
@@ -2167,26 +2141,10 @@ class DumpOrchestrator:
     def _sqlite_temporal_columns(
         self, src_to_dst: dict[str, str], src_tables: list[str]
     ) -> dict[str, dict[str, TemporalParser]]:
-        """Con origen SQLite, columnas de fecha u hora de cada tabla y su conversión desde texto ISO (G33, 4.4.0).
-
-        Se calcula en serie tras la precarga de metadatos: la carga paralela solo lee el resultado (el ``Inspector`` no
-        es thread-safe). Una tabla cuyas columnas no se pueden leer se carga sin conversión, como antes. Qué columnas se
-        convierten depende también del tipo en el destino (:func:`_sqlite_temporal_parsers`).
-        """
-        if self._cfg.source_engine.dialect.name != "sqlite":
-            return {}
-        parsers: dict[str, dict[str, TemporalParser]] = {}
-        for table in src_tables:
-            try:
-                found = _sqlite_temporal_parsers(
-                    self._side_meta("src").get("columns", table),
-                    self._side_meta("dst").get("columns", src_to_dst[table]),
-                )
-            except SQLAlchemyError:
-                continue
-            if found:
-                parsers[table] = found
-        return parsers
+        """Con origen SQLite, columnas de fecha u hora de cada tabla y su conversión (:func:`sqlite_temporal_columns`)."""
+        return sqlite_temporal_columns(
+            self._cfg, self._side_meta("src"), self._side_meta("dst"), src_to_dst, src_tables
+        )
 
     def _typed_chunks(self, src_table: str, chunks: Iterator[pd.DataFrame]) -> Iterator[pd.DataFrame]:
         """``chunks`` con las fechas en texto de un origen SQLite convertidas (:meth:`_sqlite_temporal_columns`)."""
@@ -2198,36 +2156,8 @@ class DumpOrchestrator:
         return (read_plan.policy.apply(chunk) for chunk in typed)
 
     def _common_columns(self, src_table: str, dst_table: str) -> tuple[list[str], list[str], dict[str, str]]:
-        """Retorna (columnas_comunes_origen, columnas_omitidas, mapa_origen→destino).
-
-        El mapa permite renombrar el DataFrame antes del INSERT cuando la BD
-        destino tiene el mismo nombre de columna en distinto case (p.ej. origen
-        ``UserID`` → destino ``userid`` en una BD case-sensitive).
-        Acepta nombres distintos para origen (``src_table``) y destino (``dst_table``)
-        para soportar motores con diferente sensibilidad a mayúsculas.
-        """
-        src = [c["name"] for c in self._side_meta("src").get("columns", src_table)]
-        dst_by_lower = {c["name"].lower(): c["name"] for c in self._side_meta("dst").get("columns", dst_table)}
-        generated = {name.lower() for name in self._generated_target_columns(src_table, dst_table)}
-        common = [name for name in src if name.lower() in dst_by_lower and name.lower() not in generated]
-        skipped = [name for name in src if name.lower() not in dst_by_lower]
-        name_map = {name: dst_by_lower[name.lower()] for name in common}
-        return common, skipped, name_map
-
-    def _generated_target_columns(self, src_table: str, dst_table: str) -> list[str]:
-        """Columnas del origen cuyo destino calcula el motor (TY-08, 9.1.0): no se leen ni se escriben.
-
-        Columnas calculadas y ``rowversion`` del destino (:func:`is_generated_column`). No cuentan como omitidas
-        (``skipped_columns``) para que :meth:`DumpPlan.fingerprint` no cambie.
-        """
-        dst_generated = {
-            c["name"].lower() for c in self._side_meta("dst").get("columns", dst_table) if is_generated_column(c)
-        }
-        if not dst_generated:
-            return []
-        return [
-            c["name"] for c in self._side_meta("src").get("columns", src_table) if c["name"].lower() in dst_generated
-        ]
+        """(columnas_comunes_origen, columnas_omitidas, mapa_origen→destino) de una tabla (:func:`common_columns`)."""
+        return common_columns(self._side_meta("src"), self._side_meta("dst"), src_table, dst_table)
 
     def _pair_counts(self, src_table: str, dst_table: str) -> tuple[int, int]:
         """``COUNT(*)`` del origen y del destino a la vez (9.1.0, D-03): el del destino en un hilo, con su engine.
