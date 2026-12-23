@@ -33,6 +33,7 @@ from sqlalchemy.sql import sqltypes
 
 from .._core.exceptions import DumpError
 from ..bulk.normalize import VALUE_ADAPTERS
+from ._models import DumpWarningCode
 
 _log = logging.getLogger("util_bbdd.dump")
 
@@ -503,44 +504,41 @@ def type_warnings(
     empty_string_policy: str,
     source_dialect: str = "",
     timezone_policy: str = "naive",
-) -> list[tuple[str, str]]:
-    """``[(código, mensaje)]`` de la pareja de columnas (L3.1). No consulta datos.
+) -> list[tuple[DumpWarningCode, str, dict[str, object]]]:
+    """``[(código, clave del texto, datos)]`` de la pareja de columnas (L3.1). No consulta datos.
+
+    La clave es la de ``DumpPlanWarning.from_catalog``.
 
     ``TYPE_TZ_LOSS`` también sale con una fecha con zona de Oracle hacia una columna con zona si ``timezone_policy`` es
     ``"naive"``: Oracle la entrega sin zona (hotfix 9.2.1, desde que ``migrate`` crea ``TIMESTAMPTZ``/``DATETIMEOFFSET``
     para ``TIMESTAMP WITH TIME ZONE``).
     """
-    found: list[tuple[str, str]] = []
+    found: list[tuple[DumpWarningCode, str, dict[str, object]]] = []
     st, tt = src.get("type"), dst.get("type")
     name = src["name"]
     src_len, dst_len = getattr(st, "length", None), getattr(tt, "length", None)
     if isinstance(st, sqltypes.String) and isinstance(tt, sqltypes.String) and src_len and dst_len:
         if src_len > dst_len:
-            found.append(("TYPE_NARROWING", f"{name}: texto de {src_len} a {dst_len} caracteres"))
+            found.append(("TYPE_NARROWING", "narrowing_text", {"column": name, "source": src_len, "target": dst_len}))
     if isinstance(st, sqltypes.Numeric) and isinstance(tt, sqltypes.Numeric):
         sp, tp = getattr(st, "precision", None), getattr(tt, "precision", None)
         ss, ts = getattr(st, "scale", None) or 0, getattr(tt, "scale", None) or 0
         if sp and tp and not isinstance(st, sqltypes.Float) and (sp - ss > tp - ts or ss > ts):
-            found.append(("TYPE_NARROWING", f"{name}: NUMERIC({sp},{ss}) a NUMERIC({tp},{ts})"))
+            numeric = {"column": name, "source": f"NUMERIC({sp},{ss})", "target": f"NUMERIC({tp},{ts})"}
+            found.append(("TYPE_NARROWING", "narrowing_numeric", numeric))
     if isinstance(st, (sqltypes.Text, sqltypes.LargeBinary)) and dst_len and not isinstance(tt, sqltypes.Text):
-        found.append(("TYPE_LOB_TO_VARCHAR", f"{name}: LOB a una columna de {dst_len}"))
+        found.append(("TYPE_LOB_TO_VARCHAR", "lob_to_varchar", {"column": name, "target": dst_len}))
     if _has_timezone(src) and isinstance(tt, sqltypes.DateTime) and not _has_timezone(dst):
-        found.append(("TYPE_TZ_LOSS", f"{name}: fecha con zona a una columna sin zona"))
+        found.append(("TYPE_TZ_LOSS", "tz_loss", {"column": name}))
     elif source_dialect == "oracle" and timezone_policy == "naive" and _has_timezone(src) and _has_timezone(dst):
-        found.append(
-            (
-                "TYPE_TZ_LOSS",
-                f"{name}: Oracle entrega la fecha con zona sin ella (timezone_policy='naive'); el destino la guarda en la "
-                "zona de su sesión. timezone_policy='utc' conserva el instante",
-            )
-        )
+        found.append(("TYPE_TZ_LOSS", "tz_loss_oracle", {"column": name}))
     if (
         target_dialect == "oracle"
         and empty_string_policy == "null"
         and isinstance(st, sqltypes.String)
         and not dst.get("nullable", True)
     ):
-        found.append(("ORACLE_EMPTY_STRING", f"{name}: Oracle guarda '' como NULL y la columna es NOT NULL"))
+        found.append(("ORACLE_EMPTY_STRING", "oracle_empty_string", {"column": name}))
     return found
 
 

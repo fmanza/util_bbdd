@@ -254,7 +254,7 @@ class TestChunkPolicy:
 
 
 def _codes(src: Any, dst: Any, target: str = "postgresql", policy: str = "null") -> list[str]:
-    return [code for code, _ in type_warnings(src, dst, target, empty_string_policy=policy)]
+    return [code for code, *_ in type_warnings(src, dst, target, empty_string_policy=policy)]
 
 
 class TestBitStrings:
@@ -317,7 +317,7 @@ class TestTypeWarnings:
         def codes(source: str, policy: str) -> list[str]:
             return [
                 code
-                for code, _ in type_warnings(
+                for code, *_ in type_warnings(
                     src, dst, "postgresql", empty_string_policy="null", source_dialect=source, timezone_policy=policy
                 )
             ]

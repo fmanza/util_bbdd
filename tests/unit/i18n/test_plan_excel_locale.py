@@ -1,6 +1,6 @@
 """Los Excel del plan de migración y de la vista previa del volcado en inglés no llevan texto en español (9.12.0).
 
-El mensaje de cada aviso queda fuera: está en español en los dos idiomas y aquí los datos van en inglés.
+El mensaje de los avisos de migración queda fuera: está en español en los dos idiomas y aquí va en inglés.
 """
 
 from __future__ import annotations
@@ -37,9 +37,18 @@ def test_migration_plan_in_english(tmp_path: Path, empty: bool) -> None:
 @pytest.mark.parametrize("empty", [True, False])
 def test_dump_plan_in_english(tmp_path: Path, empty: bool) -> None:
     tables = () if empty else (DumpPlanTable("a", "A", 0, True, ("x",), ("y",)), DumpPlanTable("b", None, -1))
-    warnings = () if empty else (DumpPlanWarning("CONSISTENT_READ_SERIALIZED", "one at a time"),)
+    warnings = (
+        ()
+        if empty
+        else (
+            DumpPlanWarning.from_catalog("CONSISTENT_READ_SERIALIZED", "consistent_read_serialized", engine="mysql"),
+            DumpPlanWarning.from_catalog("MISSING_TARGET", "missing_target", "b"),
+        )
+    )
     plan = DumpPlan([t.table_name for t in tables], [], [], tables, warnings, True)
 
     path = write_dump_plan_excel(plan, tmp_path / "p.xlsx", locale="en", source_rows={"a": 1}, target_rows={"A": 1})
 
-    assert spanish_hits(visible_text(path)) == []
+    text = visible_text(path)
+    assert spanish_hits(text) == []
+    assert empty or "tables are copied one at a time" in str(text)

@@ -29,8 +29,8 @@ def write_dump_plan_excel(
     los ``CONSISTENT_READ_*``) y Columnas sin correspondencia (las que no se copian y las obligatorias del destino que el
     origen no tiene).
 
-    ``locale`` traduce hojas, cabeceras y textos fijos; el mensaje de cada aviso está en español en los dos idiomas (para
-    identificarlo, usa el código).
+    ``locale`` traduce hojas, cabeceras, textos fijos y el mensaje de cada aviso (``DumpPlanWarning.localized``). Un aviso
+    construido solo con ``message`` sale tal cual.
 
     Args:
         plan: Resultado de ``DumpOrchestrator.plan()``.
@@ -67,7 +67,7 @@ def write_dump_plan_excel(
         writer.add_table(
             tr.t("dump.plan.sheet.warnings"),
             [tr.t("dump.plan.col.code"), tr.t("dump.col.table"), tr.t("dump.col.message")],
-            ((warning.code, warning.table, warning.message) for warning in plan.warnings),
+            ((warning.code, warning.table, warning.localized(locale)) for warning in plan.warnings),
             wrap={2},
         )
         skipped, required = tr.t("dump.plan.columns.skipped"), tr.t("dump.plan.columns.required")

@@ -17,8 +17,8 @@ destino. Desde 9.12.0.
   `source_rows` y `target_rows` son opcionales y las pone quien llama.
 - **`write_plan_excel`**: recibe el `MigrationPlan`. Llama antes a `emit_ddl()`: algunos avisos solo se descubren al
   emitir el DDL.
-- **`locale`**: `"es"` (por defecto) o `"en"`. Traduce hojas, cabeceras y textos fijos. El mensaje de cada aviso está en
-  español en los dos idiomas; para identificarlo, usa el código.
+- **`locale`**: `"es"` (por defecto) o `"en"`. Traduce hojas, cabeceras y textos fijos. También el mensaje de los
+  avisos del volcado; el de los avisos de migración está en español en los dos idiomas (identifícalo por su código).
 - **Seguridad**: ningún texto se guarda como fórmula y el libro no lleva SQL ni datos de las tablas.
 
 ## 4. Ejecución y Pruebas

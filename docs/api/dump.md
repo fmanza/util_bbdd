@@ -119,7 +119,7 @@ Si falla la introspección lanza `DumpError`.
 | `cycles` | `list[list[str]]` | Grupos de tablas con FK circular |
 | `missing_target` | `list[str]` | Tablas del origen que no existen en el destino |
 | `tables` | `tuple[DumpPlanTable, ...]` | Por tabla, en el orden de carga: `table_name`, `target_table` (nombre en el destino o `None`), `load_order_position` (`-1` sin destino), `in_cycle`, `skipped_columns`, `required_target_columns` (del destino, sin nulos ni valor por defecto y que el origen no tiene) y `outside_references` (tablas que no se vuelcan y a las que apunta por FK) |
-| `warnings` | `tuple[DumpPlanWarning, ...]` | `code`, `message` y `table` (`None` si es general) |
+| `warnings` | `tuple[DumpPlanWarning, ...]` | `code`, `message` (en español), `table` (`None` si es general), `key` y `params` (9.12.0). `localized(locale)` da el texto en `"es"` o `"en"` |
 | `constraints_managed` | `bool` | `True` si `run()` desactiva las constraints del destino durante la carga |
 
 Códigos de `DumpPlanWarning.code` (`DumpWarningCode`): `MISSING_TARGET`, `NO_COMMON_COLUMNS`, `SKIPPED_COLUMNS`,

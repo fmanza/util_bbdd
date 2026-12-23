@@ -13,6 +13,8 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
   columnas con el tipo en origen y en destino, avisos con código y propuestas, vistas y rutinas.
 - **Vista previa del volcado en Excel**: `write_dump_plan_excel(plan, output, locale="es", source_rows=None,
   target_rows=None)` en `util_bbdd.dump`. Resumen, orden de carga, avisos y columnas sin correspondencia.
+- **Avisos de la vista previa del volcado en inglés**: `DumpPlanWarning.localized(locale)`, y `key` y `params` para quien
+  prefiera su propio texto. `message` no cambia: sigue en español.
 - **Excel de comparación**: hoja «Comentarios», la última, con el texto en origen y en destino. Antes solo salía el número.
 - **Autofiltro** en las hojas de tabla de los Excel de comparación y de volcado. Su contenido no cambia.
 

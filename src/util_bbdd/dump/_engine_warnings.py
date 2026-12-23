@@ -13,6 +13,7 @@ from sqlalchemy.sql import sqltypes
 
 from util_bbdd.bulk._support.dialect import MYSQL_FAMILY
 
+from .._core.i18n import Translator
 from ..metadata.reflection import TableMetadata
 from ._models import DumpConfig
 
@@ -31,24 +32,16 @@ def warn_sqlite_source(source: Engine, target: Engine) -> None:
     """
     if source.dialect.name != "sqlite":
         return
-    _log.warning(sqlite_source_message(target.dialect.name))
+    _log.warning(Translator("es").t(f"dump.warning.{sqlite_source_key(target.dialect.name)}"))
 
 
-def sqlite_source_message(target_dialect: str) -> str:
-    """Texto del aviso de origen SQLite (log de ``__init__`` y ``SQLITE_SOURCE`` de ``plan``).
+def sqlite_source_key(target_dialect: str) -> str:
+    """Clave del texto del aviso de origen SQLite (log de ``__init__`` y ``SQLITE_SOURCE`` de ``plan``).
 
     Desde 4.4.0 (G33) el texto ISO de las columnas de fecha u hora se convierte al leer; un valor que no es ISO
     llega como texto (un destino servidor lo intenta convertir; uno SQLite lo rechaza).
     """
-    dates = (
-        "las fechas que no están en texto ISO llegan como texto y el destino SQLite las rechaza"
-        if target_dialect == "sqlite"
-        else "las fechas que no están en texto ISO llegan como texto y las convierte el destino"
-    )
-    return (
-        "Origen SQLite (sin tipos de columna): los DECIMAL se leen como float y pueden perder precisión; las "
-        f"columnas DATE/DATETIME/TIME en texto ISO se convierten al leer, y {dates}."
-    )
+    return "sqlite_source_to_sqlite" if target_dialect == "sqlite" else "sqlite_source"
 
 
 def warn_large_batch_with_lobs(cfg: DumpConfig, target: TableMetadata, batch: int, dst_tables: list[str]) -> None:
