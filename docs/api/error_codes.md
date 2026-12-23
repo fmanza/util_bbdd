@@ -110,6 +110,8 @@ faltar en uno de ellos: compruébala con `exc.params.get(...)`).
 | `DRIVER_CONFIG_FILE_INVALID` | `InvalidArgumentError` | `error` | `util_bbdd._drivers._config_loader` |
 | `DUMP_BFILE_MODE_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.dump._models` |
 | `DUMP_BFILE_READ_FAILED` | `DumpError` | `column`, `table` | `util_bbdd.dump._value_policies` |
+| `DUMP_CONSISTENT_READ_LOST` | `DumpError` | — | `util_bbdd.dump._source_snapshot` |
+| `DUMP_CONSISTENT_READ_UNAVAILABLE` | `DumpError` | `engine`, `reason` | `util_bbdd.dump._source_snapshot` |
 | `DUMP_EMPTY_STRING_POLICY_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.dump._models` |
 | `DUMP_EMPTY_STRING_TO_ORACLE` | `DumpError` | `column`, `table` | `util_bbdd.dump._value_policies` |
 | `DUMP_INFINITY_VALUE` | `DumpError` | `column`, `table` | `util_bbdd.dump._value_policies` |
@@ -121,6 +123,7 @@ faltar en uno de ellos: compruébala con `exc.params.get(...)`).
 | `DUMP_NAN_POLICY_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.dump._models` |
 | `DUMP_NAN_VALUE` | `DumpError` | `column`, `table` | `util_bbdd.dump._value_policies` |
 | `DUMP_PARALLEL_PK_RANGES_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.dump._models` |
+| `DUMP_READ_CONSISTENCY_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.dump._models` |
 | `DUMP_ROW_COUNT_MODE_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.dump._models` |
 | `DUMP_SAME_SOURCE_AND_TARGET` | `DumpError` | `tables` | `util_bbdd.dump.orchestrator` |
 | `DUMP_SERVER_SIDE_COPY_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.dump._models` |

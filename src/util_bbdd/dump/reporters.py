@@ -35,7 +35,7 @@ from .._core.export_safety import SafeWorkbook
 from .._core.i18n import Translator
 from ..audit.readiness import ReadinessBlock, ReadinessSheetWriter
 from ._constraints import ConstraintResult
-from ._models import DumpAuditSummary, IndexActionResult, PKSyncResult, TableDumpResult
+from ._models import ConsistentReadMode, DumpAuditSummary, IndexActionResult, PKSyncResult, TableDumpResult
 
 
 class DumpReporter:
@@ -180,6 +180,7 @@ class DumpReporter:
         pk_sync_results: list[PKSyncResult] | None = None,
         constraint_reactivation_error: str | None = None,
         engine_readiness: Sequence[ReadinessBlock] | None = None,
+        consistent_read: ConsistentReadMode | None = None,
     ) -> Path:
         """Genera el fichero Excel y retorna su ruta.
 
@@ -201,6 +202,8 @@ class DumpReporter:
                 ``None`` (default) cuando la reactivación fue exitosa: no se añade la hoja "Errores de Reactivación".
             engine_readiness: Bloques (título, informe) de ``EngineReadinessAdvisor`` para la hoja "Condiciones del
                 motor", la última. ``None`` (default): no se añade.
+            consistent_read: Cómo se leyó el origen con ``read_consistency="snapshot"`` (``DumpResult.consistent_read``):
+                una línea bajo las tablas de la primera hoja. ``None`` (default): no se añade.
 
         Raises:
             DumpReportError: Ante cualquier fallo al generar el informe: directorio de salida, escritura del fichero
@@ -216,7 +219,7 @@ class DumpReporter:
             if wb.active is not None:
                 wb.remove(wb.active)
 
-            self._sheet_audit(wb, table_results, constraint_results, cycles)
+            self._sheet_audit(wb, table_results, constraint_results, cycles, consistent_read)
             self._sheet_missing_tables(wb, missing_tables)
             self._sheet_missing_columns(wb, table_results)
             if index_results is not None:
@@ -399,6 +402,7 @@ class DumpReporter:
         table_results: list[TableDumpResult],
         constraint_results: list[ConstraintResult],
         cycles: list[list[str]],
+        consistent_read: ConsistentReadMode | None = None,
     ) -> None:
         ws: Worksheet = wb.create_sheet(self._t("sheet.tables"))
 
@@ -414,6 +418,10 @@ class DumpReporter:
 
         cycle_set = {t for group in cycles for t in group}
         self._write_audit_rows(ws, table_results, cycle_set)
+        if consistent_read is not None:
+            row = len(table_results) + 3  # entre las tablas y la sección de constraints
+            self._cell(ws, row, 1, self._t("consistent_read.label"))
+            self._cell(ws, row, 2, self._t(f"consistent_read.{consistent_read}"))
         self._write_constraint_section(ws, constraint_results, len(table_results))
         self._autowidth(ws)
 

@@ -115,6 +115,13 @@ class DumpConfig:
             las estadísticas del catálogo (:func:`util_bbdd.metadata.estimate_row_counts`) sin ``COUNT(*)``; una tabla
             sin estadísticas se cuenta. Los recuentos del destino siguen siendo exactos, así que las filas cargadas
             (``target_rows_after - target_rows_before``) no cambian. Útil con orígenes enormes y estadísticas al día.
+        read_consistency: ``"off"`` (default) o ``"snapshot"`` (9.10.0, ADR-007). Con ``"off"`` cada tabla se lee en su
+            momento: si el origen recibe escrituras durante el volcado, el destino puede mezclar instantes distintos (una
+            línea sin su pedido). Con ``"snapshot"`` todas las lecturas ven el origen en el mismo instante, o el volcado
+            falla antes de tocar el destino (``DUMP_CONSISTENT_READ_UNAVAILABLE``). PostgreSQL conserva el paralelo;
+            MySQL, MariaDB (solo tablas InnoDB), SQL Server (con ``ALLOW_SNAPSHOT_ISOLATION``), Oracle y SQLite leen las
+            tablas de una en una. Mantiene una transacción abierta en el origen mientras dura la carga y no usa
+            ``server_side_copy``.
         sync_pk_sequences: Si ``True`` (default), ejecuta la Fase 6a tras la carga:
             resincroniza los contadores PK (sequence / IDENTITY / AUTO_INCREMENT) en el
             destino para que coincidan con el ``MAX`` real de cada columna. Desactivar
@@ -243,6 +250,7 @@ class DumpConfig:
     zero_date_policy: Literal["error", "null"] = "error"
     unsupported_columns: Literal["error", "skip", "as_text"] = "error"
     bfile_mode: Literal["path", "content", "skip"] = "path"
+    read_consistency: Literal["off", "snapshot"] = "off"
     sync_pk_sequences: bool = True
     commit_every_n_chunks: int | None = None
     manage_indexes: bool | IndexMode = False
@@ -265,6 +273,12 @@ class DumpConfig:
                 f"row_count_mode debe ser 'exact' o 'estimate', recibido: {self.row_count_mode!r}",
                 code="DUMP_ROW_COUNT_MODE_INVALID",
                 params={"value": self.row_count_mode},
+            )
+        if self.read_consistency not in ("off", "snapshot"):
+            raise InvalidArgumentError(
+                f"read_consistency debe ser 'off' o 'snapshot', recibido: {self.read_consistency!r}",
+                code="DUMP_READ_CONSISTENCY_INVALID",
+                params={"value": self.read_consistency},
             )
         if self.max_chunk_bytes is not None and (
             isinstance(self.max_chunk_bytes, bool)
@@ -372,8 +386,18 @@ class DumpConfig:
 
 #: Qué pasó con la copia dentro del servidor de una tabla (``TableDumpResult.server_copy``, 9.6.0).
 ServerCopyStatus = Literal[
-    "applied", "different_engine", "different_server", "isolate", "value_conversion", "rejected_by_engine"
+    "applied",
+    "different_engine",
+    "different_server",
+    "isolate",
+    "value_conversion",
+    "rejected_by_engine",
+    "consistent_read",
 ]
+
+#: Cómo se leyó el origen con ``read_consistency="snapshot"``: ``"shared"`` (varias conexiones con la misma foto) o
+#: ``"single"`` (una sola conexión, una tabla tras otra).
+ConsistentReadMode = Literal["shared", "single"]
 
 
 @dataclass
@@ -482,6 +506,8 @@ DumpWarningCode = Literal[
     "TYPE_UNSUPPORTED_SOURCE",
     "ORACLE_EMPTY_STRING",
     "TRUNCATE_OUTSIDE_CHILDREN",
+    "CONSISTENT_READ_SERIALIZED",
+    "CONSISTENT_READ_NON_TRANSACTIONAL",
 ]
 """Códigos estables de :class:`DumpPlanWarning` (4.4.0):
 
@@ -505,6 +531,9 @@ DumpWarningCode = Literal[
 - ``TRUNCATE_OUTSIDE_CHILDREN`` (9.6.0): con ``truncate_target``, una tabla que se vacía tiene hijas por FK fuera del
   volcado. En MariaDB/MySQL (y SQLite) sus filas quedan huérfanas; en los demás motores el vaciado puede fallar y dejar la
   tabla en ``error``.
+- ``CONSISTENT_READ_SERIALIZED`` (9.10.0): con ``read_consistency="snapshot"``, este motor lee las tablas de una en una:
+  ``max_parallel_tables`` y ``parallel_pk_ranges`` no se aplican.
+- ``CONSISTENT_READ_NON_TRANSACTIONAL`` (9.10.0): la tabla no es InnoDB; queda fuera de la lectura consistente.
 
 Los avisos de tipos (``TYPE_*`` y ``ORACLE_EMPTY_STRING``) dependen de ``type_check`` y no entran en la huella.
 """
@@ -625,6 +654,8 @@ class DumpResult:
             constraint no se pudo reactivar (SQL Server, PostgreSQL u Oracle). Reintentar con
             ``restore_constraints(target_engine, ruta)`` tras corregir la causa. ``None`` si todo se reactivó o el
             destino no lleva diario.
+        consistent_read: Cómo se leyó el origen con ``DumpConfig(read_consistency="snapshot")`` (9.10.0): ``"shared"``
+            (varias conexiones con la misma foto) o ``"single"`` (una sola conexión). ``None`` con ``"off"``.
     """
 
     table_results: list[TableDumpResult]
@@ -638,6 +669,7 @@ class DumpResult:
     audit_run_id: str | None = None
     constraint_reactivation_error: str | None = None
     constraints_journal: Path | None = None
+    consistent_read: ConsistentReadMode | None = None
 
     @property
     def rows_rejected(self) -> int:

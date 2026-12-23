@@ -24,6 +24,7 @@ from .mariadb.tables import (
     fetch_schema_fk_edges_sql as _mysql_fk_edges_sql,
     fetch_table_fk_columns_sql,
     fetch_table_storage_engine_sql,
+    fetch_table_storage_engines_sql,
     fetch_temp_tables_privilege_sql,
     fetch_unique_index_columns_sql,
 )
@@ -58,6 +59,7 @@ from .sqlserver.indexes import (
     fetch_clustered_index_count_sql,
     fetch_inbound_foreign_keys_sql as _mssql_inbound_fks_sql,
     fetch_secondary_nonunique_indexes_sql as _mssql_secondary_indexes_sql,
+    fetch_snapshot_isolation_state_sql,
     fetch_unique_nonclustered_index_columns_sql as _mssql_unique_indexes_sql,
 )
 from .sqlserver.tables import fetch_constraint_states_sql, fetch_schema_fk_edges_sql as _mssql_fk_edges_sql
@@ -151,6 +153,17 @@ def storage_engine(conn: Any, schema: str | None, table: str) -> str | None:
     """MySQL/MariaDB: motor de almacenamiento de una tabla (``InnoDB``, ``MyISAM``, ``Aria``…); ``schema=None`` = el actual."""
     value = conn.execute(text(fetch_table_storage_engine_sql()), {"schema": schema, "tbl": table}).scalar()
     return None if value is None else str(value)
+
+
+def storage_engines(conn: Any, schema: str | None) -> dict[str, str]:
+    """MySQL/MariaDB: motor de almacenamiento de cada tabla del schema (``None`` = el actual); las vistas no salen."""
+    rows = conn.execute(text(fetch_table_storage_engines_sql()), {"schema": schema})
+    return {str(table): str(engine) for table, engine in rows}
+
+
+def snapshot_isolation_enabled(conn: Any) -> bool:
+    """SQL Server: la base actual admite el aislamiento ``SNAPSHOT`` (``ALLOW_SNAPSHOT_ISOLATION ON``)."""
+    return bool(conn.execute(text(fetch_snapshot_isolation_state_sql())).scalar() == 1)
 
 
 def clustered_index_count(conn: Any, table: str) -> int:
@@ -575,7 +588,9 @@ __all__: list[str] = [
     "secondary_nonunique_indexes",
     "sequence_next_value",
     "serial_sequence",
+    "snapshot_isolation_enabled",
     "storage_engine",
+    "storage_engines",
     "temp_tables_privilege",
     "UniqueIndexFact",
     "unique_indexes",
