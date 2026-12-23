@@ -10,7 +10,7 @@ Estado de los dos proyectos al traspasarlos y qué queda pendiente. Detalle de c
 | Ruta local | `c:\Desarrollo\python\libs\util_bbdd` | `c:\Desarrollo\python\libs\util_bbdd_web` |
 | Última versión | **9.10.0** (2026-12-23): tag `v9.10.0`; release de GitHub con wheel, `.sha256` y ZIP de documentación | **3.13.1** (2026-12-23): tag `v3.13.1` (`c6880e7`); fija util_bbdd 9.9.1 |
 | Ramas | `main` y `develop` = 9.10.0 | `main` y `develop` = 3.13.1 |
-| Trabajo a medias | Ninguno | Ninguno |
+| Trabajo a medias | 9.12.0 preparada en la rama local `claude/excel-9-12-0-2ca582` (incluye la 9.11.0): sin push, PR, tag ni release | Ninguno |
 
 **Despliegue local de la web**: 3.13.1 con `docker-compose.yml` del propio repositorio (`UBW_TAG=3.13.1` en `.env`,
 contenedores `util_bbdd_web-web-1` y `util_bbdd_web-worker-1`), en `http://127.0.0.1:8080`, con Oracle thick y la BD en
@@ -37,7 +37,8 @@ solo falla `forkserver`: `UBW_WORKER_START_METHOD=spawn` (jobs) o `UBW_ISOLATED_
 | # | Qué | Repositorio | Estado | Dónde |
 |---|---|---|---|---|
 | 1 | Etiquetas antiguas: `v0.35.3`, `v1.2.0`, `v2.0.0` y `v2.1.0` solo están en local (sus commits sí están en `develop`), y `v0.18.1` apunta a un commit distinto en local y en GitHub | librería | Sin decidir; no mover la publicada | — |
-| 2 | Lectura consistente entre tablas en el volcado, filtros en listados largos y descargas de Excel | los dos | Planes aprobados el 2026-12-23. El tema 1 está en la 9.9.2 y la parte de librería del 2, en la 9.10.0. Quedan la web 3.14.0 (H10 y H11), el tema 3 y el 4, en ese orden | `.ai/sessions/2026-12-23-plan-ficheros-consistencia-listados-excel/` |
+| 2 | Lectura consistente entre tablas en el volcado, filtros en listados largos y descargas de Excel | los dos | Planes aprobados el 2026-12-23. El tema 1 está en la 9.9.2 y la parte de librería del 2, en la 9.10.0. La parte de librería del 4 está en la 9.12.0, sin publicar. Quedan la web 3.14.0 (H10 y H11), el tema 3 y la web del 4, en ese orden | `.ai/sessions/2026-12-23-plan-ficheros-consistencia-listados-excel/` |
+| 3 | Aplicar migraciones: claves a tablas que faltan, deshacer, crear la base, y charset y collation | los dos | Librería en la 9.12.0, sin publicar. Quedan la web (W1 a W8) y M-11 (valor por defecto de la base; sería una 10.0.0) | `.ai/sessions/2026-12-23-plan-migrate-destino-fallos/` |
 
 **Límite conocido, sin trabajo previsto**: en Oracle RAC, si origen y destino entran por nodos distintos, la protección
 del volcado sobre la misma tabla (`dump/_same_server.py`) no actuaría. Deducido del código, sin probar. El responsable

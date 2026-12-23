@@ -7,7 +7,9 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-MINOR (9.12.0). Planes en Excel y avisos en inglés.
+## [9.12.0] - 2026-12-23
+
+MINOR. Planes y resultados en Excel, y avisos en inglés. Incluye también la 9.11.0, que no se publicó por separado.
 
 ### Added
 
@@ -27,7 +29,9 @@ MINOR (9.12.0). Planes en Excel y avisos en inglés.
 - **Excel de comparación**: hoja «Comentarios», la última, con el texto en origen y en destino. Antes solo salía el número.
 - **Autofiltro** en las hojas de tabla de los Excel de comparación y de volcado. Su contenido no cambia.
 
-MINOR (9.11.0). `migrate`: claves a tablas que no están, causa real de los fallos, deshacer lo creado, crear la base de
+## [9.11.0] - 2026-12-23
+
+MINOR. Sin publicar por separado: sale con la 9.12.0. `migrate`: claves a tablas que no están, causa real de los fallos, deshacer lo creado, crear la base de
 destino, y charset y collation opcionales. Sin usar las opciones nuevas, el SQL de los planes no cambia y los planes
 guardados con 9.9 y 9.10 se siguen pudiendo aplicar.
 
