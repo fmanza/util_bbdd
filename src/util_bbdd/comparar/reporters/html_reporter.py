@@ -25,8 +25,10 @@ from ._base import (
     DdlNormalizer,
     DiffSummary,
     build_diff_summary,
+    definition_texts,
     escape_mermaid_label,
     localized_summary,
+    not_compared_texts,
     status_labels,
 )
 
@@ -121,6 +123,13 @@ class HtmlDiffReporter:
         self._env.filters["escape_mermaid"] = lambda s: escape_mermaid_label(str(s or ""))
         self._env.filters["normalize_view_ddl"] = lambda s: DdlNormalizer.normalize_view_ddl(str(s or ""))
         self._env.filters["normalize_routine_ddl"] = lambda s: DdlNormalizer.normalize_routine_ddl(str(s or ""))
+        # Las dos definiciones de una vista o rutina modificada: (origen, destino) (9.8.0)
+        self._env.filters["view_texts"] = lambda v: definition_texts(
+            v.source_definition, v.target_definition, DdlNormalizer.normalize_view_ddl
+        )
+        self._env.filters["routine_texts"] = lambda r: definition_texts(
+            r.source_definition, r.target_definition, DdlNormalizer.normalize_routine_ddl
+        )
         self._template_name: str = template_name
         self._mermaid: dict[str, str | None] | None = self._resolve_mermaid(mermaid_src, mermaid_integrity)
 
@@ -181,6 +190,7 @@ class HtmlDiffReporter:
         return {
             "diff": diff,
             "diff_summary_text": localized_summary(diff, self._tr),
+            "not_compared": not_compared_texts(diff, self._tr),
             "mermaid": self._mermaid,
             "summary": summary,
             "status_es": status_labels(self._tr),

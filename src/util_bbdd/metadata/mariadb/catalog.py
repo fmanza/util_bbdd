@@ -120,6 +120,9 @@ _PARAMETERS_SQL = (
 # Patrón: captura "on update <value>" donde value puede tener espacios (NOW() + INTERVAL 1 DAY)
 _ON_UPDATE = re.compile(r"\bon\s+update\s+(\S+(?:\s*\(\s*\d*\s*\))?)", re.IGNORECASE)
 
+# Atributos de EXTRA sin campo en ColumnMeta: un MODIFY COLUMN que no los repite los pierde (9.8.0)
+_EXTRA = re.compile(r"\bINVISIBLE\b|\bWITHOUT SYSTEM VERSIONING\b", re.IGNORECASE)
+
 # kind → (SQL con {filter}, columna por la que se filtra con :tables o None, consultas extra)
 _COMMON: dict[Kind, tuple[str, str | None, tuple[str, ...]]] = {
     # MariaDB: las tablas con SYSTEM VERSIONING tienen TABLE_TYPE = 'SYSTEM VERSIONED' (E1)
@@ -336,6 +339,7 @@ def _column_from_row(r: Sequence[Any]) -> ColumnMeta:
         identity="by default" if "auto_increment" in extra else None,
         generated=generated,
         on_update=on_update.group(1) if on_update else None,
+        extra=" ".join(m.group(0).upper() for m in _EXTRA.finditer(raw_extra)) or None,
     )
 
 

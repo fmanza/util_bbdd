@@ -14,16 +14,18 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
     from pathlib import Path
 
-    from util_bbdd.comparar.models import RoutineDiff, SchemaDiff, TableDiff, ViewDiff
+    from util_bbdd.comparar.models import ConstraintDiff, RoutineDiff, SchemaDiff, TableDiff, ViewDiff
 
 from ._base import (
     STATUS_EMOJI,
     DdlNormalizer,
     DiffSummary,
     build_diff_summary,
+    definition_texts,
     escape_markdown_table_cell,
     escape_mermaid_label,
     localized_summary,
+    not_compared_texts,
     status_labels,
 )
 
@@ -133,6 +135,11 @@ class MarkdownDiffReporter:
             lines += [f"> {localized_summary(diff, self._tr)}", ""]
         if not summary.has_differences:
             lines += [f"> ✅ **{self._t('meta.no_differences')}**", ""]
+        unread = not_compared_texts(diff, self._tr)
+        if unread:
+            lines += [f"## {self._t('section.not_compared')}", "", self._t("not_compared.note"), ""]
+            lines += [f"- {escape_markdown_table_cell(text)}" for text in unread]
+            lines.append("")
         return lines
 
     def _render_mermaid(self, diff: SchemaDiff) -> list[str]:
@@ -203,7 +210,7 @@ class MarkdownDiffReporter:
         for idx in index_diffs:
             estado_idx: str | None = self._status.get(idx.status, idx.status)
             lines.append(
-                f"| {_cell(idx.index_name)} | {estado_idx} | {_cell(idx.source_columns)} | {_cell(idx.target_columns)} |"
+                f"| {_cell(idx.index_name)} | {estado_idx} | {_cell(idx.source_text)} | {_cell(idx.target_text)} |"
             )
         lines.append("")
         return lines
@@ -222,9 +229,26 @@ class MarkdownDiffReporter:
             estado_fk: str | None = self._status.get(fk.status, fk.status)
             lines.append(
                 f"| {_cell(fk.fk_name)} | {estado_fk} "
-                f"| {_cell(fk.source_columns)} | {_cell(fk.source_referred_table)} "
-                f"| {_cell(fk.target_columns)} | {_cell(fk.target_referred_table)} |",
+                f"| {_cell(fk.source_columns)} | {_cell(fk.source_reference)} "
+                f"| {_cell(fk.target_columns)} | {_cell(fk.target_reference)} |",
             )
+        lines.append("")
+        return lines
+
+    def _render_constraints_table(self, constraint_diffs: Sequence[ConstraintDiff]) -> list[str]:
+        """Renderiza tabla de diferencias de CHECK y orden de la clave primaria."""
+        lines: list[str] = [
+            f"**{self._t('section.constraints')}:**",
+            "",
+            f"| {self._t('col.type')} | {self._t('col.object')} | {self._t('col.status')} "
+            f"| {self._t('label.source')} | {self._t('label.target')} |",
+            "|---|---|---|---|---|",
+        ]
+        lines.extend(
+            f"| {ck.constraint_type} | {_cell(ck.constraint_name)} | {self._status.get(ck.status, ck.status)} "
+            f"| {_cell(ck.source_definition)} | {_cell(ck.target_definition)} |"
+            for ck in constraint_diffs
+        )
         lines.append("")
         return lines
 
@@ -255,6 +279,8 @@ class MarkdownDiffReporter:
             lines += self._render_indexes_table(table_diff.index_diffs)
         if table_diff.fk_diffs:
             lines += self._render_fks_table(table_diff.fk_diffs)
+        if table_diff.constraint_diffs:
+            lines += self._render_constraints_table(table_diff.constraint_diffs)
         if table_diff.comment_diffs:
             lines += self._render_comments_table(table_diff.comment_diffs)
         return lines
@@ -283,11 +309,12 @@ class MarkdownDiffReporter:
             if vd.status == "modified" and (vd.source_definition or vd.target_definition):
                 lines.append(f"<details><summary>{self._t('md.show_definitions')}</summary>")
                 lines.append("")
-                if vd.source_definition:
-                    src_ddl = DdlNormalizer.normalize_view_ddl(vd.source_definition)
+                src_ddl, tgt_ddl = definition_texts(
+                    vd.source_definition, vd.target_definition, DdlNormalizer.normalize_view_ddl
+                )
+                if src_ddl:
                     lines.append(f"**{self._t('label.source')}:**\n```sql\n{src_ddl}\n```")
-                if vd.target_definition:
-                    tgt_ddl = DdlNormalizer.normalize_view_ddl(vd.target_definition)
+                if tgt_ddl:
                     lines.append(f"**{self._t('label.target')}:**\n```sql\n{tgt_ddl}\n```")
                 lines.append("</details>")
                 lines.append("")
@@ -305,11 +332,12 @@ class MarkdownDiffReporter:
             if rd.status == "modified" and (rd.source_definition or rd.target_definition):
                 lines.append(f"<details><summary>{self._t('md.show_definitions')}</summary>")
                 lines.append("")
-                if rd.source_definition:
-                    src_ddl = DdlNormalizer.normalize_routine_ddl(rd.source_definition)
+                src_ddl, tgt_ddl = definition_texts(
+                    rd.source_definition, rd.target_definition, DdlNormalizer.normalize_routine_ddl
+                )
+                if src_ddl:
                     lines.append(f"**{self._t('label.source')}:**\n```sql\n{src_ddl}\n```")
-                if rd.target_definition:
-                    tgt_ddl = DdlNormalizer.normalize_routine_ddl(rd.target_definition)
+                if tgt_ddl:
                     lines.append(f"**{self._t('label.target')}:**\n```sql\n{tgt_ddl}\n```")
                 lines.append("</details>")
                 lines.append("")

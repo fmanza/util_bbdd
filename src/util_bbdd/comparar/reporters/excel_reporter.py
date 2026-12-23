@@ -21,7 +21,15 @@ if TYPE_CHECKING:
 
     from util_bbdd.comparar.models import RoutineDiff, SchemaDiff, TableDiff, ViewDiff
 
-from ._base import DdlNormalizer, DiffSummary, build_diff_summary, localized_summary, status_labels
+from ._base import (
+    DdlNormalizer,
+    DiffSummary,
+    build_diff_summary,
+    definition_texts,
+    localized_summary,
+    not_compared_texts,
+    status_labels,
+)
 
 
 class ExcelDiffReporter:
@@ -94,10 +102,14 @@ class ExcelDiffReporter:
             self._add_columns_sheet(wb, diff.table_diffs)
             self._add_indices_sheet(wb, diff.table_diffs)
             self._add_fk_sheet(wb, diff.table_diffs)
+            if any(td.constraint_diffs for td in diff.table_diffs):
+                self._add_constraints_sheet(wb, diff.table_diffs)
         if diff.view_diffs:
             self._add_views_sheet(wb, diff.view_diffs)
         if diff.routine_diffs:
             self._add_routines_sheet(wb, diff.routine_diffs)
+        if diff.not_compared:
+            self._add_not_compared_sheet(wb, diff)
 
         wb.save(output)
         self.logger.info("Excel diff report generado: %s", output)
@@ -170,6 +182,7 @@ class ExcelDiffReporter:
                 self._t("col.indexes_diff"),
                 self._t("col.fks_diff"),
                 self._t("col.comments_diff"),
+                self._t("col.constraints_diff"),
             ],
         )
 
@@ -182,6 +195,7 @@ class ExcelDiffReporter:
             ws.cell(row=row_idx, column=4, value=len(td.index_diffs)).alignment = self._ALIGN_CENTER
             ws.cell(row=row_idx, column=5, value=len(td.fk_diffs)).alignment = self._ALIGN_CENTER
             ws.cell(row=row_idx, column=6, value=len(td.comment_diffs)).alignment = self._ALIGN_CENTER
+            ws.cell(row=row_idx, column=7, value=len(td.constraint_diffs)).alignment = self._ALIGN_CENTER
 
         self._autofit(ws)
 
@@ -239,8 +253,8 @@ class ExcelDiffReporter:
                 estado_cell: Cell = ws.cell(row=row_idx, column=3, value=self._status.get(idx.status, idx.status))
                 estado_cell.fill = self._get_status_fill(idx.status)
                 estado_cell.alignment = self._ALIGN_CENTER
-                ws.cell(row=row_idx, column=4, value=idx.source_columns).alignment = self._ALIGN_LEFT
-                ws.cell(row=row_idx, column=5, value=idx.target_columns).alignment = self._ALIGN_LEFT
+                ws.cell(row=row_idx, column=4, value=idx.source_text).alignment = self._ALIGN_LEFT
+                ws.cell(row=row_idx, column=5, value=idx.target_text).alignment = self._ALIGN_LEFT
                 ws.cell(row=row_idx, column=6, value=self._yes_no(idx.source_unique)).alignment = self._ALIGN_CENTER
                 ws.cell(row=row_idx, column=7, value=self._yes_no(idx.target_unique)).alignment = self._ALIGN_CENTER
                 row_idx += 1
@@ -272,11 +286,43 @@ class ExcelDiffReporter:
                 estado_cell.fill = self._get_status_fill(fk.status)
                 estado_cell.alignment = self._ALIGN_CENTER
                 ws.cell(row=row_idx, column=4, value=fk.source_columns).alignment = self._ALIGN_LEFT
-                ws.cell(row=row_idx, column=5, value=fk.source_referred_table).alignment = self._ALIGN_LEFT
+                ws.cell(row=row_idx, column=5, value=fk.source_reference).alignment = self._ALIGN_LEFT
                 ws.cell(row=row_idx, column=6, value=fk.target_columns).alignment = self._ALIGN_LEFT
-                ws.cell(row=row_idx, column=7, value=fk.target_referred_table).alignment = self._ALIGN_LEFT
+                ws.cell(row=row_idx, column=7, value=fk.target_reference).alignment = self._ALIGN_LEFT
                 row_idx += 1
 
+        self._autofit(ws)
+
+    def _add_constraints_sheet(self, wb: Workbook, table_diffs: tuple[TableDiff, ...]) -> None:
+        """CHECK y orden de la clave primaria (9.8.0)."""
+        ws: Worksheet = wb.create_sheet(self._t("section.constraints"))
+        ws.freeze_panes = "A2"
+        columns = ("table", "type", "object", "status", "source_definition", "target_definition")
+        self._header_row(ws, [self._t(f"col.{name}") for name in columns])
+        row_idx = 2
+        for td in table_diffs:
+            for ck in td.constraint_diffs:
+                values = (
+                    td.table_name,
+                    ck.constraint_type,
+                    ck.constraint_name,
+                    self._status.get(ck.status, ck.status),
+                    ck.source_definition,
+                    ck.target_definition,
+                )
+                for col_idx, value in enumerate(values, 1):
+                    ws.cell(row=row_idx, column=col_idx, value=value).alignment = self._ALIGN_LEFT
+                ws.cell(row=row_idx, column=4).fill = self._get_status_fill(ck.status)
+                row_idx += 1
+        self._autofit(ws)
+
+    def _add_not_compared_sheet(self, wb: Workbook, diff: SchemaDiff) -> None:
+        """Lo que no se ha podido comparar (9.8.0)."""
+        ws: Worksheet = wb.create_sheet(self._t("section.not_compared"))
+        self._header_row(ws, [self._t("section.not_compared")])
+        ws.cell(row=2, column=1, value=self._t("not_compared.note")).alignment = self._ALIGN_LEFT
+        for row_idx, text in enumerate(not_compared_texts(diff, self._tr), 3):
+            ws.cell(row=row_idx, column=1, value=text).alignment = self._ALIGN_LEFT
         self._autofit(ws)
 
     def _add_views_sheet(self, wb: Workbook, view_diffs: tuple[ViewDiff, ...]) -> None:
@@ -297,8 +343,9 @@ class ExcelDiffReporter:
             estado_cell: Cell = ws.cell(row=row_idx, column=2, value=self._status.get(vd.status, vd.status))
             estado_cell.fill = self._get_status_fill(vd.status)
             estado_cell.alignment = self._ALIGN_CENTER
-            src_ddl = DdlNormalizer.normalize_view_ddl(vd.source_definition) if vd.source_definition else ""
-            tgt_ddl = DdlNormalizer.normalize_view_ddl(vd.target_definition) if vd.target_definition else ""
+            src_ddl, tgt_ddl = definition_texts(
+                vd.source_definition, vd.target_definition, DdlNormalizer.normalize_view_ddl
+            )
             ws.cell(row=row_idx, column=3, value=src_ddl).alignment = self._ALIGN_LEFT
             ws.cell(row=row_idx, column=4, value=tgt_ddl).alignment = self._ALIGN_LEFT
 
@@ -324,8 +371,9 @@ class ExcelDiffReporter:
             estado_cell: Cell = ws.cell(row=row_idx, column=3, value=self._status.get(rd.status, rd.status))
             estado_cell.fill = self._get_status_fill(rd.status)
             estado_cell.alignment = self._ALIGN_CENTER
-            src_ddl = DdlNormalizer.normalize_routine_ddl(rd.source_definition) if rd.source_definition else ""
-            tgt_ddl = DdlNormalizer.normalize_routine_ddl(rd.target_definition) if rd.target_definition else ""
+            src_ddl, tgt_ddl = definition_texts(
+                rd.source_definition, rd.target_definition, DdlNormalizer.normalize_routine_ddl
+            )
             ws.cell(row=row_idx, column=4, value=src_ddl).alignment = self._ALIGN_LEFT
             ws.cell(row=row_idx, column=5, value=tgt_ddl).alignment = self._ALIGN_LEFT
 

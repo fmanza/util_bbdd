@@ -1542,15 +1542,15 @@ class TestSqlDiffReporterDefaultDialectAware:
         assert "MODIFY COLUMN status VARCHAR(20) DEFAULT 'active'" in content
 
     def test_mariadb_drop_default_uses_modify_column(self, tmp_path: Path) -> None:
-        """MariaDB: DROP DEFAULT → MODIFY COLUMN sin DEFAULT."""
+        """MariaDB: sin la definición del destino, el MODIFY COLUMN sin DEFAULT queda comentado (C-1)."""
         mock = MagicMock()
         mock.get_columns.return_value = [{"name": "flag", "type": "TINYINT", "nullable": True, "default": None}]
         diff = self._default_diff("t", "flag", "None")
         output = tmp_path / "diff.sql"
         SqlDiffReporter(dialect="mariadb", source_inspector=mock).render(diff, output)
         content = output.read_text(encoding="utf-8")
-        assert "MODIFY COLUMN flag TINYINT" in content
-        assert "DEFAULT eliminado" in content
+        assert "-- ALTER TABLE t MODIFY COLUMN flag TINYINT;" in content
+        assert "falta su definición en el destino" in content
 
     def test_oracle_set_default_uses_modify(self, tmp_path: Path) -> None:
         """Oracle: SET DEFAULT → MODIFY (col DEFAULT val)."""

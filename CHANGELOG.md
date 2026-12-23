@@ -7,6 +7,59 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [9.8.0] - 2026-12-23
+
+MINOR. `comparar`: el script SQL se puede aplicar sin perder nada, se detectan diferencias que antes pasaban por
+iguales y el resultado dice qué no se ha podido comparar.
+
+### Migración
+
+- **⚠ `has_differences` puede pasar a `True` en esquemas que antes salían iguales.** Ahora cuentan el orden de la clave
+  primaria, `ON DELETE`/`ON UPDATE`, los `CHECK`, las columnas calculadas, `ON UPDATE CURRENT_TIMESTAMP`, la definición
+  completa de los índices, y los literales y opciones de vistas y rutinas. Si un CI falla con `has_differences`, revisa el
+  informe antes de actualizar.
+- **`SchemaDiff.not_compared`**: compruébalo junto a `has_differences`.
+- **`SchemaDiff` guardado con una versión anterior**: se lee igual, pero el script de MySQL y MariaDB deja comentados sus
+  cambios de columna, porque falta la definición del destino. Vuelve a comparar.
+- **`compare()` abre una conexión en cada `Engine` a la vez**: con un `Engine` compartido usa dos de su pool.
+- **`IndexMeta.definition` y `ColumnMeta.extra`**: campos opcionales nuevos. Sin cambios incompatibles en las firmas.
+
+### Added
+
+- **`ConstraintDiff`, `ColumnDefinition` y `NotCompared`**, y campos nuevos con valor por defecto en `SchemaDiff`,
+  `TableDiff`, `IndexDiff` y `ForeignKeyDiff`: tabla en `docs/api/schema_comparator.md`.
+- **Informes**: restricciones, acciones de las claves foráneas, definición de los índices y apartado «No comparado» en
+  Markdown, HTML, Excel y Word; en la cabecera, en el script SQL.
+- **Prueba de ida y vuelta** en los cinco motores: tras aplicar el script no queda ninguna diferencia.
+
+### Changed
+
+- **Rendimiento**: origen y destino se leen a la vez. Con 20 ms de latencia por consulta la lectura tarda entre un 34 y un
+  37 % menos que en serie. Como ahora se leen cuatro consultas más por lado, frente a 9.7.0 la comparación completa queda
+  entre un 5 y un 11 % más rápida con latencia, y entre un 25 % más rápida y un 18 % más lenta sin ella.
+- **Motores distintos**: los tipos se comparan por familia, longitud y precisión. `VARCHAR2(50 CHAR)` y
+  `character varying(50)` ya no son una diferencia.
+- **Nombres generados por PostgreSQL y MySQL**: solo se reconocen si llevan la tabla y las columnas. Un índice puesto a mano
+  que acaba en `_idx` ya no se empareja con otro de distinto nombre.
+
+### Fixed
+
+- **MySQL y MariaDB**: `MODIFY COLUMN` borraba `DEFAULT`, comentario, `AUTO_INCREMENT`, `NOT NULL` o intercalación, y con
+  varios cambios la última sentencia deshacía las anteriores. Ahora es una sola, con la definición completa.
+- **SQL Server**: cambiar el tipo dejaba la columna admitiendo nulos; la intercalación salía entre comillas (error 102); un
+  `DEFAULT` impedía cambiar el tipo o quitar la columna; y faltaba `GO` entre vistas y rutinas.
+- **Índices con expresiones, condición, `INCLUDE`, `DESC` o prefijos**: se creaban recortados. Ahora se crean completos o,
+  si son de otro motor, quedan comentados.
+- **Tablas nuevas**: se creaban sin identidad, columnas calculadas, `CHECK`, comentarios ni acciones de las claves
+  foráneas.
+- **Orden del script**: primero se quitan las claves foráneas que apuntan a tablas eliminadas, y esas tablas se borran por
+  dependencias.
+- **Vistas y rutinas**: el script llevaba la definición normalizada, con espacios de los literales cambiados. Ahora lleva la
+  original, sin `DEFINER`, con `DELIMITER` en MySQL y MariaDB y `/` en Oracle.
+- **Vistas de Oracle y MySQL**: se perdían los nombres de columna de `CREATE VIEW v (a, b)`.
+- **Tablas que solo difieren en mayúsculas**: una ocultaba a la otra. Se emparejan por nombre exacto o quedan sin comparar,
+  con aviso.
+
 ## [9.7.0] - 2026-12-23
 
 MINOR. `migrate`: lo que la migración DDL perdía en silencio se traduce o se avisa, el modo seco puede validar

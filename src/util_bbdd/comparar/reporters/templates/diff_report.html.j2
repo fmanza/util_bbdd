@@ -357,6 +357,18 @@
 <p class="no-diff">✅ {{ t('meta.no_differences') }}</p>
 {% endif %}
 
+{% if not_compared %}
+<section id="not-compared">
+  <h2>{{ t('section.not_compared') }} ({{ not_compared | length }})</h2>
+  <p>{{ t('not_compared.note') }}</p>
+  <ul>
+    {% for text in not_compared %}
+    <li>{{ text | e }}</li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
 {# ── Diagrama de diferencias (tablas) — tabs + paginación ─────────────── #}
 {% if diff.table_diffs %}
 {% set added_tables    = diff.table_diffs | selectattr("status","eq","added")    | list %}
@@ -568,8 +580,8 @@ graph LR
         <tr>
           <td><code>{{ idx.index_name | e }}</code></td>
           <td><span class="badge {{ idx.status }}">{{ status_es.get(idx.status, idx.status) | e }}</span></td>
-          <td><code>{{ idx.source_columns | e }}</code></td>
-          <td><code>{{ idx.target_columns | e }}</code></td>
+          <td><code>{{ idx.source_text | e }}</code></td>
+          <td><code>{{ idx.target_text | e }}</code></td>
         </tr>
         {% endfor %}
       </tbody></table>
@@ -584,9 +596,25 @@ graph LR
           <td><code>{{ fk.fk_name | e }}</code></td>
           <td><span class="badge {{ fk.status }}">{{ status_es.get(fk.status, fk.status) | e }}</span></td>
           <td><code>{{ fk.source_columns | e }}</code></td>
-          <td><code>{{ fk.source_referred_table | e }}</code></td>
+          <td><code>{{ fk.source_reference | e }}</code></td>
           <td><code>{{ fk.target_columns | e }}</code></td>
-          <td><code>{{ fk.target_referred_table | e }}</code></td>
+          <td><code>{{ fk.target_reference | e }}</code></td>
+        </tr>
+        {% endfor %}
+      </tbody></table>
+      {% endif %}
+      {% if td.constraint_diffs %}
+      <p class="sub-title">{{ t('section.constraints') }} ({{ td.constraint_diffs | length }})</p>
+      <table><thead><tr>
+        <th>{{ t('col.type') }}</th><th>{{ t('col.object') }}</th><th>{{ t('col.status') }}</th><th>{{ t('label.source') }}</th><th>{{ t('label.target') }}</th>
+      </tr></thead><tbody>
+        {% for ck in td.constraint_diffs %}
+        <tr>
+          <td>{{ ck.constraint_type | e }}</td>
+          <td><code>{{ ck.constraint_name | e }}</code></td>
+          <td><span class="badge {{ ck.status }}">{{ status_es.get(ck.status, ck.status) | e }}</span></td>
+          <td><code>{{ ck.source_definition | e }}</code></td>
+          <td><code>{{ ck.target_definition | e }}</code></td>
         </tr>
         {% endfor %}
       </tbody></table>
@@ -606,7 +634,7 @@ graph LR
         {% endfor %}
       </tbody></table>
       {% endif %}
-      {% if not td.column_diffs and not td.index_diffs and not td.fk_diffs and not td.comment_diffs %}
+      {% if not td.column_diffs and not td.index_diffs and not td.fk_diffs and not td.comment_diffs and not td.constraint_diffs %}
       <p class="no-diff">{{ t('html.no_details') }}</p>
       {% endif %}
     </div>
@@ -629,10 +657,10 @@ graph LR
       {% if vd.status == "modified" and (vd.source_definition or vd.target_definition) %}
       <details><summary>{{ t('html.show_ddl') }}</summary>
         {% if vd.source_definition %}
-        <p class="sub-title">{{ t('label.source') }}</p><pre>{{ vd.source_definition | normalize_view_ddl | e }}</pre>
+        <p class="sub-title">{{ t('label.source') }}</p><pre>{{ (vd | view_texts)[0] | e }}</pre>
         {% endif %}
         {% if vd.target_definition %}
-        <p class="sub-title">{{ t('label.target') }}</p><pre>{{ vd.target_definition | normalize_view_ddl | e }}</pre>
+        <p class="sub-title">{{ t('label.target') }}</p><pre>{{ (vd | view_texts)[1] | e }}</pre>
         {% endif %}
       </details>
       {% else %}
@@ -659,10 +687,10 @@ graph LR
       {% if rd.status == "modified" and (rd.source_definition or rd.target_definition) %}
       <details><summary>{{ t('html.show_ddl') }}</summary>
         {% if rd.source_definition %}
-        <p class="sub-title">{{ t('label.source') }}</p><pre>{{ rd.source_definition | normalize_routine_ddl | e }}</pre>
+        <p class="sub-title">{{ t('label.source') }}</p><pre>{{ (rd | routine_texts)[0] | e }}</pre>
         {% endif %}
         {% if rd.target_definition %}
-        <p class="sub-title">{{ t('label.target') }}</p><pre>{{ rd.target_definition | normalize_routine_ddl | e }}</pre>
+        <p class="sub-title">{{ t('label.target') }}</p><pre>{{ (rd | routine_texts)[1] | e }}</pre>
         {% endif %}
       </details>
       {% else %}

@@ -8,9 +8,9 @@ Estado de los dos proyectos al traspasarlos y qué queda pendiente. Detalle de c
 | | util_bbdd (librería) | util_bbdd_web (web) |
 |---|---|---|
 | Ruta local | `c:\Desarrollo\python\libs\util_bbdd` | `c:\Desarrollo\python\libs\util_bbdd_web` |
-| Última versión | **9.7.0** (2026-12-23): tag `v9.7.0`; release de GitHub con wheel, `.sha256` y ZIP de documentación | **3.9.0** (2026-12-23): tag `v3.9.0` (`bf54521`); fija util_bbdd 9.5.0 |
-| Ramas | `main` y `develop` = 9.7.0 | `main` y `develop` = 3.9.0 |
-| Trabajo a medias | `comparar` 9.8.0 y `doc` 9.9.0: implementados en ramas locales `feat/*`, sin publicar | Sus versiones, 3.10.0 a 3.13.0, en ramas locales `feat/*` |
+| Última versión | **9.8.0** (2026-12-23): tag `v9.8.0`; release de GitHub con wheel, `.sha256` y ZIP de documentación | **3.10.0** (2026-12-23): tag `v3.10.0` (`7f47d77`); fija util_bbdd 9.6.0 |
+| Ramas | `main` y `develop` = 9.8.0 | `main` y `develop` = 3.10.0 |
+| Trabajo a medias | `doc` 9.9.0: implementado en ramas locales `feat/*`, sin publicar | Sus versiones, 3.11.0 a 3.13.0, en ramas locales `feat/*` |
 
 **Despliegue local de la web**: 3.8.1 con `docker-compose.yml` del propio repositorio (`UBW_TAG=3.8.1` en `.env`,
 contenedores `util_bbdd_web-web-1` y `util_bbdd_web-worker-1`), en `http://127.0.0.1:8080`, con Oracle thick y la BD en

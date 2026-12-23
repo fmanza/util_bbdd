@@ -16,14 +16,51 @@ class ColumnDiff:
     """Diferencia detectada en un atributo de una columna."""
 
     column_name: str
-    attribute: Literal["type", "nullable", "primary_key", "default", "existence"]
+    #: ``generated`` (columna calculada: ``(expresión) STORED|VIRTUAL|PERSISTED``) y ``on_update`` (MySQL/MariaDB) desde
+    #: 9.8.0; vacío si la columna no lo tiene.
+    attribute: Literal["type", "nullable", "primary_key", "default", "existence", "generated", "on_update"]
     source_value: str
     target_value: str
 
 
 @dataclass(frozen=True)
+class ColumnDefinition:
+    """Definición completa de una columna como la escribe su motor (9.8.0).
+
+    La lleva :class:`TableDiff` de las columnas del **destino** con diferencias: en MySQL y MariaDB un ``MODIFY COLUMN``
+    que no repite la definición entera pierde lo que no nombra.
+
+    Attributes:
+        type: Tipo nativo, con ``COLLATE`` si no es la de la tabla.
+        identity: ``"always"``/``"by default"`` en las columnas autoincrementales; ``None`` en el resto.
+        generated: ``(expresión) STORED|VIRTUAL|PERSISTED`` de las columnas calculadas.
+        extra: Atributos sin campo propio (``INVISIBLE``…).
+        check: Condición, entre paréntesis, del ``CHECK`` de columna de MariaDB, que es parte de la definición de la columna.
+    """
+
+    column_name: str
+    type: str
+    nullable: bool = True
+    default: str | None = None
+    identity: str | None = None
+    identity_start: int | None = None
+    identity_increment: int | None = None
+    generated: str | None = None
+    on_update: str | None = None
+    extra: str | None = None
+    check: str | None = None
+    comment: str | None = None
+
+
+@dataclass(frozen=True)
 class IndexDiff:
-    """Diferencia detectada en un índice."""
+    """Diferencia detectada en un índice.
+
+    Desde 9.8.0, ``*_descending`` son las columnas de ``*_columns`` en orden descendente (separadas por comas) y
+    ``*_definition`` la sentencia ``CREATE INDEX`` completa de los índices con elementos propios de un motor
+    (``*_engine_specific``: expresiones, predicado, ``INCLUDE``, prefijos o método). Un índice propio de un motor sin
+    ``definition`` no se puede escribir entero: el script SQL lo deja comentado.
+    """
 
     index_name: str
     table_name: str
@@ -32,11 +69,40 @@ class IndexDiff:
     target_columns: str = ""
     source_unique: bool = False
     target_unique: bool = False
+    source_descending: str = ""
+    target_descending: str = ""
+    source_definition: str = ""
+    target_definition: str = ""
+    source_engine_specific: bool = False
+    target_engine_specific: bool = False
+    #: El índice del destino lo mantiene una restricción ``UNIQUE``: se quita con ``DROP CONSTRAINT``.
+    target_constraint: bool = False
+
+    @property
+    def source_text(self) -> str:
+        """El índice del origen para un informe: sentencia completa si es propia del motor; si no, columnas y orden."""
+        return self._text(self.source_columns, self.source_descending, self.source_definition, self.source_unique)
+
+    @property
+    def target_text(self) -> str:
+        """El índice del destino para un informe; ver ``source_text``."""
+        return self._text(self.target_columns, self.target_descending, self.target_definition, self.target_unique)
+
+    def _text(self, columns: str, descending: str, definition: str, unique: bool) -> str:
+        if definition:
+            return definition
+        desc = descending.split(",")
+        text = ",".join(f"{c} DESC" if c in desc else c for c in columns.split(",")) if descending else columns
+        only_unique = self.status == "modified" and self.source_unique != self.target_unique
+        return f"{text} (UNIQUE)" if unique and only_unique else text
 
 
 @dataclass(frozen=True)
 class ForeignKeyDiff:
-    """Diferencia detectada en una foreign key."""
+    """Diferencia detectada en una foreign key.
+
+    ``*_on_delete``/``*_on_update`` (9.8.0): acción (``CASCADE``, ``SET NULL``…); vacío si es ``NO ACTION``.
+    """
 
     fk_name: str
     table_name: str
@@ -47,6 +113,45 @@ class ForeignKeyDiff:
     target_referred_table: str = ""
     source_referred_columns: str = ""
     target_referred_columns: str = ""
+    source_on_delete: str = ""
+    target_on_delete: str = ""
+    source_on_update: str = ""
+    target_on_update: str = ""
+
+    @property
+    def source_reference(self) -> str:
+        """Tabla referenciada en el origen con las acciones de la FK (``p ON DELETE CASCADE``), para un informe."""
+        return self._reference(self.source_referred_table, self.source_on_delete, self.source_on_update)
+
+    @property
+    def target_reference(self) -> str:
+        """Tabla referenciada en el destino; ver ``source_reference``."""
+        return self._reference(self.target_referred_table, self.target_on_delete, self.target_on_update)
+
+    @staticmethod
+    def _reference(table: str, on_delete: str, on_update: str) -> str:
+        actions = (f"ON {event} {action}" for event, action in (("DELETE", on_delete), ("UPDATE", on_update)) if action)
+        return " ".join((table, *actions))
+
+
+@dataclass(frozen=True)
+class ConstraintDiff:
+    """Diferencia en una restricción de tabla: ``CHECK`` u orden de las columnas de la ``PRIMARY KEY`` (9.8.0).
+
+    Attributes:
+        constraint_name: Nombre; vacío si no tiene.
+        source_definition: Condición del ``CHECK`` o columnas de la clave, separadas por comas, en el origen.
+        target_definition: Lo mismo en el destino.
+        column_name: Columna a la que pertenece un ``CHECK`` de columna de MariaDB; vacío en el resto.
+    """
+
+    constraint_name: str
+    table_name: str
+    constraint_type: Literal["CHECK", "PRIMARY KEY"]
+    status: Literal["added", "removed", "modified"]
+    source_definition: str = ""
+    target_definition: str = ""
+    column_name: str = ""
 
 
 @dataclass(frozen=True)
@@ -91,6 +196,32 @@ class TableDiff:
     index_diffs: tuple[IndexDiff, ...] = ()
     fk_diffs: tuple[ForeignKeyDiff, ...] = ()
     comment_diffs: tuple[CommentDiff, ...] = ()
+    constraint_diffs: tuple[ConstraintDiff, ...] = ()
+    #: Definición en el destino de las columnas con diferencias, para el script SQL (9.8.0); no es una diferencia.
+    target_columns: tuple[ColumnDefinition, ...] = ()
+
+
+@dataclass(frozen=True)
+class NotCompared:
+    """Algo que no se ha podido comparar (9.8.0): «sin diferencias» no lo incluye.
+
+    Attributes:
+        code: Motivo; los informes lo traducen (``comparar.not_compared.<code>``).
+        object_name: Tabla, columna, vista o rutina; vacío si afecta a toda la comparación.
+        detail: Dato que acompaña al motivo (los dos tipos, los nombres que chocan…).
+    """
+
+    code: Literal[
+        "TYPE_NOT_COMPARABLE",
+        "NAME_CASE_COLLISION",
+        "EXPRESSIONS_OTHER_ENGINE",
+        "EXPRESSIONS_OTHER_VERSION",
+        "DETAILS_UNAVAILABLE",
+        "DEFINITION_UNAVAILABLE",
+        "ROUTINES_UNAVAILABLE",
+    ]
+    object_name: str = ""
+    detail: str = ""
 
 
 @dataclass(frozen=True)
@@ -105,6 +236,11 @@ class SchemaDiff:
     summary: str = field(default="", repr=False)
     source_short_label: str = field(default="", repr=False)
     target_short_label: str = field(default="", repr=False)
+    #: Motor de cada lado (``postgresql``, ``sqlserver``…); vacío si no se sabe (9.8.0).
+    source_engine: str = ""
+    target_engine: str = ""
+    #: Lo que no se ha podido comparar y por qué; no cuenta como diferencia (9.8.0).
+    not_compared: tuple[NotCompared, ...] = ()
 
     #: Identificador y versión del formato de :meth:`to_dict`. La versión sube solo si un lector de la anterior dejaría
     #: de entenderlo (campo renombrado o quitado, valor con otro significado); añadir un campo opcional no la sube.
@@ -162,9 +298,14 @@ class SchemaDiff:
 
     @property
     def total_leaf_differences(self) -> int:
-        """Número total de diferencias hoja (columnas, índices, FKs, comentarios, vistas, routines)."""
+        """Número total de diferencias hoja (columnas, índices, FKs, CHECK, comentarios, vistas, routines).
+
+        Las FKs de una tabla eliminada no cuentan: van en ``fk_diffs`` para poder quitarlas antes que la tabla.
+        """
         table_leaves = sum(
-            len(t.column_diffs) + len(t.index_diffs) + len(t.fk_diffs) + len(t.comment_diffs) for t in self.table_diffs
+            len(t.column_diffs) + len(t.index_diffs) + len(t.fk_diffs) + len(t.comment_diffs) + len(t.constraint_diffs)
+            for t in self.table_diffs
+            if t.status != "removed"
         )
         return table_leaves + len(self.view_diffs) + len(self.routine_diffs)
 

@@ -24,10 +24,13 @@ from util_bbdd._core.exceptions import (
 from .comparator import SchemaComparator
 from .contracts import DiffReporterProtocol, SchemaComparatorProtocol
 from .models import (
+    ColumnDefinition,
     ColumnDiff,
     CommentDiff,
+    ConstraintDiff,
     ForeignKeyDiff,
     IndexDiff,
+    NotCompared,
     RoutineDiff,
     SchemaDiff,
     TableDiff,
@@ -47,10 +50,13 @@ __all__: list[str] = [  # noqa: RUF022 — agrupación intencional por categorí
     "MetadataIntrospectionError",
     "SchemaDiffValidationError",
     # Modelos
+    "ColumnDefinition",
     "ColumnDiff",
     "CommentDiff",
+    "ConstraintDiff",
     "ForeignKeyDiff",
     "IndexDiff",
+    "NotCompared",
     "RoutineDiff",
     "SchemaDiff",
     "TableDiff",

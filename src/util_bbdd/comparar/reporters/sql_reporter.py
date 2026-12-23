@@ -13,31 +13,41 @@ el script emite SQL completo y ejecutable:
 - Tablas ``added``        → ``CREATE TABLE`` con columnas, tipos, NOT NULL, DEFAULT, PK,
                             FOREIGN KEY constraints e índices secundarios.
 - Columnas ``added``      → ``ALTER TABLE … ADD COLUMN col TIPO [NOT NULL] [DEFAULT val]``.
-- Nullable / DEFAULT      → ``MODIFY COLUMN`` con tipo real (MariaDB/MySQL/Oracle) o
-                            ``ALTER COLUMN SET/DROP`` (PostgreSQL/SQLite/SQL Server/generic).
+- Cambios de columna      → en MariaDB/MySQL, un solo ``MODIFY COLUMN`` por columna con su definición completa: la del
+                            destino (``TableDiff.target_columns``) con los cambios encima. En SQL Server,
+                            ``ALTER COLUMN`` con tipo y nulabilidad; en PostgreSQL y Oracle, una sentencia por atributo.
 - ``CommentDiff``         → ``COMMENT ON TABLE/COLUMN`` (PostgreSQL/Oracle/generic),
                             ``ALTER TABLE … COMMENT`` (MariaDB/MySQL),
                             ``-- ⚠`` placeholder (SQLite/SQL Server).
+
+Lo que no se puede escribir entero para el motor destino (un índice o un ``CHECK`` con expresiones de otro motor, un
+``MODIFY COLUMN`` sin la definición de la columna) queda comentado: nunca se escribe recortado (9.8.0).
 
 Sin ``source_inspector`` se emiten bloques de comentario ``-- ⚠`` indicando
 qué información falta y dónde obtenerla.
 
 El orden de las secciones garantiza la viabilidad de ejecución secuencial:
-1. DROP de foreign keys de tablas eliminadas.
-2. DROP de tablas eliminadas.
+1. DROP de las foreign keys de las tablas eliminadas y de las que apuntan a ellas.
+2. DROP de tablas eliminadas, primero las que referencian a otras.
 3. CREATE de tablas añadidas.
-4. ALTER TABLE de tablas modificadas (columnas, índices, FKs, comentarios).
+4. Tablas modificadas: DROP de FKs; índices y ``CHECK`` que sobran, columnas, ``CHECK``, índices y comentarios; y ADD de
+   FKs al final, cuando existen todas las columnas y claves.
 5. Vistas.
 6. Rutinas.
+
+Los nombres van sin schema: el script se ejecuta con el schema destino como schema por defecto.
 """
 
 from __future__ import annotations
 
 import logging
+import re
 
+from dataclasses import replace
 from typing import TYPE_CHECKING, ClassVar, Literal, LiteralString, cast
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from pathlib import Path
 
     from sqlalchemy.engine import Inspector
@@ -51,9 +61,8 @@ if TYPE_CHECKING:
 
     from util_bbdd.comparar.models import (
         ColumnDiff,
-        CommentDiff,
+        ConstraintDiff,
         ForeignKeyDiff,
-        IndexDiff,
         RoutineDiff,
         SchemaDiff,
         TableDiff,
@@ -66,9 +75,20 @@ from sqlalchemy.exc import DatabaseError, OperationalError
 
 from util_bbdd._core.exceptions import SchemaDiffValidationError
 from util_bbdd._core.i18n import Translator
-from util_bbdd.metadata.reflection import TableMetadata, prefetch_table_metadata
+from util_bbdd.comparar._columns import (
+    MYSQL_ENGINES,
+    column_definition,
+    render_definition,
+    unqualify,
+)
+from util_bbdd.comparar._constraints import column_checks
+from util_bbdd.comparar._indexes import index_info
+from util_bbdd.comparar._sides import Side
+from util_bbdd.comparar.models import ColumnDefinition, IndexDiff
+from util_bbdd.metadata.model import Kind
+from util_bbdd.metadata.reflection import TableMetadata, prefetch_table_metadata, schema_details
 
-from ._base import DdlNormalizer
+from ._base import DdlNormalizer, not_compared_texts
 
 # ---------------------------------------------------------------------------
 # Constantes de módulo — compartidas entre varias clases (política _base.py)
@@ -86,6 +106,18 @@ SUPPORTED_DIALECTS: frozenset[str] = frozenset(
         "sqlite",
     },
 )
+
+
+#: Nombres de restricción que pone el motor (Oracle, SQL Server): no se reutilizan en otro schema.
+_GENERATED_CONSTRAINT: re.Pattern[str] = re.compile(
+    r"^(?:SYS_C\d+|CONSTRAINT_\d+|(?:FK|CK|UQ)__.+__[0-9A-F]{8,16})$", re.IGNORECASE
+)
+_COLLATE: re.Pattern[str] = re.compile(r"\s+COLLATE\s+(?:\"[^\"]*\"|\S+)", re.IGNORECASE)
+
+
+def _commented(sql: str) -> list[str]:
+    """``sql`` como comentario, línea a línea: ninguna queda fuera del ``--``."""
+    return [f"-- {line}" for line in sql.splitlines()]
 
 
 class SqlDiffReporter:
@@ -326,6 +358,12 @@ class SqlDiffReporter:
         #: Lecturas del origen vía ``metadata.reflection`` (ADR-003): precargadas por lotes para las tablas nuevas y,
         #: para el resto, tabla a tabla.
         self._source_tables: TableMetadata | None = None
+        #: Origen con los detalles del catálogo (tipos nativos, CHECK, expresiones de índice) de las tablas que crear.
+        self._source: Side | None = None
+        self._source_engine: str = ""
+        #: Tablas cuyas expresiones pueden diferir solo por la versión del motor: sus cambios van comentados.
+        self._review_tables: frozenset[str] = frozenset()
+        self._dropped_fks: set[tuple[str, str]] = set()
 
     # ------------------------------------------------------------------
     # Contrato público
@@ -346,6 +384,12 @@ class SqlDiffReporter:
         self._idx_cache = {}
         self._col_error_cache = {}
         self._mssql_default_seq = 0
+        self._source = Side(self._source_inspector, self._source_schema) if self._source_inspector else None
+        self._source_engine = diff.source_engine or (self._source.engine if self._source else "")
+        self._review_tables = frozenset(
+            n.object_name for n in diff.not_compared if n.code == "EXPRESSIONS_OTHER_VERSION"
+        )
+        self._dropped_fks = set()
         output.parent.mkdir(parents=True, exist_ok=True)
         script: str = self._build_script(diff)
         output.write_text(script, encoding="utf-8")
@@ -377,9 +421,12 @@ class SqlDiffReporter:
         added: list[TableDiff] = [td for td in diff.table_diffs if td.status == "added"]
         modified: list[TableDiff] = [td for td in diff.table_diffs if td.status == "modified"]
 
+        if self._source_inspector is not None:
+            self._prefetch_source([td.table_name for td in diff.table_diffs if self._needs_source(td)])
+
         if removed:
             lines.extend(self._section(self._t("sql.section.dropped")))
-            lines.extend(self._render_dropped_tables(removed))
+            lines.extend(self._render_dropped_tables(removed, modified))
 
         if added:
             lines.extend(self._section(self._t("sql.section.added")))
@@ -404,20 +451,60 @@ class SqlDiffReporter:
     # Secciones principales
     # ------------------------------------------------------------------
 
-    def _render_dropped_tables(self, tables: list[TableDiff]) -> list[str]:
+    @property
+    def _same_engine(self) -> bool:
+        """Si el script se ejecuta en el mismo motor que el origen: sus expresiones y tipos valen tal cual."""
+        return self._source_engine == self._dialect
+
+    @classmethod
+    def _needs_source(cls, td: TableDiff) -> bool:
+        """Si para escribir los cambios de la tabla hay que leer algo de ella en el origen."""
+        return td.status == "added" or any(
+            c.attribute == "existence" and c.source_value in cls._EXISTS_VALUES for c in td.column_diffs
+        )
+
+    def _render_dropped_tables(self, tables: list[TableDiff], modified: Sequence[TableDiff] = ()) -> list[str]:
+        """DROP de tablas, después de quitar las FKs propias y las que apuntan a ellas (C-6)."""
         lines: list[str] = []
-        for td in tables:
-            table = self._quote(td.table_name)
-            # Eliminar primero las FKs propias que puedan causar violaciones de integridad
-            if td.fk_diffs:
-                lines.append(f"-- {self._t('sql.fk_constraints_in', table=td.table_name)}")
-                lines.extend(
-                    self._alter_table_sql(td.table_name, self._drop_fk_clause(fk.fk_name)) for fk in td.fk_diffs
-                )
-            tpl: str = self._DROP_TABLE.get(self._dialect, self._DROP_TABLE["generic"])
-            lines.append(tpl.format(table=table))
+        names = {td.table_name.lower() for td in tables}
+        fks: list[tuple[str, ForeignKeyDiff]] = [(td.table_name, fk) for td in tables for fk in td.fk_diffs]
+        fks += [
+            (td.table_name, fk)
+            for td in modified
+            for fk in td.fk_diffs
+            if fk.status != "added" and fk.target_referred_table.lower() in names
+        ]
+        for table_name in dict.fromkeys(table for table, _ in fks):
+            lines.append(f"-- {self._t('sql.fk_constraints_in', table=table_name)}")
+            lines.extend(self._drop_fk_sql(table, fk) for table, fk in fks if table == table_name)
+        if lines:
+            lines.append("")
+        tpl: str = self._DROP_TABLE.get(self._dialect, self._DROP_TABLE["generic"])
+        for td in self._referencing_first(tables):
+            lines.append(tpl.format(table=self._quote(td.table_name)))
             lines.append("")
         return lines
+
+    @staticmethod
+    def _referencing_first(tables: list[TableDiff]) -> list[TableDiff]:
+        """Las tablas que referencian a otra eliminada, antes que ella; en un ciclo, en el orden recibido."""
+        pending = list(tables)
+        ordered: list[TableDiff] = []
+        while pending:
+            referenced = {
+                fk.target_referred_table.lower()
+                for td in pending
+                for fk in td.fk_diffs
+                if fk.target_referred_table.lower() != td.table_name.lower()
+            }
+            ready = [td for td in pending if td.table_name.lower() not in referenced] or pending
+            ordered.extend(ready)
+            pending = [td for td in pending if td not in ready]
+        return ordered
+
+    def _drop_fk_sql(self, table: str, fk: ForeignKeyDiff) -> str:
+        self._dropped_fks.add((table.lower(), fk.fk_name.lower()))
+        return self._alter_table_sql(table, self._drop_fk_clause(fk.fk_name))
 
     def _render_added_tables(self, tables: list[TableDiff]) -> list[str]:
         """Genera SQL para tablas nuevas.
@@ -432,7 +519,6 @@ class SqlDiffReporter:
         """
         lines: list[str] = []
         if self._source_inspector is not None:
-            self._prefetch_source([td.table_name for td in tables])
             tables, cyclic = self._order_by_foreign_keys(tables)
             if cyclic:
                 lines.append(f"-- {self._t('sql.fk_cycle', tables=', '.join(cyclic))}")
@@ -491,27 +577,51 @@ class SqlDiffReporter:
         return self._source_schema is not None and referred_schema.lower() == self._source_schema.lower()
 
     def _render_modified_tables(self, tables: list[TableDiff]) -> list[str]:
+        """Tablas modificadas en tres pasadas: quitar FKs, cambiar cada tabla y añadir FKs."""
         lines: list[str] = []
         for td in tables:
-            lines.append(f"-- {self._t('sql.table', table=td.table_name)}")
-            col_lines: list[str] = self._render_column_diffs(td.table_name, td.column_diffs)
-            idx_lines: list[str] = self._render_index_diffs(td.table_name, td.index_diffs)
-            fk_lines: list[str] = self._render_fk_diffs(td.table_name, td.fk_diffs)
-            cmt_lines: list[str] = self._render_comment_diffs(td.table_name, td.comment_diffs)
-            if col_lines:
-                lines.append(f"-- {self._t('section.columns')}:")
-                lines.extend(col_lines)
-            if idx_lines:
-                lines.append(f"-- {self._t('section.indexes')}:")
-                lines.extend(idx_lines)
-            if fk_lines:
-                lines.append(f"-- {self._t('section.foreign_keys')}:")
-                lines.extend(fk_lines)
-            if cmt_lines:
-                lines.append(f"-- {self._t('section.comments')}:")
-                lines.extend(cmt_lines)
-            lines.append("")
+            drops = [
+                self._drop_fk_sql(td.table_name, fk)
+                for fk in td.fk_diffs
+                if fk.status != "added" and (td.table_name.lower(), fk.fk_name.lower()) not in self._dropped_fks
+            ]
+            lines.extend(self._table_block(td, [("section.foreign_keys", drops)]))
+        for td in tables:
+            lines.extend(self._render_modified_table(td))
+        for td in tables:
+            adds = [
+                line for fk in td.fk_diffs if fk.status != "removed" for line in self._add_fk_sql(td.table_name, fk)
+            ]
+            lines.extend(self._table_block(td, [("section.foreign_keys", adds)]))
         return lines
+
+    def _table_block(self, td: TableDiff, sections: list[tuple[str, list[str]]]) -> list[str]:
+        """``-- Tabla: x`` y sus apartados con contenido; nada si no hay ninguno."""
+        lines: list[str] = []
+        for key, content in sections:
+            if content:
+                lines += [f"-- {self._t(key)}:", *content]
+        return [f"-- {self._t('sql.table', table=td.table_name)}", *lines, ""] if lines else []
+
+    def _render_modified_table(self, td: TableDiff) -> list[str]:
+        table = td.table_name
+        kept_indexes = [i for i in td.index_diffs if i.status == "removed" or self._index_statement(i, table)]
+        manual_indexes = [i for i in td.index_diffs if i not in kept_indexes]
+        drop_indexes = [self._drop_index_sql(i, table) for i in kept_indexes if i.status != "added"]
+        create_indexes = [f"{self._index_statement(i, table)};" for i in kept_indexes if i.status != "removed"]
+        create_indexes += [line for i in manual_indexes for line in self._manual_index(i, table)]
+        drop_checks, add_checks = self._render_constraint_diffs(td)
+        return self._table_block(
+            td,
+            [
+                ("section.indexes", drop_indexes),
+                ("section.constraints", drop_checks),
+                ("section.columns", self._render_column_diffs(td)),
+                ("section.constraints", add_checks),
+                ("section.indexes", create_indexes),
+                ("section.comments", self._render_comment_diffs(td)),
+            ],
+        )
 
     # ------------------------------------------------------------------
     # Acceso al Inspector origen
@@ -524,13 +634,18 @@ class SqlDiffReporter:
         return self._source_tables
 
     def _prefetch_source(self, names: list[str]) -> None:
-        """Precarga columnas, PK, FKs e índices de las tablas nuevas con una consulta por tipo (no una por tabla)."""
+        """Precarga lo que hay que leer del origen con una consulta por tipo (no una por tabla)."""
+        if not names or self._source is None:
+            return
+        self._source.details = schema_details(
+            self._source.inspector, self._source_schema, names, kinds=(Kind.COLUMNS, Kind.INDEXES, Kind.CHECKS)
+        )
         try:
             self._source_tables = prefetch_table_metadata(
                 cast("Inspector", self._source_inspector),
                 self._source_schema,
                 names,
-                kinds=("columns", "pk", "fks", "indexes"),
+                kinds=("columns", "pk", "fks", "indexes", "comments"),
             )
         except (OperationalError, DatabaseError, NotImplementedError) as exc:
             self.logger.warning("Inspector: no se pudo precargar el origen (se lee tabla a tabla): %s", exc)
@@ -626,40 +741,47 @@ class SqlDiffReporter:
         """
         return str(col.get("type", "TEXT"))
 
-    def _render_col_definition(self, col: ReflectedColumn) -> str:
-        """Genera la línea de definición de columna para un ``CREATE TABLE``.
+    def _source_definition(self, table: str, col: ReflectedColumn) -> tuple[ColumnDefinition, list[str]]:
+        """Definición de una columna del origen para el motor destino, y los avisos de lo que no se traslada.
 
-        Formato: ``  nombre TIPO [NOT NULL] [DEFAULT valor]``
+        En el mismo motor va completa. Entre motores distintos, el tipo es el de SQLAlchemy (hay que revisarlo) y una
+        columna calculada queda como normal, con un aviso: su expresión es del otro motor.
         """
-        name: str = self._quote(col["name"])
-        col_type: str = self._format_col_type(col)
-        nullable: bool = col.get("nullable", True)
-        default: str | None = col.get("default")
-
-        parts: list[str] = [f"  {name} {col_type}"]
-        if not nullable:
-            parts.append(self._NOT_NULL)
-        if default is not None and str(default).strip().upper() not in ("", "NONE"):
-            parts.append(f"DEFAULT {default}")
-        return " ".join(parts)
+        source = cast("Side", self._source)
+        meta = source.columns(table).get(col["name"].lower())
+        names = [c["name"] for c in self._fetch_source_columns(table)]
+        definition = column_definition(
+            col,
+            meta,
+            source.engine,
+            schema=source.own_schema,
+            check=column_checks(source, table, names).get(col["name"].lower()),
+        )
+        if self._same_engine:
+            return definition, []
+        plain = replace(
+            definition,
+            type=_COLLATE.sub("", self._format_col_type(col)),
+            generated=None,
+            on_update=None,
+            extra=None,
+            check=None,
+        )
+        if definition.generated is None:
+            return plain, []
+        text = self._t("sql.generated_not_portable", table=table, column=col["name"], expression=definition.generated)
+        return plain, _commented(text)
 
     def _get_col_type_for_modify(self, table: str, col: str) -> str:
-        """Devuelve el tipo real de la columna *col* en la tabla *table* origen.
-
-        Consulta ``_fetch_source_columns`` (con caché) para obtener el tipo
-        SQLAlchemy real.  Devuelve el placeholder ``<TIPO>`` cuando el Inspector
-        no está disponible o la columna no se encuentra.
-
-        Usado por ``_render_nullable_diff`` y ``_render_default_diff`` para
-        generar ``MODIFY COLUMN col TIPO [NOT NULL/DEFAULT ...]`` en los dialectos
-        que requieren el tipo completo (MariaDB/MySQL, Oracle).
-        """
+        """Tipo en el origen de una columna cuyo tipo no cambia; ``<TIPO>`` si no se puede leer."""
         if self._source_inspector is not None:
-            cols = self._fetch_source_columns(table)
-            col_info = next((c for c in cols if c["name"] == col), None)
+            col_info = self._source_column(table, col)
             if col_info is not None:
                 return self._format_col_type(col_info)
         return self._type_placeholder
+
+    def _source_column(self, table: str, col: str) -> ReflectedColumn | None:
+        return next((c for c in self._fetch_source_columns(table) if c["name"] == col), None)
 
     def _render_create_table_from_inspector(self, table_name: str) -> list[str]:
         """Genera un ``CREATE TABLE`` completo para *table_name* usando el Inspector.
@@ -689,49 +811,101 @@ class SqlDiffReporter:
         prefix: str = self._CREATE_TABLE_PREFIX.get(self._dialect, self._CREATE_TABLE_PREFIX["generic"])
 
         lines: list[str] = [f"{prefix.format(table=self._quote(table_name))} ("]
-        col_defs: list[str] = [self._render_col_definition(col) for col in cols]
+        warnings: list[str] = []
+        col_defs: list[str] = []
+        for col in cols:
+            definition, notes = self._source_definition(table_name, col)
+            col_defs.append(f"  {self._quote(col['name'])} {render_definition(definition, self._dialect)}")
+            warnings.extend(notes)
 
         if pk_cols:
             quoted_pk_cols = ", ".join(self._quote(c) for c in pk_cols)
             col_defs.append(f"  PRIMARY KEY ({quoted_pk_cols})")
 
-        col_defs.extend(self._build_fk_definitions(fks))
-        lines.extend(self._build_column_definitions_lines(col_defs))
+        fk_defs, fk_notes = self._build_fk_definitions(fks)
+        check_defs, check_notes = self._build_check_definitions(table_name, [c["name"] for c in cols])
+        lines.extend(self._build_column_definitions_lines(col_defs + fk_defs + check_defs))
         lines.append(");")
-        lines.extend(self._build_secondary_indexes_lines(indexes, table_name))
+        lines.extend(self._build_secondary_indexes_lines(indexes, table_name, [c["name"] for c in cols]))
+        lines.extend(self._new_table_comments(table_name, cols))
 
-        return lines
+        return [*warnings, *fk_notes, *check_notes, *lines]
 
-    def _build_fk_definitions(self, fks: list[ReflectedForeignKeyConstraint]) -> list[str]:
-        """Construye las definiciones de FOREIGN KEY para la tabla.
+    def _build_check_definitions(self, table: str, columns: list[str]) -> tuple[list[str], list[str]]:
+        """``CHECK`` de una tabla nueva: en el ``CREATE TABLE`` o, si son de otro motor, como aviso."""
+        source = cast("Side", self._source)
+        column_level = column_checks(source, table, columns)
+        defs: list[str] = []
+        notes: list[str] = []
+        for check in source.checks(table):
+            if check.name.lower() in column_level:
+                continue  # va en la definición de la columna
+            expression = unqualify(check.expression.strip(), source.own_schema)
+            text = expression if expression.startswith("CHECK ") else f"CHECK ({expression})"
+            if self._same_engine:
+                defs.append(f"  {self._constraint_prefix(check.name)}{text}")
+            else:
+                notes += _commented(self._t("sql.check_not_portable", table=table, name=check.name, definition=text))
+        return defs, notes
 
-        Normaliza cada FK extraído del Inspector: valida que tenga columnas
-        origen, tabla referenciada y genera línea ``CONSTRAINT … FOREIGN KEY``
-        apropiada.
+    def _new_table_comments(self, table: str, cols: list[ReflectedColumn]) -> list[str]:
+        """Comentarios de una tabla nueva y de sus columnas (en MySQL/MariaDB, los de columna van en su definición)."""
+        source = cast("Side", self._source)
+        if source.details is None:
+            return []
+        comments: list[tuple[str | None, str]] = [(None, self._source_meta().get("comments", table))]
+        if self._dialect not in MYSQL_ENGINES:
+            comments += [(c["name"], str(c.get("comment") or "")) for c in cols]
+        return [line for column, text in comments if text for line in self._comment_sql(table, column, text)]
+
+    def _constraint_prefix(self, name: str | None) -> str:
+        """``CONSTRAINT nombre `` o nada si no tiene nombre o lo puso el motor (se repetiría en el mismo schema)."""
+        return f"CONSTRAINT {self._quote(name)} " if name and not _GENERATED_CONSTRAINT.match(name) else ""
+
+    def _fk_actions(self, table: str, on_delete: str, on_update: str) -> tuple[str, list[str]]:
+        """`` ON DELETE … ON UPDATE …`` que admite el motor, y un aviso con lo que no admite."""
+        supported = {
+            "sqlserver": ({"CASCADE", "SET NULL", "SET DEFAULT"}, {"CASCADE", "SET NULL", "SET DEFAULT"}),
+            "oracle": ({"CASCADE", "SET NULL"}, set()),
+        }.get(self._dialect)
+        sql = ""
+        notes: list[str] = []
+        for position, (event, action) in enumerate((("DELETE", on_delete), ("UPDATE", on_update))):
+            if not action or (supported and action == "RESTRICT"):
+                continue  # sin acción, o RESTRICT donde es lo que hace NO ACTION
+            if supported and action not in supported[position]:
+                notes.append(f"-- {self._t('sql.fk_action_unsupported', table=table, action=f'ON {event} {action}')}")
+            else:
+                sql += f" ON {event} {action}"
+        return sql, notes
+
+    def _build_fk_definitions(self, fks: list[ReflectedForeignKeyConstraint]) -> tuple[list[str], list[str]]:
+        """Definiciones de FOREIGN KEY de una tabla nueva, con sus acciones, y los avisos de lo que no se admite.
+
+        Omite las FK sin columnas origen o sin tabla referenciada.
         """
         fk_defs: list[str] = []
+        notes: list[str] = []
         for fk in fks:
             constrained = fk.get("constrained_columns") or []
             ref_table = fk.get("referred_table", "")
             ref_cols = fk.get("referred_columns") or []
-            fk_name = fk.get("name", "")
 
             if not constrained or not ref_table:
                 continue
 
             constrained_str = ", ".join(self._quote(c) for c in constrained)
-            ref_table_q = self._quote(ref_table)
             ref_cols_str = f" ({', '.join(self._quote(c) for c in ref_cols)})" if ref_cols else ""
-
-            if fk_name:
-                fk_name_q = self._quote(fk_name)
-                fk_defs.append(
-                    f"  CONSTRAINT {fk_name_q} FOREIGN KEY ({constrained_str}) REFERENCES {ref_table_q}{ref_cols_str}",
-                )
-            else:
-                fk_defs.append(f"  FOREIGN KEY ({constrained_str}) REFERENCES {ref_table_q}{ref_cols_str}")
-
-        return fk_defs
+            options = fk.get("options")
+            options = options if isinstance(options, dict) else {}
+            on_delete, on_update = (str(options.get(k) or "").upper() for k in ("ondelete", "onupdate"))
+            actions, fk_notes = self._fk_actions(str(fk.get("name") or ref_table), on_delete, on_update)
+            notes.extend(fk_notes)
+            fk_defs.append(
+                f"  {self._constraint_prefix(fk.get('name'))}FOREIGN KEY ({constrained_str}) "
+                f"REFERENCES {self._quote(ref_table)}{ref_cols_str}{actions}"
+            )
+        return fk_defs, notes
 
     @staticmethod
     def _build_column_definitions_lines(col_defs: list[str]) -> list[str]:
@@ -745,24 +919,41 @@ class SqlDiffReporter:
             lines.append(f"{col_def}{sep}")
         return lines
 
-    def _build_secondary_indexes_lines(self, indexes: list[ReflectedIndex], table_name: str) -> list[str]:
-        """Genera las sentencias ``CREATE INDEX`` para índices secundarios.
+    def _build_secondary_indexes_lines(
+        self, indexes: list[ReflectedIndex], table_name: str, columns: list[str]
+    ) -> list[str]:
+        """Sentencias ``CREATE INDEX`` de los índices secundarios de una tabla nueva.
 
-        Excluye índices sin nombre o sin columnas (típicamente FK implícitos o PK).
+        Excluye índices sin nombre o sin columnas (típicamente FK implícitos o PK). Los que no se pueden escribir enteros
+        para el motor destino quedan comentados.
         """
+        source = cast("Side", self._source)
+        metas = source.indexes(table_name)
         lines: list[str] = []
-        table_q = self._quote(table_name)
-        for idx in indexes:
-            idx_name = idx.get("name", "")
-            idx_cols: list[str] = [c for c in (idx.get("column_names") or []) if c]
-
-            if not idx_name or not idx_cols:
+        for idx in source.all_indexes(table_name, indexes):
+            if not idx.get("name") or not idx.get("column_names"):
                 continue
-
-            unique = "UNIQUE " if idx.get("unique", False) else ""
-            cols_str = ", ".join(self._quote(c) for c in idx_cols)
-            lines.append(f"CREATE {unique}INDEX {self._quote(idx_name)} ON {table_q} ({cols_str});")
-
+            info = index_info(
+                idx,
+                metas.get(str(idx["name"]).lower()),
+                table=table_name,
+                columns=columns,
+                engine=source.engine,
+                schema=source.own_schema,
+                quote=source.quote,
+            )
+            diff = IndexDiff(
+                index_name=info.name,
+                table_name=table_name,
+                status="added",
+                source_columns=info.columns,
+                source_unique=info.unique,
+                source_descending=info.descending,
+                source_definition=info.definition,
+                source_engine_specific=info.engine_specific,
+            )
+            statement = self._index_statement(diff, table_name)
+            lines.extend([f"{statement};"] if statement else self._manual_index(diff, table_name))
         return lines
 
     def _render_added_table_placeholder(self, table_name: str, reason: str = "") -> list[str]:
@@ -793,24 +984,19 @@ class SqlDiffReporter:
         ``NOT NULL`` sin ``DEFAULT``, ya que el statement fallará en una tabla
         que ya contenga filas.
         """
-        col_type: str = self._format_col_type(col_info)
         nullable: bool = col_info.get("nullable", True)
         default: str | None = col_info.get("default")
-        has_default: bool = default is not None and str(default).strip().upper() not in ("", "NONE")
-
-        definition_parts: list[str] = [col_type]
-        if not nullable:
-            definition_parts.append(self._NOT_NULL)
-        if has_default:
-            definition_parts.append(f"DEFAULT {default}")
-
-        definition: str = " ".join(definition_parts)
+        column, notes = self._source_definition(table, col_info)
+        has_value: bool = (default is not None and str(default).strip().upper() not in ("", "NONE")) or bool(
+            column.generated or column.identity
+        )
+        definition: str = render_definition(column, self._dialect)
         tpl: str = self._ADD_COLUMN.get(self._dialect, self._ADD_COLUMN["generic"])
 
-        lines: list[str] = []
-        if not nullable and not has_default:
+        lines: list[str] = notes
+        if not nullable and not has_value:
             lines.append(f"-- {self._t('sql.not_null_no_default', column=col_name)}")
-        if self._dialect == "sqlite" and not nullable:
+        if self._dialect == "sqlite" and not nullable and not has_value:
             lines.append(f"-- {self._t('sql.sqlite_add_not_null')}")
         lines.append(tpl.format(table=self._quote(table), col=self._quote(col_name), definition=definition))
         return lines
@@ -819,11 +1005,198 @@ class SqlDiffReporter:
     # Diferencias de columna
     # ------------------------------------------------------------------
 
-    def _render_column_diffs(self, table: str, col_diffs: tuple[ColumnDiff, ...]) -> list[str]:
+    def _render_column_diffs(self, td: TableDiff) -> list[str]:
+        """Cambios de las columnas de una tabla.
+
+        En MariaDB/MySQL y SQL Server los atributos de una columna se cambian juntos, porque su sentencia redefine la
+        columna; en el resto, uno a uno.
+        """
         lines: list[str] = []
-        for cd in col_diffs:
-            lines.extend(self._render_single_column_diff(table, cd))
+        grouped: dict[str, list[ColumnDiff]] = {}
+        together = self._dialect in MYSQL_ENGINES or self._dialect == "sqlserver"
+        for cd in td.column_diffs:
+            if not together or cd.attribute not in ("type", "nullable", "default", "generated", "on_update"):
+                lines.extend(self._render_single_column_diff(td.table_name, cd))
+            else:
+                grouped.setdefault(cd.column_name, []).append(cd)
+        if self._dialect in MYSQL_ENGINES:
+            return lines + self._render_mysql_columns(td, grouped)
+        for column, diffs in grouped.items():
+            lines.extend(self._render_mssql_column(td, column, {d.attribute: d for d in diffs}))
         return lines
+
+    def _target_definition(self, td: TableDiff, column: str) -> ColumnDefinition | None:
+        """Definición de la columna en el destino, si el diff la trae."""
+        return next((d for d in td.target_columns if d.column_name.lower() == column.lower()), None)
+
+    # ── MariaDB/MySQL: un MODIFY COLUMN por columna ──────────────────────────
+
+    def _render_mysql_columns(self, td: TableDiff, grouped: dict[str, list[ColumnDiff]]) -> list[str]:
+        """``MODIFY COLUMN`` con la definición completa del destino y todos los cambios de la columna encima (C-1).
+
+        Lo que ``MODIFY COLUMN`` no nombra se pierde: con una sentencia por atributo, la segunda deshacía la primera y
+        desaparecían el ``DEFAULT``, el comentario, ``AUTO_INCREMENT`` o la intercalación.
+        """
+        gone_or_new = self._existence_columns(td)
+        changes: dict[str, dict[str, object]] = {column: {} for column in grouped}
+        lines: list[str] = []
+        for column, diffs in grouped.items():
+            for cd in diffs:
+                if cd.attribute == "generated" and not self._can_change_generated(td.table_name, cd):
+                    lines.extend(self._manual_attribute(td.table_name, cd))
+                else:
+                    changes[column].update(self._mysql_change(cd))
+        for cm in td.comment_diffs:
+            if cm.column_name and cm.column_name.lower() not in gone_or_new:
+                changes.setdefault(cm.column_name, {})["comment"] = cm.source_comment or None
+        if self._writes_expressions(td.table_name):
+            for ck in td.constraint_diffs:
+                if ck.column_name and ck.column_name.lower() not in gone_or_new:
+                    changes.setdefault(ck.column_name, {})["check"] = ck.source_definition or None
+        for column, change in changes.items():
+            if change:
+                lines.extend(self._mysql_modify(td, column, change))
+        return lines
+
+    @staticmethod
+    def _mysql_change(cd: ColumnDiff) -> dict[str, object]:
+        if cd.attribute == "nullable":
+            return {"nullable": cd.source_value.upper() in ("YES", "TRUE", "1", "NULL")}
+        if cd.attribute == "default":
+            return {"default": None if cd.source_value.upper() in ("NONE", "NULL", "") else cd.source_value}
+        if cd.attribute == "type":
+            return {"type": cd.source_value}
+        return {cd.attribute: cd.source_value or None}
+
+    def _mysql_modify(self, td: TableDiff, column: str, change: dict[str, object]) -> list[str]:
+        table_q, col_q = self._quote(td.table_name), self._quote(column)
+        current = self._target_definition(td, column)
+        if current is None:
+            known = ColumnDefinition(column, self._get_col_type_for_modify(td.table_name, column))
+            partial_sql = render_definition(replace(known, **change), self._dialect, explicit_null="nullable" in change)  # type: ignore[arg-type]
+            if "comment" in change and not change["comment"]:
+                partial_sql += " COMMENT ''"
+            return [
+                f"-- {self._t('sql.no_target_definition', table=td.table_name, column=column)}",
+                *_commented(f"ALTER TABLE {table_q} MODIFY COLUMN {col_q} {partial_sql};"),
+            ]
+        new = render_definition(replace(current, **change), self._dialect, explicit_null=True)  # type: ignore[arg-type]
+        return [f"-- {self._t('sql.column_change', column=column, attributes=', '.join(change))}",
+                f"ALTER TABLE {table_q} MODIFY COLUMN {col_q} {new};"]  # fmt: skip
+
+    # ── SQL Server: ALTER COLUMN con tipo y nulabilidad ──────────────────────
+
+    def _render_mssql_column(self, td: TableDiff, column: str, diffs: dict[str, ColumnDiff]) -> list[str]:
+        """``ALTER COLUMN`` con tipo y ``NULL``/``NOT NULL`` (sin él, la columna pasa a admitir nulos) (C-17).
+
+        Un ``DEFAULT`` impide cambiar el tipo: se quita antes y se vuelve a crear después.
+        """
+        table, lines = td.table_name, list[str]()
+        if "generated" in diffs:
+            return self._render_generated_diff(table, diffs["generated"])
+        current = self._target_definition(td, column)
+        redefine = "type" in diffs or "nullable" in diffs
+        default = current.default if current else None
+        if "default" in diffs:
+            value = diffs["default"].source_value
+            default = None if value.upper() in ("NONE", "NULL", "") else value
+        touch_default = "default" in diffs or (redefine and current is not None and current.default is not None)
+        if touch_default:
+            lines.extend(self._mssql_drop_default_sql(table, column))
+        if redefine:
+            lines.extend(self._mssql_alter_column(td, column, diffs, current))
+        if touch_default and default is not None:
+            df_name: str = self._quote(f"DF_{table}_{column}")
+            lines.append(
+                f"ALTER TABLE {self._quote(table)} ADD CONSTRAINT {df_name} DEFAULT {default} FOR {self._quote(column)};"
+            )
+        return lines
+
+    def _mssql_alter_column(
+        self, td: TableDiff, column: str, diffs: dict[str, ColumnDiff], current: ColumnDefinition | None
+    ) -> list[str]:
+        table = td.table_name
+        known = (
+            self._source_column(table, column) if current is None else None
+        )  # lo que no cambia es igual en el origen
+        change = ""
+        if "type" in diffs:
+            cd = diffs["type"]
+            col_type = cd.source_value
+            change = "  -- " + self._t("sql.type_change", column=column, old=repr(cd.target_value), new=repr(col_type))
+        else:
+            col_type = current.type if current else self._get_col_type_for_modify(table, column)
+        nullable: bool | None = current.nullable if current else (known["nullable"] if known else None)
+        if "nullable" in diffs:
+            nullable = diffs["nullable"].source_value.upper() in ("YES", "TRUE", "1", "NULL")
+        statement = f"ALTER TABLE {self._quote(table)} ALTER COLUMN {self._quote(column)} {col_type}"
+        if nullable is None:
+            return [
+                f"-- {self._t('sql.mssql_alter_needs_null', table=table, column=column)}",
+                *_commented(f"{statement};{change}"),
+            ]
+        lines: list[str] = []
+        if col_type == self._type_placeholder:
+            lines.append(
+                f"-- {self._t('sql.mssql_alter_needs_type', placeholder=col_type, table=table, column=column)}"
+            )
+        return [*lines, f"{statement} {'NULL' if nullable else self._NOT_NULL};{change}"]
+
+    # ── Columnas calculadas ──────────────────────────────────────────────────
+
+    def _writes_expressions(self, table: str) -> bool:
+        """Si una expresión del origen se puede escribir en el script: mismo motor y no solo distinta por la versión."""
+        return self._same_engine and table not in self._review_tables
+
+    def _can_change_generated(self, table: str, cd: ColumnDiff) -> bool:
+        """Solo si es calculada en los dos lados y se guarda igual: en los demás casos se perderían datos."""
+        return (
+            self._writes_expressions(table)
+            and bool(cd.source_value and cd.target_value)
+            and cd.source_value.rpartition(" ")[2] == cd.target_value.rpartition(" ")[2]
+        )
+
+    def _manual_attribute(self, table: str, cd: ColumnDiff) -> list[str]:
+        """Cambio que el script no hace: comentario con los dos valores."""
+        text = self._t(
+            "sql.attribute_change",
+            attribute=cd.attribute,
+            table=table,
+            column=cd.column_name,
+            old=repr(cd.target_value),
+            new=repr(cd.source_value),
+        )
+        return [f"-- {text}"]
+
+    def _render_generated_diff(self, table: str, cd: ColumnDiff) -> list[str]:
+        """Cambio de la expresión de una columna calculada (MariaDB/MySQL la cambian con ``MODIFY COLUMN``)."""
+        table_q, col_q = self._quote(table), self._quote(cd.column_name)
+        expression, _, storage = cd.source_value.rpartition(" ")
+        if self._dialect == "postgresql" and self._same_engine and not cd.source_value:
+            return [f"ALTER TABLE {table_q} ALTER COLUMN {col_q} DROP EXPRESSION;"]  # conserva los valores
+        if not self._can_change_generated(table, cd):
+            return self._manual_attribute(table, cd)
+        if self._dialect == "postgresql":
+            return [
+                f"-- {self._t('sql.pg_set_expression')}",
+                f"ALTER TABLE {table_q} ALTER COLUMN {col_q} SET EXPRESSION AS {expression};",
+            ]
+        if self._dialect == "oracle":
+            return [f"ALTER TABLE {table_q} MODIFY ({col_q} GENERATED ALWAYS AS {expression} VIRTUAL);"]
+        if self._dialect == "sqlserver":  # no hay ALTER: se recrea, y falla sin cambiar nada si algo depende de ella
+            persisted = " PERSISTED" if storage == "STORED" else ""
+            return [
+                f"ALTER TABLE {table_q} DROP COLUMN {col_q};",
+                "GO",
+                f"ALTER TABLE {table_q} ADD {col_q} AS {expression}{persisted};",
+                "GO",
+            ]
+        return self._manual_attribute(table, cd)
+
+    @classmethod
+    def _existence_columns(cls, td: TableDiff) -> set[str]:
+        """Columnas (en minúsculas) que se añaden o se quitan: su definición ya lo dice todo."""
+        return {c.column_name.lower() for c in td.column_diffs if c.attribute == "existence"}
 
     def _render_single_column_diff(self, table: str, cd: ColumnDiff) -> list[str]:
         col: str = cd.column_name
@@ -844,23 +1217,16 @@ class SqlDiffReporter:
         if cd.attribute == "default":
             return self._render_default_diff(table, col, cd)
 
+        if cd.attribute == "generated":
+            return self._render_generated_diff(table, cd)
+
         if cd.attribute == "primary_key":
             return [
                 f"-- {self._t('sql.pk_changed', table=table, column=col, old=repr(cd.target_value), new=repr(cd.source_value))}",
                 f"-- {self._t('sql.pk_manual')}",
             ]
 
-        return [
-            "-- "
-            + self._t(
-                "sql.attribute_change",
-                attribute=cd.attribute,
-                table=table,
-                column=col,
-                old=repr(cd.target_value),
-                new=repr(cd.source_value),
-            ),
-        ]
+        return self._manual_attribute(table, cd)
 
     def _render_existence_diff(self, table: str, col: str, cd: ColumnDiff) -> list[str]:
         """Genera SQL para cambios de existencia de columna (ADD/DROP).
@@ -884,44 +1250,27 @@ class SqlDiffReporter:
                 f"{self._t('sql.placeholder.source_type')};  -- {self._t('sql.review_type')}",
             ]
         if src_absent:
-            # Columna existe en target, no en source → DROP
-            return [f"ALTER TABLE {self._quote(table)} DROP COLUMN {self._quote(col)};"]
+            # Columna existe en target, no en source → DROP (en SQL Server, su DEFAULT lo impide: se quita antes)
+            drop_default = self._mssql_drop_default_sql(table, col) if self._dialect == "sqlserver" else []
+            return [*drop_default, f"ALTER TABLE {self._quote(table)} DROP COLUMN {self._quote(col)};"]
         return [
             f"-- {self._t('sql.unexpected_existence', column=col, old=repr(cd.source_value), new=repr(cd.target_value))}"
         ]
 
     def _render_nullable_diff(self, table: str, col: str, cd: ColumnDiff) -> list[str]:
-        """Genera cláusula NOT NULL / NULL para cambio de nulabilidad.
+        """Cambio de nulabilidad en PostgreSQL, Oracle, SQLite y ``generic``.
 
-        Para MariaDB/MySQL y Oracle, ``MODIFY COLUMN`` requiere el tipo completo.
-        Si ``source_inspector`` está disponible se usa el tipo real obtenido vía
-        ``_get_col_type_for_modify``; en caso contrario se emite ``<TIPO>`` como
-        placeholder que el operador debe completar antes de ejecutar.
+        Oracle admite ``MODIFY (col [NOT] NULL)`` sin el tipo; se añade el del origen si se puede leer.
         """
         target_null: bool = cd.source_value.upper() in ("YES", "TRUE", "1", "NULL")
         null_kw: str = "NULL" if target_null else self._NOT_NULL
         table_q, col_q = self._quote(table), self._quote(col)
 
-        if self._dialect in ("mariadb", "mysql"):
-            col_type: str = self._get_col_type_for_modify(table, col)
-            return [f"ALTER TABLE {table_q} MODIFY COLUMN {col_q} {col_type} {null_kw};"]
-
         if self._dialect == "oracle":
-            col_type = self._get_col_type_for_modify(table, col)
+            col_type = self._type_placeholder if self._same_engine else self._get_col_type_for_modify(table, col)
             if col_type != self._type_placeholder:
                 return [f"ALTER TABLE {table_q} MODIFY ({col_q} {col_type} {null_kw});"]
             return [f"ALTER TABLE {table_q} MODIFY ({col_q} {null_kw});"]
-
-        if self._dialect == "sqlserver":
-            # T-SQL no tiene SET/DROP NOT NULL: ALTER COLUMN exige el tipo completo.
-            col_type = self._get_col_type_for_modify(table, col)
-            lines: list[str] = []
-            if col_type == self._type_placeholder:
-                lines.append(
-                    f"-- {self._t('sql.mssql_alter_needs_type', placeholder=col_type, table=table, column=col)}"
-                )
-            lines.append(f"ALTER TABLE {table_q} ALTER COLUMN {col_q} {col_type} {null_kw};")
-            return lines
 
         if self._dialect == "sqlite":
             return [f"{self._sqlite_rebuild_note} — {table}.{col}: {null_kw}"]
@@ -932,38 +1281,18 @@ class SqlDiffReporter:
         return [f"ALTER TABLE {table_q} ALTER COLUMN {col_q} SET NOT NULL;"]
 
     def _render_default_diff(self, table: str, col: str, cd: ColumnDiff) -> list[str]:
-        """Genera cláusula de cambio de DEFAULT — dialect-aware.
+        """Cambio de ``DEFAULT`` en PostgreSQL, Oracle, SQLite y ``generic``.
 
-        MariaDB/MySQL requieren ``MODIFY COLUMN col TIPO DEFAULT val`` (el tipo
-        es obligatorio en la sintaxis MODIFY).  Oracle usa ``MODIFY (col DEFAULT val)``.
-        El resto usa ``ALTER COLUMN col SET/DROP DEFAULT``.
-
-        Si ``source_inspector`` está disponible se obtiene el tipo real para
-        MariaDB/MySQL.  Sin inspector se emite ``<TIPO>`` como placeholder.
+        Oracle usa ``MODIFY (col DEFAULT val)``; el resto, ``ALTER COLUMN col SET/DROP DEFAULT``.
         """
         src_default: str = cd.source_value
         is_drop: bool = src_default.upper() in ("NONE", "NULL", "")
         table_q, col_q = self._quote(table), self._quote(col)
 
-        if self._dialect in ("mariadb", "mysql"):
-            col_type: str = self._get_col_type_for_modify(table, col)
-            if is_drop:
-                return [f"ALTER TABLE {table_q} MODIFY COLUMN {col_q} {col_type};  -- {self._t('sql.default_removed')}"]
-            return [f"ALTER TABLE {table_q} MODIFY COLUMN {col_q} {col_type} DEFAULT {src_default};"]
-
         if self._dialect == "oracle":
             if is_drop:
                 return [f"ALTER TABLE {table_q} MODIFY ({col_q} DEFAULT NULL);"]
             return [f"ALTER TABLE {table_q} MODIFY ({col_q} DEFAULT {src_default});"]
-
-        if self._dialect == "sqlserver":
-            # En T-SQL el DEFAULT es un constraint con nombre (a menudo generado por el sistema): se elimina el
-            # actual y, si el origen tiene DEFAULT, se crea uno nuevo.
-            lines: list[str] = self._mssql_drop_default_sql(table, col)
-            if not is_drop:
-                df_name: str = self._quote(f"DF_{table}_{col}")
-                lines.append(f"ALTER TABLE {table_q} ADD CONSTRAINT {df_name} DEFAULT {src_default} FOR {col_q};")
-            return lines
 
         if self._dialect == "sqlite":
             change: str = "DROP DEFAULT" if is_drop else f"DEFAULT {src_default}"
@@ -978,61 +1307,75 @@ class SqlDiffReporter:
     # Diferencias de índice
     # ------------------------------------------------------------------
 
-    def _render_index_diffs(self, table: str, idx_diffs: tuple[IndexDiff, ...]) -> list[str]:
-        lines: list[str] = []
-        for idx in idx_diffs:
-            lines.extend(self._render_single_index_diff(table, idx))
-        return lines
+    def _index_statement(self, idx: IndexDiff, table: str) -> str:
+        """``CREATE INDEX`` del índice del origen; ``""`` si no se puede escribir entero para el motor destino (C-2)."""
+        if idx.source_engine_specific:
+            return idx.source_definition if self._writes_expressions(table) else ""
+        if not idx.source_columns:
+            return ""  # diff sin las expresiones (de una versión anterior): se crearía otro índice
+        unique: Literal["UNIQUE ", ""] = "UNIQUE " if idx.source_unique else ""
+        descending = {c.strip() for c in idx.source_descending.split(",")}
+        cols = ", ".join(
+            f"{self._quote(c.strip())}{' DESC' if c.strip() in descending else ''}"
+            for c in idx.source_columns.split(",")
+        )
+        return f"CREATE {unique}INDEX {self._quote(idx.index_name)} ON {self._quote(table)} ({cols})"
 
-    def _render_single_index_diff(self, table: str, idx: IndexDiff) -> list[str]:
-        if idx.status == "removed":
-            # Índice existe en target, no en source → DROP en target
-            return [self._drop_index_sql(idx.index_name, table)]
-
-        if idx.status == "added":
-            # Índice existe en source, no en target → CREATE en target
-            return [self._create_index_sql(idx, table)]
-
-        # modified → DROP + CREATE con nueva definición
+    def _manual_index(self, idx: IndexDiff, table: str) -> list[str]:
+        """Aviso para crear a mano un índice que el script no puede escribir; el del destino, si lo hay, no se toca."""
+        definition = idx.source_definition or f"({idx.source_columns or self._t('sql.placeholder.columns')})"
         return [
-            self._drop_index_sql(idx.index_name, table),
-            self._create_index_sql(idx, table),
+            f"-- {self._t('sql.index_manual', index=idx.index_name, table=table)}",
+            *_commented(f"{definition};"),
         ]
 
-    def _create_index_sql(self, idx: IndexDiff, table: str) -> str:
-        unique: Literal["UNIQUE ", ""] = "UNIQUE " if idx.source_unique else ""
-        joined_cols: str = idx.source_columns or idx.target_columns
-        cols: str = self._quote_columns(joined_cols) if joined_cols else self._t("sql.placeholder.columns")
-        return f"CREATE {unique}INDEX {self._quote(idx.index_name)} ON {self._quote(table)} ({cols});"
+    # ------------------------------------------------------------------
+    # Restricciones CHECK y clave primaria
+    # ------------------------------------------------------------------
+
+    def _render_constraint_diffs(self, td: TableDiff) -> tuple[list[str], list[str]]:
+        """``(DROP, ADD)`` de los ``CHECK`` de tabla; el orden de la clave primaria se avisa en el segundo."""
+        drops: list[str] = []
+        adds: list[str] = []
+        for ck in td.constraint_diffs:
+            if ck.constraint_type == "PRIMARY KEY":
+                adds.append(
+                    f"-- {self._t('sql.pk_order', table=td.table_name, old=ck.target_definition, new=ck.source_definition)}"
+                )
+                adds.append(f"-- {self._t('sql.pk_manual')}")
+                continue
+            if ck.column_name and self._dialect == "mariadb" and self._writes_expressions(td.table_name):
+                continue  # forma parte de la definición de la columna
+            if self._dialect == "sqlite" or (ck.status != "removed" and not self._writes_expressions(td.table_name)):
+                adds.extend(
+                    _commented(
+                        self._t(
+                            "sql.check_not_portable",
+                            table=td.table_name,
+                            name=ck.constraint_name,
+                            definition=ck.source_definition or f"DROP {ck.target_definition}",
+                        )
+                    )
+                )
+                continue
+            if ck.status != "added":
+                drops.append(self._alter_table_sql(td.table_name, self._drop_check_clause(ck)))
+            if ck.status != "removed":
+                prefix = self._constraint_prefix(ck.constraint_name)
+                adds.append(f"ALTER TABLE {self._quote(td.table_name)} ADD {prefix}CHECK {ck.source_definition};")
+        return drops, adds
+
+    def _drop_check_clause(self, ck: ConstraintDiff) -> str:
+        name = self._quote(ck.constraint_name)
+        return f"DROP CHECK {name}" if self._dialect == "mysql" else f"DROP CONSTRAINT {name}"
 
     # ------------------------------------------------------------------
     # Diferencias de Foreign Key
     # ------------------------------------------------------------------
 
-    def _render_fk_diffs(self, table: str, fk_diffs: tuple[ForeignKeyDiff, ...]) -> list[str]:
-        lines: list[str] = []
-        for fk in fk_diffs:
-            lines.extend(self._render_single_fk_diff(table, fk))
-        return lines
-
-    def _render_single_fk_diff(self, table: str, fk: ForeignKeyDiff) -> list[str]:
-        if fk.status == "removed":
-            # FK existe en target, no en source → DROP en target
-            return [self._alter_table_sql(table, self._drop_fk_clause(fk.fk_name))]
-
-        if fk.status == "added":
-            # FK existe en source, no en target → ADD en target
-            return [self._add_fk_sql(table, fk)]
-
-        # modified → DROP + ADD con nueva definición
-        return [
-            self._alter_table_sql(table, self._drop_fk_clause(fk.fk_name)),
-            self._add_fk_sql(table, fk),
-        ]
-
-    def _add_fk_sql(self, table: str, fk: ForeignKeyDiff) -> str:
+    def _add_fk_sql(self, table: str, fk: ForeignKeyDiff) -> list[str]:
         if self._dialect == "sqlite":
-            return f"{self._sqlite_rebuild_note} — {table}: ADD CONSTRAINT {fk.fk_name} FOREIGN KEY"
+            return [f"{self._sqlite_rebuild_note} — {table}: ADD CONSTRAINT {fk.fk_name} FOREIGN KEY"]
         cols: str = (
             self._quote_columns(fk.source_columns) if fk.source_columns else self._t("sql.placeholder.source_columns")
         )
@@ -1043,66 +1386,60 @@ class SqlDiffReporter:
         )
         ref_cols: str = self._quote_columns(fk.source_referred_columns)
         ref_part: str = f" ({ref_cols})" if ref_cols else ""
-        return (
-            f"ALTER TABLE {self._quote(table)} ADD CONSTRAINT {self._quote(fk.fk_name)} "
-            f"FOREIGN KEY ({cols}) REFERENCES {ref_table}{ref_part};"
-        )
+        actions, notes = self._fk_actions(table, fk.source_on_delete, fk.source_on_update)
+        return [
+            *notes,
+            f"ALTER TABLE {self._quote(table)} ADD {self._constraint_prefix(fk.fk_name)}"
+            f"FOREIGN KEY ({cols}) REFERENCES {ref_table}{ref_part}{actions};",
+        ]
 
     # ------------------------------------------------------------------
     # Diferencias de comentario
     # ------------------------------------------------------------------
 
-    def _render_comment_diffs(self, table: str, comment_diffs: tuple[CommentDiff, ...]) -> list[str]:
-        """Genera SQL de actualización de comentarios a partir de los ``CommentDiff``.
+    def _render_comment_diffs(self, td: TableDiff) -> list[str]:
+        """Comentarios de tabla y de columna que cambian.
 
-        Para cada ``CommentDiff``:
-        - ``column_name is None`` → comentario de tabla.
-        - ``column_name`` presente → comentario de columna.
-
-        Sintaxis generada por dialecto:
-
-        * ``generic/postgresql/oracle``: ``COMMENT ON TABLE/COLUMN … IS '…'``.
-        * ``mariadb/mysql`` tabla: ``ALTER TABLE … COMMENT = '…'``.
-        * ``mariadb/mysql`` columna: ``ALTER TABLE … MODIFY COLUMN col TIPO COMMENT '…'``
-          (tipo real si hay inspector; ``<TIPO>`` en caso contrario).
-        * ``sqlserver``: ``-- ⚠`` placeholder (no soporta ``COMMENT ON``).
-        * ``sqlite``: ``-- ⚠`` placeholder (no soporta ``COMMENT ON``).
+        Los de columna de MariaDB/MySQL van en su ``MODIFY COLUMN``. Los de una columna que se elimina no se escriben.
         """
+        dropped = {
+            c.column_name.lower()
+            for c in td.column_diffs
+            if c.attribute == "existence" and c.source_value in self._ABSENT_VALUES
+        }
         lines: list[str] = []
-        for cd in comment_diffs:
-            lines.extend(self._render_single_comment_diff(table, cd))
+        for cd in td.comment_diffs:
+            if cd.column_name is None or (self._dialect not in MYSQL_ENGINES and cd.column_name.lower() not in dropped):
+                lines.extend(self._comment_sql(td.table_name, cd.column_name, cd.source_comment))
         return lines
 
-    def _render_single_comment_diff(self, table: str, cd: CommentDiff) -> list[str]:
-        """Genera el SQL para un único ``CommentDiff``, dispatch por dialecto."""
-        comment: str = self._escape_sql_string(cd.source_comment, self._dialect)
+    def _comment_sql(self, table: str, column: str | None, text: str) -> list[str]:
+        """Sentencia que pone el comentario ``text`` a una tabla o columna.
+
+        * ``generic/postgresql/oracle``: ``COMMENT ON TABLE/COLUMN … IS '…'``.
+        * ``mariadb/mysql``: ``ALTER TABLE … COMMENT = '…'`` (solo tablas).
+        * ``sqlserver`` y ``sqlite``: ``-- ⚠`` placeholder (no soportan ``COMMENT ON``).
+        """
+        comment: str = self._escape_sql_string(text, self._dialect)
+        target: str = f"{table}.{column}" if column else table
 
         if self._dialect == "sqlite":
-            target: str = f"{table}.{cd.column_name}" if cd.column_name else table
             return [f"-- {self._t('sql.sqlite_no_comment', target=target)}"]
 
         if self._dialect == "sqlserver":
-            target = f"{table}.{cd.column_name}" if cd.column_name else table
             return [
                 f"-- {self._t('sql.mssql_comment', target=target)}",
-                f"-- {self._t('sql.new_comment', comment=repr(cd.source_comment))}",
+                f"-- {self._t('sql.new_comment', comment=repr(text))}",
             ]
 
         table_q = self._quote(table)
-        if self._dialect in ("mariadb", "mysql"):
-            if cd.column_name is None:
-                # Comentario de tabla
-                return [f"ALTER TABLE {table_q} COMMENT = '{comment}';"]
-            # Comentario de columna — requiere tipo
-            col_type = self._get_col_type_for_modify(table, cd.column_name)
-            return [
-                f"ALTER TABLE {table_q} MODIFY COLUMN {self._quote(cd.column_name)} {col_type} COMMENT '{comment}';"
-            ]
+        if self._dialect in MYSQL_ENGINES:
+            return [f"ALTER TABLE {table_q} COMMENT = '{comment}';"]
 
         # generic / postgresql / oracle → COMMENT ON
-        if cd.column_name is None:
+        if column is None:
             return [f"COMMENT ON TABLE {table_q} IS '{comment}';"]
-        return [f"COMMENT ON COLUMN {table_q}.{self._quote(cd.column_name)} IS '{comment}';"]
+        return [f"COMMENT ON COLUMN {table_q}.{self._quote(column)} IS '{comment}';"]
 
     @staticmethod
     def _escape_sql_string(value: str, dialect: str = "generic") -> str:
@@ -1167,31 +1504,31 @@ class SqlDiffReporter:
     # Vistas
     # ------------------------------------------------------------------
 
-    def _build_view_create_sql(self, view_name: str, raw_ddl: str, or_replace: bool = False) -> str:
-        """Genera el statement ``CREATE [OR REPLACE] VIEW`` a partir del DDL raw.
+    def _original(self, raw_ddl: str) -> str:
+        """Definición del origen para el script: la original, sin ``DEFINER`` ni el nombre del schema origen (C-5)."""
+        schema = self._source.own_schema if self._source else self._source_schema
+        return DdlNormalizer.map_code(DdlNormalizer.strip_definer(raw_ddl), lambda code: unqualify(code, schema))
 
-        1. Normaliza el DDL (strips ``DEFINER``, ``ALGORITHM``, ``SQL SECURITY``).
-        2. Extrae el cuerpo SELECT para evitar double-wrapping cuando el DDL ya
-           contiene el header ``CREATE … VIEW name AS``.
-        3. Reconstruye el header correcto según dialecto y ``or_replace``.
+    def _build_view_create_sql(self, view_name: str, raw_ddl: str, or_replace: bool = False) -> str:
+        """``CREATE [OR REPLACE] VIEW`` con el cuerpo original de la vista, sin punto y coma final.
+
+        En el mismo motor, si el catálogo da la sentencia ``CREATE VIEW`` entera (SQL Server, SQLite), se usa tal cual;
+        si no, se rehace la cabecera y se conserva la lista de columnas que tuviera.
 
         Args:
             view_name: Nombre de la vista (sin comillas).
             raw_ddl: DDL crudo procedente de ``ViewDiff.source_definition``.
-            or_replace: Si ``True`` genera ``CREATE OR REPLACE VIEW``; útil para
-                vistas ``"modified"``.  SQL Server ignora este flag (siempre usa
-                ``DROP + CREATE``).
-
-        Returns:
-            Statement completo sin punto y coma final.
+            or_replace: Si ``True`` genera ``CREATE OR REPLACE VIEW``. SQL Server y SQLite no lo tienen: se elimina antes
+                la vista.
         """
-        body: str = DdlNormalizer.extract_view_body(DdlNormalizer.normalize_view_ddl(raw_ddl))
-        name_q: str = self._quote(view_name)
-        if self._dialect == "sqlserver":
-            return f"CREATE VIEW {name_q} AS\n{body}"
-        if or_replace:
-            return f"CREATE OR REPLACE VIEW {name_q} AS\n{body}"
-        return f"CREATE VIEW {name_q} AS\n{body}"
+        original: str = self._original(raw_ddl).rstrip(";").rstrip()
+        columns, body = DdlNormalizer.split_view(original)
+        if self._same_engine and self._dialect in ("sqlserver", "sqlite") and body != original:
+            return original
+        header = (
+            "CREATE OR REPLACE VIEW" if or_replace and self._dialect not in ("sqlserver", "sqlite") else "CREATE VIEW"
+        )
+        return f"{header} {self._quote(view_name)}{f' {columns}' if columns else ''} AS\n{body}"
 
     def _render_view_diffs(self, view_diffs: tuple[ViewDiff, ...]) -> list[str]:
         lines: list[str] = []
@@ -1205,28 +1542,22 @@ class SqlDiffReporter:
         if vd.status == "removed":
             return [drop_tpl.format(name=self._quote(vd.view_name)), ""]
 
-        if vd.status == "added":
-            if vd.source_definition:
-                return [f"{self._build_view_create_sql(vd.view_name, vd.source_definition)};", ""]
+        if vd.status == "added" and not vd.source_definition:
             return [
                 f"-- {self._t('sql.new_view', view=vd.view_name)}",
                 f"-- {self._t('sql.definition_unavailable')}",
                 f"-- CREATE VIEW {vd.view_name} AS {self._t('sql.placeholder.source_definition')};",
                 "",
             ]
-
-        # modified
         if not vd.source_definition:
             return [f"-- {self._t('sql.view_modified_no_definition', view=vd.view_name)}", ""]
-        if self._dialect == "sqlserver":
-            return [
-                drop_tpl.format(name=self._quote(vd.view_name)),
-                "GO",
-                f"{self._build_view_create_sql(vd.view_name, vd.source_definition)};",
-                "GO",
-                "",
-            ]
-        return [f"{self._build_view_create_sql(vd.view_name, vd.source_definition, or_replace=True)};", ""]
+
+        modified = vd.status == "modified"
+        create = f"{self._build_view_create_sql(vd.view_name, vd.source_definition, or_replace=modified)};"
+        drop = [drop_tpl.format(name=self._quote(vd.view_name))]
+        if self._dialect == "sqlserver":  # CREATE VIEW tiene que ser la primera sentencia de su lote (C-7)
+            return [*(drop if modified else []), "GO", create.removesuffix(";"), "GO", ""]
+        return [*(drop if modified and self._dialect == "sqlite" else []), create, ""]
 
     # ------------------------------------------------------------------
     # Rutinas
@@ -1243,31 +1574,39 @@ class SqlDiffReporter:
         rtype: Literal["PROCEDURE", "FUNCTION"] = rd.routine_type  # "PROCEDURE" | "FUNCTION"
 
         if rd.status == "removed":
-            return [drop_tpl.format(rtype=rtype, name=self._quote(rd.routine_name)), ""]
+            return [drop_tpl.format(rtype=rtype, name=self._quote_routine(rd.routine_name)), ""]
 
-        if rd.status == "added":
-            if rd.source_definition:
-                normalized: str = DdlNormalizer.normalize_routine_ddl(rd.source_definition)
-                return [f"{normalized.rstrip(';')};", ""]
+        if rd.status == "added" and not rd.source_definition:
             return [
                 f"-- {self._t('sql.new_routine', routine=rd.routine_name, rtype=rtype)}",
                 f"-- {self._t('sql.definition_unavailable')}",
                 "",
             ]
+        if not rd.source_definition:
+            return [f"-- {self._t('sql.routine_modified_no_definition', routine=rd.routine_name)}", ""]
 
-        # modified
+        # Dialectos sin CREATE OR REPLACE PROCEDURE (mariadb, mysql, sqlserver, generic)
+        # requieren DROP previo para evitar error si la rutina ya existe en destino.
         lines: list[str] = []
-        if rd.source_definition:
-            normalized = DdlNormalizer.normalize_routine_ddl(rd.source_definition)
-            # Dialectos sin CREATE OR REPLACE PROCEDURE (mariadb, mysql, sqlserver, generic)
-            # requieren DROP previo para evitar error si la rutina ya existe en destino.
-            if self._dialect in ("mariadb", "mysql", "sqlserver", "generic"):
-                lines.append(drop_tpl.format(rtype=rtype, name=self._quote(rd.routine_name)))
-            lines.append(f"{normalized.rstrip(';')};")
-        else:
-            lines.append(f"-- {self._t('sql.routine_modified_no_definition', routine=rd.routine_name)}")
-        lines.append("")
-        return lines
+        if rd.status == "modified" and self._dialect in ("mariadb", "mysql", "sqlserver", "generic"):
+            lines.append(drop_tpl.format(rtype=rtype, name=self._quote_routine(rd.routine_name)))
+        return [*lines, *self._routine_statement(self._original(rd.source_definition).rstrip(";").rstrip()), ""]
+
+    def _routine_statement(self, definition: str) -> list[str]:
+        """La rutina con el separador que necesita el cliente del motor: su cuerpo contiene ``;`` (C-14)."""
+        if self._dialect in MYSQL_ENGINES:
+            delimiter = next(d for d in ("$$", "//", "||", "@@@@") if d not in definition or d == "@@@@")
+            return [f"DELIMITER {delimiter}", f"{definition}{delimiter}", "DELIMITER ;"]
+        if self._dialect == "oracle":
+            return [f"{definition};", "/"]
+        if self._dialect == "sqlserver":
+            return ["GO", definition, "GO"]
+        return [f"{definition};"]
+
+    def _quote_routine(self, name: str) -> str:
+        """Nombre de rutina citado; en las sobrecargas de PostgreSQL (``f(integer)``), sin citar los argumentos."""
+        base, paren, arguments = name.partition("(")
+        return f"{self._quote(base)}{paren}{arguments}" if self._dialect == "postgresql" else self._quote(name)
 
     # ------------------------------------------------------------------
     # Helpers de dialecto
@@ -1277,7 +1616,12 @@ class SqlDiffReporter:
         tpl: str = self._localize_template(self._MODIFY_COL_TYPE.get(self._dialect, self._MODIFY_COL_TYPE["generic"]))
         return f"{tpl.format(col=self._quote(col), type=new_type)}"
 
-    def _drop_index_sql(self, name: str, table: str) -> str:
+    def _drop_index_sql(self, idx: IndexDiff, table: str) -> str:
+        name = idx.index_name
+        # El índice de una restricción UNIQUE no se puede quitar con DROP INDEX
+        generated = self._dialect in ("sqlserver", "oracle") and _GENERATED_CONSTRAINT.match(name)
+        if (idx.target_constraint or generated) and self._dialect not in (*MYSQL_ENGINES, "sqlite"):
+            return self._alter_table_sql(table, f"DROP CONSTRAINT {self._quote(name)}")
         tpl: str = self._DROP_INDEX.get(self._dialect, self._DROP_INDEX["generic"])
         return f"{tpl.format(name=self._quote(name), table=self._quote(table))}"
 
@@ -1296,6 +1640,7 @@ class SqlDiffReporter:
             if self._source_inspector is not None
             else self._t("sql.header.mode_without_inspector")
         )
+        unread = not_compared_texts(diff, self._tr)
         return [
             f"-- {sep}",
             f"-- {self._t('sql.header.title')}",
@@ -1306,6 +1651,9 @@ class SqlDiffReporter:
             f"-- {self._t('sql.header.note_1')}",
             f"-- {self._t('sql.header.note_2')}",
             f"-- {self._t('sql.header.note_3')}",
+            f"-- {self._t('sql.header.note_4')}",
+            *([f"-- {self._t('sql.header.not_compared')}"] if unread else []),
+            *(f"--   · {text}" for text in unread),
             f"-- {sep}",
             "",
         ]

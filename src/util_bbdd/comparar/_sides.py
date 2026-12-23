@@ -1,0 +1,148 @@
+"""Los dos lados de una comparación: qué se lee de cada uno y cómo (a la vez si se puede) (9.8.0)."""
+
+from __future__ import annotations
+
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any, Self
+
+from sqlalchemy.engine import Engine
+from sqlalchemy.pool import QueuePool
+
+from ..metadata.model import Kind
+from ._columns import engine_name
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterable, Mapping
+    from types import TracebackType
+
+    from sqlalchemy.engine import Inspector
+
+    from ..metadata.model import CheckMeta, ColumnMeta, IndexMeta, SchemaSnapshot
+    from ..metadata.reflection import TableMetadata
+
+#: Lo que se lee del catálogo además de lo que da el ``Inspector``; el nombre es el que muestra el aviso.
+DETAIL_KINDS: dict[Kind, str] = {
+    Kind.COLUMNS: "COLUMNS",
+    Kind.INDEXES: "INDEXES",
+    Kind.CHECKS: "CHECKS",
+}
+
+
+@dataclass
+class Side:
+    """Un lado de la comparación: su ``Inspector`` y lo leído de sus tablas."""
+
+    inspector: Inspector
+    schema: str | None
+    tables: TableMetadata | None = None
+    details: SchemaSnapshot | None = None
+    engine: str = field(init=False)
+
+    def __post_init__(self) -> None:
+        self.engine = engine_name(self.inspector)
+
+    @property
+    def own_schema(self) -> str | None:
+        """Schema leído: el pedido o el de por defecto de la conexión."""
+        default: Any = getattr(self.inspector, "default_schema_name", None)
+        return self.schema or (default if isinstance(default, str) else None)
+
+    @property
+    def version(self) -> tuple[int, ...]:
+        """Versión del servidor que puede cambiar cómo reescribe las expresiones; ``()`` si no se sabe."""
+        info: Any = getattr(getattr(self.inspector, "dialect", None), "server_version_info", None)
+        if not isinstance(info, tuple):
+            return ()
+        return tuple(info[: 1 if self.engine == "postgresql" else 2])
+
+    def has(self, kind: Kind) -> bool:
+        """Si se han leído los detalles de ``kind``."""
+        return self.details is not None and kind in self.details.loaded
+
+    def columns(self, table: str) -> dict[str, ColumnMeta]:
+        """Columnas del catálogo de ``table`` por nombre en minúsculas."""
+        if self.details is None or not self.has(Kind.COLUMNS):
+            return {}
+        return {c.name.lower(): c for c in self.details.columns(table)}
+
+    def indexes(self, table: str) -> dict[str, IndexMeta]:
+        """Índices del catálogo de ``table`` por nombre en minúsculas."""
+        if self.details is None or not self.has(Kind.INDEXES):
+            return {}
+        return {i.name.lower(): i for i in self.details.indexes(table)}
+
+    def all_indexes(self, table: str, reflected: Iterable[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
+        """Los índices del ``Inspector`` más los que omite: SQLAlchemy se salta los de expresión de SQLite."""
+        found = list(reflected)
+        names = {str(i.get("name") or "").lower() for i in found}
+        found += [
+            {"name": meta.name, "unique": meta.unique, "column_names": [None]}
+            for name, meta in self.indexes(table).items()
+            if self.engine == "sqlite" and name not in names
+        ]
+        return found
+
+    def checks(self, table: str) -> tuple[CheckMeta, ...]:
+        """Restricciones ``CHECK`` de ``table``."""
+        return self.details.checks(table) if self.details is not None and self.has(Kind.CHECKS) else ()
+
+    def quote(self, name: str) -> str:
+        """``name`` citado, si hace falta, con la sintaxis del motor."""
+        return str(self.inspector.dialect.identifier_preparer.quote(name))
+
+
+def can_read_together(source: Inspector, target: Inspector) -> bool:
+    """Si los dos lados se pueden leer a la vez: cada uno por su conexión.
+
+    En serie si alguno es una ``Connection`` ya abierta, si es el mismo ``Inspector`` o el mismo ``Engine`` sin un pool
+    de varias conexiones, y en SQLite (en proceso: no se gana nada, y ``:memory:`` es de un solo hilo).
+    """
+    a, b = getattr(source, "bind", None), getattr(target, "bind", None)
+    if not isinstance(a, Engine) or not isinstance(b, Engine) or source is target:
+        return False
+    if "sqlite" in (a.dialect.name, b.dialect.name):
+        return False
+    return a is not b or isinstance(a.pool, QueuePool)
+
+
+class SideReader:
+    """Lee el origen y el destino: a la vez, con un hilo por lado, o en serie (C-15)."""
+
+    def __init__(self, *, together: bool) -> None:
+        self.together = together
+        self._pool: ThreadPoolExecutor | None = None
+
+    def __enter__(self) -> Self:
+        if self.together:
+            self._pool = ThreadPoolExecutor(2, thread_name_prefix="comparar")
+        return self
+
+    def __exit__(
+        self, exc_type: type[BaseException] | None, exc: BaseException | None, tb: TracebackType | None
+    ) -> None:
+        if self._pool is not None:
+            self._pool.shutdown(wait=True, cancel_futures=True)
+
+    def both[S, T](
+        self, source: Callable[[], S], target: Callable[[], T], *, between: Callable[[], None] | None = None
+    ) -> tuple[S, T]:
+        """Resultados de los dos lados; ``between`` se llama en este hilo cuando ha acabado el primero.
+
+        Si falla alguno se lanza su error (el del origen, si fallan los dos) cuando han acabado ambos.
+        """
+        if self._pool is None:
+            first = source()
+            if between is not None:
+                between()
+            return first, target()
+        left, right = self._pool.submit(source), self._pool.submit(target)
+        pending: list[Future[Any]] = [left, right]
+        wait(pending, return_when=FIRST_COMPLETED)
+        if between is not None:
+            between()
+        wait(pending)
+        return left.result(), right.result()
+
+
+__all__: list[str] = ["DETAIL_KINDS", "Side", "SideReader", "can_read_together"]

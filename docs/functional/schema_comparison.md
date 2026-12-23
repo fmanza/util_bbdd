@@ -21,7 +21,9 @@ Es el componente que responde a la pregunta "¿qué ha cambiado entre producció
 |---|---|---|
 | Comparación estructural, no de datos | Solo se comparan definiciones del esquema, no filas ni contenidos de tablas | El resultado no refleja diferencias en datos de negocio |
 | Resultado inmutable | El objeto de diferencias es inmutable una vez generado | Imposible modificar el resultado tras la comparación; crear una nueva comparación si se necesita actualizar |
-| Normalización DDL para vistas | El DDL de vistas se normaliza antes de comparar (elimina artefactos motor-específicos) | Diferencias puramente de decoradores no generan vista diferente; solo diferencias semánticas |
+| Normalización DDL para vistas | Las definiciones se comparan sin espacios sobrantes ni mayúsculas del código; los literales y los comentarios, tal cual (9.8.0) | `'A'` y `'a'` son diferentes; `SELECT` y `select`, no. En el mismo motor también cuentan `SQL SECURITY`, `LANGUAGE`, `STRICT` y similares |
+| Lo que no se compara, se dice | `SchemaDiff.not_compared` lista lo que no se ha podido comparar; sale en los informes y en la cabecera del script (9.8.0) | «Sin diferencias» no incluye lo que aparezca ahí |
+| Entre motores distintos | Los tipos se comparan por familia, longitud y precisión; de los `CHECK`, las columnas calculadas y los índices con expresiones solo se mira si existen (9.8.0) | Cada motor reescribe la expresión: compararla daría diferencias falsas |
 | Rutinas deshabilitadas por defecto | La comparación de rutinas no se activa por defecto (`include_routines=False`); al activarla se leen con una consulta por lado | Activarla cuando se necesite comparar procedures/funciones; en Oracle exige `schema` |
 | HSQLDB sin rutinas | HSQLDB no expone DDL portable de rutinas; la comparación retorna lista vacía sin error | No indica ausencia de rutinas; indica que no se pueden comparar con este motor |
 | Índices sin nombre ignorados | Índices anónimos (sin nombre en el catálogo) no se incluyen en la comparación; los de nombre generado por el motor (`SYS_C…`, `UQ__…`) se emparejan por columnas y unicidad | Puede haber diferencias de índices en BD que no se detecten si no tienen nombre |
@@ -64,9 +66,30 @@ sequenceDiagram
 
 - No modifica ninguna base de datos: solo lectura del esquema
 - No aplica el script SQL de nivelación generado: el desarrollador debe revisar y ejecutar manualmente
+- El script nunca escribe a medias: lo que no se puede traducir entero al motor destino queda comentado, con un aviso
 - No detecta diferencias en datos de las tablas (solo estructura)
 - No compara permisos de usuario ni roles
 - La comparación de comentarios solo cubre columnas comunes a ambos esquemas
+
+### Alcance de la comparación
+
+| Objeto | Se compara | No se compara |
+|---|---|---|
+| Tablas | Existencia, comentario | Particiones, tablespace, motor de almacenamiento, `WITH`, intercalación por defecto |
+| Columnas | Tipo nativo con intercalación, nulabilidad, `DEFAULT`, expresión calculada, `ON UPDATE` (MySQL, MariaDB), comentario | Identidad o `AUTO_INCREMENT` y su inicio, orden de las columnas, `INVISIBLE` |
+| Clave primaria | Columnas y su orden | Nombre |
+| `CHECK` | Condición | Si está activo o validado, salvo `NOT VALID` en PostgreSQL |
+| Índices | Columnas, unicidad, `DESC`, expresiones, condición, `INCLUDE`, prefijos y método | `NULLS FIRST/LAST` y opciones fuera de PostgreSQL, visibilidad, tablespace |
+| Claves foráneas | Columnas, tabla referenciada, `ON DELETE`, `ON UPDATE` | `DEFERRABLE`, si está activa, `MATCH` |
+| Vistas | Definición y, en Oracle y MySQL, nombres de columna | Opciones de PostgreSQL (`security_barrier`…), vistas materializadas |
+| Rutinas | Definición | Permisos; paquetes de Oracle |
+| Otros | — | Triggers, secuencias, tipos propios, sinónimos, permisos |
+
+Entre motores distintos, el `DEFAULT` se compara tal como lo escribe cada motor: `'z'` y `'z'::character varying` salen como
+diferencia aunque sean el mismo valor. Para crear un esquema en otro motor usa la
+[migración DDL](../guides/ddl_migration_guide.md), que sí traduce tipos y valores.
+
+La identidad no se compara, pero el script la conserva en las columnas que modifica y la crea en las tablas nuevas.
 
 ## 4. Criterios de Aceptación
 
@@ -82,6 +105,9 @@ Derivados de los tests del comparador de esquemas.
 | AC-06 | Una URL de conexión con usuario, contraseña y host | Se genera la etiqueta del esquema en el informe | La etiqueta es `motor [schema]`: sin usuario, contraseña, host, puerto ni ruta; `source_label`/`target_label` la sustituyen |
 | AC-07 | La lectura de columnas falla en uno de los esquemas | Se comparan | El error llega al llamante con su mensaje; no se oculta |
 | AC-08 | Informe HTML abierto sin Internet o con una CSP que bloquea jsDelivr | Se abre el informe | Pestañas, filtros y búsqueda funcionan; los diagramas se ven como texto. Con `mermaid_src` local se dibujan sin red |
+| AC-09 | Dos esquemas creados con el mismo DDL, en cualquiera de los cinco motores | Se comparan | No hay diferencias ni elementos sin comparar |
+| AC-10 | Origen y destino con diferencias de todos los tipos en el mismo motor | Se aplica el script al destino y se vuelve a comparar | No queda ninguna diferencia y se conservan la identidad, los `DEFAULT` y los comentarios que no cambiaban |
+| AC-11 | Claves primarias `(a, b)` y `(b, a)`; `ON DELETE` distinto; `CHECK (a > 1)` y `(a > 2)`; índices `lower(x)` y `upper(x)` | Se comparan | Cada caso es una diferencia |
 
 ## 5. Glosario y Términos
 

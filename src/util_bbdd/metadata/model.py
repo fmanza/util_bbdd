@@ -101,6 +101,8 @@ class ColumnMeta:
         identity: ``"always"``/``"by default"`` en columnas identidad; ``None`` en el resto.
         generated: Expresión de las columnas calculadas; ``None`` en el resto.
         on_update: Expresión ``ON UPDATE`` de la columna (solo MySQL/MariaDB, p.ej. ``current_timestamp()``).
+        extra: Atributos de MySQL/MariaDB sin campo propio que hay que repetir al redefinir la columna
+            (``INVISIBLE``, ``WITHOUT SYSTEM VERSIONING``); ``None`` si no tiene (9.8.0).
     """
 
     table: str
@@ -118,6 +120,7 @@ class ColumnMeta:
     identity: str | None = None
     generated: str | None = None
     on_update: str | None = None
+    extra: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -179,6 +182,9 @@ class IndexMeta:
     #: Por columna de ``columns``, caracteres indexados de un prefijo de MySQL/MariaDB (``c(10)`` → 10); vacío si
     #: ninguna lo tiene (9.7.0).
     prefix_lengths: tuple[int | None, ...] = ()
+    #: Sentencia ``CREATE INDEX`` completa si el catálogo la da (PostgreSQL: ``pg_get_indexdef``, con clases de operador
+    #: y opciones que no tienen campo propio; SQLite: la original) (9.8.0).
+    definition: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

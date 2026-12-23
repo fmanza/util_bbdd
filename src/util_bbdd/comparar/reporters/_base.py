@@ -13,6 +13,8 @@ from util_bbdd._core.mermaid import escape_mermaid_label  # movida a _core en 5.
 from util_bbdd.comparar._ddl import DdlNormalizer
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from util_bbdd.comparar.models import SchemaDiff
 
 StatusLabel = Literal["added", "removed", "modified"]
@@ -140,6 +142,27 @@ def localized_summary(diff: SchemaDiff, translator: Translator | None = None) ->
     return _summary_text(diff, translator)
 
 
+def definition_texts(source: str, target: str, clean: Callable[[str], str]) -> tuple[str, str]:
+    """Las dos definiciones para un informe, limpias con ``clean``; las originales si la limpieza las deja iguales.
+
+    ``clean`` quita lo que no importa entre motores (``SQL SECURITY``, por ejemplo): si la diferencia es justo eso, el
+    informe enseñaría dos textos idénticos (9.8.0).
+    """
+    left, right = (clean(ddl) if ddl else "" for ddl in (source, target))
+    return (source, target) if left == right else (left, right)
+
+
+def not_compared_texts(diff: SchemaDiff, translator: Translator | None = None) -> list[str]:
+    """Lo que no se ha podido comparar (``SchemaDiff.not_compared``), una línea por elemento (9.8.0)."""
+    tr = translator or Translator()
+    return [
+        " ".join(
+            tr.t(f"comparar.not_compared.{n.code}", object=n.object_name, detail=n.detail).splitlines()
+        )  # un nombre con saltos de línea no puede salirse de su línea (en el script SQL, del comentario)
+        for n in diff.not_compared
+    ]
+
+
 def sanitize_filename(label: str) -> str:
     """Convierte un label de schema en un nombre de fichero válido."""
     sanitized = re.sub(r"[^\w\-]", "_", label)
@@ -192,7 +215,9 @@ __all__: list[str] = [
     "build_output_stem",
     "escape_markdown_table_cell",
     "escape_mermaid_label",  # reexportado desde _core/mermaid.py
+    "definition_texts",
     "localized_summary",
+    "not_compared_texts",
     "sanitize_filename",
     "status_labels",
 ]

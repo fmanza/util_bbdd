@@ -26,10 +26,17 @@ if TYPE_CHECKING:
     from docx.document import Document as DocumentType
     from docx.table import Table, _Cell
 
-    from util_bbdd.comparar.models import RoutineDiff, SchemaDiff, TableDiff, ViewDiff
+    from util_bbdd.comparar.models import ConstraintDiff, RoutineDiff, SchemaDiff, TableDiff, ViewDiff
 
 from util_bbdd._core.exceptions import SchemaDiffValidationError
-from util_bbdd.comparar.reporters._base import DdlNormalizer, build_diff_summary, localized_summary, status_labels
+from util_bbdd.comparar.reporters._base import (
+    DdlNormalizer,
+    build_diff_summary,
+    definition_texts,
+    localized_summary,
+    not_compared_texts,
+    status_labels,
+)
 
 
 class WordDiffReporter:
@@ -119,6 +126,7 @@ class WordDiffReporter:
             self._setup_page(doc)
 
         self._add_title(doc, diff, summary)
+        self._add_not_compared(doc, diff)
         if diff.table_diffs:
             self._add_tables_section(doc, diff.table_diffs)
         if diff.view_diffs:
@@ -286,8 +294,8 @@ class WordDiffReporter:
                 [
                     idx.index_name,
                     self._status.get(idx.status, idx.status) or idx.status,
-                    idx.source_columns,
-                    idx.target_columns,
+                    idx.source_text,
+                    idx.target_text,
                 ],
                 status=idx.status,
             )
@@ -314,11 +322,41 @@ class WordDiffReporter:
                     fk.fk_name,
                     self._status.get(fk.status, fk.status) or fk.status,
                     fk.source_columns,
-                    fk.source_referred_table,
-                    fk.target_referred_table,
+                    fk.source_reference,
+                    fk.target_reference,
                 ],
                 status=fk.status,
             )
+
+    def _add_constraints_table(self, doc: DocumentType, constraint_diffs: tuple[ConstraintDiff, ...]) -> None:
+        """Renderiza tabla de diferencias de CHECK y orden de la clave primaria (9.8.0)."""
+        self._mini_heading(doc, f"{self._t('section.constraints')} ({len(constraint_diffs)})")
+        tbl: Table = doc.add_table(rows=1, cols=5)
+        tbl.style = self._TABLE_STYLE
+        columns = ("type", "object", "status", "source_definition", "target_definition")
+        self._add_header_row(tbl, [self._t(f"col.{name}") for name in columns])
+        for ck in constraint_diffs:
+            self._add_data_row(
+                tbl,
+                [
+                    ck.constraint_type,
+                    ck.constraint_name,
+                    self._status.get(ck.status, ck.status) or ck.status,
+                    ck.source_definition,
+                    ck.target_definition,
+                ],
+                status=ck.status,
+            )
+
+    def _add_not_compared(self, doc: DocumentType, diff: SchemaDiff) -> None:
+        """Lo que no se ha podido comparar (9.8.0)."""
+        unread = not_compared_texts(diff, self._tr)
+        if not unread:
+            return
+        doc.add_heading(self._t("section.not_compared"), level=1)
+        doc.add_paragraph(self._t("not_compared.note"))
+        for text in unread:
+            doc.add_paragraph(safe_text(f"· {text}"))
 
     def _add_comments_table(self, doc: DocumentType, comment_diffs: tuple) -> None:
         """Renderiza tabla de diferencias de comentarios."""
@@ -366,6 +404,8 @@ class WordDiffReporter:
             self._add_indices_table(doc, td.index_diffs)
         if td.fk_diffs:
             self._add_fk_table(doc, td.fk_diffs)
+        if td.constraint_diffs:
+            self._add_constraints_table(doc, td.constraint_diffs)
         if td.comment_diffs:
             self._add_comments_table(doc, td.comment_diffs)
 
@@ -393,12 +433,15 @@ class WordDiffReporter:
             sub.paragraph_format.space_after = Pt(2)
             sub.add_run(safe_text(f"{vd.view_name}  —  {estado}")).bold = True
 
-            if vd.source_definition:
+            src_ddl, tgt_ddl = definition_texts(
+                vd.source_definition, vd.target_definition, DdlNormalizer.normalize_view_ddl
+            )
+            if src_ddl:
                 self._mini_heading(doc, self._t("col.source_definition"))
-                self._code_block(doc, DdlNormalizer.normalize_view_ddl(vd.source_definition))
-            if vd.target_definition:
+                self._code_block(doc, src_ddl)
+            if tgt_ddl:
                 self._mini_heading(doc, self._t("col.target_definition"))
-                self._code_block(doc, DdlNormalizer.normalize_view_ddl(vd.target_definition))
+                self._code_block(doc, tgt_ddl)
 
     def _add_routines_section(self, doc: DocumentType, routine_diffs: tuple[RoutineDiff, ...]) -> None:
         doc.add_heading(self._t("meta.routines_with_diff"), level=1)
@@ -409,9 +452,12 @@ class WordDiffReporter:
             sub.paragraph_format.space_after = Pt(2)
             sub.add_run(safe_text(f"{rd.routine_name} ({rd.routine_type})  —  {estado}")).bold = True
 
-            if rd.source_definition:
+            src_ddl, tgt_ddl = definition_texts(
+                rd.source_definition, rd.target_definition, DdlNormalizer.normalize_routine_ddl
+            )
+            if src_ddl:
                 self._mini_heading(doc, self._t("col.source_definition"))
-                self._code_block(doc, DdlNormalizer.normalize_routine_ddl(rd.source_definition))
-            if rd.target_definition:
+                self._code_block(doc, src_ddl)
+            if tgt_ddl:
                 self._mini_heading(doc, self._t("col.target_definition"))
-                self._code_block(doc, DdlNormalizer.normalize_routine_ddl(rd.target_definition))
+                self._code_block(doc, tgt_ddl)

@@ -129,7 +129,8 @@ _SQL: dict[Kind, tuple[str, bool]] = {
         # INCLUDE y orden descendente (bit 0 de indoption, que empieza en 0)
         "ARRAY(SELECT pg_catalog.pg_get_indexdef(i.indexrelid, k, true) "
         "FROM generate_series(i.indnkeyatts + 1, i.indnatts) AS k ORDER BY k), "
-        "ARRAY(SELECT (i.indoption[k - 1] & 1) = 1 FROM generate_series(1, i.indnkeyatts) AS k ORDER BY k) "
+        "ARRAY(SELECT (i.indoption[k - 1] & 1) = 1 FROM generate_series(1, i.indnkeyatts) AS k ORDER BY k), "
+        "pg_catalog.pg_get_indexdef(i.indexrelid) "
         "FROM pg_catalog.pg_index i "
         "JOIN pg_catalog.pg_class ic ON ic.oid = i.indexrelid "
         "JOIN pg_catalog.pg_class c ON c.oid = i.indrelid "
@@ -332,6 +333,7 @@ class PostgreSQLCatalog:
                 predicate=_text(r[5]),
                 include=_names(r[7]),
                 descending=tuple(bool(d) for d in r[8]) if any(r[8]) else (),
+                definition=_text(r[9]) if len(r) > 9 else None,
             )
             for r in rows
         ]

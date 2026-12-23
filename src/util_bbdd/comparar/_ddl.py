@@ -9,7 +9,10 @@ from __future__ import annotations
 
 import re
 
-from typing import ClassVar
+from typing import TYPE_CHECKING, ClassVar
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 class DdlNormalizer:
@@ -68,6 +71,58 @@ class DdlNormalizer:
         (r"\s+(STRICT|RETURNS\s+NULL\s+ON\s+NULL\s+INPUT)", ""),
     ]
 
+    #: Patrones de comparación que quitan algo con significado y solo valen entre motores distintos (9.8.0): dentro del
+    #: mismo motor, ``SECURITY``, ``LANGUAGE``, ``STRICT``, ``WITH (…)`` y ``ALGORITHM`` son diferencias reales.
+    _CROSS_ENGINE_ONLY: ClassVar[frozenset[str]] = frozenset(
+        {
+            r"ALGORITHM\s*=\s*\w+",
+            r"SQL\s+SECURITY\s+(?:DEFINER|INVOKER)",
+            r"\s+WITH\s*\([^)]*\)(?=\s|$)",
+            r"\s+LANGUAGE\s+\w+",
+            r"\s+SECURITY\s+(?:DEFINER|INVOKER)",
+            r"\s+(STRICT|RETURNS\s+NULL\s+ON\s+NULL\s+INPUT)",
+        }
+    )
+
+    #: Literales (con ``''`` y ``\\'`` dentro) y comentarios: lo que la normalización no puede tocar. Los comentarios van
+    #: aquí para que un apóstrofo dentro de uno no abra un literal. Los nombres citados se reconocen por lo mismo (MySQL
+    #: puede llamar ``a -- b`` a una columna), pero siguen siendo código.
+    _OPAQUE: ClassVar[re.Pattern[str]] = re.compile(
+        r"`[^`]*`|\"[^\"]*\"|--[^\n]*|/\*.*?\*/|'(?:[^'\\]|''|\\.)*'|'(?:[^']|'')*'", re.DOTALL
+    )
+
+    @staticmethod
+    def map_code(sql: str, transform: Callable[[str], str]) -> str:
+        """Aplica ``transform`` a ``sql`` con los literales y comentarios apartados (9.8.0).
+
+        Se sustituyen por marcas ``\\x00N\\x00`` durante la transformación, de modo que los patrones ven el código entero y
+        un literal no cambia de mayúsculas, espacios ni contenido.
+        """
+        kept: list[str] = []
+
+        def hide(match: re.Match[str]) -> str:
+            if match.group(0)[0] in '`"':
+                return match.group(0)
+            kept.append(match.group(0))
+            return f"\x00{len(kept) - 1}\x00"
+
+        result = transform(DdlNormalizer._OPAQUE.sub(hide, sql))
+        return re.sub(r"\x00(\d+)\x00", lambda m: kept[int(m.group(1))], result)
+
+    @staticmethod
+    def strip_definer(raw_ddl: str) -> str:
+        """El DDL sin ``DEFINER=…`` y sin tocar nada más: para el script SQL (9.8.0).
+
+        El usuario ``DEFINER`` puede no existir en el destino; ``SQL SECURITY``, los literales y el formato se conservan.
+        """
+
+        def strip(code: str) -> str:
+            for pattern, replacement in DdlNormalizer._ROUTINE_STRIP_PATTERNS:
+                code = re.sub(pattern + r"[ \t]*", replacement, code, flags=re.IGNORECASE)
+            return code
+
+        return DdlNormalizer.map_code(raw_ddl, strip).strip()
+
     @staticmethod
     def normalize_view_ddl(raw_ddl: str) -> str:
         """Elimina artefactos dialect-específicos de un DDL de vista.
@@ -83,11 +138,7 @@ class DdlNormalizer:
             DDL limpio sin metadatos de motor; puede seguir incluyendo el header
             ``CREATE VIEW …``.
         """
-        result = raw_ddl
-        for pattern, replacement in DdlNormalizer._VIEW_STRIP_PATTERNS:
-            result = re.sub(pattern, replacement, result, flags=re.IGNORECASE)
-        result = re.sub(r"[ \t]{2,}", " ", result)
-        return result.strip()
+        return DdlNormalizer._clean(raw_ddl, DdlNormalizer._VIEW_STRIP_PATTERNS)
 
     @staticmethod
     def normalize_routine_ddl(raw_ddl: str) -> str:
@@ -102,11 +153,18 @@ class DdlNormalizer:
         Returns:
             DDL limpio sin el bloque ``DEFINER=…``.
         """
-        result = raw_ddl
-        for pattern, replacement in DdlNormalizer._ROUTINE_STRIP_PATTERNS:
-            result = re.sub(pattern, replacement, result, flags=re.IGNORECASE)
-        result = re.sub(r"[ \t]{2,}", " ", result)
-        return result.strip()
+        return DdlNormalizer._clean(raw_ddl, DdlNormalizer._ROUTINE_STRIP_PATTERNS)
+
+    @staticmethod
+    def _clean(raw_ddl: str, patterns: list[tuple[str, str]]) -> str:
+        """Aplica ``patterns`` y colapsa espacios fuera de los literales y comentarios."""
+
+        def clean(code: str) -> str:
+            for pattern, replacement in patterns:
+                code = re.sub(pattern, replacement, code, flags=re.IGNORECASE)
+            return re.sub(r"[ \t]{2,}", " ", code)
+
+        return DdlNormalizer.map_code(raw_ddl, clean).strip()
 
     @staticmethod
     def strip_dialect_artifacts(raw_ddl: str) -> str:
@@ -137,8 +195,8 @@ class DdlNormalizer:
         return result
 
     @staticmethod
-    def normalize_for_comparison(raw_ddl: str) -> str:
-        """Normalización completa para comparación semántica de DDL entre motores.
+    def normalize_for_comparison(raw_ddl: str, *, same_engine: bool = False) -> str:
+        """Normalización completa para comparación semántica de DDL.
 
         Aplica ``_VIEW_STRIP_PATTERNS`` + ``_COMPARISON_EXTRA_PATTERNS`` y colapsa
         espacios en blanco para obtener un DDL canónico independiente del motor.
@@ -146,10 +204,11 @@ class DdlNormalizer:
 
         Args:
             raw_ddl: DDL crudo de vista o rutina, tal como lo retorna el Inspector.
+            same_engine: Los dos lados son del mismo motor (9.8.0): se conserva lo que tiene significado en él
+                (``SECURITY``, ``LANGUAGE``, ``STRICT``, ``WITH (…)``…; ver ``_CROSS_ENGINE_ONLY``).
 
         Returns:
-            DDL normalizado en minúsculas con espacios colapsados, apto para
-            comparación textual entre motores distintos.
+            DDL normalizado con espacios colapsados y el código en minúsculas; los literales, tal cual (9.8.0).
 
         Examples:
             >>> DdlNormalizer.normalize_for_comparison("CREATE OR REPLACE FORCE VIEW v AS SELECT 1")
@@ -157,12 +216,36 @@ class DdlNormalizer:
         """
         if not raw_ddl:
             return ""
-        result = raw_ddl
-        for pattern, replacement in DdlNormalizer._VIEW_STRIP_PATTERNS:
-            result = re.sub(pattern, replacement, result, flags=re.IGNORECASE)
-        for pattern, replacement in DdlNormalizer._COMPARISON_EXTRA_PATTERNS:
-            result = re.sub(pattern, replacement, result, flags=re.IGNORECASE)
-        return re.sub(r"\s+", " ", result).strip().lower()
+
+        def normalize(code: str) -> str:
+            for pattern, replacement in [
+                *DdlNormalizer._VIEW_STRIP_PATTERNS,
+                *DdlNormalizer._COMPARISON_EXTRA_PATTERNS,
+            ]:
+                if not (same_engine and pattern in DdlNormalizer._CROSS_ENGINE_ONLY):
+                    code = re.sub(pattern, replacement, code, flags=re.IGNORECASE)
+            return re.sub(r"\s+", " ", code).lower()
+
+        return DdlNormalizer.map_code(raw_ddl, normalize).strip().rstrip("; ")
+
+    #: Cabecera ``CREATE … VIEW nombre [(columnas)] [WITH opción] AS`` con el nombre citado de cualquier forma.
+    _VIEW_HEADER: ClassVar[re.Pattern[str]] = re.compile(
+        r"""^\s*CREATE\b[^()]*?\bVIEW\b\s+
+            (?:`[^`]+`|"[^"]+"|\[[^\]]+\]|[\w$\#]+)(?:\s*\.\s*(?:`[^`]+`|"[^"]+"|\[[^\]]+\]|[\w$\#]+))*
+            \s*(\([^)]*\))?(?:\s+WITH\s+[\w,\s]+?)?\s+AS\b""",
+        re.IGNORECASE | re.VERBOSE,
+    )
+
+    @staticmethod
+    def split_view(raw_ddl: str) -> tuple[str, str]:
+        """``(lista de columnas de la cabecera, cuerpo)`` de una vista, sin cambiar el cuerpo (9.8.0).
+
+        La lista va con sus paréntesis o vacía. Sin cabecera ``CREATE … VIEW``, todo es cuerpo.
+        """
+        match = DdlNormalizer._VIEW_HEADER.match(raw_ddl)
+        if match is None:
+            return "", raw_ddl.strip().rstrip(";").rstrip()
+        return match.group(1) or "", raw_ddl[match.end() :].strip().rstrip(";").rstrip()
 
     @staticmethod
     def extract_view_body(raw_ddl: str) -> str:

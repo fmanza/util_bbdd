@@ -54,6 +54,23 @@ else:
         print(f"  [{td.status.upper()}] {td.table_name}")
 ```
 
+Comprueba también lo que no se ha podido comparar (9.8.0): `has_differences` no lo incluye.
+
+```python
+for nota in diff.not_compared:
+    print(nota.code, nota.object_name, nota.detail)
+```
+
+| Código | Qué significa |
+|---|---|
+| `TYPE_NOT_COMPARABLE` | Un tipo no tiene equivalencia conocida en el otro motor |
+| `NAME_CASE_COLLISION` | Varias tablas solo difieren en mayúsculas y no se sabe cuál corresponde a cuál |
+| `EXPRESSIONS_OTHER_ENGINE` | Motores distintos: de los `CHECK`, columnas calculadas e índices con expresiones solo se mira si existen |
+| `EXPRESSIONS_OTHER_VERSION` | Versiones distintas del mismo motor: la diferencia puede ser solo de escritura; el script no la aplica |
+| `DETAILS_UNAVAILABLE` | No se ha podido leer parte del catálogo en algún lado (permisos): se compara lo que da la lectura básica |
+| `DEFINITION_UNAVAILABLE` | Ningún lado da la definición de una vista, rutina o columna calculada |
+| `ROUTINES_UNAVAILABLE` | El motor no lista rutinas o no se han podido leer |
+
 ### Paso 4 — Generar reportes
 
 ```python
@@ -61,7 +78,8 @@ from pathlib import Path
 
 from util_bbdd.comparar import SchemaDiffReporter
 
-reporter = SchemaDiffReporter(sql_dialect="postgresql")
+# Con el inspector del origen, el script incluye el CREATE TABLE completo de las tablas nuevas
+reporter = SchemaDiffReporter(sql_dialect="postgresql", sql_source_inspector=inspector_origen)
 ficheros = reporter.render_all(
     diff,
     output_dir=Path("reportes"),
@@ -69,6 +87,19 @@ ficheros = reporter.render_all(
 )
 print("Reportes generados:", ficheros)
 ```
+
+### Paso 5 — Revisar y aplicar el script SQL
+
+El script se ejecuta a mano, con el schema destino como schema por defecto (los nombres van sin schema) y con el cliente
+de cada motor: usa `GO` en SQL Server, `DELIMITER` en MySQL y MariaDB, y `/` en Oracle.
+
+- **Lee los avisos `⚠`**: marcan lo que no se aplica y hay que hacer a mano, como el orden de una clave primaria, un
+  índice con expresiones de otro motor o pasar una columna normal a calculada.
+- **MySQL y MariaDB**: cada columna cambia con un solo `MODIFY COLUMN` que parte de su definición en el destino. Si el
+  `SchemaDiff` viene de una versión anterior no la trae, y la sentencia sale comentada.
+- **Dependencias**: si una vista, un índice o una columna calculada sin cambios usa una columna que cambia de tipo,
+  PostgreSQL y SQL Server rechazan el cambio. Hay que quitarla antes y volver a crearla.
+- **Tablas y columnas eliminadas**: el script las borra con sus datos.
 
 ## 4. Verificación
 
@@ -96,4 +127,5 @@ print("OK: comparación con sí mismo devuelve 0 diferencias")
 | `ImportError` al importar `util_bbdd.comparar` (o `SchemaComparator`) | `python-docx`, `openpyxl` o `Jinja2` ausente o roto (son dependencias base y los reporters se importan con el paquete) | Reinstalar `util_bbdd` o el paquete que falte (`pip install python-docx`) |
 | Rutinas no comparadas aunque `include_routines=True` | Motor no soportado (HSQLDB) o permisos insuficientes | Verificar permisos sobre catálogos del sistema (`pg_proc`, `ALL_PROCEDURES`, `sys.procedures`) |
 | Índices anónimos no detectados | Los índices sin nombre se ignoran por diseño | Dar nombre explícito a los índices en el esquema |
+| Aparecen diferencias que antes no salían | Desde 9.8.0 se comparan `CHECK`, acciones de las claves foráneas, orden de la clave primaria, columnas calculadas y definición completa de los índices, y cuentan en `has_differences` | Revisarlas una vez; ver [Comparador de Esquemas](../functional/schema_comparison.md), apartado «Alcance de la comparación» |
 | Diferencias de comentarios faltantes | Solo se comparan columnas comunes a ambos esquemas | *No aplica para este módulo.* Es una limitación del módulo. |
