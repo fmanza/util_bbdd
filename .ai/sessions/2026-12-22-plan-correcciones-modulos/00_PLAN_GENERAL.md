@@ -15,7 +15,7 @@ Cada módulo se publica en una sola versión de la librería. La web la adopta e
 |---|---|---|---|---|---|
 | 1 | bulk | 9.5.0 | 3.9.0 | [01_BULK.md](01_BULK.md) | Publicado |
 | 2 | dump | 9.6.0 | 3.10.0 | [02_DUMP.md](02_DUMP.md) | Publicado |
-| 3 | migrate | 9.7.0 | 3.11.0 | [03_MIGRATE.md](03_MIGRATE.md) | Implementado, sin publicar |
+| 3 | migrate | 9.7.0 | 3.11.0 | [03_MIGRATE.md](03_MIGRATE.md) | Publicado |
 | 4 | comparar | 9.8.0 | 3.12.0 | [04_COMPARAR.md](04_COMPARAR.md) | Implementado, sin publicar |
 | 5 | doc | 9.9.0 | 3.13.0 | [05_DOC.md](05_DOC.md) | GO_CONDICIONAL |
 

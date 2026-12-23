@@ -7,7 +7,9 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-MINOR (9.8.0). `comparar`: el script SQL se puede aplicar sin perder nada, se detectan diferencias que antes pasaban por
+## [9.8.0] - 2026-12-23
+
+MINOR. `comparar`: el script SQL se puede aplicar sin perder nada, se detectan diferencias que antes pasaban por
 iguales y el resultado dice qué no se ha podido comparar.
 
 ### Migración
