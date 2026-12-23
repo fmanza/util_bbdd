@@ -45,8 +45,8 @@ class MySQLDDLEmitter(MariaDBDDLEmitter):
     """Genera DDL MySQL desde IR canónico.
 
     Args:
-        charset: CHARACTER SET para tablas (obligatorio).
-        collation: COLLATE para tablas (obligatorio; válida en MySQL).
+        charset: CHARACTER SET para tablas (``None``: no se escribe).
+        collation: COLLATE para tablas (``None``: no se escribe; válida en MySQL).
         engine: Motor de almacenamiento (default: InnoDB).
     """
 

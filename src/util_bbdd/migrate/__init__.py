@@ -127,6 +127,13 @@ from .charset import (
     validate_collation,
     validate_mysql_collation,
 )
+from .databases import (
+    CreatedDatabase,
+    DatabaseCollation,
+    DatabaseCreationOptions,
+    create_database,
+    database_creation_options,
+)
 from .emitters.mariadb import MariaDBDDLEmitter
 from .emitters.mysql import MySQLDDLEmitter
 from .emitters.oracle import OracleDDLEmitter
@@ -145,11 +152,21 @@ from .ir.models import (
     CanonicalTable,
     CanonicalView,
     ExecutionResult,
+    KeptObject,
+    LongKey,
     MigrationPlan,
     MigrationWarning,
+    MissingReference,
+    ReferenceReason,
+    SkippedStatement,
     StatementFailure,
     TargetCheck,
     TargetConflict,
+    TextOrigin,
+    TextSettings,
+    UndoneObject,
+    UndoReason,
+    UndoResult,
     WarningCategory,
     WarningCode,
 )
@@ -193,6 +210,25 @@ __all__: list[str] = [
     "TargetConflict",
     "ExecutionResult",
     "StatementFailure",
+    # Claves foráneas a tablas que el plan no crea (9.11.0)
+    "MissingReference",
+    "ReferenceReason",
+    "SkippedStatement",
+    # Crear la base de destino (9.11.0)
+    "CreatedDatabase",
+    "DatabaseCollation",
+    "DatabaseCreationOptions",
+    "create_database",
+    "database_creation_options",
+    # Charset y collation que tendrán las tablas (9.11.0)
+    "LongKey",
+    "TextOrigin",
+    "TextSettings",
+    # Borrado de lo creado (9.11.0)
+    "KeptObject",
+    "UndoReason",
+    "UndoResult",
+    "UndoneObject",
     # Capas individuales Oracle → MariaDB
     "OracleSchemaExtractor",
     "OracleToMariaDBTransformer",

@@ -13,7 +13,7 @@ import pytest
 
 from util_bbdd.exceptions import MigrationPlanValidationError, ValidationError
 from util_bbdd.migrate import MigrationPlan, MigrationPlanner
-from util_bbdd.migrate.ir.models import _has_sql
+from util_bbdd.migrate._statements import has_sql
 
 from ._snapshot_source import col, fake_manager, fk, index, pk, routine, table, view
 
@@ -108,7 +108,7 @@ def test_restored_plan_executes() -> None:
             sent.append(sql)
 
     restored.execute(Target())
-    assert sent == [s.strip() for s in plan.emit_statements() if _has_sql(s)]
+    assert sent == [s.strip() for s in plan.emit_statements() if has_sql(s)]
 
 
 @pytest.fixture

@@ -63,6 +63,120 @@ Resultados de `MigrationPlan.check_target()` y `MigrationPlan.execute()`.
       filters:
         - "!^_"
 
+::: util_bbdd.migrate.ir.models.MissingReference
+    options:
+      show_source: false
+      heading_level: 3
+      members_order: source
+      filters:
+        - "!^_"
+
+::: util_bbdd.migrate.ir.models.SkippedStatement
+    options:
+      show_source: false
+      heading_level: 3
+      members_order: source
+      filters:
+        - "!^_"
+
+::: util_bbdd.migrate.ir.models.StatementFailure
+    options:
+      show_source: false
+      heading_level: 3
+      members_order: source
+      filters:
+        - "!^_"
+
+::: util_bbdd.migrate.ir.models.TextSettings
+    options:
+      show_source: false
+      heading_level: 3
+      members_order: source
+      filters:
+        - "!^_"
+
+::: util_bbdd.migrate.ir.models.LongKey
+    options:
+      show_source: false
+      heading_level: 3
+      members_order: source
+      filters:
+        - "!^_"
+
+---
+
+## Deshacer una ejecución (9.11.0)
+
+Resultado de `MigrationPlan.undo()`.
+
+::: util_bbdd.migrate.ir.models.UndoResult
+    options:
+      show_source: false
+      heading_level: 3
+      members_order: source
+      filters:
+        - "!^_"
+
+::: util_bbdd.migrate.ir.models.UndoneObject
+    options:
+      show_source: false
+      heading_level: 3
+      members_order: source
+      filters:
+        - "!^_"
+
+::: util_bbdd.migrate.ir.models.KeptObject
+    options:
+      show_source: false
+      heading_level: 3
+      members_order: source
+      filters:
+        - "!^_"
+
+---
+
+## Crear la base de destino (9.11.0)
+
+::: util_bbdd.migrate.databases.create_database
+    options:
+      show_source: false
+      heading_level: 3
+      members_order: source
+      filters:
+        - "!^_"
+
+::: util_bbdd.migrate.databases.database_creation_options
+    options:
+      show_source: false
+      heading_level: 3
+      members_order: source
+      filters:
+        - "!^_"
+
+::: util_bbdd.migrate.databases.CreatedDatabase
+    options:
+      show_source: false
+      heading_level: 3
+      members_order: source
+      filters:
+        - "!^_"
+
+::: util_bbdd.metadata.databases.DatabaseCreationOptions
+    options:
+      show_source: false
+      heading_level: 3
+      members_order: source
+      filters:
+        - "!^_"
+
+::: util_bbdd.metadata.databases.DatabaseCollation
+    options:
+      show_source: false
+      heading_level: 3
+      members_order: source
+      filters:
+        - "!^_"
+
 ---
 
 ## write_plan_excel

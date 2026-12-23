@@ -17,6 +17,7 @@ import re
 
 from .._compat.default_normalizer import is_quoted_literal
 from .._compat.identifier_rules import MAX_SQLSERVER_IDENTIFIER_LENGTH, truncate_identifier
+from ..charset import validate_text_name
 from ..ir.models import CanonicalColumn, CanonicalFK, CanonicalRoutine, CanonicalTable, CanonicalView
 from ._check import check_in
 from ._comment_limits import SQLSERVER_COMMENT, fit_comment
@@ -68,7 +69,8 @@ class SQLServerDDLEmitter:
     """
 
     def __init__(self, collation: str | None = None) -> None:
-        self._collation = collation
+        # va sin comillas en el DDL
+        self._collation = validate_text_name(collation) if collation else None
 
     # ─── API pública ──────────────────────────────────────────────────────────
 

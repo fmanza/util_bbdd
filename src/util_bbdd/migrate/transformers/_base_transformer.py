@@ -357,6 +357,7 @@ class BaseTransformer:
             )
             new_fk.is_external = True
         elif fk.is_external:
+            origin = f" del schema '{fk.ref_schema}'," if fk.ref_schema else ""
             target_table.warnings.append(
                 MigrationWarning(
                     table=table_name,
@@ -365,7 +366,7 @@ class BaseTransformer:
                     target_type="ALTER TABLE (al final)",
                     code="FK_DEFERRED",
                     message=(
-                        f"FK '{fk.name}' referencia tabla '{fk.ref_table}' fuera del schema migrado; "
+                        f"FK '{fk.name}' referencia tabla '{fk.ref_table}'{origin} fuera del schema migrado; "
                         "emitida como ALTER TABLE al final del script — verificar que la tabla existe"
                     ),
                     severity="WARNING",

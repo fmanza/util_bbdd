@@ -35,6 +35,19 @@ _EMITTER_OPTIONS: dict[str, dict[str, str]] = {
 }
 
 
+#: Opciones que un plan solo lleva si se usan: así una versión anterior sigue leyendo los que no las usan.
+_OPTIONAL_EMITTER_OPTIONS: dict[str, dict[str, str]] = {"postgresql": {"pg_collation": "_pg_collation"}}  # 9.11.0
+
+
+def _dump_emitter(plan: MigrationPlan) -> dict[str, Any]:
+    options = {
+        name: getattr(plan.emitter, attribute) for name, attribute in _EMITTER_OPTIONS[plan.target_engine].items()
+    }
+    optional = _OPTIONAL_EMITTER_OPTIONS.get(plan.target_engine, {})
+    used = {name: getattr(plan.emitter, attribute) for name, attribute in optional.items()}
+    return options | {name: value for name, value in used.items() if value is not None}
+
+
 def _emitter_class(target_engine: str) -> type:
     from ..emitters.mariadb import MariaDBDDLEmitter
     from ..emitters.mysql import MySQLDDLEmitter
@@ -83,7 +96,7 @@ def dump_plan(plan: MigrationPlan, format_name: str, format_version: int) -> dic
         "source_engine": plan.source_engine,
         "target_engine": plan.target_engine,
         "source_schema": plan.source_schema,
-        "emitter": {option: getattr(plan.emitter, attribute) for option, attribute in options.items()},
+        "emitter": _dump_emitter(plan),
         "tables": _dump(plan.tables),
         "views": _dump(plan.views),
         "routines": _dump(plan.routines),
@@ -188,7 +201,9 @@ def load_plan[P: MigrationPlan](cls: type[P], data: Any, format_name: str, forma
     if target_engine not in _EMITTER_OPTIONS:
         raise MigrationPlanValidationError(f"target_engine: {target_engine!r} no es uno de {sorted(_EMITTER_OPTIONS)}")
     options = data.get("emitter")
-    if not isinstance(options, Mapping) or set(options) != set(_EMITTER_OPTIONS[target_engine]):
+    if not isinstance(options, Mapping) or (
+        set(options) - set(_OPTIONAL_EMITTER_OPTIONS.get(target_engine, {})) != set(_EMITTER_OPTIONS[target_engine])
+    ):
         raise MigrationPlanValidationError(
             f"emitter: se esperan las opciones {sorted(_EMITTER_OPTIONS[target_engine])} del destino {target_engine}"
         )

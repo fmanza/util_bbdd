@@ -153,6 +153,7 @@ class SnapshotSchemaExtractor:
                             on_delete=fk.on_delete,
                             on_update=fk.on_update,
                             is_external=(fk.ref_schema or schema).upper() != schema.upper(),
+                            ref_schema=fk.ref_schema or schema,
                         )
                         for fk in snapshot.foreign_keys(table.name)
                     ],

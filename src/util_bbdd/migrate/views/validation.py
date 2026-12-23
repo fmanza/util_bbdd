@@ -8,8 +8,6 @@
 
 from __future__ import annotations
 
-import re
-
 from collections.abc import Iterator
 from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
@@ -17,6 +15,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from util_bbdd._core.exceptions import InvalidArgumentError
 
+from .._statements import parse_statement
 from ._dialects import SQLGLOT_DIALECT, sqlglot_available
 
 if TYPE_CHECKING:
@@ -105,21 +104,6 @@ def _lock_timeout(connection: Any, target_engine: str) -> Iterator[None]:
         _execute_raw(connection, f"SET LOCK_TIMEOUT {previous}")
 
 
-_TARGET_TABLE = re.compile(
-    r"^(?:CREATE TABLE|ALTER TABLE|CREATE (?:UNIQUE )?INDEX .+? ON|COMMENT ON (?:TABLE|COLUMN)) "
-    r"""(?:"((?:[^"]|"")+)"|\[((?:[^\]]|\]\])+)\])""",
-    re.MULTILINE,
-)
-
-
-def _table_of(statement: str) -> str | None:
-    """Tabla que crea o cambia ``statement`` (sin comillas); ``None`` si no es de una tabla concreta."""
-    match = _TARGET_TABLE.search(statement)
-    if match is None:
-        return None
-    return match.group(1).replace('""', '"') if match.group(1) else match.group(2).replace("]]", "]")
-
-
 def _summary(statement: str) -> str:
     """Primera línea de la sentencia, sin los comentarios que la preceden."""
     lines = [line for line in statement.splitlines() if line.strip() and not line.lstrip().startswith("--")]
@@ -134,13 +118,21 @@ class _Step:
     view: str | None = None
 
 
-def _table_steps(plan: MigrationPlan, existing: frozenset[str]) -> list[_Step]:
-    """Sentencias de las tablas de ``plan``; sin las de las tablas de ``existing`` ni las que solo son comentario."""
+def _table_steps(
+    plan: MigrationPlan, existing: frozenset[str], skip: frozenset[tuple[str, str]] = frozenset()
+) -> list[_Step]:
+    """Sentencias de las tablas de ``plan``, sin las que solo son comentario.
+
+    Tampoco salen las de las tablas de ``existing`` ni las claves de ``skip`` (tabla, clave).
+    """
     steps: list[_Step] = []
     for statement in plan.emitter.emit_statements(plan.tables, [], []):
         if not _summary(statement):
             continue
-        table = _table_of(statement)
+        parsed = parse_statement(statement)
+        if parsed.kind == "foreign_key" and (parsed.table, parsed.name) in skip:
+            continue
+        table = parsed.name if parsed.kind == "table" else parsed.table
         if existing and (table is None or table.casefold() in existing) and not statement.startswith("SET "):
             continue
         steps.append(_Step((statement,)))
@@ -209,6 +201,7 @@ def validate_in_transaction(
     include_views: bool = True,
     existing: frozenset[str] = frozenset(),
     limit_locks: bool = False,
+    skip: frozenset[tuple[str, str]] = frozenset(),
 ) -> PlanValidation:
     """Crea en el destino las tablas y vistas de ``plan`` dentro de una transacción que se deshace siempre.
 
@@ -222,8 +215,9 @@ def validate_in_transaction(
         include_views: Crea también las vistas.
         existing: Tablas del plan, en minúsculas, que ya existen en el destino y no se tocan.
         limit_locks: Limita la espera por bloqueos del destino (5 segundos por sentencia).
+        skip: Claves foráneas (tabla, nombre) que no se crean: ya se sabe que falta la tabla que referencian.
     """
-    steps = _table_steps(plan, existing) if include_tables else []
+    steps = _table_steps(plan, existing, skip) if include_tables else []
     if include_views:
         steps += [
             _Step(tuple(plan.emitter.emit_statements([], [view], [])), view.name) for view in plan.views if view.query

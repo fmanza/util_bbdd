@@ -15,7 +15,7 @@ import re
 from collections import deque
 
 from .._compat.default_normalizer import is_quoted_literal
-from ..charset import validate_storage_engine
+from ..charset import validate_storage_engine, validate_text_name
 from ..ir.models import (
     CanonicalColumn,
     CanonicalFK,
@@ -80,19 +80,19 @@ class MariaDBDDLEmitter:
     """Genera DDL MariaDB desde IR canónico.
 
     Args:
-        charset: CHARACTER SET para tablas y columnas de texto (obligatorio).
-        collation: COLLATE para tablas (obligatorio).
+        charset: CHARACTER SET de las tablas; ``None``: no se escribe (sale de la collation o es el de la base).
+        collation: COLLATE de las tablas; ``None``: no se escribe (la del servidor para el charset o la de la base).
         engine: Motor de almacenamiento (default: InnoDB).
     """
 
     def __init__(
         self,
-        charset: str,
-        collation: str,
+        charset: str | None,
+        collation: str | None,
         engine: str = "InnoDB",
     ) -> None:
-        self._charset = charset
-        self._collation = collation
+        self._charset = None if charset is None else validate_text_name(charset)
+        self._collation = None if collation is None else validate_text_name(collation)
         self._engine = validate_storage_engine(engine)  # A9: va sin comillas en ENGINE=...
 
     # ─── API pública ──────────────────────────────────────────────────────────
@@ -252,7 +252,12 @@ class MariaDBDDLEmitter:
             body_parts.append(join_definitions(ddl_lines))
 
         lines.append("\n".join(body_parts))
-        lines.append(f") ENGINE={self._engine} DEFAULT CHARSET={self._charset} COLLATE={self._collation}")
+        options = f") ENGINE={self._engine}"
+        if self._charset is not None:
+            options += f" DEFAULT CHARSET={self._charset}"
+        if self._collation is not None:
+            options += f" COLLATE={self._collation}"
+        lines.append(options)
         start = next((c.identity_start for c in table.columns if c.auto_increment and not c.omit), None)
         if start is not None and start > 1:
             lines[-1] += f" AUTO_INCREMENT={start}"

@@ -36,11 +36,10 @@ from .charset import (
     DEFAULT_CHARSET,
     DEFAULT_COLLATION,
     DEFAULT_COLLATION_MYSQL,
-    validate_charset,
-    validate_charset_collation_pair,
-    validate_collation,
-    validate_mysql_collation,
+    charset_of_collation,
     validate_storage_engine,
+    validate_text_name,
+    validate_text_options,
 )
 from .emitters.mariadb import MariaDBDDLEmitter
 from .emitters.mysql import MySQLDDLEmitter
@@ -108,10 +107,14 @@ class MigrationPlanner:
     Args:
         source_engine: Motor origen ("oracle", "mariadb", "mysql", "sqlserver" o "postgresql").
         target_engine: Motor destino ("mariadb", "mysql", "sqlserver", "postgresql" o "oracle").
-        charset: CHARACTER SET (solo aplica cuando target_engine es "mariadb" o "mysql").
+        charset: CHARACTER SET de las tablas (solo aplica cuando target_engine es "mariadb" o "mysql"). ``None``
+            (9.11.0): no se escribe; sale de ``collation`` o, si también es ``None``, es el de la base de datos. Los
+            tamaños se calculan entonces con ``utf8mb4``, el que más ocupa, y ``NVARCHAR2``/``NCHAR``/``NCLOB`` no llevan
+            un charset propio.
         collation: COLLATE (solo aplica cuando target_engine es "mariadb" o "mysql"). Con destino "mysql", el
             valor por defecto (``utf8mb4_uca1400_ai_ci``, exclusivo de MariaDB) se sustituye por
-            ``utf8mb4_0900_ai_ci``; una collation que MySQL no tenga lanza ``ValueError``.
+            ``utf8mb4_0900_ai_ci``; una collation que MySQL no tenga lanza ``ValueError``. ``None`` (9.11.0): no se
+            escribe; con ``charset``, es la que el servidor tiene por defecto para él, no la de la base de datos.
         number_fallback: Tipo destino para NUMBER Oracle sin precisión
             (solo cuando source_engine="oracle"). ``"NUMERIC"`` (9.1.0) es el tipo exacto más amplio del destino
             (``NUMERIC`` en PostgreSQL, ``DECIMAL(65,30)`` en MariaDB/MySQL, ``NUMERIC(38,10)`` en SQL Server); el
@@ -131,6 +134,8 @@ class MigrationPlanner:
             Usar 0 para emitir solo ``INT`` sin paréntesis.
             Solo aplica cuando source_engine="oracle" y target_engine="mariadb" (con destino "mysql" el
             emitter quita el ancho de los enteros, obsoleto en MySQL 8, salvo ``TINYINT(1)``).
+        pg_collation: COLLATE de las columnas de texto con destino PostgreSQL (``"es_ES.utf8"``, ``"C"``), como está en
+            ``pg_collation``. ``None``: el de la base de datos, sin escribirlo (9.11.0).
         sql_server_collation: COLLATE a nivel columna para SQL Server (opcional).
             Si None, no se emite cláusula COLLATE (usa collation de la BD destino).
         pg_schema: Schema PostgreSQL (opcional). Si se indica, emite
@@ -175,8 +180,8 @@ class MigrationPlanner:
         self,
         source_engine: str = "oracle",
         target_engine: str = "mariadb",
-        charset: str = DEFAULT_CHARSET,
-        collation: str = DEFAULT_COLLATION,
+        charset: str | None = DEFAULT_CHARSET,
+        collation: str | None = DEFAULT_COLLATION,
         number_fallback: NumberFallback = "DOUBLE",
         engine: str = "InnoDB",
         int_display_width: int = 11,
@@ -191,6 +196,7 @@ class MigrationPlanner:
         oracle_max_string_size: OracleMaxStringSize = 4000,
         column_overrides: Mapping[str, str] | None = None,
         mariadb_row_size: MariaDBRowSize = "fit",
+        pg_collation: str | None = None,
     ) -> None:
         src = source_engine.strip().lower()
         tgt = target_engine.strip().lower()
@@ -270,8 +276,11 @@ class MigrationPlanner:
         self._numeric_fallback = numeric_fallback
         self._engine = validate_storage_engine(engine) if tgt in _MYSQL_FAMILY_TARGETS else engine
         self._int_display_width = int_display_width
+        if tgt == "sqlserver" and sql_server_collation:
+            validate_text_name(sql_server_collation)
         self._sql_server_collation = sql_server_collation
         self._pg_schema = pg_schema
+        self._pg_collation = pg_collation
         self._oracle_identity_mode: OracleIdentityMode = oracle_identity_mode
         self._view_strategy = resolve_view_strategy(view_strategy)
         self._target_version = target_version
@@ -289,19 +298,15 @@ class MigrationPlanner:
                 params={"source_types": extended, "target_type": ORACLE_EXTENDED_VARCHAR2},
             )
 
-        if tgt == "mariadb":
-            self._charset = validate_charset(charset)
-            self._collation = validate_collation(collation)
-            validate_charset_collation_pair(self._charset, self._collation)
-        elif tgt == "mysql":
-            self._charset = validate_charset(charset)
-            self._collation = validate_mysql_collation(
-                DEFAULT_COLLATION_MYSQL if collation == DEFAULT_COLLATION else collation
-            )
-            validate_charset_collation_pair(self._charset, self._collation)
-        else:
-            self._charset = charset
-            self._collation = collation
+        self._charset: str | None = charset
+        self._collation: str | None = collation
+        if tgt in _MYSQL_FAMILY_TARGETS:
+            if tgt == "mysql" and collation == DEFAULT_COLLATION:
+                self._collation = DEFAULT_COLLATION_MYSQL
+            self._charset, self._collation = validate_text_options(charset, self._collation, mysql=tgt == "mysql")
+        # Para los tamaños (VARCHAR, fila): el charset elegido, el de la collation o, si lo pondrá la base de datos, el que
+        # más ocupa. Con None no se marca el texto nacional de Oracle: también hereda.
+        self._sizing_charset: str = self._charset or charset_of_collation(self._collation or "") or DEFAULT_CHARSET
 
     @staticmethod
     def supported_sources() -> tuple[str, ...]:
@@ -449,7 +454,7 @@ class MigrationPlanner:
             number_fallback=self.number_fallback_choices(self._target_engine)[self._number_fallback],
             numeric_fallback=self.numeric_fallback_choices(self._target_engine)[self._numeric_fallback],
             int_display_width=self._int_display_width,
-            charset=self._charset,
+            charset=self._sizing_charset,
             oracle_length_semantics=self._oracle_length_semantics,
             oracle_max_string_size=self._oracle_max_string_size,
             target_version=self._target_version,
@@ -472,7 +477,7 @@ class MigrationPlanner:
         if self._target_engine in _MYSQL_FAMILY_TARGETS:
             transformer: Any = OracleToMariaDBTransformer(
                 number_fallback=self.number_fallback_choices(self._target_engine)[self._number_fallback],
-                charset=self._charset,
+                charset=self._sizing_charset,
                 int_display_width=self._int_display_width,
             )
             emitter: Any = self._mysql_family_emitter()
@@ -485,7 +490,7 @@ class MigrationPlanner:
             transformer = OracleToPostgreSQLTransformer(
                 number_fallback=self.number_fallback_choices("postgresql")[self._number_fallback]
             )
-            emitter = PostgreSQLDDLEmitter(pg_schema=self._pg_schema)
+            emitter = PostgreSQLDDLEmitter(pg_schema=self._pg_schema, pg_collation=self._pg_collation)
 
         return self._build_plan(transformer, emitter, raw_tables, raw_views, raw_routines, schema, table_filter)
 
@@ -513,7 +518,7 @@ class MigrationPlanner:
             emitter = SQLServerDDLEmitter(collation=self._sql_server_collation)
         else:  # postgresql
             transformer = MariaDBToPostgreSQLTransformer()
-            emitter = PostgreSQLDDLEmitter(pg_schema=self._pg_schema)
+            emitter = PostgreSQLDDLEmitter(pg_schema=self._pg_schema, pg_collation=self._pg_collation)
 
         return self._build_plan(transformer, emitter, raw_tables, raw_views, raw_routines, schema, table_filter)
 
@@ -540,7 +545,7 @@ class MigrationPlanner:
             emitter = SQLServerDDLEmitter(collation=self._sql_server_collation)
         else:  # postgresql
             transformer = MariaDBToPostgreSQLTransformer()
-            emitter = PostgreSQLDDLEmitter(pg_schema=self._pg_schema)
+            emitter = PostgreSQLDDLEmitter(pg_schema=self._pg_schema, pg_collation=self._pg_collation)
 
         return self._build_plan(transformer, emitter, raw_tables, raw_views, raw_routines, schema, table_filter)
 
@@ -557,11 +562,11 @@ class MigrationPlanner:
             transformer: Any = SQLServerToOracleTransformer()
             emitter: Any = OracleDDLEmitter(oracle_identity_mode=self._oracle_identity_mode)
         elif self._target_engine in _MYSQL_FAMILY_TARGETS:
-            transformer = SQLServerToMariaDBTransformer(charset=self._charset)
+            transformer = SQLServerToMariaDBTransformer(charset=self._sizing_charset)
             emitter = self._mysql_family_emitter()
         else:  # postgresql
             transformer = SQLServerToPostgreSQLTransformer()
-            emitter = PostgreSQLDDLEmitter(pg_schema=self._pg_schema)
+            emitter = PostgreSQLDDLEmitter(pg_schema=self._pg_schema, pg_collation=self._pg_collation)
 
         return self._build_plan(transformer, emitter, raw_tables, raw_views, raw_routines, schema, table_filter)
 
@@ -579,7 +584,7 @@ class MigrationPlanner:
             transformer: Any = PostgreSQLToOracleTransformer(numeric_fallback=numeric)
             emitter: Any = OracleDDLEmitter(oracle_identity_mode=self._oracle_identity_mode)
         elif self._target_engine in _MYSQL_FAMILY_TARGETS:
-            transformer = PostgreSQLToMariaDBTransformer(numeric_fallback=numeric, charset=self._charset)
+            transformer = PostgreSQLToMariaDBTransformer(numeric_fallback=numeric, charset=self._sizing_charset)
             emitter = self._mysql_family_emitter()
         else:  # sqlserver
             transformer = PostgreSQLToSQLServerTransformer(numeric_fallback=numeric)
@@ -702,7 +707,7 @@ class MigrationPlanner:
         if self._target_engine in _MYSQL_FAMILY_TARGETS:
             fit_row_size(
                 transformed,
-                charset=self._charset,
+                charset=self._sizing_charset,
                 mysql=self._target_engine == "mysql",
                 storage_engine=self._engine,
                 policy=self._mariadb_row_size,

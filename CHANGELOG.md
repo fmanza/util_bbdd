@@ -7,6 +7,8 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+MINOR (9.12.0). Planes en Excel y avisos en inglés.
+
 ### Added
 
 - **Plan de migración en Excel**: `write_plan_excel(plan, output, locale="es")` en `util_bbdd.migrate`. Resumen, tablas,
@@ -17,6 +19,35 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
   prefiera su propio texto. `message` no cambia: sigue en español.
 - **Excel de comparación**: hoja «Comentarios», la última, con el texto en origen y en destino. Antes solo salía el número.
 - **Autofiltro** en las hojas de tabla de los Excel de comparación y de volcado. Su contenido no cambia.
+
+MINOR (9.11.0). `migrate`: claves a tablas que no están, causa real de los fallos, deshacer lo creado, crear la base de
+destino, y charset y collation opcionales. Sin usar las opciones nuevas, el SQL de los planes no cambia y los planes
+guardados con 9.9 y 9.10 se siguen pudiendo aplicar.
+
+### Added
+
+- **Claves a tablas que el plan no crea**: `check_target()` devuelve `missing_references` (tabla, columna, tipo o collation
+  que falta o no encaja) en los cinco motores. `execute(skip_missing_references=True)` las omite y deja su SQL en
+  `ExecutionResult.pending_sql`, listo para lanzar cuando exista la tabla.
+- **`MigrationPlan.undo(destino, posiciones)`** borra lo que creó una ejecución. Nunca borra una tabla con filas, cambiada,
+  referenciada por otra que se queda o que no creó la ejecución; lo que se queda lleva su motivo.
+- **`ExecutionResult.applied_positions`** y `skipped`; `StatementFailure.detail` (la causa que MariaDB y MySQL solo dan en
+  `SHOW WARNINGS`, donde antes había un `errno 150`) y `caused_by` (el fallo anterior que lo provoca).
+- `OperationCancelledError.result`: lo aplicado hasta la cancelación.
+- **`get_databases()`** en los dos managers: bases del servidor y si se pueden crear tablas en ellas.
+- **`create_database()` y `database_creation_options()`** en `util_bbdd.migrate`: crean la base de destino con un charset y una
+  collation del propio servidor (MariaDB, MySQL, PostgreSQL y SQL Server).
+- **`charset=None` y `collation=None`** en `MigrationPlanner`: las tablas toman los de la base de datos. Se puede fijar solo
+  uno. `pg_collation` fija la collation de los textos en PostgreSQL.
+- `check_target(validate_objects=True)` devuelve también `database`, `text` (charset y collation que tendrán las tablas, si el
+  servidor los tiene y si admiten todo Unicode) y `long_keys` (claves que pasan de 3072 bytes en MariaDB y MySQL).
+
+### Changed
+
+- **`check_target().ok` es `False` en más casos**: si falta la tabla de una clave externa y, con `validate_objects=True`, si el
+  servidor no tiene la collation o rechaza una clave larga. Con claves externas lee una o dos veces más el catálogo.
+- `validate_collation()` admite cualquier collation con forma de tal y de un charset conocido, no solo las de una lista.
+- `sql_server_collation` tiene que ser un identificador simple (`MIGRATE_TEXT_NAME_INVALID`): va sin comillas en el DDL.
 
 ## [9.10.0] - 2026-12-23
 
