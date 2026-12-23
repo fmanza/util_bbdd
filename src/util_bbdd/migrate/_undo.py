@@ -7,7 +7,8 @@ Reglas, en este orden:
 2. Una tabla con filas no se borra.
 3. Una tabla cuyas columnas ya no son las del plan no se borra: alguien la cambió o la recreó.
 4. Una tabla a la que apunta otra que se queda no se borra.
-5. Lo que no se borra se devuelve con su motivo.
+5. Lo que no se borra se devuelve con su motivo y con sus claves: si ya se le había quitado una para deshacer un ciclo,
+   se vuelve a poner; si su tabla referenciada ya no está, se dice.
 
 Nunca usa ``CASCADE`` ni desactiva la comprobación de claves. Las filas se vuelven a mirar justo antes de cada
 ``DROP TABLE``: en PostgreSQL, SQL Server, MariaDB y MySQL, con la tabla bloqueada; en Oracle el ``DROP`` confirma antes de
@@ -166,7 +167,8 @@ class PlanUndoer:
         #: Tabla que se queda → motivo, y tablas a las que apunta cada una en el destino.
         self._staying: dict[str, tuple[UndoReason, str]] = {}
         self._references: dict[str, set[str]] = {}
-        self._removed_keys: dict[str, list[str]] = {}
+        #: Tabla → ``(clave quitada, tabla a la que apuntaba, sentencia que la creó)``.
+        self._removed_keys: dict[str, list[tuple[str, str, str]]] = {}
         self._total = 0
 
     # ── qué se creó ──────────────────────────────────────────────────────────
@@ -260,7 +262,8 @@ class PlanUndoer:
         for name in tables:
             self._progress.check("undo")
             if name in self._staying:
-                self._keep("table", name, *self._staying[name])
+                reason, detail = self._staying[name]
+                self._keep("table", name, reason, detail + self._restore_keys(connection, name))
             elif not self._drop_table(connection, name, present[name]):
                 self._stay_with_references(name)
         for name in sequences:
@@ -329,7 +332,7 @@ class PlanUndoer:
         """Quita las claves añadidas aparte que apuntan a una tabla que se borra antes que la suya (ciclos)."""
         order = {name: index for index, name in enumerate(name for name in tables if name not in self._staying)}
         verb = "FOREIGN KEY" if self._engine in _MYSQL_FAMILY else "CONSTRAINT"
-        for parsed, _ in self._applied:
+        for parsed, creation in self._applied:
             table = parsed.table or ""
             if parsed.kind != "foreign_key" or table not in order or parsed.name is None:
                 continue
@@ -346,27 +349,45 @@ class PlanUndoer:
             statement = f"ALTER TABLE {self._qualified(table)} DROP {verb} {quote_name(parsed.name, self._engine)}"
             error = self._send(connection, statement)
             if error is None:
-                self._removed_keys.setdefault(table, []).append(parsed.name)
+                self._removed_keys.setdefault(table, []).append((parsed.name, referenced, creation))
+
+    def _restore_keys(self, connection: Any, table: str) -> str:
+        """Vuelve a poner las claves quitadas a una tabla que al final se queda; devuelve lo que no se pudo.
+
+        Las tablas a las que apuntan van antes en el orden de borrado: aquí ya se sabe si siguen.
+        """
+        dropped = {item.name for item in self._undone if item.kind == "table"}
+        lost = []
+        for name, referenced, creation in self._removed_keys.pop(table, ()):
+            if referenced in dropped:
+                lost.append(f"{name} (apuntaba a {referenced}, ya borrada)")
+                continue
+            schema = self._schema if self._engine == "postgresql" else None
+            error = self._send(connection, creation, search_path=schema)
+            if error is not None:
+                lost.append(f"{name} ({self._message(error)})")
+        return f". Ha perdido su clave {', '.join(lost)}" if lost else ""
 
     def _drop_table(self, connection: Any, name: str, real: str) -> bool:
         """Borra una tabla si sigue vacía; ``False`` si se queda."""
         statement = f"DROP TABLE {self._qualified(real)}"
         if self._dry_run:
             return self._record("table", name, None, statement)
-        removed = self._removed_keys.get(name)
-        note = f" (ya se había quitado su clave {', '.join(removed)})" if removed else ""
         try:
             with self._locked(connection, real):
-                if self._has_rows(connection, real, locking=True):
+                filled = self._has_rows(connection, real, locking=True)
+                if filled:
                     connection.rollback()
-                    self._keep("table", name, "has_rows", f"tiene filas{note}")
-                    return False
-                self._execute(connection, statement)
-                connection.commit()
+                else:
+                    self._execute(connection, statement)
+                    connection.commit()
         except Exception as error:  # noqa: BLE001 - lo que rechaza el motor se queda y se dice
             with suppress(Exception):
                 connection.rollback()
-            return self._record("table", name, error, statement, note)
+            return self._record("table", name, error, statement, self._restore_keys(connection, name))
+        if filled:
+            self._keep("table", name, "has_rows", f"tiene filas{self._restore_keys(connection, name)}")
+            return False
         return self._record("table", name, None, statement)
 
     def _drop_sequence(self, connection: Any, name: str) -> None:
@@ -385,9 +406,14 @@ class PlanUndoer:
     def _drop(self, connection: Any, kind: str, name: str, statement: str) -> None:
         self._record(kind, name, None if self._dry_run else self._send(connection, statement), statement)
 
-    def _send(self, connection: Any, statement: str) -> Exception | None:
-        """Ejecuta y confirma; devuelve el error, con la transacción ya deshecha."""
+    def _send(self, connection: Any, statement: str, *, search_path: str | None = None) -> Exception | None:
+        """Ejecuta y confirma; devuelve el error, con la transacción ya deshecha.
+
+        ``search_path``: schema de PostgreSQL para una sentencia del plan, que no lo escribe.
+        """
         try:
+            if search_path is not None:
+                self._execute(connection, f"SET LOCAL search_path = {quote_name(search_path, self._engine)}")
             self._execute(connection, statement)
             connection.commit()
         except Exception as error:  # noqa: BLE001 - lo decide quien llama
@@ -398,7 +424,9 @@ class PlanUndoer:
 
     def _record(self, kind: str, name: str, error: Exception | None, statement: str, note: str = "") -> bool:
         if error is not None:
-            referenced = _REFERENCED[self._engine].search(f"{getattr(error, 'sqlstate', '')} {error}")
+            referenced = _REFERENCED[self._engine].search(
+                f"{getattr(error, 'sqlstate', '')} {getattr(error, 'errno', '')} {error}"
+            )
             self._keep(kind, name, "referenced" if referenced else "error", self._message(error) + note)
             return False
         self._undone.append(UndoneObject(kind, name, statement))

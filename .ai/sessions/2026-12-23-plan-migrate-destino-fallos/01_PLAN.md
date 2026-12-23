@@ -109,9 +109,11 @@ Al aplicar se elige **Si falla una sentencia**:
 |---|---|
 | **Parar** (por defecto, como hoy) | Se detiene. Lo anterior queda |
 | **Continuar** | Sigue con las demás y al final lista todos los fallos |
-| **Deshacer** | Se detiene y borra lo que creó esa ejecución |
+| **Deshacer** | Sigue con las demás, como **Continuar**, lista todos los fallos y al final borra lo que creó esa ejecución |
 
-Con **Continuar**, la ejecución termina como fallida si hubo algún fallo, con «N de M». Los fallos que vienen de otro (el índice de una tabla que no se creó) se marcan como consecuencia.
+Con **Deshacer**, el informe se completa antes de borrar y añade lo borrado y lo conservado, con su motivo. Si no falla nada, no se borra nada. Si se cancela a mitad, tampoco: queda el botón.
+
+Con **Continuar** y **Deshacer**, la ejecución termina como fallida si hubo algún fallo, con «N de M». Los fallos que vienen de otro (el índice de una tabla que no se creó) se marcan como consecuencia.
 
 ### 2.5 Borrar lo creado después
 
@@ -161,10 +163,10 @@ En tu caso, el modo seco habría avisado de dos claves y la aplicación habría 
 | L3 | Referencias que faltan | `TargetCheck.missing_references`, con motivo `table`, `column`, `type` o `collation`. Solo consulta si el plan tiene claves externas |
 | L4 | Omitir y continuar | `execute(skip_missing_references=...)`, `ExecutionResult.skipped`, `ExecutionResult.applied_positions` y `StatementFailure.caused_by` |
 | L5 | Causa real | `StatementFailure.detail` con `SHOW WARNINGS` en MariaDB y MySQL, leído antes del `rollback` |
-| L6 | Deshacer | `MigrationPlan.undo(destino, posiciones, dry_run=...)`: devuelve lo borrado y lo conservado con su motivo |
+| L6 | Deshacer | `MigrationPlan.undo(destino, posiciones, dry_run=...)`: devuelve lo borrado y lo conservado con su motivo. Primero calcula qué se conserva, con todo lo que eso referencia (en cadena), y solo quita claves de las tablas que va a borrar: una conservada queda intacta. Admite posiciones con huecos. `dry_run` da el mismo resultado |
 | L7 | Cancelación con resultado | La cancelación informa de las posiciones aplicadas |
 | L8 | Crear la base | Función pública en `migrate`: opciones del servidor, permiso (`True`, `False` o `None`) y creación con charset y collation. Las lecturas, en `metadata/` (ADR-003) |
-| L9 | Charset y collation opcionales | `MigrationPlanner` acepta `None` en los dos (hoy da error) y uno sin el otro. Collation por columna también con destino PostgreSQL. Admite los nombres nuevos de MariaDB (`utf8mb3`, `uca1400`) |
+| L9 | Charset y collation opcionales | `MigrationPlanner` acepta `None` en los dos (hoy da error) y uno sin el otro. Collation por columna también con destino PostgreSQL, como opción que se omite al guardar si no se usa: los planes de la 9.10 se leen, y la 9.10 lee los que no la usan. Admite los nombres nuevos de MariaDB (`utf8mb3`, `uca1400`) |
 | L10 | Charset real en el modo seco | `TargetCheck` con el charset y la collation que tendrán las tablas, si existen en el servidor, y las claves demasiado largas |
 | L11 | Documentación | Guía de migración, códigos de error, API y CHANGELOG |
 
@@ -174,7 +176,7 @@ En tu caso, el modo seco habría avisado de dos claves y la aplicación habría 
 |---|---|---|
 | W1 | Base de destino | `target_database` en modo seco y aplicación; ruta para listar bases; desplegable |
 | W2 | Una escritura por base | La huella usa la base elegida, también en el volcado y la carga en MariaDB y MySQL (H-6) |
-| W3 | Si falla una sentencia | `on_error`: `stop`, `continue` o `undo` |
+| W3 | Si falla una sentencia | `on_error`: `stop`, `continue` o `undo`. `undo` ejecuta con `stop_on_error=False` y llama a `MigrationPlan.undo` si hubo fallos |
 | W4 | Informe | Fallos con su causa, sentencia real (H-4), omitidas y `pendientes.sql` |
 | W5 | Borrar lo creado | Operación `migrate_undo`: permiso `ddl.apply`, propietario, conexión que no sea de solo lectura, confirmación y una sola escritura por base |
 | W6 | Crear la base | Ruta y ventana **Crear base de datos…**, con el proceso aislado y el límite de tiempo que ya usa el explorador |
@@ -199,7 +201,8 @@ En tu caso, el modo seco habría avisado de dos claves y la aplicación habría 
 - Con una clave a una tabla inexistente, el modo seco la nombra en los cinco motores.
 - Omitiendo esas claves, la aplicación termina correcta y `pendientes.sql` se puede ejecutar tal cual al crear la tabla.
 - El error de MariaDB dice «no se encuentra la tabla referenciada» y no solo `errno 150`.
-- Tras **Deshacer** sobre una base vacía, la base queda vacía.
+- Tras **Deshacer** sobre una base vacía con varios fallos, el informe los lista todos y la base queda vacía.
+- **Deshacer** sin ningún fallo no borra nada.
 - Una tabla ajena, con filas, cambiada o referenciada desde fuera nunca se borra.
 - No se puede aplicar en una base con el modo seco de otra.
 - La base creada tiene el charset y la collation elegidos, leídos del servidor.

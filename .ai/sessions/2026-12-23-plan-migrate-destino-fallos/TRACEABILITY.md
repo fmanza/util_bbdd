@@ -16,7 +16,9 @@
 - Medido en `check_target` con 300 tablas (mediana, antes → ahora). Claves externas: MySQL 7,5 → 10,4 ms; MariaDB 5,7 → 7,4; PostgreSQL 6,6 → 12,5; SQL Server 7,3 → 9,6; Oracle 9,8 → 12,5. Sin claves externas no lee más.
 - Medido con `validate_objects=True`, coste de charset y claves largas: MySQL +4,8 ms; MariaDB +8,4; PostgreSQL +0,5; SQL Server +10,3; Oracle +3,8.
 - Revisión de seguridad del borrado y de la creación: sin hallazgos que corregir. Límites aceptados y documentados en la guía: vista sustituida, vistas ajenas inválidas, ventana mínima en Oracle, filas ocultas por políticas en SQL Server y Oracle.
-- Comprobado: 40 planes guardados con la 9.9.0 y 40 con la 9.10.0 (20 pares de motores) cargan y dan el mismo SQL.
+- Comprobado: 40 planes guardados con la 9.9.0 y 40 con la 9.10.0 (20 pares de motores) cargan y dan el mismo SQL. Al revés, los 40 de esta versión sin `pg_collation` cargan en la 9.10.0.
+- Auditoría del plan (otra sesión): L9 ya estaba cubierto. En L6 faltaba un caso: si el motor rechazaba el borrado por una referencia que la librería no veía, la otra tabla del ciclo se quedaba sin su clave y sin decirlo. Corregido: se vuelve a poner o se avisa.
+- «Deshacer» pasa a ejecutar todo, reunir los fallos y borrar al final (cambio del usuario). La librería ya admitía posiciones con huecos; hay prueba en los cinco motores.
 
 ## Artefactos
 
@@ -36,6 +38,7 @@
 - **[migrate]**: `undo` decide por la posición aplicada: un `CREATE TABLE` aplicado demuestra que la tabla no existía. Una vista no: va con `CREATE OR REPLACE` (`CREATE OR ALTER` en SQL Server).
 - **[migrate]**: el charset con el que se calculan los tamaños (`_sizing_charset`) no es el que se escribe: sin elegir ninguno se calcula con `utf8mb4`.
 - **[migrate]**: en MariaDB una clave única larga pasa a `USING HASH`, salvo si lleva una columna `AUTO_INCREMENT`, que se rechaza.
+- **[migrate]**: el driver `mariadb` da el número de error en `errno`, no en el texto del mensaje.
 - **[metadata]**: `HAS_PERMS_BY_NAME` sobre el schema de otra base da 0 siempre en SQL Server; por eso `can_create` es `None`.
 - **[metadata]**: MariaDB deja sin charset las collations `uca1400_*` en `information_schema.collations`; el nombre completo está en `COLLATION_CHARACTER_SET_APPLICABILITY.FULL_COLLATION_NAME`.
 

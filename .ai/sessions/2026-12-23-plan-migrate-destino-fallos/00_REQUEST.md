@@ -22,6 +22,10 @@
 
 > Incluir en el plan como opción el Charset y Collation cuando sea necesario en las tablas, si no se selecciona coge el de DataBase, revisar si algún motor lo pide obligatorio.
 
+## Cambio en Deshacer (2026-12-23)
+
+> Deshacer (eliminar), tiene que es como continuar para poder dar un informe completo pero eliminando lo realizado.
+
 ## Restricciones
 
 - No se implementa nada hasta la aprobación.

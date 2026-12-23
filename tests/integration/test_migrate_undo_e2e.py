@@ -16,7 +16,7 @@ import pytest
 from util_bbdd import SyncDatabaseManager
 from util_bbdd.audit import MemoryAuditSink
 from util_bbdd.exceptions import OperationCancelledError
-from util_bbdd.metadata.model import Kind
+from util_bbdd.metadata.model import Kind, SchemaSnapshot
 from util_bbdd.migrate import (
     CanonicalColumn,
     CanonicalTable,
@@ -68,6 +68,14 @@ def applied(plan: MigrationPlan, manager: SyncDatabaseManager) -> tuple[int, ...
 
 def kept(result: UndoResult) -> dict[str, str]:
     return {item.name: item.reason for item in result.kept}
+
+
+def keys_of(manager: SyncDatabaseManager) -> set[tuple[str, str]]:  # noqa: F811
+    """``(tabla, tabla referenciada)`` de las claves entre tablas del plan que hay en el destino."""
+    schema = DST if manager.db_type == "postgresql" else None
+    manager.metadata_source.invalidate(schema)
+    snapshot = manager.metadata_source.snapshot(schema, kinds=(Kind.FOREIGN_KEYS,))
+    return {(k.table, k.ref_table) for k in snapshot.all_foreign_keys() if k.table != "ZZMIGD_AJENA"}
 
 
 def insert(target: str, table: str) -> None:  # noqa: F811
@@ -125,6 +133,65 @@ def test_a_table_with_rows_stays_with_the_ones_it_references(
     assert not result.complete
     assert {name for name in TABLES if name in tables_of(target)} == set(reasons)
     assert run_sql(target, DST, f"SELECT COUNT(*) FROM {quoted(target, 'ZZMIGD_SURVEY')}")[0][0] == 1
+    assert keys_of(manager) == {("ZZMIGD_SURVEY", "ZZMIGD_PUBLI"), ("ZZMIGD_PUBLI", "ZZMIGD_SURVEY")}  # intactas
+
+
+@pytest.mark.parametrize("referenced", ["ZZMIGD_SURVEY", "ZZMIGD_PUBLI"])
+def test_a_kept_table_does_not_lose_its_keys_silently(
+    target: str,  # noqa: F811
+    plan: MigrationPlan,  # noqa: F811
+    manager: SyncDatabaseManager,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+    referenced: str,
+) -> None:
+    """La referencia ajena no se ve al decidir (otro schema, sin permiso): la rechaza el motor al borrar."""
+    positions = applied(plan, manager)
+    ajena, ident = quoted(target, "ZZMIGD_AJENA"), quoted(target, "ID")
+    kind = "NUMBER(9)" if target == "oracle" else "INT"
+    run_sql(
+        target,
+        DST,
+        f"CREATE TABLE {ajena} (S {kind}, CONSTRAINT ZZMIGD_AJENA_FK FOREIGN KEY (S) "
+        f"REFERENCES {quoted(target, referenced)} ({ident}))",
+    )
+    everything = SchemaSnapshot.all_foreign_keys
+    with monkeypatch.context() as patch:
+        patch.setattr(
+            SchemaSnapshot, "all_foreign_keys", lambda self: [k for k in everything(self) if k.table != "ZZMIGD_AJENA"]
+        )
+        result = plan.undo(manager, positions)
+
+    assert kept(result)[referenced] == "referenced"
+    details = {item.name: item.detail for item in result.kept}
+    keys = keys_of(manager)
+    peers = {"ZZMIGD_SURVEY": "ZZMIGD_PUBLI", "ZZMIGD_PUBLI": "ZZMIGD_SURVEY"}
+    for table in tables_of(target) & set(peers):
+        assert ((table, peers[table]) in keys) is ("Ha perdido su clave" not in details[table]), details
+        assert (table, peers[table]) in keys or peers[table] not in tables_of(target)
+
+
+def test_several_failures_in_between_and_then_undo(
+    target: str,  # noqa: F811
+    plan: MigrationPlan,  # noqa: F811
+    manager: SyncDatabaseManager,  # noqa: F811
+) -> None:
+    """«Deshacer» como «Continuar»: se ejecuta todo, se listan todos los fallos y después se borra lo creado."""
+    before = tables_of(target)
+    tables = {table.name.upper(): table for table in plan.tables}
+    broken = tables["ZZMIGD_OTHER"].columns[0]
+    broken.target_type, broken.auto_increment = "TIPO_QUE_NO_EXISTE", False
+    tables["ZZMIGD_PUBLI"].indexes[0].columns = ["COLUMNA_QUE_NO_EXISTE"]
+
+    result = plan.execute(manager, stop_on_error=False)  # y las dos claves a la tabla que no está
+    failed = tuple(failure.position for failure in result.failures)
+    assert len(failed) == 4
+    assert any(min(result.applied_positions) < position < max(result.applied_positions) for position in failed)
+
+    undone = plan.undo(manager, result.applied_positions)
+    assert undone.complete
+    assert tables_of(target) == before
+    assert tuple(failure.position for failure in result.failures) == failed
+    assert result.applied + len(failed) == result.total
 
 
 def test_a_changed_table_stays(

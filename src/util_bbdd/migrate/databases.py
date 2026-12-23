@@ -251,7 +251,7 @@ def _raise_not_allowed(name: str, cause: Exception | None = None) -> NoReturn:
 
 def _raise_failure(name: str, engine: str, error: Exception) -> NoReturn:
     original = getattr(error, "orig", None) or error
-    text = f"{getattr(original, 'sqlstate', '')} {original}"
+    text = f"{getattr(original, 'sqlstate', '')} {getattr(original, 'errno', '')} {original}"
     if _EXISTS[engine].search(text):
         raise DatabaseOperationError(
             f"La base de datos {name} ya existe; no se ha tocado",

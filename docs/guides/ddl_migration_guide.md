@@ -438,6 +438,17 @@ Una tabla se queda si tiene filas (`has_rows`), si sus columnas ya no son las de
 que se queda (`referenced`). No usa `CASCADE` ni desactiva la comprobación de claves. Si se detuvo con un error, las
 posiciones están en `error.result.applied_positions` (también al cancelar).
 
+Para tener el informe completo y además dejar el destino como estaba, ejecuta con `stop_on_error=False` y deshaz solo si hay
+fallos. Las posiciones pueden tener huecos y `resultado` no cambia al deshacer:
+
+```python
+resultado = plan.execute(target, stop_on_error=False)
+if resultado.failures:
+    hecho = plan.undo(target, resultado.applied_positions)
+```
+
+Una tabla que se queda conserva sus claves. Solo pierde una si la tabla a la que apuntaba ya se ha borrado, y `detail` lo dice.
+
 Límites:
 
 - `execute()` sustituye una vista que ya existía con el mismo nombre; `undo` borra la nueva y no
