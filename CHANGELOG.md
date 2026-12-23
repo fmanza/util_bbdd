@@ -7,7 +7,9 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-MINOR (9.5.0). `bulk`: el texto de un fichero se guarda con el tipo de la tabla destino, los contadores de la PK ya no
+## [9.5.0] - 2026-12-23
+
+MINOR. `bulk`: el texto de un fichero se guarda con el tipo de la tabla destino, los contadores de la PK ya no
 retroceden y se corrigen el UPDATE de respaldo, las fechas de SQL Server y la restauración de triggers y constraints.
 
 ### Migración
