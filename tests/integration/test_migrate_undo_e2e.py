@@ -1,4 +1,4 @@
-"""``MigrationPlan.undo`` en los cinco motores: borra lo que creó una ejecución y nada más (9.11.0, L6).
+"""``MigrationPlan.undo`` en los cinco motores: borra lo que creó una ejecución y nada más (10.0.0, L6).
 
 Usa las fixtures y las variables de ``test_migrate_target_failures_e2e.py``.
 """

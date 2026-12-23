@@ -1,4 +1,4 @@
-"""Borra del destino lo que creó una ejecución de ``MigrationPlan`` (9.11.0).
+"""Borra del destino lo que creó una ejecución de ``MigrationPlan`` (10.0.0).
 
 Reglas, en este orden:
 

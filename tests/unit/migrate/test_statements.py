@@ -1,4 +1,4 @@
-"""Interpretación de las sentencias del plan: tipo, objeto y tabla, en los cinco destinos (9.11.0)."""
+"""Interpretación de las sentencias del plan: tipo, objeto y tabla, en los cinco destinos (10.0.0)."""
 
 from __future__ import annotations
 

@@ -689,7 +689,7 @@ class OperationCancelledError(DatabaseException):
         cancelled_operation: Operación cancelada (``"documentation"``, ``"dump"``…, como ``ProgressEvent.operation``).
         phase: Fase en la que se detectó la cancelación (vacía si no se conoce).
         result: Lo que la operación llegó a hacer, si lo da: el ``ExecutionResult`` de ``MigrationPlan.execute``
-            (9.11.0). ``None`` en el resto. ``Any`` porque ``_core`` no importa de los módulos que la lanzan.
+            (10.0.0). ``None`` en el resto. ``Any`` porque ``_core`` no importa de los módulos que la lanzan.
 
     Examples:
         >>> from util_bbdd.progress import CancellationToken

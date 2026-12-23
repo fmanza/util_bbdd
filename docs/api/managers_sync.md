@@ -33,7 +33,7 @@ flowchart TD
 | `get_server_version` | `()` | Versión del servidor tal como la informa (`16.4`, `11.4.2-MariaDB`, `23.26.3.0.0`; en SQLite, la de la biblioteca) (desde 4.6.0). En Oracle 18c o posterior, la completa (`VERSION_FULL`, desde 5.0.0; antes `23.0.0.0.0`) | `str \| None` |
 | `get_server_version_info` | `()` | Los números del principio de `get_server_version()`, sin sufijos de distribución: `(11, 4, 2)` de `11.4.2-MariaDB-…`; `None` si no hay versión (desde 5.0.0) | `tuple[int, ...] \| None` |
 | `get_schema_names` | `()` | Schemas visibles, ordenados, con el nombre del catálogo (Oracle `BENCH`, no `bench`; PostgreSQL sin `pg_*`) (desde 4.6.0) | `list[str]` |
-| `get_databases` | `()` | Bases del servidor que ve la conexión: `name`, `current`, `system` y `can_create` (`None` si no se puede saber). Vacía en Oracle, SQLite y HSQLDB (desde 9.11.0) | `list[ServerDatabase]` |
+| `get_databases` | `()` | Bases del servidor que ve la conexión: `name`, `current`, `system` y `can_create` (`None` si no se puede saber). Vacía en Oracle, SQLite y HSQLDB (desde 10.0.0) | `list[ServerDatabase]` |
 | `get_tables` / `get_views` / `get_routines` | `()` | Objetos del schema, del snapshot | `list[TableMeta]` / `list[ViewMeta]` / `list[RoutineMeta]` |
 | `get_columns` | `(tabla)` | Columnas de una tabla o vista | `list[ColumnMeta]` |
 | `get_primary_keys` | `(tabla)` | Clave primaria | `PrimaryKeyMeta \| None` |

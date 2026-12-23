@@ -893,7 +893,7 @@ class SyncDatabaseManager(SyncCatalogFacade, DatabaseManagerSharedMixin):
         return self.metadata_source.schema_names()
 
     def get_databases(self) -> list[ServerDatabase]:
-        """Bases de datos del servidor a las que puede entrar esta conexión, ordenadas por nombre (9.11.0).
+        """Bases de datos del servidor a las que puede entrar esta conexión, ordenadas por nombre (10.0.0).
 
         De cada una dice si es la actual, si es del sistema y si el usuario puede crear tablas en ella (``None`` si no
         se puede saber sin intentarlo). Se leen cada vez. En Oracle, SQLite y HSQLDB, donde una conexión no elige entre

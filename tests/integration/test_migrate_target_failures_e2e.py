@@ -1,4 +1,4 @@
-"""Fallos al aplicar un ``MigrationPlan`` en los cinco motores reales (9.11.0).
+"""Fallos al aplicar un ``MigrationPlan`` en los cinco motores reales (10.0.0).
 
 El plan imita el caso que originó el trabajo: dos claves foráneas a una tabla de **otro esquema** del origen, que el
 plan no crea. El origen es un catálogo en memoria, así que cada prueba solo escribe en el destino.

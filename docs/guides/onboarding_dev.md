@@ -356,6 +356,7 @@ Output esperado: `No issues found`.
 - [Programación asíncrona](async_guide.md) — patrones y drivers async
 - [Conexión y Drivers por Motor](connection_guide.md) — conexión por motor y troubleshooting
 - [Excepciones](exceptions.md) — jerarquía de excepciones canónica
+- [Migración a la API 10.0](api_10_0_migration.md) — de 9.x a 10.0 (charset y collation de la base por defecto en `MigrationPlanner`)
 - [Migración a la API 8.0](api_8_0_migration.md) — de 7.x a 8.0 (parámetros de conexión normalizados, `migrate_conn_params`)
 - Migraciones de otras versiones MAJOR: [6.0](api_6_0_migration.md) · [5.0](api_5_0_migration.md) (7.0.0 solo exige Python 3.15)
 - [Migración a la API 3.0](api_3_0_migration.md) — de 2.x a 3.0 (opciones de `BulkCrud` y `ParallelBulkLoader` en paquetes)

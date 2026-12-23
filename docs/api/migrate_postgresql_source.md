@@ -40,7 +40,7 @@ flowchart TD
 |---|---|---|---|
 | `source_engine` | `str` | Motor origen | `"postgresql"` para este flujo |
 | `target_engine` | `str` | Motor destino | `"oracle"`, `"mariadb"`, `"mysql"` o `"sqlserver"` |
-| `charset` / `collation` | `str` | CHARACTER SET / COLLATE MariaDB o MySQL | Solo si `target_engine` es `"mariadb"` o `"mysql"` (con `"mysql"`, la collation por defecto pasa a `utf8mb4_0900_ai_ci`) |
+| `charset` / `collation` | `str \| None` | CHARACTER SET / COLLATE MariaDB o MySQL | Solo si `target_engine` es `"mariadb"` o `"mysql"`; sin indicarlos, los de la base de datos (10.0.0) |
 | `sql_server_collation` | `str \| None` | COLLATE para SQL Server | Solo si `target_engine="sqlserver"` |
 | `oracle_identity_mode` | `Literal["sequence_trigger","identity_by_default_on_null"]` | Modo columnas SERIAL en Oracle destino | Solo si `target_engine="oracle"` |
 | `connection` | `SyncDatabaseManager` o `MetadataSource` | Manager PostgreSQL activo | Lee el catálogo con `metadata_source` (snapshot de `metadata/`, una consulta por tipo de objeto; ADR-003) |

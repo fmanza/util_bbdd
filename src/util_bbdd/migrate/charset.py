@@ -33,7 +33,7 @@ _UCA1400_CHARSETS: frozenset[str] = frozenset({"ucs2", "utf16", "utf32", "utf8",
 #: Charsets que admite el planificador; que exista en el servidor lo comprueba ``check_target(validate_objects=True)``.
 VALID_CHARSETS: frozenset[str] = frozenset(BYTES_PER_CHAR)
 
-#: Collations habituales; se admite cualquier otra que empiece por un charset conocido o por ``uca1400_`` (9.11.0).
+#: Collations habituales; se admite cualquier otra que empiece por un charset conocido o por ``uca1400_`` (10.0.0).
 VALID_COLLATIONS: frozenset[str] = frozenset(
     {
         # utf8mb4 — general
@@ -153,7 +153,7 @@ def charset_of_collation(collation: str) -> str | None:
 
 
 def validate_text_name(name: str) -> str:
-    """Comprueba que un charset o una collation es un identificador simple: va sin comillas en el DDL (9.11.0).
+    """Comprueba que un charset o una collation es un identificador simple: va sin comillas en el DDL (10.0.0).
 
     Raises:
         ValueError: Si no lo es.
@@ -168,7 +168,7 @@ def validate_text_name(name: str) -> str:
 
 
 def validate_text_options(charset: str | None, collation: str | None, *, mysql: bool) -> tuple[str | None, str | None]:
-    """Charset y collation de las tablas, normalizados; ``None`` deja el de la base de datos o el del servidor (9.11.0).
+    """Charset y collation de las tablas, normalizados; ``None`` deja el de la base de datos o el del servidor (10.0.0).
 
     Raises:
         ValueError: Alguno no es válido o no van juntos.
@@ -209,7 +209,7 @@ def validate_collation(collation: str) -> str:
     """Valida y normaliza una collation MariaDB.
 
     Admite las de ``VALID_COLLATIONS`` y, con el final habitual (``_ci``, ``_cs``, ``_bin``), cualquiera que empiece
-    por un charset conocido (``utf8mb4_polish_ci``) o por ``uca1400_`` (9.11.0). Que exista en el servidor lo comprueba
+    por un charset conocido (``utf8mb4_polish_ci``) o por ``uca1400_`` (10.0.0). Que exista en el servidor lo comprueba
     ``MigrationPlan.check_target(validate_objects=True)``.
 
     Args:

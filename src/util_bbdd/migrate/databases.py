@@ -1,4 +1,4 @@
-"""Crear la base de datos de destino antes de migrar (9.11.0).
+"""Crear la base de datos de destino antes de migrar (10.0.0).
 
 Solo en MariaDB, MySQL, PostgreSQL y SQL Server: en Oracle equivale a crear un usuario. El charset y la collation tienen
 que estar en la lista del propio servidor, así que lo que se escribe en la sentencia sale siempre de ella. Una base que
@@ -48,7 +48,7 @@ _PG_LOCALE_PROVIDER = 150000
 
 @dataclass(frozen=True, slots=True)
 class CreatedDatabase:
-    """Base creada por :func:`create_database`, leída del servidor (9.11.0).
+    """Base creada por :func:`create_database`, leída del servidor (10.0.0).
 
     Attributes:
         name: Nombre.

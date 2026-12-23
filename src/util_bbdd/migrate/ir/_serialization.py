@@ -36,7 +36,7 @@ _EMITTER_OPTIONS: dict[str, dict[str, str]] = {
 
 
 #: Opciones que un plan solo lleva si se usan: así una versión anterior sigue leyendo los que no las usan.
-_OPTIONAL_EMITTER_OPTIONS: dict[str, dict[str, str]] = {"postgresql": {"pg_collation": "_pg_collation"}}  # 9.11.0
+_OPTIONAL_EMITTER_OPTIONS: dict[str, dict[str, str]] = {"postgresql": {"pg_collation": "_pg_collation"}}  # 10.0.0
 
 
 def _dump_emitter(plan: MigrationPlan) -> dict[str, Any]:

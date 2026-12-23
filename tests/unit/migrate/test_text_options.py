@@ -1,4 +1,4 @@
-"""Charset y collation opcionales y los que tendrán las tablas en el destino (9.11.0, L9 y L10)."""
+"""Charset y collation opcionales y los que tendrán las tablas en el destino (10.0.0, L9 y L10)."""
 
 from __future__ import annotations
 
@@ -55,16 +55,26 @@ def _create(plan: MigrationPlan) -> str:
         ({"charset": "latin1", "collation": None}, ") ENGINE=InnoDB DEFAULT CHARSET=latin1"),
         ({"charset": None, "collation": "latin1_spanish_ci"}, ") ENGINE=InnoDB COLLATE=latin1_spanish_ci"),
         ({"charset": "utf8mb3", "collation": "utf8_bin"}, ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb3 COLLATE=utf8_bin"),
-        ({"collation": "utf8mb4_polish_ci"}, ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_polish_ci"),
+        (
+            {"charset": "utf8mb4", "collation": "utf8mb4_polish_ci"},
+            ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_polish_ci",
+        ),
     ],
 )
 def test_only_what_is_chosen_is_written(target: str, options: dict[str, Any], expected: str) -> None:
     assert _create(_plan(target, **options)).splitlines()[-1].rstrip(";") == expected
 
 
-def test_the_default_does_not_change() -> None:
-    assert _create(_plan()).endswith(") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_uca1400_ai_ci")
-    assert _create(_plan("mysql")).endswith(") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci")
+def test_by_default_the_database_decides() -> None:
+    assert _create(_plan()).endswith(") ENGINE=InnoDB")
+    assert _create(_plan("mysql")).endswith(") ENGINE=InnoDB")
+
+
+def test_the_sql_of_9_10_is_still_available() -> None:
+    both = {"charset": "utf8mb4", "collation": "utf8mb4_uca1400_ai_ci"}
+    assert _create(_plan(**both)).endswith(") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_uca1400_ai_ci")
+    with pytest.raises(InvalidArgumentError):
+        _plan("mysql", **both)
 
 
 def test_uca1400_without_charset_only_in_mariadb() -> None:
@@ -168,7 +178,9 @@ def _check(plan: MigrationPlan, engine: str = "mariadb", base: str = "utf8mb4", 
         ({"charset": "latin1", "collation": None}, "latin1", "latin1_swedish_ci", ("plan", "server"), True, False),
         ({"charset": None, "collation": "latin1_spanish_ci"}, "latin1", "latin1_spanish_ci", ("plan", "plan"), True, False),
         ({"charset": None, "collation": "uca1400_ai_ci"}, "utf8mb4", "uca1400_ai_ci", ("database", "plan"), True, True),
-        ({}, "utf8mb4", "utf8mb4_uca1400_ai_ci", ("plan", "plan"), True, True),
+        ({}, "utf8mb4", "utf8mb4_bin", ("database", "database"), True, True),
+        ({"charset": "utf8mb4", "collation": "utf8mb4_uca1400_ai_ci"}, "utf8mb4", "utf8mb4_uca1400_ai_ci",
+         ("plan", "plan"), True, True),
         ({"charset": "utf8", "collation": "utf8_bin"}, "utf8", "utf8_bin", ("plan", "plan"), True, False),
         ({"collation": "utf8mb4_polish_ci"}, "utf8mb4", "utf8mb4_polish_ci", ("plan", "plan"), False, True),
         ({"charset": "gbk", "collation": None}, "gbk", None, ("plan", "server"), False, False),

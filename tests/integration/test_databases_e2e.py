@@ -1,4 +1,4 @@
-"""Bases de datos del servidor en los motores reales, con el usuario del banco y con uno limitado (9.11.0, L1 y L8).
+"""Bases de datos del servidor en los motores reales, con el usuario del banco y con uno limitado (10.0.0, L1 y L8).
 
 Usa las variables de ``test_migrate_target_failures_e2e.py``. Todo lo que crea se llama ``zz_util_bbdd_migd*`` y se
 borra al terminar.

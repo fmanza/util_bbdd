@@ -42,7 +42,7 @@ flowchart TD
 | `target_engine` | `str` | Motor destino | `"oracle"`, `"mysql"`, `"sqlserver"` o `"postgresql"` |
 | `sql_server_collation` | `str \| None` | COLLATE para SQL Server | Solo si `target_engine="sqlserver"` |
 | `pg_schema` | `str \| None` | Schema PostgreSQL | Solo si `target_engine="postgresql"` |
-| `charset` / `collation` | `str` | CHARACTER SET / COLLATE MySQL | Solo si `target_engine="mysql"` (la collation por defecto pasa a `utf8mb4_0900_ai_ci`) |
+| `charset` / `collation` | `str \| None` | CHARACTER SET / COLLATE MySQL | Solo si `target_engine="mysql"`; sin indicarlos, los de la base de datos (10.0.0) |
 | `oracle_identity_mode` | `Literal["sequence_trigger","identity_by_default_on_null"]` | Modo columnas AUTO_INCREMENT en Oracle destino | Solo si `target_engine="oracle"` |
 | `connection` | `SyncDatabaseManager` o `MetadataSource` | Manager MariaDB activo | Lee el catálogo con `metadata_source` (snapshot de `metadata/`, una consulta por tipo de objeto; ADR-003) |
 | `schema` | `str` | Nombre del schema MariaDB (`TABLE_SCHEMA`) | Sensible a mayúsculas |

@@ -192,7 +192,7 @@ En tu caso, el modo seco habría avisado de dos claves y la aplicación habría 
 | F2 | L4 y L7 | `stop_on_error=True` se comporta igual que hoy |
 | F3 | L6 | Pruebas de borrado en los cinco motores |
 | F4 | L1 y L8 | Lista, permiso y creación correctos en cuatro motores, con usuario limitado y sin límite |
-| F5 | L9 y L10 | Sin indicar nada nuevo a la librería, el SQL no cambia. Con «los de la base», las tablas los heredan en los cinco motores |
+| F5 | L9 y L10 | Con el charset y la collation de 9.x indicados, el SQL no cambia. Con «los de la base», las tablas los heredan en los cinco motores |
 | F6 | L11, `/security-review` del borrado y de la creación, AUDIT_CODE y publicación de la 9.11.0 | Tu confirmación |
 | F7 | W1 a W8. Web 3.15.0 | Suites, contrato OpenAPI, E2E y tu confirmación |
 
@@ -228,7 +228,7 @@ En tu caso, el modo seco habría avisado de dos claves y la aplicación habría 
 ## 8. Compatibilidad
 
 - MINOR en los dos lados: todo es opcional.
-- En la librería, quien no indique charset ni collation obtiene el mismo SQL que hoy (decisión M-11).
+- En la librería, quien no indique charset ni collation obtiene los de la base (decisión M-11, 10.0.0). Para el SQL de 9.x hay que indicar los dos.
 - **En la web sí cambia el resultado**: un plan nuevo hacia MariaDB o MySQL sin charset ya no fija `utf8mb4`, sino que toma el de la base. También al relanzar uno antiguo que los tuviera vacíos. Se destaca en el CHANGELOG y en la ayuda. Los planes ya generados no cambian.
 - Cambia una cosa: en PostgreSQL y SQL Server, una clave externa sin tabla deja de ser «objeto rechazado» y pasa a la lista nueva.
 - Sin migración de `config.db`: `operation` no tiene lista cerrada (`backend/app/db/models.py:314` solo limita `status`).
