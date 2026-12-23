@@ -17,6 +17,13 @@ MINOR (9.12.0). Planes en Excel y avisos en inglés.
   target_rows=None)` en `util_bbdd.dump`. Resumen, orden de carga, avisos y columnas sin correspondencia.
 - **Avisos de la vista previa del volcado en inglés**: `DumpPlanWarning.localized(locale)`, y `key` y `params` para quien
   prefiera su propio texto. `message` no cambia: sigue en español.
+- **Avisos de migración en inglés**: `MigrationWarning.localized(locale)` da el mensaje, y `translated(locale)`, una copia
+  del aviso con el mensaje, el destino y las propuestas. Sirven también para planes guardados con versiones anteriores.
+  `message` y el SQL de los planes no cambian.
+- **Resultado en el destino en Excel**: `write_target_excel(output, check=None, result=None, undo=None, locale="es")` en
+  `util_bbdd.migrate`, con lo que devuelven `check_target()`, `execute()` y `undo()`: conflictos, objetos y vistas
+  rechazados, claves que no encajan, sentencias con error, claves omitidas y objetos que se quedan. Sin el SQL completo y
+  con los errores saneados.
 - **Excel de comparación**: hoja «Comentarios», la última, con el texto en origen y en destino. Antes solo salía el número.
 - **Autofiltro** en las hojas de tabla de los Excel de comparación y de volcado. Su contenido no cambia.
 

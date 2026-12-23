@@ -6,7 +6,9 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any, ClassVar, Literal, Self
 
+from ..._core.i18n import Locale, validate_locale
 from ...progress import ProgressReporter
+from .._warning_texts import translate, translate_items
 from .results import (
     ExecutionResult,
     KeptObject,
@@ -202,6 +204,35 @@ class MigrationWarning:
     source_type: str | None = None
     proposals: tuple[str, ...] = ()
     code: WarningCode | None = None
+
+    def localized(self, locale: Locale = "es") -> str:
+        """``message`` en ``locale`` (9.12.0). Sirve también para los avisos de un plan guardado.
+
+        Los datos del origen (nombres, tipos, SQL) y los errores de otros programas no se traducen. Un ``message`` que no
+        escribió la librería se devuelve tal cual.
+
+        Raises:
+            ValueError: ``locale`` no soportado.
+
+        Example:
+            >>> warning = MigrationWarning("t", "c", "TYPE", "BIGINT", "BIT mapeado a BIGINT")
+            >>> warning.localized("en")
+            'BIT mapped to BIGINT'
+        """
+        return translate(self.message, validate_locale(locale))
+
+    def translated(self, locale: Locale) -> MigrationWarning:
+        """Copia del aviso con ``message``, ``target_type`` y ``proposals`` en ``locale`` (9.12.0).
+
+        Raises:
+            ValueError: ``locale`` no soportado.
+        """
+        if validate_locale(locale) == "es":
+            return self
+        # En un aviso IDENTIFIER, target_type es el nombre nuevo del objeto, no una etiqueta.
+        target = self.target_type if self.category == "IDENTIFIER" else translate(self.target_type, locale)
+        proposals = tuple(translate_items(proposal, locale) for proposal in self.proposals)
+        return replace(self, message=translate(self.message, locale), target_type=target, proposals=proposals)
 
 
 @dataclass(slots=True)

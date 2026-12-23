@@ -669,7 +669,24 @@ write_plan_excel(plan, "informes/plan.xlsx")  # libro para repasarlo entre varia
 ```
 
 El libro tiene seis hojas: Resumen, Tablas, Columnas (tipo en el origen y en el destino), Avisos (con código y propuestas),
-Vistas y Rutinas. No lleva SQL. Con `locale="en"` sale en inglés, salvo el mensaje de los avisos.
+Vistas y Rutinas. No lleva SQL. Con `locale="en"` sale en inglés, también los avisos; fuera del Excel, usa
+`aviso.localized("en")`.
+
+Lo que pasó en el destino va en otro libro. Pasa lo que tengas de `check_target()`, `execute()` y `undo()`:
+
+```python
+from util_bbdd.migrate import write_target_excel
+
+check = plan.check_target(target, validate_objects=True)
+write_target_excel("informes/comprobacion.xlsx", check=check)
+
+resultado = plan.execute(target, stop_on_error=False)
+write_target_excel("informes/resultado.xlsx", check=check, result=resultado)
+```
+
+Tiene un resumen y una hoja por cada cosa que hay que corregir: conflictos, objetos y vistas rechazados, claves que no
+encajan, claves largas, sentencias con error y claves omitidas. De cada sentencia sale la primera línea, y de cada error, el
+mensaje sin valores de filas. Los errores del motor salen en el idioma del servidor.
 
 ## 5. Variantes y Solución de Problemas
 

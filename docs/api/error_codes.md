@@ -172,6 +172,7 @@ faltar en uno de ellos: compruébala con `exc.params.get(...)`).
 | `MIGRATE_SOURCE_WITHOUT_METADATA` | `InvalidArgumentTypeError` | `type` | `util_bbdd.migrate.extractors._snapshot` |
 | `MIGRATE_STORAGE_ENGINE_INVALID` | `InvalidArgumentError` | `engine` | `util_bbdd.migrate.charset` |
 | `MIGRATE_TARGET_ENGINE_UNSUPPORTED` | `InvalidArgumentError` | `engine`, `supported` | `util_bbdd.migrate.planner` |
+| `MIGRATE_TARGET_EXCEL_EMPTY` | `InvalidArgumentError` | — | `util_bbdd.migrate.reporters.excel` |
 | `MIGRATE_TARGET_VERSION_INVALID` | `InvalidArgumentError` | `target_version` | `util_bbdd.migrate._compat.type_choices` |
 | `MIGRATE_TEXT_NAME_INVALID` | `InvalidArgumentError` | `name` | `util_bbdd.migrate.charset` |
 | `MIGRATE_TYPE_OVERRIDE_INVALID` | `InvalidArgumentError` | `source_engine`, `source_type`, `target_engine`, `target_type`, `valid` | `util_bbdd.migrate._compat.type_choices` |

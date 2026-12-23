@@ -171,7 +171,7 @@ from .ir.models import (
     WarningCode,
 )
 from .planner import MigrationPlanner
-from .reporters.excel import write_plan_excel
+from .reporters.excel import write_plan_excel, write_target_excel
 from .reporters.markdown import format_plan_markdown
 from .reporters.text import format_plan_text
 from .transformers.mariadb_to_mysql import MariaDBToMySQLTransformer
@@ -274,6 +274,7 @@ __all__: list[str] = [
     "format_plan_text",
     "format_plan_markdown",
     "write_plan_excel",
+    "write_target_excel",
     # Charset (MariaDB / MySQL)
     "DEFAULT_CHARSET",
     "DEFAULT_COLLATION",
