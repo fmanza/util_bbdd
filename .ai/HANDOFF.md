@@ -8,8 +8,8 @@ Estado de los dos proyectos al traspasarlos y qué queda pendiente. Detalle de c
 | | util_bbdd (librería) | util_bbdd_web (web) |
 |---|---|---|
 | Ruta local | `c:\Desarrollo\python\libs\util_bbdd` | `c:\Desarrollo\python\libs\util_bbdd_web` |
-| Última versión | **9.9.2** (2026-12-23): tag `v9.9.2`; release de GitHub con wheel, `.sha256` y ZIP de documentación | **3.13.1** (2026-12-23): tag `v3.13.1` (`c6880e7`); fija util_bbdd 9.9.1 |
-| Ramas | `main` y `develop` = 9.9.2 | `main` y `develop` = 3.13.1 |
+| Última versión | **9.10.0** (2026-12-23): tag `v9.10.0`; release de GitHub con wheel, `.sha256` y ZIP de documentación | **3.13.1** (2026-12-23): tag `v3.13.1` (`c6880e7`); fija util_bbdd 9.9.1 |
+| Ramas | `main` y `develop` = 9.10.0 | `main` y `develop` = 3.13.1 |
 | Trabajo a medias | Ninguno | Ninguno |
 
 **Despliegue local de la web**: 3.13.1 con `docker-compose.yml` del propio repositorio (`UBW_TAG=3.13.1` en `.env`,
@@ -37,7 +37,7 @@ solo falla `forkserver`: `UBW_WORKER_START_METHOD=spawn` (jobs) o `UBW_ISOLATED_
 | # | Qué | Repositorio | Estado | Dónde |
 |---|---|---|---|---|
 | 1 | Etiquetas antiguas: `v0.35.3`, `v1.2.0`, `v2.0.0` y `v2.1.0` solo están en local (sus commits sí están en `develop`), y `v0.18.1` apunta a un commit distinto en local y en GitHub | librería | Sin decidir; no mover la publicada | — |
-| 2 | Lectura consistente entre tablas en el volcado, filtros en listados largos y descargas de Excel | los dos | Planes aprobados el 2026-12-23. El tema 1 (dividir los ficheros grandes) está en la 9.9.2; quedan el 2, el 3 y el 4, en ese orden | `.ai/sessions/2026-12-23-plan-ficheros-consistencia-listados-excel/` |
+| 2 | Lectura consistente entre tablas en el volcado, filtros en listados largos y descargas de Excel | los dos | Planes aprobados el 2026-12-23. El tema 1 está en la 9.9.2 y la parte de librería del 2, en la 9.10.0. Quedan la web 3.14.0 (H10 y H11), el tema 3 y el 4, en ese orden | `.ai/sessions/2026-12-23-plan-ficheros-consistencia-listados-excel/` |
 
 **Límite conocido, sin trabajo previsto**: en Oracle RAC, si origen y destino entran por nodos distintos, la protección
 del volcado sobre la misma tabla (`dump/_same_server.py`) no actuaría. Deducido del código, sin probar. El responsable
@@ -47,6 +47,7 @@ indicó el 2026-12-23 que RAC no se usará por el momento.
 
 **Cerrados desde el traspaso anterior**:
 
+- Lectura consistente entre tablas en el volcado, parte de la librería: 9.10.0 (ADR-007). La web todavía no la ofrece.
 - División de los siete ficheros grandes de la librería: 9.9.2, sin cambios de comportamiento. La web sigue en la 9.9.1.
 - Plan de correcciones por módulo (bulk, dump, migrate, comparar, doc): librería 9.5.0 a 9.9.0 y web 3.9.0 a 3.13.0.
   `.ai/sessions/2026-12-22-plan-correcciones-modulos/`.

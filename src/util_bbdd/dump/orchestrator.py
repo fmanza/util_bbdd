@@ -114,6 +114,7 @@ from ._source_reader import (
     _read_chunks,
     _rebatch,
 )
+from ._source_snapshot import DirectReads, SourceReads, check_available, open_reads
 from ._sql_utils import error_message, quote_identifier, quote_table
 from .reporters import DumpReporter
 
@@ -191,6 +192,8 @@ class DumpOrchestrator:
         self._cleanup_errors: dict[str, str] = {}
         #: Qué pasó con la copia en el servidor de cada tabla del origen.
         self._server_copy_status: dict[str, ServerCopyStatus] = {}
+        #: Quién entrega las conexiones de lectura del origen (ADR-007): una por lectura o una foto única.
+        self._source_reads: SourceReads = DirectReads(config.source_engine)
         #: Progreso y cancelación del ``run()`` en curso (G1, 4.4.0) y tablas terminadas / por cargar.
         self._progress = ProgressReporter("dump")
         self._tables_done = 0
@@ -303,6 +306,7 @@ class DumpOrchestrator:
 
     def _analysis(self) -> _Analysis:
         """Fase 1: tablas de origen y destino, orden topológico, ciclos y metadatos precargados."""
+        check_available(self._cfg)
         src_tables, dst_lower, missing_in_dst, load_order, cycles = self._analyze_dump_phase()
         src_to_dst, effective_src_order, effective_dst_order = self._compute_load_order(
             src_tables, dst_lower, load_order
@@ -519,10 +523,15 @@ class DumpOrchestrator:
                 table_workers = self._resolve_max_workers(cfg.max_parallel_tables)
                 self._effective_pk_ranges = self._resolve_range_count(cfg.parallel_pk_ranges, table_workers)
                 crud = self._make_worker_crud()
-                if cfg.max_parallel_tables > 1:
+                if cfg.max_parallel_tables > 1 and self._reads().mode != "single":
                     table_results.extend(self._load_parallel(effective_src_order, src_to_dst, cycle_set, table_workers))
                 else:
                     table_results.extend(self._load_sequential(effective_src_order, src_to_dst, cycle_set, crud))
+                missing_rows: dict[str, int] = {}
+                if self._reads().mode is not None:
+                    # La transacción del origen no espera a reconstruir índices ni a validar constraints.
+                    missing_rows = {table: self._missing_table_rows(table) for table in missing_in_dst}
+                    self._reads().close()
                 # Reflejar en la crud compartida las tablas cargadas para la Fase 5a (PK sync): las cargadas en otros
                 # hilos o por rangos de PK (ParallelBulkLoader, con sus propias BulkCrud) no están en su caché. PD-11
                 # (2026-09-26): antes solo se hacía con max_parallel_tables > 1 y con rangos no se sincronizaba nada.
@@ -532,7 +541,7 @@ class DumpOrchestrator:
         table_results.extend(
             TableDumpResult(
                 table_name=table,
-                source_rows=self._missing_table_rows(table),
+                source_rows=missing_rows[table] if table in missing_rows else self._missing_table_rows(table),
                 target_rows_before=0,
                 target_rows_after=0,
                 status="missing_target",
@@ -549,7 +558,7 @@ class DumpOrchestrator:
         if not cfg.collect_row_counts:
             return -1
         estimate = self._estimate_source_rows([table]).get(table) if cfg.row_count_mode == "estimate" else None
-        return estimate if estimate is not None else self._safe_count(cfg.source_engine, table, cfg.source_schema)
+        return estimate if estimate is not None else self._count_source(table)
 
     def _constraints_journal_path(self) -> Path | None:
         """Ruta del diario de constraints (G31, 4.4.0) si el destino lo lleva; ``None`` si no.
@@ -629,6 +638,7 @@ class DumpOrchestrator:
                 pk_sync_results=pk_sync_results,
                 constraint_reactivation_error=constraint_reactivation_error,
                 engine_readiness=engine_readiness,
+                consistent_read=dump_result.consistent_read,
             )
         except DumpReportError as exc:
             # Sin esto, un fallo del informe perdía el resultado de una carga ya completada.
@@ -743,9 +753,14 @@ class DumpOrchestrator:
             len(missing_in_dst),
             len(cycles),
         )
-        table_results, index_mgr, crud, constraint_mgr = self._execute_load_phases(
-            effective_src_order, effective_dst_order, src_to_dst, cycles, missing_in_dst
-        )
+        self._source_reads = open_reads(self._cfg, [*effective_src_order, *missing_in_dst])
+        consistent_read = self._source_reads.mode
+        try:
+            table_results, index_mgr, crud, constraint_mgr = self._execute_load_phases(
+                effective_src_order, effective_dst_order, src_to_dst, cycles, missing_in_dst
+            )
+        finally:
+            self._source_reads.close()
         constraint_results: list[ConstraintResult] = constraint_mgr.constraint_results
         constraint_reactivation_error: str | None = constraint_mgr.reactivation_error
         index_results: list[IndexActionResult] | None = index_mgr.index_results if index_mgr is not None else None
@@ -770,6 +785,7 @@ class DumpOrchestrator:
                 if constraint_mgr.journal_path is not None and constraint_mgr.journal_path.exists()
                 else None
             ),
+            consistent_read=consistent_read,
         )
         dump_result.report = self._generate_dump_report(
             dump_result,
@@ -986,6 +1002,8 @@ class DumpOrchestrator:
             rows = conn.execute(text(sample_sql)).fetchall()
         except SQLAlchemyError:
             self.logger.debug("%s: sin muestra para max_chunk_bytes; chunk_size=%d", src_table, cfg.chunk_size)
+            if self._reads().mode is not None:
+                raise  # el error pudo cerrar la transacción: leer después sería de otro momento
             return cfg.chunk_size
         if not rows:
             return cfg.chunk_size
@@ -1046,6 +1064,8 @@ class DumpOrchestrator:
     def _server_copy_obstacle(self, src_table: str) -> ServerCopyStatus | None:
         """Por qué la tabla no se puede copiar dentro del servidor, o ``None`` si se puede intentar (9.6.0)."""
         cfg = self._cfg
+        if self._reads().mode is not None:
+            return "consistent_read"  # el INSERT … SELECT lee por la conexión del destino, fuera de la foto
         if cfg.on_error != "raise":
             return "isolate"
         if not same_dialect(cfg.source_engine, cfg.target_engine):
@@ -1082,9 +1102,10 @@ class DumpOrchestrator:
         sql = f"SELECT {cols_quoted} FROM {table_quoted}"
         error_msgs: list[str] = []
         try:
-            with cfg.source_engine.connect() as conn:
+            with self._reads().connect() as conn:
                 chunk_size = self._table_chunk_size(conn, src_table, sql)
-                chunks = self._typed_chunks(src_table, _read_chunks(conn, sql, chunk_size))
+                source = _read_chunks(conn, sql, chunk_size)
+                chunks = self._typed_chunks(src_table, source)
                 renamed: Iterator[pd.DataFrame] = (chunk[common_cols].rename(columns=col_name_map) for chunk in chunks)
                 write_batch = self._resolve_write_batch_size()
                 if write_batch > chunk_size and chunk_size == cfg.chunk_size:
@@ -1111,7 +1132,8 @@ class DumpOrchestrator:
                     if tracked is not None:
                         close_if_closable(tracked)
                     close_if_closable(renamed)
-        except (SQLAlchemyError, ValueError, pd.errors.DatabaseError) as exc:
+                    close_if_closable(source)
+        except (SQLAlchemyError, ValueError, pd.errors.DatabaseError, DumpError) as exc:
             error_msgs.append(f"Error leyendo origen: {error_message(exc)}")
         return error_msgs
 
@@ -1149,7 +1171,7 @@ class DumpOrchestrator:
         table_quoted = quote_table(src_table, cfg.source_schema, cfg.source_engine)
 
         try:
-            with cfg.source_engine.connect() as conn:
+            with self._reads().connect() as conn:
                 row = conn.execute(text(f"SELECT MIN({pk_q}), MAX({pk_q}) FROM {table_quoted}")).one()
         except (SQLAlchemyError, ValueError) as exc:
             return [f"Error calculando rango PK: {error_message(exc)}"], 0
@@ -1178,7 +1200,7 @@ class DumpOrchestrator:
         bounds = DumpOrchestrator._compute_range_bounds(lo, hi, n_ranges)
         cols_quoted = self._select_list(src_table, common_cols)
         write_batch = self._resolve_write_batch_size()
-        with cfg.source_engine.connect() as probe_conn:
+        with self._reads().connect() as probe_conn:
             chunk_size = self._table_chunk_size(probe_conn, src_table, f"SELECT {cols_quoted} FROM {table_quoted}")
         rebatch = write_batch > chunk_size and chunk_size == cfg.chunk_size
 
@@ -1187,7 +1209,7 @@ class DumpOrchestrator:
             sql = f"SELECT {cols_quoted} FROM {table_quoted} WHERE {pk_q} >= :lo AND {pk_q} {op} :hi"
 
             def _reader() -> Iterator[pd.DataFrame]:
-                with cfg.source_engine.connect() as conn:
+                with self._reads().connect() as conn:
                     chunks = (
                         chunk[common_cols].rename(columns=col_name_map)
                         for chunk in self._typed_chunks(
@@ -1236,6 +1258,9 @@ class DumpOrchestrator:
     def _resolve_range_count(self, requested: int | Literal["auto"], table_workers: int) -> int:
         """Rangos de PK por tabla (:meth:`~._concurrency.LoadLimits.range_count`); anota si se pidió ``"auto"``."""
         self._auto_pk_ranges = requested == "auto"
+        if self._reads().mode == "single":
+            self._auto_pk_ranges = False
+            return 1
         return self._limits().range_count(requested, table_workers)
 
     # ------------------------------------------------------------------
@@ -1462,10 +1487,18 @@ class DumpOrchestrator:
 
     def _resolve_max_workers(self, requested: int) -> int:
         """Tablas a la vez, sin pasar de la capacidad de los pools (:meth:`~._concurrency.LoadLimits.max_workers`)."""
-        return self._limits().max_workers(requested)
+        return 1 if self._reads().mode == "single" else self._limits().max_workers(requested)
 
     def _limits(self) -> LoadLimits:
-        return LoadLimits(self._cfg, DumpOrchestrator._pool_capacity)
+        if self._reads().mode != "shared":
+            return LoadLimits(self._cfg, DumpOrchestrator._pool_capacity)
+
+        def capacity(engine: Engine) -> int | None:
+            """La foto ocupa una conexión del origen durante toda la carga."""
+            total = DumpOrchestrator._pool_capacity(engine)
+            return total - 1 if total is not None and engine is self._cfg.source_engine else total
+
+        return LoadLimits(self._cfg, capacity)
 
     @staticmethod
     def _pool_capacity(engine: Engine) -> int | None:
@@ -1589,12 +1622,12 @@ class DumpOrchestrator:
             cfg.target_engine.dialect.name,
         ):
             return (
-                self._safe_count(cfg.source_engine, src_table, cfg.source_schema),
+                self._count_source(src_table),
                 self._safe_count(cfg.target_engine, dst_table, cfg.target_schema),
             )
         with ThreadPoolExecutor(max_workers=1, thread_name_prefix="dump-count") as pool:
             target = pool.submit(self._safe_count, cfg.target_engine, dst_table, cfg.target_schema)
-            source = self._safe_count(cfg.source_engine, src_table, cfg.source_schema)
+            source = self._count_source(src_table)
             return source, target.result()
 
     def _estimate_source_rows(self, tables: list[str]) -> dict[str, int | None]:
@@ -1607,6 +1640,22 @@ class DumpOrchestrator:
         except SQLAlchemyError as exc:
             self.logger.warning("Sin filas estimadas del origen (%s): se cuentan con COUNT(*)", type(exc).__name__)
             return {}
+
+    def _count_source(self, table: str) -> int:
+        """``COUNT(*)`` del origen, en el mismo instante que la lectura si hay una foto; ``-1`` si falla."""
+        cfg = self._cfg
+        if self._reads().mode is None:
+            return self._safe_count(cfg.source_engine, table, cfg.source_schema)
+        try:
+            with self._reads().connect() as conn:
+                return DumpOrchestrator._count_on(conn, quote_table(table, cfg.source_schema, cfg.source_engine))
+        except SQLAlchemyError, DumpError:
+            return -1
+
+    def _reads(self) -> SourceReads:
+        """Lecturas del ``run()`` en curso; directas en instancias creadas sin ``__init__`` (tests)."""
+        reads: SourceReads | None = getattr(self, "_source_reads", None)
+        return reads if reads is not None else DirectReads(self._cfg.source_engine)
 
     def _safe_count(self, engine: Engine, table: str, schema: str | None) -> int:
         try:
@@ -1623,10 +1672,14 @@ class DumpOrchestrator:
         """Cuenta filas de una tabla usando una conexión del engine dado."""
         quoted = quote_table(table, schema, engine)
         with engine.connect() as conn:
-            result = conn.execute(text(f"SELECT COUNT(*) FROM {quoted}"))
-            # SQLAlchemy 2.1: un text() sin columnas tipadas infiere un resultado sin tipo y mypy pide la anotación.
-            val: Any = result.scalar_one()
-            return int(val) if val is not None else 0
+            return DumpOrchestrator._count_on(conn, quoted)
+
+    @staticmethod
+    def _count_on(conn: Any, quoted: str) -> int:
+        result = conn.execute(text(f"SELECT COUNT(*) FROM {quoted}"))
+        # SQLAlchemy 2.1: un text() sin columnas tipadas infiere un resultado sin tipo y mypy pide la anotación.
+        val: Any = result.scalar_one()
+        return int(val) if val is not None else 0
 
     _build_fk_graph = staticmethod(_fk_graph.build_fk_graph)
 

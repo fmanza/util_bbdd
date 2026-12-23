@@ -145,3 +145,52 @@ MINOR. Campo nuevo con el comportamiento actual por defecto y un valor nuevo en 
 ## Veredicto: GO_CONDICIONAL
 
 Condiciones: aprobar el ADR, responder C-1 a C-5 y cerrar en F0 los tres puntos por verificar: tiempo máximo en PostgreSQL, SQL Server en la misma base y *database snapshot*.
+
+# IMPLEMENT: F0 a F3 (2026-12-23, sin commit)
+
+Rama `feature/lectura-consistente-9.10.0`. Pendiente: C-3 y C-4 con la medida delante, F4 (H9, AUDIT_CODE, publicar) y F5 (web).
+
+## Puntos que estaban por verificar
+
+| Punto | Resultado |
+|---|---|
+| PostgreSQL: tiempo máximo de inactividad | Basta `SET LOCAL idle_in_transaction_session_timeout = 0` en la conexión que guarda la foto. No cubre a los lectores, igual que hoy |
+| SQL Server, origen y destino en la misma base | Funciona: vaciar y desactivar constraints del destino no tumba la foto. No hace falta error |
+| SQL Server, *database snapshot* como origen | Funciona, también con cuatro tablas a la vez |
+| Oracle, `ORA-01466` | Una tabla creada segundos antes no se puede leer en la foto: queda en `error`, sin mezclar datos |
+
+## Medida
+
+Ocho tablas independientes de 5.000 a 200.000 filas (440.000 en total), origen y destino en el mismo servidor, segundos, mediana.
+Tres rondas (cuatro en MySQL, MariaDB y SQL Server, tras descartar la primera por carga ajena).
+
+| Motor | `off`, 1 tabla | `snapshot` | `off`, 4 tablas | `snapshot` pidiendo 4 | `server_side_copy="auto"` |
+|---|---|---|---|---|---|
+| PostgreSQL | 2,32 | 2,12 | 1,74 | 1,87 | 1,81 |
+| MySQL | 7,58 | 7,80 | 5,08 | 7,25 | 3,48 |
+| MariaDB | 5,78 | 5,64 | 4,53 | 5,32 | 2,02 |
+| SQL Server | 6,04 | 5,97 | 5,39 | 5,98 | 1,51 |
+| Oracle | 4,05 | 3,72 | 3,67 | 3,89 | 3,00 |
+
+- PostgreSQL: repetición por pares (seis muestras), salvo `auto`.
+- `"off"` frente a 9.9.2: mismas sentencias y mismas conexiones en los cinco servidores. MySQL, 12 muestras por pares: 9,48 s antes y 8,49 s
+  ahora, con rangos solapados (ruido).
+- Límite: la tabla mayor es el 45 % de las filas, así que el paralelo gana poco. Con tablas más parejas la pérdida sería mayor. No se midió
+  con origen y destino en máquinas distintas.
+
+## Pruebas
+
+Suite local: 9238 superadas, sin fallos. Integración en PostgreSQL, MySQL, MariaDB, SQL Server y Oracle 23: sin fallos. Sin probar: Oracle 11.
+
+## F4: documentación y AUDIT_CODE (sin commit)
+
+- **C-3 aceptada** con la medida delante: en cuatro servidores y SQLite se lee tabla a tabla. C-4 sigue en «no ahora».
+- H9 hecha: `docs/adr/ADR-007-lectura-consistente-volcado.md`, `docs/api/dump.md`, `docs/guides/dump_guide.md` y CHANGELOG.
+
+| Hallazgo de AUDIT_CODE | Resultado |
+|---|---|
+| Oracle con un engine en `AUTOCOMMIT`: la foto se perdía sin error y llegaba una fila posterior | **Corregido** y con prueba en los seis motores |
+| PostgreSQL con el mismo engine en los dos lados necesita tres conexiones y se comprobaban dos | **Corregido**, con prueba |
+| Métodos `__enter__`/`__exit__` sin uso | **Quitados** |
+
+Falta: commits, publicar la 9.10.0 (con autorización) y F5 (web 3.14.0).

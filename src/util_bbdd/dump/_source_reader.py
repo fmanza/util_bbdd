@@ -16,6 +16,7 @@ import pandas as pd
 from sqlalchemy import event, text
 from sqlalchemy.sql import sqltypes
 
+from ..bulk._support.iterables import close_if_closable
 from ..bulk._support.prefetch import PREFETCH_DEPTH, prefetch
 
 
@@ -32,9 +33,13 @@ def _read_chunks(conn: Any, sql: str, chunk_size: int, params: dict[str, Any] | 
     de 3,5M filas: −33 % PostgreSQL, −20 % MariaDB, −16 % Oracle, −9 % MySQL).
     """
     result = _execute_read(conn, sql, chunk_size, params)
-    keys = list(result.keys())
-    while rows := result.fetchmany(chunk_size):
-        yield pd.DataFrame(list(map(tuple, rows)), columns=keys, dtype=object)
+    try:
+        keys = list(result.keys())
+        while rows := result.fetchmany(chunk_size):
+            yield pd.DataFrame(list(map(tuple, rows)), columns=keys, dtype=object)
+    finally:
+        # 9.10.0: con una conexión compartida entre tablas, un cursor a medias dejaría ocupada la siguiente lectura.
+        close_if_closable(result)
 
 
 # Motores cuyo driver lee con cursor del cliente (todo el resultado en memoria) salvo con ``stream_results``.

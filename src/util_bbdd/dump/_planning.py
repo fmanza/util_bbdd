@@ -17,6 +17,7 @@ from sqlalchemy.sql import sqltypes
 from util_bbdd.bulk._support.dialect import MYSQL_FAMILY
 
 from .._core.exceptions import DumpError
+from ..metadata import facts
 from ..metadata.reflection import TableMetadata
 from ._catalog import generated_target_columns
 from ._constraints import _SUPPORTED_DIALECTS as _SUPPORTED_CONSTRAINT_DIALECTS
@@ -24,6 +25,7 @@ from ._engine_warnings import sqlite_source_message
 from ._fk_graph import FkEdges, outside_children, referred_tables
 from ._models import DumpConfig, DumpPlan, DumpPlanTable, DumpPlanWarning
 from ._read_plans import source_raw_types
+from ._source_snapshot import snapshot_mode
 from ._sql_utils import quote_identifier, quote_table
 from ._value_policies import is_unsupported, type_warnings
 
@@ -120,6 +122,7 @@ class PlanBuilder:
             for group in cycles
         )
         warnings.extend(self._outside_children_warnings(analysis))
+        warnings.extend(self._consistent_read_warnings(src_tables))
         dialect = cfg.target_engine.dialect.name
         constraints_managed = dialect in _SUPPORTED_CONSTRAINT_DIALECTS
         if not constraints_managed:
@@ -139,6 +142,36 @@ class PlanBuilder:
             warnings=tuple(warnings),
             constraints_managed=constraints_managed,
         )
+
+    def _consistent_read_warnings(self, src_tables: list[str]) -> list[DumpPlanWarning]:
+        """Límites de ``read_consistency="snapshot"`` en este origen (ADR-007)."""
+        cfg = self._cfg
+        engine = cfg.source_engine
+        found: list[DumpPlanWarning] = []
+        if snapshot_mode(cfg) == "single" and (cfg.max_parallel_tables > 1 or cfg.parallel_pk_ranges != 1):
+            found.append(
+                DumpPlanWarning(
+                    "CONSISTENT_READ_SERIALIZED",
+                    f"Con lectura consistente, el origen {engine.dialect.name} se lee por una sola conexión: las tablas "
+                    "se copian de una en una.",
+                )
+            )
+        if cfg.read_consistency == "snapshot" and engine.dialect.name in MYSQL_FAMILY:
+            try:
+                with engine.connect() as conn:
+                    engines = {t.lower(): e for t, e in facts.storage_engines(conn, cfg.source_schema).items()}
+            except SQLAlchemyError as exc:
+                raise DumpError(f"Error leyendo el tipo de las tablas del origen: {exc}") from exc
+            found.extend(
+                DumpPlanWarning(
+                    "CONSISTENT_READ_NON_TRANSACTIONAL",
+                    f"La tabla es {engines[table.lower()]}, no InnoDB: queda fuera de la lectura consistente.",
+                    table,
+                )
+                for table in src_tables
+                if engines.get(table.lower(), "InnoDB").lower() != "innodb"
+            )
+        return found
 
     def _plan_table(
         self,

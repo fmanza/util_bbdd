@@ -144,6 +144,14 @@ def fetch_table_storage_engine_sql() -> str:
     )
 
 
+def fetch_table_storage_engines_sql() -> str:
+    """SQL con ``(tabla, motor de almacenamiento)`` de las tablas de un schema (``:schema``; ``None`` = ``DATABASE()``)."""
+    return (
+        "SELECT TABLE_NAME, ENGINE FROM information_schema.TABLES "
+        "WHERE TABLE_SCHEMA = COALESCE(:schema, DATABASE()) AND ENGINE IS NOT NULL"
+    )
+
+
 #: ``'usuario'@'host'`` de ``CURRENT_USER()``, como la columna ``GRANTEE`` de ``information_schema``.
 _GRANTEE_SQL = (
     "CONCAT('''', SUBSTRING_INDEX(CURRENT_USER(), '@', 1), '''@''', SUBSTRING_INDEX(CURRENT_USER(), '@', -1), '''')"

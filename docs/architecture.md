@@ -97,7 +97,7 @@ Los tres niveles de la arquitectura (Foundation → Servicios → Especializaci�
 <div class="arq-scroll">
 --8<-- "assets/diagrams/arquitectura-capas.svg"
 </div>
-<figcaption>Instantánea de <code>develop</code> en v9.9.2 (2026-12-23) medida con <code>ast</code> sobre 456 ficheros. Capas y niveles según <code>.ai/architecture.md</code>; <code>models.py</code> y <code>async_utils.py</code> son módulos raíz de Foundation: no importan nada de la librería. El <code>__init__.py</code> raíz y <code>exceptions.py</code> (re-exports públicos) no aparecen.</figcaption>
+<figcaption>Instantánea de <code>develop</code> en v9.10.0 (2026-12-23) medida con <code>ast</code> sobre 457 ficheros. Capas y niveles según <code>.ai/architecture.md</code>; <code>models.py</code> y <code>async_utils.py</code> son módulos raíz de Foundation: no importan nada de la librería. El <code>__init__.py</code> raíz y <code>exceptions.py</code> (re-exports públicos) no aparecen.</figcaption>
 </figure>
 
 Capas, de mayor a menor dependencia (tabla generada por el mismo script que la figura):
@@ -177,7 +177,7 @@ Estado de cobertura:
 
 ### Decisiones arquitectónicas (ADR)
 
-Las decisiones de diseño con trade-offs se registran como ADR en [`docs/adr/`](adr/ADR-001-STRUCTURE-REFACTORING.md) (formato MADR-lite, ver [Plantilla ADR](adr/ADR-TEMPLATE.md)). Vigentes: [ADR-001 — Structure Refactoring](adr/ADR-001-STRUCTURE-REFACTORING.md), [ADR-002 — Módulo de auditoría](adr/ADR-002-modulo-auditoria.md), [ADR-003 — Metadatos centralizados](adr/ADR-003-metadata-centralizada.md), [ADR-004 — Resolución perezosa de la versión de Oracle](adr/ADR-004-lazy-oracle-version-resolution.md), [ADR-005 — Conexiones multimotor](adr/ADR-005-conexiones-multimotor.md) y [ADR-006 — `catalog.json` de la documentación Markdown](adr/ADR-006-catalogo-documentacion-markdown.md).
+Las decisiones de diseño con trade-offs se registran como ADR en [`docs/adr/`](adr/ADR-001-STRUCTURE-REFACTORING.md) (formato MADR-lite, ver [Plantilla ADR](adr/ADR-TEMPLATE.md)). Vigentes: [ADR-001 — Structure Refactoring](adr/ADR-001-STRUCTURE-REFACTORING.md), [ADR-002 — Módulo de auditoría](adr/ADR-002-modulo-auditoria.md), [ADR-003 — Metadatos centralizados](adr/ADR-003-metadata-centralizada.md), [ADR-004 — Resolución perezosa de la versión de Oracle](adr/ADR-004-lazy-oracle-version-resolution.md), [ADR-005 — Conexiones multimotor](adr/ADR-005-conexiones-multimotor.md), [ADR-006 — `catalog.json` de la documentación Markdown](adr/ADR-006-catalogo-documentacion-markdown.md) y [ADR-007 — Lectura consistente del volcado](adr/ADR-007-lectura-consistente-volcado.md).
 
 ### Riesgos y deuda técnica
 

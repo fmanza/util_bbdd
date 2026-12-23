@@ -74,6 +74,11 @@ def fetch_inbound_foreign_keys_sql() -> str:
     )
 
 
+def fetch_snapshot_isolation_state_sql() -> str:
+    """SQL con el estado de ``ALLOW_SNAPSHOT_ISOLATION`` en la base actual (1 = activada; 0, 2 y 3 = todavía no se puede usar)."""
+    return "SELECT snapshot_isolation_state FROM sys.databases WHERE database_id = DB_ID()"
+
+
 def fetch_clustered_index_count_sql() -> str:
     """SQL que cuenta los índices clustered de una tabla (0 = heap).
 
