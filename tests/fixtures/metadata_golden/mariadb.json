@@ -723,6 +723,7 @@
       "comment": null,
       "data_type": "int(11)",
       "default": null,
+      "extra": null,
       "generated": null,
       "identity": null,
       "length": null,
@@ -740,6 +741,7 @@
       "comment": null,
       "data_type": "int(11)",
       "default": null,
+      "extra": null,
       "generated": null,
       "identity": null,
       "length": null,
@@ -757,6 +759,7 @@
       "comment": null,
       "data_type": "varchar(50)",
       "default": null,
+      "extra": null,
       "generated": null,
       "identity": null,
       "length": 50,
@@ -791,6 +794,7 @@
       "columns": [
        "id"
       ],
+      "definition": null,
       "descending": [],
       "include": [],
       "method": "BTREE",
@@ -805,6 +809,7 @@
       "columns": [
        "parent_id"
       ],
+      "definition": null,
       "descending": [],
       "include": [],
       "method": "BTREE",
@@ -819,6 +824,7 @@
       "columns": [
        "label"
       ],
+      "definition": null,
       "descending": [],
       "include": [],
       "method": "BTREE",
@@ -847,6 +853,7 @@
       "comment": null,
       "data_type": "int(11)",
       "default": null,
+      "extra": null,
       "generated": null,
       "identity": null,
       "length": null,
@@ -864,6 +871,7 @@
       "comment": null,
       "data_type": "int(11)",
       "default": null,
+      "extra": null,
       "generated": null,
       "identity": null,
       "length": null,
@@ -881,6 +889,7 @@
       "comment": null,
       "data_type": "varchar(30)",
       "default": null,
+      "extra": null,
       "generated": null,
       "identity": null,
       "length": 30,
@@ -901,6 +910,7 @@
        "a",
        "b"
       ],
+      "definition": null,
       "descending": [],
       "include": [],
       "method": "BTREE",
@@ -930,6 +940,7 @@
       "comment": null,
       "data_type": "int(11)",
       "default": null,
+      "extra": null,
       "generated": null,
       "identity": "by default",
       "length": null,
@@ -947,6 +958,7 @@
       "comment": null,
       "data_type": "varchar(10)",
       "default": null,
+      "extra": null,
       "generated": null,
       "identity": null,
       "length": 10,
@@ -966,6 +978,7 @@
       "columns": [
        "id"
       ],
+      "definition": null,
       "descending": [],
       "include": [],
       "method": "BTREE",
@@ -994,6 +1007,7 @@
       "comment": null,
       "data_type": "int(11)",
       "default": null,
+      "extra": null,
       "generated": null,
       "identity": null,
       "length": null,
@@ -1011,6 +1025,7 @@
       "comment": null,
       "data_type": "varchar(20)",
       "default": null,
+      "extra": null,
       "generated": null,
       "identity": null,
       "length": 20,
@@ -1028,6 +1043,7 @@
       "comment": null,
       "data_type": "varchar(100)",
       "default": null,
+      "extra": null,
       "generated": null,
       "identity": null,
       "length": 100,
@@ -1045,6 +1061,7 @@
       "comment": null,
       "data_type": "decimal(12,2)",
       "default": null,
+      "extra": null,
       "generated": null,
       "identity": null,
       "length": null,
@@ -1062,6 +1079,7 @@
       "comment": null,
       "data_type": "date",
       "default": null,
+      "extra": null,
       "generated": null,
       "identity": null,
       "length": null,
@@ -1081,6 +1099,7 @@
       "columns": [
        "id"
       ],
+      "definition": null,
       "descending": [],
       "include": [],
       "method": "BTREE",
@@ -1095,6 +1114,7 @@
       "columns": [
        "code"
       ],
+      "definition": null,
       "descending": [],
       "include": [],
       "method": "BTREE",
@@ -1131,6 +1151,7 @@
       "comment": null,
       "data_type": "int(11)",
       "default": null,
+      "extra": null,
       "generated": null,
       "identity": null,
       "length": null,
@@ -1148,6 +1169,7 @@
       "comment": null,
       "data_type": "int(11)",
       "default": null,
+      "extra": null,
       "generated": null,
       "identity": null,
       "length": null,
@@ -1165,6 +1187,7 @@
       "comment": null,
       "data_type": "int(11)",
       "default": null,
+      "extra": null,
       "generated": null,
       "identity": null,
       "length": null,
@@ -1201,6 +1224,7 @@
       "columns": [
        "id"
       ],
+      "definition": null,
       "descending": [],
       "include": [],
       "method": "BTREE",
@@ -1216,6 +1240,7 @@
        "a",
        "b"
       ],
+      "definition": null,
       "descending": [],
       "include": [],
       "method": "BTREE",
