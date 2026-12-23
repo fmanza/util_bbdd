@@ -1,4 +1,4 @@
-"""``MigrationPlan.undo``: comparación de columnas, argumentos y lo que nunca hace (9.11.0, L6).
+"""``MigrationPlan.undo``: comparación de columnas, argumentos y lo que nunca hace (10.0.0, L6).
 
 El borrado real se prueba en ``tests/integration/test_migrate_undo_e2e.py`` con los cinco motores.
 """

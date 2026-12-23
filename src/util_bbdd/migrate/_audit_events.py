@@ -171,7 +171,7 @@ class MigrationAuditRecorder:
         )
 
     def skipped(self, position: int, total: int, statement: str) -> None:
-        """Una clave foránea que no se envía porque falta lo que referencia (9.11.0)."""
+        """Una clave foránea que no se envía porque falta lo que referencia (10.0.0)."""
         self._skipped += 1
         self.write(
             lambda: [
@@ -189,7 +189,7 @@ class MigrationAuditRecorder:
         )
 
     def undo(self, kind: str, name: str, statement: str | None, detail: str | None) -> None:
-        """Un objeto que ``MigrationPlan.undo`` borró (``statement``) o dejó con su motivo (``detail``) (9.11.0)."""
+        """Un objeto que ``MigrationPlan.undo`` borró (``statement``) o dejó con su motivo (``detail``) (10.0.0)."""
         self.write(
             lambda: [
                 AuditEvent.now(
@@ -207,7 +207,7 @@ class MigrationAuditRecorder:
         )
 
     def finish_undo(self, *, undone: int, kept: int, error: BaseException | None, dry_run: bool) -> None:
-        """Evento ``run`` de cierre de ``MigrationPlan.undo``; ``ok`` aunque se conserven objetos (9.11.0)."""
+        """Evento ``run`` de cierre de ``MigrationPlan.undo``; ``ok`` aunque se conserven objetos (10.0.0)."""
         elapsed_s = time.perf_counter() - self._started
         self.write(
             lambda: [

@@ -1,4 +1,4 @@
-"""Avisos y motivos de ``migrate`` en inglés a partir del texto en español (9.12.0)."""
+"""Avisos y motivos de ``migrate`` en inglés a partir del texto en español (10.0.0)."""
 
 from __future__ import annotations
 

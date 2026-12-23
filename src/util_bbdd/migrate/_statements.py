@@ -1,4 +1,4 @@
-"""Qué hace cada sentencia de un ``MigrationPlan``: tipo, objeto y tabla (9.11.0).
+"""Qué hace cada sentencia de un ``MigrationPlan``: tipo, objeto y tabla (10.0.0).
 
 El plan guarda tablas y vistas, no sentencias: para omitir una clave, saber qué fallo viene de otro o borrar lo creado
 hay que volver de la sentencia al objeto. Solo se mira el principio, sin los comentarios que la preceden y con los

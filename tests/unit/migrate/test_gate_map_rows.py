@@ -20,7 +20,9 @@ def _snapshot() -> _gate.Deduplicated:
     snapshot = _gate.Deduplicated()
     for source, target in _gate.probe_pairs():
         options = {"mariadb_row_size": "warn"} if target in ("mariadb", "mysql") else {}
-        planner = _gate.MigrationPlanner(source_engine=source, target_engine=target, **options)
+        planner = _gate.MigrationPlanner(
+            source_engine=source, target_engine=target, **_gate.text_options(target), **options
+        )
         plan = _gate.plan_without_db(planner, "S", lambda s=source: _map_rows.tables(s))
         snapshot.add(f"{source}>{target} (huella)", plan.fingerprint())
         for table in plan.tables:

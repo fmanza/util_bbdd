@@ -1,4 +1,4 @@
-"""Claves foráneas a tablas que el plan no crea: comprobación, omisión, causa y cancelación (9.11.0, L2 a L5 y L7)."""
+"""Claves foráneas a tablas que el plan no crea: comprobación, omisión, causa y cancelación (10.0.0, L2 a L5 y L7)."""
 
 from __future__ import annotations
 
@@ -139,7 +139,13 @@ def test_postgresql_leaves_the_type_to_the_server() -> None:
 def test_the_collation_of_text_keys_is_compared(own: str | None, expected: list[str]) -> None:
     # la base es utf8mb4_bin: una columna sin intercalación propia tiene esa; el plan fija utf8mb4_uca1400_ai_ci
     target = Target("mariadb", table(EXTERNAL), col(EXTERNAL, "ID", 1, "varchar(30)", collation=own))
-    assert _reasons(_plan(text_key=True), target) == expected
+    plan = _plan(text_key=True, charset="utf8mb4", collation="utf8mb4_uca1400_ai_ci")
+    assert _reasons(plan, target) == expected
+
+
+def test_by_default_text_keys_have_the_collation_of_the_database() -> None:
+    target = Target("mariadb", table(EXTERNAL), col(EXTERNAL, "ID", 1, "varchar(30)"))
+    assert _reasons(_plan(text_key=True), target) == []
 
 
 def test_sqlserver_compares_the_collation_too() -> None:

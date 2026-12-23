@@ -1,4 +1,4 @@
-"""Bases de datos del servidor: lista, permisos y opciones de creación, sin servidor (9.11.0, L1 y L8)."""
+"""Bases de datos del servidor: lista, permisos y opciones de creación, sin servidor (10.0.0, L1 y L8)."""
 
 from __future__ import annotations
 

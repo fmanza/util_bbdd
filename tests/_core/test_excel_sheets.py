@@ -1,4 +1,4 @@
-"""Escritor común de hojas de Excel (``_core/excel_sheets.py``, 9.12.0)."""
+"""Escritor común de hojas de Excel (``_core/excel_sheets.py``, 10.0.0)."""
 
 from __future__ import annotations
 

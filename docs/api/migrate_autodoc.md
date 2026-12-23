@@ -105,7 +105,7 @@ Resultados de `MigrationPlan.check_target()` y `MigrationPlan.execute()`.
 
 ---
 
-## Deshacer una ejecución (9.11.0)
+## Deshacer una ejecución (10.0.0)
 
 Resultado de `MigrationPlan.undo()`.
 
@@ -135,7 +135,7 @@ Resultado de `MigrationPlan.undo()`.
 
 ---
 
-## Crear la base de destino (9.11.0)
+## Crear la base de destino (10.0.0)
 
 ::: util_bbdd.migrate.databases.create_database
     options:
@@ -181,7 +181,7 @@ Resultado de `MigrationPlan.undo()`.
 
 ## write_plan_excel
 
-Plan de migración en Excel, en español o en inglés (9.12.0). Se importa desde `util_bbdd.migrate`.
+Plan de migración en Excel, en español o en inglés (10.0.0). Se importa desde `util_bbdd.migrate`.
 
 ::: util_bbdd.migrate.reporters.excel.write_plan_excel
     options:
@@ -192,7 +192,7 @@ Plan de migración en Excel, en español o en inglés (9.12.0). Se importa desde
 
 ## write_target_excel
 
-Comprobación del destino, resultado de aplicar el plan y de deshacerlo en Excel, en español o en inglés (9.12.0). Se importa
+Comprobación del destino, resultado de aplicar el plan y de deshacerlo en Excel, en español o en inglés (10.0.0). Se importa
 desde `util_bbdd.migrate`.
 
 ::: util_bbdd.migrate.reporters.excel.write_target_excel

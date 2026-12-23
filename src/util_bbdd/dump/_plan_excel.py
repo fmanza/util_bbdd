@@ -1,4 +1,4 @@
-"""Vista previa del volcado (``DumpPlan``) en Excel, para aprobarla antes de escribir en el destino (9.12.0)."""
+"""Vista previa del volcado (``DumpPlan``) en Excel, para aprobarla antes de escribir en el destino (10.0.0)."""
 
 from __future__ import annotations
 

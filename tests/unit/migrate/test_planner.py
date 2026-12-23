@@ -32,7 +32,8 @@ class TestMigrationPlannerInit:
         p = MigrationPlanner()
         assert p._source_engine == "oracle"
         assert p._target_engine == "mariadb"
-        assert p._charset == "utf8mb4"
+        assert p._charset is None
+        assert p._collation is None
 
     def test_invalid_source_raises(self) -> None:
         with pytest.raises(ValueError, match="origen"):
@@ -302,7 +303,7 @@ class TestMigrationPlanExecuteErrorGate:
     def test_execute_has_no_override_flag(self) -> None:
         """No debe existir forma de saltarse el gate: execute() solo acepta target_connection y opciones keyword-only
         que no cambian qué se ejecuta: el destino de auditoría (sesión 2026-10-02c), ``dry_run`` (no ejecuta nada) y
-        ``stop_on_error``, ``on_progress`` y ``cancel_token`` (4.3.0). ``skip_missing_references`` (9.11.0) solo quita
+        ``stop_on_error``, ``on_progress`` y ``cancel_token`` (4.3.0). ``skip_missing_references`` (10.0.0) solo quita
         claves imposibles; tampoco salta el gate."""
         import inspect
 

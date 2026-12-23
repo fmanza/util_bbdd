@@ -81,7 +81,7 @@ Vista previa del volcado que devuelve `DumpOrchestrator.plan()` sin escribir en 
 
 ## write_dump_plan_excel
 
-Vista previa del volcado en Excel, en español o en inglés (9.12.0).
+Vista previa del volcado en Excel, en español o en inglés (10.0.0).
 
 ::: util_bbdd.dump._plan_excel.write_dump_plan_excel
     options:

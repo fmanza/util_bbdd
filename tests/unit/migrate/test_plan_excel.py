@@ -1,4 +1,4 @@
-"""Excel del plan de migración (``write_plan_excel``, 9.12.0)."""
+"""Excel del plan de migración (``write_plan_excel``, 10.0.0)."""
 
 from __future__ import annotations
 

@@ -206,7 +206,7 @@ class MigrationWarning:
     code: WarningCode | None = None
 
     def localized(self, locale: Locale = "es") -> str:
-        """``message`` en ``locale`` (9.12.0). Sirve también para los avisos de un plan guardado.
+        """``message`` en ``locale`` (10.0.0). Sirve también para los avisos de un plan guardado.
 
         Los datos del origen (nombres, tipos, SQL) y los errores de otros programas no se traducen. Un ``message`` que no
         escribió la librería se devuelve tal cual.
@@ -222,7 +222,7 @@ class MigrationWarning:
         return translate(self.message, validate_locale(locale))
 
     def translated(self, locale: Locale) -> MigrationWarning:
-        """Copia del aviso con ``message``, ``target_type`` y ``proposals`` en ``locale`` (9.12.0).
+        """Copia del aviso con ``message``, ``target_type`` y ``proposals`` en ``locale`` (10.0.0).
 
         Raises:
             ValueError: ``locale`` no soportado.
@@ -331,7 +331,7 @@ class CanonicalFK:
     is_external: bool = False
     #: La tabla referenciada es del schema pero ``table_filter`` la deja fuera del plan (5.9.0).
     outside_filter: bool = False
-    #: Schema de la tabla referenciada en el origen; no va en el SQL. ``None`` en planes anteriores a 9.11.0.
+    #: Schema de la tabla referenciada en el origen; no va en el SQL. ``None`` en planes anteriores a 10.0.0.
     ref_schema: str | None = None
 
 
@@ -569,12 +569,12 @@ class MigrationPlan:
                 excepción. ``False``: se registra en ``ExecutionResult.failures`` y se sigue con la siguiente (4.3.0).
             skip_missing_references: ``True``: comprueba antes de empezar las claves foráneas a tablas que el plan no
                 crea y no envía las que el destino no puede crear (las de ``TargetCheck.missing_references``); quedan
-                en ``ExecutionResult.skipped`` y ``pending_sql``. Con ``dry_run`` no se comprueba nada (9.11.0).
+                en ``ExecutionResult.skipped`` y ``pending_sql``. Con ``dry_run`` no se comprueba nada (10.0.0).
             on_progress: Recibe los ``ProgressEvent`` de la operación ``"migrate"``, fase ``"statements"``: ``0`` de N
                 al empezar y uno por sentencia (aplicada, fallida u omitida), con su primera línea (4.3.0). Con
                 ``dry_run`` solo el ``0`` de N.
             cancel_token: Parada cooperativa entre sentencias (4.3.0): se comprueba antes de enviar cada una y lanza
-                ``OperationCancelledError``, con el ``ExecutionResult`` hasta entonces en ``result`` (9.11.0). Las
+                ``OperationCancelledError``, con el ``ExecutionResult`` hasta entonces en ``result`` (10.0.0). Las
                 sentencias anteriores **quedan aplicadas** (el DDL no se deshace); el ``run`` de auditoría queda ``failed`` con ``error_type="OperationCancelledError"``.
 
         Returns:
@@ -676,7 +676,7 @@ class MigrationPlan:
         on_progress: ProgressCallback | None = None,
         cancel_token: CancellationToken | None = None,
     ) -> UndoResult:
-        """Borra del destino lo que creó una ejecución de este plan (9.11.0).
+        """Borra del destino lo que creó una ejecución de este plan (10.0.0).
 
         Solo borra tablas, vistas y secuencias cuya sentencia de creación está en ``positions``. Una tabla se queda si
         tiene filas, si sus columnas ya no son las del plan o si la referencia otra que se queda. Nunca usa ``CASCADE``,
@@ -763,7 +763,7 @@ class MigrationPlan:
         conflicto que no lo es).
 
         Si el plan tiene claves foráneas a tablas que no crea (de otro schema del origen o fuera del filtro), comprueba
-        también que esas tablas existan y que la clave sea posible (``missing_references``, 9.11.0). Son, como mucho,
+        también que esas tablas existan y que la clave sea posible (``missing_references``, 10.0.0). Son, como mucho,
         dos lecturas más del catálogo: las columnas de las tablas referenciadas y, si hay textos que comparar, la
         intercalación de la base. Sin claves externas no se lee nada más.
 
@@ -777,7 +777,7 @@ class MigrationPlan:
             validate_objects: ``True``: también valida tablas, índices, claves y comentarios (9.7.0). En PostgreSQL y
                 SQL Server los crea todos en una transacción que se deshace, salvo los de las tablas que ya existen, y
                 espera como mucho 5 segundos por un bloqueo. En MySQL, MariaDB y Oracle el DDL no se puede deshacer:
-                no crea nada y solo comprueba las reglas conocidas (``TargetCheck.partial``). Desde 9.11.0 también dice
+                no crea nada y solo comprueba las reglas conocidas (``TargetCheck.partial``). Desde 10.0.0 también dice
                 en qué base se ha comprobado (``database``), con qué charset y collation quedarán las tablas (``text``)
                 y, en MariaDB y MySQL, qué claves pasan del límite de InnoDB (``long_keys``).
 

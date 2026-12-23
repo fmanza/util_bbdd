@@ -548,8 +548,8 @@ class DumpPlanWarning:
         code: Código estable (:data:`DumpWarningCode`), para que quien lo muestre no dependa del texto.
         message: Explicación en español.
         table: Tabla de origen a la que se refiere, o ``None`` si es general.
-        key: Clave del texto en los catálogos de idioma (9.12.0), o ``None`` en un aviso construido solo con ``message``.
-        params: Datos del texto (columnas, tipos, motor), ya como texto (9.12.0).
+        key: Clave del texto en los catálogos de idioma (10.0.0), o ``None`` en un aviso construido solo con ``message``.
+        params: Datos del texto (columnas, tipos, motor), ya como texto (10.0.0).
     """
 
     code: DumpWarningCode
@@ -567,7 +567,7 @@ class DumpPlanWarning:
         return cls(code, Translator("es").t(full_key, **values), table, full_key, values)
 
     def localized(self, locale: Locale = "es") -> str:
-        """Texto del aviso en ``locale`` (9.12.0); sin ``key``, el ``message`` tal cual.
+        """Texto del aviso en ``locale`` (10.0.0); sin ``key``, el ``message`` tal cual.
 
         Raises:
             ValueError: ``locale`` no soportado.

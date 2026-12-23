@@ -1,4 +1,4 @@
-"""Escritor común de tablas en hojas de Excel: cabecera, ancho, fila fija, autofiltro y corte de textos largos (9.12.0).
+"""Escritor común de tablas en hojas de Excel: cabecera, ancho, fila fija, autofiltro y corte de textos largos (10.0.0).
 
 Lo usan los libros nuevos (plan de migración y vista previa del volcado) y la hoja de comentarios de la comparación. Los
 informes anteriores conservan su propio código y solo toman de aquí :func:`add_autofilter`.

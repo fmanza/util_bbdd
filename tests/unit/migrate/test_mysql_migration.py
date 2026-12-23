@@ -186,9 +186,10 @@ class TestFamilyTransformers:
 
 
 class TestPlannerWithMySQL:
-    def test_default_collation_is_remapped_for_mysql(self) -> None:
-        planner = MigrationPlanner(source_engine="oracle", target_engine="mysql")
-        assert planner._collation == DEFAULT_COLLATION_MYSQL
+    @pytest.mark.parametrize("target", ["mysql", "mariadb"])
+    def test_by_default_the_database_decides(self, target: str) -> None:
+        planner = MigrationPlanner(source_engine="oracle", target_engine=target)
+        assert (planner._charset, planner._collation) == (None, None)
 
     def test_explicit_valid_collation_is_kept(self) -> None:
         planner = MigrationPlanner(source_engine="oracle", target_engine="mysql", collation="utf8mb4_bin")
@@ -197,9 +198,6 @@ class TestPlannerWithMySQL:
     def test_mariadb_only_collation_rejected(self) -> None:
         with pytest.raises(ValueError, match="MySQL"):
             validate_mysql_collation("utf8mb4_uca1400_ai_ci")
-
-    def test_mariadb_target_keeps_mariadb_default(self) -> None:
-        assert MigrationPlanner(source_engine="mysql", target_engine="mariadb")._collation == "utf8mb4_uca1400_ai_ci"
 
     @pytest.mark.parametrize(
         ("target", "emitter_cls"),
@@ -224,7 +222,7 @@ class TestPlannerWithMySQL:
         assert type(plan.emitter) is MySQLDDLEmitter
         estado = next(c for c in plan.tables[0].columns if c.name == "estado")
         assert estado.target_type == "enum('A','B')"
-        assert "COLLATE=utf8mb4_0900_ai_ci" in plan.emit_ddl()
+        assert "COLLATE=" not in plan.emit_ddl()
 
     @pytest.mark.parametrize("source", ["oracle", "sqlserver", "postgresql"])
     def test_other_sources_to_mysql_use_mysql_emitter(self, source: str) -> None:

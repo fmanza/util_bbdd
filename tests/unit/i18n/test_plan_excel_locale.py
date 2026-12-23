@@ -1,4 +1,4 @@
-"""Los Excel de migración y de la vista previa del volcado en inglés no llevan texto en español (9.12.0)."""
+"""Los Excel de migración y de la vista previa del volcado en inglés no llevan texto en español (10.0.0)."""
 
 from __future__ import annotations
 

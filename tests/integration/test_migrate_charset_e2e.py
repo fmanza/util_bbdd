@@ -1,4 +1,4 @@
-"""Charset y collation de las tablas creadas, comparados con lo que anuncia ``check_target`` (9.11.0, L9 y L10).
+"""Charset y collation de las tablas creadas, comparados con lo que anuncia ``check_target`` (10.0.0, L9 y L10).
 
 Usa las variables y utilidades de ``test_migrate_target_failures_e2e.py``.
 """
@@ -110,7 +110,7 @@ def test_the_tables_have_what_was_announced(engine: str, base: str, options: dic
             assert collation == "utf8mb4_uca1400_as_cs"
         else:
             assert _alias(check.text.collation) == collation
-        chosen = any(value is not None for value in options.values()) or (not options and engine in FAMILY)
+        chosen = any(value is not None for value in options.values())
         assert (check.text.collation_origin == "database") is not chosen
         if not chosen:
             database = manager.metadata_source.snapshot(check.schema, kinds=(Kind.DATABASE,)).database()

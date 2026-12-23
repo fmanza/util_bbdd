@@ -340,8 +340,11 @@ class _OursOnly:
 
 def _ddl(engine: str, mgr: SyncDatabaseManager, schema: str, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     """DDL emitido hacia cada destino: lo que de verdad depende del IR (tipos, longitudes, defaults, identidad)."""
-    from util_bbdd.migrate import planner as planner_module
+    from util_bbdd.migrate import charset, planner as planner_module
     from util_bbdd.migrate.planner import MigrationPlanner
+
+    # los dorados se generaron con los valores por defecto de 9.x; desde 10.0.0 hay que indicarlos
+    collations = {"mariadb": charset.DEFAULT_COLLATION, "mysql": charset.DEFAULT_COLLATION_MYSQL}
 
     for name in (
         "OracleSchemaExtractor",
@@ -357,7 +360,12 @@ def _ddl(engine: str, mgr: SyncDatabaseManager, schema: str, monkeypatch: pytest
     for target_engine in ("oracle", "mariadb", "mysql", "sqlserver", "postgresql"):
         if target_engine == engine:
             continue
-        plan = MigrationPlanner(source_engine=engine, target_engine=target_engine).plan(mgr, schema)
+        options = (
+            {"charset": charset.DEFAULT_CHARSET, "collation": collations[target_engine]}
+            if target_engine in collations
+            else {}
+        )
+        plan = MigrationPlanner(source_engine=engine, target_engine=target_engine, **options).plan(mgr, schema)
         ddl = plan.emit_ddl()
         out[target_engine] = {
             "ddl": ddl.splitlines(),

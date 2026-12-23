@@ -1,4 +1,4 @@
-"""Cómo resuelve un servidor los nombres sin calificar y con qué intercalación los compara (9.11.0).
+"""Cómo resuelve un servidor los nombres sin calificar y con qué intercalación los compara (10.0.0).
 
 Lo usa ``migrate`` para saber si existe la tabla que referencia una clave foránea antes de crearla. Todas las funciones
 reciben una :class:`~util_bbdd.metadata.CatalogSource`; con una fuente sin ``executor`` devuelven «no se sabe».

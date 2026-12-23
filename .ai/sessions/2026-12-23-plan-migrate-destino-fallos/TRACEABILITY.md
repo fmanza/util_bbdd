@@ -33,6 +33,7 @@
 - **[migrate]**: el comentario `-- FK externa` forma parte de la sentencia y de `statements_sha256`. Cambiar su texto invalida los planes guardados.
 - **[migrate]**: `errno 150` de MariaDB no distingue tabla inexistente de tipo distinto. `SHOW WARNINGS`, en la misma conexión y antes del `rollback`, sí.
 - **[migrate]**: con `foreign_key_checks=0`, MariaDB borra una tabla referenciada desde otra base. No usarlo para deshacer.
+- **[pruebas]**: las fixtures de `migrate_gate/` se generaron con el charset y la collation de 9.x; `_gate.text_options()` los indica. Así prueban que el cambio de valor por defecto no toca nada más.
 - **[migrate]**: hasta la 9.10, con destino MariaDB o MySQL cada `CREATE TABLE` lleva charset y collation del plan; los de la base no influyen. Ningún motor los exige.
 - **[migrate]**: en MariaDB y MySQL, un `CHARACTER SET` sin `COLLATE` toma la collation por defecto del servidor para ese charset, no la de la base ni la de la tabla.
 - **[migrate]**: `_statements.py` es el punto canónico para numerar y clasificar las sentencias de un plan. Las posiciones empiezan en 1 y no cuentan las que solo llevan comentarios.
@@ -46,4 +47,4 @@
 
 ## Veredicto
 
-GO_CONDICIONAL en la librería: sin publicar. Decisiones contestadas (ver 02_AUDIT_PLAN.md). Pendiente: el valor por defecto de charset y collation (M-11) y la web (W1 a W8), con «Deshacer» marcado por defecto (M-5).
+GO_CONDICIONAL en la librería: sin publicar. Decisiones contestadas (ver 02_AUDIT_PLAN.md). La versión pasa a ser la 10.0.0 por M-11. Pendiente: publicar y la web (W1 a W8), con «Deshacer» marcado por defecto (M-5).

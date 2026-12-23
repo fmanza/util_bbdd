@@ -155,7 +155,7 @@ def test_import_does_not_load_heavy_dependencies() -> None:
 
 
 def test_migrate_does_not_load_excel_dependencies() -> None:
-    """El Excel del plan (9.12.0) carga openpyxl y pandas al escribirlo, no al importar ``util_bbdd.migrate``."""
+    """El Excel del plan (10.0.0) carga openpyxl y pandas al escribirlo, no al importar ``util_bbdd.migrate``."""
     out = _run("import sys, util_bbdd.migrate; print([m for m in ('pandas', 'openpyxl') if m in sys.modules])")
     assert out == "[]"
 

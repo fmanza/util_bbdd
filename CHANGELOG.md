@@ -7,9 +7,24 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [9.12.0] - 2026-12-23
+## [10.0.0] - 2026-12-23
 
-MINOR. Planes y resultados en Excel, y avisos en inglés. Incluye también la 9.11.0, que no se publicó por separado.
+MAJOR. `migrate`: las tablas de MariaDB y MySQL toman el charset y la collation de la base de datos si no se indica otra cosa.
+Además, claves a tablas que no están, causa real de los fallos, deshacer lo creado y crear la base de destino; planes y
+resultados en Excel, y avisos en inglés.
+
+### Migración
+
+- **Solo afecta a planes nuevos con destino MariaDB o MySQL que no indiquen `charset` y `collation`.** Antes las tablas llevaban
+  siempre `utf8mb4` y una collation fija; ahora no llevan nada y las pone la base de datos.
+- **Para obtener el mismo SQL que en 9.x**, indicar los dos: `charset="utf8mb4"` y `collation="utf8mb4_uca1400_ai_ci"` con
+  destino MariaDB, o `collation="utf8mb4_0900_ai_ci"` con destino MySQL.
+- **Si la base no es Unicode** (`latin1`), las tablas tampoco lo serán, incluidas las columnas `NVARCHAR2`, `NCHAR` y `NCLOB` de
+  Oracle. `check_target(validate_objects=True).text.unicode` lo dice antes de aplicar.
+- **Indicar solo `charset`** ya no añade una collation: la pone el servidor.
+- **`utf8mb4_uca1400_ai_ci` con destino MySQL** lanza `ValueError`; antes se cambiaba por `utf8mb4_0900_ai_ci`.
+- Los planes guardados con 9.9 y 9.10 se siguen pudiendo aplicar y dan el mismo SQL.
+- Guía: [Migración a la API 10.0](docs/guides/api_10_0_migration.md).
 
 ### Added
 
@@ -21,22 +36,13 @@ MINOR. Planes y resultados en Excel, y avisos en inglés. Incluye también la 9.
   prefiera su propio texto. `message` no cambia: sigue en español.
 - **Avisos de migración en inglés**: `MigrationWarning.localized(locale)` da el mensaje, y `translated(locale)`, una copia
   del aviso con el mensaje, el destino y las propuestas. Sirven también para planes guardados con versiones anteriores.
-  `message` y el SQL de los planes no cambian.
+  `message` sigue en español.
 - **Resultado en el destino en Excel**: `write_target_excel(output, check=None, result=None, undo=None, locale="es")` en
   `util_bbdd.migrate`, con lo que devuelven `check_target()`, `execute()` y `undo()`: conflictos, objetos y vistas
   rechazados, claves que no encajan, sentencias con error, claves omitidas y objetos que se quedan. Sin el SQL completo y
   con los errores saneados.
 - **Excel de comparación**: hoja «Comentarios», la última, con el texto en origen y en destino. Antes solo salía el número.
 - **Autofiltro** en las hojas de tabla de los Excel de comparación y de volcado. Su contenido no cambia.
-
-## [9.11.0] - 2026-12-23
-
-MINOR. Sin publicar por separado: sale con la 9.12.0. `migrate`: claves a tablas que no están, causa real de los fallos, deshacer lo creado, crear la base de
-destino, y charset y collation opcionales. Sin usar las opciones nuevas, el SQL de los planes no cambia y los planes
-guardados con 9.9 y 9.10 se siguen pudiendo aplicar.
-
-### Added
-
 - **Claves a tablas que el plan no crea**: `check_target()` devuelve `missing_references` (tabla, columna, tipo o collation
   que falta o no encaja) en los cinco motores. `execute(skip_missing_references=True)` las omite y deja su SQL en
   `ExecutionResult.pending_sql`, listo para lanzar cuando exista la tabla.
@@ -48,13 +54,15 @@ guardados con 9.9 y 9.10 se siguen pudiendo aplicar.
 - **`get_databases()`** en los dos managers: bases del servidor y si se pueden crear tablas en ellas.
 - **`create_database()` y `database_creation_options()`** en `util_bbdd.migrate`: crean la base de destino con un charset y una
   collation del propio servidor (MariaDB, MySQL, PostgreSQL y SQL Server).
-- **`charset=None` y `collation=None`** en `MigrationPlanner`: las tablas toman los de la base de datos. Se puede fijar solo
-  uno. `pg_collation` fija la collation de los textos en PostgreSQL.
+- **`charset` y `collation` opcionales** en `MigrationPlanner`: se puede fijar ninguno, uno o los dos.
+  `pg_collation` fija la collation de los textos en PostgreSQL.
 - `check_target(validate_objects=True)` devuelve también `database`, `text` (charset y collation que tendrán las tablas, si el
   servidor los tiene y si admiten todo Unicode) y `long_keys` (claves que pasan de 3072 bytes en MariaDB y MySQL).
 
 ### Changed
 
+- **`MigrationPlanner(charset=None, collation=None)`** son los valores por defecto (antes, `utf8mb4` y
+  `utf8mb4_uca1400_ai_ci`).
 - **`check_target().ok` es `False` en más casos**: si falta la tabla de una clave externa y, con `validate_objects=True`, si el
   servidor no tiene la collation o rechaza una clave larga. Con claves externas lee una o dos veces más el catálogo.
 - `validate_collation()` admite cualquier collation con forma de tal y de un charset conocido, no solo las de una lista.

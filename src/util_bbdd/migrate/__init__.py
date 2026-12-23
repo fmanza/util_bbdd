@@ -210,21 +210,21 @@ __all__: list[str] = [
     "TargetConflict",
     "ExecutionResult",
     "StatementFailure",
-    # Claves foráneas a tablas que el plan no crea (9.11.0)
+    # Claves foráneas a tablas que el plan no crea (10.0.0)
     "MissingReference",
     "ReferenceReason",
     "SkippedStatement",
-    # Crear la base de destino (9.11.0)
+    # Crear la base de destino (10.0.0)
     "CreatedDatabase",
     "DatabaseCollation",
     "DatabaseCreationOptions",
     "create_database",
     "database_creation_options",
-    # Charset y collation que tendrán las tablas (9.11.0)
+    # Charset y collation que tendrán las tablas (10.0.0)
     "LongKey",
     "TextOrigin",
     "TextSettings",
-    # Borrado de lo creado (9.11.0)
+    # Borrado de lo creado (10.0.0)
     "KeptObject",
     "UndoReason",
     "UndoResult",

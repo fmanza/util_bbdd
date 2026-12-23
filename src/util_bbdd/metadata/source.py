@@ -336,7 +336,7 @@ class CatalogSource(_SourceBase):
         return self._names(self.executor.fetch_all(self._server_info_sql("schema_names_sql"), {}))
 
     def databases(self) -> list[ServerDatabase]:
-        """Bases de datos del servidor que ve la conexión, leídas cada vez; ``[]`` en Oracle, SQLite y HSQLDB (9.11.0)."""
+        """Bases de datos del servidor que ve la conexión, leídas cada vez; ``[]`` en Oracle, SQLite y HSQLDB (10.0.0)."""
         name = self.dialect.name
         return build_databases(name, [self.executor.fetch_all(sql, {}) for sql in databases_sql(name)])
 

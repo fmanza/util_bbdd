@@ -10,9 +10,9 @@ el parámetro `locale` de cada punto de entrada que produce ficheros para person
 | `DatabaseDocumentation` | Word, Excel, HTML y Markdown | `locale="en"` |
 | `SchemaDiffReporter` | Informes de comparación (HTML, Excel, Word, Markdown y comentarios del SQL) | `locale="en"` (solo por nombre) |
 | `DumpConfig` | Informe Excel del volcado | `locale="en"` |
-| `write_dump_plan_excel` | Vista previa del volcado en Excel (9.12.0), con el mensaje de los avisos. Fuera del Excel: `DumpPlanWarning.localized(locale)` | `locale="en"` (solo por nombre) |
-| `write_plan_excel` | Plan de migración en Excel (9.12.0), con sus avisos. Fuera del Excel: `MigrationWarning.localized(locale)` | `locale="en"` (solo por nombre) |
-| `write_target_excel` | Comprobación del destino, ejecución y deshacer de una migración en Excel (9.12.0). Los errores del motor, en el idioma del servidor | `locale="en"` (solo por nombre) |
+| `write_dump_plan_excel` | Vista previa del volcado en Excel (10.0.0), con el mensaje de los avisos. Fuera del Excel: `DumpPlanWarning.localized(locale)` | `locale="en"` (solo por nombre) |
+| `write_plan_excel` | Plan de migración en Excel (10.0.0), con sus avisos. Fuera del Excel: `MigrationWarning.localized(locale)` | `locale="en"` (solo por nombre) |
+| `write_target_excel` | Comprobación del destino, ejecución y deshacer de una migración en Excel (10.0.0). Los errores del motor, en el idioma del servidor | `locale="en"` (solo por nombre) |
 | `AuditManager` | Resumen Excel y HTML de la auditoría | `locale="en"` |
 
 El valor por defecto es `"es"`, así que el código existente genera exactamente lo mismo que antes.

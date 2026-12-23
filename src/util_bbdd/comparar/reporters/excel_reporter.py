@@ -47,9 +47,9 @@ class ExcelDiffReporter:
     - **Vistas**: diferencias de vistas.
     - **Rutinas**: diferencias de rutinas.
     - **Restricciones** y **No comparado** (9.8.0), si hay alguna.
-    - **Comentarios** (9.12.0), la última y solo si hay alguna diferencia: comentario en el origen y en el destino.
+    - **Comentarios** (10.0.0), la última y solo si hay alguna diferencia: comentario en el origen y en el destino.
 
-    Las hojas con una fila por diferencia llevan autofiltro (9.12.0).
+    Las hojas con una fila por diferencia llevan autofiltro (10.0.0).
 
     Args:
         translator: Idioma de los textos (hojas, cabeceras, estados); por defecto, español (5.10.0).
@@ -338,7 +338,7 @@ class ExcelDiffReporter:
         self._autofit(ws)
 
     def _add_comments_sheet(self, wb: SafeWorkbook, table_diffs: tuple[TableDiff, ...]) -> None:
-        """Comentarios distintos en el origen y en el destino (9.12.0)."""
+        """Comentarios distintos en el origen y en el destino (10.0.0)."""
         table_word = self._t("label.table_word")
         SheetWriter(wb, self._tr, header_fill=self._FILL_HEADER).add_table(
             self._t("section.comments"),

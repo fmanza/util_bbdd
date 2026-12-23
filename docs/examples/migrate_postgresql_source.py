@@ -46,7 +46,7 @@ def main() -> None:
             source_engine="postgresql",
             target_engine="mariadb",
             charset="utf8mb4",
-            collation="utf8mb4_uca1400_ai_ci",  # por defecto; requiere MariaDB >= 10.10
+            collation="utf8mb4_uca1400_ai_ci",  # opcional; sin indicarlo, la de la base (requiere MariaDB >= 10.10)
         )
 
         # 3. Planificar (extrae metadatos y transforma tipos)

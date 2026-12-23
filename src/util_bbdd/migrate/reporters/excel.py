@@ -1,4 +1,4 @@
-"""Reporters de migración en Excel: el plan, para revisarlo, y lo que pasó en el destino, para corregirlo (9.12.0)."""
+"""Reporters de migración en Excel: el plan, para revisarlo, y lo que pasó en el destino, para corregirlo (10.0.0)."""
 
 from __future__ import annotations
 

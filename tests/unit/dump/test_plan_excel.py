@@ -1,4 +1,4 @@
-"""Excel de la vista previa del volcado (``write_dump_plan_excel``, 9.12.0)."""
+"""Excel de la vista previa del volcado (``write_dump_plan_excel``, 10.0.0)."""
 
 from __future__ import annotations
 

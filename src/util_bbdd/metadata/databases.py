@@ -1,4 +1,4 @@
-"""Bases de datos de un servidor: cuáles ve la conexión, qué puede crear y con qué charset y collation (9.11.0).
+"""Bases de datos de un servidor: cuáles ve la conexión, qué puede crear y con qué charset y collation (10.0.0).
 
 Solo lee. En Oracle, SQLite y HSQLDB una conexión no elige entre bases del mismo servidor: las listas salen vacías.
 
@@ -94,7 +94,7 @@ _CREATED_SQL["mariadb"] = _CREATED_SQL["mysql"]
 
 @dataclass(frozen=True, slots=True)
 class ServerDatabase:
-    """Base de datos del servidor que ve la conexión (9.11.0).
+    """Base de datos del servidor que ve la conexión (10.0.0).
 
     Attributes:
         name: Nombre, como lo guarda el catálogo.
@@ -111,7 +111,7 @@ class ServerDatabase:
 
 @dataclass(frozen=True, slots=True)
 class DatabaseCollation:
-    """Collation que admite el servidor al crear una base (9.11.0).
+    """Collation que admite el servidor al crear una base (10.0.0).
 
     Attributes:
         name: Nombre completo. En PostgreSQL, la configuración regional (``en_US.utf8``).
@@ -127,7 +127,7 @@ class DatabaseCollation:
 
 @dataclass(frozen=True, slots=True)
 class DatabaseCreationOptions:
-    """Con qué se puede crear una base en el servidor (9.11.0).
+    """Con qué se puede crear una base en el servidor (10.0.0).
 
     Attributes:
         engine: Motor.

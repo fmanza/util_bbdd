@@ -1,4 +1,4 @@
-"""Textos de ``migrate`` en otro idioma: avisos del plan y motivos de la comprobación del destino (9.12.0).
+"""Textos de ``migrate`` en otro idioma: avisos del plan y motivos de la comprobación del destino (10.0.0).
 
 El código compone los mensajes en español. Aquí se reconoce cada uno con las plantillas en español del catálogo
 ``migrate_warnings`` y se devuelve la del idioma pedido con los mismos datos. Así el plan guardado no cambia y también se

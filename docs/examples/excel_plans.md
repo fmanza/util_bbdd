@@ -3,7 +3,7 @@
 ## 1. Contexto del Ejemplo
 
 Guarda en Excel lo que haría un volcado o una migración, para repasarlo entre varias personas antes de escribir en el
-destino. Desde 9.12.0.
+destino. Desde 10.0.0.
 
 ## 2. Implementación de Referencia
 

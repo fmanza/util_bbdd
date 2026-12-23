@@ -57,7 +57,7 @@ class DumpReporter:
     - **Condiciones del motor** (opcional): condiciones de ejecución de origen y destino (``EngineReadinessAdvisor``).
 
     Las hojas opcionales se añaden siempre al final, para no mover las demás. Las que tienen una fila por tabla, columna o
-    índice llevan autofiltro (9.12.0); en la primera no entra lo que va debajo de las tablas.
+    índice llevan autofiltro (10.0.0); en la primera no entra lo que va debajo de las tablas.
     """
 
     logger: ClassVar[logging.Logger] = logging.getLogger(__name__)

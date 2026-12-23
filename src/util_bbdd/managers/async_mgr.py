@@ -691,7 +691,7 @@ class AsyncDatabaseManager(AsyncCatalogFacade, DatabaseManagerSharedMixin):
         return await self.metadata_source.schema_names()
 
     async def get_databases(self) -> list[ServerDatabase]:
-        """Como ``SyncDatabaseManager.get_databases`` (9.11.0)."""
+        """Como ``SyncDatabaseManager.get_databases`` (10.0.0)."""
         return await self.metadata_source.databases()
 
     async def get_sqlalchemy_engine(self) -> Any:

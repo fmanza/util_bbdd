@@ -1,4 +1,4 @@
-"""Textos de los avisos de la vista previa del volcado en los dos idiomas (9.12.0)."""
+"""Textos de los avisos de la vista previa del volcado en los dos idiomas (10.0.0)."""
 
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ pytestmark = pytest.mark.unit
 
 SOURCE = Path(__file__).resolve().parents[3] / "src" / "util_bbdd" / "dump"
 
-# Los mensajes en español son los de antes de la 9.12.0, letra por letra: hay quien los muestra o los guarda.
+# Los mensajes en español son los de antes de la 10.0.0, letra por letra: hay quien los muestra o los guarda.
 CASES: list[tuple[str, str, dict[str, object], str, str]] = [
     (
         "CONSISTENT_READ_NON_TRANSACTIONAL",

@@ -33,8 +33,8 @@ flowchart TD
 | `MigrationPlan.error_count` | propiedad | Número de warnings con severidad `ERROR` | `int` |
 | `format_plan_text` | `(plan: MigrationPlan)` | Reporte de texto plano con avisos | `str` |
 | `format_plan_markdown` | `(plan: MigrationPlan)` | Reporte Markdown con tabla de avisos | `str` |
-| `write_plan_excel` | `(plan: MigrationPlan, output: str \| Path, *, locale="es")` | Libro de Excel con tablas, columnas, avisos, vistas y rutinas (9.12.0) | `Path` |
-| `write_target_excel` | `(output: str \| Path, *, check=None, result=None, undo=None, locale="es")` | Libro de Excel con lo que devuelven `check_target()`, `execute()` y `undo()` (9.12.0) | `Path` |
+| `write_plan_excel` | `(plan: MigrationPlan, output: str \| Path, *, locale="es")` | Libro de Excel con tablas, columnas, avisos, vistas y rutinas (10.0.0) | `Path` |
+| `write_target_excel` | `(output: str \| Path, *, check=None, result=None, undo=None, locale="es")` | Libro de Excel con lo que devuelven `check_target()`, `execute()` y `undo()` (10.0.0) | `Path` |
 
 ### Contrato de entrada
 
@@ -42,7 +42,7 @@ flowchart TD
 |---|---|---|---|
 | `source_engine` | `str` | Motor origen | `"sqlserver"` para este flujo |
 | `target_engine` | `str` | Motor destino | `"oracle"`, `"mariadb"`, `"mysql"` o `"postgresql"` |
-| `charset` / `collation` | `str` | CHARACTER SET / COLLATE MariaDB o MySQL | Solo si `target_engine` es `"mariadb"` o `"mysql"` (con `"mysql"`, la collation por defecto pasa a `utf8mb4_0900_ai_ci`) |
+| `charset` / `collation` | `str \| None` | CHARACTER SET / COLLATE MariaDB o MySQL | Solo si `target_engine` es `"mariadb"` o `"mysql"`; sin indicarlos, los de la base de datos (10.0.0) |
 | `sql_server_collation` | `str \| None` | COLLATE SQL Server | N/A como origen; aplica solo a destino SQL Server |
 | `oracle_identity_mode` | `Literal["sequence_trigger","identity_by_default_on_null"]` | Modo columnas IDENTITY en Oracle destino | Solo si `target_engine="oracle"` |
 | `connection` | `SyncDatabaseManager` o `MetadataSource` | Manager SQL Server activo | Lee el catálogo con `metadata_source` (snapshot de `metadata/`, una consulta por tipo de objeto; ADR-003) |

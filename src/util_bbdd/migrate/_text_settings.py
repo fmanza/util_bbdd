@@ -1,4 +1,4 @@
-"""Charset y collation que tendrán las tablas de un plan en el destino, y claves que no caben con ellos (9.11.0).
+"""Charset y collation que tendrán las tablas de un plan en el destino, y claves que no caben con ellos (10.0.0).
 
 El plan puede no fijar ninguno: los pone el servidor al crear la tabla. Las reglas se midieron en MariaDB 11.4 y MySQL
 8.4: sin nada, los de la base; solo el charset, la collation que el servidor tiene por defecto para él; solo la

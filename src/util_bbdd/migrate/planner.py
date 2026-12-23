@@ -34,8 +34,6 @@ from ._types.engine import ENV_VAR as _TYPE_ENGINE_ENV, type_writer
 from ._types.writers import WriterOptions
 from .charset import (
     DEFAULT_CHARSET,
-    DEFAULT_COLLATION,
-    DEFAULT_COLLATION_MYSQL,
     charset_of_collation,
     validate_storage_engine,
     validate_text_name,
@@ -107,13 +105,12 @@ class MigrationPlanner:
     Args:
         source_engine: Motor origen ("oracle", "mariadb", "mysql", "sqlserver" o "postgresql").
         target_engine: Motor destino ("mariadb", "mysql", "sqlserver", "postgresql" o "oracle").
-        charset: CHARACTER SET de las tablas (solo aplica cuando target_engine es "mariadb" o "mysql"). ``None``
-            (9.11.0): no se escribe; sale de ``collation`` o, si también es ``None``, es el de la base de datos. Los
+        charset: CHARACTER SET de las tablas (solo aplica cuando target_engine es "mariadb" o "mysql"). ``None``, por
+            defecto desde 10.0.0 (antes, ``utf8mb4``): no se escribe; sale de ``collation`` o, si también es ``None``, es el de la base de datos. Los
             tamaños se calculan entonces con ``utf8mb4``, el que más ocupa, y ``NVARCHAR2``/``NCHAR``/``NCLOB`` no llevan
             un charset propio.
-        collation: COLLATE (solo aplica cuando target_engine es "mariadb" o "mysql"). Con destino "mysql", el
-            valor por defecto (``utf8mb4_uca1400_ai_ci``, exclusivo de MariaDB) se sustituye por
-            ``utf8mb4_0900_ai_ci``; una collation que MySQL no tenga lanza ``ValueError``. ``None`` (9.11.0): no se
+        collation: COLLATE (solo aplica cuando target_engine es "mariadb" o "mysql"). Con destino "mysql", una
+            collation que MySQL no tenga (``uca1400_*``) lanza ``ValueError``. ``None``, por defecto desde 10.0.0: no se
             escribe; con ``charset``, es la que el servidor tiene por defecto para él, no la de la base de datos.
         number_fallback: Tipo destino para NUMBER Oracle sin precisión
             (solo cuando source_engine="oracle"). ``"NUMERIC"`` (9.1.0) es el tipo exacto más amplio del destino
@@ -135,7 +132,7 @@ class MigrationPlanner:
             Solo aplica cuando source_engine="oracle" y target_engine="mariadb" (con destino "mysql" el
             emitter quita el ancho de los enteros, obsoleto en MySQL 8, salvo ``TINYINT(1)``).
         pg_collation: COLLATE de las columnas de texto con destino PostgreSQL (``"es_ES.utf8"``, ``"C"``), como está en
-            ``pg_collation``. ``None``: el de la base de datos, sin escribirlo (9.11.0).
+            ``pg_collation``. ``None``: el de la base de datos, sin escribirlo (10.0.0).
         sql_server_collation: COLLATE a nivel columna para SQL Server (opcional).
             Si None, no se emite cláusula COLLATE (usa collation de la BD destino).
         pg_schema: Schema PostgreSQL (opcional). Si se indica, emite
@@ -180,8 +177,8 @@ class MigrationPlanner:
         self,
         source_engine: str = "oracle",
         target_engine: str = "mariadb",
-        charset: str | None = DEFAULT_CHARSET,
-        collation: str | None = DEFAULT_COLLATION,
+        charset: str | None = None,
+        collation: str | None = None,
         number_fallback: NumberFallback = "DOUBLE",
         engine: str = "InnoDB",
         int_display_width: int = 11,
@@ -301,9 +298,7 @@ class MigrationPlanner:
         self._charset: str | None = charset
         self._collation: str | None = collation
         if tgt in _MYSQL_FAMILY_TARGETS:
-            if tgt == "mysql" and collation == DEFAULT_COLLATION:
-                self._collation = DEFAULT_COLLATION_MYSQL
-            self._charset, self._collation = validate_text_options(charset, self._collation, mysql=tgt == "mysql")
+            self._charset, self._collation = validate_text_options(charset, collation, mysql=tgt == "mysql")
         # Para los tamaños (VARCHAR, fila): el charset elegido, el de la collation o, si lo pondrá la base de datos, el que
         # más ocupa. Con None no se marca el texto nacional de Oracle: también hereda.
         self._sizing_charset: str = self._charset or charset_of_collation(self._collation or "") or DEFAULT_CHARSET

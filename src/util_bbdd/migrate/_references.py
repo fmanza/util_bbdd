@@ -1,4 +1,4 @@
-"""Comprueba en el destino las tablas a las que apuntan las claves externas de un plan (9.11.0).
+"""Comprueba en el destino las tablas a las que apuntan las claves externas de un plan (10.0.0).
 
 Una clave externa apunta a una tabla que el plan no crea: de otro schema del origen o fuera del filtro de tablas. El
 script la escribe sin schema, así que el destino la busca donde se ejecuta. Aquí se comprueba, sin escribir nada, que

@@ -1,4 +1,4 @@
-"""Excel de la comprobación del destino, de la ejecución y del deshacer (``write_target_excel``, 9.12.0)."""
+"""Excel de la comprobación del destino, de la ejecución y del deshacer (``write_target_excel``, 10.0.0)."""
 
 from __future__ import annotations
 

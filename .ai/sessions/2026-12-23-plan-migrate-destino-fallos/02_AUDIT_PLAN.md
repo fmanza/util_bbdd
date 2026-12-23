@@ -96,7 +96,7 @@ Cada motor se probó en un contenedor propio, ya retirado.
 | M-8 | ¿Cuándo se crea la base? | **Antes del modo seco**, con su botón. Alternativa: al aplicar, pero entonces el modo seco no puede probar nada en ella |
 | M-9 | ¿**Deshacer** borra también la base creada? | **No, nunca**: queda vacía. Borrar una base entera por error no tiene vuelta atrás |
 | M-10 | ¿Quién puede crear bases? | **Los mismos que aplican** (`ddl.apply` y propietario). Alternativa: un permiso nuevo en los roles |
-| M-11 | ¿Cambia también el valor por defecto de la librería? | **No**: la web pide «los de la base» y la librería lo admite. Cambiarlo rompería a quien la usa directamente y exigiría una versión mayor. **Respuesta del usuario (2026-12-23): los de la base, salvo que se indique otra cosa**. Sin implementar: pendiente de confirmar que implica una versión mayor |
+| M-11 | ¿Cambia también el valor por defecto de la librería? | **No**: la web pide «los de la base» y la librería lo admite. Cambiarlo rompería a quien la usa directamente y exigiría una versión mayor. **Respuesta del usuario (2026-12-23): los de la base, salvo que se indique otra cosa**. Confirmado como **10.0.0** (sustituye a la 9.11.0) e implementado |
 | M-12 | ¿Charset y collation para todas las tablas o tabla a tabla? | **Para todas**. Con valores distintos, las claves entre textos fallan |
 | M-13 | ¿Collation con destino Oracle? | **No ahora**: no hay charset por tabla, y la collation exige `EXTENDED` |
 
