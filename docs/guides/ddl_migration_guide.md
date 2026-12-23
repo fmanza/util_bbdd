@@ -555,11 +555,17 @@ columnas comentadas o tipos que requieren revisión manual; corrige el origen o 
 `execute()`. Para un informe legible, usa los reporters:
 
 ```python
-from util_bbdd.migrate import format_plan_text, format_plan_markdown
+from util_bbdd.migrate import format_plan_markdown, format_plan_text, write_plan_excel
 
 print(format_plan_text(plan))          # resumen de avisos por severidad
 # format_plan_markdown(plan) → tabla Markdown para adjuntar a un PR
+
+plan.emit_ddl()  # algunos avisos solo se descubren al emitir el DDL
+write_plan_excel(plan, "informes/plan.xlsx")  # libro para repasarlo entre varias personas (9.12.0)
 ```
+
+El libro tiene seis hojas: Resumen, Tablas, Columnas (tipo en el origen y en el destino), Avisos (con código y propuestas),
+Vistas y Rutinas. No lleva SQL. Con `locale="en"` sale en inglés, salvo el mensaje de los avisos.
 
 ## 5. Variantes y Solución de Problemas
 

@@ -65,6 +65,17 @@ Resultados de `MigrationPlan.check_target()` y `MigrationPlan.execute()`.
 
 ---
 
+## write_plan_excel
+
+Plan de migración en Excel, en español o en inglés (9.12.0). Se importa desde `util_bbdd.migrate`.
+
+::: util_bbdd.migrate.reporters.excel.write_plan_excel
+    options:
+      show_source: false
+      heading_level: 3
+
+---
+
 ## TypeChoice
 
 Elección de tipo destino por tipo origen de `MigrationPlanner.type_choices()` para `type_overrides` (6.0.0).

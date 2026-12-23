@@ -58,6 +58,7 @@ flowchart TD
 - **Hoja 7 — Errores de Reactivación** (solo si `constraint_reactivation_error` no es `None`): tipo de error y descripción, con fondo rojo. Incluye nota explicativa sobre la diferencia con fallos por-constraint que aparecen en la hoja "Auditoría Tablas". El error reportado es un fallo general no recuperable de `ConstraintManager.enable_all()` durante la Fase 6.
 - **Hoja 8 — Condiciones del motor** (solo si `engine_readiness` no es `None`; `DumpOrchestrator` la pide siempre): un bloque por motor (`Origen · <motor>`, `Destino · <motor>`, o uno solo `Origen y destino` si es el mismo engine) con la verificación (motor, momento en UTC, checks dinámicos sí/no), el resumen por severidad y los hallazgos (nivel, parámetro, valor actual, recomendación), ordenados por severidad. Son las condiciones verificadas en el proceso (`EngineReadinessAdvisor.engine_report`): el destino no se vuelve a verificar porque su `BulkCrud` reutiliza el resultado. Un aviso explica los bloques vacíos o incompletos (motor sin checks, sin conexión, sin hallazgos); si la verificación falla, el volcado sigue y el bloque lleva el aviso.
 - Las hojas opcionales van siempre detrás de las fijas, en el orden 4-5-6-7-8 (la numeración supone que están todas; las que no aplican no se crean), para no mover las existentes. De v1.2.0 a v2.1.0, «Errores de Reactivación» se insertaba la 4.ª y desplazaba Índices, Auditoría Bulk y Secuencias PK; lee las hojas por nombre.
+- Las hojas 1, 2, 3, 4 y 6 llevan autofiltro si tienen filas (9.12.0). En la 1 abarca solo las tablas, no lo que va debajo.
 - Ninguna celda se guarda como fórmula: un texto que empieza por `=` (nombre de tabla del catálogo o del CSV, mensaje de error) se escribe como texto en todas las hojas.
 
 ### Errores y casos especiales
@@ -68,7 +69,8 @@ flowchart TD
 
 ## 3. Componentes y Clases
 
-*No aplica para este módulo.* `DumpReporter` es la única clase del módulo.
+*No aplica para este módulo.* `DumpReporter` es la única clase del módulo. La vista previa (`DumpPlan`) tiene su propio
+libro: [`write_dump_plan_excel`](dump.md).
 
 ## 4. Dependencias y Requisitos
 

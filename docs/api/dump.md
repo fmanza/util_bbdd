@@ -195,6 +195,27 @@ if not any(w.code == "REQUIRED_TARGET_COLUMNS" for w in plan.warnings):
     result = DumpOrchestrator(config).run()
 ```
 
+#### Vista previa en Excel: `write_dump_plan_excel()` (9.12.0)
+
+Guarda el plan en un libro para aprobarlo antes de escribir en el destino:
+
+```python
+from util_bbdd.dump import DumpOrchestrator, write_dump_plan_excel
+
+plan = DumpOrchestrator(config).plan()
+write_dump_plan_excel(plan, "informes/vista_previa.xlsx", source_rows={"clientes": 1200})
+```
+
+| Hoja | Contenido |
+|---|---|
+| Resumen | Tablas, tablas sin destino, ciclos, avisos, columnas sin correspondencia y si se desactivan las constraints |
+| Orden de carga | Una fila por tabla, numerada desde 1. Las filas de origen y destino solo salen si se pasan `source_rows` (por tabla de origen) y `target_rows` (por tabla de destino) |
+| Avisos | Todos los de `plan.warnings`: código, tabla y mensaje |
+| Columnas sin correspondencia | Las que no se copian y las obligatorias del destino que el origen no tiene |
+
+`locale="en"` traduce hojas, cabeceras y textos fijos, no el mensaje de los avisos. Un texto que no cabe en una celda
+(32 767 caracteres) se corta y se indica. Si no se puede escribir el fichero, lanza `DumpReportError`.
+
 #### Huella revisada: `run(expected_fingerprint=)` (9.1.0)
 
 Con la `DumpPlan.fingerprint()` de la vista previa que se revisó, `run()` planifica **una sola vez** (el mismo análisis
@@ -315,6 +336,7 @@ except DumpReportError as exc:
 | `ConstraintManager` | Gestión de desactivación/rehabilitación de constraints por motor |
 | `IndexManager` | Gestión de desactivación/reconstrucción de índices secundarios |
 | `DumpReporter` | Generación del informe Excel de auditoría |
+| `write_dump_plan_excel` | Vista previa (`DumpPlan`) en Excel (9.12.0) |
 
 ## 4. Dependencias y Requisitos
 

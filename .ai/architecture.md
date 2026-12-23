@@ -161,6 +161,7 @@
 │    ├── _indexes.py                 # IndexManager (índices secundarios no únicos)
 │    ├── _models.py                  # DumpConfig, DumpResult, DumpAuditSummary, ConstraintResult, IndexActionResult
 │    ├── _sql_utils.py               # Quoting (re-exporta bulk/_support/sql_quoting)
+│    ├── _plan_excel.py              # write_dump_plan_excel: vista previa en Excel (9.12.0)
 │    └── reporters.py                # DumpReporter (Excel)
 │
 │    migrate/                        🔄 Migración DDL (v0.8.0+, 4×3 = 12 flujos)
@@ -172,7 +173,7 @@
 │    ├── emitters/                   # OracleDDLEmitter, MariaDBDDLEmitter, PostgreSQLDDLEmitter, SQLServerDDLEmitter
 │    ├── _compat/                    # identifier_rules, type_choices… (los 12 type_map_*.py de v1 se retiraron en R-5, 9.4.0)
 │    ├── charset.py                  # DEFAULT_COLLATION = utf8mb4_uca1400_ai_ci (MariaDB ≥10.10)
-│    └── reporters/                  # format_plan_markdown, format_plan_text (con rutinas y body)
+│    └── reporters/                  # format_plan_markdown, format_plan_text (con rutinas y body), write_plan_excel
 │
 │    analysis/                       📊 Grafos de relaciones
 │    ├── base.py                     # GraphDocument, traversal multinivel

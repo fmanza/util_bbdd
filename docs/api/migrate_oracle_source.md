@@ -42,6 +42,7 @@ flowchart TD
 | `MigrationPlan.error_count` | propiedad | Número de warnings con severidad `ERROR` | `int` |
 | `format_plan_text` | `(plan: MigrationPlan)` | Reporte de texto plano con avisos agrupados por severidad | `str` |
 | `format_plan_markdown` | `(plan: MigrationPlan)` | Reporte Markdown con tabla de avisos | `str` |
+| `write_plan_excel` | `(plan: MigrationPlan, output: str \| Path, *, locale="es")` | Libro de Excel con tablas, columnas, avisos, vistas y rutinas (9.12.0) | `Path` |
 
 ### Contrato de entrada
 

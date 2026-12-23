@@ -240,6 +240,7 @@ nav = [
       { "Migración PostgreSQL (origen)" = "examples/migrate_postgresql_source.md" },
       { "Migración MySQL (origen)" = "examples/migrate_mysql.md" },
       { "Migración de vistas" = "examples/migrate_views.md" },
+      { "Planes en Excel (volcado y migración)" = "examples/excel_plans.md" },
     ] },
     { "Análisis de Relaciones" = [
       { "Generación de Grafos" = "examples/graph_generation.md" },
