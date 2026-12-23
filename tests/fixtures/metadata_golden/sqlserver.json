@@ -742,7 +742,7 @@
       "table": "zz_gold_child"
      }
     ],
-    "ddl": "CREATE TABLE [zz_gold].[zz_gold_child] ([id] INT NOT NULL, [parent_id] INT NOT NULL, [label] VARCHAR(50) NULL, CONSTRAINT [pk_zz_gold_child] PRIMARY KEY CLUSTERED ([id] ASC)CONSTRAINT [fk_zz_gold_child_parent] FOREIGN KEY ([parent_id]) REFERENCES [zz_gold].[zz_gold_parent] ([id]) ON DELETE CASCADE)",
+    "ddl": "CREATE TABLE [zz_gold].[zz_gold_child] (\n    [id] INT NOT NULL,\n    [parent_id] INT NOT NULL,\n    [label] VARCHAR(50) NULL,\n    CONSTRAINT [pk_zz_gold_child] PRIMARY KEY CLUSTERED ([id]),\n    CONSTRAINT [fk_zz_gold_child_parent] FOREIGN KEY ([parent_id]) REFERENCES [zz_gold].[zz_gold_parent] ([id]) ON DELETE CASCADE\n);\nCREATE NONCLUSTERED INDEX [ix_zz_gold_child_label] ON [zz_gold].[zz_gold_child] ([label]);",
     "fk": [
      {
       "columns": [
@@ -857,7 +857,7 @@
       "table": "zz_gold_composite"
      }
     ],
-    "ddl": "CREATE TABLE [zz_gold].[zz_gold_composite] ([a] INT NOT NULL, [b] INT NOT NULL, [note] VARCHAR(30) NULL, CONSTRAINT [pk_zz_gold_composite] PRIMARY KEY CLUSTERED ([a] ASC, [b] ASC))",
+    "ddl": "CREATE TABLE [zz_gold].[zz_gold_composite] (\n    [a] INT NOT NULL,\n    [b] INT NOT NULL,\n    [note] VARCHAR(30) NULL,\n    CONSTRAINT [pk_zz_gold_composite] PRIMARY KEY CLUSTERED ([a], [b])\n);",
     "fk": [],
     "indices": [
      {
@@ -926,7 +926,7 @@
       "table": "zz_gold_identity"
      }
     ],
-    "ddl": "CREATE TABLE [zz_gold].[zz_gold_identity] ([id] INT IDENTITY(1,1) NOT NULL, [val] VARCHAR(10) NULL, CONSTRAINT [pk_zz_gold_identity] PRIMARY KEY CLUSTERED ([id] ASC))",
+    "ddl": "CREATE TABLE [zz_gold].[zz_gold_identity] (\n    [id] INT IDENTITY(1,1) NOT NULL,\n    [val] VARCHAR(10) NULL,\n    CONSTRAINT [pk_zz_gold_identity] PRIMARY KEY CLUSTERED ([id])\n);",
     "fk": [],
     "indices": [
      {
@@ -1047,7 +1047,7 @@
       "table": "zz_gold_parent"
      }
     ],
-    "ddl": "CREATE TABLE [zz_gold].[zz_gold_parent] ([id] INT NOT NULL, [code] VARCHAR(20) NOT NULL, [name] VARCHAR(100) NULL, [amount] DECIMAL(12,2) NULL, [created] DATE NULL, CONSTRAINT [pk_zz_gold_parent] PRIMARY KEY CLUSTERED ([id] ASC))",
+    "ddl": "CREATE TABLE [zz_gold].[zz_gold_parent] (\n    [id] INT NOT NULL,\n    [code] VARCHAR(20) NOT NULL,\n    [name] VARCHAR(100) NULL,\n    [amount] DECIMAL(12,2) NULL,\n    [created] DATE NULL,\n    CONSTRAINT [pk_zz_gold_parent] PRIMARY KEY CLUSTERED ([id]),\n    CONSTRAINT [uk_zz_gold_parent_code] UNIQUE NONCLUSTERED ([code])\n);",
     "fk": [],
     "indices": [
      {
@@ -1155,7 +1155,7 @@
       "table": "zz_gold_ref_composite"
      }
     ],
-    "ddl": "CREATE TABLE [zz_gold].[zz_gold_ref_composite] ([id] INT NOT NULL, [a] INT NULL, [b] INT NULL, CONSTRAINT [pk_zz_gold_ref_composite] PRIMARY KEY CLUSTERED ([id] ASC)CONSTRAINT [fk_zz_gold_ref_composite] FOREIGN KEY ([a], [b]) REFERENCES [zz_gold].[zz_gold_composite] ([a], [b]))",
+    "ddl": "CREATE TABLE [zz_gold].[zz_gold_ref_composite] (\n    [id] INT NOT NULL,\n    [a] INT NULL,\n    [b] INT NULL,\n    CONSTRAINT [pk_zz_gold_ref_composite] PRIMARY KEY CLUSTERED ([id]),\n    CONSTRAINT [fk_zz_gold_ref_composite] FOREIGN KEY ([a], [b]) REFERENCES [zz_gold].[zz_gold_composite] ([a], [b])\n);",
     "fk": [
      {
       "columns": [

@@ -25,6 +25,7 @@ Tipo
 Valor por defecto
 Posición
 Detalle
+Esta página necesita JavaScript para mostrar las filas.
 Todos los procedures - <sqlite_db>
 Todos los procedures
 Base de datos: <sqlite_db> · Generado: <fecha> · Registros: 0
@@ -52,6 +53,7 @@ Tipo
 Valor por defecto
 Posición
 Detalle
+Esta página necesita JavaScript para mostrar las filas.
 Todo el almacenamiento - <sqlite_db>
 Todo el almacenamiento
 Base de datos: <sqlite_db> · Generado: <fecha> · Registros: 0
@@ -74,6 +76,7 @@ Sección
 Estado
 Mensaje
 Detalle
+Esta página necesita JavaScript para mostrar las filas.
 Todas las tablas y columnas - <sqlite_db>
 Todas las tablas y columnas
 Base de datos: <sqlite_db> · Generado: <fecha> · Registros: 16
@@ -224,6 +227,7 @@ YES
 No
 -> zz_gold_composite(b)
 Abrir detalle
+Esta página necesita JavaScript para mostrar las filas.
 Todas las vistas y columnas - <sqlite_db>
 Todas las vistas y columnas
 Base de datos: <sqlite_db> · Generado: <fecha> · Registros: 2
@@ -261,6 +265,7 @@ code
 VARCHAR(20)
 YES
 Abrir detalle
+Esta página necesita JavaScript para mostrar las filas.
 Índice documentación BD - <sqlite_db>
 Índice de documentación - <sqlite_db>
 Generado: <fecha>
@@ -321,6 +326,22 @@ No hay información de base de datos.
 Anterior
 Página 1/1
 Siguiente
+Esquema (2)
+Triggers
+No se encontraron triggers.
+Qué no incluye este documento
+No se ha encontrado nada más en el esquema entre los tipos de objeto que se comprueban. Nunca se recogen usuarios, permisos ni datos de las tablas.
+Esquema - Qué no incluye este documento | <sqlite_db>
+Esquema: Qué no incluye este documento
+Generado: <fecha>
+Base de datos: <sqlite_db>
+No se ha encontrado nada más en el esquema entre los tipos de objeto que se comprueban.
+Nunca se recogen usuarios, permisos ni datos de las tablas.
+Esquema - Triggers | <sqlite_db>
+Esquema: Triggers
+Generado: <fecha>
+Base de datos: <sqlite_db>
+No se encontraron triggers.
 Tabla - zz_gold_child | <sqlite_db>
 Tabla: zz_gold_child
 Generado: <fecha>
@@ -370,6 +391,8 @@ Tipo de Índice
 ix_zz_gold_child_label
 label
 No
+Restricciones CHECK
+No se pudo comprobar: no está disponible en este motor.
 Tabla - zz_gold_composite | <sqlite_db>
 Tabla: zz_gold_composite
 Generado: <fecha>
@@ -411,6 +434,8 @@ Sí
 sqlite_autoindex_zz_gold_composite_1
 b
 Sí
+Restricciones CHECK
+No se pudo comprobar: no está disponible en este motor.
 Tabla - zz_gold_identity | <sqlite_db>
 Tabla: zz_gold_identity
 Generado: <fecha>
@@ -441,6 +466,8 @@ Restricciones Únicas
 No se encontraron claves únicas.
 Índices
 No se encontraron índices.
+Restricciones CHECK
+No se pudo comprobar: no está disponible en este motor.
 Tabla - zz_gold_parent | <sqlite_db>
 Tabla: zz_gold_parent
 Generado: <fecha>
@@ -489,6 +516,8 @@ Tipo de Índice
 sqlite_autoindex_zz_gold_parent_1
 code
 Sí
+Restricciones CHECK
+No se pudo comprobar: no está disponible en este motor.
 Tabla - zz_gold_ref_composite | <sqlite_db>
 Tabla: zz_gold_ref_composite
 Generado: <fecha>
@@ -537,6 +566,8 @@ Restricciones Únicas
 No se encontraron claves únicas.
 Índices
 No se encontraron índices.
+Restricciones CHECK
+No se pudo comprobar: no está disponible en este motor.
 Vista - zz_gold_v_parent | <sqlite_db>
 Vista: zz_gold_v_parent
 Generado: <fecha>
