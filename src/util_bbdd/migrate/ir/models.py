@@ -692,14 +692,9 @@ class MigrationPlan:
 
     def _target_source(self, target_connection: Any, schema: str | None) -> tuple[Any, str | None]:
         """``MetadataSource`` del destino y schema donde se ejecuta el plan (``None``: el de la conexión)."""
-        from ..extractors._snapshot import metadata_source
+        from .._target import target_source
 
-        if hasattr(target_connection, "raw_connection") and not hasattr(target_connection, "metadata_source"):
-            from ...metadata.source import CatalogSource
-
-            source: Any = CatalogSource.from_engine(target_connection)
-        else:
-            source = metadata_source(target_connection)
+        source = target_source(target_connection)
         if schema is None and self.target_engine == "postgresql":
             schema = getattr(self.emitter, "_pg_schema", None)
         return source, schema

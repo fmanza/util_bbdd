@@ -34,6 +34,7 @@ from .contracts import (
     Rows,
     SyncMetadataProvider,
 )
+from .databases import DatabaseCollation, DatabaseCreationOptions, ServerDatabase
 from .model import (
     ALL_KINDS,
     EXTRA_KINDS,
@@ -90,6 +91,8 @@ __all__: list[str] = [
     "CharsetStateDetector",
     "CheckMeta",
     "ColumnMeta",
+    "DatabaseCollation",
+    "DatabaseCreationOptions",
     "DatabaseMeta",
     "EXTRA_KINDS",
     "ForeignKeyMeta",
@@ -105,6 +108,7 @@ __all__: list[str] = [
     "RoutineParameterMeta",
     "SchemaSnapshot",
     "SequenceMeta",
+    "ServerDatabase",
     "SnapshotCache",
     "SqlAlchemyCatalogExecutor",
     "TableFilter",

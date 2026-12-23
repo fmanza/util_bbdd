@@ -27,6 +27,7 @@ from .._core.exceptions import MetadataError
 from ._paramstyle import ParamStyle, expand_lists, to_driver
 from .catalog_registry import get_catalog_dialect
 from .contracts import AsyncCatalogExecutor, CatalogDialect, CatalogExecutor
+from .databases import ServerDatabase, build_databases, databases_sql
 from .model import ALL_KINDS, TABLE_SCOPED_KINDS, Kind, SchemaSnapshot
 from .snapshot_cache import CacheKey, SnapshotCache
 
@@ -334,6 +335,11 @@ class CatalogSource(_SourceBase):
         """
         return self._names(self.executor.fetch_all(self._server_info_sql("schema_names_sql"), {}))
 
+    def databases(self) -> list[ServerDatabase]:
+        """Bases de datos del servidor que ve la conexión, leídas cada vez; ``[]`` en Oracle, SQLite y HSQLDB (9.11.0)."""
+        name = self.dialect.name
+        return build_databases(name, [self.executor.fetch_all(sql, {}) for sql in databases_sql(name)])
+
     def _load(self, kind: Kind, schema: str, tables: frozenset[str] | None) -> tuple[Any, ...]:
         self._resolve_dialect()
         request = self._request(kind, schema, tables)
@@ -424,6 +430,11 @@ class AsyncCatalogSource(_SourceBase):
     async def schema_names(self) -> list[str]:
         """Como :meth:`CatalogSource.schema_names`."""
         return self._names(await self.executor.fetch_all(self._server_info_sql("schema_names_sql"), {}))
+
+    async def databases(self) -> list[ServerDatabase]:
+        """Como :meth:`CatalogSource.databases`."""
+        name = self.dialect.name
+        return build_databases(name, [await self.executor.fetch_all(sql, {}) for sql in databases_sql(name)])
 
     async def _resolve_dialect(self) -> None:
         """Resuelve la variante del dialecto según la versión del servidor (p.ej. Oracle 11g vs 12c+).

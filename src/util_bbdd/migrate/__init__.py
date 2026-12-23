@@ -127,6 +127,13 @@ from .charset import (
     validate_collation,
     validate_mysql_collation,
 )
+from .databases import (
+    CreatedDatabase,
+    DatabaseCollation,
+    DatabaseCreationOptions,
+    create_database,
+    database_creation_options,
+)
 from .emitters.mariadb import MariaDBDDLEmitter
 from .emitters.mysql import MySQLDDLEmitter
 from .emitters.oracle import OracleDDLEmitter
@@ -203,6 +210,12 @@ __all__: list[str] = [
     "MissingReference",
     "ReferenceReason",
     "SkippedStatement",
+    # Crear la base de destino (9.11.0)
+    "CreatedDatabase",
+    "DatabaseCollation",
+    "DatabaseCreationOptions",
+    "create_database",
+    "database_creation_options",
     # Borrado de lo creado (9.11.0)
     "KeptObject",
     "UndoReason",
