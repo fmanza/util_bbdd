@@ -7,7 +7,9 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-MINOR (9.7.0). `migrate`: lo que la migración DDL perdía en silencio se traduce o se avisa, el modo seco puede validar
+## [9.7.0] - 2026-12-23
+
+MINOR. `migrate`: lo que la migración DDL perdía en silencio se traduce o se avisa, el modo seco puede validar
 todos los objetos y planificar un schema con muchas vistas tarda unas cinco veces menos.
 
 ### Migración
