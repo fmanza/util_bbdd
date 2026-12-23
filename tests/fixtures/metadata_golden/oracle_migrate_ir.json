@@ -734,6 +734,7 @@
       "ref_columns": [
        "ID"
       ],
+      "ref_schema": "BENCH",
       "ref_table": "ZZ_MT_TYPES"
      }
     ],
@@ -871,6 +872,7 @@
        "A",
        "B"
       ],
+      "ref_schema": "BENCH",
       "ref_table": "ZZ_MT_CHILD"
      }
     ],

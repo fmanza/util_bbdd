@@ -19,6 +19,7 @@
 - Comprobado: 40 planes guardados con la 9.9.0 y 40 con la 9.10.0 (20 pares de motores) cargan y dan el mismo SQL. Al revés, los 40 de esta versión sin `pg_collation` cargan en la 9.10.0.
 - Auditoría del plan (otra sesión): L9 ya estaba cubierto. En L6 faltaba un caso: si el motor rechazaba el borrado por una referencia que la librería no veía, la otra tabla del ciclo se quedaba sin su clave y sin decirlo. Corregido: se vuelve a poner o se avisa.
 - «Deshacer» pasa a ejecutar todo, reunir los fallos y borrar al final (cambio del usuario). La librería ya admitía posiciones con huecos; hay prueba en los cinco motores.
+- Integración completa en los cinco motores y Oracle EXTENDED. Los dorados de `tests/fixtures/metadata_golden/` se han regenerado: solo añaden `ref_schema` a las claves. Los dos ficheros de volcado que crean bases se pasaron con el administrador del banco.
 
 ## Artefactos
 
@@ -39,6 +40,7 @@
 - **[migrate]**: el charset con el que se calculan los tamaños (`_sizing_charset`) no es el que se escribe: sin elegir ninguno se calcula con `utf8mb4`.
 - **[migrate]**: en MariaDB una clave única larga pasa a `USING HASH`, salvo si lleva una columna `AUTO_INCREMENT`, que se rechaza.
 - **[migrate]**: el driver `mariadb` da el número de error en `errno`, no en el texto del mensaje.
+- **[pruebas]**: la integración de `migrate` no se debe lanzar a la vez que otra que use el mismo schema del banco: falla al azar por tablas ajenas. A solas pasa.
 - **[metadata]**: `HAS_PERMS_BY_NAME` sobre el schema de otra base da 0 siempre en SQL Server; por eso `can_create` es `None`.
 - **[metadata]**: MariaDB deja sin charset las collations `uca1400_*` en `information_schema.collations`; el nombre completo está en `COLLATION_CHARACTER_SET_APPLICABILITY.FULL_COLLATION_NAME`.
 

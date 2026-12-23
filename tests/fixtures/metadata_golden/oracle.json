@@ -133,6 +133,7 @@
       "ref_columns": [
        "ID"
       ],
+      "ref_schema": "BENCH",
       "ref_table": "ZZ_GOLD_PARENT"
      }
     ],
@@ -678,6 +679,7 @@
        "A",
        "B"
       ],
+      "ref_schema": "BENCH",
       "ref_table": "ZZ_GOLD_COMPOSITE"
      }
     ],
