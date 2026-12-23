@@ -25,9 +25,9 @@ from sqlglot.optimizer.qualify import qualify
 from sqlglot.schema import MappingSchema
 
 from ..ir.models import CanonicalView, MigrationWarning, WarningCode
-from . import _rewrites
+from . import _connect_by, _rewrites
+from ._connect_by import ConnectByOutcome
 from ._dialects import SQLGLOT_DIALECT
-from ._rewrites import ConnectByOutcome
 
 #: Identificador válido sin comillas en los 5 motores (Oracle no admite empezar por dígito ni por ``_``).
 _SIMPLE_IDENTIFIER: re.Pattern[str] = re.compile(r"^[A-Za-z]\w*$", re.ASCII)  # ASCII: sin él, \w admite letras Unicode
@@ -205,7 +205,7 @@ def _apply_header_columns(tree: exp.Expr, view: CanonicalView) -> bool:
 def _hierarchy_message(target_engine: str, *, nocycle: bool = False, siblings: bool = False) -> str:
     """Aviso de una jerarquía CONNECT BY convertida en CTE recursiva: límite de recursión, ciclos y orden."""
     label = _ENGINE_LABEL.get(target_engine, target_engine)
-    limit = _rewrites.CONNECT_BY_RECURSION_LIMIT.get(target_engine)
+    limit = _connect_by.CONNECT_BY_RECURSION_LIMIT.get(target_engine)
     if nocycle:
         path = "un array" if target_engine == "postgresql" else "un texto separado por CHAR(31), comparado en binario,"
         depth = (
@@ -306,7 +306,7 @@ def _oracle_source_rewrites(tree: Any, ctx: ViewTranspileContext) -> tuple[Any, 
     tree = _rewrites.oracle_rownum_limit(tree)
     order = tree.args.get("order") if isinstance(tree, exp.Select) else None
     siblings = order is not None and bool(order.args.get("siblings"))
-    tree, connect_by = _rewrites.oracle_connect_by(
+    tree, connect_by = _connect_by.oracle_connect_by(
         tree,
         target_engine=ctx.target_engine,
         column_types=ctx.column_types,
@@ -321,7 +321,7 @@ def _unsupported_reason(tree: Any, ctx: ViewTranspileContext, connect_by: Connec
     unsupported = _rewrites.unsupported_constructs(tree, ctx.source_engine)
     if not unsupported:
         return None
-    if connect_by is not None and connect_by not in _rewrites.CONNECT_BY_CONVERTED:
+    if connect_by is not None and connect_by not in _connect_by.CONNECT_BY_CONVERTED:
         unsupported = [f"CONNECT BY ({connect_by})" if item == "CONNECT BY" else item for item in unsupported]
     return f"contiene {', '.join(unsupported)}, sin traducción automática fiable"
 
