@@ -87,7 +87,8 @@ reescribir con un aviso.
 |---|---|
 | `views/_dialects.py` | `ViewStrategy`, `SQLGLOT_DIALECT` (MariaDB usa el dialecto `mysql`), `resolve_view_strategy`, `sqlglot_available` |
 | `views/transpiler.py` | `ViewTranspileContext` (motores, schema origen, nombres, tipos y columnas enteras del plan) y `transpile_view(s)` |
-| `views/_rewrites.py` | Reescrituras por par: `CONVERT ... USING`, `TO_DAYS`, aritmética de fechas, `+` de T-SQL, `(+)`, `ROWNUM`, `ILIKE`, agregados de texto, tipos y funciones de fecha de Oracle, `CONNECT BY` → CTE recursiva (`oracle_connect_by`), construcciones sin traducción |
+| `views/_rewrites.py` | Reescrituras por par: `CONVERT ... USING`, `TO_DAYS`, aritmética de fechas, `+` de T-SQL, `(+)`, `ROWNUM`, `ILIKE`, agregados de texto, tipos y funciones de fecha de Oracle, construcciones sin traducción |
+| `views/_connect_by.py` | `CONNECT BY` → CTE recursiva (`oracle_connect_by`) y sus límites por destino |
 | `views/validation.py` | `ViewValidationResult` y `validate_plan_views`: transacción con un *savepoint* por sentencia en PostgreSQL/SQL Server; sintaxis con sqlglot en el resto |
 | `_compat/sql_view_header.py` | Separa la cabecera `CREATE VIEW v (a, b) AS` de SQL Server del `SELECT` |
 

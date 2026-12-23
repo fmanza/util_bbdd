@@ -40,9 +40,10 @@ class _FakeDbManager:
 
 def _styles_used_by_word_generator() -> set[str]:
     """Estilos de párrafo que ``WordGenerator`` aplica por nombre: ``add_heading`` (nivel → estilo) y ``style=``."""
-    tree = ast.parse(Path(word_generator.__file__).read_text(encoding="utf-8"))
+    main = Path(word_generator.__file__)
+    modules = [main, *sorted((main.parent / "word").glob("*.py"))]
     used: set[str] = set()
-    for node in ast.walk(tree):
+    for node in (node for path in modules for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))):
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "add_heading":
             level: ast.expr | None = node.args[1] if len(node.args) > 1 else None
             level = next((kw.value for kw in node.keywords if kw.arg == "level"), level)

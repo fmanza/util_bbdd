@@ -1,0 +1,114 @@
+"""Tablas y columnas de los dos lados del volcado: qué se lee, qué se empareja y con qué conversión de fechas.
+
+Separado de ``orchestrator`` en 9.9.2 (división de ficheros grandes) sin cambios de comportamiento; ``DumpOrchestrator``
+conserva los metadatos precargados y los métodos que ya se usaban desde fuera (``_common_columns``…) como delegados.
+"""
+
+from __future__ import annotations
+
+from sqlalchemy import Inspector, Integer
+from sqlalchemy.exc import SQLAlchemyError
+
+from util_bbdd.bulk._support.validation import is_generated_column
+
+from .._core.exceptions import DumpError
+from ..metadata.reflection import TableMetadata, table_names
+from ._models import DumpConfig
+from ._source_reader import TemporalParser, _sqlite_temporal_parsers
+
+
+def source_tables(cfg: DumpConfig, inspector: Inspector) -> list[str]:
+    """Tablas del origen que se vuelcan: las de ``cfg.tables`` o las del schema que pasan ``cfg.table_filter``."""
+    if cfg.tables is not None:
+        return sorted(cfg.tables)
+    names = table_names(inspector, cfg.source_schema)
+    table_filter = cfg.table_filter
+    if table_filter is None:
+        return names
+    selected = [name for name in names if table_filter.matches(name)]
+    if not selected:
+        raise DumpError(
+            f"Ninguna tabla del origen casa con el filtro de tablas (incluir={list(table_filter.include)}, "
+            f"excluir={list(table_filter.exclude)})"
+        )
+    return selected
+
+
+def common_columns(
+    source: TableMetadata, target: TableMetadata, src_table: str, dst_table: str
+) -> tuple[list[str], list[str], dict[str, str]]:
+    """Retorna (columnas_comunes_origen, columnas_omitidas, mapa_origen→destino).
+
+    El mapa permite renombrar el DataFrame antes del INSERT cuando la BD
+    destino tiene el mismo nombre de columna en distinto case (p.ej. origen
+    ``UserID`` → destino ``userid`` en una BD case-sensitive).
+    Acepta nombres distintos para origen (``src_table``) y destino (``dst_table``)
+    para soportar motores con diferente sensibilidad a mayúsculas.
+    """
+    src = [c["name"] for c in source.get("columns", src_table)]
+    dst_by_lower = {c["name"].lower(): c["name"] for c in target.get("columns", dst_table)}
+    generated = {name.lower() for name in generated_target_columns(source, target, src_table, dst_table)}
+    common = [name for name in src if name.lower() in dst_by_lower and name.lower() not in generated]
+    skipped = [name for name in src if name.lower() not in dst_by_lower]
+    name_map = {name: dst_by_lower[name.lower()] for name in common}
+    return common, skipped, name_map
+
+
+def generated_target_columns(source: TableMetadata, target: TableMetadata, src_table: str, dst_table: str) -> list[str]:
+    """Columnas del origen cuyo destino calcula el motor (TY-08, 9.1.0): no se leen ni se escriben.
+
+    Columnas calculadas y ``rowversion`` del destino (:func:`is_generated_column`). No cuentan como omitidas
+    (``skipped_columns``) para que :meth:`DumpPlan.fingerprint` no cambie.
+    """
+    dst_generated = {c["name"].lower() for c in target.get("columns", dst_table) if is_generated_column(c)}
+    if not dst_generated:
+        return []
+    return [c["name"] for c in source.get("columns", src_table) if c["name"].lower() in dst_generated]
+
+
+def sqlite_temporal_columns(
+    cfg: DumpConfig, source: TableMetadata, target: TableMetadata, src_to_dst: dict[str, str], src_tables: list[str]
+) -> dict[str, dict[str, TemporalParser]]:
+    """Con origen SQLite, columnas de fecha u hora de cada tabla y su conversión desde texto ISO (G33, 4.4.0).
+
+    Se calcula en serie tras la precarga de metadatos: la carga paralela solo lee el resultado (el ``Inspector`` no
+    es thread-safe). Una tabla cuyas columnas no se pueden leer se carga sin conversión, como antes. Qué columnas se
+    convierten depende también del tipo en el destino (:func:`_sqlite_temporal_parsers`).
+    """
+    if cfg.source_engine.dialect.name != "sqlite":
+        return {}
+    parsers: dict[str, dict[str, TemporalParser]] = {}
+    for table in src_tables:
+        try:
+            found = _sqlite_temporal_parsers(
+                source.get("columns", table),
+                target.get("columns", src_to_dst[table]),
+            )
+        except SQLAlchemyError:
+            continue
+        if found:
+            parsers[table] = found
+    return parsers
+
+
+def detect_pk_range_col(source: TableMetadata, src_table: str, common_cols: list[str]) -> str | None:
+    """Devuelve el nombre de la PK si es una única columna entera presente en ``common_cols``.
+
+    Usa el Inspector de origen (no thread-safe): debe invocarse en serie, nunca en hilos.
+    ``None`` si no hay PK de columna única entera o no está en las columnas comunes.
+    """
+    try:
+        pk = source.get("pk", src_table)
+    except SQLAlchemyError:
+        return None
+    cols = pk.get("constrained_columns") or []
+    if len(cols) != 1 or cols[0] not in common_cols:
+        return None
+    pk_col = cols[0]
+    try:
+        for column in source.get("columns", src_table):
+            if column["name"] == pk_col:
+                return pk_col if isinstance(column.get("type"), Integer) else None
+    except SQLAlchemyError:
+        return None
+    return None

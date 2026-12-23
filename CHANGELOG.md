@@ -7,6 +7,16 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [9.9.2] - 2026-12-23
+
+PATCH. Reorganización interna: siete ficheros grandes divididos. Sin cambios de comportamiento ni de API.
+
+### Changed
+
+- **Siete ficheros grandes divididos** por tema: `dump/orchestrator.py`, `bulk/crud.py`, `comparar/comparator.py`,
+  `comparar/reporters/sql_reporter.py`, los generadores HTML y Word y `migrate/views/_rewrites.py`. El comportamiento y la
+  API pública no cambian. Solo afecta a quien importe funciones privadas (con guion bajo) de esos módulos.
+
 ## [9.9.1] - 2026-12-23
 
 PATCH. `dump`: corrección urgente para Oracle 11, desde la 9.6.0. Sin cambios en la API.

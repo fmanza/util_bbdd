@@ -1,4 +1,4 @@
-# Traspaso — util_bbdd y util_bbdd_web (2026-12-22)
+# Traspaso — util_bbdd y util_bbdd_web (2026-12-23)
 
 Estado de los dos proyectos al traspasarlos y qué queda pendiente. Detalle de cada trabajo: su sesión en
 `.ai/sessions/` (índice en `.ai/sessions/INDEX.md`). Este documento no contiene credenciales.
@@ -8,21 +8,20 @@ Estado de los dos proyectos al traspasarlos y qué queda pendiente. Detalle de c
 | | util_bbdd (librería) | util_bbdd_web (web) |
 |---|---|---|
 | Ruta local | `c:\Desarrollo\python\libs\util_bbdd` | `c:\Desarrollo\python\libs\util_bbdd_web` |
-| Última versión | **9.9.1** (2026-12-23): tag `v9.9.1`; release de GitHub con wheel, `.sha256` y ZIP de documentación | **3.13.0** (2026-12-23): tag `v3.13.0` (`b59c463`); fija util_bbdd 9.9.0 |
-| Ramas | `main` y `develop` = 9.9.1 | `main` y `develop` = 3.13.0 |
-| Trabajo a medias | Ninguno | Falta la 3.13.1 con util_bbdd 9.9.1 (volcado en Oracle 11) |
+| Última versión | **9.9.2** (2026-12-23): tag `v9.9.2`; release de GitHub con wheel, `.sha256` y ZIP de documentación | **3.13.1** (2026-12-23): tag `v3.13.1` (`c6880e7`); fija util_bbdd 9.9.1 |
+| Ramas | `main` y `develop` = 9.9.2 | `main` y `develop` = 3.13.1 |
+| Trabajo a medias | Ninguno | Ninguno |
 
-**Despliegue local de la web**: 3.8.1 con `docker-compose.yml` del propio repositorio (`UBW_TAG=3.8.1` en `.env`,
+**Despliegue local de la web**: 3.13.1 con `docker-compose.yml` del propio repositorio (`UBW_TAG=3.13.1` en `.env`,
 contenedores `util_bbdd_web-web-1` y `util_bbdd_web-worker-1`), en `http://127.0.0.1:8080`, con Oracle thick y la BD en
 la revisión `0023`. Topes de memoria: `web` 2 GB y `worker` 4 GB.
 
-Copia previa, de la 3.8.0 (revisión `0023`): `/data/backups/ubw-backup-20261222T180928Z` (volumen `data`) y en
-`build/backups/` de la web (git-ignored), junto a `env-3.8.0.txt`. Vuelta atrás: la 3.8.1 no tiene migración, así que
-basta `UBW_TAG=3.8.0` y `docker compose up -d --no-build`; se conserva la imagen 3.8.0 (las anteriores ya no están: se
-reconstruyen desde su tag). Si solo falla `forkserver`: `UBW_WORKER_START_METHOD=spawn` (jobs) o
-`UBW_ISOLATED_START_METHOD=spawn` (tareas de la API).
+Copia previa, de la 3.13.0 (revisión `0023`): `/data/backups/ubw-backup-20261223T121306Z` (volumen `data`), verificada.
+Vuelta atrás: la 3.13.1 no tiene migración, así que basta `UBW_TAG=3.13.0` y `docker compose up -d --no-build`; se
+conservan las imágenes 3.13.0 y 3.8.1. Ojo: la 3.13.0 lleva util_bbdd 9.9.0, con el fallo del volcado en Oracle 11. Si
+solo falla `forkserver`: `UBW_WORKER_START_METHOD=spawn` (jobs) o `UBW_ISOLATED_START_METHOD=spawn` (tareas de la API).
 
-`/data/backups` guarda 36 copias y ocupa 85 GB (2026-12-22): no se borran solas; revísalas antes de borrar.
+`/data/backups` guarda 5 copias y ocupa 16G (2026-12-23): no se borran solas; revísalas antes de borrar.
 
 ## 2. Por dónde empezar
 
@@ -38,9 +37,21 @@ reconstruyen desde su tag). Si solo falla `forkserver`: `UBW_WORKER_START_METHOD
 | # | Qué | Repositorio | Estado | Dónde |
 |---|---|---|---|---|
 | 1 | Etiquetas antiguas: `v0.35.3`, `v1.2.0`, `v2.0.0` y `v2.1.0` solo están en local (sus commits sí están en `develop`), y `v0.18.1` apunta a un commit distinto en local y en GitHub | librería | Sin decidir; no mover la publicada | — |
+| 2 | Lectura consistente entre tablas en el volcado, filtros en listados largos y descargas de Excel | los dos | Planes aprobados el 2026-12-23. El tema 1 (dividir los ficheros grandes) está en la 9.9.2; quedan el 2, el 3 y el 4, en ese orden | `.ai/sessions/2026-12-23-plan-ficheros-consistencia-listados-excel/` |
+
+**Límite conocido, sin trabajo previsto**: en Oracle RAC, si origen y destino entran por nodos distintos, la protección
+del volcado sobre la misma tabla (`dump/_same_server.py`) no actuaría. Deducido del código, sin probar. El responsable
+indicó el 2026-12-23 que RAC no se usará por el momento.
+
+**Sin probar**: el DDL y `doc` en Oracle 11 (el contenedor da `ORA-39212`), el driver `mssql_python` y Oracle por TCPS.
 
 **Cerrados desde el traspaso anterior**:
 
+- División de los siete ficheros grandes de la librería: 9.9.2, sin cambios de comportamiento. La web sigue en la 9.9.1.
+- Plan de correcciones por módulo (bulk, dump, migrate, comparar, doc): librería 9.5.0 a 9.9.0 y web 3.9.0 a 3.13.0.
+  `.ai/sessions/2026-12-22-plan-correcciones-modulos/`.
+- Volcado en Oracle 11 sobre el mismo schema, que vaciaba el origen (9.6.0 a 9.9.0): corregido en la 9.9.1 y en la web
+  3.13.1. `.ai/sessions/2026-12-23-hotfix-dump-oracle11/`.
 - Correcciones de la web (`94ea5ba`), publicadas en la 3.8.1: altas y cambios simultáneos (409 en vez de 500, también si
   los nombres solo difieren en mayúsculas), P-1 y P-2 de `SECURITY_REVIEW_M4.md` y `memory_warning` en el INSERT
   paralelo.

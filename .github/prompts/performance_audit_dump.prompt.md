@@ -351,6 +351,12 @@ Definir benchmarks para validar mejoras:
     _sql_utils.py           (quote_identifier, quote_table)
     _source_reader.py       (lectura del origen: cursor por driver, prefetch, lotes)
     _fk_graph.py            (orden de carga por FK)
+    _catalog.py             (metadatos de los dos lados y columnas comunes)
+    _planning.py            (plan, colisiones y avisos de tipos)
+    _read_plans.py          (proyecciones y políticas de lectura)
+    _cleanup.py             (vaciado del destino)
+    _concurrency.py         (hilos, rangos de PK y límite del pool)
+    _engine_warnings.py     (avisos de motor)
     _audit_summary.py       (resumen del CSV de auditoría)
     reporters.py            (DumpReporter: informe Excel)
   ```

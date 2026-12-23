@@ -45,7 +45,7 @@ Agente: Plan Architect (PLAN + AUDIT_PLAN).
 - **Migraciones**: ninguna.
 - **Archivos relevantes existentes**:
   - `doc/infrastructure/renderers/word_generator.py` — orden de secciones de referencia (`_generate_single_document_chunk`,
-    `_add_table_section`, `_add_columns_section`…, `_add_table_diagram_page`, `_build_diagram_summary_payload`).
+    `_add_table_section`, `_add_columns_section`…); diagramas y rutinas, en `word/_diagrams.py` y `word/_routines.py`.
   - `doc/infrastructure/renderers/html_generator.py` — salida multi-fichero, `_build_unique_slug` / `_build_slug_map`.
   - `doc/data/headers_config.json` — cabeceras de cada sección (las del Markdown deben ser las mismas).
   - `doc/application/ports.py` — `DocumentRendererPort`.

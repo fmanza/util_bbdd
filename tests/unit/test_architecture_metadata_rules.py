@@ -55,7 +55,7 @@ EXCEPTIONS: dict[str, str] = {
     "connection/sqlite/connection_sqlite.py": "PRAGMA foreign_keys de la conexión",
     "connection/sqlite/pool_connection_sqlite.py": "PRAGMA foreign_keys de la conexión",
     "connection/sqlite/async_connection_sqlite.py": "PRAGMA foreign_keys de la conexión",
-    "comparar/reporters/sql_reporter.py": "SQL emitido en el script de nivelación (lo ejecuta el destino)",
+    "comparar/reporters/_sql_syntax.py": "SQL emitido en el script de nivelación (lo ejecuta el destino)",
     "migrate/emitters/sqlserver.py": "DDL emitido (sp_addextendedproperty)",
     "executors/_read_only.py": "PRAGMA query_only de la sesión (read_only de execute_custom_*, v4.6.0)",
     "validators/read_only.py": "nombres de nodos de sqlglot prohibidos (Pragma…), no SQL (validate_read_only, 7.1.0)",

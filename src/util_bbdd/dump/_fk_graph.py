@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 
 from collections import deque
+from collections.abc import Callable, Sequence
 
 from sqlalchemy import Inspector
 from sqlalchemy.exc import SQLAlchemyError
@@ -17,6 +18,9 @@ from util_bbdd.metadata.reflection import prefetch_table_metadata
 
 # Mismo logger que antes de separar este código de ``orchestrator`` (R10a): los registros no cambian de nombre.
 _log = logging.getLogger("util_bbdd.dump.orchestrator")
+
+#: ``[(hija, referenciada, si la hija es del schema destino)]`` de las FK hacia el schema destino, consultadas al pedirlas.
+type FkEdges = Callable[[], list[tuple[str, str, bool]]]
 
 
 def build_fk_graph(
@@ -172,3 +176,13 @@ def bfs_component(
         component.append(node)
         queue.extend(n for n in sorted(adj[node]) if n not in visited)
     return component
+
+
+def outside_children(tables: Sequence[str], fk_edges: FkEdges) -> dict[str, list[str]]:
+    """Tablas de ``tables`` (destino) con hijas por FK que no están entre ellas: ``{tabla: [hijas]}`` (D-4, 9.6.0)."""
+    inside = {t.lower() for t in tables}
+    found: dict[str, list[str]] = {}
+    for child, parent, same_schema in fk_edges():
+        if parent.lower() in inside and not (same_schema and child.split(".")[-1].lower() in inside):
+            found.setdefault(parent.lower(), []).append(child)
+    return {t: sorted(found[t.lower()]) for t in tables if t.lower() in found}

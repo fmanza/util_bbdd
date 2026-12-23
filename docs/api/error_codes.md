@@ -43,7 +43,7 @@ faltar en uno de ellos: compruébala con `exc.params.get(...)`).
 | `BULK_NO_INSERT_COLUMNS` | `InvalidArgumentError` | `table` | `util_bbdd.bulk._support.validation` |
 | `BULK_NO_PRIMARY_KEY_COLUMNS` | `InvalidArgumentError` | `table` | `util_bbdd.bulk._support.validation` |
 | `BULK_NO_UPDATE_COLUMNS` | `InvalidArgumentError` | — | `util_bbdd.bulk._support.validation` |
-| `BULK_PARTITION_COLUMN_MISSING` | `InvalidArgumentError` | `column` | `util_bbdd.bulk._execution.range_partitioner`, `util_bbdd.bulk.crud` |
+| `BULK_PARTITION_COLUMN_MISSING` | `InvalidArgumentError` | `column` | `util_bbdd.bulk._execution.parallel_dispatch`, `util_bbdd.bulk._execution.range_partitioner` |
 | `BULK_PARTITION_COLUMN_TYPE_UNSUPPORTED` | `InvalidArgumentTypeError` | `column`, `dtype` | `util_bbdd.bulk._execution.range_partitioner` |
 | `BULK_PARTITION_RANGES_COUNT_MISMATCH` | `InvalidArgumentError` | `ranges`, `readers` | `util_bbdd.bulk._execution.range_partitioner` |
 | `BULK_PARTITION_RANGES_OVERLAP` | `InvalidArgumentError` | `first`, `second` | `util_bbdd.bulk._execution.range_partitioner` |
@@ -126,7 +126,7 @@ faltar en uno de ellos: compruébala con `exc.params.get(...)`).
 | `DUMP_SERVER_SIDE_COPY_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.dump._models` |
 | `DUMP_TABLES_AND_TABLE_FILTER` | `InvalidArgumentError` | — | `util_bbdd.dump._models` |
 | `DUMP_TABLE_FILTER_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.dump._models` |
-| `DUMP_TARGET_COLLISION` | `DumpError` | `tables`, `target` | `util_bbdd.dump.orchestrator` |
+| `DUMP_TARGET_COLLISION` | `DumpError` | `tables`, `target` | `util_bbdd.dump._planning` |
 | `DUMP_TIMEZONE_POLICY_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.dump._models` |
 | `DUMP_TIME_OUT_OF_RANGE` | `DumpError` | `column`, `table` | `util_bbdd.dump._value_policies` |
 | `DUMP_TYPE_CHECK_FAILED` | `DumpError` | `warnings` | `util_bbdd.dump.orchestrator` |
