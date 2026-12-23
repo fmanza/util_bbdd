@@ -51,7 +51,9 @@ que no se puede vaciar no se carga, las constraints vuelven a como estaban y var
 - **`profile_data`** contaba bytes en MySQL y MariaDB, y avisaba de textos con tildes que sí cabían.
 - Las tablas sin destino ya no se cuentan con `collect_row_counts=False` ni se recorren con `row_count_mode="estimate"`.
 
-MINOR (9.5.0). `bulk`: el texto de un fichero se guarda con el tipo de la tabla destino, los contadores de la PK ya no
+## [9.5.0] - 2026-12-23
+
+MINOR. `bulk`: el texto de un fichero se guarda con el tipo de la tabla destino, los contadores de la PK ya no
 retroceden y se corrigen el UPDATE de respaldo, las fechas de SQL Server y la restauración de triggers y constraints.
 
 ### Migración
