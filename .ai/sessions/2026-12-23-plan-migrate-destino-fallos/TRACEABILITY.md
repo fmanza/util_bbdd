@@ -46,4 +46,4 @@
 
 ## Veredicto
 
-GO_CONDICIONAL en la librería: sin publicar. Pendiente: la web (W1 a W8) y la confirmación de M-2, M-4 a M-7, M-9, M-11 y M-13, aplicadas según la recomendación.
+GO_CONDICIONAL en la librería: sin publicar. Decisiones contestadas (ver 02_AUDIT_PLAN.md). Pendiente: el valor por defecto de charset y collation (M-11) y la web (W1 a W8), con «Deshacer» marcado por defecto (M-5).

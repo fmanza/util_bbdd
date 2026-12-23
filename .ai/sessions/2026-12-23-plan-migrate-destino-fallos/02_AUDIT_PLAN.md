@@ -90,16 +90,18 @@ Cada motor se probó en un contenedor propio, ya retirado.
 | M-2 | ¿En qué motores se elige base? | **MariaDB, MySQL, PostgreSQL y SQL Server**. En Oracle no: exige permisos `ANY`, y basta una conexión con el otro usuario |
 | M-3 | ¿Se puede elegir cualquier base que vea la conexión? | **Sí**, como ya pasa con el esquema en el volcado y la carga. Alternativa: que quien crea la conexión pueda fijarla |
 | M-4 | Claves a tablas que no existen | **Avisar en el modo seco y ofrecer no crearlas**, con la opción ya marcada. Alternativa: impedir aplicar hasta que existan |
-| M-5 | ¿Qué se hace por defecto si falla? | **Parar**, como hoy |
+| M-5 | ¿Qué se hace por defecto si falla? | ~~Parar, como hoy~~. **Respuesta del usuario (2026-12-23): Deshacer** es la opción marcada en la web. La librería no cambia (`stop_on_error=True`) |
 | M-6 | ¿Se borran tablas con filas? | **No, nunca** |
 | M-7 | ¿Crear la clave hacia una tabla de otra base del mismo servidor? | **No ahora**. Funciona en MariaDB, pero obliga a decir en qué base está cada esquema |
 | M-8 | ¿Cuándo se crea la base? | **Antes del modo seco**, con su botón. Alternativa: al aplicar, pero entonces el modo seco no puede probar nada en ella |
 | M-9 | ¿**Deshacer** borra también la base creada? | **No, nunca**: queda vacía. Borrar una base entera por error no tiene vuelta atrás |
 | M-10 | ¿Quién puede crear bases? | **Los mismos que aplican** (`ddl.apply` y propietario). Alternativa: un permiso nuevo en los roles |
-| M-11 | ¿Cambia también el valor por defecto de la librería? | **No**: la web pide «los de la base» y la librería lo admite. Cambiarlo rompería a quien la usa directamente y exigiría una versión mayor |
+| M-11 | ¿Cambia también el valor por defecto de la librería? | **No**: la web pide «los de la base» y la librería lo admite. Cambiarlo rompería a quien la usa directamente y exigiría una versión mayor. **Respuesta del usuario (2026-12-23): los de la base, salvo que se indique otra cosa**. Sin implementar: pendiente de confirmar que implica una versión mayor |
 | M-12 | ¿Charset y collation para todas las tablas o tabla a tabla? | **Para todas**. Con valores distintos, las claves entre textos fallan |
 | M-13 | ¿Collation con destino Oracle? | **No ahora**: no hay charset por tabla, y la collation exige `EXTENDED` |
 
 ## 5. Veredicto: GO_CONDICIONAL
+
+Respuestas del usuario (2026-12-23): M-2, M-4, M-6, M-7, M-9 y M-13, como se recomienda; M-5 y M-11, cambiadas (ver la tabla).
 
 Condiciones: tu respuesta a M-1, M-3, M-8, M-10 y M-12, y la `/security-review` del borrado y de la creación sin hallazgos altos antes de publicar la 9.11.0.
