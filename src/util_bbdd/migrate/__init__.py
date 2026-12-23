@@ -145,6 +145,7 @@ from .ir.models import (
     CanonicalTable,
     CanonicalView,
     ExecutionResult,
+    KeptObject,
     MigrationPlan,
     MigrationWarning,
     MissingReference,
@@ -153,6 +154,9 @@ from .ir.models import (
     StatementFailure,
     TargetCheck,
     TargetConflict,
+    UndoneObject,
+    UndoReason,
+    UndoResult,
     WarningCategory,
     WarningCode,
 )
@@ -199,6 +203,11 @@ __all__: list[str] = [
     "MissingReference",
     "ReferenceReason",
     "SkippedStatement",
+    # Borrado de lo creado (9.11.0)
+    "KeptObject",
+    "UndoReason",
+    "UndoResult",
+    "UndoneObject",
     # Capas individuales Oracle → MariaDB
     "OracleSchemaExtractor",
     "OracleToMariaDBTransformer",

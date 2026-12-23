@@ -188,6 +188,44 @@ class MigrationAuditRecorder:
             ]
         )
 
+    def undo(self, kind: str, name: str, statement: str | None, detail: str | None) -> None:
+        """Un objeto que ``MigrationPlan.undo`` borró (``statement``) o dejó con su motivo (``detail``) (9.11.0)."""
+        self.write(
+            lambda: [
+                AuditEvent.now(
+                    source="migrate",
+                    kind="statement",
+                    status="skipped" if statement is None else "ok",
+                    engine=self.plan.target_engine,
+                    target=name,
+                    operation="DROP",
+                    message=detail if statement is None else statement,
+                    run_id=self.run_id,
+                    attributes={"object": kind},
+                )
+            ]
+        )
+
+    def finish_undo(self, *, undone: int, kept: int, error: BaseException | None, dry_run: bool) -> None:
+        """Evento ``run`` de cierre de ``MigrationPlan.undo``; ``ok`` aunque se conserven objetos (9.11.0)."""
+        elapsed_s = time.perf_counter() - self._started
+        self.write(
+            lambda: [
+                AuditEvent.now(
+                    source="migrate",
+                    kind="run",
+                    status="ok" if error is None else "failed",
+                    engine=self.plan.target_engine,
+                    operation="UNDO_DRY_RUN" if dry_run else "UNDO",
+                    elapsed_s=elapsed_s,
+                    error_type=None if error is None else type(error).__name__,
+                    message=None if error is None else str(error),
+                    run_id=self.run_id,
+                    attributes={"objects_undone": undone, "objects_kept": kept, "dry_run": dry_run},
+                )
+            ]
+        )
+
     def finish(self, *, total: int, error: BaseException | None, failed: int = 0, dry_run: bool = False) -> None:
         """Evento ``run`` de cierre: ``ok`` si se aplicaron todas las sentencias, ``failed`` si no.
 

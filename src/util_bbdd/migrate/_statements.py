@@ -77,6 +77,15 @@ def emitted_name(name: str, target_engine: str) -> str:
     return name.upper() if target_engine == "oracle" else name
 
 
+def quote_name(name: str, target_engine: str) -> str:
+    """``name`` entre las comillas de ``target_engine``, con las que lleve dentro duplicadas."""
+    if target_engine in ("mariadb", "mysql"):
+        return f"`{name.replace('`', '``')}`"
+    if target_engine == "sqlserver":
+        return f"[{name.replace(']', ']]')}]"
+    return f'"{name.replace(chr(34), chr(34) * 2)}"'
+
+
 def external_foreign_keys(plan: MigrationPlan) -> list[tuple[CanonicalTable, CanonicalFK]]:
     """Claves de ``plan`` hacia tablas que no crea, con la tabla que las tiene."""
     return [(table, fk) for table in plan.tables for fk in table.foreign_keys if fk.is_external]

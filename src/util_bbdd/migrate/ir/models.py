@@ -2,19 +2,23 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, ClassVar, Literal, Self
 
 from ...progress import ProgressReporter
 from .results import (
     ExecutionResult,
+    KeptObject,
     MissingReference,
     ReferenceReason,
     SkippedStatement,
     StatementFailure,
     TargetCheck,
     TargetConflict,
+    UndoneObject,
+    UndoReason,
+    UndoResult,
 )
 
 if TYPE_CHECKING:
@@ -628,6 +632,64 @@ class MigrationPlan:
             recorder.finish(total=len(statements), error=None, failed=failed, dry_run=dry_run)
         return result
 
+    def undo(
+        self,
+        target_connection: Any,
+        positions: Iterable[int],
+        *,
+        dry_run: bool = False,
+        audit_sink: AuditSink | None = None,
+        on_progress: ProgressCallback | None = None,
+        cancel_token: CancellationToken | None = None,
+    ) -> UndoResult:
+        """Borra del destino lo que creó una ejecución de este plan (9.11.0).
+
+        Solo borra tablas, vistas y secuencias cuya sentencia de creación está en ``positions``. Una tabla se queda si
+        tiene filas, si sus columnas ya no son las del plan o si la referencia otra que se queda. Nunca usa ``CASCADE``,
+        no desactiva la comprobación de claves y no borra la base de datos. Las filas se vuelven a mirar justo antes de
+        cada borrado, con la tabla bloqueada salvo en Oracle, donde la tabla va a la papelera.
+
+        Una vista se crea con ``CREATE OR REPLACE``: si ya había una con ese nombre (``check_target`` la da como
+        conflicto), la ejecución la sustituyó y aquí se borra la nueva; la anterior no se recupera.
+
+        Args:
+            target_connection: ``SyncDatabaseManager`` del destino o un ``Engine`` de SQLAlchemy; el mismo destino en
+                el que se ejecutó el plan.
+            positions: ``ExecutionResult.applied_positions`` de esa ejecución (también está en el ``result`` de
+                ``MigrationStatementError`` y ``OperationCancelledError``).
+            dry_run: ``True``: comprueba y devuelve lo que se borraría, sin borrar nada.
+            audit_sink: Destino de auditoría: un evento ``statement`` por objeto y un ``run`` de cierre.
+            on_progress: Recibe los ``ProgressEvent`` de la operación ``"migrate"``, fase ``"undo"``.
+            cancel_token: Se consulta entre objetos; al cancelar se lanza ``OperationCancelledError`` con el
+                ``UndoResult`` hasta entonces en ``result``.
+
+        Returns:
+            ``UndoResult`` con ``undone`` y ``kept`` (cada uno con su motivo).
+
+        Raises:
+            InvalidArgumentError: Alguna posición no es del plan.
+            InvalidArgumentTypeError: El destino no da una conexión.
+            OperationCancelledError: Cancelado con ``cancel_token``.
+
+        Example:
+            >>> result = plan.execute(target_manager, stop_on_error=False)  # doctest: +SKIP
+            >>> preview = plan.undo(target_manager, result.applied_positions, dry_run=True)  # doctest: +SKIP
+            >>> [(k.name, k.reason) for k in preview.kept]  # doctest: +SKIP
+            [('CLIENTES', 'has_rows')]
+        """
+        from .._audit_events import MigrationAuditRecorder
+        from .._undo import PlanUndoer
+
+        undoer = PlanUndoer(
+            self,
+            positions,
+            target_connection,
+            progress=ProgressReporter("migrate", on_progress, cancel_token),
+            recorder=None if audit_sink is None else MigrationAuditRecorder(audit_sink, self),
+            dry_run=dry_run,
+        )
+        return undoer.run()
+
     def _target_source(self, target_connection: Any, schema: str | None) -> tuple[Any, str | None]:
         """``MetadataSource`` del destino y schema donde se ejecuta el plan (``None``: el de la conexión)."""
         from ..extractors._snapshot import metadata_source
@@ -841,10 +903,14 @@ __all__: list[str] = [
     "CanonicalView",
     "MigrationPlan",
     "ExecutionResult",
+    "KeptObject",
     "MissingReference",
     "ReferenceReason",
     "SkippedStatement",
     "StatementFailure",
     "TargetCheck",
     "TargetConflict",
+    "UndoReason",
+    "UndoResult",
+    "UndoneObject",
 ]

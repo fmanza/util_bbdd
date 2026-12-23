@@ -175,12 +175,86 @@ class TargetCheck:
         return not self.conflicts and not self.invalid_views and not self.objects and not self.missing_references
 
 
+UndoReason = Literal[
+    "has_rows", "changed", "referenced", "missing", "table_not_created", "in_use", "unsupported", "error"
+]
+"""Por qué :meth:`MigrationPlan.undo` deja un objeto en el destino (9.11.0).
+
+- ``has_rows``: la tabla tiene filas.
+- ``changed``: sus columnas ya no son las del plan.
+- ``referenced``: la usa otro objeto que se queda (otra tabla o, en PostgreSQL, una vista).
+- ``missing``: ya no existe.
+- ``table_not_created``: índice, clave o trigger puesto en una tabla que no creó esa ejecución.
+- ``in_use``: secuencia de una tabla que se queda.
+- ``unsupported``: rutina; no se borran.
+- ``error``: el motor rechazó la comprobación o el borrado.
+"""
+
+
+@dataclass(frozen=True, slots=True)
+class UndoneObject:
+    """Objeto que :meth:`MigrationPlan.undo` borró, o que borraría con ``dry_run=True`` (9.11.0).
+
+    Attributes:
+        kind: ``"table"``, ``"view"`` o ``"sequence"``. Los índices, claves y triggers se van con su tabla.
+        name: Nombre en el plan.
+        statement: Sentencia de borrado.
+    """
+
+    kind: str
+    name: str
+    statement: str
+
+
+@dataclass(frozen=True, slots=True)
+class KeptObject:
+    """Objeto que :meth:`MigrationPlan.undo` dejó en el destino (9.11.0).
+
+    Attributes:
+        kind: ``"table"``, ``"view"``, ``"sequence"``, ``"index"``, ``"foreign_key"``, ``"trigger"`` o ``"routine"``.
+        name: Nombre en el plan; en una rutina, el principio de su sentencia.
+        reason: Motivo (ver :data:`UndoReason`).
+        detail: Explicación en una frase, o el mensaje del motor.
+    """
+
+    kind: str
+    name: str
+    reason: UndoReason
+    detail: str
+
+
+@dataclass(frozen=True, slots=True)
+class UndoResult:
+    """Resultado de :meth:`MigrationPlan.undo` (9.11.0).
+
+    Attributes:
+        schema: Schema o base de datos donde se ha borrado.
+        undone: Lo borrado, en orden; con ``dry_run``, lo que se borraría.
+        kept: Lo que se queda, con su motivo.
+        dry_run: ``True`` si no se borró nada.
+    """
+
+    schema: str
+    undone: tuple[UndoneObject, ...] = ()
+    kept: tuple[KeptObject, ...] = ()
+    dry_run: bool = False
+
+    @property
+    def complete(self) -> bool:
+        """``True`` si no queda nada de lo creado (lo que ya no existía no cuenta)."""
+        return all(item.reason == "missing" for item in self.kept)
+
+
 __all__: list[str] = [
     "ExecutionResult",
+    "KeptObject",
     "MissingReference",
     "ReferenceReason",
     "SkippedStatement",
     "StatementFailure",
     "TargetCheck",
     "TargetConflict",
+    "UndoReason",
+    "UndoResult",
+    "UndoneObject",
 ]
