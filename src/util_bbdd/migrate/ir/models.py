@@ -2,14 +2,20 @@
 
 from __future__ import annotations
 
-import time
-
-from collections.abc import Callable, Iterator
-from contextlib import suppress
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, ClassVar, Literal, Self
 
 from ...progress import ProgressReporter
+from .results import (
+    ExecutionResult,
+    MissingReference,
+    ReferenceReason,
+    SkippedStatement,
+    StatementFailure,
+    TargetCheck,
+    TargetConflict,
+)
 
 if TYPE_CHECKING:
     from ...audit.contracts import AuditSink
@@ -17,9 +23,6 @@ if TYPE_CHECKING:
     from ...metadata.table_filter import TableFilter
     from ...progress import CancellationToken, ProgressCallback
     from ..emitters.base import DDLEmitter
-
-#: ``on_statement(posición, total, sentencia, segundos, error)`` tras cada sentencia de ``execute``.
-StatementCallback = Callable[[int, int, str, float, BaseException | None], None]
 
 WarningSeverity = Literal["INFO", "WARNING", "ERROR"]
 WarningCategory = Literal[
@@ -290,6 +293,8 @@ class CanonicalFK:
     is_external: bool = False
     #: La tabla referenciada es del schema pero ``table_filter`` la deja fuera del plan (5.9.0).
     outside_filter: bool = False
+    #: Schema de la tabla referenciada en el origen; no va en el SQL. ``None`` en planes anteriores a 9.11.0.
+    ref_schema: str | None = None
 
 
 @dataclass(slots=True)
@@ -349,106 +354,6 @@ class CanonicalRoutine:
     warnings: list[MigrationWarning]
     is_package_member: bool = False
     package_name: str | None = None
-
-
-@dataclass(frozen=True, slots=True)
-class StatementFailure:
-    """Sentencia de :meth:`MigrationPlan.execute` que falló (4.3.0).
-
-    Attributes:
-        position: Posición en el plan (desde 1).
-        statement: La sentencia completa.
-        error_type: Clase de la excepción del driver.
-        message: Mensaje de la excepción del driver.
-    """
-
-    position: int
-    statement: str
-    error_type: str
-    message: str
-
-
-@dataclass(frozen=True, slots=True)
-class ExecutionResult:
-    """Resultado de :meth:`MigrationPlan.execute` (4.3.0).
-
-    Attributes:
-        statements: Sentencias del plan en orden de envío (con ``dry_run``, las que se enviarían).
-        applied: Sentencias aplicadas con éxito (``0`` con ``dry_run``).
-        failures: Sentencias que fallaron (con ``stop_on_error=True``, como mucho una).
-        dry_run: ``True`` si no se envió nada al destino.
-    """
-
-    statements: tuple[str, ...]
-    applied: int = 0
-    failures: tuple[StatementFailure, ...] = ()
-    dry_run: bool = False
-
-    @property
-    def total(self) -> int:
-        """Número de sentencias del plan."""
-        return len(self.statements)
-
-    @property
-    def ok(self) -> bool:
-        """``True`` si no falló ninguna sentencia."""
-        return not self.failures
-
-
-@dataclass(frozen=True, slots=True)
-class TargetConflict:
-    """Objeto del plan cuyo nombre ya usa un objeto del destino (4.3.0).
-
-    Attributes:
-        name: Nombre en el plan.
-        kind: ``"table"`` o ``"view"`` (lo que crearía el plan).
-        existing_name: Nombre en el destino (puede diferir en mayúsculas).
-        existing_kind: ``"table"`` o ``"view"`` (lo que ya hay).
-    """
-
-    name: str
-    kind: Literal["table", "view"]
-    existing_name: str
-    existing_kind: Literal["table", "view"]
-
-
-@dataclass(frozen=True, slots=True)
-class TargetCheck:
-    """Resultado de :meth:`MigrationPlan.check_target` (4.3.0).
-
-    Attributes:
-        schema: Schema del destino comprobado.
-        conflicts: Tablas y vistas del plan cuyo nombre ya existe en el destino (sin distinguir mayúsculas).
-        views: Validación de las vistas del plan (``ViewValidationResult``) si se pidió ``validate_views``.
-        objects: Tablas, índices y claves que el destino rechaza (``ObjectFailure``) si se pidió ``validate_objects``
-            (9.7.0).
-        objects_method: ``"transaction"`` si se crearon todos y se deshizo; ``"rules"`` si solo se comprobaron las
-            reglas conocidas (MySQL, MariaDB y Oracle). ``None`` si no se pidió.
-        objects_complete: ``False`` si quedaron objetos sin comprobar: siempre con ``"rules"``, y en SQL Server si
-            rechaza muchos objetos con errores que deshacen la transacción.
-    """
-
-    schema: str
-    conflicts: tuple[TargetConflict, ...] = ()
-    views: tuple[Any, ...] = ()
-    objects: tuple[Any, ...] = ()
-    objects_method: Literal["transaction", "rules"] | None = None
-    objects_complete: bool = True
-
-    @property
-    def partial(self) -> bool:
-        """``True`` si se pidió ``validate_objects`` y no se pudieron comprobar todos los objetos (9.7.0)."""
-        return self.objects_method is not None and not self.objects_complete
-
-    @property
-    def invalid_views(self) -> tuple[Any, ...]:
-        """Vistas del plan que el destino rechaza (``valid is False``)."""
-        return tuple(result for result in self.views if result.valid is False)
-
-    @property
-    def ok(self) -> bool:
-        """``True`` sin conflictos, vistas inválidas ni objetos rechazados."""
-        return not self.conflicts and not self.invalid_views and not self.objects
 
 
 @dataclass
@@ -596,6 +501,7 @@ class MigrationPlan:
         audit_sink: AuditSink | None = None,
         dry_run: bool = False,
         stop_on_error: bool = True,
+        skip_missing_references: bool = False,
         on_progress: ProgressCallback | None = None,
         cancel_token: CancellationToken | None = None,
     ) -> ExecutionResult:
@@ -623,12 +529,15 @@ class MigrationPlan:
                 el resultado las lista con ``applied=0`` y el ``run`` de auditoría lleva ``operation="DRY_RUN"`` (4.3.0).
             stop_on_error: ``True`` (por defecto): la primera sentencia que falla detiene la ejecución y lanza la
                 excepción. ``False``: se registra en ``ExecutionResult.failures`` y se sigue con la siguiente (4.3.0).
+            skip_missing_references: ``True``: comprueba antes de empezar las claves foráneas a tablas que el plan no
+                crea y no envía las que el destino no puede crear (las de ``TargetCheck.missing_references``); quedan
+                en ``ExecutionResult.skipped`` y ``pending_sql``. Con ``dry_run`` no se comprueba nada (9.11.0).
             on_progress: Recibe los ``ProgressEvent`` de la operación ``"migrate"``, fase ``"statements"``: ``0`` de N
-                al empezar y uno por sentencia enviada (aplicada o fallida), con su primera línea (4.3.0). Con
+                al empezar y uno por sentencia (aplicada, fallida u omitida), con su primera línea (4.3.0). Con
                 ``dry_run`` solo el ``0`` de N.
             cancel_token: Parada cooperativa entre sentencias (4.3.0): se comprueba antes de enviar cada una y lanza
-                ``OperationCancelledError``. Las sentencias anteriores **quedan aplicadas** (el DDL no se deshace); el
-                ``run`` de auditoría queda ``failed`` con ``error_type="OperationCancelledError"``.
+                ``OperationCancelledError``, con el ``ExecutionResult`` hasta entonces en ``result`` (9.11.0). Las
+                sentencias anteriores **quedan aplicadas** (el DDL no se deshace); el ``run`` de auditoría queda ``failed`` con ``error_type="OperationCancelledError"``.
 
         Returns:
             ``ExecutionResult`` con las sentencias, las aplicadas y las que fallaron (4.3.0; antes ``None``).
@@ -670,6 +579,9 @@ class MigrationPlan:
                 recorder.warnings()
                 recorder.finish(total=0, error=blocked, dry_run=dry_run)
             raise blocked
+        from .._execution import StatementRunner, skipped_positions
+        from .._statements import first_sql_line, has_sql
+
         progress = ProgressReporter("migrate", on_progress, cancel_token)
 
         def on_statement(
@@ -677,34 +589,71 @@ class MigrationPlan:
         ) -> None:
             if recorder is not None:
                 recorder.statement(position, total, statement, elapsed_s, error)
-            progress.emit("statements", position, total, _first_sql_line(statement))
+            progress.emit("statements", position, total, first_sql_line(statement))
+
+        def on_skipped(position: int, total: int, statement: str) -> None:
+            if recorder is not None:
+                recorder.skipped(position, total, statement)
+            progress.emit("statements", position, total, first_sql_line(statement))
 
         statements: list[str] = []
-        failures: list[StatementFailure] = []
-        applied = 0
+        failed = 0
         # La emisión va dentro del try: si un emisor falla, también queda el run de cierre (audit-code 2026-10-02c, 2).
         try:
-            statements = [stmt.strip() for stmt in self.emit_statements() if _has_sql(stmt)]
+            statements = [stmt.strip() for stmt in self.emit_statements() if has_sql(stmt)]
             if recorder is not None:
                 recorder.warnings()  # después de emitir: incluye los avisos que descubre la emisión
-            progress.emit("statements", 0, len(statements))
             if dry_run:
-                pass
-            elif hasattr(target_connection, "get_sqlalchemy_engine") or hasattr(target_connection, "raw_connection"):
-                applied = _execute_statements(
-                    target_connection, statements, self.target_engine, on_statement, stop_on_error, failures, progress
-                )
+                progress.emit("statements", 0, len(statements))
+                result = ExecutionResult(tuple(statements), dry_run=True)
             else:
-                applied = _execute_with_custom_one(
-                    target_connection, statements, on_statement, stop_on_error, failures, progress
+                missing = self._missing_references(target_connection) if skip_missing_references else ()
+                runner = StatementRunner(
+                    self,
+                    statements,
+                    skip=skipped_positions(self, statements, missing),
+                    stop_on_error=stop_on_error,
+                    progress=progress,
+                    on_statement=on_statement,
+                    on_skipped=on_skipped,
                 )
+                progress.emit("statements", 0, len(statements))
+                runner.run(target_connection)
+                result, failed = runner.result(), runner.failed
         except Exception as error:
             if recorder is not None:
                 recorder.finish(total=len(statements), error=error, dry_run=dry_run)
             raise
         if recorder is not None:
-            recorder.finish(total=len(statements), error=None, failed=len(failures), dry_run=dry_run)
-        return ExecutionResult(tuple(statements), applied, tuple(failures), dry_run)
+            recorder.finish(total=len(statements), error=None, failed=failed, dry_run=dry_run)
+        return result
+
+    def _target_source(self, target_connection: Any, schema: str | None) -> tuple[Any, str | None]:
+        """``MetadataSource`` del destino y schema donde se ejecuta el plan (``None``: el de la conexión)."""
+        from ..extractors._snapshot import metadata_source
+
+        if hasattr(target_connection, "raw_connection") and not hasattr(target_connection, "metadata_source"):
+            from ...metadata.source import CatalogSource
+
+            source: Any = CatalogSource.from_engine(target_connection)
+        else:
+            source = metadata_source(target_connection)
+        if schema is None and self.target_engine == "postgresql":
+            schema = getattr(self.emitter, "_pg_schema", None)
+        return source, schema
+
+    def _missing_references(self, target_connection: Any) -> tuple[MissingReference, ...]:
+        """Claves externas que el destino no puede crear; sin claves externas no lee nada."""
+        from ...metadata.model import Kind
+        from .._references import ReferenceChecker
+        from .._statements import external_foreign_keys
+
+        if not external_foreign_keys(self):
+            return ()
+        source, schema = self._target_source(target_connection, None)
+        source.invalidate(schema, kinds=(Kind.TABLES, Kind.COLUMNS, Kind.DATABASE))
+        snapshot = source.snapshot(schema, kinds=(Kind.TABLES,))
+        return ReferenceChecker(self, source, snapshot.schema, [t.name for t in snapshot.tables()]).missing()
 
     def check_target(
         self,
@@ -722,6 +671,11 @@ class MigrationPlan:
         comparan sin distinguir mayúsculas (en PostgreSQL, con identificadores entrecomillados, puede avisar de un
         conflicto que no lo es).
 
+        Si el plan tiene claves foráneas a tablas que no crea (de otro schema del origen o fuera del filtro), comprueba
+        también que esas tablas existan y que la clave sea posible (``missing_references``, 9.11.0). Son, como mucho,
+        dos lecturas más del catálogo: las columnas de las tablas referenciadas y, si hay textos que comparar, la
+        intercalación de la base. Sin claves externas no se lee nada más.
+
         Args:
             target_connection: ``SyncDatabaseManager`` del destino, una ``MetadataSource`` o un ``Engine`` de
                 SQLAlchemy.
@@ -735,7 +689,8 @@ class MigrationPlan:
                 no crea nada y solo comprueba las reglas conocidas (``TargetCheck.partial``).
 
         Returns:
-            ``TargetCheck`` con ``conflicts``, ``views``, ``invalid_views`` y ``objects``; ``ok`` si no hay ninguno.
+            ``TargetCheck`` con ``conflicts``, ``views``, ``invalid_views``, ``objects`` y ``missing_references``; ``ok``
+            si no hay ninguno.
 
         Example:
             >>> check = plan.check_target(target_manager)  # doctest: +SKIP
@@ -743,18 +698,12 @@ class MigrationPlan:
             ['CLIENTES']
         """
         from ...metadata.model import Kind
-        from ..extractors._snapshot import metadata_source
+        from .._references import ReferenceChecker
 
-        if hasattr(target_connection, "raw_connection") and not hasattr(target_connection, "metadata_source"):
-            from ...metadata.source import CatalogSource
-
-            source: Any = CatalogSource.from_engine(target_connection)
-        else:
-            source = metadata_source(target_connection)
-        if schema is None:
-            schema = getattr(self.emitter, "_pg_schema", None) if self.target_engine == "postgresql" else None
+        source, schema = self._target_source(target_connection, schema)
         kinds = (Kind.TABLES, Kind.VIEWS)
-        source.invalidate(schema, kinds=kinds)  # el destino actual, no lo que hubiera en caché
+        # el destino actual, no lo que hubiera en caché (columnas y base: solo se leen si hay claves externas)
+        source.invalidate(schema, kinds=(*kinds, Kind.COLUMNS, Kind.DATABASE))
         snapshot = source.snapshot(schema, kinds=kinds)
         existing: dict[str, tuple[str, Literal["table", "view"]]] = {}
         for meta in snapshot.tables():
@@ -768,26 +717,33 @@ class MigrationPlan:
             for name, kind in planned
             if name.casefold() in existing
         )
+        missing = ReferenceChecker(self, source, snapshot.schema, [t.name for t in snapshot.tables()]).missing()
         if not validate_objects:
             views = tuple(self.validate_views(target_connection, include_tables=True)) if validate_views else ()
-            return TargetCheck(snapshot.schema, conflicts, views)
-        return self._check_objects(target_connection, snapshot.schema, conflicts, validate_views)
+            return TargetCheck(snapshot.schema, conflicts, views, missing_references=missing)
+        return self._check_objects(target_connection, snapshot.schema, conflicts, missing, validate_views)
 
     def _check_objects(
-        self, target_connection: Any, schema: str, conflicts: tuple[TargetConflict, ...], validate_views: bool
+        self,
+        target_connection: Any,
+        schema: str,
+        conflicts: tuple[TargetConflict, ...],
+        missing: tuple[MissingReference, ...],
+        validate_views: bool,
     ) -> TargetCheck:
         """:meth:`check_target` con ``validate_objects``: con DDL transaccional, objetos y vistas en una sola pasada."""
         from ..views.validation import TRANSACTIONAL_DDL_ENGINES, validate_in_transaction, validate_with_rules
 
         if self.target_engine not in TRANSACTIONAL_DDL_ENGINES:
             views = tuple(self.validate_views(target_connection)) if validate_views else ()
-            return TargetCheck(schema, conflicts, views, tuple(validate_with_rules(self)), "rules", False)
+            return TargetCheck(schema, conflicts, views, tuple(validate_with_rules(self)), "rules", False, missing)
         validation = validate_in_transaction(
             self,
             target_connection,
             include_views=validate_views,
             existing=frozenset(c.name.casefold() for c in conflicts if c.kind == "table"),
             limit_locks=True,
+            skip=frozenset((m.table, m.constraint) for m in missing),
         )
         return TargetCheck(
             schema,
@@ -796,6 +752,7 @@ class MigrationPlan:
             tuple(validation.objects),
             "transaction",
             validation.complete,
+            missing,
         )
 
     def audit_events(self) -> list[AuditEvent]:
@@ -871,118 +828,6 @@ class MigrationPlan:
         return sum(1 for w in self.warnings if w.severity == "INFO")
 
 
-def _has_sql(statement: str) -> bool:
-    """False si la sentencia solo tiene comentarios ``--`` o espacios (Oracle la rechaza con ORA-00900)."""
-    return any(line.strip() and not line.strip().startswith("--") for line in statement.splitlines())
-
-
-def _execute_with_custom_one(
-    target: Any,
-    statements: list[str],
-    on_statement: StatementCallback | None = None,
-    stop_on_error: bool = True,
-    failures: list[StatementFailure] | None = None,
-    progress: ProgressReporter | None = None,
-) -> int:
-    """Aplica ``statements`` con ``target.execute_custom_one(sql, {})`` (objetos sin Engine ni ``raw_connection``).
-
-    Devuelve las aplicadas. Con ``stop_on_error`` relanza el error del objeto con una nota que dice la sentencia; si no,
-    lo añade a ``failures`` y sigue.
-    """
-    total = len(statements)
-    applied = 0
-    for position, statement in enumerate(statements, start=1):
-        if progress is not None:
-            progress.check("statements")
-        started = time.perf_counter()
-        try:
-            target.execute_custom_one(statement, {})
-        except Exception as err:
-            if on_statement is not None:
-                on_statement(position, total, statement, time.perf_counter() - started, err)
-            if failures is not None:
-                failures.append(StatementFailure(position, statement, type(err).__name__, str(err)))
-            if stop_on_error:
-                err.add_note(f"Sentencia {position}/{total} del plan: {_first_sql_line(statement)}")
-                raise
-            continue
-        applied += 1
-        if on_statement is not None:
-            on_statement(position, total, statement, time.perf_counter() - started, None)
-    return applied
-
-
-def _first_sql_line(statement: str) -> str:
-    """Primera línea que no es comentario, truncada a 120 caracteres (mensajes de error)."""
-    return next((ln for ln in statement.splitlines() if ln.strip() and not ln.strip().startswith("--")), "")[:120]
-
-
-def _execute_statements(
-    target: Any,
-    statements: list[str],
-    target_engine: str,
-    on_statement: StatementCallback | None = None,
-    stop_on_error: bool = True,
-    failures: list[StatementFailure] | None = None,
-    progress: ProgressReporter | None = None,
-) -> int:
-    """Aplica ``statements`` por una conexión DB-API: cursor del driver sin parámetros y ``commit`` tras cada una.
-
-    Sin parámetros, los drivers *pyformat* no reinterpretan los ``%`` literales del DDL (``LIKE 'a%'``). El Engine de
-    ``get_sqlalchemy_engine()`` se crea para esta ejecución y se libera al terminar; uno recibido se deja abierto.
-    ``on_statement`` (auditoría, opcional) se llama tras el ``commit`` de cada sentencia o al fallar, antes de relanzar.
-    Devuelve las aplicadas; con ``stop_on_error=False`` el fallo se añade a ``failures`` y se sigue con la siguiente.
-    """
-    from ..._core.exceptions import MigrationStatementError
-
-    failures = [] if failures is None else failures
-    applied = 0
-
-    owned = hasattr(target, "get_sqlalchemy_engine")
-    engine = target.get_sqlalchemy_engine() if owned else target
-    total = len(statements)
-    try:
-        connection = engine.raw_connection()
-        try:
-            cursor = connection.cursor()
-            try:
-                for position, statement in enumerate(statements, start=1):
-                    if progress is not None:
-                        progress.check("statements")  # entre sentencias: las anteriores ya confirmaron
-                    started = time.perf_counter()
-                    try:
-                        cursor.execute(statement)
-                        connection.commit()
-                    except Exception as err:
-                        with suppress(Exception):  # un fallo del rollback no debe tapar el error de la sentencia
-                            connection.rollback()
-                        if on_statement is not None:
-                            on_statement(position, total, statement, time.perf_counter() - started, err)
-                        failures.append(StatementFailure(position, statement, type(err).__name__, str(err)))
-                        if not stop_on_error:
-                            continue
-                        raise MigrationStatementError(
-                            f"Sentencia {position}/{total} del plan falló ({_first_sql_line(statement)}): {err}",
-                            "MIGRATE_EXECUTE",
-                            db_type=target_engine,
-                            position=position,
-                            total=total,
-                            statement=statement,
-                            result=ExecutionResult(tuple(statements), applied, tuple(failures)),
-                        ) from err
-                    applied += 1
-                    if on_statement is not None:
-                        on_statement(position, total, statement, time.perf_counter() - started, None)
-            finally:
-                cursor.close()
-        finally:
-            connection.close()
-    finally:
-        if owned:
-            engine.dispose()
-    return applied
-
-
 __all__: list[str] = [
     "WarningSeverity",
     "WarningCategory",
@@ -996,6 +841,9 @@ __all__: list[str] = [
     "CanonicalView",
     "MigrationPlan",
     "ExecutionResult",
+    "MissingReference",
+    "ReferenceReason",
+    "SkippedStatement",
     "StatementFailure",
     "TargetCheck",
     "TargetConflict",

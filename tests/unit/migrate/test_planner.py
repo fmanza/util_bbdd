@@ -302,7 +302,8 @@ class TestMigrationPlanExecuteErrorGate:
     def test_execute_has_no_override_flag(self) -> None:
         """No debe existir forma de saltarse el gate: execute() solo acepta target_connection y opciones keyword-only
         que no cambian qué se ejecuta: el destino de auditoría (sesión 2026-10-02c), ``dry_run`` (no ejecuta nada) y
-        ``stop_on_error``, ``on_progress`` y ``cancel_token`` (4.3.0)."""
+        ``stop_on_error``, ``on_progress`` y ``cancel_token`` (4.3.0). ``skip_missing_references`` (9.11.0) solo quita
+        claves imposibles; tampoco salta el gate."""
         import inspect
 
         sig = inspect.signature(MigrationPlan.execute)
@@ -312,6 +313,7 @@ class TestMigrationPlanExecuteErrorGate:
             "audit_sink",
             "dry_run",
             "stop_on_error",
+            "skip_missing_references",
             "on_progress",
             "cancel_token",
         ]

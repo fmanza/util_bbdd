@@ -80,13 +80,14 @@ class MigrationAuditEvents:
         elapsed_s: float,
         error: BaseException | None,
         run_id: str | None,
+        skipped: bool = False,
     ) -> AuditEvent:
-        """Evento ``statement`` de una sentencia ejecutada por ``MigrationPlan.execute``."""
+        """Evento ``statement`` de una sentencia de ``MigrationPlan.execute``: aplicada, fallida u omitida."""
         preview = MigrationAuditEvents.first_sql_line(statement)
         return AuditEvent.now(
             source="migrate",
             kind="statement",
-            status="ok" if error is None else "failed",
+            status="skipped" if skipped else "ok" if error is None else "failed",
             engine=engine,
             operation=preview.split(maxsplit=1)[0].upper() if preview else None,
             elapsed_s=elapsed_s,
@@ -142,6 +143,7 @@ class MigrationAuditRecorder:
         #: Escrituras en el destino (llamadas a :meth:`write`) que fallaron; cada una se registró como ERROR.
         self.failures: int = 0
         self._ok: int = 0
+        self._skipped: int = 0
         self._started: float = time.perf_counter()
 
     def warnings(self) -> None:
@@ -164,6 +166,24 @@ class MigrationAuditRecorder:
                     elapsed_s=elapsed_s,
                     error=error,
                     run_id=self.run_id,
+                )
+            ]
+        )
+
+    def skipped(self, position: int, total: int, statement: str) -> None:
+        """Una clave foránea que no se envía porque falta lo que referencia (9.11.0)."""
+        self._skipped += 1
+        self.write(
+            lambda: [
+                MigrationAuditEvents.statement(
+                    engine=self.plan.target_engine,
+                    position=position,
+                    total=total,
+                    statement=statement,
+                    elapsed_s=0.0,
+                    error=None,
+                    run_id=self.run_id,
+                    skipped=True,
                 )
             ]
         )
@@ -196,6 +216,7 @@ class MigrationAuditRecorder:
                         "statements_total": total,
                         "statements_ok": self._ok,
                         "statements_failed": failed,
+                        "statements_skipped": self._skipped,
                         "dry_run": dry_run,
                         "errors": self.plan.error_count,
                         "warnings": self.plan.warning_count,

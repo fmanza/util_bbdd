@@ -147,6 +147,9 @@ from .ir.models import (
     ExecutionResult,
     MigrationPlan,
     MigrationWarning,
+    MissingReference,
+    ReferenceReason,
+    SkippedStatement,
     StatementFailure,
     TargetCheck,
     TargetConflict,
@@ -192,6 +195,10 @@ __all__: list[str] = [
     "TargetConflict",
     "ExecutionResult",
     "StatementFailure",
+    # Claves foráneas a tablas que el plan no crea (9.11.0)
+    "MissingReference",
+    "ReferenceReason",
+    "SkippedStatement",
     # Capas individuales Oracle → MariaDB
     "OracleSchemaExtractor",
     "OracleToMariaDBTransformer",

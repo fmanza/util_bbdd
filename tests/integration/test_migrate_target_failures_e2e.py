@@ -251,3 +251,89 @@ def test_execute_stops_at_the_first_external_key(
     assert "ZZMIGD_SURVEY_CORE_FK" in error.statement
     assert error.position == error.total - 1  # la otra clave externa queda sin enviar
     assert error.result.applied == error.position - 1
+
+
+# ─── F1 y F2: causa, omisión y continuación ──────────────────────────────────
+
+
+def tables_of(engine_name: str, namespace: str = DST) -> set[str]:
+    """Tablas y vistas de la prueba que hay en el destino."""
+    catalog = {
+        "postgresql": f"SELECT table_name FROM information_schema.tables WHERE table_schema = '{namespace}'",
+        "oracle": "SELECT object_name FROM user_objects WHERE object_type IN ('TABLE', 'VIEW', 'SEQUENCE') "
+        "AND object_name LIKE 'ZZMIGD%'",
+        "sqlserver": "SELECT table_name FROM information_schema.tables",
+    }.get(engine_name, f"SELECT table_name FROM information_schema.tables WHERE table_schema = '{namespace}'")
+    return {str(row[0]) for row in run_sql(engine_name, namespace, catalog)}
+
+
+def test_the_pending_script_runs_once_the_table_exists(
+    target: str, plan: MigrationPlan, manager: SyncDatabaseManager
+) -> None:
+    result = plan.execute(manager, skip_missing_references=True)
+    run_sql(target, DST, external_table(target))
+    assert plan.check_target(manager).missing_references == ()  # ya están las dos: tabla y columna
+    statements = [s for s in result.pending_sql.split(";\n") if s.strip()]
+
+    run_sql(target, None if target == "postgresql" else DST, *statements)
+
+    again = plan.execute(manager, stop_on_error=False)
+    # todo existía ya, también las claves pendientes; en PostgreSQL la primera sentencia es SET search_path
+    assert again.applied_positions == ((1,) if target == "postgresql" else ())
+
+
+def test_the_error_says_what_is_missing(target: str, plan: MigrationPlan, manager: SyncDatabaseManager) -> None:
+    result = plan.execute(manager, stop_on_error=False)
+
+    first, second = result.failures
+    assert (first.caused_by, second.caused_by) == (None, None)  # cada clave falla por la misma tabla de fuera
+    if target == "mariadb":
+        assert "errno: 150" in first.message
+        assert first.detail is not None
+        assert "not found" in first.detail
+        assert EXTERNAL in first.detail
+    else:
+        assert first.detail is None
+    if target == "mysql":
+        assert "Failed to open the referenced table" in first.message
+    assert result.applied == result.total - 2
+
+
+def test_a_wrong_column_is_named_in_every_engine(
+    target: str, plan: MigrationPlan, manager: SyncDatabaseManager
+) -> None:
+    run_sql(target, DST, external_table(target, column="CODIGO"))
+    check = plan.check_target(manager, validate_objects=True)
+    assert [m.reason for m in check.missing_references] == ["column", "column"]
+    assert check.objects == ()
+
+
+def test_the_type_is_compared_where_the_engine_demands_it(
+    target: str, plan: MigrationPlan, manager: SyncDatabaseManager
+) -> None:
+    wider = {"oracle": "NUMBER(18)"}.get(target, "BIGINT")
+    run_sql(target, DST, external_table(target, wider))
+    reasons = [m.reason for m in plan.check_target(manager).missing_references]
+    result = plan.execute(manager, stop_on_error=False)
+    if target in ("mysql", "mariadb"):
+        assert reasons == ["type", "type"]
+        assert len(result.failures) == 2  # el servidor opina lo mismo
+    else:
+        assert reasons == []
+        assert len(result.failures) == (2 if target == "sqlserver" else 0)  # lo dice ya la validación en transacción
+
+
+def test_a_failed_table_marks_what_depends_on_it(
+    target: str, plan: MigrationPlan, manager: SyncDatabaseManager
+) -> None:
+    survey = next(t for t in plan.tables if t.name == "ZZMIGD_SURVEY")
+    next(c for c in survey.columns if c.name == "NAME").target_type = "TIPO_QUE_NO_EXISTE"
+    result = plan.execute(manager, stop_on_error=False)
+
+    root = next(f for f in result.failures if "CREATE TABLE" in f.statement)
+    derived = [f for f in result.failures if f.caused_by == root.position]
+    assert root.caused_by is None
+    # su índice, su clave externa y las dos del ciclo; queda sola la clave externa de la otra tabla
+    assert len(derived) == 4
+    assert [f.caused_by for f in result.failures if f not in derived] == [None, None]
+    assert len(result.applied_positions) == result.applied == result.total - len(result.failures)
