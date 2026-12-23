@@ -172,6 +172,13 @@ class IndexMeta:
     primary: bool = False
     method: str | None = None
     predicate: str | None = None
+    #: Columnas ``INCLUDE`` (PostgreSQL 11+, SQL Server); no forman parte de la clave (9.7.0).
+    include: tuple[str, ...] = ()
+    #: Por columna de ``columns``, si va en orden descendente; vacío si ninguna (9.7.0).
+    descending: tuple[bool, ...] = ()
+    #: Por columna de ``columns``, caracteres indexados de un prefijo de MySQL/MariaDB (``c(10)`` → 10); vacío si
+    #: ninguna lo tiene (9.7.0).
+    prefix_lengths: tuple[int | None, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -183,6 +190,9 @@ class IdentityMeta:
     kind: str  # "identity" | "sequence"
     sequence: str | None = None
     sequence_schema: str | None = None
+    #: Primer valor e incremento (PostgreSQL, SQL Server, Oracle); ``None`` si el catálogo no los da (9.7.0).
+    start: int | None = None
+    increment: int | None = None
 
 
 @dataclass(frozen=True, slots=True)

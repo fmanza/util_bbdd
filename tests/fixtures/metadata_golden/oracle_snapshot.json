@@ -343,9 +343,11 @@
  "identity": [
   {
    "column": "ID",
+   "increment": 1,
    "kind": "identity",
    "sequence": "ISEQ$$_<n>",
    "sequence_schema": "BENCH",
+   "start": 1,
    "table": "ZZ_GOLD_IDENTITY"
   }
  ],
@@ -354,9 +356,12 @@
    "columns": [
     "LABEL"
    ],
+   "descending": [],
+   "include": [],
    "method": "NORMAL",
    "name": "IX_ZZ_GOLD_CHILD_LABEL",
    "predicate": null,
+   "prefix_lengths": [],
    "primary": false,
    "table": "ZZ_GOLD_CHILD",
    "unique": false
@@ -365,9 +370,12 @@
    "columns": [
     "ID"
    ],
+   "descending": [],
+   "include": [],
    "method": "NORMAL",
    "name": "PK_ZZ_GOLD_CHILD",
    "predicate": null,
+   "prefix_lengths": [],
    "primary": true,
    "table": "ZZ_GOLD_CHILD",
    "unique": true
@@ -377,9 +385,12 @@
     "A",
     "B"
    ],
+   "descending": [],
+   "include": [],
    "method": "NORMAL",
    "name": "PK_ZZ_GOLD_COMPOSITE",
    "predicate": null,
+   "prefix_lengths": [],
    "primary": true,
    "table": "ZZ_GOLD_COMPOSITE",
    "unique": true
@@ -388,9 +399,12 @@
    "columns": [
     "ID"
    ],
+   "descending": [],
+   "include": [],
    "method": "NORMAL",
    "name": "PK_ZZ_GOLD_IDENTITY",
    "predicate": null,
+   "prefix_lengths": [],
    "primary": true,
    "table": "ZZ_GOLD_IDENTITY",
    "unique": true
@@ -399,9 +413,12 @@
    "columns": [
     "ID"
    ],
+   "descending": [],
+   "include": [],
    "method": "NORMAL",
    "name": "PK_ZZ_GOLD_PARENT",
    "predicate": null,
+   "prefix_lengths": [],
    "primary": true,
    "table": "ZZ_GOLD_PARENT",
    "unique": true
@@ -410,9 +427,12 @@
    "columns": [
     "CODE"
    ],
+   "descending": [],
+   "include": [],
    "method": "NORMAL",
    "name": "UK_ZZ_GOLD_PARENT_CODE",
    "predicate": null,
+   "prefix_lengths": [],
    "primary": false,
    "table": "ZZ_GOLD_PARENT",
    "unique": true
@@ -421,9 +441,12 @@
    "columns": [
     "ID"
    ],
+   "descending": [],
+   "include": [],
    "method": "NORMAL",
    "name": "PK_ZZ_GOLD_REF_COMPOSITE",
    "predicate": null,
+   "prefix_lengths": [],
    "primary": true,
    "table": "ZZ_GOLD_REF_COMPOSITE",
    "unique": true

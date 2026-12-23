@@ -25,7 +25,7 @@ _SQL_TYPE = re.compile(r"^[A-Z][A-Z0-9_]*(\((\d+(,\d+)?|MAX)\))?$")
 
 
 #: Auxiliares de los escritores de tipos que crean un ``MigrationWarning`` con ``code`` opcional.
-_WRITER_HELPERS = ("type_warning", "_length_warning")
+_WRITER_HELPERS = ("type_warning", "_length_warning", "_table_warning")
 
 
 def _calls(names: tuple[str, ...] = ("MigrationWarning", "_warning")) -> list[tuple[str, ast.Call]]:

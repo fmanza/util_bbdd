@@ -1,0 +1,355 @@
+"""Lo que el origen declara y el destino no puede llevar igual: adaptarlo o avisar (9.7.0; M-3 a M-7 y M-10).
+
+:func:`adapt_to_target` se aplica a las tablas ya transformadas, con las del origen al lado. Traduce lo que tiene
+equivalente (condición de un índice parcial, orden, ``INCLUDE``, inicio de un autoincremental) y añade a la tabla **un
+aviso por código** con todos los elementos afectados, para no llenar el plan. Todos son ``WARNING``: no impiden
+``MigrationPlan.execute`` (decisión M-D3).
+"""
+
+from __future__ import annotations
+
+import re
+
+from collections.abc import Iterable
+from typing import Protocol
+
+from ._compat.identifier_rules import MAX_POSTGRESQL_IDENTIFIER_LENGTH, check_identifier
+from ._compat.type_choices import family
+from ._predicates import is_numeric, translate_expression
+from .ir.models import (
+    CanonicalColumn,
+    CanonicalIndex,
+    CanonicalTable,
+    MigrationWarning,
+    WarningCategory,
+    WarningCode,
+    WarningSeverity,
+)
+
+#: Destinos con índices parciales (``WHERE``) y columnas ``INCLUDE``.
+_PARTIAL_INDEX_ENGINES = frozenset({"postgresql", "sqlserver"})
+#: Métodos de índice que el ``CREATE INDEX`` normal del destino conserva.
+_PLAIN_METHODS = frozenset({"BTREE", "CLUSTERED", "NONCLUSTERED", "NORMAL", "FUNCTION-BASED NORMAL", "IOT - TOP"})
+#: El menor límite de los destinos (PostgreSQL, 63 bytes): un nombre más largo lo pone el motor.
+_CONSTRAINT_NAME_LENGTH = MAX_POSTGRESQL_IDENTIFIER_LENGTH
+#: Elementos que se citan en el mensaje; el resto se cuenta (la lista entera va en ``proposals``).
+_SHOWN = 10
+#: Tipos del destino que no admiten clave ni índice normal.
+_UNINDEXABLE: dict[str, re.Pattern[str]] = {
+    "mariadb": re.compile(r"(TINY|MEDIUM|LONG)?(TEXT|BLOB)\b|JSON\b", re.IGNORECASE),
+    "sqlserver": re.compile(r".*\(\s*MAX\s*\)|(N?TEXT|IMAGE|XML|JSON|GEOMETRY|GEOGRAPHY)\b", re.IGNORECASE),
+    "oracle": re.compile(r"(N?CLOB|BLOB|BFILE|LONG|XMLTYPE|JSON|SDO_GEOMETRY)\b", re.IGNORECASE),
+}
+
+
+class DefaultFormatter(Protocol):
+    """Lo que se necesita del emitter: decir si reconoce un DEFAULT."""
+
+    def known_default(self, value: str, target_type: str) -> str | None: ...
+
+
+def _table_warning(
+    table: CanonicalTable,
+    raw: CanonicalTable,
+    category: WarningCategory,
+    items: Iterable[str],
+    target_type: str,
+    message: str,
+    *,
+    code: WarningCode,
+    severity: WarningSeverity = "WARNING",
+) -> None:
+    """Un aviso de la tabla con ``items``; nada si no hay ninguno."""
+    names = tuple(items)
+    if not names:
+        return
+    shown = ", ".join(names[:_SHOWN]) + (f" y {len(names) - _SHOWN} más" if len(names) > _SHOWN else "")
+    table.warnings.append(
+        MigrationWarning(
+            table=raw.name,
+            column=None,
+            category=category,
+            target_type=target_type,
+            message=f"{message}: {shown}",
+            severity=severity,
+            proposals=names,
+            code=code,
+        )
+    )
+
+
+# ── CHECK y columnas calculadas ──────────────────────────────────────────────
+
+#: Nombres que pone el motor (Oracle): el destino pone el suyo.
+_SYSTEM_NAME = re.compile(r"SYS_C\d+")
+
+
+def _translate_expressions(
+    raw: CanonicalTable, table: CanonicalTable, source_engine: str, target_engine: str, taken: set[str]
+) -> None:
+    """Traduce los ``CHECK`` y las fórmulas sencillas; ``taken`` son los nombres de restricción ya usados en el plan."""
+    columns = {old.name: new for old, new in zip(raw.columns, table.columns, strict=True)}
+    for check in table.checks:
+        check.target_expression = translate_expression(check.expression, source_engine, target_engine, columns, "check")
+        name, too_long = check_identifier(check.name, _CONSTRAINT_NAME_LENGTH)
+        if too_long is None and not _SYSTEM_NAME.fullmatch(name) and name.casefold() not in taken:
+            check.target_name = name
+            taken.add(name.casefold())
+    # Una columna calculada no puede usar otra calculada ni un autoincremental, ni ser clave en todos los destinos
+    keys = set(table.primary_key) | {name for fk in table.foreign_keys for name in fk.columns}
+    plain = {name: c for name, c in columns.items() if not c.generated and not c.auto_increment}
+    for column in table.columns:
+        if column.generated and not column.omit and column.name not in keys and is_numeric(column.target_type):
+            column.target_generated = translate_expression(
+                column.generated, source_engine, target_engine, plain, "generated"
+            )
+
+
+# ── columnas ─────────────────────────────────────────────────────────────────
+
+
+def _column_losses(raw: CanonicalTable, table: CanonicalTable, source: str, target: str) -> None:
+    active = [column for column in table.columns if not column.omit]
+    same_family = source == target
+    _table_warning(
+        table,
+        raw,
+        "TABLE",
+        (f"{c.name} ({c.expression})" for c in table.checks if c.target_expression is None),
+        "(no migrado)",
+        "Restricciones CHECK sin traducción; el destino admitirá valores que el origen rechaza",
+        code="CHECK_SKIPPED",
+    )
+    _table_warning(
+        table,
+        raw,
+        "TABLE",
+        (f"{c.original_name} = {c.generated}" for c in active if c.generated and c.target_generated is None),
+        "(columna normal)",
+        "Columnas calculadas que pasan a columnas normales: el destino no recalcula su valor",
+        code="GENERATED_COLUMN_FLATTENED",
+    )
+    _table_warning(
+        table,
+        raw,
+        "TABLE",
+        (f"{c.original_name} ({c.collation})" for c in active if c.collation),
+        "(intercalación del destino)",
+        "Columnas con intercalación propia, que toman la del destino: pueden cambiar el orden, las comparaciones y los "
+        "valores únicos",
+        code="COLLATION_LOST",
+    )
+    if not same_family:
+        _table_warning(
+            table,
+            raw,
+            "DEFAULT",
+            (f"{c.original_name} (ON UPDATE {c.on_update})" for c in active if c.on_update),
+            "(no migrado)",
+            "Columnas que el origen actualiza sola al modificar la fila; en el destino hace falta un trigger",
+            code="ON_UPDATE_LOST",
+        )
+        _table_warning(
+            table,
+            raw,
+            "TYPE",
+            (c.original_name for c in active if source == "mariadb" and _is_time(c)),
+            "TIME",
+            "TIME de MySQL/MariaDB va de -838:59:59 a 838:59:59 y el destino solo guarda una hora del día (0 a 24 h); "
+            "la carga falla con los valores que no caben",
+            code="TIME_RANGE_REDUCED",
+        )
+    if target == "mariadb":
+        _table_warning(
+            table,
+            raw,
+            "AUTO_INCREMENT",
+            (
+                f"{c.original_name} (inicio {c.identity_start}, incremento {c.identity_increment})"
+                for c in active
+                if c.auto_increment and ((c.identity_start or 1) < 1 or (c.identity_increment or 1) != 1)
+            ),
+            "AUTO_INCREMENT",
+            "MySQL/MariaDB no admiten por tabla un incremento distinto de 1 ni un inicio menor que 1",
+            code="IDENTITY_SEED_LOST",
+        )
+
+
+def _is_time(column: CanonicalColumn) -> bool:
+    return column.source_type.split("(")[0].strip().upper() == "TIME" and column.target_type.upper().startswith("TIME")
+
+
+def _defaults(raw: CanonicalTable, table: CanonicalTable, emitter: DefaultFormatter) -> None:
+    """Quita los DEFAULT que el emitter escribiría como un texto con la expresión dentro (M-4, decisión M-D2)."""
+    skipped: list[str] = []
+    for column in table.columns:
+        if column.omit or column.auto_increment or column.default is None or column.target_generated:
+            continue
+        if emitter.known_default(column.default, column.target_type) is None:
+            required = "; NOT NULL: los INSERT que no la incluyan fallarán" if not column.nullable else ""
+            skipped.append(f"{column.original_name} (DEFAULT {column.default}{required})")
+            column.default = None
+    _table_warning(
+        table,
+        raw,
+        "DEFAULT",
+        skipped,
+        "(sin DEFAULT)",
+        "Valores por defecto sin equivalente en el destino, omitidos",
+        code="DEFAULT_EXPRESSION_SKIPPED",
+    )
+
+
+# ── índices ──────────────────────────────────────────────────────────────────
+
+
+def emitted_indexes(table: CanonicalTable) -> list[CanonicalIndex]:
+    """Índices que llegan al DDL: sin el de la PK ni los que usan columnas omitidas (como en los emitters)."""
+    primary = {name.upper() for name in table.primary_key}
+    omitted = {column.name.upper() for column in table.columns if column.omit}
+    return [
+        index
+        for index in table.indexes
+        if not (index.unique and {c.upper() for c in index.columns} == primary)
+        and not {c.upper() for c in index.columns} & omitted
+    ]
+
+
+def _indexes(raw: CanonicalTable, table: CanonicalTable, source: str, target: str) -> None:
+    columns = {old.name: new for old, new in zip(raw.columns, table.columns, strict=True)}
+    omitted = {column.name for column in table.columns if column.omit}
+    translated: list[str] = []
+    lost: list[str] = []
+    include_lost: list[str] = []
+    indexes = emitted_indexes(table)
+    for index in indexes:
+        if index.include and target not in _PARTIAL_INDEX_ENGINES:
+            include_lost.append(f"{index.original_name} ({', '.join(index.include)})")
+            index.include = []
+        index.include = [name for name in index.include if name not in omitted]
+        if index.predicate is None:
+            continue
+        original = index.predicate
+        predicate = (
+            translate_expression(original, source, target, columns, "index")
+            if {source, target} <= _PARTIAL_INDEX_ENGINES
+            else None
+        )
+        if predicate is not None:
+            index.predicate = predicate
+            translated.append(f"{index.original_name} ({original} → {predicate})")
+        elif index.unique:
+            index.skipped = True
+            lost.append(f"{index.original_name} (único, no se crea; WHERE {original})")
+        else:
+            index.predicate = None
+            lost.append(f"{index.original_name} (se crea sobre toda la tabla; WHERE {original})")
+    _table_warning(
+        table,
+        raw,
+        "INDEX",
+        translated,
+        "(índice parcial)",
+        "Índices parciales con la condición reescrita para el destino; revisar mayúsculas y acentos si compara textos",
+        severity="INFO",
+        code="INDEX_PREDICATE_TRANSLATED",
+    )
+    _table_warning(
+        table,
+        raw,
+        "INDEX",
+        lost,
+        "(sin condición)",
+        "Índices parciales cuya condición no tiene equivalente en el destino",
+        code="INDEX_PREDICATE_LOST",
+    )
+    _table_warning(
+        table,
+        raw,
+        "INDEX",
+        include_lost,
+        "(sin INCLUDE)",
+        "Índices que pierden sus columnas INCLUDE",
+        code="INDEX_INCLUDE_LOST",
+    )
+    _table_warning(
+        table,
+        raw,
+        "INDEX",
+        (f"{i.original_name} ({i.method})" for i in indexes if i.method and i.method.upper() not in _PLAIN_METHODS),
+        "(índice normal)",
+        "Índices de un tipo especial que pasan a un índice normal",
+        code="INDEX_METHOD_LOST",
+    )
+    _table_warning(
+        table,
+        raw,
+        "INDEX",
+        (f"{i.original_name} ({_prefixes(i)})" for i in indexes if any(i.prefix_lengths)),
+        "(columna entera)",
+        "Índices sobre los primeros caracteres de una columna, que pasan a la columna entera",
+        code="INDEX_PREFIX_LOST",
+    )
+
+
+def _prefixes(index: CanonicalIndex) -> str:
+    return ", ".join(
+        f"{column}({length})" if length else column
+        for column, length in zip(index.columns, index.prefix_lengths, strict=True)
+    )
+
+
+def unindexable_keys(table: CanonicalTable, target_engine: str) -> list[str]:
+    """Claves e índices de ``table`` sobre un tipo que el destino no admite en ellos: ``"índice ix (c LONGTEXT)"``."""
+    pattern = _UNINDEXABLE.get(family(target_engine))
+    if pattern is None:
+        return []
+    types = {
+        column.name: column.target_type
+        for column in table.columns
+        if not column.omit and pattern.match(column.target_type.strip())
+    }
+    keys = [("clave primaria", table.primary_key)]
+    # MariaDB los admite en índices y en UNIQUE (10.4+); en claves primarias y foráneas, no.
+    if target_engine != "mariadb":
+        keys += [(f"índice {index.name}", index.columns) for index in emitted_indexes(table) if not index.skipped]
+    keys += [(f"clave foránea {fk.name}", fk.columns) for fk in table.foreign_keys]
+    return [
+        f"{label} ({', '.join(f'{name} {types[name]}' for name in names if name in types)})"
+        for label, names in keys
+        if any(name in types for name in names)
+    ]
+
+
+def adapt_to_target(
+    raw_tables: list[CanonicalTable],
+    transformed: list[CanonicalTable],
+    source_engine: str,
+    target_engine: str,
+    emitter: DefaultFormatter,
+) -> None:
+    """Adapta ``transformed`` (en el orden de ``raw_tables``) y añade los avisos de lo que se pierde.
+
+    Va cuando los tipos del destino ya son definitivos: de ellos dependen los DEFAULT, las condiciones y las claves.
+    """
+    source, target = family(source_engine), family(target_engine)
+    taken = {fk.name.casefold() for table in transformed for fk in table.foreign_keys}
+    taken |= {f"pk_{table.name}".casefold() for table in transformed} | {t.name.casefold() for t in transformed}
+    for raw, table in zip(raw_tables, transformed, strict=True):
+        _translate_expressions(raw, table, source_engine, target_engine, taken)
+        _column_losses(raw, table, source, target)
+        _defaults(raw, table, emitter)
+        _indexes(raw, table, source, target)
+        _table_warning(
+            table,
+            raw,
+            "TYPE",
+            unindexable_keys(table, target_engine),
+            "(no indexable)",
+            "Claves o índices sobre un tipo que el destino no admite en ellos: esas sentencias fallarán. Elige un tipo "
+            "con longitud con column_overrides o quita el índice",
+            code="TEXT_KEY_UNSUPPORTED",
+        )
+
+
+__all__: list[str] = ["DefaultFormatter", "adapt_to_target", "emitted_indexes", "unindexable_keys"]

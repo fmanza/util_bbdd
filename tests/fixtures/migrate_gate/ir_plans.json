@@ -1,8 +1,61 @@
 {
  "cases": {
   "mariadb>mysql": {
-   "fingerprint": "eb70cbb88d9d4a30327f48b24a81d6b65b0b0ca95e1c91fbb3db01566ecca383",
+   "fingerprint": "d4c2506cf9eea358ebdee14b713a55cbf1a46adfd4420b0ea889aec32931b81e",
    "warnings": [
+    {
+     "category": "TABLE",
+     "code": "COLLATION_LOST",
+     "column": null,
+     "message": "Columnas con intercalación propia, que toman la del destino: pueden cambiar el orden, las comparaciones y los valores únicos: js (utf8mb4_bin)",
+     "proposals": [
+      "js (utf8mb4_bin)"
+     ],
+     "severity": "WARNING",
+     "source_type": null,
+     "table": "zz_mt_types",
+     "target_type": "(intercalación del destino)"
+    },
+    {
+     "category": "INDEX",
+     "code": "INDEX_METHOD_LOST",
+     "column": null,
+     "message": "Índices de un tipo especial que pasan a un índice normal: ft_mt_lt (FULLTEXT)",
+     "proposals": [
+      "ft_mt_lt (FULLTEXT)"
+     ],
+     "severity": "WARNING",
+     "source_type": null,
+     "table": "zz_mt_types",
+     "target_type": "(índice normal)"
+    },
+    {
+     "category": "INDEX",
+     "code": "INDEX_PREFIX_LOST",
+     "column": null,
+     "message": "Índices sobre los primeros caracteres de una columna, que pasan a la columna entera: ix_mt_prefix (tx(10))",
+     "proposals": [
+      "ix_mt_prefix (tx(10))"
+     ],
+     "severity": "WARNING",
+     "source_type": null,
+     "table": "zz_mt_types",
+     "target_type": "(columna entera)"
+    },
+    {
+     "category": "TYPE",
+     "code": "TEXT_KEY_UNSUPPORTED",
+     "column": null,
+     "message": "Claves o índices sobre un tipo que el destino no admite en ellos: esas sentencias fallarán. Elige un tipo con longitud con column_overrides o quita el índice: índice ft_mt_lt (lt longtext), índice ix_mt_prefix (tx text)",
+     "proposals": [
+      "índice ft_mt_lt (lt longtext)",
+      "índice ix_mt_prefix (tx text)"
+     ],
+     "severity": "WARNING",
+     "source_type": null,
+     "table": "zz_mt_types",
+     "target_type": "(no indexable)"
+    },
     {
      "category": "VIEW",
      "code": "VIEW_REWRITTEN",
@@ -61,7 +114,7 @@
    ]
   },
   "mariadb>oracle": {
-   "fingerprint": "9ba271e8e315d5e8cf70164c22cb0df6dd21bce41ab468cd31366305a7aa826a",
+   "fingerprint": "0d7dbb67fd01231bca08ee985e9f561e11a401a7b0c602f11d2f9bb17afbc2cf",
    "warnings": [
     {
      "category": "FOREIGN_KEY",
@@ -73,6 +126,72 @@
      "source_type": null,
      "table": "zz_mt_child",
      "target_type": "FK (ON UPDATE ignorado)"
+    },
+    {
+     "category": "TABLE",
+     "code": "COLLATION_LOST",
+     "column": null,
+     "message": "Columnas con intercalación propia, que toman la del destino: pueden cambiar el orden, las comparaciones y los valores únicos: js (utf8mb4_bin)",
+     "proposals": [
+      "js (utf8mb4_bin)"
+     ],
+     "severity": "WARNING",
+     "source_type": null,
+     "table": "zz_mt_types",
+     "target_type": "(intercalación del destino)"
+    },
+    {
+     "category": "DEFAULT",
+     "code": "ON_UPDATE_LOST",
+     "column": null,
+     "message": "Columnas que el origen actualiza sola al modificar la fila; en el destino hace falta un trigger: ts (ON UPDATE current_timestamp())",
+     "proposals": [
+      "ts (ON UPDATE current_timestamp())"
+     ],
+     "severity": "WARNING",
+     "source_type": null,
+     "table": "zz_mt_types",
+     "target_type": "(no migrado)"
+    },
+    {
+     "category": "INDEX",
+     "code": "INDEX_METHOD_LOST",
+     "column": null,
+     "message": "Índices de un tipo especial que pasan a un índice normal: ft_mt_lt (FULLTEXT)",
+     "proposals": [
+      "ft_mt_lt (FULLTEXT)"
+     ],
+     "severity": "WARNING",
+     "source_type": null,
+     "table": "zz_mt_types",
+     "target_type": "(índice normal)"
+    },
+    {
+     "category": "INDEX",
+     "code": "INDEX_PREFIX_LOST",
+     "column": null,
+     "message": "Índices sobre los primeros caracteres de una columna, que pasan a la columna entera: ix_mt_prefix (tx(10))",
+     "proposals": [
+      "ix_mt_prefix (tx(10))"
+     ],
+     "severity": "WARNING",
+     "source_type": null,
+     "table": "zz_mt_types",
+     "target_type": "(columna entera)"
+    },
+    {
+     "category": "TYPE",
+     "code": "TEXT_KEY_UNSUPPORTED",
+     "column": null,
+     "message": "Claves o índices sobre un tipo que el destino no admite en ellos: esas sentencias fallarán. Elige un tipo con longitud con column_overrides o quita el índice: índice ft_mt_lt (lt CLOB), índice ix_mt_prefix (tx CLOB)",
+     "proposals": [
+      "índice ft_mt_lt (lt CLOB)",
+      "índice ix_mt_prefix (tx CLOB)"
+     ],
+     "severity": "WARNING",
+     "source_type": null,
+     "table": "zz_mt_types",
+     "target_type": "(no indexable)"
     },
     {
      "category": "TYPE",
@@ -426,8 +545,73 @@
    ]
   },
   "mariadb>postgresql": {
-   "fingerprint": "ef73c413c57c75cbd9ed9eea3a5d75c1f2a8798c9d9ac81fadcc2fe3c2ccb9f3",
+   "fingerprint": "4015d066b68937c76945576a2ed21eb4e2fb1de6a966575632d6a4c2ae7c5b50",
    "warnings": [
+    {
+     "category": "TABLE",
+     "code": "COLLATION_LOST",
+     "column": null,
+     "message": "Columnas con intercalación propia, que toman la del destino: pueden cambiar el orden, las comparaciones y los valores únicos: js (utf8mb4_bin)",
+     "proposals": [
+      "js (utf8mb4_bin)"
+     ],
+     "severity": "WARNING",
+     "source_type": null,
+     "table": "zz_mt_types",
+     "target_type": "(intercalación del destino)"
+    },
+    {
+     "category": "DEFAULT",
+     "code": "ON_UPDATE_LOST",
+     "column": null,
+     "message": "Columnas que el origen actualiza sola al modificar la fila; en el destino hace falta un trigger: ts (ON UPDATE current_timestamp())",
+     "proposals": [
+      "ts (ON UPDATE current_timestamp())"
+     ],
+     "severity": "WARNING",
+     "source_type": null,
+     "table": "zz_mt_types",
+     "target_type": "(no migrado)"
+    },
+    {
+     "category": "TYPE",
+     "code": "TIME_RANGE_REDUCED",
+     "column": null,
+     "message": "TIME de MySQL/MariaDB va de -838:59:59 a 838:59:59 y el destino solo guarda una hora del día (0 a 24 h); la carga falla con los valores que no caben: tm",
+     "proposals": [
+      "tm"
+     ],
+     "severity": "WARNING",
+     "source_type": null,
+     "table": "zz_mt_types",
+     "target_type": "TIME"
+    },
+    {
+     "category": "INDEX",
+     "code": "INDEX_METHOD_LOST",
+     "column": null,
+     "message": "Índices de un tipo especial que pasan a un índice normal: ft_mt_lt (FULLTEXT)",
+     "proposals": [
+      "ft_mt_lt (FULLTEXT)"
+     ],
+     "severity": "WARNING",
+     "source_type": null,
+     "table": "zz_mt_types",
+     "target_type": "(índice normal)"
+    },
+    {
+     "category": "INDEX",
+     "code": "INDEX_PREFIX_LOST",
+     "column": null,
+     "message": "Índices sobre los primeros caracteres de una columna, que pasan a la columna entera: ix_mt_prefix (tx(10))",
+     "proposals": [
+      "ix_mt_prefix (tx(10))"
+     ],
+     "severity": "WARNING",
+     "source_type": null,
+     "table": "zz_mt_types",
+     "target_type": "(columna entera)"
+    },
     {
      "category": "TYPE",
      "code": null,
@@ -622,8 +806,87 @@
    ]
   },
   "mariadb>sqlserver": {
-   "fingerprint": "c1d607a5128417c10baa5c9c69b0008cffa46b22ce2ca2c732b933234ad9eb3f",
+   "fingerprint": "71cb486626dc8203815a59a3c0b5fbffdcec449fc9ea7ad0dde6c1b6e55d152b",
    "warnings": [
+    {
+     "category": "TABLE",
+     "code": "COLLATION_LOST",
+     "column": null,
+     "message": "Columnas con intercalación propia, que toman la del destino: pueden cambiar el orden, las comparaciones y los valores únicos: js (utf8mb4_bin)",
+     "proposals": [
+      "js (utf8mb4_bin)"
+     ],
+     "severity": "WARNING",
+     "source_type": null,
+     "table": "zz_mt_types",
+     "target_type": "(intercalación del destino)"
+    },
+    {
+     "category": "DEFAULT",
+     "code": "ON_UPDATE_LOST",
+     "column": null,
+     "message": "Columnas que el origen actualiza sola al modificar la fila; en el destino hace falta un trigger: ts (ON UPDATE current_timestamp())",
+     "proposals": [
+      "ts (ON UPDATE current_timestamp())"
+     ],
+     "severity": "WARNING",
+     "source_type": null,
+     "table": "zz_mt_types",
+     "target_type": "(no migrado)"
+    },
+    {
+     "category": "TYPE",
+     "code": "TIME_RANGE_REDUCED",
+     "column": null,
+     "message": "TIME de MySQL/MariaDB va de -838:59:59 a 838:59:59 y el destino solo guarda una hora del día (0 a 24 h); la carga falla con los valores que no caben: tm",
+     "proposals": [
+      "tm"
+     ],
+     "severity": "WARNING",
+     "source_type": null,
+     "table": "zz_mt_types",
+     "target_type": "TIME"
+    },
+    {
+     "category": "INDEX",
+     "code": "INDEX_METHOD_LOST",
+     "column": null,
+     "message": "Índices de un tipo especial que pasan a un índice normal: ft_mt_lt (FULLTEXT)",
+     "proposals": [
+      "ft_mt_lt (FULLTEXT)"
+     ],
+     "severity": "WARNING",
+     "source_type": null,
+     "table": "zz_mt_types",
+     "target_type": "(índice normal)"
+    },
+    {
+     "category": "INDEX",
+     "code": "INDEX_PREFIX_LOST",
+     "column": null,
+     "message": "Índices sobre los primeros caracteres de una columna, que pasan a la columna entera: ix_mt_prefix (tx(10))",
+     "proposals": [
+      "ix_mt_prefix (tx(10))"
+     ],
+     "severity": "WARNING",
+     "source_type": null,
+     "table": "zz_mt_types",
+     "target_type": "(columna entera)"
+    },
+    {
+     "category": "TYPE",
+     "code": "TEXT_KEY_UNSUPPORTED",
+     "column": null,
+     "message": "Claves o índices sobre un tipo que el destino no admite en ellos: esas sentencias fallarán. Elige un tipo con longitud con column_overrides o quita el índice: índice ft_mt_lt (lt NVARCHAR(MAX)), índice ix_mt_prefix (tx NVARCHAR(MAX))",
+     "proposals": [
+      "índice ft_mt_lt (lt NVARCHAR(MAX))",
+      "índice ix_mt_prefix (tx NVARCHAR(MAX))"
+     ],
+     "severity": "WARNING",
+     "source_type": null,
+     "table": "zz_mt_types",
+     "target_type": "(no indexable)"
+    },
     {
      "category": "TYPE",
      "code": "TYPE_CHOICE_AVAILABLE",
@@ -723,10 +986,11 @@
      "category": "TYPE",
      "code": "TYPE_CHOICE_AVAILABLE",
      "column": "tx",
-     "message": "TEXT admite otro tipo destino con column_overrides (VARCHAR(MAX) ocupa la mitad con texto latino, pero solo conserva todos los caracteres con una collation *_UTF8 (SQL Server 2019+) en la base de datos o en sql_server_collation)",
+     "message": "TEXT admite otro tipo destino con column_overrides (VARCHAR(MAX) ocupa la mitad con texto latino, pero solo conserva todos los caracteres con una collation *_UTF8 (SQL Server 2019+) en la base de datos o en sql_server_collation; NVARCHAR(450) admite clave, índice y DISTINCT rápido (el máximo de una clave, 900 bytes), pero rechaza al cargar los valores de más de 450 caracteres)",
      "proposals": [
       "NVARCHAR(MAX)",
-      "VARCHAR(MAX)"
+      "VARCHAR(MAX)",
+      "NVARCHAR(450)"
      ],
      "severity": "INFO",
      "source_type": "TEXT",
@@ -737,10 +1001,11 @@
      "category": "TYPE",
      "code": "TYPE_CHOICE_AVAILABLE",
      "column": "mt",
-     "message": "MEDIUMTEXT admite otro tipo destino con column_overrides (VARCHAR(MAX) ocupa la mitad con texto latino, pero solo conserva todos los caracteres con una collation *_UTF8 (SQL Server 2019+) en la base de datos o en sql_server_collation)",
+     "message": "MEDIUMTEXT admite otro tipo destino con column_overrides (VARCHAR(MAX) ocupa la mitad con texto latino, pero solo conserva todos los caracteres con una collation *_UTF8 (SQL Server 2019+) en la base de datos o en sql_server_collation; NVARCHAR(450) admite clave, índice y DISTINCT rápido (el máximo de una clave, 900 bytes), pero rechaza al cargar los valores de más de 450 caracteres)",
      "proposals": [
       "NVARCHAR(MAX)",
-      "VARCHAR(MAX)"
+      "VARCHAR(MAX)",
+      "NVARCHAR(450)"
      ],
      "severity": "INFO",
      "source_type": "MEDIUMTEXT",
@@ -751,10 +1016,11 @@
      "category": "TYPE",
      "code": "TYPE_CHOICE_AVAILABLE",
      "column": "lt",
-     "message": "LONGTEXT admite otro tipo destino con column_overrides (VARCHAR(MAX) ocupa la mitad con texto latino, pero solo conserva todos los caracteres con una collation *_UTF8 (SQL Server 2019+) en la base de datos o en sql_server_collation)",
+     "message": "LONGTEXT admite otro tipo destino con column_overrides (VARCHAR(MAX) ocupa la mitad con texto latino, pero solo conserva todos los caracteres con una collation *_UTF8 (SQL Server 2019+) en la base de datos o en sql_server_collation; NVARCHAR(450) admite clave, índice y DISTINCT rápido (el máximo de una clave, 900 bytes), pero rechaza al cargar los valores de más de 450 caracteres)",
      "proposals": [
       "NVARCHAR(MAX)",
-      "VARCHAR(MAX)"
+      "VARCHAR(MAX)",
+      "NVARCHAR(450)"
      ],
      "severity": "INFO",
      "source_type": "LONGTEXT",
@@ -837,10 +1103,11 @@
      "category": "TYPE",
      "code": "TYPE_CHOICE_AVAILABLE",
      "column": "js",
-     "message": "LONGTEXT admite otro tipo destino con column_overrides (VARCHAR(MAX) ocupa la mitad con texto latino, pero solo conserva todos los caracteres con una collation *_UTF8 (SQL Server 2019+) en la base de datos o en sql_server_collation)",
+     "message": "LONGTEXT admite otro tipo destino con column_overrides (VARCHAR(MAX) ocupa la mitad con texto latino, pero solo conserva todos los caracteres con una collation *_UTF8 (SQL Server 2019+) en la base de datos o en sql_server_collation; NVARCHAR(450) admite clave, índice y DISTINCT rápido (el máximo de una clave, 900 bytes), pero rechaza al cargar los valores de más de 450 caracteres)",
      "proposals": [
       "NVARCHAR(MAX)",
-      "VARCHAR(MAX)"
+      "VARCHAR(MAX)",
+      "NVARCHAR(450)"
      ],
      "severity": "INFO",
      "source_type": "LONGTEXT",
@@ -905,8 +1172,34 @@
    ]
   },
   "mysql>mariadb": {
-   "fingerprint": "c41bb66a194763a038333e3f970108c1a7bbf49b6b355855008a63e1ce70f3e1",
+   "fingerprint": "a5758d27d54250342056a196c49f03c18047eac0d0d1a935d11320f5f6f968f3",
    "warnings": [
+    {
+     "category": "INDEX",
+     "code": "INDEX_METHOD_LOST",
+     "column": null,
+     "message": "Índices de un tipo especial que pasan a un índice normal: ft_mt_lt (FULLTEXT)",
+     "proposals": [
+      "ft_mt_lt (FULLTEXT)"
+     ],
+     "severity": "WARNING",
+     "source_type": null,
+     "table": "zz_mt_types",
+     "target_type": "(índice normal)"
+    },
+    {
+     "category": "INDEX",
+     "code": "INDEX_PREFIX_LOST",
+     "column": null,
+     "message": "Índices sobre los primeros caracteres de una columna, que pasan a la columna entera: ix_mt_prefix (tx(10))",
+     "proposals": [
+      "ix_mt_prefix (tx(10))"
+     ],
+     "severity": "WARNING",
+     "source_type": null,
+     "table": "zz_mt_types",
+     "target_type": "(columna entera)"
+    },
     {
      "category": "VIEW",
      "code": "VIEW_REWRITTEN",
@@ -965,7 +1258,7 @@
    ]
   },
   "mysql>oracle": {
-   "fingerprint": "6d4f7078b12f882737426b623245ab9802f6a3c83a430e575acccb28040e1cc1",
+   "fingerprint": "b29e73a5cb445d3f7738933865f6b95d7125c0526e36a6cde97b8140f5ad2bc8",
    "warnings": [
     {
      "category": "FOREIGN_KEY",
@@ -977,6 +1270,59 @@
      "source_type": null,
      "table": "zz_mt_child",
      "target_type": "FK (ON UPDATE ignorado)"
+    },
+    {
+     "category": "DEFAULT",
+     "code": "ON_UPDATE_LOST",
+     "column": null,
+     "message": "Columnas que el origen actualiza sola al modificar la fila; en el destino hace falta un trigger: ts (ON UPDATE CURRENT_TIMESTAMP)",
+     "proposals": [
+      "ts (ON UPDATE CURRENT_TIMESTAMP)"
+     ],
+     "severity": "WARNING",
+     "source_type": null,
+     "table": "zz_mt_types",
+     "target_type": "(no migrado)"
+    },
+    {
+     "category": "INDEX",
+     "code": "INDEX_METHOD_LOST",
+     "column": null,
+     "message": "Índices de un tipo especial que pasan a un índice normal: ft_mt_lt (FULLTEXT)",
+     "proposals": [
+      "ft_mt_lt (FULLTEXT)"
+     ],
+     "severity": "WARNING",
+     "source_type": null,
+     "table": "zz_mt_types",
+     "target_type": "(índice normal)"
+    },
+    {
+     "category": "INDEX",
+     "code": "INDEX_PREFIX_LOST",
+     "column": null,
+     "message": "Índices sobre los primeros caracteres de una columna, que pasan a la columna entera: ix_mt_prefix (tx(10))",
+     "proposals": [
+      "ix_mt_prefix (tx(10))"
+     ],
+     "severity": "WARNING",
+     "source_type": null,
+     "table": "zz_mt_types",
+     "target_type": "(columna entera)"
+    },
+    {
+     "category": "TYPE",
+     "code": "TEXT_KEY_UNSUPPORTED",
+     "column": null,
+     "message": "Claves o índices sobre un tipo que el destino no admite en ellos: esas sentencias fallarán. Elige un tipo con longitud con column_overrides o quita el índice: índice ft_mt_lt (lt CLOB), índice ix_mt_prefix (tx CLOB)",
+     "proposals": [
+      "índice ft_mt_lt (lt CLOB)",
+      "índice ix_mt_prefix (tx CLOB)"
+     ],
+     "severity": "WARNING",
+     "source_type": null,
+     "table": "zz_mt_types",
+     "target_type": "(no indexable)"
     },
     {
      "category": "TYPE",
@@ -1344,8 +1690,60 @@
    ]
   },
   "mysql>postgresql": {
-   "fingerprint": "922fb8a053c7fe5db0ffde4969c54561eb59b492ba44edd09a2b3841580528a1",
+   "fingerprint": "4430c2ef510d4f21e8cac1ef7b9cbafdb4955f09bebba9afd32a7126383a64b1",
    "warnings": [
+    {
+     "category": "DEFAULT",
+     "code": "ON_UPDATE_LOST",
+     "column": null,
+     "message": "Columnas que el origen actualiza sola al modificar la fila; en el destino hace falta un trigger: ts (ON UPDATE CURRENT_TIMESTAMP)",
+     "proposals": [
+      "ts (ON UPDATE CURRENT_TIMESTAMP)"
+     ],
+     "severity": "WARNING",
+     "source_type": null,
+     "table": "zz_mt_types",
+     "target_type": "(no migrado)"
+    },
+    {
+     "category": "TYPE",
+     "code": "TIME_RANGE_REDUCED",
+     "column": null,
+     "message": "TIME de MySQL/MariaDB va de -838:59:59 a 838:59:59 y el destino solo guarda una hora del día (0 a 24 h); la carga falla con los valores que no caben: tm",
+     "proposals": [
+      "tm"
+     ],
+     "severity": "WARNING",
+     "source_type": null,
+     "table": "zz_mt_types",
+     "target_type": "TIME"
+    },
+    {
+     "category": "INDEX",
+     "code": "INDEX_METHOD_LOST",
+     "column": null,
+     "message": "Índices de un tipo especial que pasan a un índice normal: ft_mt_lt (FULLTEXT)",
+     "proposals": [
+      "ft_mt_lt (FULLTEXT)"
+     ],
+     "severity": "WARNING",
+     "source_type": null,
+     "table": "zz_mt_types",
+     "target_type": "(índice normal)"
+    },
+    {
+     "category": "INDEX",
+     "code": "INDEX_PREFIX_LOST",
+     "column": null,
+     "message": "Índices sobre los primeros caracteres de una columna, que pasan a la columna entera: ix_mt_prefix (tx(10))",
+     "proposals": [
+      "ix_mt_prefix (tx(10))"
+     ],
+     "severity": "WARNING",
+     "source_type": null,
+     "table": "zz_mt_types",
+     "target_type": "(columna entera)"
+    },
     {
      "category": "TYPE",
      "code": null,
@@ -1568,8 +1966,74 @@
    ]
   },
   "mysql>sqlserver": {
-   "fingerprint": "9029e5d8a13c2f793a17a7347285a47739dfc1f511381a01b19d700f1c59daeb",
+   "fingerprint": "de647369cccad90a070d503a1f2559c872c017a721817d97d05e7b7eca0d94a5",
    "warnings": [
+    {
+     "category": "DEFAULT",
+     "code": "ON_UPDATE_LOST",
+     "column": null,
+     "message": "Columnas que el origen actualiza sola al modificar la fila; en el destino hace falta un trigger: ts (ON UPDATE CURRENT_TIMESTAMP)",
+     "proposals": [
+      "ts (ON UPDATE CURRENT_TIMESTAMP)"
+     ],
+     "severity": "WARNING",
+     "source_type": null,
+     "table": "zz_mt_types",
+     "target_type": "(no migrado)"
+    },
+    {
+     "category": "TYPE",
+     "code": "TIME_RANGE_REDUCED",
+     "column": null,
+     "message": "TIME de MySQL/MariaDB va de -838:59:59 a 838:59:59 y el destino solo guarda una hora del día (0 a 24 h); la carga falla con los valores que no caben: tm",
+     "proposals": [
+      "tm"
+     ],
+     "severity": "WARNING",
+     "source_type": null,
+     "table": "zz_mt_types",
+     "target_type": "TIME"
+    },
+    {
+     "category": "INDEX",
+     "code": "INDEX_METHOD_LOST",
+     "column": null,
+     "message": "Índices de un tipo especial que pasan a un índice normal: ft_mt_lt (FULLTEXT)",
+     "proposals": [
+      "ft_mt_lt (FULLTEXT)"
+     ],
+     "severity": "WARNING",
+     "source_type": null,
+     "table": "zz_mt_types",
+     "target_type": "(índice normal)"
+    },
+    {
+     "category": "INDEX",
+     "code": "INDEX_PREFIX_LOST",
+     "column": null,
+     "message": "Índices sobre los primeros caracteres de una columna, que pasan a la columna entera: ix_mt_prefix (tx(10))",
+     "proposals": [
+      "ix_mt_prefix (tx(10))"
+     ],
+     "severity": "WARNING",
+     "source_type": null,
+     "table": "zz_mt_types",
+     "target_type": "(columna entera)"
+    },
+    {
+     "category": "TYPE",
+     "code": "TEXT_KEY_UNSUPPORTED",
+     "column": null,
+     "message": "Claves o índices sobre un tipo que el destino no admite en ellos: esas sentencias fallarán. Elige un tipo con longitud con column_overrides o quita el índice: índice ft_mt_lt (lt NVARCHAR(MAX)), índice ix_mt_prefix (tx NVARCHAR(MAX))",
+     "proposals": [
+      "índice ft_mt_lt (lt NVARCHAR(MAX))",
+      "índice ix_mt_prefix (tx NVARCHAR(MAX))"
+     ],
+     "severity": "WARNING",
+     "source_type": null,
+     "table": "zz_mt_types",
+     "target_type": "(no indexable)"
+    },
     {
      "category": "TYPE",
      "code": "TYPE_CHOICE_AVAILABLE",
@@ -1669,10 +2133,11 @@
      "category": "TYPE",
      "code": "TYPE_CHOICE_AVAILABLE",
      "column": "tx",
-     "message": "TEXT admite otro tipo destino con column_overrides (VARCHAR(MAX) ocupa la mitad con texto latino, pero solo conserva todos los caracteres con una collation *_UTF8 (SQL Server 2019+) en la base de datos o en sql_server_collation)",
+     "message": "TEXT admite otro tipo destino con column_overrides (VARCHAR(MAX) ocupa la mitad con texto latino, pero solo conserva todos los caracteres con una collation *_UTF8 (SQL Server 2019+) en la base de datos o en sql_server_collation; NVARCHAR(450) admite clave, índice y DISTINCT rápido (el máximo de una clave, 900 bytes), pero rechaza al cargar los valores de más de 450 caracteres)",
      "proposals": [
       "NVARCHAR(MAX)",
-      "VARCHAR(MAX)"
+      "VARCHAR(MAX)",
+      "NVARCHAR(450)"
      ],
      "severity": "INFO",
      "source_type": "TEXT",
@@ -1683,10 +2148,11 @@
      "category": "TYPE",
      "code": "TYPE_CHOICE_AVAILABLE",
      "column": "mt",
-     "message": "MEDIUMTEXT admite otro tipo destino con column_overrides (VARCHAR(MAX) ocupa la mitad con texto latino, pero solo conserva todos los caracteres con una collation *_UTF8 (SQL Server 2019+) en la base de datos o en sql_server_collation)",
+     "message": "MEDIUMTEXT admite otro tipo destino con column_overrides (VARCHAR(MAX) ocupa la mitad con texto latino, pero solo conserva todos los caracteres con una collation *_UTF8 (SQL Server 2019+) en la base de datos o en sql_server_collation; NVARCHAR(450) admite clave, índice y DISTINCT rápido (el máximo de una clave, 900 bytes), pero rechaza al cargar los valores de más de 450 caracteres)",
      "proposals": [
       "NVARCHAR(MAX)",
-      "VARCHAR(MAX)"
+      "VARCHAR(MAX)",
+      "NVARCHAR(450)"
      ],
      "severity": "INFO",
      "source_type": "MEDIUMTEXT",
@@ -1697,10 +2163,11 @@
      "category": "TYPE",
      "code": "TYPE_CHOICE_AVAILABLE",
      "column": "lt",
-     "message": "LONGTEXT admite otro tipo destino con column_overrides (VARCHAR(MAX) ocupa la mitad con texto latino, pero solo conserva todos los caracteres con una collation *_UTF8 (SQL Server 2019+) en la base de datos o en sql_server_collation)",
+     "message": "LONGTEXT admite otro tipo destino con column_overrides (VARCHAR(MAX) ocupa la mitad con texto latino, pero solo conserva todos los caracteres con una collation *_UTF8 (SQL Server 2019+) en la base de datos o en sql_server_collation; NVARCHAR(450) admite clave, índice y DISTINCT rápido (el máximo de una clave, 900 bytes), pero rechaza al cargar los valores de más de 450 caracteres)",
      "proposals": [
       "NVARCHAR(MAX)",
-      "VARCHAR(MAX)"
+      "VARCHAR(MAX)",
+      "NVARCHAR(450)"
      ],
      "severity": "INFO",
      "source_type": "LONGTEXT",
@@ -1862,7 +2329,7 @@
    ]
   },
   "oracle>mariadb": {
-   "fingerprint": "a6c3346f80cbb4ee1f653983f165e1d432100df112ecd4ec297c6fda88dd53ed",
+   "fingerprint": "72fa6b6a38df2f2fe56b5688c242fe51169bd9888cb091ee094617d171b7d8bb",
    "warnings": [
     {
      "category": "AUTO_INCREMENT",
@@ -2221,7 +2688,7 @@
    ]
   },
   "oracle>mysql": {
-   "fingerprint": "3316af9844a2b42ba6d93571b8826d74641cfeec59b623c0a8d7ac5beac2c294",
+   "fingerprint": "36a4c13b9e3672d5003e32fb3c84609ff7425ceb053879c8b83a56fd00733e31",
    "warnings": [
     {
      "category": "AUTO_INCREMENT",
@@ -2566,7 +3033,7 @@
    ]
   },
   "oracle>postgresql": {
-   "fingerprint": "4c601e63ce52b1880c308aeea95432e94884a7c557132997fdbb44685c2f76c9",
+   "fingerprint": "660d3719e3192e3baf1edb1d6d54cdd0ee4adab410b39849e43c9b584b5fea74",
    "warnings": [
     {
      "category": "AUTO_INCREMENT",
@@ -2889,7 +3356,7 @@
    ]
   },
   "oracle>sqlserver": {
-   "fingerprint": "c39b859ff1160fc468e3c2f90f1dd8eceb2611c6814bf5b3e38d6e67fd732436",
+   "fingerprint": "b16834927254e4fd5e5de684b98f7514e2ec085dcd3214840191248a72bd3931",
    "warnings": [
     {
      "category": "AUTO_INCREMENT",
@@ -3271,7 +3738,7 @@
    ]
   },
   "postgresql>mariadb": {
-   "fingerprint": "d6626342152a9cf10f0901747baae0819ff9e34693e72208130fe0c857bc5bb7",
+   "fingerprint": "ce4d29e04b5fbd6abd5b39fe51b3be175a50d55d2638344346d06b822f063ef2",
    "warnings": [
     {
      "category": "INDEX",
@@ -3294,6 +3761,19 @@
      "source_type": null,
      "table": "zz_mt_types",
      "target_type": "ALTER TABLE (al final)"
+    },
+    {
+     "category": "INDEX",
+     "code": "INDEX_PREDICATE_LOST",
+     "column": null,
+     "message": "Índices parciales cuya condición no tiene equivalente en el destino: ix_mt_partial (se crea sobre toda la tabla; WHERE b)",
+     "proposals": [
+      "ix_mt_partial (se crea sobre toda la tabla; WHERE b)"
+     ],
+     "severity": "WARNING",
+     "source_type": null,
+     "table": "zz_mt_types",
+     "target_type": "(sin condición)"
     },
     {
      "category": "TYPE",
@@ -3338,6 +3818,34 @@
      "source_type": "MONEY",
      "table": "zz_mt_types",
      "target_type": "DECIMAL(19,4)"
+    },
+    {
+     "category": "TYPE",
+     "code": "TYPE_CHOICE_AVAILABLE",
+     "column": "vcu",
+     "message": "CHARACTER VARYING admite otro tipo destino con column_overrides (LONGTEXT no se puede usar en la clave primaria ni, en MySQL, en un índice; VARCHAR(255) sí, pero rechaza al cargar los valores de más de 255 caracteres)",
+     "proposals": [
+      "LONGTEXT",
+      "VARCHAR(255)"
+     ],
+     "severity": "INFO",
+     "source_type": "CHARACTER VARYING",
+     "table": "zz_mt_types",
+     "target_type": "LONGTEXT"
+    },
+    {
+     "category": "TYPE",
+     "code": "TYPE_CHOICE_AVAILABLE",
+     "column": "t",
+     "message": "TEXT admite otro tipo destino con column_overrides (LONGTEXT no se puede usar en la clave primaria ni, en MySQL, en un índice; VARCHAR(255) sí, pero rechaza al cargar los valores de más de 255 caracteres)",
+     "proposals": [
+      "LONGTEXT",
+      "VARCHAR(255)"
+     ],
+     "severity": "INFO",
+     "source_type": "TEXT",
+     "table": "zz_mt_types",
+     "target_type": "LONGTEXT"
     },
     {
      "category": "TYPE",
@@ -3620,22 +4128,11 @@
      "source_type": null,
      "table": "zz_mt_v",
      "target_type": "(vista)"
-    },
-    {
-     "category": "DEFAULT",
-     "code": null,
-     "column": "u",
-     "message": "DEFAULT gen_random_uuid() tiene forma de llamada a función pero no la reconoce este emisor; se generó como literal de texto ('gen_random_uuid()'). Verifica manualmente si debía traducirse a una función equivalente del motor destino.",
-     "proposals": [],
-     "severity": "WARNING",
-     "source_type": "UUID",
-     "table": "zz_mt_types",
-     "target_type": "CHAR(36)"
     }
    ]
   },
   "postgresql>mysql": {
-   "fingerprint": "2304638046c8cab3ccff46c7557e8deb8d8ea12be1abb76853b0605847794b9e",
+   "fingerprint": "2a3a5b2a3018d873f8fd836b76c63283c5aa8ab6e016a1ac84e3ac840384b303",
    "warnings": [
     {
      "category": "INDEX",
@@ -3658,6 +4155,19 @@
      "source_type": null,
      "table": "zz_mt_types",
      "target_type": "ALTER TABLE (al final)"
+    },
+    {
+     "category": "INDEX",
+     "code": "INDEX_PREDICATE_LOST",
+     "column": null,
+     "message": "Índices parciales cuya condición no tiene equivalente en el destino: ix_mt_partial (se crea sobre toda la tabla; WHERE b)",
+     "proposals": [
+      "ix_mt_partial (se crea sobre toda la tabla; WHERE b)"
+     ],
+     "severity": "WARNING",
+     "source_type": null,
+     "table": "zz_mt_types",
+     "target_type": "(sin condición)"
     },
     {
      "category": "TYPE",
@@ -3702,6 +4212,34 @@
      "source_type": "MONEY",
      "table": "zz_mt_types",
      "target_type": "DECIMAL(19,4)"
+    },
+    {
+     "category": "TYPE",
+     "code": "TYPE_CHOICE_AVAILABLE",
+     "column": "vcu",
+     "message": "CHARACTER VARYING admite otro tipo destino con column_overrides (LONGTEXT no se puede usar en la clave primaria ni, en MySQL, en un índice; VARCHAR(255) sí, pero rechaza al cargar los valores de más de 255 caracteres)",
+     "proposals": [
+      "LONGTEXT",
+      "VARCHAR(255)"
+     ],
+     "severity": "INFO",
+     "source_type": "CHARACTER VARYING",
+     "table": "zz_mt_types",
+     "target_type": "LONGTEXT"
+    },
+    {
+     "category": "TYPE",
+     "code": "TYPE_CHOICE_AVAILABLE",
+     "column": "t",
+     "message": "TEXT admite otro tipo destino con column_overrides (LONGTEXT no se puede usar en la clave primaria ni, en MySQL, en un índice; VARCHAR(255) sí, pero rechaza al cargar los valores de más de 255 caracteres)",
+     "proposals": [
+      "LONGTEXT",
+      "VARCHAR(255)"
+     ],
+     "severity": "INFO",
+     "source_type": "TEXT",
+     "table": "zz_mt_types",
+     "target_type": "LONGTEXT"
     },
     {
      "category": "TYPE",
@@ -3970,22 +4508,11 @@
      "source_type": null,
      "table": "zz_mt_v",
      "target_type": "(vista)"
-    },
-    {
-     "category": "DEFAULT",
-     "code": null,
-     "column": "u",
-     "message": "DEFAULT gen_random_uuid() tiene forma de llamada a función pero no la reconoce este emisor; se generó como literal de texto ('gen_random_uuid()'). Verifica manualmente si debía traducirse a una función equivalente del motor destino.",
-     "proposals": [],
-     "severity": "WARNING",
-     "source_type": "UUID",
-     "table": "zz_mt_types",
-     "target_type": "CHAR(36)"
     }
    ]
   },
   "postgresql>oracle": {
-   "fingerprint": "3f302eb5d2f267e30b020404cd9e935f781f10d2ca8dc7679cd4167b26fd3e54",
+   "fingerprint": "963e37bce7cf44d2aa6a56080dd2d62d97b84a77d671618e398d5b5dad43fb93",
    "warnings": [
     {
      "category": "FOREIGN_KEY",
@@ -4019,6 +4546,19 @@
      "source_type": null,
      "table": "zz_mt_types",
      "target_type": "ALTER TABLE (al final)"
+    },
+    {
+     "category": "INDEX",
+     "code": "INDEX_PREDICATE_LOST",
+     "column": null,
+     "message": "Índices parciales cuya condición no tiene equivalente en el destino: ix_mt_partial (se crea sobre toda la tabla; WHERE b)",
+     "proposals": [
+      "ix_mt_partial (se crea sobre toda la tabla; WHERE b)"
+     ],
+     "severity": "WARNING",
+     "source_type": null,
+     "table": "zz_mt_types",
+     "target_type": "(sin condición)"
     },
     {
      "category": "TYPE",
@@ -4494,22 +5034,11 @@
      "source_type": null,
      "table": "zz_mt_types",
      "target_type": "(sin SEQUENCE/TRIGGER)"
-    },
-    {
-     "category": "DEFAULT",
-     "code": null,
-     "column": "u",
-     "message": "DEFAULT gen_random_uuid() tiene forma de llamada a función pero no la reconoce este emisor; se generó como literal de texto ('gen_random_uuid()'). Verifica manualmente si debía traducirse a una función equivalente del motor destino.",
-     "proposals": [],
-     "severity": "WARNING",
-     "source_type": "UUID",
-     "table": "zz_mt_types",
-     "target_type": "CHAR(36)"
     }
    ]
   },
   "postgresql>sqlserver": {
-   "fingerprint": "a9c74d8685262d8d1073fce14f302f1163ccdc2168faafd41d539cf13ab6d017",
+   "fingerprint": "7b952b456d5aee827d2bb9098f8970e490b269f895271b77f8c9ce2684ca17d7",
    "warnings": [
     {
      "category": "INDEX",
@@ -4532,6 +5061,19 @@
      "source_type": null,
      "table": "zz_mt_types",
      "target_type": "ALTER TABLE (al final)"
+    },
+    {
+     "category": "INDEX",
+     "code": "INDEX_PREDICATE_TRANSLATED",
+     "column": null,
+     "message": "Índices parciales con la condición reescrita para el destino; revisar mayúsculas y acentos si compara textos: ix_mt_partial (b → [b] = 1)",
+     "proposals": [
+      "ix_mt_partial (b → [b] = 1)"
+     ],
+     "severity": "INFO",
+     "source_type": null,
+     "table": "zz_mt_types",
+     "target_type": "(índice parcial)"
     },
     {
      "category": "TYPE",
@@ -4559,10 +5101,11 @@
      "category": "TYPE",
      "code": "TYPE_CHOICE_AVAILABLE",
      "column": "vcu",
-     "message": "CHARACTER VARYING admite otro tipo destino con column_overrides (VARCHAR(MAX) ocupa la mitad con texto latino, pero solo conserva todos los caracteres con una collation *_UTF8 (SQL Server 2019+) en la base de datos o en sql_server_collation)",
+     "message": "CHARACTER VARYING admite otro tipo destino con column_overrides (VARCHAR(MAX) ocupa la mitad con texto latino, pero solo conserva todos los caracteres con una collation *_UTF8 (SQL Server 2019+) en la base de datos o en sql_server_collation; NVARCHAR(450) admite clave, índice y DISTINCT rápido (el máximo de una clave, 900 bytes), pero rechaza al cargar los valores de más de 450 caracteres)",
      "proposals": [
       "NVARCHAR(MAX)",
-      "VARCHAR(MAX)"
+      "VARCHAR(MAX)",
+      "NVARCHAR(450)"
      ],
      "severity": "INFO",
      "source_type": "CHARACTER VARYING",
@@ -4573,10 +5116,11 @@
      "category": "TYPE",
      "code": "TYPE_CHOICE_AVAILABLE",
      "column": "t",
-     "message": "TEXT admite otro tipo destino con column_overrides (VARCHAR(MAX) ocupa la mitad con texto latino, pero solo conserva todos los caracteres con una collation *_UTF8 (SQL Server 2019+) en la base de datos o en sql_server_collation)",
+     "message": "TEXT admite otro tipo destino con column_overrides (VARCHAR(MAX) ocupa la mitad con texto latino, pero solo conserva todos los caracteres con una collation *_UTF8 (SQL Server 2019+) en la base de datos o en sql_server_collation; NVARCHAR(450) admite clave, índice y DISTINCT rápido (el máximo de una clave, 900 bytes), pero rechaza al cargar los valores de más de 450 caracteres)",
      "proposals": [
       "NVARCHAR(MAX)",
-      "VARCHAR(MAX)"
+      "VARCHAR(MAX)",
+      "NVARCHAR(450)"
      ],
      "severity": "INFO",
      "source_type": "TEXT",
@@ -4844,22 +5388,11 @@
      "source_type": null,
      "table": "zz_mt_tf",
      "target_type": "FUNCTION"
-    },
-    {
-     "category": "DEFAULT",
-     "code": null,
-     "column": "u",
-     "message": "DEFAULT gen_random_uuid() tiene forma de llamada a función pero no la reconoce este emisor; se generó como literal de texto ('gen_random_uuid()'). Verifica manualmente si debía traducirse a una función equivalente del motor destino.",
-     "proposals": [],
-     "severity": "WARNING",
-     "source_type": "UUID",
-     "table": "zz_mt_types",
-     "target_type": "UNIQUEIDENTIFIER"
     }
    ]
   },
   "sqlserver>mariadb": {
-   "fingerprint": "9928579858337b3316735a482d3b74dc201fd06c9b68962c21f273df62020ac9",
+   "fingerprint": "840ed32d7445fcd7e6b9eb3cde45db423613eeeb1a1bb09814e7b0d808253ce7",
    "warnings": [
     {
      "category": "FOREIGN_KEY",
@@ -4871,6 +5404,32 @@
      "source_type": null,
      "table": "zz_mt_types",
      "target_type": "ALTER TABLE (al final)"
+    },
+    {
+     "category": "INDEX",
+     "code": "INDEX_PREDICATE_LOST",
+     "column": null,
+     "message": "Índices parciales cuya condición no tiene equivalente en el destino: ix_mt_filtered (se crea sobre toda la tabla; WHERE ([b]=(1)))",
+     "proposals": [
+      "ix_mt_filtered (se crea sobre toda la tabla; WHERE ([b]=(1)))"
+     ],
+     "severity": "WARNING",
+     "source_type": null,
+     "table": "zz_mt_types",
+     "target_type": "(sin condición)"
+    },
+    {
+     "category": "INDEX",
+     "code": "INDEX_INCLUDE_LOST",
+     "column": null,
+     "message": "Índices que pierden sus columnas INCLUDE: ix_mt_multi (ty)",
+     "proposals": [
+      "ix_mt_multi (ty)"
+     ],
+     "severity": "WARNING",
+     "source_type": null,
+     "table": "zz_mt_types",
+     "target_type": "(sin INCLUDE)"
     },
     {
      "category": "TYPE",
@@ -5227,22 +5786,11 @@
      "source_type": null,
      "table": "zz_mt_p",
      "target_type": "PROCEDURE"
-    },
-    {
-     "category": "DEFAULT",
-     "code": null,
-     "column": "u",
-     "message": "DEFAULT newid() tiene forma de llamada a función pero no la reconoce este emisor; se generó como literal de texto ('newid()'). Verifica manualmente si debía traducirse a una función equivalente del motor destino.",
-     "proposals": [],
-     "severity": "WARNING",
-     "source_type": "UNIQUEIDENTIFIER",
-     "table": "zz_mt_types",
-     "target_type": "CHAR(36)"
     }
    ]
   },
   "sqlserver>mysql": {
-   "fingerprint": "f461047522b1a58c7c2136baaacc75ebbbd8b07aded371264f5eebb3907a0a11",
+   "fingerprint": "5e8cb581d7451ccc646a950132e22d2907ba223fc57ff2cb0ec26840d83fbd37",
    "warnings": [
     {
      "category": "FOREIGN_KEY",
@@ -5254,6 +5802,32 @@
      "source_type": null,
      "table": "zz_mt_types",
      "target_type": "ALTER TABLE (al final)"
+    },
+    {
+     "category": "INDEX",
+     "code": "INDEX_PREDICATE_LOST",
+     "column": null,
+     "message": "Índices parciales cuya condición no tiene equivalente en el destino: ix_mt_filtered (se crea sobre toda la tabla; WHERE ([b]=(1)))",
+     "proposals": [
+      "ix_mt_filtered (se crea sobre toda la tabla; WHERE ([b]=(1)))"
+     ],
+     "severity": "WARNING",
+     "source_type": null,
+     "table": "zz_mt_types",
+     "target_type": "(sin condición)"
+    },
+    {
+     "category": "INDEX",
+     "code": "INDEX_INCLUDE_LOST",
+     "column": null,
+     "message": "Índices que pierden sus columnas INCLUDE: ix_mt_multi (ty)",
+     "proposals": [
+      "ix_mt_multi (ty)"
+     ],
+     "severity": "WARNING",
+     "source_type": null,
+     "table": "zz_mt_types",
+     "target_type": "(sin INCLUDE)"
     },
     {
      "category": "TYPE",
@@ -5596,22 +6170,11 @@
      "source_type": null,
      "table": "zz_mt_p",
      "target_type": "PROCEDURE"
-    },
-    {
-     "category": "DEFAULT",
-     "code": null,
-     "column": "u",
-     "message": "DEFAULT newid() tiene forma de llamada a función pero no la reconoce este emisor; se generó como literal de texto ('newid()'). Verifica manualmente si debía traducirse a una función equivalente del motor destino.",
-     "proposals": [],
-     "severity": "WARNING",
-     "source_type": "UNIQUEIDENTIFIER",
-     "table": "zz_mt_types",
-     "target_type": "CHAR(36)"
     }
    ]
   },
   "sqlserver>oracle": {
-   "fingerprint": "0513d432461bfbfd332b1b0dcc1ae98327e5624c6c9e22d94b06b5f19e3128fd",
+   "fingerprint": "b61ba9f0d07688e047ef739c3016422e2340344538361ffa80ab0bfc3f59dec2",
    "warnings": [
     {
      "category": "FOREIGN_KEY",
@@ -5634,6 +6197,32 @@
      "source_type": null,
      "table": "zz_mt_types",
      "target_type": "ALTER TABLE (al final)"
+    },
+    {
+     "category": "INDEX",
+     "code": "INDEX_PREDICATE_LOST",
+     "column": null,
+     "message": "Índices parciales cuya condición no tiene equivalente en el destino: ix_mt_filtered (se crea sobre toda la tabla; WHERE ([b]=(1)))",
+     "proposals": [
+      "ix_mt_filtered (se crea sobre toda la tabla; WHERE ([b]=(1)))"
+     ],
+     "severity": "WARNING",
+     "source_type": null,
+     "table": "zz_mt_types",
+     "target_type": "(sin condición)"
+    },
+    {
+     "category": "INDEX",
+     "code": "INDEX_INCLUDE_LOST",
+     "column": null,
+     "message": "Índices que pierden sus columnas INCLUDE: ix_mt_multi (ty)",
+     "proposals": [
+      "ix_mt_multi (ty)"
+     ],
+     "severity": "WARNING",
+     "source_type": null,
+     "table": "zz_mt_types",
+     "target_type": "(sin INCLUDE)"
     },
     {
      "category": "TYPE",
@@ -6163,22 +6752,11 @@
      "source_type": null,
      "table": "zz_mt_p",
      "target_type": "PROCEDURE"
-    },
-    {
-     "category": "DEFAULT",
-     "code": null,
-     "column": "u",
-     "message": "DEFAULT newid() tiene forma de llamada a función pero no la reconoce este emisor; se generó como literal de texto ('newid()'). Verifica manualmente si debía traducirse a una función equivalente del motor destino.",
-     "proposals": [],
-     "severity": "WARNING",
-     "source_type": "UNIQUEIDENTIFIER",
-     "table": "zz_mt_types",
-     "target_type": "CHAR(36)"
     }
    ]
   },
   "sqlserver>postgresql": {
-   "fingerprint": "6acf24c00f13029d95336fcfc2c4ecbf47be11bbae61ba1ad1437bc413286686",
+   "fingerprint": "13056b07d6f4020a38631a90d4a84ceb433187430aeab43c6f454ec8867b334f",
    "warnings": [
     {
      "category": "FOREIGN_KEY",
@@ -6190,6 +6768,19 @@
      "source_type": null,
      "table": "zz_mt_types",
      "target_type": "ALTER TABLE (al final)"
+    },
+    {
+     "category": "INDEX",
+     "code": "INDEX_PREDICATE_TRANSLATED",
+     "column": null,
+     "message": "Índices parciales con la condición reescrita para el destino; revisar mayúsculas y acentos si compara textos: ix_mt_filtered (([b]=(1)) → \"b\" = TRUE)",
+     "proposals": [
+      "ix_mt_filtered (([b]=(1)) → \"b\" = TRUE)"
+     ],
+     "severity": "INFO",
+     "source_type": null,
+     "table": "zz_mt_types",
+     "target_type": "(índice parcial)"
     },
     {
      "category": "TYPE",
@@ -6537,17 +7128,6 @@
      "source_type": null,
      "table": "zz_mt_p",
      "target_type": "PROCEDURE"
-    },
-    {
-     "category": "DEFAULT",
-     "code": null,
-     "column": "u",
-     "message": "DEFAULT newid() tiene forma de llamada a función pero no la reconoce este emisor; se generó como literal de texto ('newid()'). Verifica manualmente si debía traducirse a una función equivalente del motor destino.",
-     "proposals": [],
-     "severity": "WARNING",
-     "source_type": "UNIQUEIDENTIFIER",
-     "table": "zz_mt_types",
-     "target_type": "UUID"
     }
    ]
   }

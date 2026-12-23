@@ -18,8 +18,18 @@ from typing import Any, ClassVar
 
 from util_bbdd._core.exceptions import InvalidArgumentTypeError
 
-from ...metadata.model import ColumnMeta, IndexMeta, Kind, RoutineMeta, SchemaSnapshot, ViewMeta
+from ...metadata.model import (
+    CheckMeta,
+    ColumnMeta,
+    IdentityMeta,
+    IndexMeta,
+    Kind,
+    RoutineMeta,
+    SchemaSnapshot,
+    ViewMeta,
+)
 from ..ir.models import (
+    CanonicalCheck,
     CanonicalColumn,
     CanonicalFK,
     CanonicalIndex,
@@ -30,12 +40,22 @@ from ..ir.models import (
 )
 
 TABLE_KINDS: frozenset[Kind] = frozenset(
-    {Kind.TABLES, Kind.COLUMNS, Kind.PRIMARY_KEYS, Kind.FOREIGN_KEYS, Kind.INDEXES}
+    {
+        Kind.TABLES,
+        Kind.COLUMNS,
+        Kind.PRIMARY_KEYS,
+        Kind.FOREIGN_KEYS,
+        Kind.INDEXES,
+        Kind.CHECKS,
+        Kind.IDENTITY,
+    }
 )
 VIEW_KINDS: frozenset[Kind] = frozenset({Kind.VIEWS, Kind.COLUMNS})
 ROUTINE_KINDS: frozenset[Kind] = frozenset({Kind.ROUTINES})
 
 _QUOTED = re.compile(r'^"([^"]+)"$')
+#: ``CHECK`` que MariaDB añade sola a las columnas ``JSON``: no es una regla del usuario.
+_JSON_VALID = re.compile(r"\(*\s*json_valid\s*\(\s*`[^`]+`\s*\)\s*\)*", re.IGNORECASE)
 _FSP = re.compile(r"\((\d+)\)")
 
 
@@ -112,6 +132,7 @@ class SnapshotSchemaExtractor:
             for col in columns:
                 if col.name.upper() in pk_set:
                     col.is_primary_key = True
+            self._identity_options(columns, snapshot.identity(table.name))
             warnings: list[MigrationWarning] = []
             indexes = self._indexes(table.name, snapshot.indexes(table.name), columns, warnings)
             tables.append(
@@ -137,9 +158,23 @@ class SnapshotSchemaExtractor:
                     ],
                     comment=table.comment or "",
                     warnings=warnings,
+                    checks=self._checks(snapshot.checks(table.name)),
                 )
             )
         return tables
+
+    @staticmethod
+    def _identity_options(columns: list[CanonicalColumn], identities: tuple[IdentityMeta, ...]) -> None:
+        """Inicio e incremento de los autoincrementales (9.7.0)."""
+        by_column = {identity.column: identity for identity in identities}
+        for column in columns:
+            identity = by_column.get(column.name)
+            if identity is not None and column.auto_increment:
+                column.identity_start, column.identity_increment = identity.start, identity.increment
+
+    @staticmethod
+    def _checks(checks: tuple[CheckMeta, ...]) -> list[CanonicalCheck]:
+        return [CanonicalCheck(c.name, c.expression) for c in checks if not _JSON_VALID.fullmatch(c.expression)]
 
     def _column(self, col: ColumnMeta) -> CanonicalColumn:
         raise NotImplementedError
@@ -154,6 +189,9 @@ class SnapshotSchemaExtractor:
             "default": col.default,
             "auto_increment": col.identity is not None,
             "fractional_precision": cls._fractional_precision(col),
+            "generated": col.generated,
+            "on_update": col.on_update,
+            "collation": col.collation,
         }
         values.update(fields)
         return CanonicalColumn(
@@ -207,7 +245,17 @@ class SnapshotSchemaExtractor:
                 )
                 continue
             result.append(
-                CanonicalIndex(name=index.name, original_name=index.name, columns=index_columns, unique=index.unique)
+                CanonicalIndex(
+                    name=index.name,
+                    original_name=index.name,
+                    columns=index_columns,
+                    unique=index.unique,
+                    include=list(index.include),
+                    descending=list(index.descending),
+                    predicate=index.predicate,
+                    method=index.method,
+                    prefix_lengths=[length or 0 for length in index.prefix_lengths],
+                )
             )
         return result
 

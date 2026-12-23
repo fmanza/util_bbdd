@@ -132,6 +132,8 @@ planner = MigrationPlanner("mariadb", "oracle", type_overrides={"DATETIME": "TIM
 | Oracle, PostgreSQL, MariaDB/MySQL → SQL Server (9.1.0) | `CLOB`, `NCLOB`, `TEXT`, `MEDIUMTEXT`, `LONGTEXT` | `NVARCHAR(MAX)` | `VARCHAR(MAX)` (solo con collation `*_UTF8`, SQL Server 2019+) |
 | PostgreSQL, SQL Server → MariaDB (9.1.0) | `UUID`, `UNIQUEIDENTIFIER` | `CHAR(36)` | `UUID` (MariaDB 10.7+; MySQL no lo tiene) |
 | PostgreSQL → MariaDB/MySQL (9.1.0) | `JSONB` | `LONGTEXT` | `JSON` (MariaDB 10.2+, MySQL 5.7+) |
+| PostgreSQL, MariaDB/MySQL → SQL Server (9.7.0) | `TEXT`, `MEDIUMTEXT`, `LONGTEXT`, `CHARACTER VARYING` sin longitud | `NVARCHAR(MAX)` | `NVARCHAR(450)` (admite clave e índice) |
+| PostgreSQL → MariaDB/MySQL (9.7.0) | `TEXT`, `CHARACTER VARYING` sin longitud | `LONGTEXT` | `VARCHAR(255)` (admite clave primaria y, en MySQL, índice) |
 | PostgreSQL, MariaDB/MySQL → SQL Server (9.1.0) | `JSON`, `JSONB` | `NVARCHAR(MAX)` | `JSON` (SQL Server 2025) |
 | PostgreSQL, SQL Server → Oracle (9.1.0) | `BOOLEAN`, `BIT` | `NUMBER(1,0)` | `BOOLEAN` (Oracle 23ai) |
 | MariaDB/MySQL → PostgreSQL (9.1.0) | `TINYINT(1)` | `SMALLINT` | `BOOLEAN` (si la columna solo guarda 0 y 1) |
@@ -324,6 +326,29 @@ plan.frontier   # tablas de fuera unidas por FK a las del plan: ['AUX_PAIS', ...
 - Si no casa ninguna tabla ni vista, `plan()` lanza `ValueError`.
 - `to_dict()`/`from_dict()` conservan el filtro (`plan.table_filter`) y la frontera (`plan.frontier`).
 
+**Qué se adapta además de los tipos (9.7.0).** Lo que el destino admite se traduce; lo demás se avisa (§4), nunca se
+pierde en silencio:
+
+| Elemento | Hacia el destino | Si no hay equivalente |
+|---|---|---|
+| Índice parcial (`WHERE`) | Entre PostgreSQL y SQL Server, con comparaciones, `IS [NOT] NULL`, `IN` y `AND` | Único: no se crea y queda comentado en el script. No único: se crea sobre toda la tabla |
+| Orden `DESC` | Todos | — |
+| Columnas `INCLUDE` | PostgreSQL y SQL Server | Se quitan |
+| Índice `FULLTEXT`, `GIN`, `BITMAP`… o con prefijo (`c(10)`) | — | Índice normal sobre la columna entera |
+| Inicio e incremento del autoincremental | Todos; MySQL y MariaDB, solo el inicio | Incremento 1 |
+| `CHECK` | Comparaciones, `IS [NOT] NULL`, `IN`, `BETWEEN`, `AND`, `OR` y `+ - *` | No se crea |
+| Columna calculada | `+ - *` sobre columnas numéricas normales | Columna normal, sin fórmula |
+| UUID nuevo y hora UTC como `DEFAULT` | La función de cada motor | — |
+| Otro `DEFAULT` con funciones | — | Sin `DEFAULT` |
+| `ON UPDATE CURRENT_TIMESTAMP` | Entre MySQL y MariaDB | No se migra |
+
+- Las expresiones se reconstruyen con sqlglot (extra `migrate`): el texto del origen no se copia al DDL. Sin sqlglot, los
+  índices parciales, los `CHECK` y las columnas calculadas siguen la última columna de la tabla.
+- Un `CHECK` sobre textos solo se traduce si el destino no va a rechazar por mayúsculas o acentos filas válidas en el
+  origen: `estado = 'A'` pasa de PostgreSQL a MySQL, pero no al revés.
+- El destino calcula el valor de una columna calculada: no se puede insertar. El volcado (`dump`) ya la excluye.
+- Sin su `DEFAULT`, un `INSERT` que no incluya una columna `NOT NULL` falla. El aviso lo indica.
+
 ### 3.4 Exportar el DDL (o ejecutarlo)
 
 ```python
@@ -347,6 +372,25 @@ falla, lanza `MigrationStatementError` (subclase de `DatabaseOperationError`, 4.
 las anteriores quedan aplicadas. Con `stop_on_error=False` la registra en `ExecutionResult.failures` y sigue; antes de
 ejecutar, `plan.check_target(target)` detecta los objetos que ya existen en el destino y `plan.execute(None,
 dry_run=True)` comprueba el plan sin conectar.
+
+**Validar todos los objetos antes de ejecutar (9.7.0).** `validate_objects=True` comprueba también tablas, índices,
+claves y comentarios:
+
+```python
+check = plan.check_target(target, validate_views=True, validate_objects=True)
+for fallo in check.objects:
+    print(fallo.statement, "→", fallo.error)
+check.ok        # False con conflictos, vistas inválidas u objetos rechazados
+check.partial   # True si no se pudo comprobar todo
+```
+
+| Destino | Qué hace |
+|---|---|
+| PostgreSQL y SQL Server | Crea todo en una transacción que se deshace. No toca las tablas que ya existen y espera como mucho 5 segundos por un bloqueo |
+| MySQL, MariaDB y Oracle | Su DDL no se puede deshacer: no crea nada. Solo comprueba las reglas conocidas (tipos largos en claves e índices, tamaño de fila), y `check.partial` es `True` |
+
+Algunos errores de SQL Server deshacen la transacción entera. En ese caso se empieza otra sin la sentencia rechazada,
+hasta 10 veces; si hay más, `check.partial` es `True`.
 
 ### 3.5 Vistas: reescritura al dialecto destino
 
@@ -445,12 +489,13 @@ Cada aviso (`MigrationWarning`) indica **qué** es con `category` y, cuando trat
 | `VIEW` | Vistas (reescritura, construcciones sin traducción) | — |
 | `ROUTINE` | Procedimientos, funciones y packages | — |
 | `COMMENT` | Comentario recortado al límite del destino (MySQL/MariaDB 1024/2048 caracteres, Oracle 4000 bytes, SQL Server 7500 bytes), o comentario de vista que MySQL/MariaDB no pueden guardar | — |
-| `TABLE` | Tabla sin columnas activas (`ERROR`: `execute()` no empieza) | — |
+| `TABLE` | Tabla sin columnas activas (`ERROR`: `execute()` no empieza), `CHECK`, columnas calculadas e intercalación que no se migran | — |
 
 `target_type` es el tipo destino en `TYPE`, el nombre nuevo en `IDENTIFIER` y una etiqueta legible en el resto
 (`"VIEW (reescrita)"`, `"(no body)"`…), cuyo texto puede cambiar. Para filtrar esos avisos en código, usa `code`
 (desde 0.22.0): un subtipo estable dentro de la categoría. Los avisos de tipos e identificadores no llevan código
-(`None`), salvo `TYPE_OVERRIDDEN`, `TYPE_CHOICE_AVAILABLE` y `ORACLE_LENGTH_EXCEEDED`.
+(`None`), salvo `TYPE_OVERRIDDEN`, `TYPE_CHOICE_AVAILABLE`, `ORACLE_LENGTH_EXCEEDED`, `TEXT_KEY_UNSUPPORTED` y
+`TIME_RANGE_REDUCED`.
 
 | `code` | `category` | Qué indica |
 |---|---|---|
@@ -482,6 +527,22 @@ Cada aviso (`MigrationWarning`) indica **qué** es con `category` y, cuando trat
 | `COMMENT_TRUNCATED` | `COMMENT` | Comentario recortado al límite del destino |
 | `VIEW_COMMENT_UNSUPPORTED` | `COMMENT` | Comentario de vista que MySQL/MariaDB no guardan |
 | `TABLE_NO_COLUMNS` | `TABLE` | Tabla sin columnas activas (`ERROR`) |
+| `CHECK_SKIPPED` | `TABLE` | `CHECK` sin traducción, que no se crean |
+| `GENERATED_COLUMN_FLATTENED` | `TABLE` | Columnas calculadas que pasan a columnas normales |
+| `COLLATION_LOST` | `TABLE` | Columnas con intercalación propia, que toman la del destino |
+| `IDENTITY_SEED_LOST` | `AUTO_INCREMENT` | Inicio menor que 1 o incremento distinto de 1 hacia MySQL/MariaDB |
+| `ON_UPDATE_LOST` | `DEFAULT` | `ON UPDATE CURRENT_TIMESTAMP` fuera de MySQL y MariaDB |
+| `DEFAULT_EXPRESSION_SKIPPED` | `DEFAULT` | `DEFAULT` sin equivalente, omitido |
+| `INDEX_PREDICATE_TRANSLATED` | `INDEX` | Condición de un índice parcial reescrita para el destino (`INFO`) |
+| `INDEX_PREDICATE_LOST` | `INDEX` | Condición sin equivalente: el índice único no se crea; el no único cubre toda la tabla |
+| `INDEX_METHOD_LOST` | `INDEX` | `FULLTEXT`, `GIN`, `BITMAP`… que pasa a índice normal |
+| `INDEX_PREFIX_LOST` | `INDEX` | Prefijo de MySQL/MariaDB que pasa a la columna entera |
+| `INDEX_INCLUDE_LOST` | `INDEX` | Columnas `INCLUDE` en un destino que no las tiene |
+| `TEXT_KEY_UNSUPPORTED` | `TYPE` | Clave o índice sobre un tipo que el destino no admite en ellos: esa sentencia fallará. MariaDB solo los rechaza en claves primarias y foráneas. Elige un tipo con longitud con `column_overrides` |
+| `TIME_RANGE_REDUCED` | `TYPE` | `TIME` de MySQL/MariaDB (de −838 a 838 horas) hacia una hora del día |
+
+Los códigos de la 9.7.0 (de `CHECK_SKIPPED` en adelante) salen una vez por tabla, con `column=None` y todos los elementos
+afectados en `proposals`. Son `WARNING`, salvo el indicado: no impiden `execute()`.
 
 ```python
 tipos = [w for w in plan.warnings if w.category == "TYPE"]

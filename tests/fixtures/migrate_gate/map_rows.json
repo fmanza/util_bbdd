@@ -8503,7 +8503,7 @@
    "ref": "7e7269fbfccf"
   },
   "mariadb>sqlserver T_LONGTEXT {'char_length': 4294967295}": {
-   "ref": "ce522da0438e"
+   "ref": "32f79eca3ccf"
   },
   "mariadb>sqlserver T_MEDIUMBLOB {'char_length': 16777215}": {
    "ref": "7e7269fbfccf"
@@ -8518,7 +8518,7 @@
    "ref": "b0eee19158f6"
   },
   "mariadb>sqlserver T_MEDIUMTEXT {'char_length': 16777215}": {
-   "ref": "eb5a99954eb5"
+   "ref": "c98afb5ee9ba"
   },
   "mariadb>sqlserver T_NUMERIC {'check_values': ['0', '1']}": {
    "ref": "210273e721e2"
@@ -8944,7 +8944,7 @@
    "ref": "3236f42fd269"
   },
   "mariadb>sqlserver T_TEXT {'char_length': 65535}": {
-   "ref": "77d55a3dd34c"
+   "ref": "b0c62c801363"
   },
   "mariadb>sqlserver T_TIME {'fractional_precision': 0}": {
    "ref": "6ac7b57667af"
@@ -17623,7 +17623,7 @@
    "ref": "7e7269fbfccf"
   },
   "mysql>sqlserver T_LONGTEXT {'char_length': 4294967295}": {
-   "ref": "ce522da0438e"
+   "ref": "32f79eca3ccf"
   },
   "mysql>sqlserver T_MEDIUMBLOB {'char_length': 16777215}": {
    "ref": "7e7269fbfccf"
@@ -17638,7 +17638,7 @@
    "ref": "b0eee19158f6"
   },
   "mysql>sqlserver T_MEDIUMTEXT {'char_length': 16777215}": {
-   "ref": "eb5a99954eb5"
+   "ref": "c98afb5ee9ba"
   },
   "mysql>sqlserver T_NUMERIC {'check_values': ['0', '1']}": {
    "ref": "210273e721e2"
@@ -18064,7 +18064,7 @@
    "ref": "3236f42fd269"
   },
   "mysql>sqlserver T_TEXT {'char_length': 65535}": {
-   "ref": "77d55a3dd34c"
+   "ref": "b0c62c801363"
   },
   "mysql>sqlserver T_TIME {'fractional_precision': 0}": {
    "ref": "6ac7b57667af"
@@ -18241,7 +18241,7 @@
    "ref": "a824d2e664c4"
   },
   "oracle>mariadb (huella)": {
-   "ref": "2d9edec9fcc4"
+   "ref": "a78c7de5af1c"
   },
   "oracle>mariadb T_BFILE {'check_values': ['0', '1']}": {
    "ref": "0589f4ba3f30"
@@ -18508,7 +18508,7 @@
    "ref": "90f46f72ad42"
   },
   "oracle>mariadb T_DECIMAL {'precision': 5, 'scale': -2}": {
-   "ref": "eb2db43fca73"
+   "ref": "bc87fdd2889f"
   },
   "oracle>mariadb T_DECIMAL {'precision': 5, 'scale': 0, 'display_width': 6}": {
    "ref": "75dea078bed8"
@@ -19957,7 +19957,7 @@
    "ref": "90f46f72ad42"
   },
   "oracle>mariadb T_NUMERIC {'precision': 5, 'scale': -2}": {
-   "ref": "eb2db43fca73"
+   "ref": "bc87fdd2889f"
   },
   "oracle>mariadb T_NUMERIC {'precision': 5, 'scale': 0, 'display_width': 6}": {
    "ref": "75dea078bed8"
@@ -20965,7 +20965,7 @@
    "ref": "1ed0830ac8de"
   },
   "oracle>mysql (huella)": {
-   "ref": "3ce39adb4928"
+   "ref": "5ec601046597"
   },
   "oracle>mysql T_BFILE {'check_values': ['0', '1']}": {
    "ref": "0589f4ba3f30"
@@ -21232,7 +21232,7 @@
    "ref": "90f46f72ad42"
   },
   "oracle>mysql T_DECIMAL {'precision': 5, 'scale': -2}": {
-   "ref": "eb2db43fca73"
+   "ref": "bc87fdd2889f"
   },
   "oracle>mysql T_DECIMAL {'precision': 5, 'scale': 0, 'display_width': 6}": {
    "ref": "75dea078bed8"
@@ -22681,7 +22681,7 @@
    "ref": "90f46f72ad42"
   },
   "oracle>mysql T_NUMERIC {'precision': 5, 'scale': -2}": {
-   "ref": "eb2db43fca73"
+   "ref": "bc87fdd2889f"
   },
   "oracle>mysql T_NUMERIC {'precision': 5, 'scale': 0, 'display_width': 6}": {
    "ref": "75dea078bed8"
@@ -23689,7 +23689,7 @@
    "ref": "1ed0830ac8de"
   },
   "oracle>postgresql (huella)": {
-   "ref": "1ad57e7925da"
+   "ref": "850381e4fb77"
   },
   "oracle>postgresql T_BFILE {'check_values': ['0', '1']}": {
    "ref": "7696b9bdd0f2"
@@ -23956,7 +23956,7 @@
    "ref": "7fd73aa607c0"
   },
   "oracle>postgresql T_DECIMAL {'precision': 5, 'scale': -2}": {
-   "ref": "49c2d848a9c8"
+   "ref": "28d8809a21b6"
   },
   "oracle>postgresql T_DECIMAL {'precision': 5, 'scale': 0, 'display_width': 6}": {
    "ref": "98925e249982"
@@ -25405,7 +25405,7 @@
    "ref": "7fd73aa607c0"
   },
   "oracle>postgresql T_NUMERIC {'precision': 5, 'scale': -2}": {
-   "ref": "49c2d848a9c8"
+   "ref": "28d8809a21b6"
   },
   "oracle>postgresql T_NUMERIC {'precision': 5, 'scale': 0, 'display_width': 6}": {
    "ref": "98925e249982"
@@ -26413,7 +26413,7 @@
    "ref": "ca190da27de8"
   },
   "oracle>sqlserver (huella)": {
-   "ref": "cf49dbf3cf1d"
+   "ref": "f36ca99240ba"
   },
   "oracle>sqlserver T_BFILE {'check_values': ['0', '1']}": {
    "ref": "67d062e0ee4c"
@@ -26680,7 +26680,7 @@
    "ref": "90f46f72ad42"
   },
   "oracle>sqlserver T_DECIMAL {'precision': 5, 'scale': -2}": {
-   "ref": "eb2db43fca73"
+   "ref": "bc87fdd2889f"
   },
   "oracle>sqlserver T_DECIMAL {'precision': 5, 'scale': 0, 'display_width': 6}": {
    "ref": "75dea078bed8"
@@ -28129,7 +28129,7 @@
    "ref": "7fd73aa607c0"
   },
   "oracle>sqlserver T_NUMERIC {'precision': 5, 'scale': -2}": {
-   "ref": "49c2d848a9c8"
+   "ref": "28d8809a21b6"
   },
   "oracle>sqlserver T_NUMERIC {'precision': 5, 'scale': 0, 'display_width': 6}": {
    "ref": "98925e249982"
@@ -29446,16 +29446,16 @@
    "ref": "dc762a573fb6"
   },
   "postgresql>mariadb T_CHARACTER_VARYING {'check_values': ['0', '1']}": {
-   "ref": "d4fbdc9287d5"
+   "ref": "a9c92e2422b5"
   },
   "postgresql>mariadb T_CHARACTER_VARYING {'is_primary_key': True, 'char_length': 36}": {
    "ref": "7ea135703585"
   },
   "postgresql>mariadb T_CHARACTER_VARYING {'is_primary_key': True}": {
-   "ref": "d4fbdc9287d5"
+   "ref": "7db1a7039d31"
   },
   "postgresql>mariadb T_CHARACTER_VARYING {}": {
-   "ref": "d4fbdc9287d5"
+   "ref": "e63537c6377a"
   },
   "postgresql>mariadb T_CIDR {'check_values': ['0', '1']}": {
    "ref": "c912ddc1c047"
@@ -29812,13 +29812,13 @@
    "ref": "3236f42fd269"
   },
   "postgresql>mariadb T_TEXT {'check_values': ['0', '1']}": {
-   "ref": "d4fbdc9287d5"
+   "ref": "eacbc00c5ffc"
   },
   "postgresql>mariadb T_TEXT {'is_primary_key': True}": {
-   "ref": "d4fbdc9287d5"
+   "ref": "de25f60d41b4"
   },
   "postgresql>mariadb T_TEXT {}": {
-   "ref": "d4fbdc9287d5"
+   "ref": "e3a8dddd95f6"
   },
   "postgresql>mariadb T_TIMESTAMP_WITHOUT_TIME_ZONE {'fractional_precision': 0}": {
    "ref": "71571f50d6b6"
@@ -30211,16 +30211,16 @@
    "ref": "dc762a573fb6"
   },
   "postgresql>mysql T_CHARACTER_VARYING {'check_values': ['0', '1']}": {
-   "ref": "d4fbdc9287d5"
+   "ref": "a9c92e2422b5"
   },
   "postgresql>mysql T_CHARACTER_VARYING {'is_primary_key': True, 'char_length': 36}": {
    "ref": "7ea135703585"
   },
   "postgresql>mysql T_CHARACTER_VARYING {'is_primary_key': True}": {
-   "ref": "d4fbdc9287d5"
+   "ref": "7db1a7039d31"
   },
   "postgresql>mysql T_CHARACTER_VARYING {}": {
-   "ref": "d4fbdc9287d5"
+   "ref": "e63537c6377a"
   },
   "postgresql>mysql T_CIDR {'check_values': ['0', '1']}": {
    "ref": "c912ddc1c047"
@@ -30577,13 +30577,13 @@
    "ref": "3236f42fd269"
   },
   "postgresql>mysql T_TEXT {'check_values': ['0', '1']}": {
-   "ref": "d4fbdc9287d5"
+   "ref": "eacbc00c5ffc"
   },
   "postgresql>mysql T_TEXT {'is_primary_key': True}": {
-   "ref": "d4fbdc9287d5"
+   "ref": "de25f60d41b4"
   },
   "postgresql>mysql T_TEXT {}": {
-   "ref": "d4fbdc9287d5"
+   "ref": "e3a8dddd95f6"
   },
   "postgresql>mysql T_TIMESTAMP_WITHOUT_TIME_ZONE {'fractional_precision': 0}": {
    "ref": "71571f50d6b6"
@@ -31741,16 +31741,16 @@
    "ref": "431e33b1a067"
   },
   "postgresql>sqlserver T_CHARACTER_VARYING {'check_values': ['0', '1']}": {
-   "ref": "e15af4ba0f96"
+   "ref": "e68c4ca99d96"
   },
   "postgresql>sqlserver T_CHARACTER_VARYING {'is_primary_key': True, 'char_length': 36}": {
    "ref": "8e8dfebe5550"
   },
   "postgresql>sqlserver T_CHARACTER_VARYING {'is_primary_key': True}": {
-   "ref": "410ba3cc5690"
+   "ref": "6edc0556b4f2"
   },
   "postgresql>sqlserver T_CHARACTER_VARYING {}": {
-   "ref": "dc153b3b83d3"
+   "ref": "59d731c18840"
   },
   "postgresql>sqlserver T_CIDR {'check_values': ['0', '1']}": {
    "ref": "10a833c8295a"
@@ -32107,13 +32107,13 @@
    "ref": "3236f42fd269"
   },
   "postgresql>sqlserver T_TEXT {'check_values': ['0', '1']}": {
-   "ref": "cd1af5744190"
+   "ref": "0fb97ef054d4"
   },
   "postgresql>sqlserver T_TEXT {'is_primary_key': True}": {
-   "ref": "a237cf4f4c1c"
+   "ref": "22492d77d51f"
   },
   "postgresql>sqlserver T_TEXT {}": {
-   "ref": "ca7a5ac4167b"
+   "ref": "d4423793dca3"
   },
   "postgresql>sqlserver T_TIMESTAMP_WITHOUT_TIME_ZONE {'fractional_precision': 0}": {
    "ref": "0f47a01f0415"
@@ -36940,6 +36940,28 @@
     }
    ]
   },
+  "0fb97ef054d4": {
+   "ddl_comment": null,
+   "omit": false,
+   "target_type": "NVARCHAR(MAX)",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": "TYPE_CHOICE_AVAILABLE",
+     "column": "C079",
+     "message": "TEXT admite otro tipo destino con column_overrides (VARCHAR(MAX) ocupa la mitad con texto latino, pero solo conserva todos los caracteres con una collation *_UTF8 (SQL Server 2019+) en la base de datos o en sql_server_collation; NVARCHAR(450) admite clave, índice y DISTINCT rápido (el máximo de una clave, 900 bytes), pero rechaza al cargar los valores de más de 450 caracteres)",
+     "proposals": [
+      "NVARCHAR(MAX)",
+      "VARCHAR(MAX)",
+      "NVARCHAR(450)"
+     ],
+     "severity": "INFO",
+     "source_type": "TEXT",
+     "table": "T_TEXT",
+     "target_type": "NVARCHAR(MAX)"
+    }
+   ]
+  },
   "101153db419b": {
    "ddl_comment": "-- AVISO: INTERVAL YEAR TO MONTH → VARCHAR(30) [A] | INT meses [B]",
    "omit": false,
@@ -38337,7 +38359,6 @@
     }
    ]
   },
-  "1ad57e7925da": "5e6ec64b4bd285238309a768c01876021269505ca72ed7a7d7f6e328e23ab663",
   "1ae8b30c2628": {
    "ddl_comment": "-- AVISO: XML → CLOB [A] | XMLType Oracle 12c+ [B]",
    "omit": false,
@@ -39492,6 +39513,28 @@
      "source_type": "VARCHAR",
      "table": "T_VARCHAR",
      "target_type": "NVARCHAR(3000)"
+    }
+   ]
+  },
+  "22492d77d51f": {
+   "ddl_comment": null,
+   "omit": false,
+   "target_type": "NVARCHAR(MAX)",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": "TYPE_CHOICE_AVAILABLE",
+     "column": "C080",
+     "message": "TEXT admite otro tipo destino con column_overrides (VARCHAR(MAX) ocupa la mitad con texto latino, pero solo conserva todos los caracteres con una collation *_UTF8 (SQL Server 2019+) en la base de datos o en sql_server_collation; NVARCHAR(450) admite clave, índice y DISTINCT rápido (el máximo de una clave, 900 bytes), pero rechaza al cargar los valores de más de 450 caracteres)",
+     "proposals": [
+      "NVARCHAR(MAX)",
+      "VARCHAR(MAX)",
+      "NVARCHAR(450)"
+     ],
+     "severity": "INFO",
+     "source_type": "TEXT",
+     "table": "T_TEXT",
+     "target_type": "NVARCHAR(MAX)"
     }
    ]
   },
@@ -41487,7 +41530,6 @@
     }
    ]
   },
-  "2d9edec9fcc4": "d4623308d5d2b722435353f0e34ea150590201c99b155cce33e066f556946d70",
   "2da0f284cb67": {
    "ddl_comment": null,
    "omit": false,
@@ -42124,6 +42166,28 @@
    "omit": false,
    "target_type": "VARCHAR(2000)",
    "warnings": []
+  },
+  "32f79eca3ccf": {
+   "ddl_comment": null,
+   "omit": false,
+   "target_type": "NVARCHAR(MAX)",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": "TYPE_CHOICE_AVAILABLE",
+     "column": "C023",
+     "message": "LONGTEXT admite otro tipo destino con column_overrides (VARCHAR(MAX) ocupa la mitad con texto latino, pero solo conserva todos los caracteres con una collation *_UTF8 (SQL Server 2019+) en la base de datos o en sql_server_collation; NVARCHAR(450) admite clave, índice y DISTINCT rápido (el máximo de una clave, 900 bytes), pero rechaza al cargar los valores de más de 450 caracteres)",
+     "proposals": [
+      "NVARCHAR(MAX)",
+      "VARCHAR(MAX)",
+      "NVARCHAR(450)"
+     ],
+     "severity": "INFO",
+     "source_type": "LONGTEXT",
+     "table": "T_LONGTEXT",
+     "target_type": "NVARCHAR(MAX)"
+    }
+   ]
   },
   "3336c3dd3a9f": {
    "ddl_comment": "-- AVISO: DATETIMEOFFSET → TIMESTAMP WITH TIME ZONE; verificar preservación de offset",
@@ -43732,7 +43796,6 @@
     }
    ]
   },
-  "3ce39adb4928": "da06828896d60027014db295845a5d49601fcad16c097adcfe00e6bc75e41561",
   "3d216cfe4cf0": {
    "ddl_comment": null,
    "omit": false,
@@ -44242,27 +44305,6 @@
      "source_type": "BOOLEAN",
      "table": "T_BOOLEAN",
      "target_type": "NUMBER(1,0)"
-    }
-   ]
-  },
-  "410ba3cc5690": {
-   "ddl_comment": null,
-   "omit": false,
-   "target_type": "NVARCHAR(MAX)",
-   "warnings": [
-    {
-     "category": "TYPE",
-     "code": "TYPE_CHOICE_AVAILABLE",
-     "column": "C080",
-     "message": "CHARACTER VARYING admite otro tipo destino con column_overrides (VARCHAR(MAX) ocupa la mitad con texto latino, pero solo conserva todos los caracteres con una collation *_UTF8 (SQL Server 2019+) en la base de datos o en sql_server_collation)",
-     "proposals": [
-      "NVARCHAR(MAX)",
-      "VARCHAR(MAX)"
-     ],
-     "severity": "INFO",
-     "source_type": "CHARACTER VARYING",
-     "table": "T_CHARACTER_VARYING",
-     "target_type": "NVARCHAR(MAX)"
     }
    ]
   },
@@ -47613,6 +47655,28 @@
     }
    ]
   },
+  "59d731c18840": {
+   "ddl_comment": null,
+   "omit": false,
+   "target_type": "NVARCHAR(MAX)",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": "TYPE_CHOICE_AVAILABLE",
+     "column": "C001",
+     "message": "CHARACTER VARYING admite otro tipo destino con column_overrides (VARCHAR(MAX) ocupa la mitad con texto latino, pero solo conserva todos los caracteres con una collation *_UTF8 (SQL Server 2019+) en la base de datos o en sql_server_collation; NVARCHAR(450) admite clave, índice y DISTINCT rápido (el máximo de una clave, 900 bytes), pero rechaza al cargar los valores de más de 450 caracteres)",
+     "proposals": [
+      "NVARCHAR(MAX)",
+      "VARCHAR(MAX)",
+      "NVARCHAR(450)"
+     ],
+     "severity": "INFO",
+     "source_type": "CHARACTER VARYING",
+     "table": "T_CHARACTER_VARYING",
+     "target_type": "NVARCHAR(MAX)"
+    }
+   ]
+  },
   "59ee434e34d5": {
    "ddl_comment": null,
    "omit": false,
@@ -48056,6 +48120,7 @@
     }
    ]
   },
+  "5ec601046597": "deb029d87aa2eeb0fad298022a7d68cd43334f18cda725b90225d7043aa69f05",
   "5ef0bd3db3a4": {
    "ddl_comment": null,
    "omit": false,
@@ -50561,6 +50626,28 @@
     }
    ]
   },
+  "6edc0556b4f2": {
+   "ddl_comment": null,
+   "omit": false,
+   "target_type": "NVARCHAR(MAX)",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": "TYPE_CHOICE_AVAILABLE",
+     "column": "C080",
+     "message": "CHARACTER VARYING admite otro tipo destino con column_overrides (VARCHAR(MAX) ocupa la mitad con texto latino, pero solo conserva todos los caracteres con una collation *_UTF8 (SQL Server 2019+) en la base de datos o en sql_server_collation; NVARCHAR(450) admite clave, índice y DISTINCT rápido (el máximo de una clave, 900 bytes), pero rechaza al cargar los valores de más de 450 caracteres)",
+     "proposals": [
+      "NVARCHAR(MAX)",
+      "VARCHAR(MAX)",
+      "NVARCHAR(450)"
+     ],
+     "severity": "INFO",
+     "source_type": "CHARACTER VARYING",
+     "table": "T_CHARACTER_VARYING",
+     "target_type": "NVARCHAR(MAX)"
+    }
+   ]
+  },
   "6efabbd30810": {
    "ddl_comment": null,
    "omit": false,
@@ -51732,27 +51819,6 @@
     }
    ]
   },
-  "77d55a3dd34c": {
-   "ddl_comment": null,
-   "omit": false,
-   "target_type": "NVARCHAR(MAX)",
-   "warnings": [
-    {
-     "category": "TYPE",
-     "code": "TYPE_CHOICE_AVAILABLE",
-     "column": "C020",
-     "message": "TEXT admite otro tipo destino con column_overrides (VARCHAR(MAX) ocupa la mitad con texto latino, pero solo conserva todos los caracteres con una collation *_UTF8 (SQL Server 2019+) en la base de datos o en sql_server_collation)",
-     "proposals": [
-      "NVARCHAR(MAX)",
-      "VARCHAR(MAX)"
-     ],
-     "severity": "INFO",
-     "source_type": "TEXT",
-     "table": "T_TEXT",
-     "target_type": "NVARCHAR(MAX)"
-    }
-   ]
-  },
   "77dc319c1b27": {
    "ddl_comment": null,
    "omit": false,
@@ -52550,6 +52616,27 @@
      "source_type": "JSON",
      "table": "T_JSON",
      "target_type": "CLOB"
+    }
+   ]
+  },
+  "7db1a7039d31": {
+   "ddl_comment": null,
+   "omit": false,
+   "target_type": "LONGTEXT",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": "TYPE_CHOICE_AVAILABLE",
+     "column": "C080",
+     "message": "CHARACTER VARYING admite otro tipo destino con column_overrides (LONGTEXT no se puede usar en la clave primaria ni, en MySQL, en un índice; VARCHAR(255) sí, pero rechaza al cargar los valores de más de 255 caracteres)",
+     "proposals": [
+      "LONGTEXT",
+      "VARCHAR(255)"
+     ],
+     "severity": "INFO",
+     "source_type": "CHARACTER VARYING",
+     "table": "T_CHARACTER_VARYING",
+     "target_type": "LONGTEXT"
     }
    ]
   },
@@ -53906,6 +53993,7 @@
     }
    ]
   },
+  "850381e4fb77": "00c8b0db8575af5e6d79ce0c3b064d0f76a0964b81f9438b5428ab1af9ab497f",
   "850f77b2e245": {
    "ddl_comment": null,
    "omit": false,
@@ -58064,27 +58152,6 @@
     }
    ]
   },
-  "a237cf4f4c1c": {
-   "ddl_comment": null,
-   "omit": false,
-   "target_type": "NVARCHAR(MAX)",
-   "warnings": [
-    {
-     "category": "TYPE",
-     "code": "TYPE_CHOICE_AVAILABLE",
-     "column": "C080",
-     "message": "TEXT admite otro tipo destino con column_overrides (VARCHAR(MAX) ocupa la mitad con texto latino, pero solo conserva todos los caracteres con una collation *_UTF8 (SQL Server 2019+) en la base de datos o en sql_server_collation)",
-     "proposals": [
-      "NVARCHAR(MAX)",
-      "VARCHAR(MAX)"
-     ],
-     "severity": "INFO",
-     "source_type": "TEXT",
-     "table": "T_TEXT",
-     "target_type": "NVARCHAR(MAX)"
-    }
-   ]
-  },
   "a25648d91a4d": {
    "ddl_comment": "-- AVISO: OID → NUMBER(10,0); OID es identificador interno de PostgreSQL",
    "omit": false,
@@ -58740,6 +58807,7 @@
     }
    ]
   },
+  "a78c7de5af1c": "d0255c5e1c0abec0811c89aece2aa5ce3538efd4c81ea6041ef9c14088bca992",
   "a7c9241ceacf": {
    "ddl_comment": null,
    "omit": false,
@@ -59003,6 +59071,27 @@
      "source_type": "GEOMETRY",
      "table": "T_GEOMETRY",
      "target_type": "CLOB"
+    }
+   ]
+  },
+  "a9c92e2422b5": {
+   "ddl_comment": null,
+   "omit": false,
+   "target_type": "LONGTEXT",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": "TYPE_CHOICE_AVAILABLE",
+     "column": "C079",
+     "message": "CHARACTER VARYING admite otro tipo destino con column_overrides (LONGTEXT no se puede usar en la clave primaria ni, en MySQL, en un índice; VARCHAR(255) sí, pero rechaza al cargar los valores de más de 255 caracteres)",
+     "proposals": [
+      "LONGTEXT",
+      "VARCHAR(255)"
+     ],
+     "severity": "INFO",
+     "source_type": "CHARACTER VARYING",
+     "table": "T_CHARACTER_VARYING",
+     "target_type": "LONGTEXT"
     }
    ]
   },
@@ -60088,6 +60177,28 @@
      "source_type": "INTERVAL DAY TO SECOND",
      "table": "T_INTERVAL_DAY_TO_SECOND",
      "target_type": "INTERVAL"
+    }
+   ]
+  },
+  "b0c62c801363": {
+   "ddl_comment": null,
+   "omit": false,
+   "target_type": "NVARCHAR(MAX)",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": "TYPE_CHOICE_AVAILABLE",
+     "column": "C020",
+     "message": "TEXT admite otro tipo destino con column_overrides (VARCHAR(MAX) ocupa la mitad con texto latino, pero solo conserva todos los caracteres con una collation *_UTF8 (SQL Server 2019+) en la base de datos o en sql_server_collation; NVARCHAR(450) admite clave, índice y DISTINCT rápido (el máximo de una clave, 900 bytes), pero rechaza al cargar los valores de más de 450 caracteres)",
+     "proposals": [
+      "NVARCHAR(MAX)",
+      "VARCHAR(MAX)",
+      "NVARCHAR(450)"
+     ],
+     "severity": "INFO",
+     "source_type": "TEXT",
+     "table": "T_TEXT",
+     "target_type": "NVARCHAR(MAX)"
     }
    ]
   },
@@ -63550,6 +63661,28 @@
     }
    ]
   },
+  "c98afb5ee9ba": {
+   "ddl_comment": null,
+   "omit": false,
+   "target_type": "NVARCHAR(MAX)",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": "TYPE_CHOICE_AVAILABLE",
+     "column": "C022",
+     "message": "MEDIUMTEXT admite otro tipo destino con column_overrides (VARCHAR(MAX) ocupa la mitad con texto latino, pero solo conserva todos los caracteres con una collation *_UTF8 (SQL Server 2019+) en la base de datos o en sql_server_collation; NVARCHAR(450) admite clave, índice y DISTINCT rápido (el máximo de una clave, 900 bytes), pero rechaza al cargar los valores de más de 450 caracteres)",
+     "proposals": [
+      "NVARCHAR(MAX)",
+      "VARCHAR(MAX)",
+      "NVARCHAR(450)"
+     ],
+     "severity": "INFO",
+     "source_type": "MEDIUMTEXT",
+     "table": "T_MEDIUMTEXT",
+     "target_type": "NVARCHAR(MAX)"
+    }
+   ]
+  },
   "c9a116b3541b": {
    "ddl_comment": null,
    "omit": false,
@@ -63731,27 +63864,6 @@
      "source_type": "INTERVAL YEAR TO MONTH",
      "table": "T_INTERVAL_YEAR_TO_MONTH",
      "target_type": "VARCHAR(30)"
-    }
-   ]
-  },
-  "ca7a5ac4167b": {
-   "ddl_comment": null,
-   "omit": false,
-   "target_type": "NVARCHAR(MAX)",
-   "warnings": [
-    {
-     "category": "TYPE",
-     "code": "TYPE_CHOICE_AVAILABLE",
-     "column": "C001",
-     "message": "TEXT admite otro tipo destino con column_overrides (VARCHAR(MAX) ocupa la mitad con texto latino, pero solo conserva todos los caracteres con una collation *_UTF8 (SQL Server 2019+) en la base de datos o en sql_server_collation)",
-     "proposals": [
-      "NVARCHAR(MAX)",
-      "VARCHAR(MAX)"
-     ],
-     "severity": "INFO",
-     "source_type": "TEXT",
-     "table": "T_TEXT",
-     "target_type": "NVARCHAR(MAX)"
     }
    ]
   },
@@ -63995,27 +64107,6 @@
    "target_type": "NUMBER(9,0)",
    "warnings": []
   },
-  "cd1af5744190": {
-   "ddl_comment": null,
-   "omit": false,
-   "target_type": "NVARCHAR(MAX)",
-   "warnings": [
-    {
-     "category": "TYPE",
-     "code": "TYPE_CHOICE_AVAILABLE",
-     "column": "C079",
-     "message": "TEXT admite otro tipo destino con column_overrides (VARCHAR(MAX) ocupa la mitad con texto latino, pero solo conserva todos los caracteres con una collation *_UTF8 (SQL Server 2019+) en la base de datos o en sql_server_collation)",
-     "proposals": [
-      "NVARCHAR(MAX)",
-      "VARCHAR(MAX)"
-     ],
-     "severity": "INFO",
-     "source_type": "TEXT",
-     "table": "T_TEXT",
-     "target_type": "NVARCHAR(MAX)"
-    }
-   ]
-  },
   "cd4292a5df61": {
    "ddl_comment": null,
    "omit": false,
@@ -64162,27 +64253,6 @@
      "source_type": "VARCHAR",
      "table": "T_VARCHAR",
      "target_type": "NVARCHAR(255)"
-    }
-   ]
-  },
-  "ce522da0438e": {
-   "ddl_comment": null,
-   "omit": false,
-   "target_type": "NVARCHAR(MAX)",
-   "warnings": [
-    {
-     "category": "TYPE",
-     "code": "TYPE_CHOICE_AVAILABLE",
-     "column": "C023",
-     "message": "LONGTEXT admite otro tipo destino con column_overrides (VARCHAR(MAX) ocupa la mitad con texto latino, pero solo conserva todos los caracteres con una collation *_UTF8 (SQL Server 2019+) en la base de datos o en sql_server_collation)",
-     "proposals": [
-      "NVARCHAR(MAX)",
-      "VARCHAR(MAX)"
-     ],
-     "severity": "INFO",
-     "source_type": "LONGTEXT",
-     "table": "T_LONGTEXT",
-     "target_type": "NVARCHAR(MAX)"
     }
    ]
   },
@@ -64383,7 +64453,6 @@
     }
    ]
   },
-  "cf49dbf3cf1d": "baec16762706694ca2bffc9810dfc2e1d34fbd07fe871afb3772ab8bcecf10d6",
   "cf76eed1f997": {
    "ddl_comment": null,
    "omit": false,
@@ -64958,6 +65027,28 @@
    "omit": false,
    "target_type": "VARBINARY",
    "warnings": []
+  },
+  "d4423793dca3": {
+   "ddl_comment": null,
+   "omit": false,
+   "target_type": "NVARCHAR(MAX)",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": "TYPE_CHOICE_AVAILABLE",
+     "column": "C001",
+     "message": "TEXT admite otro tipo destino con column_overrides (VARCHAR(MAX) ocupa la mitad con texto latino, pero solo conserva todos los caracteres con una collation *_UTF8 (SQL Server 2019+) en la base de datos o en sql_server_collation; NVARCHAR(450) admite clave, índice y DISTINCT rápido (el máximo de una clave, 900 bytes), pero rechaza al cargar los valores de más de 450 caracteres)",
+     "proposals": [
+      "NVARCHAR(MAX)",
+      "VARCHAR(MAX)",
+      "NVARCHAR(450)"
+     ],
+     "severity": "INFO",
+     "source_type": "TEXT",
+     "table": "T_TEXT",
+     "target_type": "NVARCHAR(MAX)"
+    }
+   ]
   },
   "d44e3ec7d6b1": {
    "ddl_comment": null,
@@ -65846,27 +65937,6 @@
     }
    ]
   },
-  "dc153b3b83d3": {
-   "ddl_comment": null,
-   "omit": false,
-   "target_type": "NVARCHAR(MAX)",
-   "warnings": [
-    {
-     "category": "TYPE",
-     "code": "TYPE_CHOICE_AVAILABLE",
-     "column": "C001",
-     "message": "CHARACTER VARYING admite otro tipo destino con column_overrides (VARCHAR(MAX) ocupa la mitad con texto latino, pero solo conserva todos los caracteres con una collation *_UTF8 (SQL Server 2019+) en la base de datos o en sql_server_collation)",
-     "proposals": [
-      "NVARCHAR(MAX)",
-      "VARCHAR(MAX)"
-     ],
-     "severity": "INFO",
-     "source_type": "CHARACTER VARYING",
-     "table": "T_CHARACTER_VARYING",
-     "target_type": "NVARCHAR(MAX)"
-    }
-   ]
-  },
   "dc5c6c8ac41e": {
    "ddl_comment": "-- AVISO: INTERVAL DAY TO SECOND → BIGINT µs [A] | VARCHAR(30) [B]",
    "omit": false,
@@ -66232,6 +66302,27 @@
     }
    ]
   },
+  "de25f60d41b4": {
+   "ddl_comment": null,
+   "omit": false,
+   "target_type": "LONGTEXT",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": "TYPE_CHOICE_AVAILABLE",
+     "column": "C080",
+     "message": "TEXT admite otro tipo destino con column_overrides (LONGTEXT no se puede usar en la clave primaria ni, en MySQL, en un índice; VARCHAR(255) sí, pero rechaza al cargar los valores de más de 255 caracteres)",
+     "proposals": [
+      "LONGTEXT",
+      "VARCHAR(255)"
+     ],
+     "severity": "INFO",
+     "source_type": "TEXT",
+     "table": "T_TEXT",
+     "target_type": "LONGTEXT"
+    }
+   ]
+  },
   "de34c710ca16": {
    "ddl_comment": null,
    "omit": false,
@@ -66537,27 +66628,6 @@
     }
    ]
   },
-  "e15af4ba0f96": {
-   "ddl_comment": null,
-   "omit": false,
-   "target_type": "NVARCHAR(MAX)",
-   "warnings": [
-    {
-     "category": "TYPE",
-     "code": "TYPE_CHOICE_AVAILABLE",
-     "column": "C079",
-     "message": "CHARACTER VARYING admite otro tipo destino con column_overrides (VARCHAR(MAX) ocupa la mitad con texto latino, pero solo conserva todos los caracteres con una collation *_UTF8 (SQL Server 2019+) en la base de datos o en sql_server_collation)",
-     "proposals": [
-      "NVARCHAR(MAX)",
-      "VARCHAR(MAX)"
-     ],
-     "severity": "INFO",
-     "source_type": "CHARACTER VARYING",
-     "table": "T_CHARACTER_VARYING",
-     "target_type": "NVARCHAR(MAX)"
-    }
-   ]
-  },
   "e16d95f31122": {
    "ddl_comment": null,
    "omit": false,
@@ -66826,6 +66896,27 @@
      "source_type": "BOOLEAN",
      "table": "T_BOOLEAN",
      "target_type": "NUMBER(1,0)"
+    }
+   ]
+  },
+  "e3a8dddd95f6": {
+   "ddl_comment": null,
+   "omit": false,
+   "target_type": "LONGTEXT",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": "TYPE_CHOICE_AVAILABLE",
+     "column": "C001",
+     "message": "TEXT admite otro tipo destino con column_overrides (LONGTEXT no se puede usar en la clave primaria ni, en MySQL, en un índice; VARCHAR(255) sí, pero rechaza al cargar los valores de más de 255 caracteres)",
+     "proposals": [
+      "LONGTEXT",
+      "VARCHAR(255)"
+     ],
+     "severity": "INFO",
+     "source_type": "TEXT",
+     "table": "T_TEXT",
+     "target_type": "LONGTEXT"
     }
    ]
   },
@@ -67141,6 +67232,27 @@
     }
    ]
   },
+  "e63537c6377a": {
+   "ddl_comment": null,
+   "omit": false,
+   "target_type": "LONGTEXT",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": "TYPE_CHOICE_AVAILABLE",
+     "column": "C001",
+     "message": "CHARACTER VARYING admite otro tipo destino con column_overrides (LONGTEXT no se puede usar en la clave primaria ni, en MySQL, en un índice; VARCHAR(255) sí, pero rechaza al cargar los valores de más de 255 caracteres)",
+     "proposals": [
+      "LONGTEXT",
+      "VARCHAR(255)"
+     ],
+     "severity": "INFO",
+     "source_type": "CHARACTER VARYING",
+     "table": "T_CHARACTER_VARYING",
+     "target_type": "LONGTEXT"
+    }
+   ]
+  },
   "e650209ed0af": {
    "ddl_comment": null,
    "omit": false,
@@ -67210,6 +67322,28 @@
      "source_type": "BOOL",
      "table": "T_BOOL",
      "target_type": "NUMBER(1,0)"
+    }
+   ]
+  },
+  "e68c4ca99d96": {
+   "ddl_comment": null,
+   "omit": false,
+   "target_type": "NVARCHAR(MAX)",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": "TYPE_CHOICE_AVAILABLE",
+     "column": "C079",
+     "message": "CHARACTER VARYING admite otro tipo destino con column_overrides (VARCHAR(MAX) ocupa la mitad con texto latino, pero solo conserva todos los caracteres con una collation *_UTF8 (SQL Server 2019+) en la base de datos o en sql_server_collation; NVARCHAR(450) admite clave, índice y DISTINCT rápido (el máximo de una clave, 900 bytes), pero rechaza al cargar los valores de más de 450 caracteres)",
+     "proposals": [
+      "NVARCHAR(MAX)",
+      "VARCHAR(MAX)",
+      "NVARCHAR(450)"
+     ],
+     "severity": "INFO",
+     "source_type": "CHARACTER VARYING",
+     "table": "T_CHARACTER_VARYING",
+     "target_type": "NVARCHAR(MAX)"
     }
    ]
   },
@@ -67725,6 +67859,27 @@
     }
    ]
   },
+  "eacbc00c5ffc": {
+   "ddl_comment": null,
+   "omit": false,
+   "target_type": "LONGTEXT",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": "TYPE_CHOICE_AVAILABLE",
+     "column": "C079",
+     "message": "TEXT admite otro tipo destino con column_overrides (LONGTEXT no se puede usar en la clave primaria ni, en MySQL, en un índice; VARCHAR(255) sí, pero rechaza al cargar los valores de más de 255 caracteres)",
+     "proposals": [
+      "LONGTEXT",
+      "VARCHAR(255)"
+     ],
+     "severity": "INFO",
+     "source_type": "TEXT",
+     "table": "T_TEXT",
+     "target_type": "LONGTEXT"
+    }
+   ]
+  },
   "ead05a9795ee": {
    "ddl_comment": null,
    "omit": false,
@@ -67812,27 +67967,6 @@
      "source_type": "VARCHAR",
      "table": "T_VARCHAR",
      "target_type": "NVARCHAR(255)"
-    }
-   ]
-  },
-  "eb5a99954eb5": {
-   "ddl_comment": null,
-   "omit": false,
-   "target_type": "NVARCHAR(MAX)",
-   "warnings": [
-    {
-     "category": "TYPE",
-     "code": "TYPE_CHOICE_AVAILABLE",
-     "column": "C022",
-     "message": "MEDIUMTEXT admite otro tipo destino con column_overrides (VARCHAR(MAX) ocupa la mitad con texto latino, pero solo conserva todos los caracteres con una collation *_UTF8 (SQL Server 2019+) en la base de datos o en sql_server_collation)",
-     "proposals": [
-      "NVARCHAR(MAX)",
-      "VARCHAR(MAX)"
-     ],
-     "severity": "INFO",
-     "source_type": "MEDIUMTEXT",
-     "table": "T_MEDIUMTEXT",
-     "target_type": "NVARCHAR(MAX)"
     }
    ]
   },
@@ -68914,6 +69048,7 @@
     }
    ]
   },
+  "f36ca99240ba": "bec98db422307deb07ee609b56315f31880a7aad382d20d9e36ec500672853da",
   "f3a79d9449e4": {
    "ddl_comment": "-- AVISO: BIT(n) → CHAR(n); almacena representación textual de bits",
    "omit": false,

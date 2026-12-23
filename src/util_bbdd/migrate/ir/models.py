@@ -81,6 +81,19 @@ WarningCode = Literal[
     "ORACLE_LENGTH_EXCEEDED",
     "TYPE_ROW_SIZE_TEXT",
     "TABLE_ROW_TOO_LARGE",
+    "CHECK_SKIPPED",
+    "GENERATED_COLUMN_FLATTENED",
+    "COLLATION_LOST",
+    "IDENTITY_SEED_LOST",
+    "ON_UPDATE_LOST",
+    "DEFAULT_EXPRESSION_SKIPPED",
+    "INDEX_PREDICATE_TRANSLATED",
+    "INDEX_PREDICATE_LOST",
+    "INDEX_METHOD_LOST",
+    "INDEX_PREFIX_LOST",
+    "INDEX_INCLUDE_LOST",
+    "TEXT_KEY_UNSUPPORTED",
+    "TIME_RANGE_REDUCED",
 ]
 """Subtipo estable de un aviso dentro de su categoría (0.22.0, E1).
 
@@ -127,6 +140,26 @@ salvo los de las categorías ``TYPE``, ``DEFAULT``, ``IDENTIFIER``, ``IDENTIFIER
 - ``TABLE_ROW_TOO_LARGE`` (``TABLE``; 9.3.0): fila de MariaDB/MySQL que no cabe; ``CREATE TABLE`` fallará con el error
   1118. ``ERROR``, salvo el límite de página con ``mariadb_row_size="warn"`` (``WARNING``); con ``"warn"``,
   ``proposals`` son las columnas que ``"fit"`` pasaría a ``TEXT``/``BLOB``.
+
+Lo que el plan no lleva al destino (9.7.0). Un aviso ``WARNING`` por tabla y código, con ``column=None``; los elementos
+afectados van en ``proposals``:
+
+- ``CHECK_SKIPPED`` (``TABLE``): restricciones ``CHECK`` cuya expresión no se traduce.
+- ``GENERATED_COLUMN_FLATTENED`` (``TABLE``): columnas calculadas cuya fórmula no se traduce y que pasan a columnas
+  normales.
+- ``COLLATION_LOST`` (``TABLE``): intercalación propia de una columna; toma la del destino.
+- ``IDENTITY_SEED_LOST`` (``AUTO_INCREMENT``): inicio o incremento que MySQL/MariaDB no admiten.
+- ``ON_UPDATE_LOST`` (``DEFAULT``): ``ON UPDATE CURRENT_TIMESTAMP`` de MySQL/MariaDB.
+- ``DEFAULT_EXPRESSION_SKIPPED`` (``DEFAULT``): valor por defecto sin equivalente, omitido.
+- ``INDEX_PREDICATE_TRANSLATED`` (``INDEX``, ``INFO``): condición de un índice parcial reescrita para el destino.
+- ``INDEX_PREDICATE_LOST`` (``INDEX``): condición sin equivalente. El índice único no se crea (queda comentado) y el no
+  único se crea sobre toda la tabla.
+- ``INDEX_METHOD_LOST`` (``INDEX``): índice ``FULLTEXT``, ``GIN``, ``BITMAP``… que pasa a un índice normal.
+- ``INDEX_PREFIX_LOST`` (``INDEX``): prefijo de MySQL/MariaDB (``c(10)``); se indexa la columna entera.
+- ``INDEX_INCLUDE_LOST`` (``INDEX``): columnas ``INCLUDE`` en un destino que no las tiene.
+- ``TEXT_KEY_UNSUPPORTED`` (``TYPE``): texto largo, binario largo, JSON o XML en una clave o un índice, que el destino
+  no admite: esa sentencia fallará.
+- ``TIME_RANGE_REDUCED`` (``TYPE``): ``TIME`` de MySQL/MariaDB (de -838 a 838 horas) hacia una hora del día.
 """
 
 
@@ -197,6 +230,28 @@ class CanonicalColumn:
     #: Valores que admite la columna en el destino: el emitter añade ``CHECK (columna IN (...))`` (9.2.0). Lo fija la
     #: alternativa ``... CHECK`` de un ``ENUM`` (``type_overrides``/``column_overrides``); ``None``: sin ``CHECK``.
     check_values: list[str] | None = None
+    #: Primer valor e incremento de un autoincremental, si el catálogo los da; ``None``: 1 (9.7.0).
+    identity_start: int | None = None
+    identity_increment: int | None = None
+    #: Lo que el origen declara en la columna y el tipo no recoge (9.7.0): fórmula de una columna calculada, expresión
+    #: ``ON UPDATE`` (MySQL/MariaDB) e intercalación distinta de la del schema.
+    generated: str | None = None
+    #: Fórmula de la columna calculada en el dialecto destino; ``None``: pasa a columna normal, con aviso (9.7.0).
+    target_generated: str | None = None
+    on_update: str | None = None
+    collation: str | None = None
+
+
+@dataclass(slots=True)
+class CanonicalCheck:
+    """Restricción ``CHECK`` (9.7.0). Solo se emite si el planificador ha traducido su expresión."""
+
+    name: str
+    expression: str
+    #: Expresión en el dialecto destino; ``None``: sin equivalente (aviso ``CHECK_SKIPPED``).
+    target_expression: str | None = None
+    #: Nombre en el destino; ``None``: lo pone el motor (el del origen se repite en el plan o es automático).
+    target_name: str | None = None
 
 
 @dataclass(slots=True)
@@ -207,6 +262,16 @@ class CanonicalIndex:
     original_name: str
     columns: list[str]
     unique: bool
+    #: Columnas ``INCLUDE``; por columna de ``columns``, si es descendente (vacío: ninguna) (9.7.0).
+    include: list[str] = field(default_factory=list)
+    descending: list[bool] = field(default_factory=list)
+    #: Condición de un índice parcial: del origen al extraerlo y del destino en el plan (9.7.0).
+    predicate: str | None = None
+    #: Método del origen (``btree``, ``FULLTEXT``…) y longitud de prefijo por columna (vacío: sin prefijos) (9.7.0).
+    method: str | None = None
+    prefix_lengths: list[int] = field(default_factory=list)
+    #: No se crea: el índice único parcial sin condición equivalente sale comentado en el script (9.7.0).
+    skipped: bool = False
 
 
 @dataclass(slots=True)
@@ -240,6 +305,8 @@ class CanonicalTable:
     foreign_keys: list[CanonicalFK]
     comment: str
     warnings: list[MigrationWarning]
+    #: Restricciones ``CHECK`` del origen (9.7.0).
+    checks: list[CanonicalCheck] = field(default_factory=list)
 
 
 @dataclass(slots=True)
@@ -353,11 +420,25 @@ class TargetCheck:
         schema: Schema del destino comprobado.
         conflicts: Tablas y vistas del plan cuyo nombre ya existe en el destino (sin distinguir mayúsculas).
         views: Validación de las vistas del plan (``ViewValidationResult``) si se pidió ``validate_views``.
+        objects: Tablas, índices y claves que el destino rechaza (``ObjectFailure``) si se pidió ``validate_objects``
+            (9.7.0).
+        objects_method: ``"transaction"`` si se crearon todos y se deshizo; ``"rules"`` si solo se comprobaron las
+            reglas conocidas (MySQL, MariaDB y Oracle). ``None`` si no se pidió.
+        objects_complete: ``False`` si quedaron objetos sin comprobar: siempre con ``"rules"``, y en SQL Server si
+            rechaza muchos objetos con errores que deshacen la transacción.
     """
 
     schema: str
     conflicts: tuple[TargetConflict, ...] = ()
     views: tuple[Any, ...] = ()
+    objects: tuple[Any, ...] = ()
+    objects_method: Literal["transaction", "rules"] | None = None
+    objects_complete: bool = True
+
+    @property
+    def partial(self) -> bool:
+        """``True`` si se pidió ``validate_objects`` y no se pudieron comprobar todos los objetos (9.7.0)."""
+        return self.objects_method is not None and not self.objects_complete
 
     @property
     def invalid_views(self) -> tuple[Any, ...]:
@@ -366,8 +447,8 @@ class TargetCheck:
 
     @property
     def ok(self) -> bool:
-        """``True`` sin conflictos ni vistas inválidas."""
-        return not self.conflicts and not self.invalid_views
+        """``True`` sin conflictos, vistas inválidas ni objetos rechazados."""
+        return not self.conflicts and not self.invalid_views and not self.objects
 
 
 @dataclass
@@ -626,7 +707,12 @@ class MigrationPlan:
         return ExecutionResult(tuple(statements), applied, tuple(failures), dry_run)
 
     def check_target(
-        self, target_connection: Any, *, schema: str | None = None, validate_views: bool = False
+        self,
+        target_connection: Any,
+        *,
+        schema: str | None = None,
+        validate_views: bool = False,
+        validate_objects: bool = False,
     ) -> TargetCheck:
         """Comprueba el destino antes de :meth:`execute`, sin cambiarlo (4.3.0).
 
@@ -643,9 +729,13 @@ class MigrationPlan:
                 PostgreSQL y, si no hay, el schema por defecto de la conexión.
             validate_views: ``True``: también valida las vistas del plan con :meth:`validate_views`
                 (``include_tables=True``; transacción deshecha en PostgreSQL y SQL Server, solo sintaxis en el resto).
+            validate_objects: ``True``: también valida tablas, índices, claves y comentarios (9.7.0). En PostgreSQL y
+                SQL Server los crea todos en una transacción que se deshace, salvo los de las tablas que ya existen, y
+                espera como mucho 5 segundos por un bloqueo. En MySQL, MariaDB y Oracle el DDL no se puede deshacer:
+                no crea nada y solo comprueba las reglas conocidas (``TargetCheck.partial``).
 
         Returns:
-            ``TargetCheck`` con ``conflicts``, ``views`` e ``invalid_views``; ``ok`` si no hay ninguno.
+            ``TargetCheck`` con ``conflicts``, ``views``, ``invalid_views`` y ``objects``; ``ok`` si no hay ninguno.
 
         Example:
             >>> check = plan.check_target(target_manager)  # doctest: +SKIP
@@ -678,8 +768,35 @@ class MigrationPlan:
             for name, kind in planned
             if name.casefold() in existing
         )
-        views = tuple(self.validate_views(target_connection, include_tables=True)) if validate_views else ()
-        return TargetCheck(snapshot.schema, conflicts, views)
+        if not validate_objects:
+            views = tuple(self.validate_views(target_connection, include_tables=True)) if validate_views else ()
+            return TargetCheck(snapshot.schema, conflicts, views)
+        return self._check_objects(target_connection, snapshot.schema, conflicts, validate_views)
+
+    def _check_objects(
+        self, target_connection: Any, schema: str, conflicts: tuple[TargetConflict, ...], validate_views: bool
+    ) -> TargetCheck:
+        """:meth:`check_target` con ``validate_objects``: con DDL transaccional, objetos y vistas en una sola pasada."""
+        from ..views.validation import TRANSACTIONAL_DDL_ENGINES, validate_in_transaction, validate_with_rules
+
+        if self.target_engine not in TRANSACTIONAL_DDL_ENGINES:
+            views = tuple(self.validate_views(target_connection)) if validate_views else ()
+            return TargetCheck(schema, conflicts, views, tuple(validate_with_rules(self)), "rules", False)
+        validation = validate_in_transaction(
+            self,
+            target_connection,
+            include_views=validate_views,
+            existing=frozenset(c.name.casefold() for c in conflicts if c.kind == "table"),
+            limit_locks=True,
+        )
+        return TargetCheck(
+            schema,
+            conflicts,
+            tuple(validation.views),
+            tuple(validation.objects),
+            "transaction",
+            validation.complete,
+        )
 
     def audit_events(self) -> list[AuditEvent]:
         """Los avisos del plan como eventos de auditoría (``plan_warning``), para escribirlos en un ``AuditSink``.
@@ -871,6 +988,7 @@ __all__: list[str] = [
     "WarningCategory",
     "WarningCode",
     "MigrationWarning",
+    "CanonicalCheck",
     "CanonicalColumn",
     "CanonicalIndex",
     "CanonicalFK",

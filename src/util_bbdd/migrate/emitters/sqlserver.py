@@ -15,11 +15,15 @@ from __future__ import annotations
 
 import re
 
+from .._compat.default_normalizer import is_quoted_literal
 from .._compat.identifier_rules import MAX_SQLSERVER_IDENTIFIER_LENGTH, truncate_identifier
 from ..ir.models import CanonicalColumn, CanonicalFK, CanonicalRoutine, CanonicalTable, CanonicalView
 from ._check import check_in
 from ._comment_limits import SQLSERVER_COMMENT, fit_comment
 from ._default_fallback import default_fallback_warning
+from ._default_functions import function_default
+from ._generated import check_constraints, generated_column
+from ._index_sql import create_index
 from ._trailing_comment import external_fk_reason, join_definitions, one_line, with_trailing_comment
 from .mariadb import _topological_sort, _topological_sort_views
 
@@ -270,6 +274,8 @@ class SQLServerDDLEmitter:
                 continue
             ddl_lines.append(self._emit_fk_inline(fk))
 
+        ddl_lines.extend("    " + check for check in check_constraints(table.checks, _br))
+
         if not ddl_lines:
             comment_lines.append("    -- ERROR: tabla sin columnas activas tras omisión de tipos incompatibles")
 
@@ -289,18 +295,22 @@ class SQLServerDDLEmitter:
             comment = one_line(col.ddl_comment or f"-- AVISO: columna '{col.original_name}' omitida")
             return f"    {comment}"
 
+        generated = generated_column(col, _br(col.name), "sqlserver")
+        if generated is not None:
+            return f"    {generated}"
+
         parts = [f"    {_br(col.name)}", col.target_type]
 
         if self._collation and _is_string_type(col.target_type):
             parts.append(f"COLLATE {self._collation}")
 
         if col.auto_increment:
-            parts.append("IDENTITY(1,1)")
+            parts.append(f"IDENTITY({_or_one(col.identity_start)},{_or_one(col.identity_increment)})")
 
         parts.append("NOT NULL" if not col.nullable else "NULL")
 
         if not col.auto_increment and col.default is not None:
-            default_val = _format_default_sqlserver(col.default)
+            default_val = self._default_sql(col.default, col.target_type)
             parts.append(f"DEFAULT {default_val}")
             fallback_warning = default_fallback_warning(
                 raw_value=col.default,
@@ -346,6 +356,15 @@ class SQLServerDDLEmitter:
         fk_inline = self._emit_fk_inline(fk).strip()
         return f"ALTER TABLE {_br(table_name)} ADD {fk_inline}"
 
+    # ─── DEFAULT ──────────────────────────────────────────────────────────────
+
+    def known_default(self, value: str, target_type: str) -> str | None:
+        """DEFAULT ``value`` (forma canónica) en el destino; ``None`` si el emitter no lo reconoce (9.7.0)."""
+        return function_default("sqlserver", value, target_type) or _known_default_sqlserver(value)
+
+    def _default_sql(self, value: str, target_type: str) -> str:
+        return function_default("sqlserver", value, target_type) or _format_default_sqlserver(value)
+
     # ─── Índices ──────────────────────────────────────────────────────────────
 
     def _emit_indexes(self, table: CanonicalTable) -> list[str]:
@@ -360,16 +379,13 @@ class SQLServerDDLEmitter:
             if idx_col_set & omitted_cols:
                 continue
 
-            unique_kw = "UNIQUE " if idx.unique else ""
-            cols = ", ".join(_br(c) for c in idx.columns)
-            stmt = f"CREATE {unique_kw}INDEX {_br(idx.name)} ON {_br(table.name)} ({cols})"
-            stmts.append(stmt)
+            stmts.append(create_index(idx, _br(idx.name), _br(table.name), _br))
 
         return stmts
 
 
-def _format_default_sqlserver(value: str) -> str:
-    """Traduce un valor DEFAULT Oracle a su equivalente SQL Server."""
+def _known_default_sqlserver(value: str) -> str | None:
+    """Traduce un valor DEFAULT Oracle a su equivalente SQL Server; ``None`` si no lo reconoce."""
     if not value:
         return "NULL"
 
@@ -395,12 +411,25 @@ def _format_default_sqlserver(value: str) -> str:
         pass
 
     # String literal ya entrecomillado (Oracle almacena DATA_DEFAULT con comillas, p.ej. '6')
-    if len(v) >= 2 and v.startswith("'") and v.endswith("'"):
-        return v
+    if is_quoted_literal(v):
+        return _ss_text(v[1:-1].replace("''", "'"))
 
-    # String literal sin entrecomillar
-    escaped = v.replace("'", "''")
-    return f"'{escaped}'"
+    return None
+
+
+def _format_default_sqlserver(value: str) -> str:
+    """DEFAULT del destino; lo que :func:`_known_default_sqlserver` no reconoce, como literal de texto."""
+    known = _known_default_sqlserver(value)
+    return known if known is not None else _ss_text(value.strip())
+
+
+def _or_one(value: int | None) -> int:
+    return 1 if value is None else value
+
+
+def _ss_text(text: str) -> str:
+    """Literal de un DEFAULT: ``N'…'`` solo si hay caracteres fuera de ASCII (M-13, 9.7.0); el resto, como siempre."""
+    return _ss_literal(text) if not text.isascii() else "'" + text.replace("'", "''") + "'"
 
 
 def _ss_literal(text: str) -> str:

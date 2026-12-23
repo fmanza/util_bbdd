@@ -318,6 +318,7 @@ class BaseTransformer:
                 )
             )
         new_idx.columns = self._adapt_identifiers(table_name, idx.columns, target_table)
+        new_idx.include = [check_identifier(name, self.MAX_IDENTIFIER_LENGTH)[0] for name in idx.include]
         return new_idx
 
     def _transform_fk(self, table_name: str, fk: CanonicalFK, target_table: CanonicalTable) -> CanonicalFK:

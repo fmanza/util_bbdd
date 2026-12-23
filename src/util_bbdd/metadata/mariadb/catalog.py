@@ -201,7 +201,8 @@ _MARIADB: dict[Kind, tuple[str, str | None, tuple[str, ...]]] = {
         (),
     ),
     Kind.INDEXES: (
-        "SELECT TABLE_NAME, INDEX_NAME, NON_UNIQUE, INDEX_TYPE, COLUMN_NAME, NULL, SEQ_IN_INDEX "
+        "SELECT TABLE_NAME, INDEX_NAME, NON_UNIQUE, INDEX_TYPE, COLUMN_NAME, NULL, SEQ_IN_INDEX, "
+        "COLLATION, SUB_PART "
         "FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = :schema{filter} "
         "ORDER BY TABLE_NAME, INDEX_NAME, SEQ_IN_INDEX",
         "TABLE_NAME",
@@ -221,7 +222,8 @@ _MYSQL: dict[Kind, tuple[str, str | None, tuple[str, ...]]] = {
         ),
     ),
     Kind.INDEXES: (
-        "SELECT TABLE_NAME, INDEX_NAME, NON_UNIQUE, INDEX_TYPE, COLUMN_NAME, CONVERT(EXPRESSION USING utf8mb4), SEQ_IN_INDEX "
+        "SELECT TABLE_NAME, INDEX_NAME, NON_UNIQUE, INDEX_TYPE, COLUMN_NAME, CONVERT(EXPRESSION USING utf8mb4), "
+        "SEQ_IN_INDEX, COLLATION, SUB_PART "
         "FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = :schema{filter} "
         "ORDER BY TABLE_NAME, INDEX_NAME, SEQ_IN_INDEX",
         "TABLE_NAME",
@@ -250,6 +252,27 @@ def _default(value: Any) -> str | None:
     """MariaDB devuelve ``'NULL'`` (texto) para «sin valor por defecto»; MySQL devuelve ``NULL``."""
     text = _text(value)
     return None if text is None or text == "NULL" else text
+
+
+def _descending(rows: Sequence[Sequence[Any]]) -> tuple[bool, ...]:
+    """Columnas descendentes de un índice (``COLLATION = 'D'``: MySQL 8, MariaDB 10.8+); vacío si ninguna."""
+    flags = tuple(len(row) > 7 and _text(row[7]) == "D" for row in rows)
+    return flags if any(flags) else ()
+
+
+def _prefix_lengths(rows: Sequence[Sequence[Any]]) -> tuple[int | None, ...]:
+    """Prefijos de un índice (``SUB_PART``); vacío si no tiene. En los ``SPATIAL`` es interno: no cuenta."""
+    if _text(rows[0][3]) == "SPATIAL":
+        return ()
+    lengths = tuple(int(row[8]) if len(row) > 8 and row[8] is not None else None for row in rows)
+    return lengths if any(lengths) else ()
+
+
+def _literal(value: Any) -> str | None:
+    """Default literal de MySQL tal cual: ``''``, ``NULL`` y los espacios son valores, no ausencia de default (9.7.0)."""
+    if isinstance(value, bytes):
+        return value.decode("utf-8", errors="replace")
+    return None if value is None else str(value)
 
 
 def quote_literal_default(default: str | None, data_type: str, extra: str) -> str | None:
@@ -417,6 +440,8 @@ class MariaDBCatalog:
                     unique=int(g[0][2]) == 0,
                     primary=n == "PRIMARY",
                     method=_text(g[0][3]),
+                    descending=_descending(g),
+                    prefix_lengths=_prefix_lengths(g),
                 )
             )
         return result
@@ -498,7 +523,12 @@ class MySQLCatalog(MariaDBCatalog):
     def _parse_columns(rows: Sequence[Sequence[Any]], schema: str) -> list[ColumnMeta]:
         """Como MariaDB, pero con los defaults literales entre comillas (MySQL los devuelve sin ellas)."""
         return [
-            replace(column, default=quote_literal_default(column.default, column.base_type, str(row[12] or "")))
+            replace(
+                column,
+                default=None
+                if column.generated
+                else quote_literal_default(_literal(row[9]), column.base_type, str(row[12] or "")),
+            )
             for column, row in zip(MariaDBCatalog._parse_columns(rows, schema), rows, strict=True)
         ]
 

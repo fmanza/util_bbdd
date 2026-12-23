@@ -68,7 +68,7 @@ flowchart TD
 |---|---|
 | `ValueError` | Motor no soportado, origen igual a destino, o collation no válida en MySQL; ninguna tabla ni vista casa con `table_filter` (5.9.0) |
 | `MigrationStatementError` | Una sentencia de `execute()` falla (`stop_on_error=True`); subclase de `DatabaseOperationError` (4.3.0). Contrato completo de `execute()`, `check_target()` y `to_dict()` en [Oracle como origen](migrate_oracle_source.md) |
-| Aviso `DEFAULT ... tiene forma de llamada a función` | Default con una función del origen sin equivalente conocido (p. ej. `newid()`): revisar el DDL |
+| Aviso `DEFAULT_EXPRESSION_SKIPPED` | Default con una función del origen sin equivalente en el destino: la columna se crea sin `DEFAULT` (9.7.0). `newid()` y las demás funciones de UUID y de hora UTC sí se traducen |
 
 ## 3. Componentes y Clases
 

@@ -127,3 +127,36 @@ El resumen de avisos por tabla también lo da el plan.
 ## Veredicto: GO_CONDICIONAL
 
 Condiciones: M-D1 a M-D4 aprobadas, puerta de tipos sin más cambios que M-12, y DDL idéntico en F2.
+
+## Decisiones tomadas (2026-12-22)
+
+M-D1: no crear el índice único, con aviso y comentado. M-D2: omitir el DEFAULT con aviso. M-D3: `WARNING`. M-D4: IDENTITY, `DESC` e `INCLUDE`, y también `CHECK` y columnas calculadas con lista cerrada, porque lo anterior cerró sin incidencias. Rendimiento (M-1, M-1 con filtro y M-2): aprobado con cifras.
+
+## Implementación en la librería (2026-12-23)
+
+Rama `feat/migrate-9.7.0`, sobre `feat/dump-9.6.0`, sin publicar. Diferencias con el plan y medidas:
+
+- **Rendimiento** (800 tablas, 400 vistas, PostgreSQL): plan a MariaDB 15,33 → 2,77 s, a SQL Server 14,42 → 2,52 s; emitir 1,9 → 0,1 s; mismo SHA del DDL. Consultas de catálogo: 7 → 9.
+- **`check_target` hacia SQL Server** con ese plan: conflictos 0,15 s; vistas 8,34 s; vistas y objetos 6,39 s.
+- **SQL Server deshace la transacción entera** con algunos errores (1919): se reinicia sin la sentencia rechazada, hasta 10 veces.
+- **`IS NOT NULL` de PostgreSQL** llega de sqlglot como `IS` con `negate=True`: cualquier atributo del árbol que no se conozca hace que la expresión no se traduzca.
+- **MariaDB 11.4 admite `LONGTEXT` y `JSON` en índices y `UNIQUE`**; no en claves primarias ni foráneas. MySQL, SQL Server y Oracle no los admiten en ninguno (comprobado en los cinco motores).
+- **Planes de 9.4.0**: de 12 generados con la versión publicada se leen 11, con su DDL anterior; el otro se rechaza por la huella.
+
+Fuera de alcance, sin tocar: `UNIQUE` sobre una columna que admite NULL solo acepta un NULL en SQL Server; los prefijos de índice y `FULLTEXT` no se traducen entre MySQL y MariaDB (solo aviso).
+
+## Implementación en la web (2026-12-23)
+
+Rama `feat/migrate-3.11.0`, sobre `feat/dump-3.10.0`, sin publicar. Probada con la librería local.
+
+- El modo seco valida todos los objetos (`object_invalid`) e informa de si la comprobación fue parcial. Comprobado contra PostgreSQL, SQL Server y Oracle reales: no queda nada en el destino.
+- Los 13 avisos nuevos, en español e inglés, con todos sus elementos.
+- Sin ejecutar: E2E de Playwright y revisión visual en el navegador.
+
+## Directrices para Futuras IAs
+
+- **[migrate/pérdidas]**: todo lo que el destino no admite pasa por `migrate/_losses.py` (`adapt_to_target`): un aviso por tabla y código, con los elementos en `proposals`.
+- **[migrate/expresiones]**: nada del origen se copia al DDL; `_predicates.translate_expression` lo reconstruye desde el árbol. Una operación nueva se añade a su lista cerrada y a `_KNOWN_ARGS`.
+- **[migrate/defaults]**: `known_default` decide si un DEFAULT se emite; las equivalencias por motor están en `emitters/_default_functions.py`.
+- **[migrate/validación]**: solo PostgreSQL y SQL Server validan creando; en los demás, `objects_complete` es `False`. Una regla nueva se comprueba antes en el motor real.
+- **[pruebas]**: las de integración de `migrate` comparten el prefijo `zzvw_`: en un solo proceso. Los dorados de Oracle se regeneran con el usuario `bench`.

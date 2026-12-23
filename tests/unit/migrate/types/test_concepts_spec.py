@@ -123,7 +123,7 @@ SPEC: list[tuple[str, str, str, dict[str, Any], CanonicalType]] = [
         {"precision": 12, "scale": 2},
         _t(K.DECIMAL, "NUMERIC", precision=12, scale=2),
     ),
-    ("decimal", "oracle", "NUMBER", {"precision": 5, "scale": -2}, _t(K.DECIMAL, "NUMBER", precision=5, scale=-2)),
+    ("decimal", "oracle", "NUMBER", {"precision": 5, "scale": -2}, _t(K.DECIMAL, "NUMBER", precision=7, scale=0)),
     ("decimal", "oracle", "NUMBER", {}, _t(K.DECIMAL, "NUMBER")),
     ("coma flotante", "oracle", "BINARY_FLOAT", {}, _t(K.FLOAT, "BINARY_FLOAT", byte_size=4)),
     ("coma flotante", "oracle", "FLOAT", {"precision": 126}, _t(K.FLOAT, "FLOAT", byte_size=8, precision=126)),

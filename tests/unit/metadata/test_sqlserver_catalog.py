@@ -73,7 +73,13 @@ def test_parse_foreign_keys_rules_and_column_order() -> None:
 
 
 def test_parse_indexes_and_key_constraints() -> None:
-    ix = SS.parse(Kind.INDEXES, [("t", "ix", False, False, "NONCLUSTERED", "([a]>(0))", "a", 1)], "dbo")[0]
+    head = ("t", "ix", False, False, "NONCLUSTERED", "([a]>(0))")
+    rows = [(*head, "a", 1, False, False), (*head, "b", 2, True, False), (*head, "c", 0, False, True)]
+    columnstore = ("t", "cs", False, False, "NONCLUSTERED COLUMNSTORE", None, "a", 0, False, True)
+    (ix,) = SS.parse(Kind.INDEXES, [*rows, columnstore], "dbo")
+    assert (ix.columns, ix.descending, ix.include) == (("a", "b"), (False, True), ("c",))
+    (identity,) = SS.parse(Kind.IDENTITY, [("t", "id", 1000, 5)], "dbo")
+    assert (identity.start, identity.increment) == (1000, 5)
     assert (ix.unique, ix.method, ix.predicate) == (False, "NONCLUSTERED", "([a]>(0))")
     pk = SS.parse(Kind.PRIMARY_KEYS, [("t", "pk", "a", 1), ("t", "pk", "b", 2)], "dbo")[0]
     assert pk.columns == ("a", "b")

@@ -29,7 +29,7 @@ class TestMariaDBSourceLiterals:
     def test_catalog_literal_is_decoded(self, catalog: str, canonical: str) -> None:
         assert normalize_default("mariadb", catalog) == canonical
 
-    @pytest.mark.parametrize("value", ["5", "NULL", "concat('a','b')", "'a' 'b'", "uuid()"])
+    @pytest.mark.parametrize("value", ["5", "NULL", "concat('a','b')", "'a' 'b'", "mi_funcion()"])
     def test_non_literals_are_unchanged(self, value: str) -> None:
         assert normalize_default("mariadb", value) == value
 

@@ -7,12 +7,12 @@ El detalle exhaustivo de cada cambio vive en el
 [Keep a Changelog](https://keepachangelog.com/) + [SemVer](https://semver.org/)); esta página
 es la vista panorámica.
 
-> **Versión vigente: v9.6.0.** API pública estable bajo SemVer: la raíz `util_bbdd` (13 puntos de entrada) y sus
+> **Versión vigente: v9.7.0.** API pública estable bajo SemVer: la raíz `util_bbdd` (13 puntos de entrada) y sus
 > submódulos públicos solo cambian de forma incompatible en una versión MAJOR. Las series `0.x` eran pre-estables.
 
 ## En curso (`develop`)
 
-Tras v9.6.0, correcciones de `migrate` (9.7.0), `comparar` (9.8.0) y `doc` (9.9.0). Lo que se añada a `develop` antes del próximo tag aparecerá en el
+Tras v9.7.0, correcciones de `comparar` (9.8.0) y `doc` (9.9.0). Lo que se añada a `develop` antes del próximo tag aparecerá en el
 [CHANGELOG](https://github.com/fmanza/util_bbdd/blob/main/CHANGELOG.md).
 
 ### Limitaciones conocidas de los drivers
@@ -27,10 +27,11 @@ en el driver. Decisiones en [ADR-005](adr/ADR-005-conexiones-multimotor.md).
 
 ## Entregado
 
-### Serie 2.0 – 9.6.0 — Huecos de util_bbdd_web, documentación Markdown y conexiones normalizadas
+### Serie 2.0 – 9.7.0 — Huecos de util_bbdd_web, documentación Markdown y conexiones normalizadas
 
 | Versiones | Fechas | Hito |
 |---|---|---|
+| `v9.7.0` | 2026-12-23 | **MINOR 9.7.0**: `migrate` traduce o avisa lo que el DDL perdía, el modo seco puede validar todos los objetos y planificar con muchas vistas es más rápido |
 | `v9.6.0` | 2026-12-23 | **MINOR 9.6.0**: copia en el servidor solo si se demuestra que es el mismo, vaciado fallido sin carga, constraints como estaban y valores exactos en `dump` |
 | `v9.5.0` | 2026-12-23 | **MINOR 9.5.0**: carga con el tipo de la tabla destino, lectura fiel de CSV y Excel, `target_identity`, y correcciones de `bulk` y `dump` |
 | `v9.4.0` | 2026-12-22 | **MINOR 9.4.0**: se retira el motor de tipos anterior de `MigrationPlanner` (R-5 de TY-11); `UTIL_BBDD_TYPE_ENGINE` se ignora con un aviso y desaparece el código `MIGRATE_TYPE_ENGINE_INVALID`. El DDL, los avisos y la huella de los planes no cambian |

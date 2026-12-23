@@ -112,19 +112,19 @@ _SQL: dict[Kind, tuple[str, str | None]] = {
     ),
     Kind.INDEXES: (
         "SELECT t.name, i.name, i.is_unique, i.is_primary_key, i.type_desc, i.filter_definition, c.name, "
-        "ic.key_ordinal "
+        "ic.key_ordinal, ic.is_descending_key, ic.is_included_column "
         "FROM sys.indexes i "
         "JOIN sys.tables t ON t.object_id = i.object_id "
         "JOIN sys.schemas s ON s.schema_id = t.schema_id "
         "JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id "
-        "AND ic.is_included_column = 0 "
         "JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id "
         "WHERE s.name = :schema AND i.type > 0 AND i.is_hypothetical = 0{filter} "
-        "ORDER BY t.name, i.name, ic.key_ordinal",
+        "ORDER BY t.name, i.name, ic.is_included_column, ic.key_ordinal, ic.index_column_id",
         _T_NAME,
     ),
     Kind.IDENTITY: (
-        "SELECT t.name, c.name FROM sys.identity_columns c "
+        "SELECT t.name, c.name, CAST(c.seed_value AS DECIMAL(38, 0)), CAST(c.increment_value AS DECIMAL(38, 0)) "
+        "FROM sys.identity_columns c "
         "JOIN sys.tables t ON t.object_id = c.object_id "
         "JOIN sys.schemas s ON s.schema_id = t.schema_id "
         "WHERE s.name = :schema{filter} ORDER BY t.name, c.column_id",
@@ -297,22 +297,30 @@ class SQLServerCatalog:
 
     @staticmethod
     def _parse_indexes(rows: Sequence[Sequence[Any]], schema: str) -> list[IndexMeta]:
-        return [
-            IndexMeta(
-                table=t,
-                name=n,
-                columns=tuple(str(r[6]) for r in g),
-                unique=bool(g[0][2]),
-                primary=bool(g[0][3]),
-                method=_text(g[0][4]),
-                predicate=_text(g[0][5]),
+        """Índices con sus columnas ``INCLUDE`` aparte; sin los que no tienen clave (*columnstore*)."""
+        indexes = []
+        for (t, n), g in _grouped(rows).items():
+            keys = [r for r in g if not r[9]]
+            if not keys:
+                continue
+            indexes.append(
+                IndexMeta(
+                    table=t,
+                    name=n,
+                    columns=tuple(str(r[6]) for r in keys),
+                    unique=bool(g[0][2]),
+                    primary=bool(g[0][3]),
+                    method=_text(g[0][4]),
+                    predicate=_text(g[0][5]),
+                    include=tuple(str(r[6]) for r in g if r[9]),
+                    descending=tuple(bool(r[8]) for r in keys) if any(r[8] for r in keys) else (),
+                )
             )
-            for (t, n), g in _grouped(rows).items()
-        ]
+        return indexes
 
     @staticmethod
     def _parse_identity(rows: Sequence[Sequence[Any]], schema: str) -> list[IdentityMeta]:
-        return [IdentityMeta(str(r[0]), str(r[1]), "identity") for r in rows]
+        return [IdentityMeta(str(r[0]), str(r[1]), "identity", start=int(r[2]), increment=int(r[3])) for r in rows]
 
     @staticmethod
     def _parse_routines(rows: Sequence[Sequence[Any]], schema: str) -> list[RoutineMeta]:

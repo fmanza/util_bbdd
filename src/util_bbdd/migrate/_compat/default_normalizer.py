@@ -12,10 +12,11 @@ Forma canónica que produce ``normalize_default``:
 - literal de texto entrecomillado con comillas simples (``'x'``, comillas internas duplicadas);
 - número sin comillas; ``NULL``;
 - ``CURRENT_TIMESTAMP`` / ``CURRENT_TIMESTAMP(n)`` / ``CURRENT_DATE``;
-- booleanos como ``1`` / ``0``.
+- booleanos y bits sueltos (``b'1'``) como ``1`` / ``0``;
+- ``UUID()`` (UUID nuevo) y ``UTC_TIMESTAMP()`` (hora UTC), vengan de la función que vengan (9.7.0).
 
 Lo que no se reconoce se devuelve sin cambios (p. ej. ``SEQ.NEXTVAL``, que los transformers de Oracle usan para
-detectar secuencias, o ``newid()``, para el que los emitters ya generan aviso).
+detectar secuencias); si es una expresión que el destino no reconoce, el planificador la omite con aviso.
 """
 
 from __future__ import annotations
@@ -24,6 +25,29 @@ import re
 
 #: Forma canónica del DEFAULT de fecha y hora actual.
 _CURRENT_TIMESTAMP = "CURRENT_TIMESTAMP"
+#: Forma canónica de un UUID nuevo y de la hora UTC (9.7.0): :mod:`..emitters._default_functions` las traduce.
+UUID_DEFAULT = "UUID()"
+UTC_DEFAULT = "UTC_TIMESTAMP()"
+#: Funciones que generan un UUID aleatorio o secuencial en algún origen (en mayúsculas y sin espacios).
+_UUID_FUNCTIONS: frozenset[str] = frozenset(
+    {"UUID()", "NEWID()", "NEWSEQUENTIALID()", "GEN_RANDOM_UUID()", "UUID_GENERATE_V4()", "SYS_GUID()"}
+)
+_UTC_FUNCTIONS: frozenset[str] = frozenset(
+    {
+        "GETUTCDATE()",
+        "SYSUTCDATETIME()",
+        "UTC_TIMESTAMP()",
+        "UTC_TIMESTAMP",
+        "SYS_EXTRACT_UTC(SYSTIMESTAMP)",
+        # Cómo guarda PostgreSQL ``now() AT TIME ZONE 'utc'`` (12-, 14+)
+        "TIMEZONE('UTC'::TEXT,NOW())",
+        "TIMEZONE('UTC'::TEXT,CURRENT_TIMESTAMP)",
+        "NOW()ATTIMEZONE'UTC'::TEXT",
+        "CURRENT_TIMESTAMPATTIMEZONE'UTC'::TEXT",
+    }
+)
+_UTC_WITH_PRECISION_RE: re.Pattern[str] = re.compile(r"^UTC_TIMESTAMP\(\d\)$")
+_BIT_LITERAL_RE: re.Pattern[str] = re.compile(r"^b'([01])'$", re.I)
 #: MariaDB y MySQL comparten las funciones de fecha y hora de un DEFAULT.
 _MYSQL_TIMESTAMP_FUNCTIONS: frozenset[str] = frozenset(
     {_CURRENT_TIMESTAMP, "CURRENT_TIMESTAMP()", "NOW()", "LOCALTIMESTAMP", "LOCALTIMESTAMP()"}
@@ -32,7 +56,7 @@ _TIMESTAMP_FUNCTIONS: dict[str, frozenset[str]] = {
     "postgresql": frozenset(
         {"NOW()", _CURRENT_TIMESTAMP, "LOCALTIMESTAMP", "STATEMENT_TIMESTAMP()", "TRANSACTION_TIMESTAMP()"}
     ),
-    "sqlserver": frozenset({"GETDATE()", "SYSDATETIME()", _CURRENT_TIMESTAMP, "GETUTCDATE()", "SYSUTCDATETIME()"}),
+    "sqlserver": frozenset({"GETDATE()", "SYSDATETIME()", _CURRENT_TIMESTAMP}),
     "oracle": frozenset({"SYSDATE", "SYSTIMESTAMP", _CURRENT_TIMESTAMP, "LOCALTIMESTAMP"}),
     "mariadb": _MYSQL_TIMESTAMP_FUNCTIONS,
     "mysql": _MYSQL_TIMESTAMP_FUNCTIONS,
@@ -53,7 +77,7 @@ def _is_number(value: str) -> bool:
     return bool(_NUMBER_RE.match(value))
 
 
-def _is_quoted_literal(value: str) -> bool:
+def is_quoted_literal(value: str) -> bool:
     """True si ``value`` es un único literal ``'...'`` (las comillas internas van duplicadas)."""
     if len(value) < 2 or not (value.startswith("'") and value.endswith("'")):
         return False
@@ -96,7 +120,7 @@ def _normalize_postgresql(value: str) -> str:
             break
         value = stripped
     value = _strip_outer_parens(value)
-    if numeric_cast and _is_quoted_literal(value) and _is_number(value[1:-1]):
+    if numeric_cast and is_quoted_literal(value) and _is_number(value[1:-1]):
         return value[1:-1]
     upper = value.upper()
     if upper == "TRUE":
@@ -108,7 +132,7 @@ def _normalize_postgresql(value: str) -> str:
 
 def _normalize_sqlserver(value: str) -> str:
     value = _strip_outer_parens(value)
-    if value[:2].upper() == "N'" and _is_quoted_literal(value[1:]):
+    if value[:2].upper() == "N'" and is_quoted_literal(value[1:]):
         value = value[1:]
     return value
 
@@ -155,6 +179,16 @@ def _decode_mariadb_literal(value: str) -> str:
     return "'" + "".join(chars).replace("'", "''") + "'"
 
 
+def _portable_function(value: str) -> str | None:
+    """:data:`UUID_DEFAULT` o :data:`UTC_DEFAULT` si ``value`` es una función equivalente; ``None`` si no."""
+    compact = "".join(_strip_outer_parens(value).upper().split())
+    if compact in _UUID_FUNCTIONS:
+        return UUID_DEFAULT
+    if compact in _UTC_FUNCTIONS or _UTC_WITH_PRECISION_RE.match(compact):
+        return UTC_DEFAULT
+    return None
+
+
 def normalize_default(source_engine: str, value: str | None) -> str | None:
     """Devuelve ``value`` (DEFAULT tal como lo extrae el motor ``source_engine``) en forma canónica."""
     if value is None:
@@ -164,6 +198,8 @@ def normalize_default(source_engine: str, value: str | None) -> str | None:
         return None
 
     source: str = source_engine.strip().lower()
+    if (function := _portable_function(normalized)) is not None:
+        return function
     if source == "postgresql":
         normalized = _normalize_postgresql(normalized)
     elif source == "sqlserver":
@@ -174,6 +210,10 @@ def normalize_default(source_engine: str, value: str | None) -> str | None:
     upper: str = normalized.upper()
     if upper == "NULL":
         return "NULL"
+    if source == "oracle" and upper in ("TRUE", "FALSE"):  # BOOLEAN de Oracle 23ai
+        return "1" if upper == "TRUE" else "0"
+    if bit := _BIT_LITERAL_RE.match(normalized):
+        return bit.group(1)
     if upper in _TIMESTAMP_FUNCTIONS.get(source, frozenset()):
         return _CURRENT_TIMESTAMP
     if upper in _DATE_FUNCTIONS:
@@ -184,4 +224,4 @@ def normalize_default(source_engine: str, value: str | None) -> str | None:
     return normalized
 
 
-__all__: list[str] = ["normalize_default"]
+__all__: list[str] = ["UTC_DEFAULT", "UUID_DEFAULT", "is_quoted_literal", "normalize_default"]

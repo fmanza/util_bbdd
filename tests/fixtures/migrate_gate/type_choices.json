@@ -3246,12 +3246,36 @@
   "choice_for postgresql>mariadb C006 texto variable: CHARACTER VARYING (char_length=20000) max_string_size=32767": null,
   "choice_for postgresql>mariadb C006 texto variable: CHARACTER VARYING (char_length=20000) max_string_size=4000": null,
   "choice_for postgresql>mariadb C006 texto variable: CHARACTER VARYING (char_length=20000) max_string_size=None": null,
-  "choice_for postgresql>mariadb C007 texto sin límite: TEXT max_string_size=32767": null,
-  "choice_for postgresql>mariadb C007 texto sin límite: TEXT max_string_size=4000": null,
-  "choice_for postgresql>mariadb C007 texto sin límite: TEXT max_string_size=None": null,
-  "choice_for postgresql>mariadb C008 texto sin límite: CHARACTER VARYING max_string_size=32767": null,
-  "choice_for postgresql>mariadb C008 texto sin límite: CHARACTER VARYING max_string_size=4000": null,
-  "choice_for postgresql>mariadb C008 texto sin límite: CHARACTER VARYING max_string_size=None": null,
+  "choice_for postgresql>mariadb C007 texto sin límite: TEXT max_string_size=32767": [
+   "TEXT",
+   "LONGTEXT",
+   "TYPE_CHOICE_KEY_TEXT"
+  ],
+  "choice_for postgresql>mariadb C007 texto sin límite: TEXT max_string_size=4000": [
+   "TEXT",
+   "LONGTEXT",
+   "TYPE_CHOICE_KEY_TEXT"
+  ],
+  "choice_for postgresql>mariadb C007 texto sin límite: TEXT max_string_size=None": [
+   "TEXT",
+   "LONGTEXT",
+   "TYPE_CHOICE_KEY_TEXT"
+  ],
+  "choice_for postgresql>mariadb C008 texto sin límite: CHARACTER VARYING max_string_size=32767": [
+   "CHARACTER VARYING(MAX)",
+   "LONGTEXT",
+   "TYPE_CHOICE_KEY_TEXT"
+  ],
+  "choice_for postgresql>mariadb C008 texto sin límite: CHARACTER VARYING max_string_size=4000": [
+   "CHARACTER VARYING(MAX)",
+   "LONGTEXT",
+   "TYPE_CHOICE_KEY_TEXT"
+  ],
+  "choice_for postgresql>mariadb C008 texto sin límite: CHARACTER VARYING max_string_size=None": [
+   "CHARACTER VARYING(MAX)",
+   "LONGTEXT",
+   "TYPE_CHOICE_KEY_TEXT"
+  ],
   "choice_for postgresql>mariadb C009 texto fijo: CHARACTER (char_length=1) max_string_size=32767": null,
   "choice_for postgresql>mariadb C009 texto fijo: CHARACTER (char_length=1) max_string_size=4000": null,
   "choice_for postgresql>mariadb C009 texto fijo: CHARACTER (char_length=1) max_string_size=None": null,
@@ -3459,12 +3483,36 @@
   "choice_for postgresql>mysql C006 texto variable: CHARACTER VARYING (char_length=20000) max_string_size=32767": null,
   "choice_for postgresql>mysql C006 texto variable: CHARACTER VARYING (char_length=20000) max_string_size=4000": null,
   "choice_for postgresql>mysql C006 texto variable: CHARACTER VARYING (char_length=20000) max_string_size=None": null,
-  "choice_for postgresql>mysql C007 texto sin límite: TEXT max_string_size=32767": null,
-  "choice_for postgresql>mysql C007 texto sin límite: TEXT max_string_size=4000": null,
-  "choice_for postgresql>mysql C007 texto sin límite: TEXT max_string_size=None": null,
-  "choice_for postgresql>mysql C008 texto sin límite: CHARACTER VARYING max_string_size=32767": null,
-  "choice_for postgresql>mysql C008 texto sin límite: CHARACTER VARYING max_string_size=4000": null,
-  "choice_for postgresql>mysql C008 texto sin límite: CHARACTER VARYING max_string_size=None": null,
+  "choice_for postgresql>mysql C007 texto sin límite: TEXT max_string_size=32767": [
+   "TEXT",
+   "LONGTEXT",
+   "TYPE_CHOICE_KEY_TEXT"
+  ],
+  "choice_for postgresql>mysql C007 texto sin límite: TEXT max_string_size=4000": [
+   "TEXT",
+   "LONGTEXT",
+   "TYPE_CHOICE_KEY_TEXT"
+  ],
+  "choice_for postgresql>mysql C007 texto sin límite: TEXT max_string_size=None": [
+   "TEXT",
+   "LONGTEXT",
+   "TYPE_CHOICE_KEY_TEXT"
+  ],
+  "choice_for postgresql>mysql C008 texto sin límite: CHARACTER VARYING max_string_size=32767": [
+   "CHARACTER VARYING(MAX)",
+   "LONGTEXT",
+   "TYPE_CHOICE_KEY_TEXT"
+  ],
+  "choice_for postgresql>mysql C008 texto sin límite: CHARACTER VARYING max_string_size=4000": [
+   "CHARACTER VARYING(MAX)",
+   "LONGTEXT",
+   "TYPE_CHOICE_KEY_TEXT"
+  ],
+  "choice_for postgresql>mysql C008 texto sin límite: CHARACTER VARYING max_string_size=None": [
+   "CHARACTER VARYING(MAX)",
+   "LONGTEXT",
+   "TYPE_CHOICE_KEY_TEXT"
+  ],
   "choice_for postgresql>mysql C009 texto fijo: CHARACTER (char_length=1) max_string_size=32767": null,
   "choice_for postgresql>mysql C009 texto fijo: CHARACTER (char_length=1) max_string_size=4000": null,
   "choice_for postgresql>mysql C009 texto fijo: CHARACTER (char_length=1) max_string_size=None": null,
@@ -5386,17 +5434,26 @@
   "resolve_overrides mariadb>sqlserver JSON=NVARCHAR(MAX)": {
    "JSON": "NVARCHAR(MAX)"
   },
+  "resolve_overrides mariadb>sqlserver LONGTEXT=NVARCHAR(450)": {
+   "LONGTEXT": "NVARCHAR(450)"
+  },
   "resolve_overrides mariadb>sqlserver LONGTEXT=NVARCHAR(MAX)": {
    "LONGTEXT": "NVARCHAR(MAX)"
   },
   "resolve_overrides mariadb>sqlserver LONGTEXT=VARCHAR(MAX)": {
    "LONGTEXT": "VARCHAR(MAX)"
   },
+  "resolve_overrides mariadb>sqlserver MEDIUMTEXT=NVARCHAR(450)": {
+   "MEDIUMTEXT": "NVARCHAR(450)"
+  },
   "resolve_overrides mariadb>sqlserver MEDIUMTEXT=NVARCHAR(MAX)": {
    "MEDIUMTEXT": "NVARCHAR(MAX)"
   },
   "resolve_overrides mariadb>sqlserver MEDIUMTEXT=VARCHAR(MAX)": {
    "MEDIUMTEXT": "VARCHAR(MAX)"
+  },
+  "resolve_overrides mariadb>sqlserver TEXT=NVARCHAR(450)": {
+   "TEXT": "NVARCHAR(450)"
   },
   "resolve_overrides mariadb>sqlserver TEXT=NVARCHAR(MAX)": {
    "TEXT": "NVARCHAR(MAX)"
@@ -5611,17 +5668,26 @@
   "resolve_overrides mysql>sqlserver JSON=NVARCHAR(MAX)": {
    "JSON": "NVARCHAR(MAX)"
   },
+  "resolve_overrides mysql>sqlserver LONGTEXT=NVARCHAR(450)": {
+   "LONGTEXT": "NVARCHAR(450)"
+  },
   "resolve_overrides mysql>sqlserver LONGTEXT=NVARCHAR(MAX)": {
    "LONGTEXT": "NVARCHAR(MAX)"
   },
   "resolve_overrides mysql>sqlserver LONGTEXT=VARCHAR(MAX)": {
    "LONGTEXT": "VARCHAR(MAX)"
   },
+  "resolve_overrides mysql>sqlserver MEDIUMTEXT=NVARCHAR(450)": {
+   "MEDIUMTEXT": "NVARCHAR(450)"
+  },
   "resolve_overrides mysql>sqlserver MEDIUMTEXT=NVARCHAR(MAX)": {
    "MEDIUMTEXT": "NVARCHAR(MAX)"
   },
   "resolve_overrides mysql>sqlserver MEDIUMTEXT=VARCHAR(MAX)": {
    "MEDIUMTEXT": "VARCHAR(MAX)"
+  },
+  "resolve_overrides mysql>sqlserver TEXT=NVARCHAR(450)": {
+   "TEXT": "NVARCHAR(450)"
   },
   "resolve_overrides mysql>sqlserver TEXT=NVARCHAR(MAX)": {
    "TEXT": "NVARCHAR(MAX)"
@@ -5854,6 +5920,12 @@
   "resolve_overrides oracle>sqlserver tipo origen sin elecciones": {
    "error": "InvalidArgumentError:MIGRATE_TYPE_OVERRIDE_NO_CHOICES"
   },
+  "resolve_overrides postgresql>mariadb CHARACTER VARYING(MAX)=LONGTEXT": {
+   "CHARACTER VARYING(MAX)": "LONGTEXT"
+  },
+  "resolve_overrides postgresql>mariadb CHARACTER VARYING(MAX)=VARCHAR(255)": {
+   "CHARACTER VARYING(MAX)": "VARCHAR(255)"
+  },
   "resolve_overrides postgresql>mariadb INTERVAL=BIGINT": {
    "INTERVAL": "BIGINT"
   },
@@ -5878,6 +5950,12 @@
   "resolve_overrides postgresql>mariadb JSONB=LONGTEXT": {
    "JSONB": "LONGTEXT"
   },
+  "resolve_overrides postgresql>mariadb TEXT=LONGTEXT": {
+   "TEXT": "LONGTEXT"
+  },
+  "resolve_overrides postgresql>mariadb TEXT=VARCHAR(255)": {
+   "TEXT": "VARCHAR(255)"
+  },
   "resolve_overrides postgresql>mariadb UUID=CHAR(36)": {
    "UUID": "CHAR(36)"
   },
@@ -5888,7 +5966,7 @@
    "error": "InvalidArgumentError:MIGRATE_TYPE_OVERRIDE_UNAVAILABLE"
   },
   "resolve_overrides postgresql>mariadb clave en minúsculas y con espacios": {
-   "INTERVAL": "VARCHAR(30)"
+   "CHARACTER VARYING(MAX)": "LONGTEXT"
   },
   "resolve_overrides postgresql>mariadb no texto": {
    "error": "InvalidArgumentTypeError:MIGRATE_TYPE_OVERRIDE_NOT_TEXT"
@@ -5901,6 +5979,12 @@
   },
   "resolve_overrides postgresql>mariadb tipo origen sin elecciones": {
    "error": "InvalidArgumentError:MIGRATE_TYPE_OVERRIDE_NO_CHOICES"
+  },
+  "resolve_overrides postgresql>mysql CHARACTER VARYING(MAX)=LONGTEXT": {
+   "CHARACTER VARYING(MAX)": "LONGTEXT"
+  },
+  "resolve_overrides postgresql>mysql CHARACTER VARYING(MAX)=VARCHAR(255)": {
+   "CHARACTER VARYING(MAX)": "VARCHAR(255)"
   },
   "resolve_overrides postgresql>mysql INTERVAL=BIGINT": {
    "INTERVAL": "BIGINT"
@@ -5926,8 +6010,14 @@
   "resolve_overrides postgresql>mysql JSONB=LONGTEXT": {
    "JSONB": "LONGTEXT"
   },
+  "resolve_overrides postgresql>mysql TEXT=LONGTEXT": {
+   "TEXT": "LONGTEXT"
+  },
+  "resolve_overrides postgresql>mysql TEXT=VARCHAR(255)": {
+   "TEXT": "VARCHAR(255)"
+  },
   "resolve_overrides postgresql>mysql clave en minúsculas y con espacios": {
-   "INTERVAL": "VARCHAR(30)"
+   "CHARACTER VARYING(MAX)": "LONGTEXT"
   },
   "resolve_overrides postgresql>mysql no texto": {
    "error": "InvalidArgumentTypeError:MIGRATE_TYPE_OVERRIDE_NOT_TEXT"
@@ -6034,6 +6124,9 @@
   "resolve_overrides postgresql>oracle tipo origen sin elecciones": {
    "error": "InvalidArgumentError:MIGRATE_TYPE_OVERRIDE_NO_CHOICES"
   },
+  "resolve_overrides postgresql>sqlserver CHARACTER VARYING(MAX)=NVARCHAR(450)": {
+   "CHARACTER VARYING(MAX)": "NVARCHAR(450)"
+  },
   "resolve_overrides postgresql>sqlserver CHARACTER VARYING(MAX)=NVARCHAR(MAX)": {
    "CHARACTER VARYING(MAX)": "NVARCHAR(MAX)"
   },
@@ -6063,6 +6156,9 @@
   },
   "resolve_overrides postgresql>sqlserver JSONB=NVARCHAR(MAX)": {
    "JSONB": "NVARCHAR(MAX)"
+  },
+  "resolve_overrides postgresql>sqlserver TEXT=NVARCHAR(450)": {
+   "TEXT": "NVARCHAR(450)"
   },
   "resolve_overrides postgresql>sqlserver TEXT=NVARCHAR(MAX)": {
    "TEXT": "NVARCHAR(MAX)"
@@ -6338,31 +6434,31 @@
    "ref": "c2c741304445"
   },
   "type_choices mariadb>sqlserver target_version=16 max_string_size=32767": {
-   "ref": "b0c206a13e84"
+   "ref": "8e45a99f10fc"
   },
   "type_choices mariadb>sqlserver target_version=16 max_string_size=4000": {
-   "ref": "b0c206a13e84"
+   "ref": "8e45a99f10fc"
   },
   "type_choices mariadb>sqlserver target_version=16 max_string_size=None": {
-   "ref": "b0c206a13e84"
+   "ref": "8e45a99f10fc"
   },
   "type_choices mariadb>sqlserver target_version=17 max_string_size=32767": {
-   "ref": "419c53938d2c"
+   "ref": "da527cee4d2d"
   },
   "type_choices mariadb>sqlserver target_version=17 max_string_size=4000": {
-   "ref": "419c53938d2c"
+   "ref": "da527cee4d2d"
   },
   "type_choices mariadb>sqlserver target_version=17 max_string_size=None": {
-   "ref": "419c53938d2c"
+   "ref": "da527cee4d2d"
   },
   "type_choices mariadb>sqlserver target_version=None max_string_size=32767": {
-   "ref": "419c53938d2c"
+   "ref": "da527cee4d2d"
   },
   "type_choices mariadb>sqlserver target_version=None max_string_size=4000": {
-   "ref": "419c53938d2c"
+   "ref": "da527cee4d2d"
   },
   "type_choices mariadb>sqlserver target_version=None max_string_size=None": {
-   "ref": "419c53938d2c"
+   "ref": "da527cee4d2d"
   },
   "type_choices max_string_size no válido": {
    "error": "InvalidArgumentError:MIGRATE_ORACLE_MAX_STRING_SIZE_INVALID"
@@ -6431,31 +6527,31 @@
    "ref": "c2c741304445"
   },
   "type_choices mysql>sqlserver target_version=16 max_string_size=32767": {
-   "ref": "b0c206a13e84"
+   "ref": "8e45a99f10fc"
   },
   "type_choices mysql>sqlserver target_version=16 max_string_size=4000": {
-   "ref": "b0c206a13e84"
+   "ref": "8e45a99f10fc"
   },
   "type_choices mysql>sqlserver target_version=16 max_string_size=None": {
-   "ref": "b0c206a13e84"
+   "ref": "8e45a99f10fc"
   },
   "type_choices mysql>sqlserver target_version=17 max_string_size=32767": {
-   "ref": "419c53938d2c"
+   "ref": "da527cee4d2d"
   },
   "type_choices mysql>sqlserver target_version=17 max_string_size=4000": {
-   "ref": "419c53938d2c"
+   "ref": "da527cee4d2d"
   },
   "type_choices mysql>sqlserver target_version=17 max_string_size=None": {
-   "ref": "419c53938d2c"
+   "ref": "da527cee4d2d"
   },
   "type_choices mysql>sqlserver target_version=None max_string_size=32767": {
-   "ref": "419c53938d2c"
+   "ref": "da527cee4d2d"
   },
   "type_choices mysql>sqlserver target_version=None max_string_size=4000": {
-   "ref": "419c53938d2c"
+   "ref": "da527cee4d2d"
   },
   "type_choices mysql>sqlserver target_version=None max_string_size=None": {
-   "ref": "419c53938d2c"
+   "ref": "da527cee4d2d"
   },
   "type_choices oracle>mariadb target_version=10.6 max_string_size=32767": {
    "ref": "f11647822036"
@@ -6512,76 +6608,76 @@
    "ref": "1ca295996584"
   },
   "type_choices postgresql>mariadb target_version=10.1 max_string_size=32767": {
-   "ref": "9a2282ec6edc"
+   "ref": "2571705f2bcc"
   },
   "type_choices postgresql>mariadb target_version=10.1 max_string_size=4000": {
-   "ref": "9a2282ec6edc"
+   "ref": "2571705f2bcc"
   },
   "type_choices postgresql>mariadb target_version=10.1 max_string_size=None": {
-   "ref": "9a2282ec6edc"
+   "ref": "2571705f2bcc"
   },
   "type_choices postgresql>mariadb target_version=10.2 max_string_size=32767": {
-   "ref": "d09866e4d00d"
+   "ref": "6e28acd8f860"
   },
   "type_choices postgresql>mariadb target_version=10.2 max_string_size=4000": {
-   "ref": "d09866e4d00d"
+   "ref": "6e28acd8f860"
   },
   "type_choices postgresql>mariadb target_version=10.2 max_string_size=None": {
-   "ref": "d09866e4d00d"
+   "ref": "6e28acd8f860"
   },
   "type_choices postgresql>mariadb target_version=10.6 max_string_size=32767": {
-   "ref": "d09866e4d00d"
+   "ref": "6e28acd8f860"
   },
   "type_choices postgresql>mariadb target_version=10.6 max_string_size=4000": {
-   "ref": "d09866e4d00d"
+   "ref": "6e28acd8f860"
   },
   "type_choices postgresql>mariadb target_version=10.6 max_string_size=None": {
-   "ref": "d09866e4d00d"
+   "ref": "6e28acd8f860"
   },
   "type_choices postgresql>mariadb target_version=10.7 max_string_size=32767": {
-   "ref": "f700b4312cf1"
+   "ref": "4073942c02eb"
   },
   "type_choices postgresql>mariadb target_version=10.7 max_string_size=4000": {
-   "ref": "f700b4312cf1"
+   "ref": "4073942c02eb"
   },
   "type_choices postgresql>mariadb target_version=10.7 max_string_size=None": {
-   "ref": "f700b4312cf1"
+   "ref": "4073942c02eb"
   },
   "type_choices postgresql>mariadb target_version=None max_string_size=32767": {
-   "ref": "f700b4312cf1"
+   "ref": "4073942c02eb"
   },
   "type_choices postgresql>mariadb target_version=None max_string_size=4000": {
-   "ref": "f700b4312cf1"
+   "ref": "4073942c02eb"
   },
   "type_choices postgresql>mariadb target_version=None max_string_size=None": {
-   "ref": "f700b4312cf1"
+   "ref": "4073942c02eb"
   },
   "type_choices postgresql>mysql target_version=5.6 max_string_size=32767": {
-   "ref": "9a2282ec6edc"
+   "ref": "2571705f2bcc"
   },
   "type_choices postgresql>mysql target_version=5.6 max_string_size=4000": {
-   "ref": "9a2282ec6edc"
+   "ref": "2571705f2bcc"
   },
   "type_choices postgresql>mysql target_version=5.6 max_string_size=None": {
-   "ref": "9a2282ec6edc"
+   "ref": "2571705f2bcc"
   },
   "type_choices postgresql>mysql target_version=5.7 max_string_size=32767": {
-   "ref": "559e6603c3c6"
+   "ref": "35668c24d4ef"
   },
   "type_choices postgresql>mysql target_version=5.7 max_string_size=4000": {
-   "ref": "559e6603c3c6"
+   "ref": "35668c24d4ef"
   },
   "type_choices postgresql>mysql target_version=5.7 max_string_size=None": {
-   "ref": "559e6603c3c6"
+   "ref": "35668c24d4ef"
   },
   "type_choices postgresql>mysql target_version=None max_string_size=32767": {
-   "ref": "559e6603c3c6"
+   "ref": "35668c24d4ef"
   },
   "type_choices postgresql>mysql target_version=None max_string_size=4000": {
-   "ref": "559e6603c3c6"
+   "ref": "35668c24d4ef"
   },
   "type_choices postgresql>mysql target_version=None max_string_size=None": {
-   "ref": "559e6603c3c6"
+   "ref": "35668c24d4ef"
   },
   "type_choices postgresql>oracle target_version=20 max_string_size=32767": {
    "ref": "6d2fbbde52bc"
@@ -6629,31 +6725,31 @@
    "ref": "f3ac09bf051a"
   },
   "type_choices postgresql>sqlserver target_version=16 max_string_size=32767": {
-   "ref": "23fb5d334780"
+   "ref": "e9c3a5b230a9"
   },
   "type_choices postgresql>sqlserver target_version=16 max_string_size=4000": {
-   "ref": "23fb5d334780"
+   "ref": "e9c3a5b230a9"
   },
   "type_choices postgresql>sqlserver target_version=16 max_string_size=None": {
-   "ref": "23fb5d334780"
+   "ref": "e9c3a5b230a9"
   },
   "type_choices postgresql>sqlserver target_version=17 max_string_size=32767": {
-   "ref": "85a7238758d0"
+   "ref": "843279aa3acc"
   },
   "type_choices postgresql>sqlserver target_version=17 max_string_size=4000": {
-   "ref": "85a7238758d0"
+   "ref": "843279aa3acc"
   },
   "type_choices postgresql>sqlserver target_version=17 max_string_size=None": {
-   "ref": "85a7238758d0"
+   "ref": "843279aa3acc"
   },
   "type_choices postgresql>sqlserver target_version=None max_string_size=32767": {
-   "ref": "85a7238758d0"
+   "ref": "843279aa3acc"
   },
   "type_choices postgresql>sqlserver target_version=None max_string_size=4000": {
-   "ref": "85a7238758d0"
+   "ref": "843279aa3acc"
   },
   "type_choices postgresql>sqlserver target_version=None max_string_size=None": {
-   "ref": "85a7238758d0"
+   "ref": "843279aa3acc"
   },
   "type_choices sqlserver>mariadb target_version=10.6 max_string_size=32767": {
    "ref": "98f5bbe5397e"
@@ -7581,23 +7677,23 @@
     ]
    }
   ],
-  "23fb5d334780": [
+  "2571705f2bcc": [
    {
     "_requires": [
      []
     ],
     "_templates": [
-     "VARCHAR(MAX)"
+     "VARCHAR(255)"
     ],
     "alternatives": [
-     "VARCHAR(MAX)"
+     "VARCHAR(255)"
     ],
-    "code": "TYPE_CHOICE_SMALLER_STORAGE",
-    "default": "NVARCHAR(MAX)",
+    "code": "TYPE_CHOICE_KEY_TEXT",
+    "default": "LONGTEXT",
     "min_version": [
      null
     ],
-    "reason": "VARCHAR(MAX) ocupa la mitad con texto latino, pero solo conserva todos los caracteres con una collation *_UTF8 (SQL Server 2019+) en la base de datos o en sql_server_collation",
+    "reason": "LONGTEXT no se puede usar en la clave primaria ni, en MySQL, en un índice; VARCHAR(255) sí, pero rechaza al cargar los valores de más de 255 caracteres",
     "source_type": "CHARACTER VARYING(MAX)",
     "value_adapters": [
      null
@@ -7629,17 +7725,17 @@
      []
     ],
     "_templates": [
-     "VARCHAR(MAX)"
+     "VARCHAR(255)"
     ],
     "alternatives": [
-     "VARCHAR(MAX)"
+     "VARCHAR(255)"
     ],
-    "code": "TYPE_CHOICE_SMALLER_STORAGE",
-    "default": "NVARCHAR(MAX)",
+    "code": "TYPE_CHOICE_KEY_TEXT",
+    "default": "LONGTEXT",
     "min_version": [
      null
     ],
-    "reason": "VARCHAR(MAX) ocupa la mitad con texto latino, pero solo conserva todos los caracteres con una collation *_UTF8 (SQL Server 2019+) en la base de datos o en sql_server_collation",
+    "reason": "LONGTEXT no se puede usar en la clave primaria ni, en MySQL, en un índice; VARCHAR(255) sí, pero rechaza al cargar los valores de más de 255 caracteres",
     "source_type": "TEXT",
     "value_adapters": [
      null
@@ -7909,188 +8005,28 @@
     ]
    }
   ],
-  "419c53938d2c": [
+  "35668c24d4ef": [
    {
     "_requires": [
      []
     ],
     "_templates": [
-     "NVARCHAR({n}) CHECK"
+     "VARCHAR(255)"
     ],
     "alternatives": [
-     "NVARCHAR(n) CHECK"
+     "VARCHAR(255)"
     ],
-    "code": "TYPE_CHOICE_ENUM_CHECK",
-    "default": "NVARCHAR(255)",
+    "code": "TYPE_CHOICE_KEY_TEXT",
+    "default": "LONGTEXT",
     "min_version": [
      null
     ],
-    "reason": "ENUM de MariaDB/MySQL solo admite sus valores; el destino no tiene ENUM: texto sin restricción (por defecto) o texto del largo del valor más largo con CHECK (columna IN (...)), que rechaza otro valor",
-    "source_type": "ENUM",
+    "reason": "LONGTEXT no se puede usar en la clave primaria ni, en MySQL, en un índice; VARCHAR(255) sí, pero rechaza al cargar los valores de más de 255 caracteres",
+    "source_type": "CHARACTER VARYING(MAX)",
     "value_adapters": [
      null
     ]
    },
-   {
-    "_requires": [
-     [
-      [
-       "sqlserver",
-       "17"
-      ]
-     ]
-    ],
-    "_templates": [
-     "JSON"
-    ],
-    "alternatives": [
-     "JSON"
-    ],
-    "code": "TYPE_CHOICE_NATIVE_TYPE",
-    "default": "NVARCHAR(MAX)",
-    "min_version": [
-     "17"
-    ],
-    "reason": "SQL Server 2025 tiene tipo JSON nativo (con validación); NVARCHAR(MAX) en versiones anteriores",
-    "source_type": "JSON",
-    "value_adapters": [
-     null
-    ]
-   },
-   {
-    "_requires": [
-     []
-    ],
-    "_templates": [
-     "VARCHAR(MAX)"
-    ],
-    "alternatives": [
-     "VARCHAR(MAX)"
-    ],
-    "code": "TYPE_CHOICE_SMALLER_STORAGE",
-    "default": "NVARCHAR(MAX)",
-    "min_version": [
-     null
-    ],
-    "reason": "VARCHAR(MAX) ocupa la mitad con texto latino, pero solo conserva todos los caracteres con una collation *_UTF8 (SQL Server 2019+) en la base de datos o en sql_server_collation",
-    "source_type": "LONGTEXT",
-    "value_adapters": [
-     null
-    ]
-   },
-   {
-    "_requires": [
-     []
-    ],
-    "_templates": [
-     "VARCHAR(MAX)"
-    ],
-    "alternatives": [
-     "VARCHAR(MAX)"
-    ],
-    "code": "TYPE_CHOICE_SMALLER_STORAGE",
-    "default": "NVARCHAR(MAX)",
-    "min_version": [
-     null
-    ],
-    "reason": "VARCHAR(MAX) ocupa la mitad con texto latino, pero solo conserva todos los caracteres con una collation *_UTF8 (SQL Server 2019+) en la base de datos o en sql_server_collation",
-    "source_type": "MEDIUMTEXT",
-    "value_adapters": [
-     null
-    ]
-   },
-   {
-    "_requires": [
-     []
-    ],
-    "_templates": [
-     "VARCHAR(MAX)"
-    ],
-    "alternatives": [
-     "VARCHAR(MAX)"
-    ],
-    "code": "TYPE_CHOICE_SMALLER_STORAGE",
-    "default": "NVARCHAR(MAX)",
-    "min_version": [
-     null
-    ],
-    "reason": "VARCHAR(MAX) ocupa la mitad con texto latino, pero solo conserva todos los caracteres con una collation *_UTF8 (SQL Server 2019+) en la base de datos o en sql_server_collation",
-    "source_type": "TEXT",
-    "value_adapters": [
-     null
-    ]
-   },
-   {
-    "_requires": [
-     []
-    ],
-    "_templates": [
-     "DATETIMEOFFSET{p}"
-    ],
-    "alternatives": [
-     "DATETIMEOFFSET"
-    ],
-    "code": "TYPE_CHOICE_TIME_ZONE",
-    "default": "DATETIME2",
-    "min_version": [
-     null
-    ],
-    "reason": "TIMESTAMP de MariaDB/MySQL se guarda en UTC; DATETIMEOFFSET conserva la zona",
-    "source_type": "TIMESTAMP",
-    "value_adapters": [
-     null
-    ]
-   },
-   {
-    "_requires": [
-     []
-    ],
-    "_templates": [
-     "TINYINT"
-    ],
-    "alternatives": [
-     "TINYINT"
-    ],
-    "code": "TYPE_CHOICE_NARROWER_RANGE",
-    "default": "SMALLINT",
-    "min_version": [
-     null
-    ],
-    "reason": "TINYINT de SQL Server es 0–255: solo vale si la columna no tiene negativos (p. ej. TINYINT UNSIGNED); SMALLINT cubre el rango de MariaDB",
-    "source_type": "TINYINT",
-    "value_adapters": [
-     null
-    ]
-   },
-   {
-    "_requires": [
-     [],
-     []
-    ],
-    "_templates": [
-     "BIT",
-     "TINYINT"
-    ],
-    "alternatives": [
-     "BIT",
-     "TINYINT"
-    ],
-    "code": "TYPE_CHOICE_BOOLEAN",
-    "default": "SMALLINT",
-    "min_version": [
-     null,
-     null
-    ],
-    "reason": "TINYINT(1) es el booleano de MariaDB/MySQL: el tipo lógico del destino solo si la columna guarda 0 y 1 (otro valor falla o se convierte en verdadero)",
-    "source_type": "TINYINT(1)",
-    "value_adapters": [
-     null,
-     null
-    ]
-   }
-  ],
-  "4f53cda18c2b": [],
-  "559e6603c3c6": [
    {
     "_requires": [
      []
@@ -8171,8 +8107,181 @@
     "value_adapters": [
      null
     ]
+   },
+   {
+    "_requires": [
+     []
+    ],
+    "_templates": [
+     "VARCHAR(255)"
+    ],
+    "alternatives": [
+     "VARCHAR(255)"
+    ],
+    "code": "TYPE_CHOICE_KEY_TEXT",
+    "default": "LONGTEXT",
+    "min_version": [
+     null
+    ],
+    "reason": "LONGTEXT no se puede usar en la clave primaria ni, en MySQL, en un índice; VARCHAR(255) sí, pero rechaza al cargar los valores de más de 255 caracteres",
+    "source_type": "TEXT",
+    "value_adapters": [
+     null
+    ]
    }
   ],
+  "4073942c02eb": [
+   {
+    "_requires": [
+     []
+    ],
+    "_templates": [
+     "VARCHAR(255)"
+    ],
+    "alternatives": [
+     "VARCHAR(255)"
+    ],
+    "code": "TYPE_CHOICE_KEY_TEXT",
+    "default": "LONGTEXT",
+    "min_version": [
+     null
+    ],
+    "reason": "LONGTEXT no se puede usar en la clave primaria ni, en MySQL, en un índice; VARCHAR(255) sí, pero rechaza al cargar los valores de más de 255 caracteres",
+    "source_type": "CHARACTER VARYING(MAX)",
+    "value_adapters": [
+     null
+    ]
+   },
+   {
+    "_requires": [
+     []
+    ],
+    "_templates": [
+     "BIGINT"
+    ],
+    "alternatives": [
+     "BIGINT"
+    ],
+    "code": "TYPE_CHOICE_VALUE_CONVERSION",
+    "default": "VARCHAR(30)",
+    "min_version": [
+     null
+    ],
+    "reason": "BIGINT en microsegundos permite sumar y comparar; al copiar, el intervalo se convierte",
+    "source_type": "INTERVAL",
+    "value_adapters": [
+     "timedelta_to_micros"
+    ]
+   },
+   {
+    "_requires": [
+     [
+      [
+       "mariadb",
+       "10.2"
+      ],
+      [
+       "mysql",
+       "5.7"
+      ]
+     ]
+    ],
+    "_templates": [
+     "JSON"
+    ],
+    "alternatives": [
+     "JSON"
+    ],
+    "code": "TYPE_CHOICE_NATIVE_TYPE",
+    "default": "LONGTEXT",
+    "min_version": [
+     "10.2"
+    ],
+    "reason": "MariaDB 10.2+ y MySQL 5.7+ tienen JSON (con validación)",
+    "source_type": "JSON",
+    "value_adapters": [
+     null
+    ]
+   },
+   {
+    "_requires": [
+     [
+      [
+       "mariadb",
+       "10.2"
+      ],
+      [
+       "mysql",
+       "5.7"
+      ]
+     ]
+    ],
+    "_templates": [
+     "JSON"
+    ],
+    "alternatives": [
+     "JSON"
+    ],
+    "code": "TYPE_CHOICE_NATIVE_TYPE",
+    "default": "LONGTEXT",
+    "min_version": [
+     "10.2"
+    ],
+    "reason": "MariaDB 10.2+ y MySQL 5.7+ tienen JSON (con validación)",
+    "source_type": "JSONB",
+    "value_adapters": [
+     null
+    ]
+   },
+   {
+    "_requires": [
+     []
+    ],
+    "_templates": [
+     "VARCHAR(255)"
+    ],
+    "alternatives": [
+     "VARCHAR(255)"
+    ],
+    "code": "TYPE_CHOICE_KEY_TEXT",
+    "default": "LONGTEXT",
+    "min_version": [
+     null
+    ],
+    "reason": "LONGTEXT no se puede usar en la clave primaria ni, en MySQL, en un índice; VARCHAR(255) sí, pero rechaza al cargar los valores de más de 255 caracteres",
+    "source_type": "TEXT",
+    "value_adapters": [
+     null
+    ]
+   },
+   {
+    "_requires": [
+     [
+      [
+       "mariadb",
+       "10.7"
+      ]
+     ]
+    ],
+    "_templates": [
+     "UUID"
+    ],
+    "alternatives": [
+     "UUID"
+    ],
+    "code": "TYPE_CHOICE_NATIVE_TYPE",
+    "default": "CHAR(36)",
+    "min_version": [
+     "10.7"
+    ],
+    "reason": "MariaDB 10.7+ tiene UUID (16 bytes en lugar de 36); MySQL no lo tiene",
+    "source_type": "UUID",
+    "value_adapters": [
+     null
+    ]
+   }
+  ],
+  "4f53cda18c2b": [],
   "55e69310b5c7": [
    {
     "_requires": [
@@ -9100,6 +9209,131 @@
     ]
    }
   ],
+  "6e28acd8f860": [
+   {
+    "_requires": [
+     []
+    ],
+    "_templates": [
+     "VARCHAR(255)"
+    ],
+    "alternatives": [
+     "VARCHAR(255)"
+    ],
+    "code": "TYPE_CHOICE_KEY_TEXT",
+    "default": "LONGTEXT",
+    "min_version": [
+     null
+    ],
+    "reason": "LONGTEXT no se puede usar en la clave primaria ni, en MySQL, en un índice; VARCHAR(255) sí, pero rechaza al cargar los valores de más de 255 caracteres",
+    "source_type": "CHARACTER VARYING(MAX)",
+    "value_adapters": [
+     null
+    ]
+   },
+   {
+    "_requires": [
+     []
+    ],
+    "_templates": [
+     "BIGINT"
+    ],
+    "alternatives": [
+     "BIGINT"
+    ],
+    "code": "TYPE_CHOICE_VALUE_CONVERSION",
+    "default": "VARCHAR(30)",
+    "min_version": [
+     null
+    ],
+    "reason": "BIGINT en microsegundos permite sumar y comparar; al copiar, el intervalo se convierte",
+    "source_type": "INTERVAL",
+    "value_adapters": [
+     "timedelta_to_micros"
+    ]
+   },
+   {
+    "_requires": [
+     [
+      [
+       "mariadb",
+       "10.2"
+      ],
+      [
+       "mysql",
+       "5.7"
+      ]
+     ]
+    ],
+    "_templates": [
+     "JSON"
+    ],
+    "alternatives": [
+     "JSON"
+    ],
+    "code": "TYPE_CHOICE_NATIVE_TYPE",
+    "default": "LONGTEXT",
+    "min_version": [
+     "10.2"
+    ],
+    "reason": "MariaDB 10.2+ y MySQL 5.7+ tienen JSON (con validación)",
+    "source_type": "JSON",
+    "value_adapters": [
+     null
+    ]
+   },
+   {
+    "_requires": [
+     [
+      [
+       "mariadb",
+       "10.2"
+      ],
+      [
+       "mysql",
+       "5.7"
+      ]
+     ]
+    ],
+    "_templates": [
+     "JSON"
+    ],
+    "alternatives": [
+     "JSON"
+    ],
+    "code": "TYPE_CHOICE_NATIVE_TYPE",
+    "default": "LONGTEXT",
+    "min_version": [
+     "10.2"
+    ],
+    "reason": "MariaDB 10.2+ y MySQL 5.7+ tienen JSON (con validación)",
+    "source_type": "JSONB",
+    "value_adapters": [
+     null
+    ]
+   },
+   {
+    "_requires": [
+     []
+    ],
+    "_templates": [
+     "VARCHAR(255)"
+    ],
+    "alternatives": [
+     "VARCHAR(255)"
+    ],
+    "code": "TYPE_CHOICE_KEY_TEXT",
+    "default": "LONGTEXT",
+    "min_version": [
+     null
+    ],
+    "reason": "LONGTEXT no se puede usar en la clave primaria ni, en MySQL, en un índice; VARCHAR(255) sí, pero rechaza al cargar los valores de más de 255 caracteres",
+    "source_type": "TEXT",
+    "value_adapters": [
+     null
+    ]
+   }
+  ],
   "7027f2256eeb": [
    {
     "_requires": [
@@ -9837,25 +10071,30 @@
     ]
    }
   ],
-  "85a7238758d0": [
+  "843279aa3acc": [
    {
     "_requires": [
+     [],
      []
     ],
     "_templates": [
-     "VARCHAR(MAX)"
+     "VARCHAR(MAX)",
+     "NVARCHAR(450)"
     ],
     "alternatives": [
-     "VARCHAR(MAX)"
+     "VARCHAR(MAX)",
+     "NVARCHAR(450)"
     ],
     "code": "TYPE_CHOICE_SMALLER_STORAGE",
     "default": "NVARCHAR(MAX)",
     "min_version": [
+     null,
      null
     ],
-    "reason": "VARCHAR(MAX) ocupa la mitad con texto latino, pero solo conserva todos los caracteres con una collation *_UTF8 (SQL Server 2019+) en la base de datos o en sql_server_collation",
+    "reason": "VARCHAR(MAX) ocupa la mitad con texto latino, pero solo conserva todos los caracteres con una collation *_UTF8 (SQL Server 2019+) en la base de datos o en sql_server_collation; NVARCHAR(450) admite clave, índice y DISTINCT rápido (el máximo de una clave, 900 bytes), pero rechaza al cargar los valores de más de 450 caracteres",
     "source_type": "CHARACTER VARYING(MAX)",
     "value_adapters": [
+     null,
      null
     ]
    },
@@ -9934,22 +10173,27 @@
    },
    {
     "_requires": [
+     [],
      []
     ],
     "_templates": [
-     "VARCHAR(MAX)"
+     "VARCHAR(MAX)",
+     "NVARCHAR(450)"
     ],
     "alternatives": [
-     "VARCHAR(MAX)"
+     "VARCHAR(MAX)",
+     "NVARCHAR(450)"
     ],
     "code": "TYPE_CHOICE_SMALLER_STORAGE",
     "default": "NVARCHAR(MAX)",
     "min_version": [
+     null,
      null
     ],
-    "reason": "VARCHAR(MAX) ocupa la mitad con texto latino, pero solo conserva todos los caracteres con una collation *_UTF8 (SQL Server 2019+) en la base de datos o en sql_server_collation",
+    "reason": "VARCHAR(MAX) ocupa la mitad con texto latino, pero solo conserva todos los caracteres con una collation *_UTF8 (SQL Server 2019+) en la base de datos o en sql_server_collation; NVARCHAR(450) admite clave, índice y DISTINCT rápido (el máximo de una clave, 900 bytes), pero rechaza al cargar los valores de más de 450 caracteres",
     "source_type": "TEXT",
     "value_adapters": [
+     null,
      null
     ]
    }
@@ -10062,6 +10306,175 @@
     "reason": "MariaDB/MySQL no tiene tipo con zona: DATETIME la pierde; texto ISO 8601 la conserva",
     "source_type": "TIMESTAMP WITH TIME ZONE",
     "value_adapters": [
+     null
+    ]
+   }
+  ],
+  "8e45a99f10fc": [
+   {
+    "_requires": [
+     []
+    ],
+    "_templates": [
+     "NVARCHAR({n}) CHECK"
+    ],
+    "alternatives": [
+     "NVARCHAR(n) CHECK"
+    ],
+    "code": "TYPE_CHOICE_ENUM_CHECK",
+    "default": "NVARCHAR(255)",
+    "min_version": [
+     null
+    ],
+    "reason": "ENUM de MariaDB/MySQL solo admite sus valores; el destino no tiene ENUM: texto sin restricción (por defecto) o texto del largo del valor más largo con CHECK (columna IN (...)), que rechaza otro valor",
+    "source_type": "ENUM",
+    "value_adapters": [
+     null
+    ]
+   },
+   {
+    "_requires": [
+     [],
+     []
+    ],
+    "_templates": [
+     "VARCHAR(MAX)",
+     "NVARCHAR(450)"
+    ],
+    "alternatives": [
+     "VARCHAR(MAX)",
+     "NVARCHAR(450)"
+    ],
+    "code": "TYPE_CHOICE_SMALLER_STORAGE",
+    "default": "NVARCHAR(MAX)",
+    "min_version": [
+     null,
+     null
+    ],
+    "reason": "VARCHAR(MAX) ocupa la mitad con texto latino, pero solo conserva todos los caracteres con una collation *_UTF8 (SQL Server 2019+) en la base de datos o en sql_server_collation; NVARCHAR(450) admite clave, índice y DISTINCT rápido (el máximo de una clave, 900 bytes), pero rechaza al cargar los valores de más de 450 caracteres",
+    "source_type": "LONGTEXT",
+    "value_adapters": [
+     null,
+     null
+    ]
+   },
+   {
+    "_requires": [
+     [],
+     []
+    ],
+    "_templates": [
+     "VARCHAR(MAX)",
+     "NVARCHAR(450)"
+    ],
+    "alternatives": [
+     "VARCHAR(MAX)",
+     "NVARCHAR(450)"
+    ],
+    "code": "TYPE_CHOICE_SMALLER_STORAGE",
+    "default": "NVARCHAR(MAX)",
+    "min_version": [
+     null,
+     null
+    ],
+    "reason": "VARCHAR(MAX) ocupa la mitad con texto latino, pero solo conserva todos los caracteres con una collation *_UTF8 (SQL Server 2019+) en la base de datos o en sql_server_collation; NVARCHAR(450) admite clave, índice y DISTINCT rápido (el máximo de una clave, 900 bytes), pero rechaza al cargar los valores de más de 450 caracteres",
+    "source_type": "MEDIUMTEXT",
+    "value_adapters": [
+     null,
+     null
+    ]
+   },
+   {
+    "_requires": [
+     [],
+     []
+    ],
+    "_templates": [
+     "VARCHAR(MAX)",
+     "NVARCHAR(450)"
+    ],
+    "alternatives": [
+     "VARCHAR(MAX)",
+     "NVARCHAR(450)"
+    ],
+    "code": "TYPE_CHOICE_SMALLER_STORAGE",
+    "default": "NVARCHAR(MAX)",
+    "min_version": [
+     null,
+     null
+    ],
+    "reason": "VARCHAR(MAX) ocupa la mitad con texto latino, pero solo conserva todos los caracteres con una collation *_UTF8 (SQL Server 2019+) en la base de datos o en sql_server_collation; NVARCHAR(450) admite clave, índice y DISTINCT rápido (el máximo de una clave, 900 bytes), pero rechaza al cargar los valores de más de 450 caracteres",
+    "source_type": "TEXT",
+    "value_adapters": [
+     null,
+     null
+    ]
+   },
+   {
+    "_requires": [
+     []
+    ],
+    "_templates": [
+     "DATETIMEOFFSET{p}"
+    ],
+    "alternatives": [
+     "DATETIMEOFFSET"
+    ],
+    "code": "TYPE_CHOICE_TIME_ZONE",
+    "default": "DATETIME2",
+    "min_version": [
+     null
+    ],
+    "reason": "TIMESTAMP de MariaDB/MySQL se guarda en UTC; DATETIMEOFFSET conserva la zona",
+    "source_type": "TIMESTAMP",
+    "value_adapters": [
+     null
+    ]
+   },
+   {
+    "_requires": [
+     []
+    ],
+    "_templates": [
+     "TINYINT"
+    ],
+    "alternatives": [
+     "TINYINT"
+    ],
+    "code": "TYPE_CHOICE_NARROWER_RANGE",
+    "default": "SMALLINT",
+    "min_version": [
+     null
+    ],
+    "reason": "TINYINT de SQL Server es 0–255: solo vale si la columna no tiene negativos (p. ej. TINYINT UNSIGNED); SMALLINT cubre el rango de MariaDB",
+    "source_type": "TINYINT",
+    "value_adapters": [
+     null
+    ]
+   },
+   {
+    "_requires": [
+     [],
+     []
+    ],
+    "_templates": [
+     "BIT",
+     "TINYINT"
+    ],
+    "alternatives": [
+     "BIT",
+     "TINYINT"
+    ],
+    "code": "TYPE_CHOICE_BOOLEAN",
+    "default": "SMALLINT",
+    "min_version": [
+     null,
+     null
+    ],
+    "reason": "TINYINT(1) es el booleano de MariaDB/MySQL: el tipo lógico del destino solo si la columna guarda 0 y 1 (otro valor falla o se convierte en verdadero)",
+    "source_type": "TINYINT(1)",
+    "value_adapters": [
+     null,
      null
     ]
    }
@@ -10318,29 +10731,6 @@
     "source_type": "TINYINT",
     "value_adapters": [
      null
-    ]
-   }
-  ],
-  "9a2282ec6edc": [
-   {
-    "_requires": [
-     []
-    ],
-    "_templates": [
-     "BIGINT"
-    ],
-    "alternatives": [
-     "BIGINT"
-    ],
-    "code": "TYPE_CHOICE_VALUE_CONVERSION",
-    "default": "VARCHAR(30)",
-    "min_version": [
-     null
-    ],
-    "reason": "BIGINT en microsegundos permite sumar y comparar; al copiar, el intervalo se convierte",
-    "source_type": "INTERVAL",
-    "value_adapters": [
-     "timedelta_to_micros"
     ]
    }
   ],
@@ -10710,160 +11100,6 @@
     ]
    }
   ],
-  "b0c206a13e84": [
-   {
-    "_requires": [
-     []
-    ],
-    "_templates": [
-     "NVARCHAR({n}) CHECK"
-    ],
-    "alternatives": [
-     "NVARCHAR(n) CHECK"
-    ],
-    "code": "TYPE_CHOICE_ENUM_CHECK",
-    "default": "NVARCHAR(255)",
-    "min_version": [
-     null
-    ],
-    "reason": "ENUM de MariaDB/MySQL solo admite sus valores; el destino no tiene ENUM: texto sin restricción (por defecto) o texto del largo del valor más largo con CHECK (columna IN (...)), que rechaza otro valor",
-    "source_type": "ENUM",
-    "value_adapters": [
-     null
-    ]
-   },
-   {
-    "_requires": [
-     []
-    ],
-    "_templates": [
-     "VARCHAR(MAX)"
-    ],
-    "alternatives": [
-     "VARCHAR(MAX)"
-    ],
-    "code": "TYPE_CHOICE_SMALLER_STORAGE",
-    "default": "NVARCHAR(MAX)",
-    "min_version": [
-     null
-    ],
-    "reason": "VARCHAR(MAX) ocupa la mitad con texto latino, pero solo conserva todos los caracteres con una collation *_UTF8 (SQL Server 2019+) en la base de datos o en sql_server_collation",
-    "source_type": "LONGTEXT",
-    "value_adapters": [
-     null
-    ]
-   },
-   {
-    "_requires": [
-     []
-    ],
-    "_templates": [
-     "VARCHAR(MAX)"
-    ],
-    "alternatives": [
-     "VARCHAR(MAX)"
-    ],
-    "code": "TYPE_CHOICE_SMALLER_STORAGE",
-    "default": "NVARCHAR(MAX)",
-    "min_version": [
-     null
-    ],
-    "reason": "VARCHAR(MAX) ocupa la mitad con texto latino, pero solo conserva todos los caracteres con una collation *_UTF8 (SQL Server 2019+) en la base de datos o en sql_server_collation",
-    "source_type": "MEDIUMTEXT",
-    "value_adapters": [
-     null
-    ]
-   },
-   {
-    "_requires": [
-     []
-    ],
-    "_templates": [
-     "VARCHAR(MAX)"
-    ],
-    "alternatives": [
-     "VARCHAR(MAX)"
-    ],
-    "code": "TYPE_CHOICE_SMALLER_STORAGE",
-    "default": "NVARCHAR(MAX)",
-    "min_version": [
-     null
-    ],
-    "reason": "VARCHAR(MAX) ocupa la mitad con texto latino, pero solo conserva todos los caracteres con una collation *_UTF8 (SQL Server 2019+) en la base de datos o en sql_server_collation",
-    "source_type": "TEXT",
-    "value_adapters": [
-     null
-    ]
-   },
-   {
-    "_requires": [
-     []
-    ],
-    "_templates": [
-     "DATETIMEOFFSET{p}"
-    ],
-    "alternatives": [
-     "DATETIMEOFFSET"
-    ],
-    "code": "TYPE_CHOICE_TIME_ZONE",
-    "default": "DATETIME2",
-    "min_version": [
-     null
-    ],
-    "reason": "TIMESTAMP de MariaDB/MySQL se guarda en UTC; DATETIMEOFFSET conserva la zona",
-    "source_type": "TIMESTAMP",
-    "value_adapters": [
-     null
-    ]
-   },
-   {
-    "_requires": [
-     []
-    ],
-    "_templates": [
-     "TINYINT"
-    ],
-    "alternatives": [
-     "TINYINT"
-    ],
-    "code": "TYPE_CHOICE_NARROWER_RANGE",
-    "default": "SMALLINT",
-    "min_version": [
-     null
-    ],
-    "reason": "TINYINT de SQL Server es 0–255: solo vale si la columna no tiene negativos (p. ej. TINYINT UNSIGNED); SMALLINT cubre el rango de MariaDB",
-    "source_type": "TINYINT",
-    "value_adapters": [
-     null
-    ]
-   },
-   {
-    "_requires": [
-     [],
-     []
-    ],
-    "_templates": [
-     "BIT",
-     "TINYINT"
-    ],
-    "alternatives": [
-     "BIT",
-     "TINYINT"
-    ],
-    "code": "TYPE_CHOICE_BOOLEAN",
-    "default": "SMALLINT",
-    "min_version": [
-     null,
-     null
-    ],
-    "reason": "TINYINT(1) es el booleano de MariaDB/MySQL: el tipo lógico del destino solo si la columna guarda 0 y 1 (otro valor falla o se convierte en verdadero)",
-    "source_type": "TINYINT(1)",
-    "value_adapters": [
-     null,
-     null
-    ]
-   }
-  ],
   "c2c741304445": [
    {
     "_requires": [
@@ -11203,89 +11439,6 @@
     ]
    }
   ],
-  "d09866e4d00d": [
-   {
-    "_requires": [
-     []
-    ],
-    "_templates": [
-     "BIGINT"
-    ],
-    "alternatives": [
-     "BIGINT"
-    ],
-    "code": "TYPE_CHOICE_VALUE_CONVERSION",
-    "default": "VARCHAR(30)",
-    "min_version": [
-     null
-    ],
-    "reason": "BIGINT en microsegundos permite sumar y comparar; al copiar, el intervalo se convierte",
-    "source_type": "INTERVAL",
-    "value_adapters": [
-     "timedelta_to_micros"
-    ]
-   },
-   {
-    "_requires": [
-     [
-      [
-       "mariadb",
-       "10.2"
-      ],
-      [
-       "mysql",
-       "5.7"
-      ]
-     ]
-    ],
-    "_templates": [
-     "JSON"
-    ],
-    "alternatives": [
-     "JSON"
-    ],
-    "code": "TYPE_CHOICE_NATIVE_TYPE",
-    "default": "LONGTEXT",
-    "min_version": [
-     "10.2"
-    ],
-    "reason": "MariaDB 10.2+ y MySQL 5.7+ tienen JSON (con validación)",
-    "source_type": "JSON",
-    "value_adapters": [
-     null
-    ]
-   },
-   {
-    "_requires": [
-     [
-      [
-       "mariadb",
-       "10.2"
-      ],
-      [
-       "mysql",
-       "5.7"
-      ]
-     ]
-    ],
-    "_templates": [
-     "JSON"
-    ],
-    "alternatives": [
-     "JSON"
-    ],
-    "code": "TYPE_CHOICE_NATIVE_TYPE",
-    "default": "LONGTEXT",
-    "min_version": [
-     "10.2"
-    ],
-    "reason": "MariaDB 10.2+ y MySQL 5.7+ tienen JSON (con validación)",
-    "source_type": "JSONB",
-    "value_adapters": [
-     null
-    ]
-   }
-  ],
   "d17fe55cc9f9": [
    {
     "_requires": [
@@ -11373,6 +11526,201 @@
     "reason": "XML de PostgreSQL valida el documento; TEXT no",
     "source_type": "XMLTYPE",
     "value_adapters": [
+     null
+    ]
+   }
+  ],
+  "da527cee4d2d": [
+   {
+    "_requires": [
+     []
+    ],
+    "_templates": [
+     "NVARCHAR({n}) CHECK"
+    ],
+    "alternatives": [
+     "NVARCHAR(n) CHECK"
+    ],
+    "code": "TYPE_CHOICE_ENUM_CHECK",
+    "default": "NVARCHAR(255)",
+    "min_version": [
+     null
+    ],
+    "reason": "ENUM de MariaDB/MySQL solo admite sus valores; el destino no tiene ENUM: texto sin restricción (por defecto) o texto del largo del valor más largo con CHECK (columna IN (...)), que rechaza otro valor",
+    "source_type": "ENUM",
+    "value_adapters": [
+     null
+    ]
+   },
+   {
+    "_requires": [
+     [
+      [
+       "sqlserver",
+       "17"
+      ]
+     ]
+    ],
+    "_templates": [
+     "JSON"
+    ],
+    "alternatives": [
+     "JSON"
+    ],
+    "code": "TYPE_CHOICE_NATIVE_TYPE",
+    "default": "NVARCHAR(MAX)",
+    "min_version": [
+     "17"
+    ],
+    "reason": "SQL Server 2025 tiene tipo JSON nativo (con validación); NVARCHAR(MAX) en versiones anteriores",
+    "source_type": "JSON",
+    "value_adapters": [
+     null
+    ]
+   },
+   {
+    "_requires": [
+     [],
+     []
+    ],
+    "_templates": [
+     "VARCHAR(MAX)",
+     "NVARCHAR(450)"
+    ],
+    "alternatives": [
+     "VARCHAR(MAX)",
+     "NVARCHAR(450)"
+    ],
+    "code": "TYPE_CHOICE_SMALLER_STORAGE",
+    "default": "NVARCHAR(MAX)",
+    "min_version": [
+     null,
+     null
+    ],
+    "reason": "VARCHAR(MAX) ocupa la mitad con texto latino, pero solo conserva todos los caracteres con una collation *_UTF8 (SQL Server 2019+) en la base de datos o en sql_server_collation; NVARCHAR(450) admite clave, índice y DISTINCT rápido (el máximo de una clave, 900 bytes), pero rechaza al cargar los valores de más de 450 caracteres",
+    "source_type": "LONGTEXT",
+    "value_adapters": [
+     null,
+     null
+    ]
+   },
+   {
+    "_requires": [
+     [],
+     []
+    ],
+    "_templates": [
+     "VARCHAR(MAX)",
+     "NVARCHAR(450)"
+    ],
+    "alternatives": [
+     "VARCHAR(MAX)",
+     "NVARCHAR(450)"
+    ],
+    "code": "TYPE_CHOICE_SMALLER_STORAGE",
+    "default": "NVARCHAR(MAX)",
+    "min_version": [
+     null,
+     null
+    ],
+    "reason": "VARCHAR(MAX) ocupa la mitad con texto latino, pero solo conserva todos los caracteres con una collation *_UTF8 (SQL Server 2019+) en la base de datos o en sql_server_collation; NVARCHAR(450) admite clave, índice y DISTINCT rápido (el máximo de una clave, 900 bytes), pero rechaza al cargar los valores de más de 450 caracteres",
+    "source_type": "MEDIUMTEXT",
+    "value_adapters": [
+     null,
+     null
+    ]
+   },
+   {
+    "_requires": [
+     [],
+     []
+    ],
+    "_templates": [
+     "VARCHAR(MAX)",
+     "NVARCHAR(450)"
+    ],
+    "alternatives": [
+     "VARCHAR(MAX)",
+     "NVARCHAR(450)"
+    ],
+    "code": "TYPE_CHOICE_SMALLER_STORAGE",
+    "default": "NVARCHAR(MAX)",
+    "min_version": [
+     null,
+     null
+    ],
+    "reason": "VARCHAR(MAX) ocupa la mitad con texto latino, pero solo conserva todos los caracteres con una collation *_UTF8 (SQL Server 2019+) en la base de datos o en sql_server_collation; NVARCHAR(450) admite clave, índice y DISTINCT rápido (el máximo de una clave, 900 bytes), pero rechaza al cargar los valores de más de 450 caracteres",
+    "source_type": "TEXT",
+    "value_adapters": [
+     null,
+     null
+    ]
+   },
+   {
+    "_requires": [
+     []
+    ],
+    "_templates": [
+     "DATETIMEOFFSET{p}"
+    ],
+    "alternatives": [
+     "DATETIMEOFFSET"
+    ],
+    "code": "TYPE_CHOICE_TIME_ZONE",
+    "default": "DATETIME2",
+    "min_version": [
+     null
+    ],
+    "reason": "TIMESTAMP de MariaDB/MySQL se guarda en UTC; DATETIMEOFFSET conserva la zona",
+    "source_type": "TIMESTAMP",
+    "value_adapters": [
+     null
+    ]
+   },
+   {
+    "_requires": [
+     []
+    ],
+    "_templates": [
+     "TINYINT"
+    ],
+    "alternatives": [
+     "TINYINT"
+    ],
+    "code": "TYPE_CHOICE_NARROWER_RANGE",
+    "default": "SMALLINT",
+    "min_version": [
+     null
+    ],
+    "reason": "TINYINT de SQL Server es 0–255: solo vale si la columna no tiene negativos (p. ej. TINYINT UNSIGNED); SMALLINT cubre el rango de MariaDB",
+    "source_type": "TINYINT",
+    "value_adapters": [
+     null
+    ]
+   },
+   {
+    "_requires": [
+     [],
+     []
+    ],
+    "_templates": [
+     "BIT",
+     "TINYINT"
+    ],
+    "alternatives": [
+     "BIT",
+     "TINYINT"
+    ],
+    "code": "TYPE_CHOICE_BOOLEAN",
+    "default": "SMALLINT",
+    "min_version": [
+     null,
+     null
+    ],
+    "reason": "TINYINT(1) es el booleano de MariaDB/MySQL: el tipo lógico del destino solo si la columna guarda 0 y 1 (otro valor falla o se convierte en verdadero)",
+    "source_type": "TINYINT(1)",
+    "value_adapters": [
+     null,
      null
     ]
    }
@@ -11861,6 +12209,81 @@
     ]
    }
   ],
+  "e9c3a5b230a9": [
+   {
+    "_requires": [
+     [],
+     []
+    ],
+    "_templates": [
+     "VARCHAR(MAX)",
+     "NVARCHAR(450)"
+    ],
+    "alternatives": [
+     "VARCHAR(MAX)",
+     "NVARCHAR(450)"
+    ],
+    "code": "TYPE_CHOICE_SMALLER_STORAGE",
+    "default": "NVARCHAR(MAX)",
+    "min_version": [
+     null,
+     null
+    ],
+    "reason": "VARCHAR(MAX) ocupa la mitad con texto latino, pero solo conserva todos los caracteres con una collation *_UTF8 (SQL Server 2019+) en la base de datos o en sql_server_collation; NVARCHAR(450) admite clave, índice y DISTINCT rápido (el máximo de una clave, 900 bytes), pero rechaza al cargar los valores de más de 450 caracteres",
+    "source_type": "CHARACTER VARYING(MAX)",
+    "value_adapters": [
+     null,
+     null
+    ]
+   },
+   {
+    "_requires": [
+     []
+    ],
+    "_templates": [
+     "BIGINT"
+    ],
+    "alternatives": [
+     "BIGINT"
+    ],
+    "code": "TYPE_CHOICE_VALUE_CONVERSION",
+    "default": "VARCHAR(30)",
+    "min_version": [
+     null
+    ],
+    "reason": "BIGINT en microsegundos permite sumar y comparar; al copiar, el intervalo se convierte",
+    "source_type": "INTERVAL",
+    "value_adapters": [
+     "timedelta_to_micros"
+    ]
+   },
+   {
+    "_requires": [
+     [],
+     []
+    ],
+    "_templates": [
+     "VARCHAR(MAX)",
+     "NVARCHAR(450)"
+    ],
+    "alternatives": [
+     "VARCHAR(MAX)",
+     "NVARCHAR(450)"
+    ],
+    "code": "TYPE_CHOICE_SMALLER_STORAGE",
+    "default": "NVARCHAR(MAX)",
+    "min_version": [
+     null,
+     null
+    ],
+    "reason": "VARCHAR(MAX) ocupa la mitad con texto latino, pero solo conserva todos los caracteres con una collation *_UTF8 (SQL Server 2019+) en la base de datos o en sql_server_collation; NVARCHAR(450) admite clave, índice y DISTINCT rápido (el máximo de una clave, 900 bytes), pero rechaza al cargar los valores de más de 450 caracteres",
+    "source_type": "TEXT",
+    "value_adapters": [
+     null,
+     null
+    ]
+   }
+  ],
   "f11647822036": [
    {
     "_requires": [
@@ -12173,115 +12596,6 @@
     ],
     "reason": "Oracle tiene XMLTYPE (valida el XML); CLOB lo guarda como texto",
     "source_type": "XML",
-    "value_adapters": [
-     null
-    ]
-   }
-  ],
-  "f700b4312cf1": [
-   {
-    "_requires": [
-     []
-    ],
-    "_templates": [
-     "BIGINT"
-    ],
-    "alternatives": [
-     "BIGINT"
-    ],
-    "code": "TYPE_CHOICE_VALUE_CONVERSION",
-    "default": "VARCHAR(30)",
-    "min_version": [
-     null
-    ],
-    "reason": "BIGINT en microsegundos permite sumar y comparar; al copiar, el intervalo se convierte",
-    "source_type": "INTERVAL",
-    "value_adapters": [
-     "timedelta_to_micros"
-    ]
-   },
-   {
-    "_requires": [
-     [
-      [
-       "mariadb",
-       "10.2"
-      ],
-      [
-       "mysql",
-       "5.7"
-      ]
-     ]
-    ],
-    "_templates": [
-     "JSON"
-    ],
-    "alternatives": [
-     "JSON"
-    ],
-    "code": "TYPE_CHOICE_NATIVE_TYPE",
-    "default": "LONGTEXT",
-    "min_version": [
-     "10.2"
-    ],
-    "reason": "MariaDB 10.2+ y MySQL 5.7+ tienen JSON (con validación)",
-    "source_type": "JSON",
-    "value_adapters": [
-     null
-    ]
-   },
-   {
-    "_requires": [
-     [
-      [
-       "mariadb",
-       "10.2"
-      ],
-      [
-       "mysql",
-       "5.7"
-      ]
-     ]
-    ],
-    "_templates": [
-     "JSON"
-    ],
-    "alternatives": [
-     "JSON"
-    ],
-    "code": "TYPE_CHOICE_NATIVE_TYPE",
-    "default": "LONGTEXT",
-    "min_version": [
-     "10.2"
-    ],
-    "reason": "MariaDB 10.2+ y MySQL 5.7+ tienen JSON (con validación)",
-    "source_type": "JSONB",
-    "value_adapters": [
-     null
-    ]
-   },
-   {
-    "_requires": [
-     [
-      [
-       "mariadb",
-       "10.7"
-      ]
-     ]
-    ],
-    "_templates": [
-     "UUID"
-    ],
-    "alternatives": [
-     "UUID"
-    ],
-    "code": "TYPE_CHOICE_NATIVE_TYPE",
-    "default": "CHAR(36)",
-    "min_version": [
-     "10.7"
-    ],
-    "reason": "MariaDB 10.7+ tiene UUID (16 bytes en lugar de 36); MySQL no lo tiene",
-    "source_type": "UUID",
     "value_adapters": [
      null
     ]
