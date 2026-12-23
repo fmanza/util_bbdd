@@ -8,9 +8,9 @@ Estado de los dos proyectos al traspasarlos y qué queda pendiente. Detalle de c
 | | util_bbdd (librería) | util_bbdd_web (web) |
 |---|---|---|
 | Ruta local | `c:\Desarrollo\python\libs\util_bbdd` | `c:\Desarrollo\python\libs\util_bbdd_web` |
-| Última versión | **9.9.0** (2026-12-23): tag `v9.9.0`; release de GitHub con wheel, `.sha256` y ZIP de documentación | **3.12.0** (2026-12-23): tag `v3.12.0` (`837dbeb`); fija util_bbdd 9.8.0 |
-| Ramas | `main` y `develop` = 9.9.0 | `main` y `develop` = 3.12.0 |
-| Trabajo a medias | Ninguno | La versión 3.13.0, en la rama local `feat/doc-3.13.0` |
+| Última versión | **9.9.0** (2026-12-23): tag `v9.9.0`; release de GitHub con wheel, `.sha256` y ZIP de documentación | **3.13.0** (2026-12-23): tag `v3.13.0` (`b59c463`); fija util_bbdd 9.9.0 |
+| Ramas | `main` y `develop` = 9.9.0 | `main` y `develop` = 3.13.0 |
+| Trabajo a medias | Ninguno | Ninguno |
 
 **Despliegue local de la web**: 3.8.1 con `docker-compose.yml` del propio repositorio (`UBW_TAG=3.8.1` en `.env`,
 contenedores `util_bbdd_web-web-1` y `util_bbdd_web-worker-1`), en `http://127.0.0.1:8080`, con Oracle thick y la BD en
