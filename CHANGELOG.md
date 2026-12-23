@@ -7,6 +7,10 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [9.9.1] - 2026-12-23
+
+PATCH. `dump`: corrección urgente para Oracle 11, desde la 9.6.0. Sin cambios en la API.
+
 ### Fixed
 
 - **Volcado en Oracle 11 sobre la misma tabla**: con `truncate_target=True` la vaciaba y terminaba como `success`. La
