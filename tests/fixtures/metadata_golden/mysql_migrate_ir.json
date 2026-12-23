@@ -634,6 +634,7 @@
       "ref_columns": [
        "id"
       ],
+      "ref_schema": "zz_util_bbdd_mt",
       "ref_table": "zz_mt_types"
      }
     ],
@@ -1815,6 +1816,7 @@
       "ref_columns": [
        "id"
       ],
+      "ref_schema": "zz_util_bbdd_mt",
       "ref_table": "zz_mt_types"
      }
     ],
