@@ -6,6 +6,8 @@ import logging
 import re
 
 from collections import Counter
+from dataclasses import dataclass
+from functools import partial
 from typing import TYPE_CHECKING, Any, ClassVar, Literal, cast
 
 from sqlalchemy.engine import make_url
@@ -13,20 +15,29 @@ from sqlalchemy.exc import ArgumentError
 
 from util_bbdd._core.exceptions import MetadataIntrospectionError
 
+from ..metadata.model import Kind
 from ..metadata.reflection import (
     prefetch_table_metadata,
+    schema_details,
     schema_routines,
     table_names,
     view_definitions,
     view_names,
 )
 from ..progress import CancellationToken, ProgressCallback, ProgressReporter
+from ._columns import column_definition, default_text, generated_text, same_type, type_text, unqualify
+from ._constraints import column_checks, compare_checks, compare_primary_key_order
 from ._ddl import DdlNormalizer
+from ._indexes import IndexInfo, index_info
+from ._sides import DETAIL_KINDS, Side, SideReader, can_read_together
 from .models import (
+    ColumnDefinition,
     ColumnDiff,
     CommentDiff,
+    ConstraintDiff,
     ForeignKeyDiff,
     IndexDiff,
+    NotCompared,
     RoutineDiff,
     SchemaDiff,
     TableDiff,
@@ -34,6 +45,9 @@ from .models import (
 )
 
 logger: logging.Logger = logging.getLogger(__name__)
+
+#: Intercalación de un tipo: cada motor tiene sus nombres y no se compara entre motores distintos.
+_COLLATE: re.Pattern[str] = re.compile(r"\s+COLLATE\s+(?:\"[^\"]*\"|\S+)", re.IGNORECASE)
 
 type _RoutineType = Literal["PROCEDURE", "FUNCTION"]
 
@@ -46,10 +60,49 @@ if TYPE_CHECKING:
         ReflectedColumn,
         ReflectedForeignKeyConstraint,
         ReflectedIndex,
-        ReflectedPrimaryKeyConstraint,
     )
 
-    from ..metadata.reflection import MetadataKind
+    from ..metadata.model import ColumnMeta
+    from ..metadata.reflection import MetadataKind, TableMetadata
+
+
+@dataclass(frozen=True)
+class _TableColumns:
+    """Columnas de una tabla en los dos lados, con lo que da el catálogo de cada una (por nombre en minúsculas)."""
+
+    source: Side
+    target: Side
+    table: str
+    source_meta: dict[str, ColumnMeta]
+    target_meta: dict[str, ColumnMeta]
+
+    @property
+    def same_engine(self) -> bool:
+        return self.source.engine == self.target.engine
+
+    def types(self, s_col: ReflectedColumn, t_col: ReflectedColumn, notes: list[NotCompared]) -> tuple[str, str]:
+        """Tipos de los dos lados; iguales si son equivalentes o no se han podido comparar."""
+        s_meta, t_meta = self.source_meta.get(s_col["name"].lower()), self.target_meta.get(t_col["name"].lower())
+        if self.same_engine:
+            if s_meta is None or t_meta is None:
+                s_meta = t_meta = None  # los dos con el mismo formato
+            return (
+                type_text(s_col, s_meta, self.source.engine, self.source.own_schema),
+                type_text(t_col, t_meta, self.target.engine, self.target.own_schema),
+            )
+        s_type, t_type = (_COLLATE.sub("", str(col.get("type", ""))) for col in (s_col, t_col))
+        same = same_type(s_col.get("type", ""), t_col.get("type", ""), self.source.engine, self.target.engine)
+        if same is None and s_type != t_type:
+            native = [m.data_type if m else s for m, s in ((s_meta, s_type), (t_meta, t_type))]
+            notes.append(NotCompared("TYPE_NOT_COMPARABLE", f"{self.table}.{s_col['name']}", " / ".join(native)))
+        return (s_type, s_type) if same is None or same else (s_type, t_type)
+
+    def expressions_differ(self, source: str, target: str) -> bool:
+        """Expresiones distintas; entre motores distintos, solo si una de las dos no existe."""
+        if not self.same_engine:
+            return bool(source) != bool(target)
+        left, right = (DdlNormalizer.normalize_for_comparison(text, same_engine=True) for text in (source, target))
+        return left != right
 
 
 class SchemaComparator:
@@ -123,7 +176,7 @@ class SchemaComparator:
             target: Inspector del esquema destino.
             source_schema: Nombre del schema origen (``None`` usa el default del engine).
             target_schema: Nombre del schema destino.
-            include_tables: Comparar tablas y columnas.
+            include_tables: Comparar tablas, columnas (también las calculadas), orden de la clave primaria y ``CHECK``.
             include_views: Comparar vistas.
             include_indices: Comparar índices (solo si ``include_tables`` también está activo).
             include_foreign_keys: Comparar foreign keys (solo si ``include_tables``).
@@ -144,12 +197,19 @@ class SchemaComparator:
                 entre tablas. Lanza ``OperationCancelledError`` (no hay ``SchemaDiff`` parcial).
 
         Returns:
-            ``SchemaDiff`` con todas las diferencias encontradas.
+            ``SchemaDiff`` con las diferencias encontradas y, en ``not_compared``, lo que no se ha podido comparar.
 
         Raises:
             OperationCancelledError: ``cancel_token`` cancelado.
 
+        Entre motores distintos (9.8.0):
+            Los tipos se comparan por familia, longitud y precisión. De los ``CHECK``, las columnas calculadas y las
+            expresiones y predicados de índice solo se mira si existen, porque cada motor reescribe la expresión.
+
         Rendimiento:
+            Origen y destino se leen a la vez, con un hilo y una conexión por lado (9.8.0); en serie si comparten
+            conexión, si se pasa una ``Connection`` en lugar de un ``Engine`` y en SQLite.
+
             Los metadatos de las tablas comunes (columnas, PK, índices, FKs y comentarios) se leen con
             ``Inspector.get_multi_*``: una consulta por schema y tipo en PostgreSQL y Oracle; en SQL Server PK, índices,
             FKs, comentarios y columnas con consultas por schema (``metadata.reflection``); en MariaDB/MySQL, cinco
@@ -170,30 +230,33 @@ class SchemaComparator:
         table_diffs: tuple[TableDiff, ...] = ()
         view_diffs: tuple[ViewDiff, ...] = ()
         routine_diffs: tuple[RoutineDiff, ...] = ()
+        notes: list[NotCompared] = []
+        src, tgt = Side(source, source_schema), Side(target, target_schema)
 
-        if include_tables:
-            table_diffs = self._compare_tables(
-                source,
-                target,
-                source_schema=source_schema,
-                target_schema=target_schema,
-                include_indices=include_indices,
-                include_foreign_keys=include_foreign_keys,
-                include_comments=include_comments,
-                progress=progress,
-            )
+        with SideReader(together=can_read_together(source, target)) as reader:
+            if include_tables:
+                table_diffs = self._compare_tables(
+                    src,
+                    tgt,
+                    include_indices=include_indices,
+                    include_foreign_keys=include_foreign_keys,
+                    include_comments=include_comments,
+                    progress=progress,
+                    reader=reader,
+                    notes=notes,
+                )
 
-        if include_views:
-            progress.check("views")
-            progress.emit("views", 0, 1)
-            view_diffs = self._compare_views(source, target, source_schema, target_schema)
-            progress.emit("views", 1, 1)
+            if include_views:
+                progress.check("views")
+                progress.emit("views", 0, 1)
+                view_diffs = self._compare_views(src, tgt, reader, notes)
+                progress.emit("views", 1, 1)
 
-        if include_routines:
-            progress.check("routines")
-            progress.emit("routines", 0, 1)
-            routine_diffs = self._compare_routines(source, target, source_schema, target_schema)
-            progress.emit("routines", 1, 1)
+            if include_routines:
+                progress.check("routines")
+                progress.emit("routines", 0, 1)
+                routine_diffs = self._compare_routines(src, tgt, reader, notes)
+                progress.emit("routines", 1, 1)
 
         summary = self._build_summary(table_diffs, view_diffs, routine_diffs)
         self.logger.info("Comparación finalizada: %s", summary)
@@ -207,120 +270,276 @@ class SchemaComparator:
             summary=summary,
             source_short_label=source_short_label,
             target_short_label=target_short_label,
+            source_engine=src.engine,
+            target_engine=tgt.engine,
+            not_compared=tuple(notes),
         )
 
     # ------------------------------------------------------------------
     # Tablas
     # ------------------------------------------------------------------
 
+    @staticmethod
+    def _pair_tables(
+        source_names: Iterable[str], target_names: Iterable[str], notes: list[NotCompared]
+    ) -> tuple[list[str], list[str], list[tuple[str, str]]]:
+        """Empareja las tablas por su nombre exacto y, las que quedan, sin distinguir mayúsculas.
+
+        Si varias tablas del mismo lado solo difieren en mayúsculas y no se sabe cuál corresponde a cuál, no se comparan
+        y queda anotado (C-9): antes una pisaba a la otra en silencio.
+
+        Returns:
+            (solo en origen, solo en destino, pares), ordenados por nombre en minúsculas.
+        """
+        source_names, target_names = list(source_names), list(target_names)
+        exact = set(source_names) & set(target_names)
+        pairs: list[tuple[str, str]] = [(name, name) for name in exact]
+        left: dict[str, list[str]] = {}
+        right: dict[str, list[str]] = {}
+        for names, groups in ((source_names, left), (target_names, right)):
+            for name in names:
+                if name not in exact:
+                    groups.setdefault(name.lower(), []).append(name)
+        for key in left.keys() & right.keys():
+            if len(left[key]) == len(right[key]) == 1:
+                pairs.append((left[key][0], right[key][0]))
+            else:
+                clash = ", ".join(sorted({*left[key], *right[key]}))
+                logger.warning("Tablas que solo difieren en mayúsculas, sin comparar: %s", clash)
+                notes.append(NotCompared("NAME_CASE_COLLISION", clash))
+        only_source = [n for key in left.keys() - right.keys() for n in left[key]]
+        only_target = [n for key in right.keys() - left.keys() for n in right[key]]
+        return (
+            sorted(only_source, key=lambda n: (n.lower(), n)),
+            sorted(only_target, key=lambda n: (n.lower(), n)),
+            sorted(pairs, key=lambda p: (p[0].lower(), p[0])),
+        )
+
+    @staticmethod
+    def _read_tables(side: Side, names: list[str], kinds: list[MetadataKind], details: list[Kind]) -> None:
+        """Metadatos de las tablas ``names`` de un lado: los del ``Inspector`` y los del catálogo."""
+        side.tables = prefetch_table_metadata(side.inspector, side.schema, names, kinds=kinds)
+        if names:
+            side.details = schema_details(side.inspector, side.schema, names, kinds=details)
+
     def _compare_tables(
         self,
-        source: Inspector,
-        target: Inspector,
+        source: Side,
+        target: Side,
         *,
-        source_schema: str | None,
-        target_schema: str | None,
         include_indices: bool,
         include_foreign_keys: bool,
         include_comments: bool,
-        progress: ProgressReporter | None = None,
+        progress: ProgressReporter,
+        reader: SideReader,
+        notes: list[NotCompared],
     ) -> tuple[TableDiff, ...]:
-        progress = progress or ProgressReporter("compare")
         progress.check("metadata")
-        # Índices normalizados: lower(name) → canonical_name para comparación cross-engine
-        source_tables_lower: dict[str, str] = {t.lower(): t for t in table_names(source, source_schema)}
-        target_tables_lower: dict[str, str] = {t.lower(): t for t in table_names(target, target_schema)}
+        source_names, target_names = reader.both(
+            partial(table_names, source.inspector, source.schema), partial(table_names, target.inspector, target.schema)
+        )
+        only_source, only_target, pairs = self._pair_tables(source_names, target_names, notes)
 
-        only_source = source_tables_lower.keys() - target_tables_lower.keys()
-        only_target = target_tables_lower.keys() - source_tables_lower.keys()
-        common_keys = source_tables_lower.keys() & target_tables_lower.keys()
-
-        diffs: list[TableDiff] = []
-
-        # Tablas solo en source (nombre canónico del origen)
-        diffs.extend(TableDiff(table_name=source_tables_lower[k], status="added") for k in sorted(only_source))
-
-        # Tablas solo en target (nombre canónico del destino)
-        diffs.extend(TableDiff(table_name=target_tables_lower[k], status="removed") for k in sorted(only_target))
-
-        # Tablas comunes: metadatos precargados por schema (get_multi_*); lo no precargado, tabla a tabla.
-        common: list[str] = sorted(common_keys)
         kinds: list[MetadataKind] = ["columns", "pk"]
+        details = [Kind.COLUMNS, Kind.CHECKS]
         if include_indices:
             kinds.append("indexes")
+            details.append(Kind.INDEXES)
         if include_foreign_keys:
             kinds.append("fks")
         if include_comments:
             kinds.append("comments")
-        progress.emit("metadata", 0, 2, "origen")
-        src_meta = prefetch_table_metadata(source, source_schema, [source_tables_lower[k] for k in common], kinds=kinds)
-        progress.check("metadata")
-        progress.emit("metadata", 1, 2, "destino")
-        tgt_meta = prefetch_table_metadata(target, target_schema, [target_tables_lower[k] for k in common], kinds=kinds)
+
+        def first_side_read() -> None:
+            progress.check("metadata")
+            progress.emit("metadata", 1, 2, "" if reader.together else "destino")
+
+        progress.emit("metadata", 0, 2, "" if reader.together else "origen")
+        # Del destino, también las tablas que sobran: el script tiene que quitar sus FKs antes que ellas (C-6)
+        dropped = only_target if include_foreign_keys else []
+        reader.both(
+            partial(self._read_tables, source, [s for s, _ in pairs], kinds, details),
+            partial(self._read_tables, target, [*(t for _, t in pairs), *dropped], kinds, details),
+            between=first_side_read,
+        )
         progress.emit("metadata", 2, 2)
+        if pairs:
+            self._note_unread_details(source, target, details, notes)
 
-        progress.emit("tables", 0, len(common))
-        for done, key in enumerate(common, start=1):
+        diffs: list[TableDiff] = [TableDiff(table_name=name, status="added") for name in only_source]
+        diffs.extend(self._removed_table(target, name, with_fks=include_foreign_keys) for name in only_target)
+        progress.emit("tables", 0, len(pairs))
+        for done, (src_table, tgt_table) in enumerate(pairs, start=1):
             progress.check("tables")
-            src_table = source_tables_lower[key]
-            tgt_table = target_tables_lower[key]
-
-            # Columnas una sola vez, para _compare_columns_from_raw y _compare_comments_from_raw
-            source_cols_raw: list[ReflectedColumn] = src_meta.get("columns", src_table)
-            target_cols_raw: list[ReflectedColumn] = tgt_meta.get("columns", tgt_table)
-
-            col_diffs = self._compare_columns_from_raw(
-                source_cols_raw,
-                target_cols_raw,
-                src_meta.get("pk", src_table),
-                tgt_meta.get("pk", tgt_table),
+            diff = self._compare_table(
+                source,
+                target,
+                src_table,
+                tgt_table,
+                include_indices=include_indices,
+                include_foreign_keys=include_foreign_keys,
+                include_comments=include_comments,
+                notes=notes,
             )
-            idx_diffs: tuple[IndexDiff, ...] = ()
-            fk_diffs: tuple[ForeignKeyDiff, ...] = ()
-            comment_diffs: tuple[CommentDiff, ...] = ()
-
-            if include_indices:
-                idx_diffs = self._compare_indices(
-                    src_meta.get("indexes", src_table), tgt_meta.get("indexes", tgt_table), src_table
-                )
-            if include_foreign_keys:
-                fk_diffs = self._compare_foreign_keys(
-                    src_meta.get("fks", src_table), tgt_meta.get("fks", tgt_table), src_table
-                )
-            if include_comments:
-                comment_diffs = self._compare_comments_from_raw(
-                    source_cols_raw,
-                    target_cols_raw,
-                    src_table,
-                    src_meta.get("comments", src_table),
-                    tgt_meta.get("comments", tgt_table),
-                )
-
-            if col_diffs or idx_diffs or fk_diffs or comment_diffs:
-                diffs.append(
-                    TableDiff(
-                        table_name=src_table,
-                        status="modified",
-                        column_diffs=col_diffs,
-                        index_diffs=idx_diffs,
-                        fk_diffs=fk_diffs,
-                        comment_diffs=comment_diffs,
-                    ),
-                )
-            progress.emit("tables", done, len(common), src_table)
-
+            if diff is not None:
+                diffs.append(diff)
+            progress.emit("tables", done, len(pairs), src_table)
         return tuple(diffs)
+
+    @staticmethod
+    def _note_unread_details(source: Side, target: Side, details: list[Kind], notes: list[NotCompared]) -> None:
+        """Anota los tipos de objeto del catálogo que no se han podido leer en alguno de los lados."""
+        missing = [DETAIL_KINDS[k] for k in details if not (source.has(k) and target.has(k))]
+        if missing and source.engine and target.engine:
+            notes.append(NotCompared("DETAILS_UNAVAILABLE", detail=", ".join(missing)))
+
+    def _removed_table(self, target: Side, name: str, *, with_fks: bool) -> TableDiff:
+        """Tabla que solo está en el destino, con las FKs que hay que quitar antes de eliminarla."""
+        fks: Iterable[ReflectedForeignKeyConstraint] = ()
+        if with_fks and target.tables is not None:
+            fks = target.tables.get("fks", name)
+        return TableDiff(table_name=name, status="removed", fk_diffs=tuple(self._removed_fk(fk, name) for fk in fks))
+
+    def _compare_table(
+        self,
+        source: Side,
+        target: Side,
+        src_table: str,
+        tgt_table: str,
+        *,
+        include_indices: bool,
+        include_foreign_keys: bool,
+        include_comments: bool,
+        notes: list[NotCompared],
+    ) -> TableDiff | None:
+        """Diferencias de una tabla que está en los dos lados; ``None`` si no hay."""
+        src_meta = cast("TableMetadata", source.tables)
+        tgt_meta = cast("TableMetadata", target.tables)
+        source_cols: list[ReflectedColumn] = src_meta.get("columns", src_table)
+        target_cols: list[ReflectedColumn] = tgt_meta.get("columns", tgt_table)
+        names = ([c["name"] for c in source_cols], [c["name"] for c in target_cols])
+        source_pk = self._pk_columns(src_meta.get("pk", src_table))
+        target_pk = self._pk_columns(tgt_meta.get("pk", tgt_table))
+        columns = _TableColumns(source, target, src_table, source.columns(src_table), target.columns(tgt_table))
+
+        col_diffs = self._compare_columns(columns, source_cols, target_cols, source_pk, target_pk, notes)
+        constraint_diffs = compare_primary_key_order(src_table, source_pk, target_pk)
+        if source.has(Kind.CHECKS) and target.has(Kind.CHECKS):
+            check_diffs, unread = compare_checks(source, target, src_table, tgt_table, names)
+            constraint_diffs += check_diffs
+            if unread:
+                self._note_expressions(source, target, src_table, notes)
+        idx_diffs: tuple[IndexDiff, ...] = ()
+        fk_diffs: tuple[ForeignKeyDiff, ...] = ()
+        comment_diffs: tuple[CommentDiff, ...] = ()
+        if include_indices:
+            idx_diffs = self._compare_indices(
+                self._index_infos(source, src_table, src_meta.get("indexes", src_table), names[0]),
+                self._index_infos(target, tgt_table, tgt_meta.get("indexes", tgt_table), names[1]),
+                src_table,
+                tgt_table,
+                same_engine=columns.same_engine,
+            )
+        if include_foreign_keys:
+            fk_diffs = self._compare_foreign_keys(
+                src_meta.get("fks", src_table),
+                tgt_meta.get("fks", tgt_table),
+                src_table,
+                tgt_table,
+                engines=(source.engine, target.engine),
+            )
+        if include_comments:
+            comment_diffs = self._compare_comments_from_raw(
+                source_cols,
+                target_cols,
+                src_table,
+                src_meta.get("comments", src_table),
+                tgt_meta.get("comments", tgt_table),
+            )
+        if not (col_diffs or idx_diffs or fk_diffs or comment_diffs or constraint_diffs):
+            return None
+        if self._has_expression_changes(col_diffs, constraint_diffs, idx_diffs):
+            self._note_versions(source, target, src_table, notes)
+        return TableDiff(
+            table_name=src_table,
+            status="modified",
+            column_diffs=col_diffs,
+            index_diffs=idx_diffs,
+            fk_diffs=fk_diffs,
+            comment_diffs=comment_diffs,
+            constraint_diffs=tuple(constraint_diffs),
+            target_columns=self._target_definitions(
+                columns, target_cols, tgt_table, col_diffs, comment_diffs, constraint_diffs
+            ),
+        )
+
+    @staticmethod
+    def _pk_columns(pk: Mapping[str, Any] | None) -> list[str]:
+        return list((pk.get("constrained_columns") if pk else None) or [])
+
+    @staticmethod
+    def _has_expression_changes(
+        columns: tuple[ColumnDiff, ...], constraints: list[ConstraintDiff], indexes: tuple[IndexDiff, ...]
+    ) -> bool:
+        return (
+            any(c.attribute == "generated" for c in columns)
+            or any(c.constraint_type == "CHECK" and c.status == "modified" for c in constraints)
+            or any(i.status == "modified" and i.source_engine_specific and i.target_engine_specific for i in indexes)
+        )
+
+    @staticmethod
+    def _note_expressions(source: Side, target: Side, table: str, notes: list[NotCompared]) -> None:
+        """Anota (una vez por tabla) que hay expresiones en los dos lados que no se comparan entre motores distintos."""
+        note = NotCompared("EXPRESSIONS_OTHER_ENGINE", table, f"{source.engine} / {target.engine}")
+        if note not in notes:
+            notes.append(note)
+
+    @staticmethod
+    def _note_versions(source: Side, target: Side, table: str, notes: list[NotCompared]) -> None:
+        """Anota que una expresión distinta puede ser la misma escrita por otra versión del motor."""
+        if source.engine != target.engine or not source.version or source.version == target.version:
+            return
+        versions = " / ".join(".".join(map(str, side.version)) for side in (source, target))
+        notes.append(NotCompared("EXPRESSIONS_OTHER_VERSION", table, versions))
+
+    @staticmethod
+    def _target_definitions(
+        columns: _TableColumns,
+        target_cols: list[ReflectedColumn],
+        tgt_table: str,
+        col_diffs: tuple[ColumnDiff, ...],
+        comment_diffs: tuple[CommentDiff, ...],
+        constraint_diffs: list[ConstraintDiff],
+    ) -> tuple[ColumnDefinition, ...]:
+        """Definición completa en el destino de las columnas con diferencias (C-1, decisión C-D2)."""
+        changed = {d.column_name.lower() for d in col_diffs}
+        changed |= {d.column_name.lower() for d in comment_diffs if d.column_name}
+        changed |= {d.column_name.lower() for d in constraint_diffs if d.column_name}
+        checks = column_checks(columns.target, tgt_table, [c["name"] for c in target_cols])
+        return tuple(
+            column_definition(
+                col,
+                meta,
+                columns.target.engine,
+                schema=columns.target.own_schema,
+                check=checks.get(col["name"].lower()),
+            )
+            for col in target_cols
+            if col["name"].lower() in changed and (meta := columns.target_meta.get(col["name"].lower())) is not None
+        )
 
     # ------------------------------------------------------------------
     # Columnas
     # ------------------------------------------------------------------
 
-    @staticmethod
-    def _compare_columns_from_raw(
+    def _compare_columns(
+        self,
+        columns: _TableColumns,
         source_cols_raw: list[ReflectedColumn],
         target_cols_raw: list[ReflectedColumn],
-        source_pk: ReflectedPrimaryKeyConstraint | None,
-        target_pk: ReflectedPrimaryKeyConstraint | None,
+        source_pks: list[str],
+        target_pks: list[str],
+        notes: list[NotCompared],
     ) -> tuple[ColumnDiff, ...]:
         """Compara columnas a partir de listas ya cargadas (evita doble consulta).
 
@@ -355,9 +574,6 @@ class SchemaComparator:
             else:
                 target_by_lower[key] = col
 
-        source_pks: list[str] = (source_pk.get("constrained_columns") if source_pk else None) or []
-        target_pks: list[str] = (target_pk.get("constrained_columns") if target_pk else None) or []
-
         diffs: list[ColumnDiff] = []
 
         # Columnas solo en source — nombre canónico del motor origen
@@ -386,92 +602,91 @@ class SchemaComparator:
         for lower_key in sorted(source_by_lower.keys() & target_by_lower.keys()):
             s_col = source_by_lower[lower_key]
             t_col = target_by_lower[lower_key]
-            diffs.extend(
-                SchemaComparator._diff_common_column(
-                    s_col["name"],
-                    t_col["name"],
-                    s_col,
-                    t_col,
-                    source_pks,
-                    target_pks,
-                ),
-            )
+            diffs.extend(self._diff_common_column(columns, s_col, t_col, notes))
+            s_pk = str(s_col["name"].lower() in {pk.lower() for pk in source_pks})
+            t_pk = str(t_col["name"].lower() in {pk.lower() for pk in target_pks})
+            if s_pk != t_pk:
+                diffs.append(ColumnDiff(s_col["name"], "primary_key", source_value=s_pk, target_value=t_pk))
 
         return tuple(diffs)
 
-    @staticmethod
     def _diff_common_column(
-        col_name: str,
-        tgt_col_name: str,
-        s_col: ReflectedColumn,
-        t_col: ReflectedColumn,
-        source_pks: list[str],
-        target_pks: list[str],
+        self, columns: _TableColumns, s_col: ReflectedColumn, t_col: ReflectedColumn, notes: list[NotCompared]
     ) -> list[ColumnDiff]:
-        """Devuelve los ColumnDiff para una columna presente en ambos esquemas.
+        """Diferencias de los atributos de una columna que está en los dos lados, con el nombre del origen."""
+        name = s_col["name"]
+        s_meta = columns.source_meta.get(name.lower())
+        t_meta = columns.target_meta.get(t_col["name"].lower())
+        both = s_meta is not None and t_meta is not None
+        s_schema, t_schema = columns.source.own_schema, columns.target.own_schema
 
-        ``col_name`` es el nombre canónico en el motor origen (usado en todos los ColumnDiff).
-        ``tgt_col_name`` es el nombre canónico en el motor destino (usado solo para el check de PK,
-        que puede tener distinto case entre motores).
-        """
-        diffs: list[ColumnDiff] = []
-
-        s_type = str(s_col.get("type", ""))
-        t_type = str(t_col.get("type", ""))
-        if s_type != t_type:
-            diffs.append(ColumnDiff(column_name=col_name, attribute="type", source_value=s_type, target_value=t_type))
-
-        s_nullable = str(s_col.get("nullable", True))
-        t_nullable = str(t_col.get("nullable", True))
-        if s_nullable != t_nullable:
-            diffs.append(
-                ColumnDiff(
-                    column_name=col_name,
-                    attribute="nullable",
-                    source_value=s_nullable,
-                    target_value=t_nullable,
-                ),
-            )
-
-        # PK check case-insensitive: Oracle devuelve PKs en UPPER, MariaDB en lower
-        source_pks_lower = {pk.lower() for pk in source_pks}
-        target_pks_lower = {pk.lower() for pk in target_pks}
-        s_pk = str(col_name.lower() in source_pks_lower)
-        t_pk = str(tgt_col_name.lower() in target_pks_lower)
-        if s_pk != t_pk:
-            diffs.append(
-                ColumnDiff(column_name=col_name, attribute="primary_key", source_value=s_pk, target_value=t_pk),
-            )
-
-        s_default_raw = s_col.get("default")
-        t_default_raw = t_col.get("default")
-        s_default = "" if s_default_raw is None else str(s_default_raw)
-        t_default = "" if t_default_raw is None else str(t_default_raw)
-        if s_default != t_default:
-            diffs.append(
-                ColumnDiff(column_name=col_name, attribute="default", source_value=s_default, target_value=t_default),
-            )
-
-        return diffs
+        s_type, t_type = columns.types(s_col, t_col, notes)
+        s_generated, t_generated = generated_text(s_col, s_schema) or "", generated_text(t_col, t_schema) or ""
+        # El DEFAULT con el que PostgreSQL guarda una secuencia lleva el schema si no está en el search_path
+        s_default = unqualify(default_text(s_col, split_on_update=both), s_schema if both else None)
+        t_default = unqualify(default_text(t_col, split_on_update=both), t_schema if both else None)
+        values: list[tuple[str, str, str, bool]] = [
+            ("type", s_type, t_type, s_type != t_type),
+            ("nullable", str(s_col.get("nullable", True)), str(t_col.get("nullable", True)), False),
+            ("default", s_default, t_default, s_default != t_default),
+            ("generated", s_generated, t_generated, columns.expressions_differ(s_generated, t_generated)),
+        ]
+        values[1] = (*values[1][:3], values[1][1] != values[1][2])
+        if both and columns.same_engine:
+            s_update, t_update = cast("ColumnMeta", s_meta).on_update or "", cast("ColumnMeta", t_meta).on_update or ""
+            values.append(("on_update", s_update, t_update, s_update.lower() != t_update.lower()))
+        if any(text.startswith("()") for text in (s_generated, t_generated)):
+            # SQLite: SQLAlchemy no da la expresión de una columna calculada escrita sin GENERATED ALWAYS
+            notes.append(NotCompared("DEFINITION_UNAVAILABLE", f"{columns.table}.{name}"))
+        elif s_generated and t_generated and not columns.same_engine:
+            self._note_expressions(columns.source, columns.target, columns.table, notes)
+        return [
+            ColumnDiff(name, cast("Any", attribute), source_value=s, target_value=t)
+            for attribute, s, t, differs in values
+            if differs
+        ]
 
     # ------------------------------------------------------------------
     # Índices
     # ------------------------------------------------------------------
 
+    @staticmethod
+    def _index_infos(side: Side, table: str, indexes: Iterable[ReflectedIndex], columns: list[str]) -> list[IndexInfo]:
+        """Índices con nombre de una tabla, completados con el catálogo."""
+        metas = side.indexes(table)
+        return [
+            index_info(
+                idx,
+                metas.get(str(idx["name"]).lower()),
+                table=table,
+                columns=columns,
+                engine=side.engine,
+                schema=side.own_schema,
+                quote=side.quote,
+            )
+            for idx in side.all_indexes(table, indexes)
+            if idx.get("name")
+        ]
+
     def _compare_indices(
         self,
-        source_idx: Iterable[ReflectedIndex],
-        target_idx: Iterable[ReflectedIndex],
+        source_idx: Iterable[IndexInfo],
+        target_idx: Iterable[IndexInfo],
         src_table: str,
+        tgt_table: str,
+        *,
+        same_engine: bool,
     ) -> tuple[IndexDiff, ...]:
         # Comparación case-insensitive del nombre del índice (igual que tablas/columnas)
         # para soportar motores con convenciones de case distintas.
-        source_map: dict[str, ReflectedIndex] = self._case_insensitive_key_map(
-            (idx for idx in source_idx if idx.get("name")), self._index_name, kind="índices origen"
-        )
-        target_map: dict[str, ReflectedIndex] = self._case_insensitive_key_map(
-            (idx for idx in target_idx if idx.get("name")), self._index_name, kind="índices destino"
-        )
+        def name(index: IndexInfo) -> str:
+            return index.name
+
+        def key_of(index: IndexInfo) -> tuple[Any, ...]:
+            return index.same_engine_key() if same_engine else index.other_engine_key()
+
+        source_map: dict[str, IndexInfo] = self._case_insensitive_key_map(source_idx, name, kind="índices origen")
+        target_map: dict[str, IndexInfo] = self._case_insensitive_key_map(target_idx, name, kind="índices destino")
 
         # Índices con nombre generado (UQ__…, SYS_C… de un UNIQUE sin nombre): emparejados por estructura.
         only_source: list[str] = sorted(source_map.keys() - target_map.keys())
@@ -481,73 +696,83 @@ class SchemaComparator:
             target_map,
             only_source,
             only_target,
-            patterns=self._GENERATED_INDEX_NAME_PATTERNS,
-            structure=self._index_structure,
+            generated=(
+                lambda i: self._is_generated_index_name(i, src_table),
+                lambda i: self._is_generated_index_name(i, tgt_table),
+            ),
+            structure=key_of,
         )
         matched_target: set[str] = set(by_structure.values())
 
-        diffs: list[IndexDiff] = []
-
-        for key in only_source:
-            if key in by_structure:
-                continue
-            source_index_dict = source_map[key]
-            diffs.append(
-                IndexDiff(
-                    index_name=self._index_name(source_index_dict),
-                    table_name=src_table,
-                    status="added",
-                    source_columns=self._join_columns(source_index_dict.get("column_names")),
-                    source_unique=bool(source_index_dict.get("unique", False)),
-                ),
-            )
-
-        for key in only_target:
-            if key in matched_target:
-                continue
-            target_index_dict = target_map[key]
-            diffs.append(
-                IndexDiff(
-                    index_name=self._index_name(target_index_dict),
-                    table_name=src_table,
-                    status="removed",
-                    target_columns=self._join_columns(target_index_dict.get("column_names")),
-                    target_unique=bool(target_index_dict.get("unique", False)),
-                ),
-            )
-
-        for key in sorted(source_map.keys() & target_map.keys()):
-            s_idx: ReflectedIndex = source_map[key]
-            t_idx: ReflectedIndex = target_map[key]
-            s_cols: str = self._join_columns(s_idx.get("column_names"))
-            t_cols: str = self._join_columns(t_idx.get("column_names"))
-            s_unique = bool(s_idx.get("unique", False))
-            t_unique = bool(t_idx.get("unique", False))
+        diffs: list[IndexDiff] = [
+            self._index_diff(source_map[key], None, src_table) for key in only_source if key not in by_structure
+        ]
+        diffs.extend(
+            self._index_diff(None, target_map[key], src_table) for key in only_target if key not in matched_target
+        )
+        diffs.extend(
+            self._index_diff(source_map[key], target_map[key], src_table)
+            for key in sorted(source_map.keys() & target_map.keys())
             # Columnas case-insensitive (Oracle "ID" frente a PostgreSQL "id"); el diff conserva los nombres reales.
-            if s_cols.lower() != t_cols.lower() or s_unique != t_unique:
-                diffs.append(
-                    IndexDiff(
-                        index_name=self._index_name(s_idx),
-                        table_name=src_table,
-                        status="modified",
-                        source_columns=s_cols,
-                        target_columns=t_cols,
-                        source_unique=s_unique,
-                        target_unique=t_unique,
-                    ),
-                )
-
+            if key_of(source_map[key]) != key_of(target_map[key])
+        )
         return tuple(diffs)
+
+    @staticmethod
+    def _index_diff(source: IndexInfo | None, target: IndexInfo | None, table: str) -> IndexDiff:
+        """``IndexDiff`` de un índice que falta en un lado o que cambia."""
+        s, t = source or IndexInfo("", unique=False), target or IndexInfo("", unique=False)
+        status: Literal["added", "removed", "modified"] = (
+            "removed" if source is None else "added" if target is None else "modified"
+        )
+        return IndexDiff(
+            index_name=s.name or t.name,
+            table_name=table,
+            status=status,
+            source_columns=s.columns,
+            target_columns=t.columns,
+            source_unique=s.unique,
+            target_unique=t.unique,
+            source_descending=s.descending,
+            target_descending=t.descending,
+            source_definition=s.definition,
+            target_definition=t.definition,
+            source_engine_specific=s.engine_specific,
+            target_engine_specific=t.engine_specific,
+            target_constraint=t.constraint,
+        )
 
     # ------------------------------------------------------------------
     # Foreign Keys
     # ------------------------------------------------------------------
+
+    @staticmethod
+    def _fk_action(fk: ReflectedForeignKeyConstraint, event: str) -> str:
+        """Acción ``ondelete``/``onupdate`` de la FK; vacío si es la de por defecto (``NO ACTION``)."""
+        options: Any = fk.get("options")
+        action = str(options.get(event) or "").upper() if isinstance(options, dict) else ""
+        return "" if action == "NO ACTION" else action
+
+    def _removed_fk(self, fk: ReflectedForeignKeyConstraint, table: str) -> ForeignKeyDiff:
+        return ForeignKeyDiff(
+            fk_name=self._fk_key(fk),
+            table_name=table,
+            status="removed",
+            target_columns=self._join_columns(fk.get("constrained_columns")),
+            target_referred_table=fk.get("referred_table") or "",
+            target_referred_columns=self._join_columns(fk.get("referred_columns")),
+            target_on_delete=self._fk_action(fk, "ondelete"),
+            target_on_update=self._fk_action(fk, "onupdate"),
+        )
 
     def _compare_foreign_keys(
         self,
         source_fks: Iterable[ReflectedForeignKeyConstraint],
         target_fks: Iterable[ReflectedForeignKeyConstraint],
         src_table: str,
+        tgt_table: str,
+        *,
+        engines: tuple[str, str],
     ) -> tuple[ForeignKeyDiff, ...]:
         # Comparación case-insensitive del nombre/clave de la FK (igual que tablas/columnas)
         # para soportar motores con convenciones de case distintas.
@@ -557,6 +782,7 @@ class SchemaComparator:
         target_map: dict[str, ReflectedForeignKeyConstraint] = self._case_insensitive_key_map(
             target_fks, SchemaComparator._fk_key, kind="foreign keys destino"
         )
+        structure = partial(self._fk_structure, engines=engines)
 
         # FKs con nombre generado por el motor (SYS_C…, FK__…__XXXXXXXX) cambian de nombre entre schemas: las que
         # no casan por nombre se emparejan por estructura (y, al ser igual, no hay diferencia).
@@ -567,8 +793,11 @@ class SchemaComparator:
             target_map,
             only_source,
             only_target,
-            patterns=self._GENERATED_FK_NAME_PATTERNS,
-            structure=self._fk_structure,
+            generated=(
+                lambda fk: self._is_generated_fk_name(fk, src_table),
+                lambda fk: self._is_generated_fk_name(fk, tgt_table),
+            ),
+            structure=structure,
         )
         matched_target: set[str] = set(by_structure.values())
 
@@ -586,51 +815,33 @@ class SchemaComparator:
                     source_columns=self._join_columns(fk.get("constrained_columns")),
                     source_referred_table=fk.get("referred_table") or "",
                     source_referred_columns=self._join_columns(fk.get("referred_columns")),
+                    source_on_delete=self._fk_action(fk, "ondelete"),
+                    source_on_update=self._fk_action(fk, "onupdate"),
                 ),
             )
 
-        for key in only_target:
-            if key in matched_target:
-                continue
-            fk = target_map[key]
-            diffs.append(
-                ForeignKeyDiff(
-                    fk_name=SchemaComparator._fk_key(fk),
-                    table_name=src_table,
-                    status="removed",
-                    target_columns=self._join_columns(fk.get("constrained_columns")),
-                    target_referred_table=fk.get("referred_table") or "",
-                    target_referred_columns=self._join_columns(fk.get("referred_columns")),
-                ),
-            )
+        diffs.extend(self._removed_fk(target_map[key], src_table) for key in only_target if key not in matched_target)
 
         for key in sorted(source_map.keys() & target_map.keys()):
             s_fk = source_map[key]
             t_fk = target_map[key]
-            s_cols: str = self._join_columns(s_fk.get("constrained_columns"))
-            t_cols: str = self._join_columns(t_fk.get("constrained_columns"))
-            s_ref = s_fk.get("referred_table") or ""
-            t_ref = t_fk.get("referred_table") or ""
-            s_ref_cols: str = self._join_columns(s_fk.get("referred_columns"))
-            t_ref_cols: str = self._join_columns(t_fk.get("referred_columns"))
-
             # Case-insensitive como el resto de nombres; el diff conserva los nombres reales de cada motor.
-            if (s_cols.lower(), s_ref.lower(), s_ref_cols.lower()) != (
-                t_cols.lower(),
-                t_ref.lower(),
-                t_ref_cols.lower(),
-            ):
+            if structure(s_fk) != structure(t_fk):
                 diffs.append(
                     ForeignKeyDiff(
                         fk_name=SchemaComparator._fk_key(s_fk),
                         table_name=src_table,
                         status="modified",
-                        source_columns=s_cols,
-                        target_columns=t_cols,
-                        source_referred_table=s_ref,
-                        target_referred_table=t_ref,
-                        source_referred_columns=s_ref_cols,
-                        target_referred_columns=t_ref_cols,
+                        source_columns=self._join_columns(s_fk.get("constrained_columns")),
+                        target_columns=self._join_columns(t_fk.get("constrained_columns")),
+                        source_referred_table=s_fk.get("referred_table") or "",
+                        target_referred_table=t_fk.get("referred_table") or "",
+                        source_referred_columns=self._join_columns(s_fk.get("referred_columns")),
+                        target_referred_columns=self._join_columns(t_fk.get("referred_columns")),
+                        source_on_delete=self._fk_action(s_fk, "ondelete"),
+                        target_on_delete=self._fk_action(t_fk, "ondelete"),
+                        source_on_update=self._fk_action(s_fk, "onupdate"),
+                        target_on_update=self._fk_action(t_fk, "onupdate"),
                     ),
                 )
 
@@ -687,25 +898,33 @@ class SchemaComparator:
     # Vistas
     # ------------------------------------------------------------------
 
-    def _compare_views(
-        self,
-        source: Inspector,
-        target: Inspector,
-        source_schema: str | None,
-        target_schema: str | None,
-    ) -> tuple[ViewDiff, ...]:
+    def _read_views(self, side: Side, kind: str, *, with_columns: bool) -> tuple[dict[str, str], dict[str, str]]:
+        """``({clave: nombre real}, {nombre real: definición})`` de las vistas de un lado, con una consulta (C4).
+
+        ``with_columns``: antepone la cabecera con los nombres de columna. Oracle y MySQL guardan solo la consulta: sin ellos, dos
+        vistas con otros nombres de columna salían iguales y ``CREATE VIEW v (a, b)`` no se podía volver a crear.
+        """
         # Case-insensitive como las tablas (Oracle "V_EMP" frente a PostgreSQL "v_emp"); cada lado consulta su
         # definición con su nombre real.
-        source_views: dict[str, str] = self._case_insensitive_key_map(
-            view_names(source, source_schema), str, kind="vistas origen"
-        )
-        target_views: dict[str, str] = self._case_insensitive_key_map(
-            view_names(target, target_schema), str, kind="vistas destino"
-        )
+        names = self._case_insensitive_key_map(view_names(side.inspector, side.schema), str, kind=kind)
+        definitions = view_definitions(side.inspector, side.schema, list(names.values()))
+        if with_columns and names:
+            details = schema_details(side.inspector, side.schema, list(names.values()), kinds=(Kind.COLUMNS,))
+            for name, definition in definitions.items():
+                columns = details.columns(name) if details is not None and Kind.COLUMNS in details.loaded else ()
+                if columns and definition:
+                    header = ", ".join(side.quote(c.name) for c in columns)
+                    definitions[name] = f"CREATE VIEW {side.quote(name)} ({header}) AS\n{definition}"
+        return names, definitions
 
-        # Definiciones con una consulta por lado (ADR-003, C4); antes una por vista y lado
-        source_defs = view_definitions(source, source_schema, list(source_views.values()))
-        target_defs = view_definitions(target, target_schema, list(target_views.values()))
+    def _compare_views(
+        self, source: Side, target: Side, reader: SideReader, notes: list[NotCompared]
+    ) -> tuple[ViewDiff, ...]:
+        with_columns = source.engine == target.engine and source.engine in ("mysql", "oracle")
+        (source_views, source_defs), (target_views, target_defs) = reader.both(
+            partial(self._read_views, source, "vistas origen", with_columns=with_columns),
+            partial(self._read_views, target, "vistas destino", with_columns=with_columns),
+        )
         diffs: list[ViewDiff] = []
 
         for key in sorted(source_views.keys() - target_views.keys()):
@@ -720,9 +939,9 @@ class SchemaComparator:
             view_name = source_views[key]
             source_def_cmp: str = source_defs[view_name]
             target_def_cmp: str = target_defs[target_views[key]]
-            s_norm: str = self._normalize_ddl(self._unqualify(source_def_cmp, source_schema))
-            t_norm: str = self._normalize_ddl(self._unqualify(target_def_cmp, target_schema))
-            if s_norm != t_norm:
+            if not source_def_cmp and not target_def_cmp:
+                notes.append(NotCompared("DEFINITION_UNAVAILABLE", view_name))
+            elif self._definitions_differ(source, target, source_def_cmp, target_def_cmp):
                 diffs.append(
                     ViewDiff(
                         view_name=view_name,
@@ -738,12 +957,17 @@ class SchemaComparator:
     # Routines
     # ------------------------------------------------------------------
 
+    def _definitions_differ(self, source: Side, target: Side, source_ddl: str, target_ddl: str) -> bool:
+        """Si dos definiciones difieren en algo más que el formato y el nombre del propio schema."""
+        same_engine = source.engine == target.engine
+        s_norm, t_norm = (
+            self._normalize_ddl(DdlNormalizer.map_code(ddl, partial(unqualify, schema=schema)), same_engine=same_engine)
+            for ddl, schema in ((source_ddl, source.own_schema), (target_ddl, target.own_schema))
+        )
+        return s_norm != t_norm
+
     def _compare_routines(
-        self,
-        source: Inspector,
-        target: Inspector,
-        source_schema: str | None,
-        target_schema: str | None,
+        self, source: Side, target: Side, reader: SideReader, notes: list[NotCompared]
     ) -> tuple[RoutineDiff, ...]:
         """Compara procedures/functions si el dialect tiene fetcher registrado en ``_ROUTINE_FETCHERS``.
 
@@ -753,14 +977,18 @@ class SchemaComparator:
         de ambos lados la traen: entre motores distintos (PostgreSQL frente a MariaDB) se empareja por nombre.
         """
         try:
-            source_routines: list[dict[str, str]] | None = self._get_routines_safe(source, source_schema)
-            target_routines: list[dict[str, str]] | None = self._get_routines_safe(target, target_schema)
+            source_routines, target_routines = reader.both(
+                partial(self._get_routines_safe, source.inspector, source.schema),
+                partial(self._get_routines_safe, target.inspector, target.schema),
+            )
         except MetadataIntrospectionError as exc:
             self.logger.warning("Se omite la comparación de routines: %s", exc)
+            notes.append(NotCompared("ROUTINES_UNAVAILABLE"))
             return ()
 
         if source_routines is None and target_routines is None:
             self.logger.debug("El dialect no soporta listado de routines; se omite la comparación.")
+            notes.append(NotCompared("ROUTINES_UNAVAILABLE"))
             return ()
 
         by_signature: bool = all("signature" in r for r in [*(source_routines or []), *(target_routines or [])])
@@ -802,9 +1030,10 @@ class SchemaComparator:
         for key in sorted(set(source_map) & set(target_map)):
             s_r: dict[str, str] = source_map[key]
             t_r: dict[str, str] = target_map[key]
-            s_norm: str = self._normalize_ddl(self._unqualify(s_r.get("definition", ""), source_schema))
-            t_norm: str = self._normalize_ddl(self._unqualify(t_r.get("definition", ""), target_schema))
-            if s_norm != t_norm:
+            s_ddl, t_ddl = s_r.get("definition", ""), t_r.get("definition", "")
+            if not s_ddl and not t_ddl:
+                notes.append(NotCompared("DEFINITION_UNAVAILABLE", s_r["name"]))
+            elif self._definitions_differ(source, target, s_ddl, t_ddl):
                 diffs.append(
                     RoutineDiff(
                         routine_name=s_r["name"],
@@ -880,8 +1109,6 @@ class SchemaComparator:
     _GENERATED_FK_NAME_PATTERNS: ClassVar[tuple[re.Pattern[str], ...]] = (
         re.compile(r"^SYS_C\d+$", re.IGNORECASE),  # Oracle
         re.compile(r"^FK__.+__[0-9A-F]{8}$", re.IGNORECASE),  # SQL Server: FK__<tabla>__<col>__<hex>
-        re.compile(r"_fkey\d*$", re.IGNORECASE),  # PostgreSQL: <tabla>_<cols>_fkey[N]
-        re.compile(r"_ibfk_\d+$", re.IGNORECASE),  # MySQL/MariaDB: <tabla>_ibfk_<N>
     )
 
     #: Nombres de índice que genera el motor (sobre todo para un ``UNIQUE`` sin nombre); verificados en el banco.
@@ -890,8 +1117,10 @@ class SchemaComparator:
     _GENERATED_INDEX_NAME_PATTERNS: ClassVar[tuple[re.Pattern[str], ...]] = (
         re.compile(r"^SYS_C\d+$", re.IGNORECASE),  # Oracle
         re.compile(r"^UQ__.+__[0-9A-F]{16}$", re.IGNORECASE),  # SQL Server: UQ__<tabla>__<hex16>
-        re.compile(r"_(key|idx)\d*$", re.IGNORECASE),  # PostgreSQL: <tabla>_<cols>_key / _idx [N]
     )
+
+    #: Longitud máxima de un nombre en PostgreSQL: al llegar a ella recorta la tabla y las columnas.
+    _POSTGRESQL_NAME_LENGTH: ClassVar[int] = 63
 
     #: Abreviaturas de dialect SQLAlchemy para nombres de fichero de reporte.
     _DIALECT_ABBREV: ClassVar[dict[str, str]] = {
@@ -924,14 +1153,10 @@ class SchemaComparator:
         vista o routine en dos schemas distintos salía como modificada (H-30). Solo para comparar; el informe muestra
         la definición tal cual.
         """
-        if not schema or not definition:
-            return definition
-        name = re.escape(schema)
-        pattern = rf'(?:"{name}"|\[{name}\]|`{name}`|(?<![\w$#"\]`]){name})\s*\.\s*(?=["\[`\w])'
-        return re.sub(pattern, "", definition, flags=re.IGNORECASE)
+        return unqualify(definition, schema)
 
     @staticmethod
-    def _normalize_ddl(definition: str) -> str:
+    def _normalize_ddl(definition: str, *, same_engine: bool = False) -> str:
         """Normalización universal de DDL delegada a ``DdlNormalizer.normalize_for_comparison``.
 
         Para añadir patrones de normalización::
@@ -940,18 +1165,18 @@ class SchemaComparator:
             # o bien para patrones de comparación cross-motor:
             DdlNormalizer._COMPARISON_EXTRA_PATTERNS.append((r"MY_PATTERN", ""))
         """
-        return DdlNormalizer.normalize_for_comparison(definition)
+        return DdlNormalizer.normalize_for_comparison(definition, same_engine=same_engine)
 
     @classmethod
-    def _match_by_structure[T: (ReflectedForeignKeyConstraint, ReflectedIndex)](
+    def _match_by_structure[T](
         cls,
         source_map: Mapping[str, T],
         target_map: Mapping[str, T],
         only_source: list[str],
         only_target: list[str],
         *,
-        patterns: tuple[re.Pattern[str], ...],
-        structure: Callable[[T], tuple[str | bool, ...]],
+        generated: tuple[Callable[[T], bool], Callable[[T], bool]],
+        structure: Callable[[T], tuple[Any, ...]],
     ) -> dict[str, str]:
         """Empareja por estructura las FKs o índices sin pareja por nombre cuyo nombre generó el motor en ambos lados.
 
@@ -963,11 +1188,12 @@ class SchemaComparator:
         Returns:
             Clave del objeto origen → clave del objeto destino emparejado.
         """
-        free_target: list[str] = [k for k in only_target if cls._is_generated_name(target_map[k].get("name"), patterns)]
+        is_generated_source, is_generated_target = generated
+        free_target: list[str] = [k for k in only_target if is_generated_target(target_map[k])]
         matches: dict[str, str] = {}
         for s_key in only_source:
             s_obj = source_map[s_key]
-            if not cls._is_generated_name(s_obj.get("name"), patterns):
+            if not is_generated_source(s_obj):
                 continue
             wanted = structure(s_obj)
             t_key = next((k for k in free_target if structure(target_map[k]) == wanted), None)
@@ -982,17 +1208,51 @@ class SchemaComparator:
         return not name or any(pattern.search(name) for pattern in patterns)
 
     @classmethod
-    def _index_structure(cls, index: ReflectedIndex) -> tuple[str, bool]:
-        """Columnas (en minúsculas) y unicidad de un índice."""
-        return cls._join_columns(index.get("column_names")).lower(), bool(index.get("unique", False))
+    def _is_table_name_pattern(cls, name: str, table: str, columns: Sequence[str], suffix: str) -> bool:
+        """Si ``name`` es el que PostgreSQL da a un objeto sin nombre: ``<tabla>_<columnas>_<sufijo>[N]`` (C-13).
+
+        Un índice puesto a mano también suele acabar en ``_idx`` o ``_key``: tienen que coincidir la tabla y las
+        columnas. ``columns`` vacío admite cualquier texto (índices de expresión: ``<tabla>_lower_idx``).
+        """
+        if len(name.encode()) >= cls._POSTGRESQL_NAME_LENGTH:
+            return re.search(rf"_(?:{suffix})\d*$", name, re.IGNORECASE) is not None
+        middle = re.escape("_".join(columns)) if columns else r"\w+"
+        return re.fullmatch(rf"{re.escape(table)}_{middle}_(?:{suffix})\d*", name, re.IGNORECASE) is not None
 
     @classmethod
-    def _fk_structure(cls, fk: ReflectedForeignKeyConstraint) -> tuple[str, str, str]:
-        """Columnas, tabla referenciada y columnas referenciadas de una FK, en minúsculas."""
+    def _is_generated_index_name(cls, index: IndexInfo, table: str) -> bool:
+        if cls._is_generated_name(index.name, cls._GENERATED_INDEX_NAME_PATTERNS):
+            return True
+        columns = [] if "expression" in index.features else index.columns.split(",")
+        return cls._is_table_name_pattern(index.name, table, columns, "key|idx")
+
+    @classmethod
+    def _is_generated_fk_name(cls, fk: ReflectedForeignKeyConstraint, table: str) -> bool:
+        name = fk.get("name")
+        if not name or cls._is_generated_name(name, cls._GENERATED_FK_NAME_PATTERNS):
+            return True
+        if re.fullmatch(rf"{re.escape(table)}_ibfk_\d+", name, re.IGNORECASE):  # MySQL/MariaDB
+            return True
+        return cls._is_table_name_pattern(name, table, fk.get("constrained_columns") or [], "fkey")
+
+    @classmethod
+    def _fk_structure(cls, fk: ReflectedForeignKeyConstraint, *, engines: tuple[str, str]) -> tuple[str, ...]:
+        """Columnas, tabla y columnas referenciadas de una FK, en minúsculas, y sus acciones.
+
+        ``RESTRICT`` equivale a ``NO ACTION`` en MySQL y MariaDB, y se trata igual entre motores distintos. Oracle no
+        tiene ``ON UPDATE``: frente a otro motor no se compara.
+        """
+        same_restrict = engines[0] != engines[1] or engines[0] in ("mariadb", "mysql")
+        delete, update = (
+            "" if same_restrict and action == "RESTRICT" else action
+            for action in (cls._fk_action(fk, "ondelete"), cls._fk_action(fk, "onupdate"))
+        )
         return (
             cls._join_columns(fk.get("constrained_columns")).lower(),
             (fk.get("referred_table") or "").lower(),
             cls._join_columns(fk.get("referred_columns")).lower(),
+            delete,
+            "" if engines[0] != engines[1] and "oracle" in engines else update,
         )
 
     @staticmethod
@@ -1010,11 +1270,6 @@ class SchemaComparator:
         ref_table = fk.get("referred_table") or ""
         ref_cols = ",".join(fk.get("referred_columns") or [])
         return f"__anon__{cols}__{ref_table}__{ref_cols}"
-
-    @staticmethod
-    def _index_name(index: ReflectedIndex) -> str:
-        """Nombre de un índice con nombre (los anónimos se filtran antes de llamar)."""
-        return index["name"] or ""
 
     @staticmethod
     def _routine_key(routine: Mapping[str, str], *, by_signature: bool) -> str:

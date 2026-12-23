@@ -42,7 +42,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.engine.reflection import ReflectionDefaults
 from sqlalchemy.exc import SQLAlchemyError
 
-from util_bbdd._core.exceptions import MetadataIntrospectionError
+from util_bbdd._core.exceptions import MetadataError, MetadataIntrospectionError
 from util_bbdd.metadata.catalog_registry import CatalogDialectNotFoundError, get_catalog_dialect
 from util_bbdd.metadata.mariadb._show_create import (
     COLUMNS_SQL as _MY_COLUMNS_SQL,
@@ -53,7 +53,7 @@ from util_bbdd.metadata.mariadb._show_create import (
     build_show_create,
     statistics_sql,
 )
-from util_bbdd.metadata.model import Kind, RoutineMeta
+from util_bbdd.metadata.model import CheckMeta, IndexMeta, Kind, RoutineMeta, SchemaSnapshot
 from util_bbdd.metadata.source import CatalogSource, SqlAlchemyCatalogExecutor
 from util_bbdd.metadata.sqlserver.constraints import fetch_schema_fk_details_sql
 from util_bbdd.metadata.sqlserver.tables import (
@@ -621,6 +621,51 @@ def catalog_source(inspector: Inspector) -> CatalogSource | None:
     return CatalogSource(
         dialect, SqlAlchemyCatalogExecutor(bind), source_id=engine.url.render_as_string(hide_password=True)
     )
+
+
+def _sqlite_details(inspector: Inspector, kind: Kind, names: Iterable[str]) -> tuple[Any, ...]:
+    """CHECK (los interpreta SQLAlchemy) e índices de SQLite con su sentencia original, que los PRAGMA no dan."""
+    if kind is Kind.CHECKS:
+        return tuple(
+            CheckMeta(table, str(check.get("name") or ""), str(check["sqltext"]))
+            for table in names
+            for check in inspector.get_check_constraints(table)
+        )
+    sql = "SELECT name, tbl_name, sql FROM sqlite_master WHERE type = 'index' AND sql IS NOT NULL"
+    return tuple(
+        IndexMeta(str(row[1]), str(row[0]), (), "UNIQUE" in str(row[2]).split("(")[0].upper(), definition=str(row[2]))
+        for row in SqlAlchemyCatalogExecutor(inspector.bind).fetch_all(sql, {})
+    )
+
+
+def schema_details(
+    inspector: Inspector, schema: str | None, names: Sequence[str], *, kinds: Iterable[Kind]
+) -> SchemaSnapshot | None:
+    """Lo que el ``Inspector`` no da (o da a medias) de las tablas ``names``: columnas, índices y ``CHECK`` del catálogo.
+
+    Tipo nativo, ``ON UPDATE`` y atributos de las columnas; expresiones, predicado, ``INCLUDE``, orden, prefijos y
+    método de los índices. Una consulta por schema y tipo de objeto de ``kinds`` (``COLUMNS``, ``INDEXES``, ``CHECKS``).
+
+    Returns:
+        ``None`` si el motor no tiene ``CatalogDialect`` (o el ``Inspector`` es simulado). Un tipo de objeto que no se
+        pueda leer (permisos, versión del motor) queda fuera de ``loaded``, con un aviso en el log.
+    """
+    source = catalog_source(inspector)
+    if source is None:
+        return None
+    sqlite = _dialect_name(inspector) == "sqlite"
+    data: dict[Kind, tuple[Any, ...]] = {}
+    owner = schema or ""
+    for kind in kinds:
+        try:
+            if sqlite and kind in (Kind.CHECKS, Kind.INDEXES):
+                data[kind] = _sqlite_details(inspector, kind, names)
+            else:
+                snapshot = source.snapshot(schema, kinds={kind}, tables=names)
+                owner, data[kind] = snapshot.schema, snapshot.data[kind]
+        except (SQLAlchemyError, MetadataError) as exc:
+            logger.warning("No se pudieron leer los detalles de %s (%s).", kind.name, type(exc).__name__)
+    return SchemaSnapshot(source.dialect.name, owner, data)
 
 
 def _view_definition(inspector: Inspector, view: str, schema: str | None) -> str:

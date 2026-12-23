@@ -6,11 +6,11 @@
 
 ```mermaid
 flowchart TD
-    A[SchemaComparator.compare] --> B[Prefetch columnas fuente y destino]
+    A[SchemaComparator.compare] --> B[Leer origen y destino, a la vez si cada uno tiene su conexión]
     B --> C{Tablas}
     C -->|added| D[TableDiff status=added]
     C -->|removed| E[TableDiff status=removed]
-    C -->|common| F[Comparar columnas, índices, FKs]
+    C -->|common| F[Comparar columnas, PK, CHECK, índices, FKs]
     C --> G{include_views}
     G -->|Sí| H[Definiciones por lotes de metadata/ + DdlNormalizer]
     C --> I{include_routines}
@@ -42,13 +42,16 @@ flowchart TD
 
 | Modelo | Campos principales |
 |---|---|
-| `SchemaDiff` | `source_label`, `target_label`, `table_diffs`, `view_diffs`, `routine_diffs`, `summary`; propiedades `has_differences`, `total_differences`, `total_leaf_differences`; `to_dict()` / `from_dict(data)` (4.2.0) |
-| `TableDiff` | `table_name`, `status`, `column_diffs`, `index_diffs`, `fk_diffs`, `comment_diffs` |
+| `SchemaDiff` | `source_label`, `target_label`, `table_diffs`, `view_diffs`, `routine_diffs`, `summary`, `source_engine`, `target_engine`, `not_compared` (9.8.0); propiedades `has_differences`, `total_differences`, `total_leaf_differences`; `to_dict()` / `from_dict(data)` (4.2.0) |
+| `TableDiff` | `table_name`, `status`, `column_diffs`, `index_diffs`, `fk_diffs`, `comment_diffs`, `constraint_diffs`, `target_columns` (9.8.0) |
 | `ColumnDiff` | `column_name`, `attribute`, `source_value`, `target_value` |
-| `IndexDiff` | `index_name`, `table_name`, `status`, `source_columns`, `target_columns`, `source_unique`, `target_unique` |
+| `IndexDiff` | `index_name`, `table_name`, `status`, `source_columns`, `target_columns`, `source_unique`, `target_unique`; desde 9.8.0, `*_descending`, `*_definition`, `*_engine_specific` y las propiedades `source_text` / `target_text` |
 | `ViewDiff` | `view_name`, `status`, `source_definition`, `target_definition` |
 | `RoutineDiff` | `routine_name`, `routine_type`, `status`, `source_definition`, `target_definition` |
-| `ForeignKeyDiff` / `CommentDiff` | Diferencias de FK y de comentarios dentro de `TableDiff` |
+| `ForeignKeyDiff` / `CommentDiff` | Diferencias de FK (con `*_on_delete` y `*_on_update` desde 9.8.0) y de comentarios dentro de `TableDiff` |
+| `ConstraintDiff` (9.8.0) | `constraint_name`, `constraint_type` (`"CHECK"` o `"PRIMARY KEY"`), `status`, `source_definition`, `target_definition`, `column_name` |
+| `ColumnDefinition` (9.8.0) | Definición completa de una columna en el destino; `TableDiff.target_columns` lleva las de las columnas con diferencias |
+| `NotCompared` (9.8.0) | `code`, `object_name`, `detail`: ver los códigos en la [guía](../guides/comparator.md) |
 
 ### Contrato de entrada
 
@@ -58,7 +61,7 @@ flowchart TD
 | `source_schema` / `target_schema` | `str \| None` | Schema a comparar | `None` usa el schema por defecto; Oracle requiere valor explícito para rutinas |
 | `source_label` / `target_label` | `str \| None` | Etiqueta de cada lado en el `SchemaDiff`, el log, los informes y el nombre de sus ficheros (4.2.0) | `None` usa `motor [schema]` (`oracle [ESQ_ORIGEN]`, `postgresql [public]`), sin host, puerto, usuario, ruta ni parámetros de la URL |
 | `on_progress` | `ProgressCallback \| None` | Recibe los `ProgressEvent` de la comparación ([Progreso y cancelación](progress_autodoc.md)) (4.2.0) | Operación `"compare"`: `"metadata"` (0, 1 y 2 de 2 lados), `"tables"` (`0` de N y uno por tabla común, con su nombre), `"views"` y `"routines"` (`0` y `1` de 1); solo las fases incluidas |
-| `cancel_token` | `CancellationToken \| None` | Parada cooperativa (4.2.0) | Se comprueba al empezar cada fase, entre los dos lados de la lectura y entre tablas: `OperationCancelledError`, sin `SchemaDiff` parcial |
+| `cancel_token` | `CancellationToken \| None` | Parada cooperativa (4.2.0) | Se comprueba al empezar cada fase, cuando acaba de leerse el primer lado y entre tablas: `OperationCancelledError`, sin `SchemaDiff` parcial |
 | `include_routines` | `bool` | Comparar procedures y funciones | Default `False`; MariaDB, MySQL, Oracle (sueltas, sin packages), PostgreSQL (sin agregados ni funciones ventana) y SQL Server; motores sin catálogo en `metadata/` (HSQLDB): se omite salvo un fetcher registrado en `SchemaComparator._ROUTINE_FETCHERS` |
 | `format` en `render` | `str` | Formato de salida | `"html"`, `"excel"`, `"word"`, `"markdown"`, `"sql"` |
 | `sql_dialect` en `SqlDiffReporter` | `str` | Dialecto para script SQL | `"generic"`, `"mariadb"`, `"mysql"`, `"postgresql"`, `"sqlserver"`, `"oracle"`, `"sqlite"` |
@@ -79,7 +82,13 @@ flowchart TD
   (sin Mermaid). Otro esquema de URL o un fichero ilegible lanzan `SchemaDiffValidationError`. Si Mermaid no carga,
   pestañas, filtros y búsqueda siguen funcionando y los diagramas se ven como texto.
 - `TableDiff.status` / `ViewDiff.status` — `"added"`, `"removed"` o `"modified"`.
-- `ColumnDiff.attribute` — `"type"`, `"nullable"`, `"primary_key"`, `"default"` o `"existence"`.
+- `ColumnDiff.attribute` — `"type"`, `"nullable"`, `"primary_key"`, `"default"`, `"generated"`, `"on_update"` (9.8.0) o
+  `"existence"`.
+- `TableDiff.fk_diffs` de una tabla `removed` (9.8.0) — sus claves foráneas, para quitarlas antes que la tabla. No cuentan en
+  `total_leaf_differences`.
+- **Lectura en paralelo** (9.8.0) — origen y destino se leen a la vez, con un hilo y una conexión por lado. En serie si los
+  dos `Inspector` son el mismo, si alguno sale de una `Connection` abierta, si comparten un `Engine` cuyo pool no da varias
+  conexiones y en SQLite. `on_progress` se llama siempre desde el hilo que llama a `compare()`.
 - Los nombres de tablas, columnas, índices, FKs, vistas y routines (y las columnas de índices y FKs) se comparan sin
   distinguir mayúsculas, para poder comparar motores con convenciones distintas (Oracle `EMP` frente a PostgreSQL
   `emp`). Los diffs conservan el nombre real de cada motor.
@@ -87,7 +96,8 @@ flowchart TD
   `…_ibfk_N`, o sin nombre) se emparejan por estructura (columnas, tabla y columnas referenciadas) si no casan por
   nombre: la misma FK no sale como eliminada + añadida. Si alguno de los dos nombres lo puso el usuario, un nombre
   distinto sí es una diferencia. Igual con los índices (columnas y unicidad) de un `UNIQUE` sin nombre: Oracle
-  `SYS_C…`, SQL Server `UQ__…__XXXXXXXXXXXXXXXX`, PostgreSQL `…_key`/`…_idx`. MySQL/MariaDB nombran el índice como su
+  `SYS_C…`, SQL Server `UQ__…__XXXXXXXXXXXXXXXX`, PostgreSQL `<tabla>_<columnas>_key`/`_idx`
+  (desde 9.8.0 tienen que coincidir la tabla y las columnas, también en `_fkey` y `_ibfk_N`). MySQL/MariaDB nombran el índice como su
   columna, así que no se reconoce como generado.
 - Las sobrecargas de PostgreSQL se emparejan por firma (tipos de los argumentos); `routine_name` lleva la firma solo
   si hay sobrecargas en ese lado.
@@ -105,6 +115,13 @@ flowchart TD
 | Excepción del reporter | En `render()`, se propaga tal cual. En `render_all()`, se registra (ERROR) y se sigue con el siguiente formato; con `raise_on_error=True` se relanza la primera |
 | `FileNotFoundError` | `WordDiffReporter` con `template_path` inexistente |
 | Warning `Se omite la comparación de routines` | Con `include_routines=True`, un lado no permite listar sus routines (conexión, permisos u Oracle sin `schema`): `routine_diffs` queda vacío en lugar de dar falsos «añadida/eliminada» |
+
+### Un comparador o un reporter propio
+
+`SchemaComparatorProtocol` y `DiffReporterProtocol` (`util_bbdd.comparar.contracts`) son el contrato para sustituir el
+comparador o añadir un formato. Piden un solo método (`compare` y `render`), no cambian en 9.8.0 y no hace falta heredar de
+ellos. Un reporter propio sigue funcionando sin cambios, pero debería mostrar también `TableDiff.constraint_diffs` y
+`SchemaDiff.not_compared`.
 
 ## 3. Componentes y Clases
 
