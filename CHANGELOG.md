@@ -58,7 +58,9 @@ iguales y el resultado dice qué no se ha podido comparar.
 - **Tablas que solo difieren en mayúsculas**: una ocultaba a la otra. Se emparejan por nombre exacto o quedan sin comparar,
   con aviso.
 
-MINOR (9.7.0). `migrate`: lo que la migración DDL perdía en silencio se traduce o se avisa, el modo seco puede validar
+## [9.7.0] - 2026-12-23
+
+MINOR. `migrate`: lo que la migración DDL perdía en silencio se traduce o se avisa, el modo seco puede validar
 todos los objetos y planificar un schema con muchas vistas tarda unas cinco veces menos.
 
 ### Migración
@@ -106,7 +108,9 @@ todos los objetos y planificar un schema con muchas vistas tarda unas cinco vece
 - **`check_target(validate_views=True)` hacia SQL Server** terminaba en excepción si una sentencia deshacía la transacción
   (por ejemplo, un índice sobre `NVARCHAR(MAX)`).
 
-MINOR (9.6.0). `dump`: la copia dentro del servidor solo se hace si se demuestra que los dos lados son el mismo, una tabla
+## [9.6.0] - 2026-12-23
+
+MINOR. `dump`: la copia dentro del servidor solo se hace si se demuestra que los dos lados son el mismo, una tabla
 que no se puede vaciar no se carga, las constraints vuelven a como estaban y varios tipos dejan de perder datos.
 
 ### Migración
@@ -150,7 +154,9 @@ que no se puede vaciar no se carga, las constraints vuelven a como estaban y var
 - **`profile_data`** contaba bytes en MySQL y MariaDB, y avisaba de textos con tildes que sí cabían.
 - Las tablas sin destino ya no se cuentan con `collect_row_counts=False` ni se recorren con `row_count_mode="estimate"`.
 
-MINOR (9.5.0). `bulk`: el texto de un fichero se guarda con el tipo de la tabla destino, los contadores de la PK ya no
+## [9.5.0] - 2026-12-23
+
+MINOR. `bulk`: el texto de un fichero se guarda con el tipo de la tabla destino, los contadores de la PK ya no
 retroceden y se corrigen el UPDATE de respaldo, las fechas de SQL Server y la restauración de triggers y constraints.
 
 ### Migración
