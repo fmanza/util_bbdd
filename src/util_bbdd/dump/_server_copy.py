@@ -5,8 +5,11 @@ conexión del destino), las filas no tienen por qué pasar por Python: un ``INSE
 las copia en el servidor. Es opt-in (``DumpConfig(server_side_copy="auto")``) y conservador:
 
 - Solo con el mismo motor en los dos lados (PostgreSQL, MySQL/MariaDB, SQL Server, Oracle).
-- Antes de cada tabla, una sonda ``SELECT … FROM origen WHERE 1=0`` por la conexión del destino: si falla (otro
-  servidor, sin permiso, otra base de datos no visible), la tabla va por la vía normal.
+- Solo si se demuestra que los dos lados son el mismo servidor (``_same_server``, D-1, 9.6.0): con el mismo nombre de
+  tabla en otro servidor, la sonda acertaba y el destino se copiaba sobre sí mismo.
+- El origen va con su base de datos (MySQL/MariaDB y SQL Server): sin ella se leía la tabla de la base del destino.
+- Antes de cada tabla, una sonda ``SELECT … FROM origen WHERE 1=0`` por la conexión del destino: si falla (sin permiso,
+  otra base de datos no visible), la tabla va por la vía normal.
 - Si el ``INSERT … SELECT`` falla, se deshace y la tabla va por la vía normal (que dará el mismo error con su detalle, o
   lo resolverá fila a fila con ``on_error="isolate"``).
 - Identidad: PostgreSQL con ``OVERRIDING SYSTEM VALUE`` (como la vía normal del volcado); SQL Server con

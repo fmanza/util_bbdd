@@ -24,8 +24,12 @@ def write_constraints_journal(
     schema: str | None,
     tables: Sequence[str] = (),
     constraints: Sequence[tuple[str, str]] = (),
+    previous_states: Sequence[tuple[str, str, str]] = (),
 ) -> None:
     """Escribe el diario (atómico: fichero temporal + ``os.replace``) **antes** de desactivar nada.
+
+    ``previous_states`` (9.6.0): ``(tabla, nombre, estado)`` de lo que ya no estaba en su estado normal
+    (``dialect.integrity_states``), para no activarlo al restaurar. Una versión anterior ignora esta clave.
 
     Raises:
         OSError: Si no se puede escribir.
@@ -38,6 +42,7 @@ def write_constraints_journal(
         "created_at": datetime.now(UTC).isoformat(),
         "tables": list(tables),
         "constraints": [list(pair) for pair in constraints],
+        "previous_states": [list(state) for state in previous_states],
     }
     path.parent.mkdir(parents=True, exist_ok=True)
     partial = path.with_name(f"{path.name}.tmp")

@@ -4,7 +4,8 @@ Tres piezas, todas por columna y decididas una vez por tabla:
 
 - :func:`projection`: expresión SQL con la que se lee una columna cuyo valor el driver no entrega en un formato que el
   destino acepte (``money`` de PostgreSQL, ``BIT(n)`` de MariaDB/MySQL, ``INTERVAL YEAR TO MONTH`` de Oracle,
-  ``sql_variant`` de SQL Server) o cuya zona horaria se perdería (``TIMESTAMP WITH TIME ZONE`` de Oracle).
+  ``sql_variant`` de SQL Server), que Python alteraría al leerlo (``json``/``jsonb`` e ``interval`` de PostgreSQL,
+  9.6.0) o cuya zona horaria se perdería (``TIMESTAMP WITH TIME ZONE`` de Oracle).
 - :class:`ChunkPolicy`: transformación de cada lote leído según ``timezone_policy``, ``empty_string_policy``,
   ``nan_policy`` y ``zero_date_policy`` de :class:`~util_bbdd.dump.DumpConfig`, y la cadena de bits (``'0101…'``) de
   PostgreSQL y MariaDB/MySQL adaptada a un destino booleano o numérico (D-5, 9.3.0).
@@ -17,11 +18,13 @@ Los valores por defecto de ``DumpConfig`` dejan el volcado como antes: solo se p
 from __future__ import annotations
 
 import datetime as dt
+import logging
 import math
 import re
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from decimal import Decimal
 from typing import Any
 
 import pandas as pd
@@ -29,8 +32,16 @@ import pandas as pd
 from sqlalchemy.sql import sqltypes
 
 from .._core.exceptions import DumpError
+from ..bulk.normalize import VALUE_ADAPTERS
+
+_log = logging.getLogger("util_bbdd.dump")
 
 _UTC = dt.UTC
+_MYSQL_FAMILY = frozenset({"mysql", "mariadb"})
+#: Destinos cuyos números no admiten infinitos, y orígenes que pueden tenerlos (D-19, 9.6.0).
+_NO_INFINITY_TARGETS = _MYSQL_FAMILY | {"mssql"}
+_INFINITY_SOURCES = frozenset({"postgresql", "oracle", "sqlite"})
+_DAY = dt.timedelta(days=1)
 #: Motores cuyo ``BIT`` es una cadena de bits que el volcado lee como texto ``'0101…'`` (PostgreSQL ``BIT`` y
 #: ``BIT VARYING``; MariaDB/MySQL ``BIT``, por :func:`projection`). El ``BIT`` de SQL Server es booleano.
 _BIT_STRING_SOURCES = frozenset({"postgresql", "mysql", "mariadb"})
@@ -47,18 +58,106 @@ def _has_timezone(column: Mapping[str, Any]) -> bool:
     return bool(getattr(column_type, "timezone", False)) or _type_name(column) == "DATETIMEOFFSET"
 
 
+def effective_timezone_policy(policy: str, source: Mapping[str, Any], target: Mapping[str, Any] | None) -> str:
+    """``timezone_policy`` de una pareja de columnas: hacia texto, ``"naive"`` conserva el desplazamiento (D-17, 9.6.0)."""
+    if policy == "naive" and _has_timezone(source) and target and isinstance(target.get("type"), sqltypes.String):
+        return "offset_text"
+    return policy
+
+
+def _reads_interval_as_text(target: Mapping[str, Any] | None, target_dialect: str) -> bool:
+    if target is None:
+        return False
+    if isinstance(target.get("type"), sqltypes.String):
+        return True
+    return target_dialect == "postgresql" and _type_name(target) == "INTERVAL"
+
+
+def _interval_parts(quoted: str) -> str:
+    """``interval`` como ``meses días microsegundos`` (D-16, 9.6.0): ``timedelta`` no tiene meses y '1 mon' era '30 days'.
+
+    Por partes y no con ``::text``, que depende del ``IntervalStyle`` del servidor; lo recompone :func:`_interval_step`.
+    Un intervalo infinito (PostgreSQL 17) va como lo escribe el servidor.
+    """
+
+    def part(name: str) -> str:
+        return f"EXTRACT({name} FROM {quoted})"
+
+    months = f"({part('YEAR')} * 12 + {part('MONTH')})::int"
+    micros = f"({part('HOUR')} * 3600000000 + {part('MINUTE')} * 60000000 + {part('MICROSECONDS')})::bigint"
+    return (
+        f"CASE WHEN isfinite({quoted}) THEN concat_ws(' ', {months}, {part('DAY')}::int, {micros}) "
+        f"ELSE {quoted}::text END"
+    )
+
+
+def _interval_step(values: list[Any]) -> list[Any]:
+    """:func:`_interval_parts` → duración ISO 8601: sin meses, la de siempre; con meses, cada parte con su signo."""
+
+    def convert(value: Any) -> Any:
+        if not isinstance(value, str) or value.count(" ") != 2:
+            return value
+        months, days, micros = map(int, value.split())
+        if not months:
+            return VALUE_ADAPTERS["timedelta_to_text"](dt.timedelta(days=days, microseconds=micros))
+        sign, rest = ("-" if micros < 0 else ""), abs(micros)
+        seconds = f"{Decimal(rest % 60_000_000) / 1_000_000:f}"
+        return f"P{months}M{days}DT{sign}{rest // 3_600_000_000}H{sign}{rest // 60_000_000 % 60}M{sign}{seconds}S"
+
+    return [convert(v) for v in values]
+
+
+def _sql_variant_text(quoted: str) -> str:
+    """``sql_variant`` como texto sin perder precisión, según el tipo base de cada valor (D-6, 9.6.0).
+
+    ``CAST(… AS NVARCHAR)`` dejaba un ``datetime`` sin segundos, un ``float`` con 6 dígitos y un ``money`` con 2 decimales.
+    """
+    styles = (
+        (("float",), "FLOAT(53)", 3),
+        (("real",), "REAL", 3),
+        (("money", "smallmoney"), "MONEY", 2),
+        (("datetime", "smalldatetime"), "DATETIME", 121),
+        (("datetime2",), "DATETIME2(7)", 121),
+        (("date",), "DATE", 23),
+        (("time",), "TIME(7)", 121),
+        (("datetimeoffset",), "DATETIMEOFFSET(7)", 121),
+        (("binary", "varbinary"), "VARBINARY(8000)", 1),
+    )
+    cases = " ".join(
+        f"WHEN '{base}' THEN CONVERT(NVARCHAR(MAX), CAST({quoted} AS {sql_type}), {style})"
+        for bases, sql_type, style in styles
+        for base in bases
+    )
+    base_type = f"CAST(SQL_VARIANT_PROPERTY({quoted}, 'BaseType') AS NVARCHAR(128))"
+    return f"CASE {base_type} {cases} ELSE CONVERT(NVARCHAR(MAX), CAST({quoted} AS NVARCHAR(4000))) END"
+
+
 def projection(
-    dialect: str, quoted: str, column: Mapping[str, Any], raw_type: str | None, timezone_policy: str
+    dialect: str,
+    quoted: str,
+    column: Mapping[str, Any],
+    raw_type: str | None,
+    timezone_policy: str,
+    *,
+    target: Mapping[str, Any] | None = None,
+    target_dialect: str = "",
 ) -> str | None:
     """Expresión SQL para leer la columna ``quoted`` del origen, o ``None`` si se lee tal cual.
 
     ``raw_type`` es el tipo del catálogo cuando SQLAlchemy no lo reconoce (``NullType``), p. ej.
-    ``INTERVAL YEAR(2) TO MONTH`` en Oracle.
+    ``INTERVAL YEAR(2) TO MONTH`` en Oracle. ``target`` (9.6.0) es la columna destino: ``interval`` de PostgreSQL solo se
+    lee como texto si el destino lo admite así.
     """
     name = _type_name(column)
+    timezone_policy = effective_timezone_policy(timezone_policy, column, target)
     raw = (raw_type or "").upper()
     if dialect == "postgresql" and name == "MONEY":
         return f"{quoted}::numeric"
+    if dialect == "postgresql" and name in ("JSON", "JSONB"):
+        # D-15 (9.6.0): psycopg lo entrega ya convertido y los números pasaban por float (perdían dígitos).
+        return f"{quoted}::text"
+    if dialect == "postgresql" and name == "INTERVAL" and _reads_interval_as_text(target, target_dialect):
+        return _interval_parts(quoted)
     if dialect in ("mysql", "mariadb") and name == "BIT":
         # La cadena de bits como texto, también BIT(1) (D-5, 9.3.0: antes llegaba como bytes b'\x01', que ningún
         # destino distinto de BIT aceptaba). El paso de bits de ChunkPolicy la adapta a un destino booleano o numérico.
@@ -77,8 +176,22 @@ def projection(
     if dialect == "oracle" and raw.startswith("XMLTYPE"):
         return f"XMLSERIALIZE(CONTENT {quoted} AS CLOB)"  # TY-10: el XML como texto, también en modo thick
     if dialect == "mssql" and name == "SQL_VARIANT":
-        return f"CAST({quoted} AS NVARCHAR(4000))"
+        return _sql_variant_text(quoted)
     return None
+
+
+def blocks_server_copy(expression: str | None, source: Mapping[str, Any], target: Mapping[str, Any]) -> bool:
+    """La proyección de la columna impide copiarla dentro del servidor (9.6.0).
+
+    Con el mismo tipo en los dos lados, la proyección solo evita que Python altere el valor: dentro del servidor ya es
+    exacto. No así las fechas con zona, que se proyectan por ``timezone_policy``.
+    """
+    return expression is not None and (_type_name(source) != _type_name(target) or _has_timezone(source))
+
+
+def only_for_python(source: Mapping[str, Any], target: Mapping[str, Any]) -> bool:
+    """La transformación de la columna solo recompone lo que leyó la proyección: no impide copiar en el servidor."""
+    return _type_name(source) == _type_name(target) == "INTERVAL"
 
 
 def is_unsupported(dialect: str, column: Mapping[str, Any], raw_type: str | None) -> bool:
@@ -128,16 +241,30 @@ def build_chunk_policy(
     nan_policy: str,
     zero_date_policy: str,
     bfile_mode: str = "path",
+    isolate: bool = False,
 ) -> ChunkPolicy:
-    """Política de ``table`` a partir de las parejas ``(columna origen, columna destino)`` de la metadata."""
+    """Política de ``table`` a partir de las parejas ``(columna origen, columna destino)`` de la metadata.
+
+    ``isolate`` (``on_error="isolate"``): una hora fuera de rango se deja como está para que se aparte solo su fila.
+    """
     policy = ChunkPolicy(table)
     for src, dst in pairs:
         name = src["name"]
         steps: list[Callable[[list[Any]], list[Any]]] = []
         if source_dialect in _BIT_STRING_SOURCES and _type_name(src) == "BIT" and (bits := _bits_step(dst)):
             steps.append(bits)
-        if timezone_policy != "naive" and _has_timezone(src):
-            steps.append(_timezone_step(timezone_policy, source_dialect, src, dst))
+        if source_dialect == "postgresql" and isinstance(dst.get("type"), sqltypes.String):
+            if _type_name(src) in ("INET", "CIDR"):
+                steps.append(_ip_step)
+        if source_dialect == "postgresql" and _type_name(src) == "INTERVAL":
+            if _reads_interval_as_text(dst, target_dialect):
+                steps.append(_interval_step)
+        if source_dialect in _MYSQL_FAMILY and target_dialect not in _MYSQL_FAMILY:
+            if isinstance(src.get("type"), sqltypes.Time) and isinstance(dst.get("type"), sqltypes.Time):
+                steps.append(_time_step(table, name, isolate))
+        zone = effective_timezone_policy(timezone_policy, src, dst)
+        if zone != "naive" and _has_timezone(src):
+            steps.append(_timezone_step(zone, source_dialect, src, dst))
         if (
             target_dialect == "oracle"
             and empty_string_policy != "null"
@@ -146,6 +273,8 @@ def build_chunk_policy(
             steps.append(_empty_string_step(empty_string_policy, table, name))
         if nan_policy == "error" and isinstance(src.get("type"), (sqltypes.Float, sqltypes.Numeric)):
             steps.append(_nan_error_step(table, name))
+        if nan_policy != "keep" and _may_need_finite(source_dialect, target_dialect, src, dst):
+            steps.append(_infinity_step(nan_policy, table, name))
         if (
             source_dialect in ("mysql", "mariadb")
             and zero_date_policy == "null"
@@ -211,7 +340,7 @@ def _empty_string_step(policy: str, table: str, column: str) -> Callable[[list[A
 
 def _nan_error_step(table: str, column: str) -> Callable[[list[Any]], list[Any]]:
     def check(values: list[Any]) -> list[Any]:
-        if any(isinstance(v, float) and math.isnan(v) for v in values):
+        if any(isinstance(v, (float, Decimal)) and math.isnan(v) for v in values):
             raise DumpError(
                 f"{table}.{column}: valor NaN (se escribiría como NULL; nan_policy='error')",
                 code="DUMP_NAN_VALUE",
@@ -220,6 +349,85 @@ def _nan_error_step(table: str, column: str) -> Callable[[list[Any]], list[Any]]
         return values
 
     return check
+
+
+def _may_need_finite(source_dialect: str, target_dialect: str, src: Mapping[str, Any], dst: Mapping[str, Any]) -> bool:
+    numeric = (sqltypes.Float, sqltypes.Numeric)
+    return (
+        source_dialect in _INFINITY_SOURCES
+        and target_dialect in _NO_INFINITY_TARGETS
+        and isinstance(src.get("type"), numeric)
+        and isinstance(dst.get("type"), numeric)
+    )
+
+
+def _infinity_step(policy: str, table: str, column: str) -> Callable[[list[Any]], list[Any]]:
+    """Infinitos hacia un motor que no los admite: NULL con aviso, o error con ``nan_policy="error"`` (D-19, 9.6.0)."""
+
+    def is_infinite(value: Any) -> bool:
+        return isinstance(value, (float, Decimal)) and math.isinf(value)
+
+    def run(values: list[Any]) -> list[Any]:
+        try:
+            if all(map(math.isfinite, filter(None, values))):  # el caso normal, sin recorrerlo en Python
+                return values
+        except TypeError, ValueError, OverflowError:
+            pass  # valores que no son números (SQLite): se miran uno a uno
+        found = sum(map(is_infinite, values))
+        if not found:
+            return values
+        if policy == "error":
+            raise DumpError(
+                f"{table}.{column}: valor infinito, que el destino no admite (nan_policy='error')",
+                code="DUMP_INFINITY_VALUE",
+                params={"table": table, "column": column},
+            )
+        _log.warning(
+            "%s.%s: %d valores infinitos se guardan como NULL (el destino no los admite; nan_policy='error' los rechaza)",
+            table,
+            column,
+            found,
+        )
+        return [None if is_infinite(v) else v for v in values]
+
+    return run
+
+
+def _ip_step(values: list[Any]) -> list[Any]:
+    """``inet``/``cidr`` como texto: psycopg los entrega como objetos ``ipaddress`` (D-19, 9.6.0)."""
+    return [v if v is None or isinstance(v, str) else str(v) for v in values]
+
+
+def _time_step(table: str, column: str, isolate: bool) -> Callable[[list[Any]], list[Any]]:
+    """``TIME`` de MySQL/MariaDB (``timedelta``) como hora del día (D-18, 9.6.0).
+
+    MySQL admite de −838 a 838 horas; el ``TIME`` de los demás motores, de 0 a 24. Fuera de ahí, error con la columna: ni
+    recortar ni guardar NULL sería el mismo dato.
+    """
+
+    def run(values: list[Any]) -> list[Any]:
+        out: list[Any] = []
+        for value in values:
+            if isinstance(value, dt.timedelta):
+                if dt.timedelta(0) <= value < _DAY:
+                    value = (dt.datetime.min + value).time()
+                elif not isolate:
+                    raise DumpError(
+                        f"{table}.{column}: la hora {_hours(value)} no cabe en el tipo hora del destino (de 00:00:00 a "
+                        "23:59:59). Cámbiala en el origen o usa una columna de texto en el destino.",
+                        code="DUMP_TIME_OUT_OF_RANGE",
+                        params={"table": table, "column": column},
+                    )
+            out.append(value)
+        return out
+
+    return run
+
+
+def _hours(value: dt.timedelta) -> str:
+    """``timedelta`` como la escribe MySQL: ``-01:30:00``, ``36:00:00``."""
+    seconds = int(abs(value).total_seconds())
+    return f"{'-' if value < dt.timedelta(0) else ''}{seconds // 3600:02d}:{seconds // 60 % 60:02d}:{seconds % 60:02d}"
 
 
 def is_bfile(dialect: str, column: Mapping[str, Any]) -> bool:
@@ -339,9 +547,11 @@ def type_warnings(
 __all__: list[str] = [
     "ChunkPolicy",
     "as_text",
+    "blocks_server_copy",
     "build_chunk_policy",
     "is_bfile",
     "is_unsupported",
+    "only_for_python",
     "projection",
     "type_warnings",
 ]

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import itertools
+
 from datetime import datetime
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -13,7 +15,9 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.sql import sqltypes
 
 from util_bbdd._core.exceptions import DumpError, DumpReportError
+from util_bbdd.dump import orchestrator as orchestrator_mod
 from util_bbdd.dump._models import IndexActionResult
+from util_bbdd.dump._same_server import Location
 from util_bbdd.dump._sql_utils import quote_identifier as _qi, quote_table as _qt
 from util_bbdd.dump.orchestrator import (
     DumpConfig,
@@ -21,6 +25,19 @@ from util_bbdd.dump.orchestrator import (
     DumpResult,
     TableDumpResult,
 )
+
+
+@pytest.fixture(autouse=True)
+def _simulated_servers(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Los motores son simulados: cada lado en su sitio, sin FK de fuera, y el estado que pone ``__init__``."""
+    places = itertools.count()
+    monkeypatch.setattr(orchestrator_mod, "location", lambda *_: Location(None, f"s{next(places)}"))
+    monkeypatch.setattr(orchestrator_mod.facts, "schema_fk_edges", lambda *_: [])
+    for name, value in {"_is_same_server": None, "_source_location": None}.items():
+        monkeypatch.setattr(DumpOrchestrator, name, value, raising=False)
+    for name in ("_cleanup_errors", "_server_copy_status", "_read_plans", "_source_estimates"):
+        monkeypatch.setattr(DumpOrchestrator, name, {}, raising=False)
+
 
 # ---------------------------------------------------------------------------
 # Helpers de fabricación de mocks

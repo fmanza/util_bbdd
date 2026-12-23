@@ -77,6 +77,37 @@ def fetch_disabled_constraints_sql() -> str:
     )
 
 
+def fetch_unvalidated_constraints_sql() -> str:
+    """SQL con las constraints activas pero sin validar (``ENABLE NOVALIDATE``) de una tabla (9.6.0).
+
+    Parámetros: ``:owner`` (``None`` = el esquema actual) y ``:tbl``, como los guarda Oracle.
+
+    Returns:
+        str: SQL para (nombre).
+    """
+    return (
+        "SELECT constraint_name FROM all_constraints WHERE status = 'ENABLED' AND validated = 'NOT VALIDATED' "
+        "AND table_name = :tbl AND owner = COALESCE(:owner, SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA')) "
+        "ORDER BY constraint_name"
+    )
+
+
+def fetch_schema_fk_edges_sql() -> str:
+    """SQL con las tablas que referencian por FK activa a las de un schema, desde cualquier schema visible (9.6.0).
+
+    Parámetro: ``:schema`` (``None`` = el esquema actual), el de las tablas referenciadas.
+
+    Returns:
+        str: SQL para (owner de la hija, tabla hija, tabla referenciada).
+    """
+    return (
+        "SELECT DISTINCT c.owner, c.table_name, p.table_name FROM all_constraints c "
+        "JOIN all_constraints p ON p.owner = c.r_owner AND p.constraint_name = c.r_constraint_name "
+        "WHERE c.constraint_type = 'R' AND c.status = 'ENABLED' "
+        "AND p.owner = COALESCE(UPPER(:schema), SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA'))"
+    )
+
+
 __all__: list[str] = [
     "fetch_disabled_constraints_sql",
     "fetch_identity_generation_sql",

@@ -124,6 +124,14 @@ El volcado es correcto cuando: `errores` está vacío, `result.report` apunta a 
 | Volcado lento con millones de filas | Carga secuencial y atómica por defecto | Activa palancas opt-in (ver abajo) |
 | `DumpReportError` al terminar | No se pudo escribir el Excel (permisos, fichero abierto, disco lleno); la carga ya se hizo | Recuperar el resultado de `exc.result` y revisar `exc.output_path` |
 | `DumpConstraintError` «Hay un diario de constraints pendiente» (4.4.0) | Un volcado anterior con el mismo `output_dir` murió a mitad (SQL Server, PostgreSQL, Oracle) y pudo dejar constraints desactivadas | `restore_constraints(target_engine, "reports/constraints_journal.json")` y repetir el volcado ([detalle](../api/dump.md)) |
+| Tabla en `error`: «No se pudo vaciar la tabla en el destino» (9.6.0) | Una tabla que no se vuelca la referencia por FK, o falta permiso | Incluye esa tabla en el volcado, vacíala antes o da el permiso; `plan()` lo avisa con `TRUNCATE_OUTSIDE_CHILDREN` |
+| `row_difference` distinto de `0` (9.6.0) | Alguien escribió en el origen o en el destino durante el volcado, o el destino descarta filas (un trigger) | Compara las dos tablas y repite el volcado sin actividad |
+| `DUMP_TIME_OUT_OF_RANGE` (9.6.0) | Un `TIME` de MySQL/MariaDB negativo o de 24 h o más | Corrige el dato, usa una columna de texto en el destino o `on_error="isolate"` |
+| `server_side_copy="auto"` y `server_copy="different_server"` (9.6.0) | No se pudo demostrar que los dos lados son el mismo servidor | Ninguna: la tabla se copia por la vía normal, más lenta e igual de exacta |
+
+!!! warning "No hay una foto única del origen"
+    Cada tabla se lee en su propio momento. Si el origen recibe escrituras durante el volcado, una tabla hija puede traer
+    filas cuyo padre no estaba al copiar la suya: la FK sale como `failed`. Vuelca con el origen parado o desde una réplica.
 
 **Palancas de rendimiento (opt-in, todas desactivadas por defecto y combinables):**
 

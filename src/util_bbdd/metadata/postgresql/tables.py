@@ -156,6 +156,37 @@ def fetch_inbound_foreign_keys_sql() -> str:
     )
 
 
+def fetch_schema_fk_edges_sql() -> str:
+    """SQL con las tablas que referencian por FK a las de un schema, desde cualquier schema (9.6.0).
+
+    Parámetro: ``:schema`` (``None`` = ``current_schema()``), el de las tablas referenciadas.
+
+    Returns:
+        str: SQL para (child_schema, child_table, parent_table).
+    """
+    return (
+        "SELECT DISTINCT cn.nspname, ct.relname, tc.relname FROM pg_constraint con "
+        "JOIN pg_class ct ON ct.oid = con.conrelid JOIN pg_namespace cn ON cn.oid = ct.relnamespace "
+        "JOIN pg_class tc ON tc.oid = con.confrelid JOIN pg_namespace n ON n.oid = tc.relnamespace "
+        "WHERE con.contype = 'f' AND n.nspname = COALESCE(:schema, current_schema())"
+    )
+
+
+def fetch_unvalidated_foreign_keys_sql() -> str:
+    """SQL con las FK ``NOT VALID`` de una tabla (9.6.0): el volcado no las valida, estaban así antes.
+
+    Parámetros: ``:schema`` (``None`` = ``current_schema()``) y ``:tbl``.
+
+    Returns:
+        str: SQL para (nombre).
+    """
+    return (
+        "SELECT con.conname FROM pg_constraint con JOIN pg_class c ON c.oid = con.conrelid "
+        "JOIN pg_namespace n ON n.oid = c.relnamespace WHERE con.contype = 'f' AND NOT con.convalidated "
+        "AND c.relname = :tbl AND n.nspname = COALESCE(:schema, current_schema()) ORDER BY con.conname"
+    )
+
+
 def fetch_constraint_exists_sql() -> str:
     """SQL que devuelve una fila si existe la constraint ``:name`` en la tabla ``:tbl`` (texto para ``to_regclass``).
 

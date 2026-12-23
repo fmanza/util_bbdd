@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import logging
 import re
+import shutil
 
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -159,8 +160,10 @@ def _comparar(db: Path) -> None:
 def _dump(db: Path) -> None:
     from util_bbdd.dump import DumpConfig, DumpOrchestrator
 
+    copy = db.with_name("copia.sqlite")  # el volcado rechaza una tabla sobre sí misma (9.6.0)
+    shutil.copyfile(db, copy)
     src = create_engine(f"sqlite:///{db.as_posix()}")
-    dst = create_engine(f"sqlite:///{db.as_posix()}")
+    dst = create_engine(f"sqlite:///{copy.as_posix()}")
     try:
         DumpOrchestrator(DumpConfig(source_engine=src, target_engine=dst, output_dir=db.parent / "dump")).run()
     finally:

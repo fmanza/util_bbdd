@@ -30,7 +30,7 @@ import threading
 import time
 import uuid
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import ExitStack
 from dataclasses import dataclass, field
@@ -40,7 +40,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
 import pandas as pd
 
-from sqlalchemy import Engine, Inspector, Integer, text
+from sqlalchemy import Engine, Inspector, Integer, literal, select, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.sql import sqltypes
 
@@ -67,6 +67,7 @@ from .._core.exceptions import AuditError, DumpConstraintError, DumpError, DumpP
 from .._core.i18n import Translator
 from ..bulk._support.secondary_indexes import resolve_index_mode
 from ..connection.performance_advisor import EngineReadinessAdvisor
+from ..metadata import facts
 from ..metadata.column_types import oracle_data_types
 from ..metadata.reflection import (
     MetadataKind,
@@ -96,8 +97,10 @@ from ._models import (
     DumpResult,
     IndexActionResult,
     PKSyncResult,
+    ServerCopyStatus,
     TableDumpResult,
 )
+from ._same_server import Location, location, same_server
 from ._server_copy import copy_table, same_dialect
 from ._source_reader import (
     _PREFETCH_SOURCE_DIALECTS,
@@ -113,9 +116,11 @@ from ._sql_utils import error_message, quote_identifier, quote_table
 from ._value_policies import (
     ChunkPolicy,
     as_text,
+    blocks_server_copy,
     build_chunk_policy,
     is_bfile,
     is_unsupported,
+    only_for_python,
     projection,
     type_warnings,
 )
@@ -143,6 +148,8 @@ class _ReadPlan:
     expressions: dict[str, str] = field(default_factory=dict)
     skip: set[str] = field(default_factory=set)
     policy: ChunkPolicy = field(default_factory=lambda: ChunkPolicy(""))
+    #: Alguna columna necesita convertirse: la tabla no se puede copiar dentro del servidor.
+    blocks_server_copy: bool = False
 
 
 _TYPE_WARNING_CODES = frozenset(
@@ -211,6 +218,13 @@ class DumpOrchestrator:
         self._temporal_parsers: dict[str, dict[str, TemporalParser]] = {}
         #: Lectura de cada tabla (L3.1/L3.2): expresión por columna, columnas omitidas y política de valores.
         self._read_plans: dict[str, _ReadPlan] = {}
+        #: Origen y destino son el mismo servidor (D-1, 9.6.0): ``None`` hasta que haga falta saberlo.
+        self._is_same_server: bool | None = None
+        self._source_location: Location | None = None
+        #: Tablas destino que se pidió vaciar y no se pudo, con el motivo: no se cargan (D-3, 9.6.0).
+        self._cleanup_errors: dict[str, str] = {}
+        #: Qué pasó con la copia en el servidor de cada tabla del origen.
+        self._server_copy_status: dict[str, ServerCopyStatus] = {}
         #: Progreso y cancelación del ``run()`` en curso (G1, 4.4.0) y tablas terminadas / por cargar.
         self._progress = ProgressReporter("dump")
         self._tables_done = 0
@@ -327,6 +341,8 @@ class DumpOrchestrator:
         src_to_dst, effective_src_order, effective_dst_order = self._compute_load_order(
             src_tables, dst_lower, load_order
         )
+        self._check_target_collisions(src_to_dst)
+        self._check_not_onto_itself(src_to_dst)
         self._prefetch_metadata(effective_src_order, effective_dst_order)
         return _Analysis(
             src_tables,
@@ -338,6 +354,99 @@ class DumpOrchestrator:
             effective_src_order,
             effective_dst_order,
         )
+
+    @staticmethod
+    def _check_target_collisions(src_to_dst: dict[str, str]) -> None:
+        """Dos tablas del origen no pueden ir a la misma del destino: la segunda pisaría a la primera (D-7, 9.6.0)."""
+        sources: dict[str, list[str]] = {}
+        for src, dst in src_to_dst.items():
+            sources.setdefault(dst, []).append(src)
+        for dst, names in sources.items():
+            if len(names) > 1:
+                raise DumpError(
+                    f"Las tablas {', '.join(sorted(names))} del origen van a la misma tabla del destino ({dst}): sus "
+                    "nombres solo cambian en mayúsculas. Vuélcalas por separado o crea en el destino una tabla para cada una.",
+                    code="DUMP_TARGET_COLLISION",
+                    params={"target": dst, "tables": sorted(names)},
+                )
+
+    def _check_not_onto_itself(self, src_to_dst: dict[str, str]) -> None:
+        """Origen y destino no pueden ser la misma tabla: vaciarla borraría el origen (D-1, 9.6.0)."""
+        cfg = self._cfg
+        if not src_to_dst or cfg.source_engine.dialect.name != cfg.target_engine.dialect.name:
+            return
+        try:
+            origin = location(cfg.source_engine, cfg.source_schema)
+            target = location(cfg.target_engine, cfg.target_schema)
+        except (SQLAlchemyError, KeyError) as exc:  # KeyError: motor sin comprobación (p. ej. HSQLDB)
+            self.logger.debug("Sin comprobar si origen y destino son la misma tabla: %s", exc)
+            return
+        self._source_location = origin
+        same = sorted(src for src, dst in src_to_dst.items() if origin.table_key(src) == target.table_key(dst))
+        if same and self._same_server():
+            raise DumpError(
+                f"El origen y el destino son la misma tabla ({', '.join(same[:5])}{'…' if len(same) > 5 else ''}): "
+                "revisa la conexión o el schema de destino.",
+                code="DUMP_SAME_SOURCE_AND_TARGET",
+                params={"tables": same},
+            )
+
+    def _same_server(self) -> bool:
+        """:func:`same_server` de este volcado, comprobado una vez."""
+        if self._is_same_server is None:
+            self._is_same_server = same_server(self._cfg.source_engine, self._cfg.target_engine)
+        return self._is_same_server
+
+    def _outside_children(self, tables: Sequence[str]) -> dict[str, list[str]]:
+        """Tablas de ``tables`` (destino) con hijas por FK que no están entre ellas: ``{tabla: [hijas]}`` (D-4, 9.6.0)."""
+        inside = {t.lower() for t in tables}
+        found: dict[str, list[str]] = {}
+        for child, parent, same_schema in self._target_fk_edges():
+            if parent.lower() in inside and not (same_schema and child.split(".")[-1].lower() in inside):
+                found.setdefault(parent.lower(), []).append(child)
+        return {t: sorted(found[t.lower()]) for t in tables if t.lower() in found}
+
+    def _target_fk_edges(self) -> list[tuple[str, str, bool]]:
+        """``[(hija, referenciada, si la hija es del schema destino)]`` de las FK hacia el schema destino; ``[]`` si falla."""
+        cfg = self._cfg
+        dialect = cfg.target_engine.dialect.name
+        try:
+            if dialect not in _SUPPORTED_CONSTRAINT_DIALECTS:
+                referred = _fk_graph.referred_tables(
+                    table_names(self._dst_insp, cfg.target_schema), self._dst_insp, cfg.target_schema
+                )
+                return [(child, parent, True) for child, parents in referred.items() for parent in parents if parent]
+            here = location(cfg.target_engine, cfg.target_schema)
+            schema = (here.schema or here.database or "").lower()
+            with cfg.target_engine.connect() as conn:
+                edges = facts.schema_fk_edges(conn, cfg.target_schema)
+        except SQLAlchemyError as exc:
+            self.logger.warning("No se pudo comprobar si hay tablas hijas fuera del volcado: %s", error_message(exc))
+            return []
+        return [
+            (child if owner.lower() == schema else f"{owner}.{child}", parent, owner.lower() == schema)
+            for owner, child, parent in edges
+        ]
+
+    def _outside_children_warnings(self, analysis: _Analysis) -> list[DumpPlanWarning]:
+        """Avisos ``TRUNCATE_OUTSIDE_CHILDREN`` del plan (D-4, 9.6.0)."""
+        if not self._cfg.truncate_target:
+            return []
+        source_of = {dst: src for src, dst in analysis.src_to_dst.items()}
+        dialect = self._cfg.target_engine.dialect.name
+        effect = (
+            "si se vacía, sus filas quedan huérfanas"
+            if dialect in MYSQL_FAMILY or dialect == "sqlite"
+            else "el destino puede no dejar vaciarla y entonces no se carga"
+        )
+        return [
+            DumpPlanWarning(
+                "TRUNCATE_OUTSIDE_CHILDREN",
+                f"Tablas del destino que no se vuelcan y dependen de ella por FK: {', '.join(children)}; {effect}.",
+                source_of.get(table, table),
+            )
+            for table, children in self._outside_children(analysis.effective_dst_order).items()
+        ]
 
     def _plan_from(self, analysis: _Analysis) -> DumpPlan:
         """:meth:`plan` sobre un análisis ya hecho."""
@@ -367,6 +476,7 @@ class DumpOrchestrator:
             DumpPlanWarning("FK_CYCLE", f"Tablas con FK circular (se cargan al final): {', '.join(group)}.")
             for group in cycles
         )
+        warnings.extend(self._outside_children_warnings(analysis))
         dialect = cfg.target_engine.dialect.name
         constraints_managed = dialect in _SUPPORTED_CONSTRAINT_DIALECTS
         if not constraints_managed:
@@ -531,6 +641,9 @@ class DumpOrchestrator:
                 )
             else:
                 dst_lower[_key] = _t
+        # D-7 (9.6.0): con «Foo» y «foo» en el destino, cada tabla del origen va a la de su mismo nombre.
+        if len(dst_lower) < len(_dst_names):
+            dst_lower.update({_t: _t for _t in _dst_names})
 
         missing_in_dst: list[str] = [t for t in src_tables if t.lower() not in dst_lower]
         load_order, cycles = DumpOrchestrator._topological_sort(src_tables, self._src_insp, cfg.source_schema)
@@ -544,7 +657,9 @@ class DumpOrchestrator:
     ) -> tuple[dict[str, str], list[str], list[str]]:
         """Calcula src_to_dst y órdenes efectivos."""
         # src_to_dst: nombre_origen → nombre_canonical_destino
-        src_to_dst: dict[str, str] = {t: dst_lower[t.lower()] for t in src_tables if t.lower() in dst_lower}
+        src_to_dst: dict[str, str] = {
+            t: dst_lower.get(t, dst_lower[t.lower()]) for t in src_tables if t.lower() in dst_lower
+        }
         # Orden topológico filtrado a tablas presentes en destino
         effective_src_order: list[str] = [t for t in load_order if t in src_to_dst]
         effective_dst_order: list[str] = [src_to_dst[t] for t in effective_src_order]
@@ -611,7 +726,7 @@ class DumpOrchestrator:
         table_results.extend(
             TableDumpResult(
                 table_name=table,
-                source_rows=self._safe_count(cfg.source_engine, table, cfg.source_schema),
+                source_rows=self._missing_table_rows(table),
                 target_rows_before=0,
                 target_rows_after=0,
                 status="missing_target",
@@ -621,6 +736,14 @@ class DumpOrchestrator:
             for table in missing_in_dst
         )
         return table_results, index_mgr, crud, constraint_mgr
+
+    def _missing_table_rows(self, table: str) -> int:
+        """Filas de una tabla que no se vuelca (informativo): con ``collect_row_counts`` y sin recorrerla si se estima."""
+        cfg = self._cfg
+        if not cfg.collect_row_counts:
+            return -1
+        estimate = self._estimate_source_rows([table]).get(table) if cfg.row_count_mode == "estimate" else None
+        return estimate if estimate is not None else self._safe_count(cfg.source_engine, table, cfg.source_schema)
 
     def _constraints_journal_path(self) -> Path | None:
         """Ruta del diario de constraints (G31, 4.4.0) si el destino lo lleva; ``None`` si no.
@@ -869,7 +992,11 @@ class DumpOrchestrator:
         Para PostgreSQL: un único TRUNCATE con todas las tablas (rechaza truncar una tabla referenciada por FK salvo
         que las que la referencian vayan en la misma sentencia); si falla, tabla a tabla.
         Para otros motores: TRUNCATE TABLE siempre.
+
+        Una tabla que no se pudo vaciar y tiene filas queda en ``_cleanup_errors`` y no se carga (D-3, 9.6.0): cargarla
+        duplicaba filas o chocaba con las que había.
         """
+        self._cleanup_errors = {}
         cfg = self._cfg
         dialect = cfg.target_engine.dialect.name
         mssql_referenced: frozenset[str] = (
@@ -877,13 +1004,49 @@ class DumpOrchestrator:
         )
         tables = [t for t in reversed_order if t not in skip]
         with cfg.target_engine.connect() as conn:
-            if dialect == "postgresql" and len(tables) > 1 and self._truncate_together(conn, tables):
-                return
+            if dialect == "postgresql" and len(tables) > 1:
+                blocked = self._not_truncatable_together(tables)
+                together = [t for t in tables if t not in blocked]
+                if len(together) > 1 and self._truncate_together(conn, together):
+                    tables = [t for t in tables if t in blocked]
             for table in tables:
                 # SQLite no tiene TRUNCATE TABLE: fallaba con un WARNING, el destino no se limpiaba y la carga chocaba
                 # con las PK existentes (o duplicaba filas en tablas sin PK).
                 use_delete = dialect == "sqlite" or (dialect == "mssql" and table.lower() in mssql_referenced)
                 self._cleanup_table(conn, table, cfg.target_schema, use_delete, dialect)
+
+    def _not_truncatable_together(self, tables: list[str]) -> set[str]:
+        """PostgreSQL: tablas que harían fallar el ``TRUNCATE`` conjunto (9.6.0).
+
+        Las que tienen una hija fuera del volcado y, en cadena, las que referencian esas: la sentencia exige que vayan en
+        ella todas las que apuntan a cada tabla. Antes una sola hacía que no se vaciara ninguna de las referenciadas.
+        """
+        blocked = set(self._outside_children(tables))
+        if not blocked:
+            return blocked
+        by_lower = {t.lower(): t for t in tables}
+        edges = [(child.lower(), parent.lower()) for child, parent, same in self._target_fk_edges() if same]
+        pending = [t.lower() for t in blocked]
+        while pending:
+            current = pending.pop()
+            for child, parent in edges:
+                if child == current and parent in by_lower and by_lower[parent] not in blocked:
+                    blocked.add(by_lower[parent])
+                    pending.append(parent)
+        return blocked
+
+    def _cleanup_failed(self, conn: Any, table: str, quoted: str, exc: SQLAlchemyError) -> None:
+        """Anota que ``table`` no se pudo vaciar, salvo que ya estuviera vacía."""
+        try:
+            has_rows = conn.execute(select(literal(1)).select_from(text(quoted)).limit(1)).first() is not None
+        except SQLAlchemyError:
+            has_rows = True
+        conn.rollback()
+        if not has_rows:
+            self.logger.debug("'%s' no se pudo vaciar, pero no tenía filas.", table)
+            return
+        self._cleanup_errors[table] = error_message(exc)
+        self.logger.warning("No se pudo vaciar '%s': no se carga. %s", table, error_message(exc))
 
     def _truncate_together(self, conn: Any, tables: list[str]) -> bool:
         """PostgreSQL: ``TRUNCATE TABLE t1, t2, …`` en una sentencia. Devuelve ``False`` (con rollback) si falla.
@@ -922,20 +1085,22 @@ class DumpOrchestrator:
             self.logger.debug("Limpiada tabla '%s' (%s).", table, "DELETE" if use_delete else "TRUNCATE")
         except SQLAlchemyError as exc:
             conn.rollback()
-            if not use_delete and dialect == "mssql":
+            # Oracle (9.6.0): rechaza TRUNCATE si hay una FK activa hacia la tabla, aunque la hija esté vacía. DELETE sí
+            # respeta esa FK. En PostgreSQL no valdría: con los triggers desactivados dejaría hijas huérfanas.
+            if not use_delete and dialect in ("mssql", "oracle"):
                 self._cleanup_table_delete_fallback(conn, table, quoted)
             else:
-                self.logger.warning("Error limpiando tabla '%s': %s", table, exc)
+                self._cleanup_failed(conn, table, quoted, exc)
 
     def _cleanup_table_delete_fallback(self, conn: Any, table: str, quoted: str) -> None:
-        """Retry DELETE tras TRUNCATE fallido en SQL Server (FK de esquema externo)."""
+        """Retry DELETE tras TRUNCATE fallido en SQL Server y Oracle (FK de una tabla ajena al volcado)."""
         try:
             conn.execute(text(f"DELETE FROM {quoted}"))
             conn.commit()
             self.logger.debug("Limpiada tabla '%s' (DELETE fallback).", table)
         except SQLAlchemyError as exc:
             conn.rollback()
-            self.logger.warning("Error limpiando tabla '%s': %s", table, exc)
+            self._cleanup_failed(conn, table, quoted, exc)
 
     def _get_dst_fk_referenced_tables(self, schema: str | None) -> frozenset[str]:
         """Devuelve el conjunto (lowercase) de tablas destino con FK entrantes.
@@ -1015,6 +1180,22 @@ class DumpOrchestrator:
             source_rows, target_rows_before = self._pair_counts(src_table, dst_table)
         else:
             source_rows = target_rows_before = -1
+        estimated = self._source_estimates.get(src_table) is not None
+
+        cleanup_error = self._cleanup_errors.get(dst_table)
+        if cleanup_error is not None:
+            return TableDumpResult(
+                table_name=src_table,
+                source_rows=source_rows,
+                target_rows_before=target_rows_before,
+                target_rows_after=target_rows_before,
+                status="error",
+                skipped_columns=skipped_cols,
+                load_order_position=position,
+                in_cycle=in_cycle,
+                error_msg=f"No se pudo vaciar la tabla en el destino y no se ha cargado: {cleanup_error}",
+                source_rows_estimated=estimated,
+            )
 
         # bulk_insert_from_df → reflect_table espera nombre lógico sin quoting de dialecto
         # (schema.tabla o solo tabla). quote_table genera backticks/corchetes que reflect_table
@@ -1059,7 +1240,7 @@ class DumpOrchestrator:
         )
         status: Literal["success", "error"] = "error" if error_msgs else "success"
 
-        return TableDumpResult(
+        result = TableDumpResult(
             table_name=src_table,
             source_rows=source_rows,
             target_rows_before=target_rows_before,
@@ -1070,7 +1251,19 @@ class DumpOrchestrator:
             in_cycle=in_cycle,
             error_msg="; ".join(error_msgs),
             rows_rejected=rows_rejected,
+            server_copy=self._server_copy_status.get(src_table),
+            source_rows_estimated=estimated,
         )
+        if result.row_difference:
+            self.logger.warning(
+                "%s: el destino tiene %+d filas respecto a lo esperado (%d que había + %d del origen − %d apartadas)",
+                src_table,
+                result.row_difference,
+                target_rows_before,
+                source_rows,
+                rows_rejected,
+            )
+        return result
 
     def _select_list(self, src_table: str, common_cols: list[str]) -> str:
         """Columnas del ``SELECT`` del origen: cada una citada o con su proyección (``expr AS columna``, L3.1)."""
@@ -1119,7 +1312,10 @@ class DumpOrchestrator:
                 if cfg.bfile_mode == "skip" and is_bfile(src_dialect, column):
                     plan.skip.add(name)
                     continue
-                expr = projection(src_dialect, quoted, column, raw, cfg.timezone_policy)
+                target = dst_by_lower.get(name.lower())
+                expr = projection(
+                    src_dialect, quoted, column, raw, cfg.timezone_policy, target=target, target_dialect=dst_dialect
+                )
                 if expr is None and is_unsupported(src_dialect, column, raw):
                     if cfg.unsupported_columns == "skip":
                         plan.skip.add(name)
@@ -1128,9 +1324,9 @@ class DumpOrchestrator:
                         expr = as_text(src_dialect, quoted)
                 if expr is not None:
                     plan.expressions[name] = expr
-                target = dst_by_lower.get(name.lower())
                 if target is not None:
                     pairs.append((column, target))
+                    plan.blocks_server_copy |= blocks_server_copy(expr, column, target)
             plan.policy = build_chunk_policy(
                 table,
                 src_dialect,
@@ -1141,6 +1337,10 @@ class DumpOrchestrator:
                 nan_policy=cfg.nan_policy,
                 zero_date_policy=cfg.zero_date_policy,
                 bfile_mode=cfg.bfile_mode,
+                isolate=cfg.on_error == "isolate",
+            )
+            plan.blocks_server_copy |= any(
+                src["name"] in plan.policy.transforms and not only_for_python(src, dst) for src, dst in pairs
             )
             if plan.expressions or plan.skip or plan.policy.transforms:
                 plans[table] = plan
@@ -1190,7 +1390,9 @@ class DumpOrchestrator:
         length = getattr(dst.get("type"), "length", None)
         if not length:
             return False
-        fn = "LEN" if cfg.source_engine.dialect.name == "mssql" else "LENGTH"
+        # D-9 (9.6.0): LENGTH de MySQL/MariaDB cuenta bytes y daba por largo un texto con tildes que sí cabía.
+        source_dialect = cfg.source_engine.dialect.name
+        fn = "LEN" if source_dialect == "mssql" else "CHAR_LENGTH" if source_dialect in MYSQL_FAMILY else "LENGTH"
         quoted = quote_identifier(column, cfg.source_engine)
         sql = f"SELECT MAX({fn}({quoted})) FROM {quote_table(src_table, cfg.source_schema, cfg.source_engine)}"
         try:
@@ -1248,17 +1450,17 @@ class DumpOrchestrator:
         crud: BulkCrud,
         rows_total: int,
     ) -> bool:
-        """Copia la tabla dentro del servidor (``server_side_copy="auto"``, L2.1); ``False`` si va por la vía normal."""
+        """Copia la tabla dentro del servidor (``server_side_copy="auto"``, L2.1); ``False`` si va por la vía normal.
+
+        El motivo queda en ``TableDumpResult.server_copy``.
+        """
         cfg = self._cfg
-        if (
-            cfg.server_side_copy != "auto"
-            or cfg.on_error != "raise"
-            or not same_dialect(cfg.source_engine, cfg.target_engine)
-        ):
+        if cfg.server_side_copy != "auto":
             return False
-        read_plan = getattr(self, "_read_plans", {}).get(src_table)
-        if read_plan is not None and (read_plan.expressions or read_plan.policy.transforms):
-            return False  # la tabla necesita proyección o políticas de valores: vía normal
+        obstacle = self._server_copy_obstacle(src_table)
+        self._server_copy_status[src_table] = obstacle or "rejected_by_engine"  # hasta que la copia termine
+        if obstacle is not None:
+            return False
         progress = self._reporter()
         progress.check("rows")
         table = crud.reflect_table(dest_table_logical)
@@ -1270,16 +1472,31 @@ class DumpOrchestrator:
         rows = copy_table(
             cfg.target_engine,
             table,
-            quote_table(src_table, cfg.source_schema, cfg.source_engine),
+            self._source_location.qualified(src_table, cfg.source_engine)
+            if self._source_location is not None
+            else quote_table(src_table, cfg.source_schema, cfg.source_engine),
             [quote_identifier(src, cfg.source_engine) for src, _dst in pairs],
             [dst for _src, dst in pairs],
         )
         if rows is None:
             return False
+        self._server_copy_status[src_table] = "applied"
         self.logger.info("%s: %d filas copiadas en el servidor (server_side_copy)", src_table, rows)
         written = rows if rows >= 0 else max(rows_total, 0)
         progress.emit("rows", written, rows_total if rows_total >= 0 else None, src_table)
         return True
+
+    def _server_copy_obstacle(self, src_table: str) -> ServerCopyStatus | None:
+        """Por qué la tabla no se puede copiar dentro del servidor, o ``None`` si se puede intentar (9.6.0)."""
+        cfg = self._cfg
+        if cfg.on_error != "raise":
+            return "isolate"
+        if not same_dialect(cfg.source_engine, cfg.target_engine):
+            return "different_engine"
+        read_plan = self._read_plans.get(src_table)
+        if read_plan is not None and read_plan.blocks_server_copy:
+            return "value_conversion"
+        return None if self._same_server() else "different_server"
 
     def _load_whole_table(
         self,
@@ -1323,7 +1540,9 @@ class DumpOrchestrator:
                     crud.bulk_insert_from_chunks(
                         tracked, dest_table_logical, override_identity=self._override_identity()
                     )
-                except (SQLAlchemyError, ValueError, AuditError, OSError) as exc:
+                except (SQLAlchemyError, ValueError, AuditError, OSError, DumpError) as exc:
+                    # DumpError (9.6.0): una política de valores rechazó un dato (NaN, hora fuera de rango…). Es un error
+                    # de esta tabla, como dice su documentación; antes detenía el volcado entero.
                     # AuditError/OSError: con bulk_audit_strict un fallo al escribir la auditoría deshace la tabla;
                     # queda como error de esa tabla, como cualquier otro fallo de carga, y el volcado sigue.
                     error_msgs.append(error_message(exc))

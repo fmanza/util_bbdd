@@ -19,14 +19,19 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any, ClassVar
 
-from sqlalchemy import Engine, event, text
+from sqlalchemy import Engine, MetaData, Table, event, text
 from sqlalchemy.exc import SQLAlchemyError
 
 from util_bbdd._core.exceptions import InvalidArgumentError
 
 from .._core.exceptions import DumpConstraintError
 from ..bulk._support.constraints_journal import JOURNAL_FORMAT, JOURNAL_FORMAT_VERSION, write_constraints_journal
-from ..bulk._support.dialect import MYSQL_FAMILY, disable_table_integrity_sql, enable_table_integrity_sql
+from ..bulk._support.dialect import (
+    MYSQL_FAMILY,
+    disable_table_integrity_sql,
+    integrity_restore_sql,
+    integrity_states,
+)
 from ..bulk._support.fk_orphans import orphan_check_sql
 from ..metadata import facts
 from ..metadata.model import Kind, SchemaSnapshot
@@ -81,6 +86,8 @@ class ConstraintManager:
         self._disabled_pg: list[str] = []
         # SQL Server: tablas con NOCHECK aplicado
         self._nocheck_tables: list[str] = []
+        #: Lo que ya no estaba en su estado normal antes de desactivar: tabla → [(nombre, estado)] (D-5, 9.6.0).
+        self._previous: dict[str, list[tuple[str, str]]] = {}
         # MariaDB: listeners checkout/checkin almacenados para poder eliminarlos
         self._mariadb_checkout: Callable[..., None] | None = None
         self._mariadb_checkin: Callable[..., None] | None = None
@@ -188,7 +195,12 @@ class ConstraintManager:
             return
         try:
             write_constraints_journal(
-                path, dialect=self._dialect, schema=self._schema, tables=tables, constraints=constraints
+                path,
+                dialect=self._dialect,
+                schema=self._schema,
+                tables=tables,
+                constraints=constraints,
+                previous_states=[(t, name, state) for t, states in self._previous.items() for name, state in states],
             )
         except OSError as exc:
             raise DumpConstraintError(f"No se pudo escribir el diario de constraints {path}: {exc}") from exc
@@ -221,7 +233,56 @@ class ConstraintManager:
         manager._nocheck_tables = tables if dialect == "mssql" else []
         manager._disabled_pg = tables if dialect == "postgresql" else []
         manager._disabled = constraints
+        for table, name, state in cls._previous_states(data, journal):
+            manager._previous.setdefault(table, []).append((name, state))
         return manager
+
+    @staticmethod
+    def _previous_states(data: Mapping[str, Any], journal: Path) -> list[tuple[str, str, str]]:
+        """``previous_states`` de un diario (9.6.0); vacío en los de versiones anteriores."""
+        rows = data.get("previous_states", [])
+        if not isinstance(rows, list) or not all(
+            isinstance(r, list) and len(r) == 3 and all(isinstance(x, str) for x in r) for r in rows
+        ):
+            raise InvalidArgumentError(
+                f"{journal} no es un diario de constraints válido: previous_states",
+                code="DUMP_JOURNAL_INVALID",
+                params={"journal": str(journal), "error": "previous_states"},
+            )
+        return [(r[0], r[1], r[2]) for r in rows]
+
+    def _table(self, name: str) -> Table:
+        return Table(name, MetaData(), schema=self._schema)
+
+    def _read_previous(self, conn: Any, tables: Sequence[str]) -> None:
+        """Anota lo que ya estaba desactivado o sin validar en ``tables``; si no se puede leer, se avisa (D-5, 9.6.0)."""
+        for table in tables:
+            try:
+                states = integrity_states(conn, self._engine.dialect, self._table(table))
+            except SQLAlchemyError as exc:
+                conn.rollback()
+                self.logger.warning(
+                    "'%s': no se pudo leer qué estaba ya desactivado; se activará todo al terminar: %s", table, exc
+                )
+                continue
+            if states:
+                self._previous[table] = states
+
+    def _restore_table(self, conn: Any, table: str) -> None:
+        """Devuelve la integridad de ``table`` a como estaba antes del volcado."""
+        states = self._previous.get(table, [])
+        for sql in integrity_restore_sql(conn, self._engine.dialect, self._table(table), states):
+            conn.execute(text(sql))
+
+    def _unvalidated_before(self, table: str) -> list[ConstraintResult]:
+        """Constraints que ya estaban sin validar: siguen así y no cuentan como fallo."""
+        return [
+            ConstraintResult(
+                table, name, self._dialect, "unverified", "Ya estaba sin validar antes del volcado y sigue así."
+            )
+            for name, state in self._previous.get(table, [])
+            if state == "N"
+        ]
 
     @staticmethod
     def _parse_journal(data: Any, journal: Path) -> tuple[str, str | None, list[str], list[tuple[str, str]]]:
@@ -315,6 +376,8 @@ class ConstraintManager:
         self._nocheck_tables = list(tables)
         if not tables:
             return
+        with self._engine.connect() as conn:
+            self._read_previous(conn, tables)
         self._write_journal(tables=tables)
         with self._engine.begin() as conn:
             for table in tables:
@@ -325,7 +388,7 @@ class ConstraintManager:
         with self._engine.connect() as conn:
             for table in self._nocheck_tables:
                 try:
-                    conn.execute(text(enable_table_integrity_sql("mssql", self._qt(table))))
+                    self._restore_table(conn, table)
                     conn.commit()
                     results.append(
                         ConstraintResult(
@@ -335,6 +398,7 @@ class ConstraintManager:
                             status="enabled",
                         ),
                     )
+                    results.extend(self._unvalidated_before(table))
                 except SQLAlchemyError as exc:
                     conn.rollback()
                     results.append(
@@ -355,6 +419,8 @@ class ConstraintManager:
     def _disable_postgresql(self, tables: list[str]) -> None:
         self._disabled_pg = []
         if tables:
+            with self._engine.connect() as conn:
+                self._read_previous(conn, tables)
             self._write_journal(tables=tables)
         with self._engine.connect() as conn:
             for table in tables:
@@ -378,12 +444,14 @@ class ConstraintManager:
             # Fase A: reactivar triggers
             for table in tables:
                 try:
-                    conn.execute(text(enable_table_integrity_sql("postgresql", self._qt(table))))
+                    self._restore_table(conn, table)
                     conn.commit()
                 except SQLAlchemyError as exc:
                     conn.rollback()
                     failed_trigger.add(table)
                     self.logger.warning("Error reactivando triggers en '%s': %s", table, exc)
+                    # 9.6.0: antes solo iba al log y el diario se borraba con los triggers aún desactivados.
+                    results.append(ConstraintResult(table, "TRIGGERS", self._dialect, "failed", error_message(exc)))
 
             # Fase B: validar FKs usando savepoints para aislar errores por constraint
             for table in tables:
@@ -391,7 +459,10 @@ class ConstraintManager:
                     continue
                 if snapshot is None:
                     continue
-                fks = [{"name": fk.name} for fk in snapshot.foreign_keys(table)]
+                unvalidated = self._unvalidated_before(table)
+                results.extend(unvalidated)
+                skip = {r.constraint_name for r in unvalidated}
+                fks = [{"name": fk.name} for fk in snapshot.foreign_keys(table) if fk.name not in skip]
                 self._validate_fks_pg(conn, table, fks, results)
             conn.commit()
         return results
@@ -495,6 +566,7 @@ class ConstraintManager:
             )
             names.extend(u.name for u in snapshot.uniques(table) if u.name)
             planned.extend((table, str(normalize(n))) for n in names)
+        planned = self._without_previously_disabled(planned)
         if planned:
             self._write_journal(constraints=planned)
 
@@ -507,15 +579,49 @@ class ConstraintManager:
                     self.logger.warning("No se pudo deshabilitar '%s.%s': %s", table, name, exc)
             conn.commit()
 
+    def _without_previously_disabled(self, planned: list[tuple[str, str]]) -> list[tuple[str, str]]:
+        """Oracle: ``planned`` sin las que ya estaban desactivadas; anota las que estaban sin validar (D-5, 9.6.0)."""
+        dialect = self._engine.dialect
+
+        def stored(name: str) -> str:
+            return str(dialect.denormalize_name(name))
+
+        schema = stored(self._schema) if self._schema else None
+        disabled: dict[str, set[str]] = {}
+        with self._engine.connect() as conn:
+            for table in dict.fromkeys(t for t, _name in planned):
+                try:
+                    disabled[table] = facts.disabled_constraints(conn, schema, stored(table))
+                    names = facts.unvalidated_constraints(conn, schema, stored(table), "oracle")
+                except SQLAlchemyError as exc:
+                    self.logger.warning("'%s': no se pudo leer qué estaba ya desactivado: %s", table, exc)
+                    continue
+                if names:
+                    self._previous[table] = [(str(dialect.normalize_name(n)), "N") for n in names]
+        already = [pair for pair in planned if stored(pair[1]) in disabled.get(pair[0], set())]
+        if already:
+            self.logger.warning(
+                "Ya estaban desactivadas antes del volcado y seguirán así: %s",
+                ", ".join(f"{t}.{n}" for t, n in already),
+            )
+        return [pair for pair in planned if pair not in already]
+
     def _enable_oracle(self) -> list[ConstraintResult]:
         results: list[ConstraintResult] = []
         with self._engine.connect() as conn:
             for table, constraint_name in self._disabled:
+                unvalidated = (constraint_name, "N") in self._previous.get(table, [])
+                mode = "NOVALIDATE" if unvalidated else "VALIDATE"
                 try:
                     conn.execute(
-                        text(f"ALTER TABLE {self._qt(table)} ENABLE VALIDATE CONSTRAINT {self._qi(constraint_name)}"),
+                        text(f"ALTER TABLE {self._qt(table)} ENABLE {mode} CONSTRAINT {self._qi(constraint_name)}"),
                     )
                     conn.commit()
+                    if unvalidated:
+                        results.extend(
+                            r for r in self._unvalidated_before(table) if r.constraint_name == constraint_name
+                        )
+                        continue
                     results.append(
                         ConstraintResult(
                             table_name=table,

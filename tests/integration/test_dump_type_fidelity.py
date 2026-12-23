@@ -39,6 +39,7 @@ URL_ENV = {
     "postgresql": "UTIL_BBDD_TEST_POSTGRESQL_URL",
     "mssql": "UTIL_BBDD_TEST_MSSQL_URL",
     "mariadb": "UTIL_BBDD_TEST_MARIADB_URL",
+    "mysql": "UTIL_BBDD_TEST_MYSQL_URL",
 }
 BIG = 2**53 + 1
 TEXT_NN = "Año, niño, acción y pingüino. " * 4000  # ~120 KB con tildes y eñes
@@ -78,6 +79,8 @@ class Case:
     source_setup: list[str] = field(default_factory=list)
     #: Opciones de ``DumpConfig`` del caso (las políticas de L3.2 no cambian el comportamiento por defecto).
     config: dict[str, Any] = field(default_factory=dict)
+    #: Expresión con que se lee ``v`` del destino (para mirar el texto exacto que guardó el motor).
+    read: str = "v"
 
 
 UTC = dt.UTC
@@ -217,6 +220,38 @@ CASES: list[Case] = [
     # 9.3.0 (corrección F-2): TINYBLOB cabe en línea, como TINYTEXT; antes BLOB
     Case("mdb-tinyblob-ora", "mariadb", "oracle", "TINYBLOB", "RAW(255)", "x'00FF10'",
          lambda got: bytes(got) == b"\x00\xff\x10"),
+    # ── 9.6.0 (plan de correcciones, 02_DUMP): D-6 y D-15 a D-19 ────────────────────────────────────────────────
+    Case("pg-jsonb-digits-text", "postgresql", "postgresql", "JSONB", "TEXT", """'{"n": 12345678901234567890.123456789}'""",
+         _same('{"n": 12345678901234567890.123456789}')),
+    Case("pg-jsonb-digits-jsonb", "postgresql", "postgresql", "JSONB", "JSONB",
+         """'{"n": 12345678901234567890.123456789}'""", _same('{"n": 12345678901234567890.123456789}'), read="v::text"),
+    Case("pg-json-null-jsonb", "postgresql", "postgresql", "JSON", "JSONB", "'null'", _same("null"), read="v::text"),
+    Case("pg-json-string-jsonb", "postgresql", "postgresql", "JSON", "JSONB", """'"abc"'""", _same('"abc"'), read="v::text"),
+    Case("pg-jsonb-mdb", "postgresql", "mariadb", "JSONB", "JSON", """'{"n": 1234567890123456789.5}'""",
+         lambda got: "1234567890123456789.5" in got),
+    Case("pg-interval-months", "postgresql", "postgresql", "INTERVAL", "INTERVAL", "'1 mon 2 days 03:00:00'",
+         _same("1 mon 2 days 03:00:00"), read="v::text"),
+    Case("pg-interval-text", "postgresql", "mssql", "INTERVAL", "NVARCHAR(60)", "'1 mon 2 days'", _same("P1M2DT0H0M0S")),
+    Case("pg-inet-mssql", "postgresql", "mssql", "INET", "NVARCHAR(60)", "'10.0.0.1/8'", _same("10.0.0.1/8")),
+    Case("pg-inf-float-mysql", "postgresql", "mysql", "FLOAT8", "DOUBLE", "'Infinity'", lambda got: got is None),
+    Case("pg-inf-numeric-mssql", "postgresql", "mssql", "NUMERIC", "DECIMAL(10,2)", "'-Infinity'", lambda got: got is None),
+    Case("pg-tstz-text-mdb", "postgresql", "mariadb", "TIMESTAMPTZ", "VARCHAR(60)", "'2026-01-01 10:00:00+02'",
+         lambda got: dt.datetime.fromisoformat(got) == dt.datetime(2026, 1, 1, 8, tzinfo=UTC)),
+    Case("ora-tstz-text-pg", "oracle", "postgresql", "TIMESTAMP WITH TIME ZONE", "TEXT",
+         "TIMESTAMP '2026-01-01 10:00:00 +02:00'",
+         lambda got: dt.datetime.fromisoformat(got.replace(" +", "+")) == dt.datetime(2026, 1, 1, 8, tzinfo=UTC)),
+    Case("mysql-time-pg", "mysql", "postgresql", "TIME(6)", "TIME(6)", "'23:59:58.000005'", _same(dt.time(23, 59, 58, 5))),
+    Case("mdb-time-mssql", "mariadb", "mssql", "TIME", "TIME", "'10:20:30'", _same(dt.time(10, 20, 30))),
+    Case("ms-variant-datetime-pg", "mssql", "postgresql", "SQL_VARIANT", "TEXT",
+         "CAST('2026-01-02T03:04:05.123' AS DATETIME)", _same("2026-01-02 03:04:05.123")),
+    Case("ms-variant-float-pg", "mssql", "postgresql", "SQL_VARIANT", "TEXT", "CAST(0.1234567890123456 AS FLOAT)",
+         lambda got: float(got) == 0.1234567890123456),
+    Case("ms-variant-money-pg", "mssql", "postgresql", "SQL_VARIANT", "TEXT", "CAST(1234.5678 AS MONEY)", _same("1234.5678")),
+    Case("ms-variant-binary-pg", "mssql", "postgresql", "SQL_VARIANT", "TEXT", "CAST(0x00FF10 AS VARBINARY(3))",
+         _same("0x00FF10")),
+    Case("ms-variant-text-pg", "mssql", "postgresql", "SQL_VARIANT", "TEXT", "N'Año'", _same("Año")),
+    Case("ms-variant-decimal-pg", "mssql", "postgresql", "SQL_VARIANT", "TEXT", "CAST(12345678901234.567 AS DECIMAL(20,3))",
+         _same("12345678901234.567")),
 ]  # fmt: skip
 
 
@@ -263,20 +298,31 @@ def test_dump_value_fidelity(case: Case, tmp_path: Path) -> None:
             conn.exec_driver_sql(f"CREATE TABLE {name} (id {_int_type(case.source)} PRIMARY KEY, v {case.source_type})")
             conn.exec_driver_sql(f"INSERT INTO {name} (id, v) VALUES (1, {case.value_sql})")
             conn.commit()
+        options = dict(case.config)
+        target_name = name
+        if case.source == case.target:  # misma base: el destino va en su propio esquema
+            options["target_schema"], target_name = name, f"{name}.{name}"
         with target.begin() as conn:
-            conn.exec_driver_sql(f"CREATE TABLE {name} (id {_int_type(case.target)} PRIMARY KEY, v {case.target_type})")
+            if case.source == case.target:
+                conn.exec_driver_sql(f"CREATE SCHEMA {name}")
+            conn.exec_driver_sql(
+                f"CREATE TABLE {target_name} (id {_int_type(case.target)} PRIMARY KEY, v {case.target_type})"
+            )
 
         result = DumpOrchestrator(
             DumpConfig(source_engine=source, target_engine=target, tables=[name], output_dir=tmp_path,
-                       truncate_target=True, **case.config)
+                       truncate_target=True, **options)
         ).run()  # fmt: skip
 
         statuses = [(r.status, r.error_msg) for r in result.table_results]
         assert [s for s, _ in statuses] == ["success"], statuses
         with target.connect() as conn:
-            got = _value(conn.execute(text(f"SELECT v FROM {name} WHERE id = 1")).scalar_one())
+            got = _value(conn.execute(text(f"SELECT {case.read} FROM {target_name} WHERE id = 1")).scalar_one())
         assert case.check(got), f"valor leído en el destino: {got!r}"
     finally:
+        if case.source == case.target:
+            with target.begin() as conn:
+                conn.exec_driver_sql(f"DROP SCHEMA IF EXISTS {name} CASCADE")
         _drop(source, name)
         _drop(target, name)
         source.dispose()

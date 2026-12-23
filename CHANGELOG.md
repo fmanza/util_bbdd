@@ -7,6 +7,52 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [9.6.0] - 2026-12-23
+
+MINOR. `dump`: la copia dentro del servidor solo se hace si se demuestra que los dos lados son el mismo, una tabla
+que no se puede vaciar no se carga, las constraints vuelven a como estaban y varios tipos dejan de perder datos.
+
+### Migración
+
+- **`truncate_target=True`**: si una tabla no se puede vaciar, queda en `error` y no se carga; las demás siguen. Antes se
+  cargaba encima de lo que había.
+- **`server_side_copy="auto"`** copia menos veces: hace falta demostrar que origen y destino son el mismo servidor.
+  `TableDumpResult.server_copy` dice qué pasó con cada tabla.
+- **Volcar una tabla sobre sí misma** da `DumpError` (`DUMP_SAME_SOURCE_AND_TARGET`) antes de escribir.
+- **Fecha con zona hacia una columna de texto**, con `timezone_policy="naive"`: el texto lleva ahora el desplazamiento.
+- **`NaN` o infinitos rechazados por `nan_policy="error"`** y demás políticas de valores dejan en `error` solo su tabla,
+  como decía la documentación; antes se detenía el volcado entero.
+- Sin cambios incompatibles en las firmas públicas.
+
+### Added
+
+- **`TableDumpResult.row_difference`** y **`DumpResult.row_differences`**: filas de más o de menos respecto a lo esperado,
+  con WARNING, en el informe Excel y en la auditoría. La tabla sigue en `success`.
+- **`TableDumpResult.server_copy`** y **`source_rows_estimated`**.
+- **Aviso `TRUNCATE_OUTSIDE_CHILDREN`** en `plan()`: tablas que se vacían y tienen hijas por FK fuera del volcado.
+- **Códigos de error** `DUMP_SAME_SOURCE_AND_TARGET`, `DUMP_TARGET_COLLISION`, `DUMP_TIME_OUT_OF_RANGE` y
+  `DUMP_INFINITY_VALUE`.
+
+### Fixed
+
+- **`server_side_copy="auto"` podía vaciar el destino y copiarlo sobre sí mismo** si el otro servidor, o la otra base de
+  datos del mismo servidor en MySQL, MariaDB y SQL Server, tenía una tabla con el mismo nombre. El volcado terminaba en
+  `success` con datos que no eran los del origen.
+- **Constraints y triggers desactivados o sin validar antes del volcado** vuelven a ese estado (SQL Server, PostgreSQL y
+  Oracle). Si no se puede reactivar un trigger en PostgreSQL, sale como `failed` y el diario se conserva.
+- **PostgreSQL**: una tabla con hijas fuera del volcado ya no impide vaciar las demás.
+- **Oracle**: si `TRUNCATE` falla por una FK de fuera, se intenta con `DELETE`.
+- **`json` y `jsonb` de PostgreSQL** perdían dígitos en los números grandes o con muchos decimales.
+- **`interval` de PostgreSQL** convertía los meses en días (`1 mon` → `30 days`) hacia PostgreSQL y hacia texto.
+- **`sql_variant` de SQL Server** perdía los segundos de `datetime`, dígitos de `float` y decimales de `money`.
+- **`TIME` de MySQL y MariaDB** hacia otros motores: se copia de 00:00:00 a 23:59:59; fuera de ese rango, error con la
+  tabla y la columna.
+- **`inet` y `cidr`** hacia texto, e **infinitos** hacia MySQL, MariaDB y SQL Server (NULL con WARNING, según `nan_policy`).
+- **Tablas que solo se distinguen en mayúsculas** (PostgreSQL, Oracle): cada una va a la de su nombre; `BulkCrud`
+  también encuentra las creadas entre comillas (`"Foo"`). Dos tablas del origen hacia una sola del destino es un error.
+- **`profile_data`** contaba bytes en MySQL y MariaDB, y avisaba de textos con tildes que sí cabían.
+- Las tablas sin destino ya no se cuentan con `collect_row_counts=False` ni se recorren con `row_count_mode="estimate"`.
+
 ## [9.5.0] - 2026-12-23
 
 MINOR. `bulk`: el texto de un fichero se guarda con el tipo de la tabla destino, los contadores de la PK ya no

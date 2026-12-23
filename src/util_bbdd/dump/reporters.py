@@ -138,6 +138,15 @@ class DumpReporter:
             DumpReporter._cell(ws, row, 8, res.status.upper(), bg=bg)
             DumpReporter._cell(ws, row, 9, ", ".join(res.skipped_columns) if res.skipped_columns else "—")
             DumpReporter._cell(ws, row, 10, res.error_msg or "—")
+            difference = res.row_difference
+            DumpReporter._cell(
+                ws,
+                row,
+                11,
+                "—" if difference is None else difference,
+                bg=DumpReporter._COL_YELLOW if difference else None,
+            )
+            DumpReporter._cell(ws, row, 12, self._t(f"server_copy.{res.server_copy}") if res.server_copy else "—")
 
     def _write_constraint_section(
         self,
@@ -395,7 +404,7 @@ class DumpReporter:
 
         keys = (
             "table", "load_position", "circular_fk", "source_rows", "target_rows_before", "target_rows_after",
-            "rejected_rows", "status", "skipped_columns", "error",
+            "rejected_rows", "status", "skipped_columns", "error", "row_difference", "server_copy",
         )  # fmt: skip
         headers = [self._t(f"col.{key}") for key in keys]
         for col, h in enumerate(headers, 1):

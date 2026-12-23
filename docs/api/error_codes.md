@@ -112,6 +112,7 @@ faltar en uno de ellos: compruébala con `exc.params.get(...)`).
 | `DUMP_BFILE_READ_FAILED` | `DumpError` | `column`, `table` | `util_bbdd.dump._value_policies` |
 | `DUMP_EMPTY_STRING_POLICY_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.dump._models` |
 | `DUMP_EMPTY_STRING_TO_ORACLE` | `DumpError` | `column`, `table` | `util_bbdd.dump._value_policies` |
+| `DUMP_INFINITY_VALUE` | `DumpError` | `column`, `table` | `util_bbdd.dump._value_policies` |
 | `DUMP_JOURNAL_ENGINE_MISMATCH` | `InvalidArgumentError` | `engine_dialect`, `journal`, `journal_dialect` | `util_bbdd.dump._constraints` |
 | `DUMP_JOURNAL_INVALID` | `InvalidArgumentError` | `error`, `journal` | `util_bbdd.dump._constraints` |
 | `DUMP_MANAGE_INDEXES_ALL_NEEDS_TRUNCATE` | `InvalidArgumentError` | — | `util_bbdd.dump._models` |
@@ -121,10 +122,13 @@ faltar en uno de ellos: compruébala con `exc.params.get(...)`).
 | `DUMP_NAN_VALUE` | `DumpError` | `column`, `table` | `util_bbdd.dump._value_policies` |
 | `DUMP_PARALLEL_PK_RANGES_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.dump._models` |
 | `DUMP_ROW_COUNT_MODE_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.dump._models` |
+| `DUMP_SAME_SOURCE_AND_TARGET` | `DumpError` | `tables` | `util_bbdd.dump.orchestrator` |
 | `DUMP_SERVER_SIDE_COPY_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.dump._models` |
 | `DUMP_TABLES_AND_TABLE_FILTER` | `InvalidArgumentError` | — | `util_bbdd.dump._models` |
 | `DUMP_TABLE_FILTER_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.dump._models` |
+| `DUMP_TARGET_COLLISION` | `DumpError` | `tables`, `target` | `util_bbdd.dump.orchestrator` |
 | `DUMP_TIMEZONE_POLICY_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.dump._models` |
+| `DUMP_TIME_OUT_OF_RANGE` | `DumpError` | `column`, `table` | `util_bbdd.dump._value_policies` |
 | `DUMP_TYPE_CHECK_FAILED` | `DumpError` | `warnings` | `util_bbdd.dump.orchestrator` |
 | `DUMP_TYPE_CHECK_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.dump._models` |
 | `DUMP_UNSUPPORTED_COLUMNS_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.dump._models` |

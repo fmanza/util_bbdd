@@ -5,7 +5,7 @@
 - fecha: 2026-12-22 a 2026-12-23
 - rama: una por módulo (`feat/bulk-9.5.0` …), encadenadas; publicación con `release/X.Y.Z`
 - skill: new-feature y version-closure
-- fase: VERSION de 9.5.0 (`bulk`)
+- fase: VERSION de 9.6.0 (`dump`)
 
 ## Solicitud recibida
 - «Preparar un plan y audit_plan, por módulo y fasear. Cada módulo una única versión.»
@@ -16,8 +16,9 @@
 
 | Módulo | util_bbdd | Estado |
 |---|---|---|
-| `bulk` | 9.5.0 | Preparada; se publica solo con confirmación expresa |
-| `dump`, `migrate`, `comparar`, `doc` | 9.6.0 a 9.9.0 | Implementadas en su rama, sin publicar |
+| `bulk` | 9.5.0 | Publicada (2026-12-23); web 3.9.0, publicada |
+| `dump` | 9.6.0 | Preparada; se publica solo con confirmación expresa |
+| `migrate`, `comparar`, `doc` | 9.7.0 a 9.9.0 | Implementadas en su rama, sin publicar |
 
 ## Verificación de 9.5.0
 
@@ -28,6 +29,14 @@
   9.4.0: cinco de TLS con CA propia (el MariaDB no la tenía) y cinco dorados de Oracle (esperan el esquema `bench`).
 - Sin probar: `mssql_python`, Oracle por TCPS, Oracle `EXTENDED` y Oracle 11.
 - El wheel se instala en un entorno limpio y da la versión 9.5.0.
+
+## Verificación de 9.6.0
+
+- ruff, `ruff format --check`, mypy (421 ficheros) y `zensical build --strict`: limpios.
+- Pruebas unitarias: 8961 passed, 7 skipped, 0 failed.
+- Integración contra los cinco motores, en un solo proceso: 987 passed, 42 skipped y 10 fallos del banco, los mismos que en
+  9.5.0 (cinco de TLS con CA propia y cinco dorados de Oracle). En un solo proceso no hay choques.
+- Sin probar: `mssql_python`, Oracle por TCPS, Oracle `EXTENDED` y Oracle 11.
 
 ## Directrices para Futuras IAs
 - **[bulk/lectura]**: `util_bbdd.bulk.read_tabular` e `iter_tabular` son el punto único para leer CSV y Excel sin deducir
@@ -40,4 +49,4 @@
   siguiente antes de preparar la suya.
 
 ## Veredicto final
-9.5.0 lista para publicar; la sesión sigue abierta hasta 9.9.0.
+9.6.0 lista para publicar; la sesión sigue abierta hasta 9.9.0.

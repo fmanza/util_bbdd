@@ -27,6 +27,7 @@ TABLE = Table("t", MetaData(), schema="s")
 def test_postgresql_puts_back_the_non_default_triggers(monkeypatch: pytest.MonkeyPatch) -> None:
     states = [("audit", "D"), ("Repl", "R"), ("siempre", "A")]
     monkeypatch.setattr(dialect_mod.facts, "non_default_triggers", lambda *_: states)
+    monkeypatch.setattr(dialect_mod.facts, "unvalidated_constraints", lambda *_: [])
 
     assert integrity_restore_sql(MagicMock(), postgresql.dialect(), TABLE) == [
         "ALTER TABLE s.t ENABLE TRIGGER ALL",
@@ -39,21 +40,29 @@ def test_postgresql_puts_back_the_non_default_triggers(monkeypatch: pytest.Monke
 @pytest.mark.parametrize(
     ("states", "expected"),
     [
-        ([("fk", False), ("ck", False)], ["ALTER TABLE s.t WITH CHECK CHECK CONSTRAINT ALL"]),
-        ([("fk", True), ("ck", False)], ["ALTER TABLE s.t WITH CHECK CHECK CONSTRAINT [ck]"]),
-        ([("fk", True)], []),
+        ([("fk", False, False), ("ck", False, False)], ["ALTER TABLE s.t WITH CHECK CHECK CONSTRAINT ALL"]),
+        ([("fk", True, False), ("ck", False, False)], ["ALTER TABLE s.t WITH CHECK CHECK CONSTRAINT [ck]"]),
+        ([("fk", True, False)], []),
+        # 9.6.0: la que estaba activa pero sin validar vuelve a quedar sin validar
+        (
+            [("fk", False, True), ("ck", False, False)],
+            [
+                "ALTER TABLE s.t WITH CHECK CHECK CONSTRAINT [ck]",
+                "ALTER TABLE s.t WITH NOCHECK CHECK CONSTRAINT [fk]",
+            ],
+        ),
     ],
 )
 def test_sqlserver_only_enables_what_was_enabled(
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
-    states: list[tuple[str, bool]],
+    states: list[tuple[str, bool, bool]],
     expected: list[str],
 ) -> None:
     monkeypatch.setattr(dialect_mod.facts, "constraint_states", lambda *_: states)
 
     assert integrity_restore_sql(MagicMock(), mssql.dialect(), TABLE) == expected
-    assert ("ya estaban desactivados" in caplog.text) is any(disabled for _, disabled in states)
+    assert ("ya estaban desactivados" in caplog.text) is any(disabled for _, disabled, _unvalidated in states)
 
 
 def test_oracle_skips_what_was_disabled(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -63,7 +72,7 @@ def test_oracle_skips_what_was_disabled(monkeypatch: pytest.MonkeyPatch) -> None
 
 
 def _loader(monkeypatch: pytest.MonkeyPatch, journal: Path) -> ParallelBulkLoader:
-    monkeypatch.setattr(dialect_mod.facts, "constraint_states", lambda *_: [("fk", False)])
+    monkeypatch.setattr(dialect_mod.facts, "constraint_states", lambda *_: [("fk", False, False)])
     engine = MagicMock()
     engine.dialect = mssql.dialect()
     options = ParallelOptions(max_workers=2, disable_constraints=True, constraints_journal=journal)

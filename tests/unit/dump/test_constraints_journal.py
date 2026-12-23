@@ -14,10 +14,23 @@ import pytest
 from sqlalchemy.exc import SQLAlchemyError
 
 from util_bbdd._core.exceptions import DumpConstraintError
-from util_bbdd.dump import ConstraintManager, DumpConfig, DumpOrchestrator, restore_constraints
+from util_bbdd.dump import (
+    ConstraintManager,
+    DumpConfig,
+    DumpOrchestrator,
+    _constraints as constraints_mod,
+    restore_constraints,
+)
 from util_bbdd.dump._constraints import JOURNAL_FILENAME
 
 pytestmark = pytest.mark.unit
+
+
+@pytest.fixture(autouse=True)
+def _nothing_disabled_before(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(constraints_mod, "integrity_states", lambda *_: [])
+    monkeypatch.setattr(constraints_mod.facts, "disabled_constraints", lambda *_: set())
+    monkeypatch.setattr(constraints_mod.facts, "unvalidated_constraints", lambda *_: [])
 
 
 def _engine(dialect: str, executed: list[str], *, fail: str | None = None) -> MagicMock:
@@ -25,6 +38,7 @@ def _engine(dialect: str, executed: list[str], *, fail: str | None = None) -> Ma
     engine = MagicMock()
     engine.dialect.name = dialect
     engine.dialect.identifier_preparer.quote.side_effect = lambda name: name
+    engine.dialect.identifier_preparer.format_table.side_effect = lambda table: table.name
     engine.dialect.normalize_name.side_effect = lambda name: name
     conn = MagicMock()
     conn.__enter__ = MagicMock(return_value=conn)
@@ -112,6 +126,46 @@ def test_oracle_journal_lists_each_constraint(tmp_path: Path) -> None:
     assert not journal.exists()
 
 
+@pytest.mark.parametrize("dialect", ["mssql", "postgresql"])
+def test_previous_state_survives_a_dead_process(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, dialect: str) -> None:
+    """D-5 (9.6.0): lo que ya estaba desactivado o sin validar se restaura igual, también desde el diario."""
+    states = [("apagada", "D"), ("sin_validar", "N"), ("normal", "O")][:2]
+    monkeypatch.setattr(constraints_mod, "integrity_states", lambda *_: states)
+    seen: list[Any] = []
+
+    def restore(_conn: Any, _dialect: Any, table: Any, given: Any) -> list[str]:
+        seen.append((table.name, list(given)))
+        return ["RESTAURA"]
+
+    monkeypatch.setattr(constraints_mod, "integrity_restore_sql", restore)
+    journal = tmp_path / JOURNAL_FILENAME
+    ConstraintManager(_engine(dialect, []), "dbo", journal_path=journal).disable_all(["t"])
+    assert _journal(journal)["previous_states"] == [["t", "apagada", "D"], ["t", "sin_validar", "N"]]
+
+    with patch.object(ConstraintManager, "_snapshot", return_value=SimpleNamespace(foreign_keys=lambda _t: [])):
+        results = restore_constraints(_engine(dialect, []), journal)
+
+    assert seen == [("t", states)]
+    assert ("sin_validar", "unverified") in [(r.constraint_name, r.status) for r in results]
+    assert "failed" not in [r.status for r in results]
+
+
+def test_oracle_leaves_disabled_and_unvalidated_as_they_were(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    engine = _engine("oracle", executed := [])
+    engine.dialect.denormalize_name.side_effect = lambda name: name
+    monkeypatch.setattr(constraints_mod.facts, "disabled_constraints", lambda *_: {"ck_padre"})
+    monkeypatch.setattr(constraints_mod.facts, "unvalidated_constraints", lambda *_: ["fk_padre"])
+    with patch.object(ConstraintManager, "_snapshot", return_value=_oracle_snapshot()):
+        with ConstraintManager(engine, journal_path=tmp_path / JOURNAL_FILENAME) as manager:
+            manager.disable_all(["padre"])
+
+    assert [s for s in executed if s.startswith("ALTER")] == [
+        "ALTER TABLE padre DISABLE CONSTRAINT fk_padre",
+        "ALTER TABLE padre ENABLE NOVALIDATE CONSTRAINT fk_padre",
+    ]
+    assert [(r.constraint_name, r.status) for r in manager.constraint_results] == [("fk_padre", "unverified")]
+
+
 def test_normal_exit_removes_the_journal(tmp_path: Path) -> None:
     journal = tmp_path / JOURNAL_FILENAME
     with ConstraintManager(_engine("mssql", []), journal_path=journal) as manager:
@@ -153,6 +207,11 @@ def test_session_level_dialects_have_no_journal(tmp_path: Path) -> None:
             '{"format": "util_bbdd.dump_constraints_journal", "format_version": 1, "dialect": "oracle", '
             '"constraints": [["t"]]}',
             "constraints",
+        ),
+        (
+            '{"format": "util_bbdd.dump_constraints_journal", "format_version": 1, "dialect": "oracle", '
+            '"constraints": [["t", "ck"]], "previous_states": [["t", "ck"]]}',
+            "previous_states",
         ),
     ],
 )

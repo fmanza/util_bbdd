@@ -89,6 +89,8 @@ def test_copy_is_only_tried_with_auto_and_raise(server_side_copy: str, on_error:
     orchestrator._cfg.source_engine.dialect.name = "postgresql"
     orchestrator._cfg.target_engine.dialect.name = "postgresql"
     orchestrator.logger = MagicMock()
+    orchestrator._read_plans, orchestrator._server_copy_status = {}, {}
+    orchestrator._source_location, orchestrator._is_same_server = None, True
     crud = MagicMock()
     crud.reflect_table.return_value.c = {"id": object()}
     copy = MagicMock(return_value=3)
@@ -96,6 +98,14 @@ def test_copy_is_only_tried_with_auto_and_raise(server_side_copy: str, on_error:
         mp.setattr("util_bbdd.dump.orchestrator.copy_table", copy)
         copied = orchestrator._copy_in_server("cliente", ["id"], {}, "cliente", crud, 3)
 
+    assert (
+        orchestrator._server_copy_status
+        == {
+            ("auto", "raise"): {"cliente": "applied"},
+            ("auto", "isolate"): {"cliente": "isolate"},
+            ("off", "raise"): {},
+        }[(server_side_copy, on_error)]
+    )
     assert copied is tried
     assert copy.called is tried
 
@@ -106,8 +116,24 @@ def test_a_failed_copy_falls_back_to_the_normal_path() -> None:
     orchestrator._cfg.source_engine.dialect.name = "mssql"
     orchestrator._cfg.target_engine.dialect.name = "mssql"
     orchestrator.logger = MagicMock()
+    orchestrator._read_plans, orchestrator._server_copy_status = {}, {}
+    orchestrator._source_location, orchestrator._is_same_server = None, True
     crud = MagicMock()
     crud.reflect_table.return_value.c = {"id": object()}
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr("util_bbdd.dump.orchestrator.copy_table", MagicMock(return_value=None))
         assert orchestrator._copy_in_server("cliente", ["id"], {}, "cliente", crud, 3) is False
+    assert orchestrator._server_copy_status == {"cliente": "rejected_by_engine"}
+
+
+def test_other_server_and_conversions_do_not_try_the_copy() -> None:
+    """D-1 (9.6.0): mismo motor no es mismo servidor; ``server_copy`` dice por qué fue por la vía normal."""
+    orchestrator = DumpOrchestrator.__new__(DumpOrchestrator)
+    orchestrator._cfg = MagicMock(server_side_copy="auto", on_error="raise")
+    orchestrator._cfg.source_engine.dialect.name = orchestrator._cfg.target_engine.dialect.name = "mysql"
+    orchestrator._read_plans, orchestrator._is_same_server = {}, False
+    assert orchestrator._server_copy_obstacle("t") == "different_server"
+    orchestrator._read_plans = {"t": MagicMock(blocks_server_copy=True)}
+    assert orchestrator._server_copy_obstacle("t") == "value_conversion"
+    orchestrator._cfg.target_engine.dialect.name = "postgresql"
+    assert orchestrator._server_copy_obstacle("t") == "different_engine"

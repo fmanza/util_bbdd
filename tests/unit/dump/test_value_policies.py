@@ -8,8 +8,10 @@ reales de cada motor los cubre ``tests/integration/test_dump_type_fidelity.py``.
 from __future__ import annotations
 
 import datetime as dt
+import ipaddress
 import math
 
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -24,6 +26,7 @@ from util_bbdd.bulk.normalize import dataframe_to_sql_columns
 from util_bbdd.dump import DumpConfig, DumpOrchestrator
 from util_bbdd.dump._value_policies import (
     as_text,
+    blocks_server_copy,
     build_chunk_policy,
     is_unsupported,
     projection,
@@ -53,6 +56,41 @@ def _policy(src: dict[str, Any], dst: dict[str, Any], source: str = "postgresql"
 
 
 class TestProjection:
+    def test_pg_json_and_interval_are_read_as_text(self) -> None:
+        """D-15 y D-16 (9.6.0): psycopg pasaba los números por float y ``timedelta`` no tiene meses."""
+        json_col, interval = _col("j", postgresql.JSONB()), _col("i", postgresql.INTERVAL())
+        assert projection("postgresql", '"j"', json_col, None, "naive") == '"j"::text'
+        as_text_too = projection(
+            "postgresql", '"i"', interval, None, "naive", target=_col("i", sqltypes.String(50)), target_dialect="oracle"
+        )
+        same = projection("postgresql", '"i"', interval, None, "naive", target=interval, target_dialect="postgresql")
+        other = projection(
+            "postgresql", '"i"', interval, None, "naive", target=_col("i", sqltypes.Interval()), target_dialect="oracle"
+        )
+        assert other is None and as_text_too == same
+        assert as_text_too is not None and "EXTRACT(MONTH FROM" in as_text_too
+
+    @pytest.mark.parametrize(
+        ("read", "expected"),
+        [
+            ("0 1 7384000000", "P1DT2H3M4S"),  # sin meses, el formato de siempre
+            ("1 2 10800000005", "P1M2DT3H0M0.000005S"),
+            ("-14 0 -1500000", "P-14M0DT-0H-0M-1.5S"),
+            ("infinity", "infinity"),
+            (None, None),
+        ],
+    )
+    def test_interval_with_months(self, read: str | None, expected: str | None) -> None:
+        policy = _policy(_col("c", postgresql.INTERVAL()), _col("c", sqltypes.String(50)))
+        assert _apply(policy, [read]) == [expected]
+
+    def test_only_conversions_block_the_server_copy(self) -> None:
+        jsonb, zoned = _col("j", postgresql.JSONB()), _col("z", postgresql.TIMESTAMP(timezone=True))
+        assert blocks_server_copy("x", jsonb, jsonb) is False
+        assert blocks_server_copy("x", jsonb, _col("j", sqltypes.Text())) is True
+        assert blocks_server_copy("x", zoned, zoned) is True
+        assert blocks_server_copy(None, jsonb, _col("j", sqltypes.Text())) is False
+
     def test_pg_money_is_read_as_numeric(self) -> None:
         assert projection("postgresql", '"m"', _col("m", postgresql.MONEY()), None, "naive") == '"m"::numeric'
 
@@ -81,7 +119,11 @@ class TestProjection:
 
     def test_mssql_sql_variant_is_read_as_text(self) -> None:
         column = _col("v", mssql.SQL_VARIANT())
-        assert projection("mssql", "[v]", column, None, "naive") == "CAST([v] AS NVARCHAR(4000))"
+        expr = projection("mssql", "[v]", column, None, "naive")
+        # D-6 (9.6.0): cada tipo base con el estilo que no pierde precisión
+        assert expr is not None and expr.startswith("CASE CAST(SQL_VARIANT_PROPERTY([v], 'BaseType')")
+        assert "WHEN 'datetime' THEN CONVERT(NVARCHAR(MAX), CAST([v] AS DATETIME), 121)" in expr
+        assert expr.endswith("ELSE CONVERT(NVARCHAR(MAX), CAST([v] AS NVARCHAR(4000))) END")
 
     def test_ordinary_column_is_read_as_is(self) -> None:
         assert projection("postgresql", '"n"', _col("n", sqltypes.Integer()), None, "utc") is None
@@ -120,8 +162,46 @@ def _apply(policy: Any, values: list[Any], name: str = "c") -> list[Any]:
 class TestChunkPolicy:
     def test_defaults_change_nothing(self) -> None:
         src = _col("c", postgresql.TIMESTAMP(timezone=True))
-        policy = _policy(src, _col("c", sqltypes.String(10)))
-        assert policy.transforms == {}
+        assert _policy(src, _col("c", sqltypes.DateTime())).transforms == {}
+
+    def test_text_targets_keep_the_offset(self) -> None:
+        """D-17 (9.6.0): el texto puede guardar la zona; antes se perdía en silencio."""
+        policy = _policy(_col("c", postgresql.TIMESTAMP(timezone=True)), _col("c", sqltypes.String(40)))
+        value = dt.datetime(2026, 1, 1, 10, tzinfo=dt.timezone(dt.timedelta(hours=2)))
+        assert _apply(policy, [value, None]) == ["2026-01-01T10:00:00+02:00", None]
+
+    @pytest.mark.parametrize("value", [dt.timedelta(hours=-1, minutes=-30), dt.timedelta(hours=36)])
+    def test_mysql_time_out_of_a_day(self, value: dt.timedelta) -> None:
+        """D-18 (9.6.0): error con la columna, sin recortar; con ``isolate`` se aparta la fila."""
+        src, dst = _col("c", mysql.TIME()), _col("c", sqltypes.Time())
+        ok = dt.timedelta(hours=23, minutes=59, seconds=59, microseconds=5)
+        policy = _policy(src, dst, source="mysql", target="postgresql")
+        assert _apply(policy, [ok, None]) == [dt.time(23, 59, 59, 5), None]
+        with pytest.raises(DumpError, match=r"t\.c: la hora (-01:30:00|36:00:00)") as info:
+            _apply(policy, [value])
+        assert info.value.code == "DUMP_TIME_OUT_OF_RANGE"
+        assert _apply(_policy(src, dst, source="mysql", target="postgresql", isolate=True), [value]) == [value]
+
+    def test_mysql_time_between_mysql_engines_is_untouched(self) -> None:
+        assert (
+            _policy(_col("c", mysql.TIME()), _col("c", mysql.TIME()), source="mysql", target="mariadb").transforms == {}
+        )
+
+    def test_ip_addresses_to_text(self) -> None:
+        policy = _policy(_col("c", postgresql.INET()), _col("c", sqltypes.String(50)))
+        assert _apply(policy, [ipaddress.ip_interface("10.0.0.1/8"), None]) == ["10.0.0.1/8", None]
+
+    def test_infinity_for_engines_without_it(self, caplog: pytest.LogCaptureFixture) -> None:
+        """D-19 (9.6.0)."""
+        src, dst = _col("c", sqltypes.Numeric()), _col("c", sqltypes.Numeric(10, 2))
+        values = [Decimal("Infinity"), float("-inf"), Decimal("1.5"), None]
+        assert _apply(_policy(src, dst, target="mysql"), values) == [None, None, Decimal("1.5"), None]
+        assert "2 valores infinitos" in caplog.text
+        with pytest.raises(DumpError) as info:
+            _apply(_policy(src, dst, target="mssql", nan_policy="error"), values)
+        assert info.value.code == "DUMP_INFINITY_VALUE"
+        assert _policy(src, dst, target="mysql", nan_policy="keep").transforms == {}
+        assert _policy(src, dst, target="oracle").transforms == {}
 
     def test_utc_converts_aware_values_and_drops_the_zone_for_naive_targets(self) -> None:
         src = _col("c", postgresql.TIMESTAMP(timezone=True))
