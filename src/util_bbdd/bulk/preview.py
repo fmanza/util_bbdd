@@ -23,6 +23,7 @@ import pandas as pd
 from sqlalchemy import Engine, Table
 
 from ._execution.match_count import count_pk_matches
+from ._execution.staging_update import resolve_update_strategy
 from ._models import BulkUpdateStrategy
 from ._support.coerce import TableCoercer
 from ._support.validation import is_identity_pk
@@ -288,6 +289,44 @@ def merge_previews(parts: Iterable[BulkPreview]) -> BulkPreview | None:
             warnings=_merge_warnings(merged.warnings, part.warnings),
         )
     return merged
+
+
+def preview_chunks(
+    engine: Engine,
+    table: Table,
+    table_name: str,
+    chunks: Iterable[pd.DataFrame],
+    operation: PreviewOperation,
+    *,
+    mapping: Mapping[str, str] | None,
+    override_identity: bool,
+    exclude_autoincrement_pk: bool,
+    count: bool,
+    update_via_staging: bool,
+    coercer: TableCoercer,
+) -> BulkPreview:
+    """Implementación de ``BulkCrud.preview_from_chunks`` (la tabla ya reflejada)."""
+    update_strategy: BulkUpdateStrategy | None = None
+    if operation == "update":
+        with engine.connect() as conn:
+            update_strategy = resolve_update_strategy(conn, enabled=update_via_staging, schema=table.schema)
+
+    def part(df: pd.DataFrame) -> BulkPreview:
+        return build_preview(
+            engine,
+            table,
+            table_name,
+            df,
+            operation,
+            mapping=mapping,
+            override_identity=override_identity,
+            exclude_autoincrement_pk=exclude_autoincrement_pk,
+            count=count,
+            update_strategy=update_strategy,
+            coercer=coercer,
+        )
+
+    return merge_previews(map(part, chunks)) or part(pd.DataFrame())
 
 
 def _merge_warnings(

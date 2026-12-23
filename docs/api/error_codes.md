@@ -43,7 +43,7 @@ faltar en uno de ellos: compruébala con `exc.params.get(...)`).
 | `BULK_NO_INSERT_COLUMNS` | `InvalidArgumentError` | `table` | `util_bbdd.bulk._support.validation` |
 | `BULK_NO_PRIMARY_KEY_COLUMNS` | `InvalidArgumentError` | `table` | `util_bbdd.bulk._support.validation` |
 | `BULK_NO_UPDATE_COLUMNS` | `InvalidArgumentError` | — | `util_bbdd.bulk._support.validation` |
-| `BULK_PARTITION_COLUMN_MISSING` | `InvalidArgumentError` | `column` | `util_bbdd.bulk._execution.range_partitioner`, `util_bbdd.bulk.crud` |
+| `BULK_PARTITION_COLUMN_MISSING` | `InvalidArgumentError` | `column` | `util_bbdd.bulk._execution.parallel_dispatch`, `util_bbdd.bulk._execution.range_partitioner` |
 | `BULK_PARTITION_COLUMN_TYPE_UNSUPPORTED` | `InvalidArgumentTypeError` | `column`, `dtype` | `util_bbdd.bulk._execution.range_partitioner` |
 | `BULK_PARTITION_RANGES_COUNT_MISMATCH` | `InvalidArgumentError` | `ranges`, `readers` | `util_bbdd.bulk._execution.range_partitioner` |
 | `BULK_PARTITION_RANGES_OVERLAP` | `InvalidArgumentError` | `first`, `second` | `util_bbdd.bulk._execution.range_partitioner` |

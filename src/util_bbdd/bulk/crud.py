@@ -15,7 +15,6 @@ Compatible con SyncDatabaseManager para integración simplificada.
 from __future__ import annotations
 
 import logging
-import math
 import uuid
 
 from collections.abc import Callable, Generator, Iterable, Iterator, Mapping, Sequence
@@ -47,10 +46,8 @@ from sqlalchemy.exc import NoSuchTableError, SQLAlchemyError
 
 from util_bbdd._core.exceptions import InvalidArgumentError
 
-from .._core.exceptions import ParallelLoadError
 from .._core.timing import medir_tiempo
 from .._core.validation import StrPath
-from ..audit.counters import AuditCounters
 from ..connection.performance_advisor import EngineReadinessAdvisor
 from ..metadata import facts as catalog_facts
 from ..metadata.catalog_registry import CatalogDialectNotFoundError
@@ -70,13 +67,12 @@ from ._execution.executors import batch_failure_note
 from ._execution.maintenance import TableMaintenance
 from ._execution.mssql_datetime import pk_bind
 from ._execution.mssql_update import MSSQLOpenJsonUpdateStrategy
+from ._execution.parallel_dispatch import ParallelDispatch
 from ._execution.parallel_planner import ParallelPlan, ParallelPlanner, PlanInput
 from ._execution.progress import BatchProgress
-from ._execution.range_partitioner import HashPartitioner, RangePartitioner
 from ._execution.row_update import RowUpdateStrategy
 from ._execution.session import SessionScope
-from ._execution.staging_update import resolve_update_strategy
-from ._models import BulkUpdateStrategy, MaintenanceScopeResult, PKSyncResult
+from ._models import MaintenanceScopeResult, PKSyncResult
 from ._support import oracle_batch_errors
 from ._support.batch_sizes import DEFAULT_CHUNK_SIZE, BulkOperation, resolve_batch_sizes
 from ._support.coerce import TableCoercer
@@ -125,7 +121,7 @@ from ._support.validation import (
 from .audit import AuditError, AuditManager
 from .normalize import dataframe_to_sql_columns, dataframe_to_sql_records
 from .options import AuditOptions, BatchOptions, BulkOptions, ExecutionOptions, ParallelOptions, RejectOptions
-from .preview import BulkPreview, build_preview, merge_previews
+from .preview import BulkPreview, preview_chunks
 
 if TYPE_CHECKING:
     from ._execution.parallel_loader import ParallelLoadResult
@@ -300,11 +296,6 @@ class BulkCrud:
         self._keep_nan: bool = execution_options.keep_nan
         self._reflect_foreign_keys: bool = execution_options.reflect_foreign_keys
         self._prefetch_blocks: bool = options.batch.prefetch_blocks
-        #: Resultado de la última carga paralela de un ``bulk_*_from_df`` (None si no hubo).
-        self._last_parallel_result: ParallelLoadResult | None = None
-        #: Contadores de auditoría y rechazos de las cargas paralelas (los de sus workers), sumados a los propios.
-        self._parallel_audit: AuditCounters = AuditCounters()
-        self._parallel_rows_rejected: int = 0
         #: Privilegio TEMP de PostgreSQL para el plan del UPDATE paralelo (None: sin comprobar).
         self._temp_tables_allowed: bool | None = None
         #: Resultado de los índices desactivados en el último ``bulk_insert_from_chunks`` (7.2.0); None si no hubo.
@@ -350,6 +341,18 @@ class BulkCrud:
             chunk_size=self._batch_sizes["delete"],
             commit_every_n_chunks=commit_every_n_chunks,
             session=self._session,
+        )
+        #: Cargas paralelas de la instancia: resultado de la última y contadores de auditoría y rechazos de sus workers,
+        #: que se suman a los propios. Las lambdas resuelven reflect_table y __coercer en cada llamada.
+        self._parallel: ParallelDispatch = ParallelDispatch(
+            engine=self.engine,
+            options=options,
+            session=self._session,
+            audit_run_id=self._audit_run_id,
+            db_info=self.db_info,
+            reflect_table=lambda tabla_destino: self.reflect_table(tabla_destino),
+            coercer=lambda tabla: self.__coercer(tabla),
+            logger=self.logger,
         )
         #: Chunk en curso de bulk_update_from_chunks / bulk_delete_from_chunks (None fuera de ellas).
         self._stream: _StreamPosition | None = None
@@ -1153,28 +1156,19 @@ class BulkCrud:
             ... )
         """
         table: Table = self.reflect_table(tabla_destino)
-        update_strategy: BulkUpdateStrategy | None = None
-        if operation == "update":
-            with self.engine.connect() as conn:
-                update_strategy = resolve_update_strategy(conn, enabled=self._update_via_staging, schema=table.schema)
-        coercer = self.__coercer(table)
-
-        def part(df: pd.DataFrame) -> BulkPreview:
-            return build_preview(
-                self.engine,
-                table,
-                tabla_destino,
-                df,
-                operation,
-                mapping=mapping,
-                override_identity=override_identity,
-                exclude_autoincrement_pk=exclude_autoincrement_pk,
-                count=count_matches,
-                update_strategy=update_strategy,
-                coercer=coercer,
-            )
-
-        return merge_previews(map(part, chunks)) or part(pd.DataFrame())
+        return preview_chunks(
+            self.engine,
+            table,
+            tabla_destino,
+            chunks,
+            operation,
+            mapping=mapping,
+            override_identity=override_identity,
+            exclude_autoincrement_pk=exclude_autoincrement_pk,
+            count=count_matches,
+            update_via_staging=self._update_via_staging,
+            coercer=self.__coercer(table),
+        )
 
     def parallel_plan(self, operation: Literal["insert", "update", "delete"], rows: int) -> ParallelPlan:
         """Plan de ejecución de un ``bulk_*_from_df`` de ``rows`` filas con las ``ParallelOptions`` de la instancia.
@@ -1261,114 +1255,24 @@ class BulkCrud:
         if not plan.parallel:
             self.logger.debug(f"bulk {operation.upper()} de {len(df)} filas en serie: {'; '.join(plan.reasons)}")
             return False
-        partitions = self.__partitions(df, tabla_destino, operation, plan.workers)
+        partitions = self._parallel.partitions(df, tabla_destino, operation, plan.workers)
         if partitions is None:
             return False
         self.logger.info(
             f"▶️  bulk {operation.upper()} de {len(df)} filas → {tabla_destino} en {len(partitions)} particiones "
             f"paralelas ({self.db_info}): {'; '.join(plan.reasons) or 'ParallelOptions'}."
         )
-        self.__load_partitions(
+        self._parallel.load_partitions(
             partitions,
             tabla_destino,
             operation,
             plan.workers,
             override_identity=override_identity,
             exclude_autoincrement_pk=exclude_autoincrement_pk,
+            temp_tables_allowed=self._temp_tables_allowed,
             progress=progress,
         )
         return True
-
-    def __partitions(
-        self, df: pd.DataFrame, tabla_destino: str, operation: Literal["insert", "update", "delete"], n: int
-    ) -> list[pd.DataFrame] | None:
-        """``df`` en ``n`` particiones disjuntas; ``None`` si en UPDATE/DELETE no hay columnas por las que repartirlo.
-
-        INSERT: tramos consecutivos (cualquier reparto es disjunto). UPDATE y DELETE: por PK (o ``partition_column``),
-        para que dos hilos no toquen la misma fila: por rangos si es una sola columna entera o datetime sin repetidos
-        (como en las mediciones), por hash si no (PK compuesta, texto, UUID o valores repetidos: los rangos cortan por
-        posición y dos filas con la misma clave podrían quedar en particiones distintas).
-        """
-        if operation == "insert":
-            size: int = math.ceil(len(df) / n)
-            return [df.iloc[start : start + size] for start in range(0, len(df), size)]
-        columns = self.__partition_columns(df, tabla_destino)
-        if columns is None:
-            return None
-        # Repartir por la clave como se guardará: "1" y "01" son la misma fila en una columna numérica (B-4, 9.5.0).
-        tabla = self.reflect_table(tabla_destino)
-        real = {column.name.lower(): column.name for column in tabla.columns}
-        df = self.__coercer(tabla).keys(df, columns, names=[real.get(name.lower(), name) for name in columns])
-        if len(columns) == 1 and RangePartitioner.is_rangeable(df[columns[0]]) and df[columns[0]].is_unique:
-            return RangePartitioner.partition_dataframe(df, columns[0], n)
-        return HashPartitioner.partition_dataframe(df, columns, n)
-
-    def __partition_columns(self, df: pd.DataFrame, tabla_destino: str) -> list[str] | None:
-        """Columnas de ``df`` por las que repartir un UPDATE/DELETE: ``partition_column`` o las de la PK de la tabla."""
-        options = self._options.parallel
-        column: str | None = None if options is None else options.partition_column
-        if column is not None:
-            if column not in df.columns:
-                raise InvalidArgumentError(
-                    f"ParallelOptions.partition_column '{column}' no es una columna del DataFrame.",
-                    code="BULK_PARTITION_COLUMN_MISSING",
-                    params={"column": str(column)},
-                )
-            return [column]
-        by_name: dict[str, str] = {str(name).lower(): str(name) for name in df.columns}
-        pk: list[str | None] = [by_name.get(col.name.lower()) for col in self.reflect_table(tabla_destino).primary_key]
-        if not pk or any(name is None for name in pk):
-            return None
-        return [name for name in pk if name is not None]
-
-    def __load_partitions(
-        self,
-        partitions: list[pd.DataFrame],
-        tabla_destino: str,
-        operation: Literal["insert", "update", "delete"],
-        workers: int,
-        *,
-        override_identity: bool,
-        exclude_autoincrement_pk: bool,
-        progress: BatchProgress | None = None,
-    ) -> None:
-        """Carga las particiones con ``ParallelBulkLoader`` y suma sus contadores a los de la instancia.
-
-        ``progress`` lo comparten las ``BulkCrud`` de las particiones (G1): sus eventos suman todos los hilos y, si se
-        cancela, cada partición para antes de su siguiente lote y aquí se lanza ``OperationCancelledError``.
-        """
-        # Diferido: parallel_loader importa BulkCrud.
-        from ._execution.parallel_loader import ParallelBulkLoader
-
-        options = self._options
-        assert options.parallel is not None  # lo comprueba __run_in_parallel
-        self._session.rows.start_operation()
-        loader = ParallelBulkLoader(
-            self.engine,
-            batch=options.batch,
-            # Los eventos de las particiones, con el run_id de la instancia; sin el INFO de auditoría deshabilitada en cada
-            # carga (la instancia ya avisó al crearse).
-            audit=replace(options.audit, run_id=self._audit_run_id, warn_if_disabled=False),
-            rejects=options.rejects,
-            execution=options.execution,
-            parallel=replace(options.parallel, mode="manual", max_workers=workers),
-        )
-        # El privilegio TEMP ya comprobado por parallel_plan: el loader no abre otra conexión para consultarlo.
-        loader._temp_tables_allowed = self._temp_tables_allowed  # noqa: SLF001 — mismo paquete (bulk)
-        loader._progress = progress  # noqa: SLF001 — ídem: progreso común de las particiones (G1)
-        readers = [lambda partition=partition: iter((partition,)) for partition in partitions]
-        if operation == "insert":
-            result = loader.load(
-                tabla_destino,
-                readers,
-                override_identity=override_identity,
-                exclude_autoincrement_pk=exclude_autoincrement_pk,
-            )
-        elif operation == "update":
-            result = loader.update(tabla_destino, readers)
-        else:
-            result = loader.delete(tabla_destino, readers)
-        self.__record_parallel_result(result, tabla_destino, operation, progress)
 
     def __chunks_in_parallel(
         self,
@@ -1382,75 +1286,17 @@ class BulkCrud:
         override_identity: bool = False,
         exclude_autoincrement_pk: bool = False,
     ) -> int | None:
-        """``bulk_*_from_chunks(parallel=...)``: cada bloque en su hilo y su transacción (L3.5, D-05).
-
-        Devuelve ``None`` sin leer ningún bloque si el plan da un solo hilo (motor de un escritor, ``require_atomic``,
-        ``mode="off"``, combinación sin medición…): el llamador sigue por la vía en serie, atómica.
-        """
-        # Diferido: parallel_loader importa BulkCrud.
-        from ._execution.parallel_loader import ParallelBulkLoader
-
+        """``bulk_*_from_chunks(parallel=...)`` (:meth:`ParallelDispatch.load_chunks`); ``None``: sigue en serie."""
         self.__ensure_no_open_session(f"bulk_{operation}_from_chunks")
-        options = self._options
-        loader = ParallelBulkLoader(
-            self.engine,
-            batch=options.batch,
-            audit=replace(options.audit, run_id=self._audit_run_id, warn_if_disabled=False),
-            rejects=options.rejects,
-            execution=options.execution,
-            parallel=parallel,
-        )
-        loader._temp_tables_allowed = self._temp_tables_allowed  # noqa: SLF001 — mismo paquete (bulk)
-        plan = loader._plan(operation, tabla_destino, loader._max_workers)  # noqa: SLF001 — mismo paquete (bulk)
-        if not plan.parallel:
-            self.logger.debug(f"bulk {operation.upper()} por bloques en serie: {'; '.join(plan.reasons)}")
-            return None
-        self._session.rows.start_operation()
-        with (
-            closing_iterable(chunks) as items,
-            self.__progress_scope(tabla_destino, None, on_progress, cancel_token) as progress,
-        ):
-            loader._progress = progress  # noqa: SLF001 — progreso común de los bloques (G1)
-            self.logger.info(f"▶️  bulk {operation.upper()} por bloques en paralelo → {tabla_destino} ({self.db_info}).")
-            result = loader.load_chunks(
-                operation,
-                tabla_destino,
-                items,
-                override_identity=override_identity,
-                exclude_autoincrement_pk=exclude_autoincrement_pk,
-                plan=plan,
-            )
-            self.__record_parallel_result(result, tabla_destino, operation, progress)
-        return result.total_rows
-
-    def __record_parallel_result(
-        self,
-        result: ParallelLoadResult,
-        tabla_destino: str,
-        operation: Literal["insert", "update", "delete"],
-        progress: BatchProgress | None,
-    ) -> None:
-        """Suma el resultado de una carga paralela a los contadores de la instancia; ``ParallelLoadError`` si falló algo."""
-        partitions: int = len(result.partition_results)
-        self._last_parallel_result = result
-        # G37: cada partición confirmó sus filas en su transacción; cuentan también si otra falló.
-        self._session.rows.record_committed(result.total_rows)
-        self._parallel_audit = self._parallel_audit + AuditCounters.of(result)
-        self._parallel_rows_rejected += result.rows_rejected
-        if result.partition_errors and progress is not None:
-            # G1: si se canceló, las particiones que no terminaron pararon por eso: se informa la cancelación. Si todas
-            # terminaron, la carga está completa y no se lanza aunque el token se cancelara al final.
-            progress.check()
-        if result.partition_errors:
-            raise ParallelLoadError(
-                f"bulk {operation.upper()} en paralelo sobre '{tabla_destino}': fallaron {len(result.partition_errors)} "
-                f"de {partitions} particiones; {result.total_rows} filas quedaron confirmadas. "
-                f"{'; '.join(result.partition_errors)}",
-                result=result,
-            )
-        self.logger.info(
-            f"✅ bulk {operation.upper()} en paralelo finalizado: {result.total_rows} filas en "
-            f"{result.elapsed_seconds:.2f} s ({self.db_info})."
+        return self._parallel.load_chunks(
+            chunks,
+            tabla_destino,
+            operation,
+            parallel,
+            progress_scope=self.__progress_scope(tabla_destino, None, on_progress, cancel_token),
+            temp_tables_allowed=self._temp_tables_allowed,
+            override_identity=override_identity,
+            exclude_autoincrement_pk=exclude_autoincrement_pk,
         )
 
     def __run_bulk_pipeline(
@@ -1961,7 +1807,7 @@ class BulkCrud:
         Cada uno queda además en el log como ERROR, con tabla, operación, filas y tiempo. Incluye los de las cargas
         paralelas de la instancia (como el resto de contadores de auditoría y :attr:`rows_rejected`).
         """
-        return self._persistence.audit_failures + self._parallel_audit.audit_failures
+        return self._persistence.audit_failures + self._parallel.audit.audit_failures
 
     @property
     def audited_rows(self) -> int:
@@ -1971,7 +1817,7 @@ class BulkCrud:
         :attr:`audit_failures`, :attr:`unaudited_committed_rows` y :attr:`audit_uncommitted_records`. Incluye las
         operaciones con ``generar_sql=True``, que no tocan la BD.
         """
-        return self._persistence.audited_rows + self._parallel_audit.audited_rows
+        return self._persistence.audited_rows + self._parallel.audit.audited_rows
 
     @property
     def audit_uncommitted_records(self) -> int:
@@ -1980,7 +1826,7 @@ class BulkCrud:
         En modo estricto la auditoría de :meth:`bulk_session` se escribe antes del commit; si el commit falla, esos
         registros quedan en el CSV sin datos en la BD. Cada caso queda además en el log como ERROR.
         """
-        return self._persistence.audit_uncommitted_records + self._parallel_audit.audit_uncommitted_records
+        return self._persistence.audit_uncommitted_records + self._parallel.audit.audit_uncommitted_records
 
     @property
     def unaudited_committed_rows(self) -> int:
@@ -1990,7 +1836,7 @@ class BulkCrud:
         BD (y en :attr:`rows_committed`) pero no en el CSV. Cuenta INSERT, UPDATE y DELETE (hasta v0.17.x era
         aproximado en sesiones con DELETE, que no sumaba a :attr:`rows_committed`).
         """
-        return self._persistence.unaudited_committed_rows + self._parallel_audit.unaudited_committed_rows
+        return self._persistence.unaudited_committed_rows + self._parallel.audit.unaudited_committed_rows
 
     @property
     def batch_sizes(self) -> dict[BulkOperation, int]:
@@ -2031,7 +1877,7 @@ class BulkCrud:
         Si no se puede escribir el CSV (p. ej. abierto en Excel), la operación falla con ``OSError`` (nota «no se pudo
         escribir el CSV de rechazos») y esa fila no cuenta.
         """
-        return self._rejects.rows_rejected + self._parallel_rows_rejected
+        return self._rejects.rows_rejected + self._parallel.rows_rejected
 
     @property
     def options(self) -> BulkOptions:
@@ -2058,7 +1904,7 @@ class BulkCrud:
         ``total_rows`` cuentan en :attr:`rows_committed` y en :attr:`last_operation_rows_committed`; el detalle está en
         ``partition_results``.
         """
-        return self._last_parallel_result
+        return self._parallel.last_result
 
     @property
     def rows_committed(self) -> int:
