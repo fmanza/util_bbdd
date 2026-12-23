@@ -286,6 +286,8 @@ planner = MigrationPlanner("mariadb", "oracle", column_overrides={"PEDIDOS.BAJA"
   `charset` del planificador y los tipos nacionales (`NVARCHAR2`, `NCHAR`, `NCLOB`), siempre `utf8mb4`.
   - El tipo de la columna lleva `CHARACTER SET` solo si su charset no es el de la tabla. Pasa con un tipo nacional
     cuando el `charset` no es `utf8mb4`. Si no lo lleva, la columna hereda el charset y la `collation` de la tabla.
+  - `charset=None` y `collation=None` (9.11.0): las tablas toman los de la base de datos. Ver
+    [Charset y collation de la base](#charset-y-collation-de-la-base-9110).
   - Un `CHARACTER SET` explícito sin `COLLATE` toma la collation por defecto de ese charset en el servidor, no la de
     la tabla. Por eso, con `charset="latin1"`, un `NVARCHAR2` va en `utf8mb4` con la collation por defecto de
     `utf8mb4` (`utf8mb4_uca1400_ai_ci` en MariaDB 11, `utf8mb4_0900_ai_ci` en MySQL 8).
@@ -391,6 +393,97 @@ check.partial   # True si no se pudo comprobar todo
 
 Algunos errores de SQL Server deshacen la transacción entera. En ese caso se empieza otra sin la sentencia rechazada,
 hasta 10 veces; si hay más, `check.partial` es `True`.
+
+#### Claves a tablas que el plan no crea (9.11.0)
+
+Una clave foránea puede apuntar a una tabla de otro schema del origen o que el filtro deja fuera. `check_target()` dice
+si esa tabla está en el destino y si la clave es posible:
+
+```python
+check = plan.check_target(target)
+for clave in check.missing_references:
+    print(clave.table, clave.constraint, clave.reason, clave.detail)
+
+resultado = plan.execute(target, skip_missing_references=True)   # todo menos esas claves
+resultado.skipped        # sentencias omitidas, con su motivo
+resultado.pending_sql    # el SQL que queda por lanzar cuando exista la tabla
+```
+
+`reason` es `table`, `column`, `type` o `collation`. El script escribe la tabla referenciada sin schema: si el destino tiene
+otra tabla con ese nombre, la clave apuntará a ella.
+
+#### Si una sentencia falla (9.11.0)
+
+```python
+resultado = plan.execute(target, stop_on_error=False)
+for fallo in resultado.failures:
+    print(fallo.position, fallo.message, fallo.detail, fallo.caused_by)
+```
+
+- `detail`: la causa que MariaDB y MySQL no ponen en el error (`errno 150` → «Referenced table … not found»).
+- `caused_by`: la posición del fallo anterior que lo provoca (un índice de una tabla que no se creó).
+
+#### Deshacer una ejecución (9.11.0)
+
+`undo` borra lo que creó una ejecución. Necesita sus posiciones y **el mismo destino**:
+
+```python
+previa = plan.undo(target, resultado.applied_positions, dry_run=True)   # no borra nada
+hecho = plan.undo(target, resultado.applied_positions)
+hecho.undone                                                # lo borrado
+[(q.name, q.reason, q.detail) for q in hecho.kept]          # lo que se queda y por qué
+```
+
+Una tabla se queda si tiene filas (`has_rows`), si sus columnas ya no son las del plan (`changed`) o si la referencia otra
+que se queda (`referenced`). No usa `CASCADE` ni desactiva la comprobación de claves. Si se detuvo con un error, las
+posiciones están en `error.result.applied_positions` (también al cancelar).
+
+Límites:
+
+- `execute()` sustituye una vista que ya existía con el mismo nombre; `undo` borra la nueva y no
+  recupera la anterior. `check_target()` avisa antes (`conflicts`).
+- Fuera de PostgreSQL, una vista ajena que lea una tabla borrada queda inválida.
+- En Oracle el `DROP` no puede bloquear antes la tabla: la tabla va a la papelera, sin `PURGE`.
+- Una política de seguridad de filas de SQL Server u Oracle puesta después puede ocultar filas a este usuario.
+- Las rutinas no se borran (`unsupported`).
+
+#### Crear la base de destino (9.11.0)
+
+En MariaDB, MySQL, PostgreSQL y SQL Server, conectado a cualquier base del servidor:
+
+```python
+from util_bbdd.migrate import create_database, database_creation_options
+
+[b.name for b in servidor.get_databases() if not b.system]     # las que hay
+opciones = database_creation_options(servidor)
+opciones.can_create, opciones.default_charset, opciones.default_collation
+create_database(servidor, "ventas", collation="utf8mb4_spanish_ci")
+```
+
+Charset y collation tienen que estar en `opciones`; si no van juntos, se rechaza sin crear nada. Una base que ya existe no se
+toca. Para migrar a la nueva hace falta otra conexión, abierta en ella. En PostgreSQL, un `charset` distinto de `UTF8` suele
+necesitar también `collation`: la del servidor solo admite su codificación.
+
+#### Charset y collation de la base (9.11.0)
+
+```python
+planner = MigrationPlanner(source_engine="oracle", target_engine="mariadb", charset=None, collation=None)
+check = planner.plan(origen, "HR").check_target(target, validate_objects=True)
+check.text.charset, check.text.collation, check.text.collation_origin
+```
+
+| `charset` | `collation` | Resultado en MariaDB y MySQL |
+|---|---|---|
+| `None` | `None` | Los de la base de datos |
+| fijado | `None` | La collation que el servidor tiene por defecto para ese charset, no la de la base |
+| `None` | fijada | El charset de la collation |
+
+- Con `charset=None` hay que pasar también `collation=None` para no fijar nada: cada una tiene su valor por defecto.
+- Sin charset conocido, las longitudes se calculan con `utf8mb4`, el que más ocupa.
+- PostgreSQL: `pg_collation`. SQL Server: `sql_server_collation`. Sin ellas, la de la base, como hasta ahora.
+- `check.text.unicode` es `False` si algún carácter Unicode no cabe. Solo avisa: no cambia `check.ok`.
+- `check.long_keys`: claves de más de 3072 bytes con ese charset. MySQL las rechaza. MariaDB rechaza la clave primaria y el
+  índice de varias columnas, recorta el índice de una y crea la clave única con `USING HASH`.
 
 ### 3.5 Vistas: reescritura al dialecto destino
 

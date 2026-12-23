@@ -31,8 +31,11 @@ flowchart TD
 | `MigrationPlanner.type_choices` | `(source_engine, target_engine)` (estático) | Tipos origen del par con alternativas de tipo destino para `type_overrides` (6.0.0) | `tuple[TypeChoice, ...]` |
 | `MigrationPlanner.plan` | `(connection, schema: str, *, table_filter=None)` | Extrae, transforma y consolida en plan ejecutable; con `table_filter` (`TableFilter.from_patterns` de `util_bbdd.metadata`, 5.9.0) solo las tablas y vistas que casan con los patrones | `MigrationPlan` |
 | `MigrationPlan.emit_ddl` | `()` | Script DDL completo listo para guardar en `.sql` | `str` |
-| `MigrationPlan.execute` | `(target_connection, *, audit_sink=None, dry_run=False, stop_on_error=True, on_progress=None, cancel_token=None)` | Ejecuta cada sentencia DDL contra el motor destino; con `audit_sink`, un evento por sentencia ([auditoría](audit.md)); `dry_run`, `stop_on_error`, `on_progress` y `cancel_token` desde 4.3.0 | `ExecutionResult` (4.3.0; antes `None`) |
-| `MigrationPlan.check_target` | `(target_connection, *, schema=None, validate_views=False)` | Tablas y vistas del plan que ya existen en el destino (y, si se pide, vistas que el destino rechaza), sin cambiar nada (4.3.0) | `TargetCheck` |
+| `MigrationPlan.execute` | `(target_connection, *, audit_sink=None, dry_run=False, stop_on_error=True, skip_missing_references=False, on_progress=None, cancel_token=None)` | Ejecuta cada sentencia DDL contra el motor destino; con `audit_sink`, un evento por sentencia ([auditoría](audit.md)); `dry_run`, `stop_on_error`, `on_progress` y `cancel_token` desde 4.3.0 | `ExecutionResult` (4.3.0; antes `None`) |
+| `MigrationPlan.check_target` | `(target_connection, *, schema=None, validate_views=False, validate_objects=False)` | Tablas y vistas del plan que ya existen en el destino (y, si se pide, vistas que el destino rechaza), sin cambiar nada (4.3.0) | `TargetCheck` |
+| `MigrationPlan.undo` | `(target_connection, positions, *, dry_run=False, audit_sink=None, on_progress=None, cancel_token=None)` | Borra lo que creó una ejecución (`positions` = `ExecutionResult.applied_positions`), salvo tablas con filas, cambiadas o referenciadas (9.11.0) | `UndoResult` |
+| `database_creation_options` | `(target)` | Charsets y collations del servidor, los de por defecto y si el usuario puede crear bases (9.11.0) | `DatabaseCreationOptions` |
+| `create_database` | `(target, name, *, charset=None, collation=None, audit_sink=None)` | Crea una base vacía; no en Oracle (9.11.0) | `CreatedDatabase` |
 | `MigrationPlan.to_dict` | `()` | Plan serializable a JSON (`format="util_bbdd.migration_plan"`, `format_version=1`, `statements_sha256`) para revisarlo y ejecutarlo después sin replanificar (4.3.0) | `dict` |
 | `MigrationPlan.from_dict` | `(data)` (de clase) | Reconstruye el plan; vuelve a emitir y exige el mismo `statements_sha256` (4.3.0) | `MigrationPlan` |
 | `MigrationPlan.statements_sha256` | `()` | SHA-256 de `emit_statements()` (sentencias separadas por NUL) (4.3.0) | `str` |
@@ -82,10 +85,15 @@ flowchart TD
   `dry_run`, `total`, `ok`). `dry_run=True` comprueba el plan y emite las sentencias sin conectar con el destino.
   `stop_on_error=False` sigue tras una sentencia que falla y la deja en `failures` (`StatementFailure`: `position`,
   `statement`, `error_type`, `message`).
+- **Novedades de 9.11.0** — `TargetCheck.missing_references` y, con `validate_objects=True`, `database`, `text`
+  (`TextSettings`) y `long_keys` (`LongKey`); `ExecutionResult.applied_positions`, `skipped` y `pending_sql`;
+  `StatementFailure.detail` y `caused_by`. Uso:
+  [claves a tablas que el plan no crea](../guides/ddl_migration_guide.md#claves-a-tablas-que-el-plan-no-crea-9110).
 - **Progreso y cancelación** (4.3.0) — `execute(on_progress=, cancel_token=)` con el contrato de
   [`util_bbdd.progress`](progress_autodoc.md): operación `"migrate"`, fase `"statements"`, un evento `0` de N al empezar
   y uno por sentencia enviada (aplicada o fallida) con su primera línea; con `dry_run`, solo el `0` de N. La cancelación
-  se comprueba antes de cada sentencia y lanza `OperationCancelledError`; las sentencias anteriores quedan aplicadas.
+  se comprueba antes de cada sentencia y lanza `OperationCancelledError`; las sentencias anteriores quedan aplicadas y
+  están en su `result` (9.11.0). `undo` usa la fase `"undo"`.
 - **Atomicidad**: `execute()` **no es atómico**. MySQL, MariaDB y Oracle confirman cada sentencia DDL por sí mismas y no
   se pueden deshacer; PostgreSQL y SQL Server confirman tras cada una para comportarse igual. Si una sentencia falla,
   las anteriores quedan aplicadas: comprueba antes con `check_target()` y `dry_run=True`.

@@ -1,7 +1,7 @@
 # TRAZABILIDAD
 
 - **Sesión**: 2026-12-23-plan-migrate-destino-fallos
-- **Skill**: new_feature. **Fases**: PLAN y AUDIT_PLAN
+- **Skill**: new_feature. **Fases**: PLAN, AUDIT_PLAN, IMPLEMENT (librería, F0 a F6) y AUDIT_CODE. Rama `claude/migrate-destino-9-11-0-5385da`
 - **Solicitud**: [00_REQUEST.md](00_REQUEST.md)
 
 ## Resumen de lo ejecutado
@@ -11,7 +11,12 @@
 - Pruebas en contenedores propios: `errno 150`, permisos, bases visibles y borrado con ciclos en MariaDB, PostgreSQL, SQL Server y Oracle; causa real, continuar y borrado ordenado con los drivers de la librería en MariaDB y MySQL.
 - Ampliación: crear la base con charset y collation. Probado en MariaDB, MySQL, PostgreSQL y SQL Server, con usuarios con y sin permiso.
 - Segunda ampliación: charset y collation de las tablas. Probado en MariaDB, MySQL, PostgreSQL, SQL Server y Oracle, y en el planificador de la librería.
-- No se ha cambiado código, no hay commits y no se han ejecutado suites.
+- PLAN y AUDIT_PLAN se cerraron sin cambiar código.
+- IMPLEMENT de la librería (L1 a L11): F0 en rojo; claves externas y causa real (L2, L3, L5); omitir claves y resultado completo (L4, L7); `undo` (L6); bases del servidor y creación (L1, L8); charset y collation opcionales y comprobados (L9, L10); documentación (L11). La web (W1 a W8) no está hecha.
+- Medido en `check_target` con 300 tablas (mediana, antes → ahora). Claves externas: MySQL 7,5 → 10,4 ms; MariaDB 5,7 → 7,4; PostgreSQL 6,6 → 12,5; SQL Server 7,3 → 9,6; Oracle 9,8 → 12,5. Sin claves externas no lee más.
+- Medido con `validate_objects=True`, coste de charset y claves largas: MySQL +4,8 ms; MariaDB +8,4; PostgreSQL +0,5; SQL Server +10,3; Oracle +3,8.
+- Revisión de seguridad del borrado y de la creación: sin hallazgos que corregir. Límites aceptados y documentados en la guía: vista sustituida, vistas ajenas inválidas, ventana mínima en Oracle, filas ocultas por políticas en SQL Server y Oracle.
+- Comprobado: 40 planes guardados con la 9.9.0 y 40 con la 9.10.0 (20 pares de motores) cargan y dan el mismo SQL.
 
 ## Artefactos
 
@@ -27,8 +32,13 @@
 - **[migrate]**: con `foreign_key_checks=0`, MariaDB borra una tabla referenciada desde otra base. No usarlo para deshacer.
 - **[migrate]**: hasta la 9.10, con destino MariaDB o MySQL cada `CREATE TABLE` lleva charset y collation del plan; los de la base no influyen. Ningún motor los exige.
 - **[migrate]**: en MariaDB y MySQL, un `CHARACTER SET` sin `COLLATE` toma la collation por defecto del servidor para ese charset, no la de la base ni la de la tabla.
+- **[migrate]**: `_statements.py` es el punto canónico para numerar y clasificar las sentencias de un plan. Las posiciones empiezan en 1 y no cuentan las que solo llevan comentarios.
+- **[migrate]**: `undo` decide por la posición aplicada: un `CREATE TABLE` aplicado demuestra que la tabla no existía. Una vista no: va con `CREATE OR REPLACE` (`CREATE OR ALTER` en SQL Server).
+- **[migrate]**: el charset con el que se calculan los tamaños (`_sizing_charset`) no es el que se escribe: sin elegir ninguno se calcula con `utf8mb4`.
+- **[migrate]**: en MariaDB una clave única larga pasa a `USING HASH`, salvo si lleva una columna `AUTO_INCREMENT`, que se rechaza.
+- **[metadata]**: `HAS_PERMS_BY_NAME` sobre el schema de otra base da 0 siempre en SQL Server; por eso `can_create` es `None`.
 - **[metadata]**: MariaDB deja sin charset las collations `uca1400_*` en `information_schema.collations`; el nombre completo está en `COLLATION_CHARACTER_SET_APPLICABILITY.FULL_COLLATION_NAME`.
 
 ## Veredicto
 
-GO_CONDICIONAL. Pendiente: decisiones M-1 a M-13.
+GO_CONDICIONAL en la librería: sin publicar. Pendiente: la web (W1 a W8) y la confirmación de M-2, M-4 a M-7, M-9, M-11 y M-13, aplicadas según la recomendación.

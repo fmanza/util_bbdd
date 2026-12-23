@@ -68,8 +68,9 @@ Una opción que no corresponde al par se acepta y no tiene efecto.
 
 | Opción | Afecta a | Por defecto | Notas |
 |---|---|---|---|
-| `charset` | Destino MariaDB o MySQL | `utf8mb4` | Se valida en el constructor (`validate_charset`) |
-| `collation` | Destino MariaDB o MySQL | `utf8mb4_uca1400_ai_ci` | Con destino MySQL, el valor por defecto pasa a `utf8mb4_0900_ai_ci`. El par charset/collation se valida |
+| `charset` | Destino MariaDB o MySQL | `utf8mb4` | Se valida en el constructor (`validate_charset`). `None` (9.11.0): el de `collation` o el de la base |
+| `collation` | Destino MariaDB o MySQL | `utf8mb4_uca1400_ai_ci` | Con destino MySQL, el valor por defecto pasa a `utf8mb4_0900_ai_ci`. El par charset/collation se valida. `None` (9.11.0): la del servidor para `charset` o, sin `charset`, la de la base |
+| `pg_collation` | Destino PostgreSQL | `None` | 9.11.0. `COLLATE` de las columnas de texto. `None`: la de la base |
 | `engine` | Destino MariaDB o MySQL | `InnoDB` | Motor de almacenamiento (`validate_storage_engine`) |
 | `int_display_width` | Oracle → MariaDB o MySQL | `11` | Ancho de visualización de `INT`. El emitter de MySQL lo quita (obsoleto en MySQL 8) salvo en `TINYINT(1)` |
 | `number_fallback` | Origen Oracle | `DOUBLE` | Tipo para un `NUMBER` sin precisión ni escala (desde 9.1.0, `NUMBER(*,0)` e `INTEGER` van a un decimal exacto de 38 dígitos y una PK `NUMBER` sin precisión a `BIGINT`). Con destino SQL Server, `DOUBLE` se emite como `FLOAT`; con destino PostgreSQL, como `DOUBLE PRECISION`. `NUMERIC` (9.1.0) es el exacto más amplio del destino: `NUMERIC` en PostgreSQL, `DECIMAL(65,30)` en MariaDB/MySQL y `NUMERIC(38,10)` en SQL Server. El tipo emitido de cada valor lo da `MigrationPlanner.number_fallback_choices(destino)`. Un valor desconocido lanza `MIGRATE_NUMBER_FALLBACK_INVALID` |

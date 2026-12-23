@@ -727,7 +727,7 @@ class MigrationPlan:
 
         Lee las tablas y vistas del destino (una consulta por tipo, con la ``MetadataSource`` del manager, ADR-003) y
         devuelve las tablas y vistas del plan cuyo nombre ya existe: ``CREATE TABLE`` fallaría a mitad de
-        :meth:`execute`, y en MySQL/MariaDB ``CREATE OR REPLACE VIEW`` sustituiría la vista existente. Los nombres se
+        :meth:`execute`, y ``CREATE OR REPLACE VIEW`` sustituiría la vista existente. Los nombres se
         comparan sin distinguir mayúsculas (en PostgreSQL, con identificadores entrecomillados, puede avisar de un
         conflicto que no lo es).
 
