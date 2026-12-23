@@ -75,7 +75,7 @@ El script refleja el máximo **en el momento de generarlo**: con escrituras conc
 
 El reajuste a `MAX + 1` también **reduce** los contadores que iban por delante del máximo (por ejemplo, tras borrar filas): los identificadores de filas eliminadas pueden volver a asignarse. Revisa el script si algún sistema externo conserva esos identificadores.
 
-Para reajustar los contadores directamente, sin pasar por un script, usar `BulkCrud.sync_pk_sequences()`.
+Para reajustar los contadores directamente, sin pasar por un script, usar `BulkCrud.sync_pk_sequences()`, que desde 9.5.0 solo los hace avanzar (`allow_rewind=True` para igualarlos al máximo).
 
 ## 5. Ejemplos Relacionados
 

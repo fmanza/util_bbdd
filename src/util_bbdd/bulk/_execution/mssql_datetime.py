@@ -13,10 +13,11 @@ from __future__ import annotations
 
 import datetime
 
+from collections.abc import Callable, Collection, Mapping, Sequence
 from typing import Any
 
-from sqlalchemy import DateTime, bindparam, cast
-from sqlalchemy.dialects.mssql import DATETIME2
+from sqlalchemy import DateTime, Table, bindparam, cast
+from sqlalchemy.dialects.mssql import DATETIME2, DATETIMEOFFSET
 from sqlalchemy.sql.elements import ColumnElement
 from sqlalchemy.types import TypeDecorator
 
@@ -30,6 +31,11 @@ LEGACY_SOURCE_TYPE: str = "DATETIME2(7)"
 def is_legacy_datetime(column_type: Any) -> bool:
     """``DATETIME``/``SMALLDATETIME`` de SQL Server (``DateTime`` genérico incluido), no ``DATETIME2``/``DATETIMEOFFSET``."""
     return isinstance(column_type, DateTime) and type(column_type).__name__.upper() in _LEGACY_DATETIME_NAMES
+
+
+def is_precise_datetime(column_type: Any) -> bool:
+    """``DATETIME2``/``DATETIMEOFFSET``: guardan los microsegundos."""
+    return isinstance(column_type, (DATETIME2, DATETIMEOFFSET))
 
 
 def truncate_to_ms(value: Any) -> Any:
@@ -54,6 +60,52 @@ class _MillisecondDateTime(TypeDecorator[datetime.datetime]):
         return truncate_to_ms(value)
 
 
+def legacy_datetimes_as_driver(table: Table, records: Sequence[Mapping[str, Any]], dialect: Any) -> list[Any]:
+    """``records`` con las fechas como hay que darlas al ``executemany`` de cada driver para no perder precisión.
+
+    - **mssql-python**, columnas ``DATETIME``/``SMALLDATETIME``: truncadas a milisegundos (B-4, 9.3.0, D-3). pymssql y
+      pyodbc las envían así, y OPENJSON también; mssql-python envía los microsegundos y SQL Server redondea desde ellos
+      a 1/300 s (``.998999`` → segundo siguiente, ``.997`` con los otros).
+    - **pymssql**, columnas ``DATETIME2``/``DATETIMEOFFSET``: como texto ISO (B-1, 9.5.0). El driver trunca a
+      milisegundos un ``datetime`` sin zona, y el valor guardado dependía de si el lote iba por OPENJSON. En
+      ``DATETIME`` no: más de tres decimales en el texto dan el error 241.
+
+    Las claves ``pk_<columna>`` (alias del WHERE del UPDATE) cuentan como su columna. Con otros drivers devuelve los
+    registros tal cual. La comparación del WHERE la resuelve el ``CAST`` de :func:`pk_bind`, con los tres drivers.
+    """
+    driver = getattr(dialect, "driver", None)
+    if driver not in ("mssqlpython", "pymssql") or not records:
+        return list(records)
+    if driver == "mssqlpython":
+        names = {column.name for column in table.c if is_legacy_datetime(column.type)}
+        convert: Callable[[datetime.datetime], Any] = truncate_to_ms
+    else:
+        names = {column.name for column in table.c if is_precise_datetime(column.type)}
+        convert = _precise_text
+    keys = [key for key in records[0] if _is_column_param(key, names)]
+    if not keys:
+        return list(records)
+    result: list[Any] = []
+    for record in records:
+        row = dict(record)
+        for key in keys:
+            value = row.get(key)
+            if isinstance(value, datetime.datetime) and value.microsecond % 1000:
+                row[key] = convert(value)
+        result.append(row)
+    return result
+
+
+def _is_column_param(key: str, names: Collection[str]) -> bool:
+    """Si ``key`` es una columna de ``names`` o su alias de PK (``pk_<columna>``, ``pk_<columna>_<n>``)."""
+    return key in names or any(key == f"pk_{name}" or key.startswith(f"pk_{name}_") for name in names)
+
+
+def _precise_text(value: datetime.datetime) -> Any:
+    """ISO con microsegundos de una fecha sin zona; con zona, tal cual (pymssql ya la envía entera)."""
+    return value if value.tzinfo is not None else value.isoformat(sep="T", timespec="microseconds")
+
+
 def pk_bind(column: Any, name: str, dialect_name: str) -> Any:
     """Parámetro de la PK ``column`` en un WHERE: ``CAST(:name AS tipo)`` en una fecha heredada de SQL Server."""
     if dialect_name == "mssql" and is_legacy_datetime(column.type):
@@ -73,6 +125,9 @@ def pk_value(column: Any, value: Any, dialect: Any) -> Any:
     """Valor de la PK para :func:`pk_placeholder`: truncado a milisegundos en una fecha heredada de SQL Server."""
     if dialect.name == "mssql" and is_legacy_datetime(column.type):
         return truncate_to_ms(value)
+    precise = dialect.name == "mssql" and dialect.driver == "pymssql" and is_precise_datetime(column.type)
+    if precise and isinstance(value, datetime.datetime) and value.microsecond % 1000:
+        return _precise_text(value)
     return value
 
 
@@ -114,6 +169,8 @@ __all__: list[str] = [
     "LEGACY_SOURCE_TYPE",
     "datetime_json",
     "is_legacy_datetime",
+    "is_precise_datetime",
+    "legacy_datetimes_as_driver",
     "pk_bind",
     "pk_match",
     "pk_placeholder",

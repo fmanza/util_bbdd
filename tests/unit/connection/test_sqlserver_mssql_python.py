@@ -172,7 +172,9 @@ def test_legacy_datetimes_are_truncated_to_milliseconds_only_with_mssqlpython() 
     assert sent[0]["at2"] == _VALUE  # DATETIME2 conserva los microsegundos
     assert sent[1] == records[1]
     assert records[0]["at"] == _VALUE  # no muta la entrada
-    assert legacy_datetimes_as_driver(_LEGACY, records, SimpleNamespace(driver="pymssql")) == records
+    # pymssql ya trunca DATETIME él mismo; DATETIME2 va como texto para no perder los microsegundos (B-1, 9.5.0)
+    [first, _] = legacy_datetimes_as_driver(_LEGACY, records, SimpleNamespace(driver="pymssql"))
+    assert first == {**records[0], "at2": _VALUE.isoformat()}
 
 
 def test_legacy_datetimes_include_the_update_pk_aliases() -> None:

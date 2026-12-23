@@ -10,10 +10,16 @@ import re
 
 import pytest
 
-from util_bbdd.migrate._compat import identifier_rules, unsigned_ints
+from util_bbdd.migrate._compat import identifier_rules
 from util_bbdd.migrate._compat.type_choices import _MAX_FSP, normalize_type, parse_version
 from util_bbdd.migrate._types import type_capabilities
 from util_bbdd.migrate._types.capabilities import native_type_since
+from util_bbdd.migrate._types.writers import (
+    mariadb as mariadb_writer,
+    oracle as oracle_writer,
+    postgresql as postgresql_writer,
+    sqlserver as sqlserver_writer,
+)
 from util_bbdd.migrate.planner import _NUMBER_FALLBACK_TYPES, _NUMERIC_FALLBACK_TYPES, MigrationPlanner
 from util_bbdd.migrate.transformers import _mariadb_limits, _oracle_strings, _sqlserver_limits
 from util_bbdd.migrate.transformers._base_transformer import _FRACTIONAL_TARGETS
@@ -101,11 +107,29 @@ def test_identifiers(engine: str, limit: int) -> None:
     assert caps.identifier_unit == ("BYTE" if isinstance(limit, identifier_rules.ByteLimit) else "CHAR")
 
 
-@pytest.mark.parametrize("engine", ENGINES)
-def test_unsigned_integers(engine: str) -> None:
-    # unsigned_ints lista los destinos sin enteros sin signo (toman un tipo mayor)
+@pytest.mark.parametrize(
+    ("engine", "wider_sizes"),
+    [
+        ("oracle", {3, 8}),  # 1, 2 y 4 bytes ya caben en el NUMBER de su tipo base
+        ("mariadb", None),
+        ("mysql", None),
+        ("postgresql", {2, 4, 8}),
+        ("sqlserver", {2, 4, 8}),
+    ],
+)
+def test_unsigned_integers(engine: str, wider_sizes: set[int] | None) -> None:
+    # Los escritores de los destinos sin enteros sin signo llevan su tabla de tipos mayores por tamaño en bytes
+    writers = {
+        "mariadb": mariadb_writer,
+        "mysql": mariadb_writer,
+        "oracle": oracle_writer,
+        "postgresql": postgresql_writer,
+        "sqlserver": sqlserver_writer,
+    }
     assert type_capabilities(engine).unsigned_integers == (engine in ("mariadb", "mysql"))
-    assert set(unsigned_ints._WIDER) == {"oracle", "postgresql", "sqlserver"}
+    assert type_capabilities(engine).unsigned_integers is not hasattr(writers[engine], "_UNSIGNED_WIDER")
+    if wider_sizes is not None:
+        assert set(writers[engine]._UNSIGNED_WIDER) == wider_sizes
 
 
 def test_decimal_precision_as_fallbacks() -> None:

@@ -1,10 +1,11 @@
 """Qué admite cada motor destino, por versión y opciones (R-1 de TY-11, 9.3.0).
 
-Reúne en un sitio los límites que estaban repartidos (R-0 § 4): ``_oracle_strings.py``, ``_mariadb_limits.py``,
-``_sqlserver_limits.py``, ``_MAX_FSP`` de ``type_choices.py``, ``identifier_rules.py``, ``unsigned_ints.py``, los
-``requires`` del catálogo de ``type_choices`` y los ``*_FALLBACK_TYPES`` del planificador. Lo leen los escritores de
-tipos; ``tests/unit/migrate/types/test_capabilities.py`` comprueba que cada valor coincide con esas constantes, que
-siguen usando otras partes (identificadores, tamaño de fila, ``bulk``), para que no diverjan.
+Reunió en un sitio los límites que estaban repartidos (R-0 § 4): ``_oracle_strings.py``, ``_mariadb_limits.py``,
+``_sqlserver_limits.py``, ``_MAX_FSP`` de ``type_choices.py``, ``identifier_rules.py``, ``unsigned_ints.py`` (retirado
+tras R-5), los ``requires`` del catálogo de ``type_choices`` y los ``*_FALLBACK_TYPES`` del planificador. Lo leen los
+escritores de tipos. ``tests/unit/migrate/types/test_capabilities.py`` comprueba que cada valor coincide con las
+constantes que siguen vivas, que usan otras partes (identificadores, tamaño de fila, ``bulk``), para que no diverjan;
+para los enteros sin signo, lo compara con los ``_UNSIGNED_WIDER`` de los escritores.
 
 Límites medidos en MariaDB 11.4, MySQL 8.4 y SQL Server (sesiones de R-0 y R-1).
 

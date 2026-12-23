@@ -1721,7 +1721,10 @@ class DumpOrchestrator:
             # PD-05: copia fiel del origen; Q9: bulk no usa las FK de la tabla destino.
             # L3.2: nan_policy="keep" escribe los NaN en lugar de NULL.
             execution=ExecutionOptions(
-                strip_strings=False, reflect_foreign_keys=False, keep_nan=cfg.nan_policy == "keep"
+                strip_strings=False,
+                reflect_foreign_keys=False,
+                keep_nan=cfg.nan_policy == "keep",
+                coerce_to_table=False,
             ),
         )
 
@@ -1878,7 +1881,7 @@ class DumpOrchestrator:
             self.logger.debug("PK sync: no hay tablas en caché para sincronizar (load vacío).")
             return None
 
-        results = crud.sync_pk_sequences(tables)
+        results = crud.sync_pk_sequences(tables, allow_rewind=self._cfg.truncate_target)
 
         synced = sum(1 for r in results if r.status == "synced")
         no_rows = sum(1 for r in results if r.status == "no_rows")

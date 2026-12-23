@@ -104,8 +104,8 @@ def test_without_temp_privilege_falls_back_to_row_update(caplog: pytest.LogCaptu
     assert strategy.staging_denied is True
     loader.execute.assert_not_called()
     assert [call.args for call in connection.execute.call_args_list[1:]] == [
-        (update_stmt, batch_1),
-        (update_stmt, batch_2),
+        (update_stmt, [{"a": 1, "pk_id": 1}]),  # sin la PK original: iría al SET (B-12, 9.5.0)
+        (update_stmt, [{"a": 2, "pk_id": 2}]),
     ]
     assert not any("CREATE TEMPORARY" in sql for sql in _sql(connection)[1:] if isinstance(sql, str))
     warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]

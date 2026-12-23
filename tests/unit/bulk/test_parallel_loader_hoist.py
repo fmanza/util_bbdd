@@ -73,7 +73,7 @@ def test_with_privileges_disables_in_short_transaction_and_restores_after(monkey
         events.append("workers")
 
     assert hoisted is True
-    assert events == ["begin", "SELECT", "DISABLE", "end", "workers", "begin", "ENABLE", "end"]
+    assert events == ["begin", "SELECT", "SELECT", "DISABLE", "end", "workers", "begin", "ENABLE", "end"]
 
 
 def test_privilege_check_and_ddl_use_the_reflected_table(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -90,6 +90,6 @@ def test_privilege_check_and_ddl_use_the_reflected_table(monkeypatch: pytest.Mon
     with loader._hoist_constraints_for_workers("Ventas.Usuarios"):
         pass
 
-    select_call, disable_call = conn.execute.call_args_list[:2]
+    select_call, _states_call, disable_call = conn.execute.call_args_list[:3]
     assert select_call.args[1] == {"schema": "ventas", "tbl": "usuarios"}
     assert str(disable_call.args[0]) == "ALTER TABLE ventas.usuarios DISABLE TRIGGER ALL"

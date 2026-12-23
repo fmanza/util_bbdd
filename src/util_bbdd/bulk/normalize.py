@@ -40,6 +40,9 @@ from sqlalchemy import JSON, Boolean, DateTime, Float, Integer, LargeBinary, Str
 #: ``"text"`` o ``"integer"``. Las demás columnas no llevan entrada y sus valores no cambian.
 ColumnTarget = Literal["binary", "text", "integer", "uuid", "char1", "bits"]
 
+#: Conversión de las columnas normalizadas de un ``DataFrame``: recibe el original y sus columnas (9.5.0).
+ColumnsCoercer = Callable[[pd.DataFrame, list[list[Any]]], list[list[Any]]]
+
 _ONE_MICROSECOND = datetime.timedelta(microseconds=1)
 
 
@@ -196,6 +199,7 @@ def dataframe_to_sql_records(
     strip_strings: bool = True,
     targets: Mapping[str, ColumnTarget] | None = None,
     keep_nan: bool = False,
+    coerce: ColumnsCoercer | None = None,
 ) -> list[dict[str, Any]]:
     """Registros normalizados para SQL a partir de un DataFrame, preparados por columnas.
 
@@ -211,11 +215,15 @@ def dataframe_to_sql_records(
         targets: Familia del tipo de destino por columna (:data:`ColumnTarget`), que adapta los valores que el
             driver no convertiría: ``bytes`` sin decodificar hacia un binario, ``UUID`` y ``time`` a texto, ``UUID`` a
             16 bytes, ``timedelta`` a microsegundos hacia un entero (L1.2). ``None`` (default): sin adaptación.
+        coerce: Conversión final de las columnas ya normalizadas al tipo del destino (9.5.0,
+            ``TableCoercer.frame_columns``). ``None`` (default): sin conversión.
 
     Returns:
         Lista de diccionarios ``{str(columna): valor}``, uno por fila.
     """
-    keys, columns = dataframe_to_sql_columns(df, strip_strings=strip_strings, targets=targets, keep_nan=keep_nan)
+    keys, columns = dataframe_to_sql_columns(
+        df, strip_strings=strip_strings, targets=targets, keep_nan=keep_nan, coerce=coerce
+    )
     # Sin columnas, zip() no produce filas: igual que to_dict, que devuelve [] aunque haya filas.
     return [dict(zip(keys, row, strict=True)) for row in zip(*columns, strict=True)]
 
@@ -226,6 +234,7 @@ def dataframe_to_sql_columns(
     strip_strings: bool = True,
     targets: Mapping[str, ColumnTarget] | None = None,
     keep_nan: bool = False,
+    coerce: ColumnsCoercer | None = None,
 ) -> tuple[list[str], list[list[Any]]]:
     """Los mismos valores que :func:`dataframe_to_sql_records`, por columnas y sin construir un diccionario por fila.
 
@@ -242,6 +251,8 @@ def dataframe_to_sql_columns(
     keys: list[str] = [str(column) for column in df.columns]
     targets = targets or {}
     columns = [_normalize_column(df.iloc[:, index], strip_strings, targets.get(key)) for index, key in enumerate(keys)]
+    if coerce is not None:
+        columns = coerce(df, columns)
     if keep_nan:
         columns = [_restore_nan(list(df.iloc[:, index]), column) for index, column in enumerate(columns)]
     return keys, columns

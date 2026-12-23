@@ -5,7 +5,7 @@
 - fecha: 2026-12-22
 - rama: develop
 - skill: version-closure
-- fase: PLAN + AUDIT_PLAN + IMPLEMENT (L-1 a L-4); L-5 (publicación) pendiente de confirmación
+- fase: PLAN + AUDIT_PLAN + IMPLEMENT (L-1 a L-4) + L-5 (publicación, confirmada: «Sí, publícala»)
 
 ## Solicitud recibida
 «Cierra la versión 9.4.0». Decisiones D-1 a D-3: «Sí, todas con la opción recomendada». Durante IMPLEMENT el
@@ -35,6 +35,10 @@ responsable pidió ampliar la integración: banco levantado («Hazlo», «Levant
   - `test_docs_version.py`: 6 passed.
 - **L-3**: `TRACEABILITY.md` de R-5 (CLOSED) y el de esta sesión.
 - **L-4**: commit `release: v9.4.0 - motor de tipos v1 retirado (R-5 de TY-11)` en `develop`, sin push.
+- **L-5**: PR #49 con la CI en verde (Ubuntu y Windows, paquete, documentación), fusionada con commit de merge
+  (`b6f61dc8`); tag `v9.4.0`; `docs-release.yml` creó la release con el ZIP y se subieron el wheel recompilado desde
+  `main` (mismos ficheros que `src`) y su `.sha256` (`e11aa496…`, comprobado al descargarlo), con el CHANGELOG como
+  notas; `develop` sincronizada con `main` y `release/9.4.0` borrada.
 - **D-1**: la web sigue en 9.3.0, porque 9.4.0 no le cambia nada.
 
 ## Artefactos generados
@@ -43,7 +47,7 @@ responsable pidió ampliar la integración: banco levantado («Hazlo», «Levant
 |---|---|---|
 | PLAN + AUDIT_PLAN | `.ai/sessions/2026-12-22-release-940/PLAN_AUDIT_PLAN.md` | aprobado (D-1 a D-3: a) |
 | Logs de verificación | `build/logs/r940_*.txt` | local (no versionado) |
-| Wheel y sdist | `dist/util_bbdd-9.4.0*` | local; se suben a la release en L-5 |
+| Wheel y `.sha256` | release `v9.4.0` de GitHub | publicados |
 
 ## Directrices para Futuras IAs
 - **[release/banco]**: el banco (`docker-compose.bench.yml`) se levanta sin pedir nada si `UTIL_BBDD_BENCH_PASSWORD`
@@ -60,4 +64,4 @@ responsable pidió ampliar la integración: banco levantado («Hazlo», «Levant
   `tests/unit/test_docs_version.py` comprueba los principales.
 
 ## Veredicto final
-CLOSED (L-5, la publicación, queda pendiente de confirmación)
+CLOSED

@@ -14,7 +14,7 @@ import uuid
 import weakref
 
 from collections.abc import Sequence
-from typing import Any, ClassVar, Protocol
+from typing import Any, ClassVar, Protocol, cast as typing_cast
 
 import pandas as pd
 
@@ -50,6 +50,7 @@ from .mssql_datetime import (
     LEGACY_SOURCE_TYPE,
     datetime_json,
     is_legacy_datetime,
+    legacy_datetimes_as_driver,
     pk_bind,
     pk_match,
     pk_placeholder,
@@ -186,7 +187,9 @@ class GenericDeleteStrategy:
         stmt: Delete = delete(table).where(
             and_(*(table.c[column] == pk_bind(table.c[column], column, dialect_name) for column in pk_cols))
         )
-        records = batch_df.to_dict(orient="records")
+        records = legacy_datetimes_as_driver(
+            table, typing_cast("list[dict[str, Any]]", batch_df.to_dict(orient="records")), connection.dialect
+        )
         connection.execute(stmt, records)
 
 

@@ -17,12 +17,29 @@ from typing import Any
 import pandas as pd
 import pytest
 
-from sqlalchemy import Column, Date, DateTime, Engine, MetaData, String, Table, Time, create_engine, insert, text
+from sqlalchemy import (
+    Boolean,
+    Column,
+    Date,
+    DateTime,
+    Engine,
+    Float,
+    Integer,
+    MetaData,
+    Numeric,
+    String,
+    Table,
+    Time,
+    create_engine,
+    insert,
+    text,
+)
 from sqlalchemy.dialects import mssql, mysql, oracle, postgresql, sqlite
+from sqlalchemy.pool import StaticPool
 
 from util_bbdd.bulk import BulkCrud
 from util_bbdd.bulk._support.sql_helpers import generate_delete_sql, generate_insert_sql, generate_update_sql
-from util_bbdd.bulk.options import AuditOptions
+from util_bbdd.bulk.options import AuditOptions, ExecutionOptions
 
 pytestmark = pytest.mark.unit
 
@@ -140,16 +157,57 @@ def test_bulk_crud_dry_run_with_text_dates(engine: Engine, tmp_path: Path) -> No
     crud.bulk_update_from_df(df, "ev", path_sql=out, dry_run=True)
 
     content = "\n".join(path.read_text(encoding="utf-8") for path in sorted(out.glob("*.sql")))
-    assert "VALUES (1, '2026-10-18', '2026-10-18 12:30:00');" in content
-    assert "VALUES (2, NULL, '2026-10-19 08:00:00');" in content
-    assert "SET d='2026-10-18', ts='2026-10-18 12:30:00' WHERE ev.id = 1;" in content
+    assert "VALUES (1, '2026-10-18', '2026-10-18 12:30:00.000000');" in content
+    assert "VALUES (2, NULL, '2026-10-19 08:00:00.000000');" in content
+    assert "SET d='2026-10-18', ts='2026-10-18 12:30:00.000000' WHERE ev.id = 1;" in content
 
 
-def test_bulk_crud_execution_with_text_dates_is_unchanged(engine: Engine) -> None:
-    # La ejecución no cambia: en SQLite el tipo Date de SQLAlchemy rechaza el texto al enlazar el parámetro, como
+def test_bulk_crud_execution_with_text_dates_converts_them(engine: Engine) -> None:
+    # 9.5.0 (B-13): el texto ISO se convierte al tipo de la columna. Sin coerce_to_table, como antes: en SQLite el tipo Date de SQLAlchemy rechaza el texto al enlazar el parámetro, como
     # antes (en MariaDB, el caso de G48, el driver lo acepta). Solo cambia cómo se escribe el SQL del modo seco.
     crud = BulkCrud(engine, audit=AuditOptions(warn_if_disabled=False))
     df = pd.DataFrame({"id": [1], "d": ["2026-10-18"], "ts": ["2026-10-18 12:30:00"]})
 
+    crud.bulk_insert_from_df(df, "ev", dry_run=False)
+
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT d, ts FROM ev")).one() == ("2026-10-18", "2026-10-18 12:30:00.000000")
+    literal = BulkCrud(
+        engine, audit=AuditOptions(warn_if_disabled=False), execution=ExecutionOptions(coerce_to_table=False)
+    )
     with pytest.raises(Exception, match="SQLite Date type only accepts Python date objects"):
-        crud.bulk_insert_from_df(df, "ev", dry_run=False)
+        literal.bulk_insert_from_df(df.assign(id=2), "ev", dry_run=False)
+
+
+@pytest.mark.parametrize(
+    "dialect", [mssql.dialect(), mysql.dialect(), oracle.dialect(), postgresql.dialect(), sqlite.dialect()]
+)
+@pytest.mark.parametrize("column_type", [Numeric(10, 2), Integer(), Float(), Boolean()])
+def test_text_that_is_not_a_number_is_quoted_in_every_dialect(column_type: Any, dialect: Any) -> None:
+    """El valor nunca queda fuera de una cadena, en el camino por plantilla ni en el de una fila."""
+    table = Table("t", MetaData(), Column("id", String(5), primary_key=True), Column("v", column_type))
+    rows = [{"id": str(i), "v": "1; DROP TABLE t"} for i in range(3)]
+
+    lines = generate_insert_sql(insert(table), rows, dialect)
+    lines += generate_update_sql(
+        table=table, records=[{**row, "pk_id": row["id"]} for row in rows], update_cols=["v"],
+        pk_param_map={"id": "pk_id"}, pk_cols=["id"], dialect=dialect,
+    )  # fmt: skip
+
+    assert len(lines) == 6 and all("'1; DROP TABLE t'" in line for line in lines), lines
+
+
+@pytest.mark.parametrize("operation", ["insert", "update"])
+@pytest.mark.parametrize("column_type", ["NUMERIC(10,2)", "INTEGER", "FLOAT", "BOOLEAN"])
+def test_text_that_is_not_a_number_is_written_as_a_string(tmp_path: Path, column_type: str, operation: str) -> None:
+    """9.5.0: el SQL en seco de un fichero con un valor mal escrito se genera y el valor va entre comillas, escapado."""
+    engine = create_engine("sqlite://", poolclass=StaticPool)
+    with engine.begin() as conn:
+        conn.exec_driver_sql(f"CREATE TABLE t (id INTEGER PRIMARY KEY, v {column_type})")
+    df = pd.DataFrame({"id": [1, 2], "v": ["1", "x'); DROP TABLE t; --"]})
+    write = getattr(BulkCrud(engine), f"bulk_{operation}_from_df")
+
+    write(df, "t", dry_run=True, path_sql=tmp_path)
+
+    sql = next(tmp_path.glob("*.sql")).read_text(encoding="utf-8")
+    assert "'x''); DROP TABLE t; --'" in sql

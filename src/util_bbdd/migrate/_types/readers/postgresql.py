@@ -19,6 +19,10 @@ _NETWORK = frozenset({"INET", "CIDR", "MACADDR", "MACADDR8"})
 _SPATIAL = frozenset({"POINT", "LINE", "LSEG", "BOX", "PATH", "POLYGON", "CIRCLE"})
 
 
+def _integer(size: int) -> _Rule:
+    return lambda c: make(TypeKind.INTEGER, c, byte_size=size)
+
+
 def _temporal(kind: TypeKind, time_zone: str) -> _Rule:
     return lambda c: make(kind, c, fsp=fsp(c.fractional_precision, None), time_zone=time_zone)
 
@@ -32,7 +36,7 @@ def _bits(fixed: bool) -> _Rule:
 
 
 _RULES: dict[str, _Rule] = {
-    **{name: (lambda c, n=size: make(TypeKind.INTEGER, c, byte_size=n)) for name, size in _INTEGER_BYTES.items()},
+    **{name: _integer(size) for name, size in _INTEGER_BYTES.items()},
     "OID": lambda c: make(TypeKind.INTEGER, c, byte_size=4, unsigned=True),
     "NUMERIC": decimal,
     "DECIMAL": decimal,

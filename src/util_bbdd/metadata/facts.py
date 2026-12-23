@@ -11,6 +11,8 @@ Todas reciben una ``Connection`` de SQLAlchemy y devuelven ``None``/``False`` cu
 
 from __future__ import annotations
 
+import re
+
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -31,13 +33,18 @@ from .oracle.indexes import (
     fetch_unique_constraint_columns_sql as _oracle_unique_constraints_sql,
     fetch_unique_indexes_without_constraint_sql as _oracle_unique_indexes_sql,
 )
-from .oracle.tables import fetch_identity_generation_sql
+from .oracle.tables import (
+    fetch_disabled_constraints_sql,
+    fetch_identity_generation_sql,
+    fetch_identity_sequence_bound_sql,
+)
 from .postgresql.tables import (
     fetch_can_create_temp_tables_sql,
     fetch_can_disable_triggers_sql,
     fetch_constraint_exists_sql,
     fetch_fk_definition_sql,
     fetch_inbound_foreign_keys_sql as _pg_inbound_fks_sql,
+    fetch_non_default_triggers_sql,
     fetch_secondary_nonunique_indexes_sql as _pg_secondary_indexes_sql,
     fetch_unique_indexes_sql as _pg_unique_indexes_sql,
 )
@@ -48,6 +55,10 @@ from .sqlserver.indexes import (
     fetch_secondary_nonunique_indexes_sql as _mssql_secondary_indexes_sql,
     fetch_unique_nonclustered_index_columns_sql as _mssql_unique_indexes_sql,
 )
+from .sqlserver.tables import fetch_constraint_states_sql
+
+#: Opción ``AUTO_INCREMENT`` de la última línea de ``SHOW CREATE TABLE``.
+_AUTO_INCREMENT_OPTION = re.compile(r"\bAUTO_INCREMENT=(\d+)")
 
 
 def serial_sequence(conn: Any, table_ref: str, column: str) -> str | None:
@@ -58,6 +69,62 @@ def serial_sequence(conn: Any, table_ref: str, column: str) -> str | None:
     """
     value = conn.execute(text("SELECT pg_get_serial_sequence(:tbl, :col)"), {"tbl": table_ref, "col": column}).scalar()
     return None if value is None else str(value)
+
+
+def sequence_next_value(conn: Any, sequence: str) -> int:
+    """PostgreSQL: valor que daría el próximo ``nextval`` de ``sequence`` (sin consumirlo; incremento 1).
+
+    Args:
+        sequence: Nombre como lo devuelve :func:`serial_sequence` (ya citado por ``pg_get_serial_sequence``).
+    """
+    row = conn.execute(text(f"SELECT last_value, is_called FROM {sequence}")).one()
+    return int(row[0]) + (1 if row[1] else 0)
+
+
+def identity_last_value(conn: Any, table_ref: str) -> tuple[int | None, int]:
+    """SQL Server: ``(último valor de la IDENTITY, valor que hace que el siguiente sea la semilla)``.
+
+    El último valor es ``None`` en una tabla nueva o truncada, que ya empieza en su semilla.
+
+    Args:
+        table_ref: Tabla citada (``[dbo].[tabla]``).
+    """
+    row = conn.execute(
+        text(
+            "SELECT CAST(last_value AS NUMERIC(38, 0)), "
+            "CAST(seed_value AS NUMERIC(38, 0)) - CAST(increment_value AS NUMERIC(38, 0)) "
+            "FROM sys.identity_columns WHERE object_id = OBJECT_ID(:tbl)"
+        ),
+        {"tbl": table_ref},
+    ).one()
+    return (None if row[0] is None else int(row[0])), int(row[1])
+
+
+def auto_increment_value(conn: Any, table_ref: str) -> int:
+    """MySQL/MariaDB: próximo valor ``AUTO_INCREMENT`` de una tabla.
+
+    Lo lee de ``SHOW CREATE TABLE``: en MySQL 8, ``information_schema.TABLES`` puede dar un valor en caché (hasta 24 h).
+    Sin la opción en la salida, el contador está en 1.
+
+    Args:
+        table_ref: Tabla citada.
+    """
+    ddl = str(conn.exec_driver_sql(f"SHOW CREATE TABLE {table_ref}".replace("%", "%%")).fetchone()[1])
+    options = next((line for line in reversed(ddl.splitlines()) if line.startswith(")")), "")
+    match = _AUTO_INCREMENT_OPTION.search(options.split(" COMMENT=", 1)[0])
+    return int(match.group(1)) if match else 1
+
+
+def identity_sequence_bound(conn: Any, table: str, column: str, owner: str | None = None) -> int | None:
+    """Oracle: ``LAST_NUMBER`` de la secuencia de una identity (cota superior del próximo valor), o ``None``.
+
+    Con caché (20 por defecto) el próximo valor real es menor o igual. ``None`` si la secuencia no es visible.
+    """
+    params = {"tbl": table, "col": column}
+    if owner:
+        params["owner"] = owner
+    value = conn.execute(text(fetch_identity_sequence_bound_sql(with_owner=bool(owner))), params).scalar()
+    return None if value is None else int(value)
 
 
 def identity_generation(conn: Any, table: str, column: str, owner: str | None = None) -> tuple[Any, Any] | None:
@@ -126,6 +193,24 @@ def temp_tables_privilege(conn: Any, schema: str | None = None) -> bool | None:
 def can_disable_triggers(conn: Any, schema: str | None, table: str) -> bool:
     """PostgreSQL: si el usuario puede ``ALTER TABLE … DISABLE TRIGGER ALL`` (superusuario o propietario)."""
     return bool(conn.execute(text(fetch_can_disable_triggers_sql()), {"schema": schema, "tbl": table}).scalar())
+
+
+def non_default_triggers(conn: Any, schema: str | None, table: str) -> list[tuple[str, str]]:
+    """PostgreSQL: ``[(trigger, estado)]`` de los que no están en ``O``: ``D`` desactivado, ``R`` réplica, ``A`` siempre."""
+    rows = conn.execute(text(fetch_non_default_triggers_sql()), {"schema": schema, "tbl": table}).all()
+    return [(str(name), str(state)) for name, state in rows]
+
+
+def constraint_states(conn: Any, table_ref: str) -> list[tuple[str, bool]]:
+    """SQL Server: ``[(FK o CHECK, desactivada)]`` de una tabla (``table_ref`` como lo admite ``OBJECT_ID``)."""
+    rows = conn.execute(text(fetch_constraint_states_sql()), {"tbl": table_ref}).all()
+    return [(str(name), bool(disabled)) for name, disabled in rows]
+
+
+def disabled_constraints(conn: Any, schema: str | None, table: str) -> set[str]:
+    """Oracle: nombres de las constraints desactivadas de una tabla. Todos los nombres, como los guarda Oracle."""
+    params = {"owner": schema, "tbl": table}
+    return {str(row[0]) for row in conn.execute(text(fetch_disabled_constraints_sql()), params).all()}
 
 
 def secondary_nonunique_indexes(
@@ -432,16 +517,23 @@ def foreign_key_definition(conn: Any, table_ref: str, name: str) -> Any:
 
 
 __all__: list[str] = [
+    "auto_increment_value",
     "can_create_temp_tables",
     "can_disable_triggers",
     "clustered_index_count",
     "compatibility_level",
     "constraint_exists",
+    "constraint_states",
+    "disabled_constraints",
     "foreign_key_definition",
     "identity_generation",
+    "identity_last_value",
+    "identity_sequence_bound",
     "InboundForeignKeyFact",
     "inbound_foreign_keys",
+    "non_default_triggers",
     "secondary_nonunique_indexes",
+    "sequence_next_value",
     "serial_sequence",
     "storage_engine",
     "temp_tables_privilege",

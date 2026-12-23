@@ -24,7 +24,8 @@ from .._support.dialect import (
     MYSQL_FAMILY,
     can_disable_pg_triggers,
     disable_table_integrity_sql,
-    enable_table_integrity_sql,
+    integrity_restore_sql,
+    without_already_disabled,
 )
 from .._support.fk_orphans import orphan_check_sql
 from .._support.secondary_indexes import (
@@ -93,10 +94,11 @@ class TableMaintenance:
                 "'with bulk.bulk_session():\\n    with bulk.maintenance_scope(...):\\n        ...'"
             )
 
-        pg_disabled = False
-        mssql_constraints_disabled = False
         indexes_disabled: list[IndexStep] = []
         oracle_disabled: list[str] = []
+        #: SQL Server y PostgreSQL: sentencias que dejan la integridad como estaba (B-10, 9.5.0).
+        restore_sql: list[str] = []
+        integrity_off = False
         result = MaintenanceScopeResult()
         rebuild_failure: list[Exception] = []
 
@@ -109,7 +111,7 @@ class TableMaintenance:
                     rebuild_failure.append(error)
             if disable_constraints:
                 return self._enable_constraints(
-                    on, dialect, quoted_name, tabla, pg_disabled, mssql_constraints_disabled, oracle_disabled
+                    on, dialect, quoted_name, tabla, restore_sql if integrity_off else None, oracle_disabled
                 )
             return []
 
@@ -118,12 +120,12 @@ class TableMaintenance:
         failed = False
         try:
             if disable_constraints:
-                pg_disabled, mssql_constraints_disabled, oracle_disabled = self._disable_constraints(
+                planned, oracle_disabled = self._disable_constraints(
                     conn, dialect, quoted_name, tabla, tabla_destino, require_optimization
                 )
-                result.optimization_applied = (
-                    pg_disabled or mssql_constraints_disabled or bool(oracle_disabled) or dialect in MYSQL_FAMILY
-                )
+                integrity_off = planned is not None
+                restore_sql = planned or []
+                result.optimization_applied = integrity_off or bool(oracle_disabled) or dialect in MYSQL_FAMILY
             if index_mode is not None:
                 indexes_disabled = self._disable_indexes(conn, dialect, quoted_name, tabla, tabla_destino, index_mode)
                 self._warn_all_mode(conn, tabla, tabla_destino, indexes_disabled)
@@ -216,15 +218,21 @@ class TableMaintenance:
         tabla: Table,
         tabla_destino: str,
         require_optimization: bool = False,
-    ) -> tuple[bool, bool, list[str]]:
-        """Deshabilita constraints por motor; retorna (pg_disabled, mssql_disabled, oracle_names)."""
+    ) -> tuple[list[str] | None, list[str]]:
+        """Deshabilita constraints por motor.
+
+        Returns:
+            Las sentencias de restauración de SQL Server o PostgreSQL (``None`` si no se desactivó nada) y los nombres
+            de las constraints desactivadas de Oracle.
+        """
         if dialect in MYSQL_FAMILY:
             conn.execute(text("SET SESSION FOREIGN_KEY_CHECKS=0"))
-            return False, False, []
+            return None, []
         if dialect == "postgresql":
             if can_disable_pg_triggers(conn, tabla):
+                restore_sql = integrity_restore_sql(conn, self.engine.dialect, tabla)
                 conn.execute(text(disable_table_integrity_sql(dialect, quoted_name)))
-                return True, False, []
+                return restore_sql, []
             msg = (
                 f"⚠️ El usuario actual no tiene privilegios suficientes en PostgreSQL "
                 f"(requiere SUPERUSER o ser propietario de la tabla). "
@@ -233,12 +241,15 @@ class TableMaintenance:
             if require_optimization:
                 raise RuntimeError(msg)
             self.logger.warning(msg)
-            return False, False, []
+            return None, []
         if dialect == "mssql":
+            restore_sql = integrity_restore_sql(conn, self.engine.dialect, tabla)
             conn.execute(text(disable_table_integrity_sql(dialect, quoted_name)))
-            return False, True, []
+            return restore_sql, []
         if dialect == "oracle":
-            all_names = self._oracle_fetch_constraint_names(tabla)
+            all_names = without_already_disabled(
+                conn, self.engine.dialect, tabla, self._oracle_fetch_constraint_names(tabla)
+            )
             disabled: list[str] = []
             prep = self.engine.dialect.identifier_preparer
             for name in all_names:
@@ -247,13 +258,13 @@ class TableMaintenance:
                     disabled.append(name)
                 except SQLAlchemyError as exc:
                     self.logger.warning(f"⚠️ No se pudo deshabilitar constraint '{name}' en {tabla_destino}: {exc}")
-            return False, False, disabled
+            return None, disabled
         if require_optimization:
             raise RuntimeError(
                 f"El dialecto '{dialect}' no soporta la desactivación de constraints "
                 f"en maintenance_scope (tabla: {tabla_destino})."
             )
-        return False, False, []
+        return None, []
 
     def _disable_indexes(
         self,
@@ -301,8 +312,7 @@ class TableMaintenance:
         dialect: str,
         quoted_name: str,
         tabla: Table,
-        pg_disabled: bool,
-        mssql_disabled: bool,
+        restore_sql: list[str] | None,
         oracle_disabled: list[str],
     ) -> list[MaintenanceScopeConstraintResult]:
         """Restaura constraints deshabilitadas por motor; retorna resultado por constraint."""
@@ -317,11 +327,11 @@ class TableMaintenance:
                     error_msg="FK_CHECKS restaurado; no hay validación retroactiva de integridad.",
                 )
             ]
-        if dialect == "postgresql" and pg_disabled:
-            conn.execute(text(enable_table_integrity_sql(dialect, quoted_name)))
+        for sql in restore_sql or ():
+            conn.execute(text(sql))
+        if dialect == "postgresql" and restore_sql is not None:
             return self._check_fk_orphans(conn, tabla, quoted_name)
-        if dialect == "mssql" and mssql_disabled:
-            conn.execute(text(enable_table_integrity_sql(dialect, quoted_name)))
+        if dialect == "mssql" and restore_sql is not None:
             return [MaintenanceScopeConstraintResult(constraint_name="ALL", status="enabled")]
         if dialect == "oracle" and oracle_disabled:
             prep = self.engine.dialect.identifier_preparer

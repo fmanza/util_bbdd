@@ -42,8 +42,45 @@ def fetch_identity_generation_sql(*, with_owner: bool) -> str:
 # 200 tablas: 823 consultas (7,3 s en el banco) → 8 (0,18 s). Sesión 2026-09-30-migrate-d1-extract-batching.
 
 
+def fetch_identity_sequence_bound_sql(*, with_owner: bool) -> str:
+    """SQL con el ``LAST_NUMBER`` de la secuencia de una columna identity (9.5.0).
+
+    Args:
+        with_owner: Como en :func:`fetch_identity_generation_sql`; mismos parámetros.
+
+    Returns:
+        str: SQL para (last_number).
+    """
+    if with_owner:
+        return (
+            "SELECT s.last_number FROM all_tab_identity_cols i JOIN all_sequences s "
+            "ON s.sequence_owner = i.owner AND s.sequence_name = i.sequence_name "
+            "WHERE i.owner = :owner AND i.table_name = :tbl AND i.column_name = :col"
+        )
+    return (
+        "SELECT s.last_number FROM user_tab_identity_cols i JOIN user_sequences s "
+        "ON s.sequence_name = i.sequence_name WHERE i.table_name = :tbl AND i.column_name = :col"
+    )
+
+
+def fetch_disabled_constraints_sql() -> str:
+    """SQL con las constraints desactivadas de una tabla (9.5.0).
+
+    Parámetros: ``:owner`` (``None`` = el esquema actual) y ``:tbl``, como los guarda Oracle.
+
+    Returns:
+        str: SQL para (nombre).
+    """
+    return (
+        "SELECT constraint_name FROM all_constraints WHERE status = 'DISABLED' AND table_name = :tbl "
+        "AND owner = COALESCE(:owner, SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA')) ORDER BY constraint_name"
+    )
+
+
 __all__: list[str] = [
+    "fetch_disabled_constraints_sql",
     "fetch_identity_generation_sql",
+    "fetch_identity_sequence_bound_sql",
 ]
 
 

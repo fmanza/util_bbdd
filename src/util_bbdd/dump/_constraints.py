@@ -16,7 +16,6 @@ import logging
 import os
 
 from collections.abc import Callable, Mapping, Sequence
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, ClassVar
 
@@ -26,6 +25,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from util_bbdd._core.exceptions import InvalidArgumentError
 
 from .._core.exceptions import DumpConstraintError
+from ..bulk._support.constraints_journal import JOURNAL_FORMAT, JOURNAL_FORMAT_VERSION, write_constraints_journal
 from ..bulk._support.dialect import MYSQL_FAMILY, disable_table_integrity_sql, enable_table_integrity_sql
 from ..bulk._support.fk_orphans import orphan_check_sql
 from ..metadata import facts
@@ -37,8 +37,6 @@ from ._sql_utils import error_message, quote_identifier, quote_table
 _SUPPORTED_DIALECTS = frozenset({"mssql", "mariadb", "mysql", "oracle", "postgresql"})
 #: Motores en los que lo desactivado sobrevive al proceso (catálogo) y que, por tanto, llevan diario.
 _JOURNALED_DIALECTS = frozenset({"mssql", "oracle", "postgresql"})
-JOURNAL_FORMAT = "util_bbdd.dump_constraints_journal"
-JOURNAL_FORMAT_VERSION = 1
 #: Nombre del diario en ``DumpConfig.output_dir``.
 JOURNAL_FILENAME = "constraints_journal.json"
 
@@ -188,20 +186,10 @@ class ConstraintManager:
         path = self.journal_path
         if path is None or self._dialect not in _JOURNALED_DIALECTS:
             return
-        data = {
-            "format": JOURNAL_FORMAT,
-            "format_version": JOURNAL_FORMAT_VERSION,
-            "dialect": self._dialect,
-            "schema": self._schema,
-            "created_at": datetime.now(UTC).isoformat(),
-            "tables": list(tables),
-            "constraints": [list(pair) for pair in constraints],
-        }
         try:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            partial = path.with_name(f"{path.name}.tmp")
-            partial.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-            os.replace(partial, path)
+            write_constraints_journal(
+                path, dialect=self._dialect, schema=self._schema, tables=tables, constraints=constraints
+            )
         except OSError as exc:
             raise DumpConstraintError(f"No se pudo escribir el diario de constraints {path}: {exc}") from exc
 

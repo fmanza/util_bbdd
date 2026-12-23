@@ -27,6 +27,10 @@ _SPATIAL = frozenset({"GEOMETRY", "GEOGRAPHY"})
 _Rule = Callable[[CanonicalColumn], CanonicalType]
 
 
+def _integer(size: int) -> _Rule:
+    return lambda c: make(TypeKind.INTEGER, c, byte_size=size)
+
+
 def _float(column: CanonicalColumn) -> CanonicalType:
     precision = positive(column.precision)
     return make(TypeKind.FLOAT, column, byte_size=4 if precision is not None and precision <= 24 else 8)
@@ -42,7 +46,7 @@ def _datetime(base: str, time_zone: str) -> _Rule:
 
 _RULES: dict[str, _Rule] = {
     "TINYINT": lambda c: make(TypeKind.INTEGER, c, byte_size=1, unsigned=True),
-    **{name: (lambda c, n=size: make(TypeKind.INTEGER, c, byte_size=n)) for name, size in _INTEGER_BYTES.items()},
+    **{name: _integer(size) for name, size in _INTEGER_BYTES.items()},
     "BIT": lambda c: make(TypeKind.BOOLEAN, c),
     "DECIMAL": decimal,
     "NUMERIC": decimal,

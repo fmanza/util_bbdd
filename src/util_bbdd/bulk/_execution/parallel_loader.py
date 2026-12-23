@@ -45,7 +45,13 @@ from .._audit.counters import AuditCounters
 from .._audit.errors import AuditError
 from .._audit.events import BulkAuditEvents
 from .._models import IndexActionResult
-from .._support.dialect import can_disable_pg_triggers, disable_table_integrity_sql, enable_table_integrity_sql
+from .._support.constraints_journal import write_constraints_journal
+from .._support.dialect import (
+    can_disable_pg_triggers,
+    disable_table_integrity_sql,
+    integrity_restore_sql,
+    without_already_disabled,
+)
 from .._support.iterables import closing_iterable, skip_rows as skip_leading_rows
 from .._support.pool import pool_capacity
 from .._support.secondary_indexes import (
@@ -1019,17 +1025,20 @@ class ParallelBulkLoader:
 
         if dialect == "mssql":
             with self._engine.begin() as conn:
+                restore_sql = integrity_restore_sql(conn, self._engine.dialect, tabla)
+                self._write_constraints_journal(tabla)
                 conn.execute(text(disable_table_integrity_sql(dialect, quoted)))
             try:
                 yield True
             finally:
-                with self._engine.begin() as conn:
-                    conn.execute(text(enable_table_integrity_sql(dialect, quoted)))
+                self._restore_integrity(restore_sql)
 
         else:  # postgresql
             with self._engine.begin() as conn:
                 can_disable: bool = can_disable_pg_triggers(conn, tabla)
                 if can_disable:
+                    restore_sql = integrity_restore_sql(conn, self._engine.dialect, tabla)
+                    self._write_constraints_journal(tabla)
                     conn.execute(text(disable_table_integrity_sql(dialect, quoted)))
             if not can_disable:
                 # Fuera del `with` (auditoría de bulk 2026-09-24): antes se cedía el control dentro de él y esa conexión
@@ -1044,8 +1053,38 @@ class ParallelBulkLoader:
             try:
                 yield True
             finally:
-                with self._engine.begin() as conn:
-                    conn.execute(text(enable_table_integrity_sql(dialect, quoted)))
+                self._restore_integrity(restore_sql)
+
+    def _restore_integrity(self, restore_sql: Sequence[str]) -> None:
+        """SQL Server y PostgreSQL: deja la integridad de la tabla como estaba y borra el diario."""
+        with self._engine.begin() as conn:
+            for sql in restore_sql:
+                conn.execute(text(sql))
+        self._remove_constraints_journal()
+
+    def _write_constraints_journal(self, tabla: Table, constraints: Sequence[str] = ()) -> None:
+        """``ParallelOptions.constraints_journal``: anota lo que se va a desactivar, antes de hacerlo (B-10, 9.5.0)."""
+        path = self._parallel.constraints_journal
+        if path is None:
+            return
+        if path.exists():
+            raise InvalidArgumentError(
+                f"Ya existe el diario de constraints {path}: una carga anterior no terminó de restaurarlas. Restáuralas con "
+                "util_bbdd.dump.restore_constraints antes de volver a cargar.",
+                code="BULK_CONSTRAINTS_JOURNAL_PENDING",
+                params={"journal": str(path)},
+            )
+        write_constraints_journal(
+            path,
+            dialect=self._engine.dialect.name,
+            schema=tabla.schema,
+            tables=() if constraints else (tabla.name,),
+            constraints=[(tabla.name, name) for name in constraints],
+        )
+
+    def _remove_constraints_journal(self) -> None:
+        if self._parallel.constraints_journal is not None:
+            self._parallel.constraints_journal.unlink(missing_ok=True)
 
     #: Motores y modos donde, con varios hilos, desactivar índices fue más lento en el banco (G0, 4 hilos, 1M filas):
     #: tiempo total frente a no tocarlos.
@@ -1141,6 +1180,10 @@ class ParallelBulkLoader:
         prep = self._engine.dialect.identifier_preparer
         quoted = prep.format_table(tabla)
         disabled: list[str] = []
+        with self._engine.connect() as conn:
+            names = without_already_disabled(conn, self._engine.dialect, tabla, names)
+        if names:
+            self._write_constraints_journal(tabla, [str(self._engine.dialect.normalize_name(name)) for name in names])
         for name in names:
             try:
                 with self._engine.begin() as conn:
@@ -1163,6 +1206,7 @@ class ParallelBulkLoader:
                     errors.append(exc)
         if errors:
             raise errors[0]
+        self._remove_constraints_journal()
 
     def _resolve_table(self, tabla_destino: str) -> Table:
         """``Table`` reflejada con la misma resolución de nombre que ``BulkCrud`` (mayúsculas y esquema).

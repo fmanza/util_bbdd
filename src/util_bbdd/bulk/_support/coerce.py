@@ -1,0 +1,259 @@
+"""Conversión del texto al tipo de la columna destino y política de zona horaria (B-13 y B-2, 9.5.0).
+
+Un ``DataFrame`` leído de un fichero sin interpretar (:func:`util_bbdd.bulk.read_tabular`) lleva texto en todas las
+columnas. Aquí el destino decide el tipo: ``"01234"`` sigue siendo texto en un ``VARCHAR`` y es ``1234`` en un ``INT``.
+Solo cambia el **texto** que va a una columna numérica, lógica o de fecha y que se convierte sin pérdida; lo demás se
+envía como está y decide el motor. Los valores que ya llegan con su tipo no se tocan, salvo dos casos: las fechas con
+zona hacia una columna que no la guarda y los enteros mezclados con ``float`` en una columna ``FLOAT``.
+"""
+
+from __future__ import annotations
+
+import datetime
+import decimal
+import math
+import re
+
+from collections.abc import Callable, Sequence
+from typing import Any, Literal
+
+import numpy as np
+import pandas as pd
+
+from sqlalchemy import Table
+from sqlalchemy.dialects.mysql import TINYINT
+from sqlalchemy.types import Boolean, Date, DateTime, Float, Integer, Numeric
+
+TimezonePolicy = Literal["naive", "utc"]
+_Kind = Literal["integer", "decimal", "float", "boolean", "bit_integer", "datetime", "datetime_tz", "date"]
+
+_INTEGER = re.compile(r"([+-]?[0-9]+)(?:\.0*)?")
+_NUMBER = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]{1,3})?")
+#: ISO 8601 con separadores, hasta microsegundos (``fromisoformat`` truncaría en silencio los decimales de más).
+_ISO_DATETIME = re.compile(
+    r"[0-9]{4}-[0-9]{2}-[0-9]{2}"
+    r"(?:[T ][0-9]{2}:[0-9]{2}(?::[0-9]{2}(?:\.[0-9]{1,6})?)?(?P<zone>Z|[+-][0-9]{2}:?[0-9]{2})?)?"
+)
+_BOOLEANS: dict[str, bool] = {"true": True, "1": True, "false": False, "0": False}
+#: Rango de los enteros de los motores soportados (``BIGINT`` y ``BIGINT UNSIGNED``); fuera de él, sigue como texto.
+_MIN_INTEGER, _MAX_INTEGER = -(2**63), 2**64 - 1
+
+
+def _to_integer(text: str) -> int | None:
+    match = _INTEGER.fullmatch(text)
+    if match is None or len(match.group(1)) > 40:
+        return None
+    value = int(match.group(1))
+    return value if _MIN_INTEGER <= value <= _MAX_INTEGER else None
+
+
+def _to_decimal(text: str) -> decimal.Decimal | None:
+    return decimal.Decimal(text) if _NUMBER.fullmatch(text) else None
+
+
+def _to_float(text: str) -> float | None:
+    if not _NUMBER.fullmatch(text):
+        return None
+    value = float(text)
+    return value if math.isfinite(value) else None
+
+
+def _to_boolean(text: str) -> bool | None:
+    return _BOOLEANS.get(text.lower())
+
+
+def _to_bit_integer(text: str) -> int | None:
+    value = _BOOLEANS.get(text.lower())
+    return _to_integer(text) if value is None else int(value)
+
+
+def _to_datetime(text: str) -> datetime.datetime | None:
+    if not _ISO_DATETIME.fullmatch(text):
+        return None
+    try:
+        return datetime.datetime.fromisoformat(text)
+    except ValueError:  # 2024-02-30, 0000-00-00…
+        return None
+
+
+def _to_date(text: str) -> datetime.date | None:
+    value = _to_datetime(text)
+    return value.date() if value is not None and value.tzinfo is None and value.time() == datetime.time() else None
+
+
+_CONVERTERS: dict[str, Callable[[str], Any]] = {
+    "integer": _to_integer,
+    "decimal": _to_decimal,
+    "float": _to_float,
+    "boolean": _to_boolean,
+    "bit_integer": _to_bit_integer,
+    "datetime": _to_datetime,
+    "datetime_tz": _to_datetime,
+    "date": _to_date,
+}
+
+
+def _column_kind(column_type: Any) -> _Kind | None:
+    """Conversión que corresponde al tipo de una columna; ``None`` si el texto se envía tal cual."""
+    if isinstance(column_type, Boolean):
+        return "boolean"
+    if isinstance(column_type, Float):
+        return "float"
+    if isinstance(column_type, Numeric):  # antes que Integer: el NUMBER de Oracle es las dos cosas
+        return "decimal"
+    if isinstance(column_type, Integer):
+        is_boolean = isinstance(column_type, TINYINT) and column_type.display_width == 1
+        return "bit_integer" if is_boolean else "integer"
+    if isinstance(column_type, DateTime):
+        return "datetime_tz" if has_timezone(column_type) else "datetime"
+    return "date" if isinstance(column_type, Date) else None
+
+
+def has_timezone(column_type: Any) -> bool:
+    """Si la columna guarda la zona horaria (o el instante)."""
+    return bool(
+        getattr(column_type, "timezone", False)
+        or getattr(column_type, "local_timezone", False)
+        or type(column_type).__name__.upper() == "DATETIMEOFFSET"
+    )
+
+
+def _may_hold_text_or_zone(series: pd.Series) -> bool:
+    """``False`` en las columnas numpy, que no llevan texto ni zona y no necesitan pasada."""
+    dtype = series.dtype
+    return not (isinstance(dtype, np.dtype) and dtype.kind != "O")
+
+
+class TableCoercer:
+    """Convierte los valores de cada columna de una tabla según ``ExecutionOptions``.
+
+    Args:
+        table: Tabla destino reflejada.
+        coerce: ``ExecutionOptions.coerce_to_table``.
+        null_markers: ``ExecutionOptions.null_markers``.
+        timezone_policy: ``ExecutionOptions.timezone_policy``.
+        strip_strings: ``ExecutionOptions.strip_strings``; solo en :meth:`keys` y :meth:`unconvertible`, que reciben
+            los valores sin normalizar.
+    """
+
+    def __init__(
+        self,
+        table: Table,
+        *,
+        coerce: bool,
+        null_markers: Sequence[str] = (),
+        timezone_policy: TimezonePolicy = "naive",
+        strip_strings: bool = True,
+    ) -> None:
+        self._kinds: dict[str, _Kind] = {}
+        for column in table.columns:
+            kind = _column_kind(column.type)
+            if kind is not None:
+                self._kinds[column.name] = kind
+        self._coerce = coerce
+        self._null_markers: frozenset[str] = frozenset(null_markers)
+        self._utc = timezone_policy == "utc"
+        self._strip = strip_strings
+
+    def values(self, name: str, values: list[Any]) -> list[Any]:
+        """Valores ya normalizados de la columna ``name``, convertidos."""
+        kind = self._kinds.get(name)
+        if kind is None or not (self._coerce or (self._utc and kind == "datetime")):
+            return values
+        if self._coerce:
+            values = self._convert_text(kind, values)
+        return self._drop_zone(values) if kind == "datetime" else values
+
+    def _convert_text(self, kind: _Kind, values: list[Any]) -> list[Any]:
+        convert = _CONVERTERS[kind]
+        markers = self._null_markers
+        result: list[Any] = []
+        for value in values:
+            if isinstance(value, str):
+                if value in markers:
+                    value = None
+                else:
+                    converted = convert(value)
+                    if converted is not None:
+                        value = converted
+            result.append(value)
+        return _uniform_floats(result) if kind == "float" else result
+
+    def _drop_zone(self, values: list[Any]) -> list[Any]:
+        """Hacia una columna sin zona: la hora UTC (``"utc"``) o la hora local que trae el valor (``"naive"``).
+
+        Con ``"naive"`` solo hace falta quitarla al texto convertido: los drivers ya la descartan, y así el resultado
+        no depende del motor (MySQL 8 convertía el texto con desfase a la zona de la sesión).
+        """
+        result: list[Any] = []
+        for value in values:
+            if isinstance(value, datetime.datetime) and value.tzinfo is not None:
+                value = (value.astimezone(datetime.UTC) if self._utc else value).replace(tzinfo=None)
+            result.append(value)
+        return result
+
+    def frame_columns(self, df: pd.DataFrame, columns: list[list[Any]]) -> list[list[Any]]:
+        """:meth:`values` sobre las columnas normalizadas de ``df`` (mismo orden), sin recorrer las numéricas."""
+        return [
+            self.values(str(name), column) if _may_hold_text_or_zone(df.iloc[:, index]) else column
+            for index, (name, column) in enumerate(zip(df.columns, columns, strict=True))
+        ]
+
+    def keys(self, df: pd.DataFrame, columns: Sequence[str], *, names: Sequence[str] | None = None) -> pd.DataFrame:
+        """``df`` con ``columns`` recortadas y convertidas como las del INSERT y el UPDATE (B-4).
+
+        El DELETE, el recuento de coincidencias y el reparto por clave usan el ``DataFrame`` original: sin esto,
+        ``" a"`` o ``"01234"`` no encontraban la fila que el INSERT había guardado como ``a`` o ``1234``.
+
+        Args:
+            df: Datos.
+            columns: Columnas de la clave en ``df``.
+            names: Sus nombres en la tabla, si son otros.
+        """
+        changed: dict[str, pd.Series] = {}
+        for column, name in zip(columns, names or columns, strict=True):
+            series = df[column]
+            if not _may_hold_text_or_zone(series):
+                continue
+            values = self.values(name, self._stripped(series))
+            changed[column] = pd.Series(values, index=df.index, dtype=object)
+        return df.assign(**changed) if changed else df
+
+    def _stripped(self, series: pd.Series) -> list[Any]:
+        values: list[Any] = list(series.to_numpy(dtype=object))
+        return [value.strip() if isinstance(value, str) else value for value in values] if self._strip else values
+
+    def unconvertible(self, name: str, series: pd.Series) -> int:
+        """Textos de ``series`` que no se convierten al tipo de la columna ``name`` y se enviarían como están."""
+        kind = self._kinds.get(name)
+        if not self._coerce or kind is None or not _may_hold_text_or_zone(series):
+            return 0
+        convert = _CONVERTERS[kind]
+        return sum(
+            isinstance(value, str) and value not in self._null_markers and convert(value) is None
+            for value in self._stripped(series)
+        )
+
+    def loses_timezone(self, name: str, series: pd.Series) -> bool:
+        """Si ``series`` trae fechas con zona hacia una columna que no la guarda, y no se pasan a UTC."""
+        if self._utc or self._kinds.get(name) != "datetime" or not _may_hold_text_or_zone(series):
+            return False
+        if isinstance(series.dtype, pd.DatetimeTZDtype):
+            return bool(series.notna().any())
+        for value in self._stripped(series):
+            if isinstance(value, datetime.datetime) and value.tzinfo is not None:
+                return True
+            if isinstance(value, str) and (match := _ISO_DATETIME.fullmatch(value)) and match.group("zone"):
+                return True
+        return False
+
+
+def _uniform_floats(values: list[Any]) -> list[Any]:
+    """Enteros y ``float`` mezclados (las celdas de un Excel) → ``float``, si es exacto: un solo tipo por columna."""
+    kinds = {type(value) for value in values if value is not None}
+    if kinds != {int, float}:
+        return values
+    return [float(value) if type(value) is int and abs(value) <= 2**53 else value for value in values]
+
+
+__all__: list[str] = ["TableCoercer", "TimezonePolicy", "has_timezone"]

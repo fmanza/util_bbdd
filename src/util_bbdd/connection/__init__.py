@@ -43,6 +43,7 @@ from .config import (
     SQLServerPoolConfig,
 )
 from .factory import ConnectionFactory
+from .identity import TargetIdentity, target_identity
 from .params import ConnectionParamsManager
 from .protocols import (
     AsyncCloseMode,
@@ -103,6 +104,9 @@ __all__: list[str] = [
     "get_connection_spec",
     "MigratedParams",
     "migrate_conn_params",
+    # Identidad del destino (9.5.0)
+    "TargetIdentity",
+    "target_identity",
 ]
 
 from .._drivers.driver_status import DriverStatus, get_driver_status

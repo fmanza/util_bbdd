@@ -7,6 +7,53 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [9.5.0] - 2026-12-23
+
+MINOR. `bulk`: el texto de un fichero se guarda con el tipo de la tabla destino, los contadores de la PK ya no
+retroceden y se corrigen el UPDATE de respaldo, las fechas de SQL Server y la restauración de triggers y constraints.
+
+### Migración
+
+- **Texto hacia columnas numéricas, lógicas o de fecha**: `BulkCrud` lo convierte al tipo de la columna si es exacto. Lo
+  que antes convertía el motor da lo mismo; lo que el driver rechazaba (texto ISO en una `DATE` de SQLite) ahora se
+  carga. Un texto con desfase (`…+02:00`) hacia una columna sin zona guarda la hora que trae: MySQL 8 la pasaba a la
+  zona de la sesión. `ExecutionOptions(coerce_to_table=False)` vuelve a lo anterior. `dump` no cambia.
+- **`sync_pk_sequences`** ya no retrocede los contadores ni toca los de una tabla vacía. Para lo de antes,
+  `allow_rewind=True`. En `dump` solo retroceden con `truncate_target=True`.
+- **Constraints y triggers ya desactivados antes de una carga** con `disable_constraints` siguen desactivados al
+  terminar (antes se activaban) y se avisa con un WARNING.
+- Sin cambios incompatibles en las firmas públicas.
+
+### Added
+
+- **`read_tabular` e `iter_tabular`** (`util_bbdd.bulk`): CSV y Excel sin deducir tipos; solo la celda vacía es nula.
+- **`ExecutionOptions.coerce_to_table`** (por defecto `True`), **`null_markers`** (con `DEFAULT_NULL_MARKERS`) y
+  **`timezone_policy`** (`"naive"` o `"utc"`).
+- **`BulkCrud.preview_from_chunks`**: la vista previa de un fichero por bloques, sin cargarlo entero.
+- **`BulkPreview.unconvertible`** (textos por columna que no son de su tipo) y **`BulkPreview.warnings`**
+  (`BULK_PREVIEW_TIMEZONE_DROPPED`).
+- **`util_bbdd.connection.target_identity`**: motor, servidor, puerto y base de una conexión, sin conectar ni secretos,
+  para saber si dos conexiones van al mismo destino.
+- **`ParallelOptions.constraints_journal`**: diario de lo desactivado; `dump.restore_constraints` lo restaura si el
+  proceso muere a mitad.
+- **`BulkCrud.sync_pk_sequences(allow_rewind=...)`**.
+
+### Fixed
+
+- **El UPDATE fila a fila ponía la PK en el `SET`** (sin permiso de tablas temporales, con `update_via_staging=False` o
+  con lotes que OPENJSON no admite): fallaba con `IDENTITY` en SQL Server y podía cambiar la clave guardada.
+- **SQL Server con pymssql truncaba a milisegundos** los `DATETIME2` y `DATETIMEOFFSET` en los lotes que van por
+  `executemany` (INSERT, UPDATE y DELETE).
+- **El DELETE, la vista previa y el reparto en paralelo** no recortaban los espacios de las claves de texto, y el INSERT
+  sí: no encontraban esas filas.
+- **`on_error="isolate"`** aísla los errores de fila que el driver da con otra clase: 1292, 3819 y 4025 en MySQL/MariaDB;
+  220, 2628 y 8115 en SQL Server.
+- **El SQL en modo seco** (`dry_run=True`) fallaba con `CompileError` si un texto no era un número en una columna numérica
+  o lógica; ahora lo escribe como cadena, como ya hacía con las fechas.
+- **Una tabla con un punto en el nombre** se buscaba solo como `esquema.tabla`.
+- Avisos nuevos en el log: nanosegundos truncados y claves de un UPDATE que solo difieren en mayúsculas o espacios
+  finales en MySQL, MariaDB y SQL Server.
+
 ## [9.4.0] - 2026-12-22
 
 MINOR. Se retira el motor de tipos anterior de `MigrationPlanner` (R-5 de TY-11): el nuevo, por defecto desde 9.3.0,

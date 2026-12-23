@@ -40,7 +40,7 @@ flowchart TD
 | `maintenance_scope` | `(tabla_destino, disable_constraints=True, disable_indexes=False, require_optimization=False, validate_fks_after=True)` | Context manager que deshabilita FKs/triggers e índices para cargas >1 M filas; restaura siempre al salir. Requiere `bulk_session` activo. Con `require_optimization=True`, `RuntimeError` si no puede desactivar nada (p. ej. PostgreSQL sin ser propietario de la tabla). En Oracle, `DISABLE`/`ENABLE CONSTRAINT` confirman la transacción de la sesión; si el bloque falla, las constraints se reactivan tras el rollback de la sesión. `disable_indexes=True` (o `"secondary"`, v3.2.0) desactiva los índices secundarios no únicos y los reconstruye al salir, con la misma estrategia que `DumpConfig.manage_indexes`: SQL Server `DISABLE`→`REBUILD`, Oracle `UNUSABLE`→`REBUILD`, PostgreSQL `DROP`→recreación (en la transacción de la sesión), MyISAM/Aria `DISABLE KEYS`; en InnoDB solo con `commit_every_n_chunks` (en la sesión atómica se omite: su DDL confirmaría lo pendiente). Nunca PK, UNIQUE ni el clustered. `"all"` (v3.3.0): también índices únicos y PK/UNIQUE con sus FK entrantes, sin control de duplicados durante la carga (solo datos validados); exige `disable_constraints=True`, no admite `on_error="isolate"` y, si un único no se reconstruye, lanza `IndexRebuildError` con las claves repetidas (en PostgreSQL y SQL Server la sesión deshace también la carga). `validate_fks_after` (v3.3.0, MariaDB/MySQL; activado por defecto desde v3.4.0): comprueba huérfanos por FK al reactivar `FOREIGN_KEY_CHECKS` (~1 % de la carga); `False` devuelve la fila única `"unverified"` de antes. Qué hace por motor: [guía de constraints](../guides/performance_audit_constraints_guide.md#referencia-rapida-por-motor) | `MaintenanceScopeResult` (`optimization_applied`; `constraint_results` e `index_results` al salir del bloque) |
 | `preview` | `(df, tabla_destino, *, operation, mapping?, override_identity?, exclude_autoincrement_pk?, count_matches?)` | Vista previa sin escribir (7.1.0): mapeo, problemas y filas coincidentes; ver [Vista previa](#vista-previa-sin-escribir-710) | `BulkPreview` |
 | `reflect_table` | `(tabla_destino)` | Refleja tabla SQLAlchemy (con caché interno) | `Table` |
-| `sync_pk_sequences` | `(tables=None)` | Resincroniza contadores PK al `MAX` actual | `list[PKSyncResult]` |
+| `sync_pk_sequences` | `(tables=None, *, allow_rewind=False)` | Pone los contadores PK por delante del `MAX` actual. Desde 9.5.0 **solo avanzan**: si ya van por delante (se borraron las últimas filas) o la tabla está vacía, no se tocan, para no volver a dar ids usados. `allow_rewind=True` los iguala al máximo; `dump` lo usa con `truncate_target=True` | `list[PKSyncResult]` |
 | `audit_failures` | propiedad | Registros de auditoría que no se pudieron escribir en el CSV (con `audit.strict=False`). Este y el resto de contadores de auditoría, y `rows_rejected`, incluyen los de las cargas paralelas de la instancia | `int` |
 | `audited_rows` | propiedad | Filas de los registros escritos en el CSV de auditoría (incluye `generar_sql=True`) | `int` |
 | `unaudited_committed_rows` | propiedad | Con `commit_every_n_chunks`: filas confirmadas por commits periódicos que no constan en el CSV porque la sesión falló antes de confirmar entera su operación | `int` |
@@ -63,7 +63,7 @@ flowchart TD
 | `execution.insert_resolver` | `InsertStrategyResolver \| None` | Estrategia INSERT personalizada | Default `None` (resolución automática por motor) |
 | `batch.commit_every_n_chunks` | `int \| None` | Commit cada N lotes en lugar de una sola transacción. La carga deja de ser atómica | Default `None` (una sola transacción) |
 | `execution.pg_copy_format` | `"text"` \| `"auto"` | PostgreSQL con psycopg (9.1.0): con `"auto"`, el COPY de cada lote va en formato binario si todas sus columnas son de tipos con conversión exacta (enteros, `float`, `numeric`, texto, `bytea`, `date`, `time`, `timestamp`/`timestamptz`, `bool`, `uuid`) y sus valores del tipo Python que les corresponde (`bool` no vale como entero, `float` no vale como `numeric`, fechas con zona solo en `timestamptz`); si no, en texto, como antes. Mismas filas en la tabla (1M filas: −18 %). `"text"`: siempre texto. Ignorado con otro driver o con `insert_resolver` | Default `"auto"` |
-| `execution.insert_via_openjson` | `bool` | SQL Server con `pymssql` (9.1.0) o `mssql_python` (9.3.0): cada lote de INSERT se envía como un único `INSERT … SELECT FROM OPENJSON(?)` con las filas serializadas en JSON, en lugar de `executemany` (200K filas: 58,9 s → 5,1 s). Respeta `IDENTITY_INSERT` y lo desactiva aunque el lote falle; `DATETIME2` conserva los microsegundos (con `executemany`, pymssql los truncaba a milisegundos). Un lote con binarios, `datetime` con zona o columnas heterogéneas, o una base con nivel de compatibilidad < 130, sigue por `executemany`, en trozos de 16 MB como mucho (pymssql escribe los binarios como literales en la sentencia; un lote de 130 MB cortaba la conexión). Con `False`, el `executemany` va sin trocear. Con `mssql_python`, el `executemany` envía en milisegundos los `datetime` de columnas `DATETIME`/`SMALLDATETIME`, como pymssql. Ignorado con pyodbc (usa `fast_executemany`) y en otros motores | Default `True` |
+| `execution.insert_via_openjson` | `bool` | SQL Server con `pymssql` (9.1.0) o `mssql_python` (9.3.0): cada lote de INSERT se envía como un único `INSERT … SELECT FROM OPENJSON(?)` con las filas serializadas en JSON, en lugar de `executemany` (200K filas: 58,9 s → 5,1 s). Respeta `IDENTITY_INSERT` y lo desactiva aunque el lote falle; `DATETIME2` conserva los microsegundos (con `executemany` también, desde 9.5.0: antes pymssql los truncaba a milisegundos). Un lote con binarios, `datetime` con zona o columnas heterogéneas, o una base con nivel de compatibilidad < 130, sigue por `executemany`, en trozos de 16 MB como mucho (pymssql escribe los binarios como literales en la sentencia; un lote de 130 MB cortaba la conexión). Con `False`, el `executemany` va sin trocear. Con `mssql_python`, el `executemany` envía en milisegundos los `datetime` de columnas `DATETIME`/`SMALLDATETIME`, como pymssql. Ignorado con pyodbc (usa `fast_executemany`) y en otros motores | Default `True` |
 | `execution.insert_via_tuples_oracle` | `bool` | Oracle con `oracledb` (9.3.0): cada lote de INSERT va como tuplas al `executemany` del driver (`INSERT … VALUES (:1, …)`), con las mismas conversiones de tipo (`bind_processor`) y `setinputsizes` que SQLAlchemy, en lugar de un `dict` por fila. Mismas filas en la tabla (1M filas, Oracle 23: 15,52 s → 11,97 s, −23 %). Las tablas con LOB (`CLOB`, `BLOB`…), `JSON` o intervalos siguen por el `executemany` de SQLAlchemy. Con `rejects.on_error="isolate"` sigue aislando con `batcherrors`. Ignorado con `cx_Oracle`, en otros motores y con `insert_resolver` | Default `True` |
 | `execution.update_via_staging` | `bool` | MySQL/MariaDB y PostgreSQL: `bulk_update_from_df` carga cada lote en una tabla temporal y aplica un único `UPDATE` con join en lugar de un UPDATE por fila (1M filas: MySQL/MariaDB ~12,5×, PostgreSQL 2,35×). Mismo resultado final; requiere el privilegio `CREATE TEMPORARY TABLES` (MySQL/MariaDB) o `TEMP` (PostgreSQL, se comprueba antes de intentarlo); sin él, vuelve al UPDATE fila a fila y registra un WARNING (una vez por instancia). SQL Server (7.2.0): un `UPDATE … JOIN OPENJSON` por lote, sin tabla temporal; un lote con valores que OPENJSON no convertiría exactos (binarios, `datetime` con zona…) va fila a fila. Una PK `DATETIME`/`SMALLDATETIME` se compara, por las dos vías, con el valor en milisegundos y convertido al tipo de la columna (`CAST(… AS DATETIME)`), como se guardó al insertarlo (9.3.0; antes, con pyodbc y mssql-python, el UPDATE y el DELETE no encontraban las filas cuyos milisegundos no acaban en 0). Ignorado en otros motores | Default `True` |
 | `batch.prefetch_blocks` | `bool` | Prepara el lote siguiente de INSERT y UPDATE en un hilo (cola de 2) mientras se envía el actual. Mismo resultado. 1M filas: SQL Server INSERT −10,6 % / UPDATE −6,2 %, MySQL y MariaDB −2 % a −6 %, Oracle/PostgreSQL/SQLite sin cambio medible | Default `False` |
@@ -73,6 +73,9 @@ flowchart TD
 | `audit.strict` | `bool` | Qué hacer si falla la escritura del CSV de auditoría (fichero abierto en Excel, disco lleno, permisos). `False`: la operación sigue, porque sus datos ya están en la BD; se registra un ERROR con los registros perdidos y se cuentan en `audit_failures`. `True`: se propaga `AuditError`/`OSError`; dentro de `bulk_session` la auditoría se escribe antes del commit y el fallo deshace la sesión. Si lo que falla es el commit, lo ya escrito se cuenta en `audit_uncommitted_records` | Default `False` |
 | `audit.warn_if_disabled` | `bool` | Sin `audit.csv_path` ni `audit.sink`, avisar una vez con un WARNING de que la auditoría está deshabilitada. `ParallelBulkLoader` y `dump` pasan `False` a sus instancias y avisan una sola vez por carga | Default `True` |
 | `execution.strip_strings` | `bool` | Si `True`, quita los espacios de los extremos de las cadenas antes de enviarlas (INSERT, UPDATE, DELETE y SQL generado). `dump` pasa `False` para copiar el origen sin alterarlo | Default `True` |
+| `execution.coerce_to_table` | `bool` | Convierte el **texto** que va a una columna numérica, lógica o de fecha al tipo de la columna, si es exacto (9.5.0). Ver [Texto y tipos de la tabla](#texto-y-tipos-de-la-tabla-950) | Default `True` |
+| `execution.null_markers` | `tuple[str, ...]` | Textos que son NULL en una columna que no es de texto (9.5.0), con `coerce_to_table`. Para un fichero, `DEFAULT_NULL_MARKERS` | Default `()` |
+| `execution.timezone_policy` | `"naive" \| "utc"` | Fechas con zona hacia una columna que no la guarda (9.5.0): la hora local que trae el valor o la hora UTC. Las columnas con zona guardan el instante | Default `"naive"`; otro valor, `ValueError` |
 | `execution.reflect_foreign_keys` | `bool` | Si `True`, la `Table` de `reflect_table` incluye las claves foráneas de la tabla. `BulkCrud` no las usa: con `False` no se leen y la reflexión es más barata (SQL Server: ≈ 32 → 16 ms por tabla). `dump` pasa `False` | Default `True` |
 | `parallel` | `ParallelOptions \| None` | Ejecución paralela de `bulk_*_from_df`: el DataFrame se reparte en particiones disjuntas (INSERT: tramos consecutivos; UPDATE/DELETE: por PK, o `partition_column`, por rangos si es una columna entera o datetime y por hash si no) que carga `ParallelBulkLoader`, una transacción por partición. **Deja de ser atómica.** Ver [carga paralela](#carga-paralela-desde-bulkcrud-v300) | Default `None` (en serie) |
 | `df` | `pd.DataFrame` | Datos fuente | No puede estar vacío; columnas deben coincidir con tabla destino |
@@ -91,8 +94,8 @@ construirse, antes de tocar la BD. `ParallelBulkLoader` recibe los mismos.
 | `BatchOptions` | `chunk_size=None`, `commit_every_n_chunks=None`, `prefetch_blocks=False` |
 | `AuditOptions` | `csv_path=None`, `strict=False`, `sink=None`, `run_id=None`, `warn_if_disabled=True` |
 | `RejectOptions` | `on_error="raise"`, `csv_path=None`, `max_rejects=None` |
-| `ExecutionOptions` | `fast_executemany=True`, `insert_resolver=None`, `insert_via_openjson=True`, `pg_copy_format="auto"`, `insert_via_tuples_oracle=True`, `update_via_staging=True`, `strip_strings=True`, `reflect_foreign_keys=True` |
-| `ParallelOptions` | `mode="manual"`, `max_workers=4`, `partition_column=None`, `min_rows=None`, `disable_constraints=False`, `disable_indexes=False` (v3.2.0; `"all"` desde v3.3.0), `retry=RetryOptions()`, `require_atomic=False` (v4.5.0: `True` fuerza un hilo para que cada `bulk_*_from_df` sea atómico; solo `BulkCrud`, sin `commit_every_n_chunks`) |
+| `ExecutionOptions` | `fast_executemany=True`, `insert_resolver=None`, `insert_via_openjson=True`, `pg_copy_format="auto"`, `insert_via_tuples_oracle=True`, `update_via_staging=True`, `strip_strings=True`, `reflect_foreign_keys=True`, `keep_nan=False`, `coerce_to_table=True`, `null_markers=()`, `timezone_policy="naive"` (estas tres, 9.5.0) |
+| `ParallelOptions` | `mode="manual"`, `max_workers=4`, `partition_column=None`, `min_rows=None`, `disable_constraints=False`, `disable_indexes=False` (v3.2.0; `"all"` desde v3.3.0), `retry=RetryOptions()`, `require_atomic=False` (v4.5.0: `True` fuerza un hilo para que cada `bulk_*_from_df` sea atómico; solo `BulkCrud`, sin `commit_every_n_chunks`), `constraints_journal=None` (9.5.0, ver [carga paralela](bulk_parallel.md)) |
 | `RetryOptions` | `max_retries=0`, `backoff=(0.5, 30.0)`, `retry_on=None` |
 
 ```python
@@ -133,6 +136,34 @@ print(crud.parallel_plan("insert", len(df)).reasons)  # por qué irá en serie o
 crud.bulk_insert_from_df(df, "ventas", generar_sql=False)
 ```
 
+### Texto y tipos de la tabla (9.5.0)
+
+Con `coerce_to_table=True` (por defecto) el tipo lo decide la tabla destino, no el contenido:
+
+| Texto | Columna | Se envía |
+|---|---|---|
+| `"01234"` | `VARCHAR` | `"01234"`: las columnas de texto no se tocan |
+| `"01234"` | `INTEGER` | `1234` |
+| `"1.50"` | `NUMERIC` | `Decimal("1.50")` |
+| `"true"`, `"0"` | `BOOLEAN`, `BIT`, `TINYINT(1)` | verdadero, falso |
+| `"2024-01-02"`, `"2024-01-02T03:04:05.123456+02:00"` | `DATE`, `DATETIME`, `TIMESTAMP` | la fecha |
+| `"1,5"`, `"03/04/2024"`, `"5.5"` hacia `INTEGER` | — | como está: no es exacto o es ambiguo, y decide el motor |
+
+Los valores que ya llegan con su tipo no cambian. Con `coerce_to_table=False`, el texto se envía como hasta 9.4.0.
+
+`read_tabular` e `iter_tabular` leen un CSV (o una hoja de Excel, solo `read_tabular`) sin deducir tipos: `pandas.read_csv`
+convierte `01234` en `1234` y `NA` en nulo antes de que la tabla pueda decidir. Solo la celda vacía es nula.
+
+```python
+from util_bbdd.bulk import DEFAULT_NULL_MARKERS, BulkCrud, iter_tabular
+from util_bbdd.bulk.options import ExecutionOptions
+
+crud = BulkCrud(engine, execution=ExecutionOptions(null_markers=DEFAULT_NULL_MARKERS))
+crud.bulk_insert_from_chunks(iter_tabular("clientes.csv", delimiter=";"), "clientes")
+```
+
+No validan el fichero (tamaño, codificación, separador): si viene de un tercero, compruébalo antes.
+
 ### Vista previa sin escribir (7.1.0)
 
 `crud.preview(df, tabla, operation=..., mapping=None, count_matches=True)` devuelve un `BulkPreview` sin tocar los datos: el mapeo de
@@ -150,6 +181,14 @@ if preview.ok:
 else:
     print([(issue.code, dict(issue.params)) for issue in preview.issues])
 ```
+
+Desde 9.5.0, `preview.unconvertible` da, por columna, cuántos textos no son del tipo de la columna (se enviarán como están
+y lo normal es que el motor los rechace) y `preview.warnings`, los avisos que no impiden la carga:
+`BULK_PREVIEW_TIMEZONE_DROPPED` (`columns`), fechas con zona hacia columnas que no la guardan con `timezone_policy="naive"`.
+Ninguno lleva valores ni cambia `ok` o `fingerprint()`.
+
+`crud.preview_from_chunks(chunks, tabla, operation=...)` (9.5.0) hace lo mismo con un fichero que no cabe en memoria: recorre
+los bloques y suma filas, coincidencias y textos no convertibles. Una clave repetida en dos bloques cuenta dos veces.
 
 Códigos: `BULK_PREVIEW_UNKNOWN_COLUMNS`, `BULK_PREVIEW_MAPPING_NOT_IN_FRAME`, `BULK_PREVIEW_NO_COLUMNS`,
 `BULK_PREVIEW_MISSING_REQUIRED`, `BULK_PREVIEW_NO_PRIMARY_KEY`, `BULK_PREVIEW_MISSING_PRIMARY_KEY`,
@@ -178,6 +217,8 @@ Con `operation="update"`, `update_strategy` (7.2.0) dice qué vía tomará el UP
 - `bulk_insert_from_chunks` retorna `int` (filas insertadas); `bulk_update_from_chunks` y `bulk_delete_from_chunks`, las filas enviadas.
 - El error de un lote lleva una nota (`exc.__notes__`) con la operación, la tabla, el lote (y el chunk en `*_from_chunks`) y las filas de la entrada: `bulk UPDATE en 'items': falló el lote 1 del chunk 3 (filas 4005–4009 de la entrada, base 0)`. El tipo y el mensaje de la excepción no cambian.
 - `sync_pk_sequences` retorna `list[PKSyncResult]`; errores capturados en `PKSyncResult.status="error"`, nunca propagados.
+- Si una columna `datetime64[ns]` tiene nanosegundos, se truncan a microsegundos con un WARNING (9.5.0).
+- Un nombre con punto se busca como `esquema.tabla` y, si no existe, como una tabla con ese nombre entero (9.5.0).
 - Efectos secundarios: filas modificadas en BD, fichero `.sql` opcional, entrada en CSV de auditoría.
 - Auditoría y transacciones: fuera de `bulk_session` cada operación se anota al terminar, con sus datos ya confirmados. Dentro de `bulk_session` (y en `bulk_insert_from_chunks`, que abre la suya) se anota cuando un commit la confirma: al salir del bloque o, con `commit_every_n_chunks`, en el commit periódico. Si la sesión acaba en rollback no queda ninguna fila de auditoría de lo deshecho (se avisa con un WARNING), y reintentar la sesión no la duplica. Con `commit_every_n_chunks`, una operación que falla con parte de sus lotes ya confirmados no se anota; `rows_committed` da esas filas. Las operaciones con `generar_sql=True` no tocan la BD y se anotan al momento.
 
@@ -219,8 +260,8 @@ crud.bulk_insert_from_df(df, "ventas", generar_sql=False, on_progress=print, can
 
 **Aislamiento de filas (`on_error="isolate"`), límites:**
 
-- Solo se aíslan `IntegrityError` y `DataError`. Un error estructural (columna inexistente, permisos, sintaxis) se propaga: aislarlo rechazaría todas las filas.
-- Algunos drivers no clasifican el valor demasiado largo como `DataError` y entonces la operación falla como sin aislamiento: SQL Server con pyodbc y `fast_executemany` (`ProgrammingError` en el cliente) y con pymssql (2628 como `OperationalError`). PK duplicada y FK sí se aíslan en los 6 motores.
+- Se aíslan `IntegrityError` y `DataError` y, desde 9.5.0, los errores de fila que el driver da con otra clase: 1292 (fecha o número incorrecto), 3819 y 4025 (`CHECK`) en MySQL/MariaDB; 220 y 8115 (desbordamiento) y 2628 (texto demasiado largo) en SQL Server. Un error estructural (columna inexistente, permisos, sintaxis) se propaga: aislarlo rechazaría todas las filas.
+- Algunos drivers no clasifican el valor demasiado largo como `DataError` y entonces la operación falla como sin aislamiento: SQL Server con pyodbc y `fast_executemany` (`ProgrammingError` en el cliente, sin número). PK duplicada y FK sí se aíslan en los 6 motores.
 - **Oracle con oracledb** aísla con `batcherrors`: un envío por lote, sin bisección; el driver aplica las filas buenas y devuelve las erróneas con su posición. Así se aíslan también el valor demasiado largo (ORA-12899), NOT NULL (ORA-01400) y la precisión (ORA-01438). La columna `error` del CSV es `DatabaseError: ORA-xxxxx: …`. Excepción: en un UPDATE con alguna columna LOB (`Text`, `LargeBinary`, `JSON`, CLOB/BLOB) o `String` de más de 4000 caracteres (`VARCHAR2` largo con `MAX_STRING_SIZE=EXTENDED`) se usa la bisección, porque oracledb en modo thin (comprobado en 4.0.1, 4.0.2 y 26.0.1) da ORA-03106 con `batcherrors`, un bind LOB de más de 8000 caracteres y una fila mala (el INSERT no falla); ahí el demasiado largo sigue sin aislarse. Si `max_rejects` se supera dentro de un lote, se reenvía sin `batcherrors` y llega el error real del driver. Un lote de una sola fila (una tabla de una fila o el último lote de una carga, como 5 001 filas en lotes de 5 000) también se aísla desde 4.4.0; antes SQLAlchemy lo enviaba con `execute`, sin `batcherrors`, y la fila errónea (p. ej. la PK duplicada, ORA-00001) hacía fallar la operación.
 - Si casi todas las filas fallan (p. ej. recargar datos ya cargados), la bisección acaba enviando fila a fila: usar `max_rejects`.
 - La auditoría registra las filas aplicadas (enviadas − rechazadas).
@@ -229,6 +270,7 @@ crud.bulk_insert_from_df(df, "ventas", generar_sql=False, on_progress=print, can
 - Con la misma PK repetida en un lote, aislar puede cambiar cuál de las filas se aplica.
 - En SQLite (pysqlite), si la transacción aún no ha empezado se emite `BEGIN` antes del primer SAVEPOINT; si no, el `RELEASE` del SAVEPOINT confirmaba el lote fuera de la sesión.
 - SQLite con `sqlite3` en `autocommit=True` (`connect_args={"autocommit": True}`): `ValueError` antes de enviar nada, porque no hay transacción que proteja los SAVEPOINT (las filas no se confirmaban y la BD quedaba bloqueada). El modo `isolation_level="AUTOCOMMIT"` de SQLAlchemy funciona.
+- SQL Server, texto que no se puede convertir a fecha o número (241, 245 y 8114): el servidor deshace la transacción entera y no se puede aislar la fila; la operación falla. `BulkCrud.preview` los cuenta antes en `unconvertible`.
 - SQL Server con `XACT_ABORT ON`: el primer error de datos deshace la transacción entera y no se puede aislar; llega ese error (`IntegrityError`/`DataError`) con una nota que lo explica, y no se aplica nada. Sin filas malas la carga funciona.
 - El CSV de rechazos se escribe con el mismo lock por ruta que la auditoría (entre hilos de un proceso, no entre procesos). Si ya existe con otra cabecera, se aparta como `<nombre>.invalid-<fecha>.csv` con un WARNING y se empieza uno nuevo.
 
