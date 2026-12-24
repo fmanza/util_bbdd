@@ -1,4 +1,4 @@
-# Traspaso — util_bbdd y util_bbdd_web (2026-12-23)
+# Traspaso — util_bbdd y util_bbdd_web (2026-12-24)
 
 Estado de los dos proyectos al traspasarlos y qué queda pendiente. Detalle de cada trabajo: su sesión en
 `.ai/sessions/` (índice en `.ai/sessions/INDEX.md`). Este documento no contiene credenciales.
@@ -8,20 +8,20 @@ Estado de los dos proyectos al traspasarlos y qué queda pendiente. Detalle de c
 | | util_bbdd (librería) | util_bbdd_web (web) |
 |---|---|---|
 | Ruta local | `c:\Desarrollo\python\libs\util_bbdd` | `c:\Desarrollo\python\libs\util_bbdd_web` |
-| Última versión | **10.0.1** (2026-12-24): tag `v10.0.1`; release de GitHub con wheel, `.sha256` y ZIP de documentación | **3.13.1** (2026-12-23): tag `v3.13.1` (`c6880e7`); fija util_bbdd 9.9.1 |
-| Ramas | `main` y `develop` = 10.0.1 | `main` y `develop` = 3.13.1 |
+| Última versión | **10.0.1** (2026-12-24): tag `v10.0.1`; release de GitHub con wheel, `.sha256` y ZIP de documentación | **3.18.0** (2026-12-24): tag `v3.18.0` (`72a49fd`); fija util_bbdd 10.0.1 |
+| Ramas | `main` y `develop` = 10.0.1 | `main` y `develop` = 3.18.0 |
 | Trabajo a medias | Ninguno | Ninguno |
 
-**Despliegue local de la web**: 3.13.1 con `docker-compose.yml` del propio repositorio (`UBW_TAG=3.13.1` en `.env`,
+**Despliegue local de la web**: 3.18.0 con `docker-compose.yml` del propio repositorio (`UBW_TAG=3.18.0` en `.env`,
 contenedores `util_bbdd_web-web-1` y `util_bbdd_web-worker-1`), en `http://127.0.0.1:8080`, con Oracle thick y la BD en
 la revisión `0023`. Topes de memoria: `web` 2 GB y `worker` 4 GB.
 
-Copia previa, de la 3.13.0 (revisión `0023`): `/data/backups/ubw-backup-20261223T121306Z` (volumen `data`), verificada.
-Vuelta atrás: la 3.13.1 no tiene migración, así que basta `UBW_TAG=3.13.0` y `docker compose up -d --no-build`; se
-conservan las imágenes 3.13.0 y 3.8.1. Ojo: la 3.13.0 lleva util_bbdd 9.9.0, con el fallo del volcado en Oracle 11. Si
-solo falla `forkserver`: `UBW_WORKER_START_METHOD=spawn` (jobs) o `UBW_ISOLATED_START_METHOD=spawn` (tareas de la API).
+Copia previa, de la 3.17.0 (revisión `0023`): `/data/backups/ubw-backup-20261224T094202Z` (volumen `data`), verificada.
+Vuelta atrás: de la 3.13.1 a la 3.18.0 no hay migraciones, así que basta `UBW_TAG=3.17.0` y
+`docker compose up -d --no-build`; se conservan las imágenes 3.17.0 y 3.13.1. Si solo falla `forkserver`:
+`UBW_WORKER_START_METHOD=spawn` (jobs) o `UBW_ISOLATED_START_METHOD=spawn` (tareas de la API).
 
-`/data/backups` guarda 5 copias y ocupa 16G (2026-12-23): no se borran solas; revísalas antes de borrar.
+`/data/backups` guarda 7 copias y ocupa 24G (2026-12-24): no se borran solas; revísalas antes de borrar.
 
 ## 2. Por dónde empezar
 
@@ -37,8 +37,8 @@ solo falla `forkserver`: `UBW_WORKER_START_METHOD=spawn` (jobs) o `UBW_ISOLATED_
 | # | Qué | Repositorio | Estado | Dónde |
 |---|---|---|---|---|
 | 1 | Etiquetas antiguas: `v0.35.3`, `v1.2.0`, `v2.0.0` y `v2.1.0` solo están en local (sus commits sí están en `develop`), y `v0.18.1` apunta a un commit distinto en local y en GitHub | librería | Sin decidir; no mover la publicada | — |
-| 2 | Lectura consistente entre tablas en el volcado, filtros en listados largos y descargas de Excel | los dos | Planes aprobados el 2026-12-23. El tema 1 está en la 9.9.2 y la parte de librería del 2, en la 9.10.0. La parte de librería del 4 está en la 10.0.0. Quedan la web 3.14.0 (H10 y H11), el tema 3 y la web del 4, en ese orden | `.ai/sessions/2026-12-23-plan-ficheros-consistencia-listados-excel/` |
-| 3 | Aplicar migraciones: claves a tablas que faltan, deshacer, crear la base, y charset y collation | los dos | Librería en la 10.0.0. Queda la web (W1 a W8) | `.ai/sessions/2026-12-23-plan-migrate-destino-fallos/` |
+| 2 | Dependencias de la web: revisar qué se puede subir | web | Plan listo el 2026-12-24, pendiente de aprobar | Incidencia 24 de `util_bbdd_web` |
+| 3 | Prueba inestable de la web, tabla «Primeras filas» en el móvil, `_create_flat_sheet` sin uso y ejemplo `migrate_oracle_mariadb.py` en Oracle 11 | los dos | PLAN y AUDIT_PLAN listos el 2026-12-24, pendientes de aprobar | — |
 
 **Límite conocido, sin trabajo previsto**: en Oracle RAC, si origen y destino entran por nodos distintos, la protección
 del volcado sobre la misma tabla (`dump/_same_server.py`) no actuaría. Deducido del código, sin probar. El responsable
@@ -50,8 +50,12 @@ DDL, documentación y comparación en Oracle 11 con la imagen `gvenzl/oracle-xe:
 
 **Cerrados desde el traspaso anterior**:
 
-- Lectura consistente entre tablas en el volcado, parte de la librería: 9.10.0 (ADR-007). La web todavía no la ofrece.
-- División de los siete ficheros grandes de la librería: 9.9.2, sin cambios de comportamiento. La web sigue en la 9.9.1.
+- Texto demasiado largo en SQL Server con `on_error="isolate"`: librería 10.0.1 y web 3.17.1.
+- Plan de ficheros grandes, lectura consistente, listados y Excel: librería 9.9.2, 9.10.0 y 10.0.0; web 3.14.0 (lectura
+  consistente), 3.16.0 (listados) y 3.17.0 (Excel). `.ai/sessions/2026-12-23-plan-ficheros-consistencia-listados-excel/`.
+- Aplicar migraciones (base de destino, deshacer, borrar lo creado): librería 10.0.0 y web 3.15.0.
+  `.ai/sessions/2026-12-23-plan-migrate-destino-fallos/`.
+- Avisos de la migración y del volcado en el idioma de la interfaz: web 3.18.0.
 - Plan de correcciones por módulo (bulk, dump, migrate, comparar, doc): librería 9.5.0 a 9.9.0 y web 3.9.0 a 3.13.0.
   `.ai/sessions/2026-12-22-plan-correcciones-modulos/`.
 - Volcado en Oracle 11 sobre el mismo schema, que vaciaba el origen (9.6.0 a 9.9.0): corregido en la 9.9.1 y en la web

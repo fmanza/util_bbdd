@@ -12,7 +12,7 @@
 - Ampliación: crear la base con charset y collation. Probado en MariaDB, MySQL, PostgreSQL y SQL Server, con usuarios con y sin permiso.
 - Segunda ampliación: charset y collation de las tablas. Probado en MariaDB, MySQL, PostgreSQL, SQL Server y Oracle, y en el planificador de la librería.
 - PLAN y AUDIT_PLAN se cerraron sin cambiar código.
-- IMPLEMENT de la librería (L1 a L11): F0 en rojo; claves externas y causa real (L2, L3, L5); omitir claves y resultado completo (L4, L7); `undo` (L6); bases del servidor y creación (L1, L8); charset y collation opcionales y comprobados (L9, L10); documentación (L11). La web (W1 a W8) no está hecha.
+- IMPLEMENT de la librería (L1 a L11): F0 en rojo; claves externas y causa real (L2, L3, L5); omitir claves y resultado completo (L4, L7); `undo` (L6); bases del servidor y creación (L1, L8); charset y collation opcionales y comprobados (L9, L10); documentación (L11). La web se hizo después, en la 3.15.0.
 - Medido en `check_target` con 300 tablas (mediana, antes → ahora). Claves externas: MySQL 7,5 → 10,4 ms; MariaDB 5,7 → 7,4; PostgreSQL 6,6 → 12,5; SQL Server 7,3 → 9,6; Oracle 9,8 → 12,5. Sin claves externas no lee más.
 - Medido con `validate_objects=True`, coste de charset y claves largas: MySQL +4,8 ms; MariaDB +8,4; PostgreSQL +0,5; SQL Server +10,3; Oracle +3,8.
 - Revisión de seguridad del borrado y de la creación: sin hallazgos que corregir. Límites aceptados y documentados en la guía: vista sustituida, vistas ajenas inválidas, ventana mínima en Oracle, filas ocultas por políticas en SQL Server y Oracle.
@@ -47,4 +47,4 @@
 
 ## Veredicto
 
-GO en la librería: publicada en la 10.0.0. Decisiones contestadas (ver 02_AUDIT_PLAN.md). La versión pasa a ser la 10.0.0 por M-11. Pendiente: la web (W1 a W8), con «Deshacer» marcado por defecto (M-5).
+GO en la librería: publicada en la 10.0.0. Decisiones contestadas (ver 02_AUDIT_PLAN.md). La versión pasa a ser la 10.0.0 por M-11. La web está en la 3.15.0 (2026-12-23).

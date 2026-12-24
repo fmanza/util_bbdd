@@ -189,7 +189,7 @@ en `zensical.toml`, sin `mkdocs.yml` ni plugins de MkDocs; el ZIP offline lo hac
 
 ## Próximos pasos
 
-**Tras v10.0.1** (2026-12-24): falta que la web la fije para que llegue el arreglo de SQL Server.
+**Tras v10.0.1** (2026-12-24): la web la fija desde la 3.17.1; publicada la 3.18.0. Terminados los planes de `2026-12-23-plan-ficheros-consistencia-listados-excel` y `2026-12-23-plan-migrate-destino-fallos`. Pendientes, en `HANDOFF.md`.
 
 **Tras v10.0.0** (2026-12-23, PR #58): sigue la web: 3.15.0 (migraciones, W1 a W8) y Excel (E7 a E9 de `2026-12-23-plan-ficheros-consistencia-listados-excel`), con el Excel del plan siempre generado.
 
