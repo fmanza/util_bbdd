@@ -128,9 +128,7 @@ class TestDocGenerators:
         assert ws is not None
         generator = ExcelGenerator(database="db", headers={})
 
-        generator._process_table(
-            ws, 1, "=tabla\x0b", "comentario\x00", "utf8\x1b", cast(Any, object()), [], [False, False]
-        )
+        generator._process_table(ws, 1, "=tabla\x0b", "comentario\x00", "utf8\x1b", cast(Any, object()), [False, False])
         wb.save(tmp_path / "doc.xlsx")
 
         values = [c.value for c in _all_cells(tmp_path / "doc.xlsx") if c.value]

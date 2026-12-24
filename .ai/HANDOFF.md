@@ -36,9 +36,9 @@ Vuelta atrás: de la 3.13.1 a la 3.18.0 no hay migraciones, así que basta `UBW_
 
 | # | Qué | Repositorio | Estado | Dónde |
 |---|---|---|---|---|
-| 1 | Etiquetas antiguas: `v0.35.3`, `v1.2.0`, `v2.0.0` y `v2.1.0` solo están en local (sus commits sí están en `develop`), y `v0.18.1` apunta a un commit distinto en local y en GitHub | librería | Sin decidir; no mover la publicada | — |
+| 1 | Etiquetas antiguas: `v0.35.3`, `v1.2.0`, `v2.0.0` y `v2.1.0` solo están en local (sus commits sí están en `develop`) | librería | Decidido el 2026-12-24: se quedan en local, sin publicar. Subirlas de una en una crearía releases. La `v0.18.1` local ya coincide con la de GitHub (`3468c104`) | — |
 | 2 | Dependencias de la web: revisar qué se puede subir | web | Plan listo el 2026-12-24, pendiente de aprobar | Incidencia 24 de `util_bbdd_web` |
-| 3 | Prueba inestable de la web, tabla «Primeras filas» en el móvil, `_create_flat_sheet` sin uso y ejemplo `migrate_oracle_mariadb.py` en Oracle 11 | los dos | PLAN y AUDIT_PLAN listos el 2026-12-24, pendientes de aprobar | — |
+| 3 | Prueba inestable de la web, tabla «Primeras filas» en el móvil, `_create_flat_sheet` sin uso y ejemplo `migrate_oracle_mariadb.py` en Oracle 11 | los dos | Aprobado e implementado el 2026-12-24, sin publicar (web 3.18.1 y librería 10.0.2) | `util_bbdd_web/.ai/sessions/2026-12-24-plan-resto-pendientes/` |
 
 **Límite conocido, sin trabajo previsto**: en Oracle RAC, si origen y destino entran por nodos distintos, la protección
 del volcado sobre la misma tabla (`dump/_same_server.py`) no actuaría. Deducido del código, sin probar. El responsable
@@ -46,7 +46,7 @@ indicó el 2026-12-23 que RAC no se usará por el momento.
 
 **Probado el 2026-12-24** (antes, sin probar): Oracle por TCPS; el driver `mssql_python` 1.19.0 en volcado y carga masiva; y
 DDL, documentación y comparación en Oracle 11 con la imagen `gvenzl/oracle-xe:11.2.0.2-full` (la reducida da
-`ORA-39212`). Sigue sin probar el ejemplo `migrate_oracle_mariadb.py` en Oracle 11: conecta en modo thin.
+`ORA-39212`). También el ejemplo `migrate_oracle_mariadb.py` en Oracle 11 (imagen reducida), en modo thick desde la URL.
 
 **Cerrados desde el traspaso anterior**:
 

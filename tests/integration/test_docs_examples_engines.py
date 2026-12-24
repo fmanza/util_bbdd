@@ -328,7 +328,8 @@ def test_migrate_oracle_mariadb(tmp_path: Path) -> None:
             admin,
             [
                 *drop,
-                f'CREATE USER {user} IDENTIFIED BY "{password}" QUOTA UNLIMITED ON USERS',
+                # Oracle 11 XE: sin DEFAULT TABLESPACE las tablas irían a SYSTEM, sin cuota (ORA-01950)
+                f'CREATE USER {user} IDENTIFIED BY "{password}" DEFAULT TABLESPACE USERS QUOTA UNLIMITED ON USERS',
                 f"GRANT CREATE SESSION TO {user}",
                 f"CREATE TABLE {user}.ZZ_EX_CLIENTES (ID NUMBER(10) PRIMARY KEY, NOMBRE VARCHAR2(50) NOT NULL)",
                 f"CREATE TABLE {user}.ZZ_EX_PEDIDOS (ID NUMBER(10) PRIMARY KEY, "

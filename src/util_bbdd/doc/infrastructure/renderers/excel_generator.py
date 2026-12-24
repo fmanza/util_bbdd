@@ -123,9 +123,8 @@ class ExcelGenerator:
             data_provider=data_provider,
         )
 
-        data_flat: list[list[Any]] = []
-        fila = self._build_overview_sections(ws1, fila, tables, views, routines, data_provider, data_flat, config)
-        self._create_supplementary_sheets(wb, data_flat, tables, routines, data_provider, config)
+        fila = self._build_overview_sections(ws1, fila, tables, views, routines, data_provider, config)
+        self._create_supplementary_sheets(wb, tables, routines, data_provider, config)
 
         template_path: Any = config.get("template_path")
         if template_path is not None:
@@ -167,7 +166,6 @@ class ExcelGenerator:
         views: list[tuple[Any, ...]],
         routines: list[tuple[Any, ...]],
         data_provider: DocumentationManagerPort,
-        data_flat: list[Any],
         config: dict[str, Any],
     ) -> int:
         """Construye todas las secciones de descripción general del documento."""
@@ -177,7 +175,6 @@ class ExcelGenerator:
                 fila=fila,
                 tables=tables,
                 data_provider=data_provider,
-                data_flat=data_flat,
                 section_flags=config["table_section_flags"],
             )
         if config["include_views"]:
@@ -206,7 +203,6 @@ class ExcelGenerator:
     def _create_supplementary_sheets(
         self,
         wb: Workbook,
-        data_flat: list[Any],
         tables: list[tuple[Any, ...]],
         routines: list[tuple[Any, ...]],
         data_provider: DocumentationManagerPort,
@@ -264,7 +260,6 @@ class ExcelGenerator:
         fila: int,
         tables: list[tuple[Any, ...]],
         data_provider: DocumentationManagerPort,
-        data_flat: list[Any],
         section_flags: list[bool],
     ) -> int:
         """Agrega el bloque de tablas al documento Excel."""
@@ -289,7 +284,6 @@ class ExcelGenerator:
                 comentario,
                 charset_collation,
                 data_provider,
-                data_flat,
                 section_flags,
             )
             self._table_progress.done(tabla)
@@ -583,7 +577,6 @@ class ExcelGenerator:
         comentario: str,
         charset_collation: str | None,
         data_provider: DocumentationManagerPort,
-        data_flat: list[Any],
         table_section_flags: list[bool],
     ) -> int:
         """Procesa la información de una tabla individual."""
@@ -603,9 +596,7 @@ class ExcelGenerator:
 
         # Columnas
         if table_section_flags[1]:
-            fila = self._add_columns_section(
-                ws, fila, tabla, comentario, data_provider, data_flat, create_excel_table=False
-            )
+            fila = self._add_columns_section(ws, fila, tabla, data_provider, create_excel_table=False)
 
         return fila
 
@@ -733,15 +724,11 @@ class ExcelGenerator:
 
         if view_section_flags[1]:
             try:
-                # Crear lista temporal para data_flat (no se usa para vistas)
-                data_flat_tmp: list[Any] = []
                 fila = self._add_columns_section(
                     ws,
                     fila,
                     vista,
-                    comentario,
                     data_provider,
-                    data_flat_tmp,
                     create_excel_table=False,
                 )
             except DatabaseException:
@@ -778,9 +765,7 @@ class ExcelGenerator:
         ws: Worksheet,
         fila: int,
         tabla: str,
-        comentario: str,
         data_provider: DocumentationManagerPort,
-        data_flat: list[Any],
         create_excel_table: bool = True,
     ) -> int:
         """Agrega la sección de Columnas a la hoja Excel."""
@@ -803,7 +788,6 @@ class ExcelGenerator:
         for col in columnas:
             row = GeneratorTabularRuntime.build_flat_base_data(col)
             ws.append(row)
-            data_flat.append([tabla, comentario if comentario else ""] + row)
 
         if create_excel_table:
             self._apply_table_style_to_range(
@@ -852,27 +836,6 @@ class ExcelGenerator:
         """Negrita en las celdas de la cabecera, sin crear las del resto de la fila (DOC-12)."""
         for column in range(1, column_count + 1):
             ws.cell(row=row, column=column).font = Font(bold=True)
-
-    def _create_flat_sheet(self, wb: Workbook, data_flat: list[Any]) -> None:
-        """Crea la hoja plana con todas las columnas (MariaDB)."""
-        ws2 = wb.create_sheet(self._tr.t("doc.sheet.columns"))
-        headers = self.headers["FLAT"]
-        ws2.append(headers)
-
-        # Poner en negrita la cabecera
-        for cell in ws2[1]:
-            cell.font = Font(bold=True)
-
-        for row in data_flat:
-            ws2.append(row)
-
-        self._apply_table_style_to_range(
-            ws=ws2,
-            start_row=1,
-            end_row=ws2.max_row,
-            column_count=len(headers),
-            prefix="Flat",
-        )
 
     def _create_enriched_sheet(
         self, wb: Workbook, data_provider: DocumentationManagerPort, tables: list[tuple[Any, ...]]

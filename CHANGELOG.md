@@ -7,6 +7,16 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- **Ejemplo `migrate_oracle_mariadb`**: la página explica cómo usarlo con Oracle 11 (modo thick desde la URL). Probado en
+  Oracle 11.2 XE con Instant Client 19c.
+
+### Removed
+
+- Código privado sin uso del generador Excel de `doc`: `_create_flat_sheet` y la lista de columnas que solo leía ella. El
+  Excel generado no cambia.
+
 ## [10.0.1] - 2026-12-24
 
 PATCH. `bulk`: corrección para SQL Server. Sin cambios en la API.
