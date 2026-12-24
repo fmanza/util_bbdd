@@ -844,16 +844,6 @@ class HtmlGenerator:
             for key, (_label, count) in zip(keys, summary_rows, strict=True)
         ]
 
-    def _summarize_storage_entries(self, storage_entries: list[dict[str, str]]) -> dict[str, int]:
-        """Resume el inventario de almacenamiento a partir de las entradas renderizadas."""
-        total_rows: int = 0
-        for entry in storage_entries:
-            try:
-                total_rows += int(str(entry.get("total_rows", "0") or "0"))
-            except ValueError:
-                continue
-        return {"total_rows": total_rows}
-
     def _get_default_content_path(
         self,
         tables_index: list[dict[str, str]],

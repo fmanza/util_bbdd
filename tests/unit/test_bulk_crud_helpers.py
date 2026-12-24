@@ -239,16 +239,23 @@ def test_actualizar_df_aligns_columns_with_reflected_table(
 
 @pytest.mark.parametrize("dialect_name", ["mysql", "mariadb"])
 def test_reflect_table_mysql_mariadb_preserves_table_name_case(dialect_name: str) -> None:
-    """Mismo criterio que arriba, para el nombre de tabla pasado a Table(...,
-    autoload_with=...): no se fuerza a mayúsculas, se preserva tal cual llega."""
+    """Mismo criterio que arriba, para el nombre de la tabla que se refleja: no se fuerza a mayúsculas, se preserva tal
+    cual llega.
+
+    Se sustituye la reflexión: ``sa.inspect()`` sobre un MagicMock solo funciona si otro test importó antes
+    ``sqlalchemy.orm`` (registra un inspector para ``object``) y el test dependía del orden.
+    """
     engine = MagicMock()
     engine.dialect.name = dialect_name
     manager = BulkCrud(engine=engine)
 
-    with patch("util_bbdd.bulk.crud.Table") as table_cls:
+    with patch("util_bbdd.bulk.crud.reflect_table") as reflect:
         manager.reflect_table("MyTable")
 
-    assert table_cls.call_args.args[0] == "MyTable"
+    reflect.assert_called_once()
+    reflected = reflect.call_args.args[1]
+    assert reflected.name == "MyTable"
+    assert reflected.schema is None
 
 
 @pytest.mark.parametrize("dialect_name", ["mysql", "mariadb"])
@@ -257,11 +264,13 @@ def test_reflect_table_mysql_mariadb_preserves_case_with_schema(dialect_name: st
     engine.dialect.name = dialect_name
     manager = BulkCrud(engine=engine)
 
-    with patch("util_bbdd.bulk.crud.Table") as table_cls:
+    with patch("util_bbdd.bulk.crud.reflect_table") as reflect:
         manager.reflect_table("MySchema.MyTable")
 
-    assert table_cls.call_args.args[0] == "MyTable"
-    assert table_cls.call_args.kwargs["schema"] == "MySchema"
+    reflect.assert_called_once()
+    reflected = reflect.call_args.args[1]
+    assert reflected.name == "MyTable"
+    assert reflected.schema == "MySchema"
 
 
 def test_format_param_value_handles_supported_types(sqlite_bulk_manager: BulkCrud) -> None:
