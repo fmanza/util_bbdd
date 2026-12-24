@@ -129,6 +129,7 @@ faltar en uno de ellos: compruébala con `exc.params.get(...)`).
 | `DUMP_ROW_COUNT_MODE_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.dump._models` |
 | `DUMP_SAME_SOURCE_AND_TARGET` | `DumpError` | `tables` | `util_bbdd.dump.orchestrator` |
 | `DUMP_SERVER_SIDE_COPY_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.dump._models` |
+| `DUMP_SOURCE_TABLES_NOT_FOUND` | `DumpError` | `tables` | `util_bbdd.dump._catalog` |
 | `DUMP_TABLES_AND_TABLE_FILTER` | `InvalidArgumentError` | — | `util_bbdd.dump._models` |
 | `DUMP_TABLE_FILTER_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.dump._models` |
 | `DUMP_TARGET_COLLISION` | `DumpError` | `tables`, `target` | `util_bbdd.dump._planning` |

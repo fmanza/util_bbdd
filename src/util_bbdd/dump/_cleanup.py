@@ -6,12 +6,14 @@ Separado de ``orchestrator`` en 9.9.2 (división de ficheros grandes) sin cambio
 from __future__ import annotations
 
 import logging
+import re
 
 from typing import Any
 
 from sqlalchemy import Inspector, literal, select, text
 from sqlalchemy.exc import SQLAlchemyError
 
+from ..metadata import facts
 from ..metadata.reflection import table_names
 from ._fk_graph import FkEdges, outside_children, referred_tables
 from ._models import DumpConfig
@@ -19,6 +21,10 @@ from ._sql_utils import error_message, quote_table
 
 # Mismo logger que antes de separar este código de ``orchestrator``: los registros no cambian de nombre.
 _log = logging.getLogger("util_bbdd.dump.orchestrator")
+
+
+#: El motor rechaza el ``TRUNCATE`` porque hay una FK hacia la tabla: SQL Server 4712 y Oracle ORA-02266.
+_REFERENCED_BY_FK = re.compile(r"\b4712\b|ORA-02266")
 
 
 def not_truncatable_together(tables: list[str], fk_edges: FkEdges) -> set[str]:
@@ -50,6 +56,9 @@ class TargetCleaner:
         self._dst_insp = dst_insp
         self._target_fk_edges = fk_edges
         self.errors: dict[str, str] = {}
+        self._inside: set[str] = set()
+        self._emptied: set[str] = set()  # ya tratadas: vacías o en ``errors``
+        self._delete_rules: list[facts.ForeignKeyDeleteRule] | None = None
 
     def clean(self, reversed_order: list[str], skip: set[str]) -> None:
         """Borra o trunca las tablas destino antes de cargar.
@@ -63,7 +72,8 @@ class TargetCleaner:
         Para otros motores: TRUNCATE TABLE siempre.
 
         Una tabla que no se pudo vaciar y tiene filas queda en ``errors`` y no se carga (D-3, 9.6.0): cargarla
-        duplicaba filas o chocaba con las que había.
+        duplicaba filas o chocaba con las que había. Tampoco se vacía ni se carga si el ``DELETE`` cambiaría filas de
+        una tabla que no se vuelca (DP-1, 10.1.0): ver :meth:`_delete_blocked_by`.
         """
         cfg = self._cfg
         dialect = cfg.target_engine.dialect.name
@@ -71,30 +81,130 @@ class TargetCleaner:
             self._get_dst_fk_referenced_tables(cfg.target_schema) if dialect == "mssql" else frozenset()
         )
         tables = [t for t in reversed_order if t not in skip]
+        self._inside = {t.lower() for t in tables}
+        self._emptied = set()
         with cfg.target_engine.connect() as conn:
             if dialect == "postgresql" and len(tables) > 1:
                 blocked = not_truncatable_together(tables, self._target_fk_edges)
                 together = [t for t in tables if t not in blocked]
                 if len(together) > 1 and self._truncate_together(conn, together):
                     tables = [t for t in tables if t in blocked]
+            if dialect in ("mssql", "oracle", "sqlite"):
+                tables = self._children_first(conn, tables)
             for table in tables:
                 # SQLite no tiene TRUNCATE TABLE: fallaba con un WARNING, el destino no se limpiaba y la carga chocaba
                 # con las PK existentes (o duplicaba filas en tablas sin PK).
                 use_delete = dialect == "sqlite" or (dialect == "mssql" and table.lower() in mssql_referenced)
                 self._cleanup_table(conn, table, cfg.target_schema, use_delete, dialect)
+                self._emptied.add(table.lower())
 
     def _cleanup_failed(self, conn: Any, table: str, quoted: str, exc: SQLAlchemyError) -> None:
         """Anota que ``table`` no se pudo vaciar, salvo que ya estuviera vacía."""
-        try:
-            has_rows = conn.execute(select(literal(1)).select_from(text(quoted)).limit(1)).first() is not None
-        except SQLAlchemyError:
-            has_rows = True
-        conn.rollback()
-        if not has_rows:
+        self._not_emptied(conn, table, quoted, error_message(exc))
+
+    def _not_emptied(self, conn: Any, table: str, quoted: str, reason: str) -> None:
+        if not self._has_rows(conn, quoted):
             _log.debug("'%s' no se pudo vaciar, pero no tenía filas.", table)
             return
-        self.errors[table] = error_message(exc)
-        _log.warning("No se pudo vaciar '%s': no se carga. %s", table, error_message(exc))
+        self.errors[table] = reason
+        _log.warning("No se pudo vaciar '%s': no se carga. %s", table, reason)
+
+    @staticmethod
+    def _has_rows(conn: Any, quoted: str) -> bool:
+        """Si la tabla tiene filas; ``True`` si no se puede leer."""
+        try:
+            return conn.execute(select(literal(1)).select_from(text(quoted)).limit(1)).first() is not None
+        except SQLAlchemyError:
+            return True
+        finally:
+            conn.rollback()
+
+    def _delete_blocked_by(self, conn: Any, table: str, truncate_error: SQLAlchemyError | None = None) -> str | None:
+        """Por qué no se puede vaciar ``table`` con ``DELETE`` sin cambiar otra tabla; ``None`` si se puede (DP-1).
+
+        Con ``ON DELETE CASCADE``, ``SET NULL`` o ``SET DEFAULT``, el ``DELETE`` borraba o modificaba sin avisar las
+        filas de una hija que no se vuelca. Cuentan también las del volcado que no se pudieron vaciar.
+        """
+        try:
+            rules = self._rules(conn)
+        except SQLAlchemyError as exc:
+            return f"no se pudo comprobar si vaciarla cambia otras tablas: {error_message(exc)}"
+        if truncate_error is not None and _REFERENCED_BY_FK.search(
+            str(getattr(truncate_error, "orig", None) or truncate_error)
+        ):
+            # Oracle solo rechaza el TRUNCATE por una FK activa; SQL Server, también por una desactivada.
+            any_state = self._cfg.target_engine.dialect.name != "oracle"
+            if not any(rule.enabled or any_state for rule in rules if self._references(rule, table)):
+                return "la referencia por FK una tabla que este usuario no ve, y vaciarla podría cambiar sus filas"
+        changed = self._children_changed(conn, table, set())
+        if not changed:
+            return None
+        return (
+            f"vaciarla cambiaría filas de tablas que no se vuelcan o no se han podido vaciar: "
+            f"{', '.join(sorted(changed))}. Inclúyelas en el volcado"
+        )
+
+    def _rules(self, conn: Any) -> list[facts.ForeignKeyDeleteRule]:
+        """Reglas ``ON DELETE`` del destino, leídas una vez."""
+        if self._delete_rules is None:
+            try:
+                self._delete_rules = facts.fk_delete_rules(conn, self._cfg.target_schema)
+            finally:
+                conn.rollback()
+        return self._delete_rules
+
+    @staticmethod
+    def _references(rule: facts.ForeignKeyDeleteRule, table: str) -> bool:
+        """Si es una FK hacia ``table`` desde otra tabla."""
+        parent = table.lower()
+        return rule.parent.lower() == parent and not (rule.same_schema and rule.child.lower() == parent)
+
+    def _children_changed(self, conn: Any, table: str, visited: set[str]) -> set[str]:
+        """Tablas con filas que cambiaría un ``DELETE`` de ``table`` y que no se van a cargar después.
+
+        Una hija del volcado que aún no se ha vaciado (ciclos de FK) arrastraría a las suyas: se sigue la cadena.
+        """
+        visited.add(table.lower())
+        failed = {name.lower() for name in self.errors}
+        changed: set[str] = set()
+        for rule in self._rules(conn):
+            if not rule.changes_child or not self._references(rule, table):
+                continue
+            child = rule.child.lower()
+            if rule.same_schema and child in self._inside and child not in failed:
+                if child not in self._emptied and child not in visited:
+                    changed |= self._children_changed(conn, rule.child, visited)
+                continue
+            if self._has_rows(conn, quote_table(rule.child, rule.child_schema, self._cfg.target_engine)):
+                name = rule.child if rule.same_schema else f"{rule.child_schema}.{rule.child}"
+                changed.add(f"{name} (ON DELETE {rule.rule})")
+        return changed
+
+    def _children_first(self, conn: Any, tables: list[str]) -> list[str]:
+        """``tables`` con las hijas delante según las FK del **destino**; el orden recibido sale de las del origen."""
+        try:
+            rules = [rule for rule in self._rules(conn) if rule.same_schema and rule.enabled]
+        except SQLAlchemyError as exc:
+            _log.warning("No se pudieron leer las FK del destino: %s", error_message(exc))
+            return tables
+        children: dict[str, list[str]] = {}
+        for rule in rules:
+            children.setdefault(rule.parent.lower(), []).append(rule.child.lower())
+        names = {table.lower(): table for table in tables}
+        ordered: list[str] = []
+        seen: set[str] = set()
+        for table in tables:
+            stack = [(table.lower(), False)]
+            while stack:
+                name, expanded = stack.pop()
+                if expanded:
+                    if name in names:
+                        ordered.append(names[name])
+                elif name not in seen:
+                    seen.add(name)
+                    stack.append((name, True))
+                    stack.extend((child, False) for child in reversed(children.get(name, [])) if child not in seen)
+        return ordered
 
     def _truncate_together(self, conn: Any, tables: list[str]) -> bool:
         """PostgreSQL: ``TRUNCATE TABLE t1, t2, …`` en una sentencia. Devuelve ``False`` (con rollback) si falla.
@@ -126,6 +236,9 @@ class TargetCleaner:
     ) -> None:
         """Ejecuta DELETE o TRUNCATE en una tabla; reintenta con DELETE si TRUNCATE falla en mssql."""
         quoted = quote_table(table, schema, self._cfg.target_engine)
+        if use_delete and (reason := self._delete_blocked_by(conn, table)):
+            self._not_emptied(conn, table, quoted, reason)
+            return
         sql = f"DELETE FROM {quoted}" if use_delete else f"TRUNCATE TABLE {quoted}"
         try:
             conn.execute(text(sql))
@@ -136,12 +249,17 @@ class TargetCleaner:
             # Oracle (9.6.0): rechaza TRUNCATE si hay una FK activa hacia la tabla, aunque la hija esté vacía. DELETE sí
             # respeta esa FK. En PostgreSQL no valdría: con los triggers desactivados dejaría hijas huérfanas.
             if not use_delete and dialect in ("mssql", "oracle"):
-                self._cleanup_table_delete_fallback(conn, table, quoted)
+                self._cleanup_table_delete_fallback(conn, table, quoted, exc)
             else:
                 self._cleanup_failed(conn, table, quoted, exc)
 
-    def _cleanup_table_delete_fallback(self, conn: Any, table: str, quoted: str) -> None:
+    def _cleanup_table_delete_fallback(
+        self, conn: Any, table: str, quoted: str, truncate_error: SQLAlchemyError
+    ) -> None:
         """Retry DELETE tras TRUNCATE fallido en SQL Server y Oracle (FK de una tabla ajena al volcado)."""
+        if reason := self._delete_blocked_by(conn, table, truncate_error):
+            self._not_emptied(conn, table, quoted, reason)
+            return
         try:
             conn.execute(text(f"DELETE FROM {quoted}"))
             conn.commit()

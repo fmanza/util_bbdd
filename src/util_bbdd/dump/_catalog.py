@@ -12,7 +12,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from util_bbdd.bulk._support.validation import is_generated_column
 
 from .._core.exceptions import DumpError
-from ..metadata.reflection import TableMetadata, table_names
+from ..metadata.reflection import TableMetadata, table_names, unreadable_tables
 from ._models import DumpConfig
 from ._source_reader import TemporalParser, _sqlite_temporal_parsers
 
@@ -20,7 +20,9 @@ from ._source_reader import TemporalParser, _sqlite_temporal_parsers
 def source_tables(cfg: DumpConfig, inspector: Inspector) -> list[str]:
     """Tablas del origen que se vuelcan: las de ``cfg.tables`` o las del schema que pasan ``cfg.table_filter``."""
     if cfg.tables is not None:
-        return sorted(cfg.tables)
+        requested = sorted(set(cfg.tables))  # DP-5 (10.1.0): repetida, una tabla sin PK se cargaba dos veces
+        _check_source_exists(requested, cfg.source_schema, inspector)
+        return requested
     names = table_names(inspector, cfg.source_schema)
     table_filter = cfg.table_filter
     if table_filter is None:
@@ -32,6 +34,17 @@ def source_tables(cfg: DumpConfig, inspector: Inspector) -> list[str]:
             f"excluir={list(table_filter.exclude)})"
         )
     return selected
+
+
+def _check_source_exists(requested: list[str], schema: str | None, inspector: Inspector) -> None:
+    """Falla si alguna tabla pedida no está en el origen (DP-2, 10.1.0): se vaciaba la del destino y no se cargaba nada."""
+    if missing := unreadable_tables(inspector, schema, requested):
+        raise DumpError(
+            f"No están en el origen o no se pueden leer: {', '.join(missing[:5])}{'…' if len(missing) > 5 else ''}. "
+            "No se ha tocado el destino.",
+            code="DUMP_SOURCE_TABLES_NOT_FOUND",
+            params={"tables": missing},
+        )
 
 
 def common_columns(

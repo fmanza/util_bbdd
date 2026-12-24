@@ -49,10 +49,10 @@ CASES: list[tuple[str, str, dict[str, object], str, str]] = [
         "TRUNCATE_OUTSIDE_CHILDREN",
         "truncate_children_blocked",
         {"tables": "h"},
-        "Tablas del destino que no se vuelcan y dependen de ella por FK: h; el destino puede no dejar vaciarla y "
-        "entonces no se carga.",
-        "Target tables that are not dumped and depend on it through FKs: h; the target may refuse to empty it, and "
-        "then it is not loaded.",
+        "Tablas del destino que no se vuelcan y dependen de ella por FK: h; si el destino no deja vaciarla, o al "
+        "vaciarla cambiarían filas de esas tablas, no se vacía ni se carga.",
+        "Target tables that are not dumped and depend on it through FKs: h; if the target refuses to empty it, or "
+        "emptying it would change rows in those tables, it is neither emptied nor loaded.",
     ),
     (
         "TYPE_UNSUPPORTED_SOURCE",

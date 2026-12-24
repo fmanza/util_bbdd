@@ -198,6 +198,44 @@ def test_children_left_out(pair: Pair, tmp_path: Path) -> None:
     assert pair.rows("target", "hija") == [1]
 
 
+@pytest.mark.parametrize("rule", ["CASCADE", "SET NULL"])
+@pytest.mark.parametrize("filled", [True, False])
+def test_children_left_out_are_not_changed(pair: Pair, tmp_path: Path, rule: str, filled: bool) -> None:
+    """DP-1 (10.1.0): el DELETE de vaciado borraba o modificaba las filas de una hija que no se vuelca."""
+    padre, extra = pair.name("target", "padre"), pair.name("target", "extra")
+    pair.execute(
+        "target",
+        f"CREATE TABLE {extra} (id INT PRIMARY KEY, padre_id INT, "
+        f"CONSTRAINT fk_x_{uuid.uuid4().hex[:8]} FOREIGN KEY (padre_id) REFERENCES {padre} (id) ON DELETE {rule})",
+    )
+    if filled:
+        pair.execute("target", f"INSERT INTO {extra} VALUES (1, 99)")
+    (table,) = pair.run(tmp_path, tables=["padre"]).table_results
+    with pair.target.connect() as conn:
+        rows = [tuple(row) for row in conn.execute(text(f"SELECT id, padre_id FROM {extra}"))]
+    assert rows == ([(1, 99)] if filled else [])
+    if pair.key in ("mssql", "oracle"):
+        assert table.status == ("error" if filled else "success")
+        assert pair.rows("target") == ([99] if filled else [1, 2, 3])
+        assert not filled or f"extra (on delete {rule.lower()})" in table.error_msg.lower()
+
+
+@pytest.mark.parametrize("pair", ["mariadb"], indirect=True)
+def test_same_table_through_mysql_and_mariadb(pair: Pair, tmp_path: Path) -> None:
+    """DP-3 (10.1.0): con un dialecto en cada lado no se detectaba, y el origen quedaba vacío."""
+    source = create_engine(pair.source.url.set(drivername="mysql+pymysql"))
+    again = create_engine(pair.source.url)
+    try:
+        for one, other in ((source, again), (again, source)):
+            with pytest.raises(DumpError) as info:
+                Pair(pair.key, pair.admin, one, other, None, None).run(tmp_path)
+            assert info.value.code == "DUMP_SAME_SOURCE_AND_TARGET"
+        assert pair.rows("source") == [1, 2, 3]
+    finally:
+        source.dispose()
+        again.dispose()
+
+
 def _states(pair: Pair) -> list[tuple[Any, ...]]:
     sql = {
         "postgresql": "SELECT convalidated, (SELECT count(*) FROM pg_trigger WHERE tgenabled <> 'O' AND tgrelid = conrelid) "

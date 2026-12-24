@@ -113,7 +113,7 @@
   "warning.consistent_read_serialized": "Con lectura consistente, el origen {engine} se lee por una sola conexión: las tablas se copian de una en una.",
   "warning.consistent_read_non_transactional": "La tabla es {storage}, no InnoDB: queda fuera de la lectura consistente.",
   "warning.truncate_children_orphaned": "Tablas del destino que no se vuelcan y dependen de ella por FK: {tables}; si se vacía, sus filas quedan huérfanas.",
-  "warning.truncate_children_blocked": "Tablas del destino que no se vuelcan y dependen de ella por FK: {tables}; el destino puede no dejar vaciarla y entonces no se carga.",
+  "warning.truncate_children_blocked": "Tablas del destino que no se vuelcan y dependen de ella por FK: {tables}; si el destino no deja vaciarla, o al vaciarla cambiarían filas de esas tablas, no se vacía ni se carga.",
   "warning.unsupported_source": "{column}: tipo que el volcado no sabe leer (unsupported_columns='{policy}').",
   "warning.narrowing_text": "{column}: texto de {source} a {target} caracteres.",
   "warning.narrowing_numeric": "{column}: {source} a {target}.",
