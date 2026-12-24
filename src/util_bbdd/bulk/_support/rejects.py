@@ -40,16 +40,19 @@ ISOLATED_ERRORS: tuple[type[Exception], ...] = (IntegrityError, DataError)
 #: (B-8, 9.5.0). Medidos: todos permiten volver al SAVEPOINT.
 #:
 #: - MySQL/MariaDB: 1292 fecha o número incorrecto, 3819 y 4025 CHECK.
-#: - SQL Server: 220 y 8115 desbordamiento, 2628 texto recortado. **No** están 241, 245 y 8114 (texto que no es una fecha
-#:   o un número): deshacen la transacción entera y no hay SAVEPOINT al que volver.
+#: - SQL Server: 220 y 8115 desbordamiento, 2628 texto recortado (8152 en bases con compatibilidad menor que 150).
+#:   **No** están 241, 245 y 8114 (texto que no es una fecha o un número): deshacen la transacción entera y no hay SAVEPOINT al que volver.
 _ROW_ERROR_NUMBERS: dict[str, frozenset[int]] = {
     "mysql": frozenset({1292, 3819, 4025}),
     "mariadb": frozenset({1292, 3819, 4025}),
-    "mssql": frozenset({220, 2628, 8115}),
+    "mssql": frozenset({220, 2628, 8115, 8152}),
 }
 #: Número nativo en los mensajes de pyodbc: ``… (8115) (SQLExecDirectW)``.
 _ODBC_NATIVE_NUMBER = re.compile(r"\((\d+)\) \(SQL\w+\)")
 _ANY_NUMBER = re.compile(r"\((\d+)\)")
+#: Texto que no cabe con ``fast_executemany``: lo rechaza pyodbc antes de enviarlo, sin número del servidor y con los
+#: argumentos al revés: ``('String data, right truncation: length 30 buffer 6', 'HY000')``.
+_PYODBC_TRUNCATION = re.compile(r"String data, right truncation: length \d+ buffer \d+")
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -61,7 +64,14 @@ def is_row_error(error: BaseException, dialect_name: str) -> bool:
     numbers = _ROW_ERROR_NUMBERS.get(dialect_name)
     if numbers is None or not isinstance(error, DBAPIError) or error.connection_invalidated:
         return False
-    return not numbers.isdisjoint(_native_numbers(error.orig))
+    if not numbers.isdisjoint(_native_numbers(error.orig)):
+        return True
+    return dialect_name == "mssql" and _is_pyodbc_truncation(error.orig)
+
+
+def _is_pyodbc_truncation(orig: Any) -> bool:
+    args: tuple[Any, ...] = tuple(getattr(orig, "args", ()))
+    return len(args) == 2 and args[1] == "HY000" and _PYODBC_TRUNCATION.fullmatch(str(args[0])) is not None
 
 
 def _native_numbers(orig: Any) -> set[int]:
@@ -69,7 +79,10 @@ def _native_numbers(orig: Any) -> set[int]:
     errno = getattr(orig, "errno", None)  # conector mariadb
     if isinstance(errno, int) and not isinstance(errno, bool):
         return {errno}
-    ddbc_error = getattr(orig, "ddbc_error", None)  # mssql-python
+    native_error = getattr(orig, "native_error", None)  # mssql-python >= 1.19: el mensaje no trae el número
+    if isinstance(native_error, int):
+        return {native_error}
+    ddbc_error = getattr(orig, "ddbc_error", None)  # mssql-python sin ``native_error``
     if isinstance(ddbc_error, str):
         return {int(number) for number in _ANY_NUMBER.findall(ddbc_error)}
     args: tuple[Any, ...] = tuple(getattr(orig, "args", ()))

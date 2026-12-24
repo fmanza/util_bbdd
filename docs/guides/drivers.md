@@ -304,10 +304,10 @@ Ver [TLS](connection_guide.md#tls-tls_mode).
   [benchmarks](benchmarks.md)). En los lotes que van por `executemany` (con binarios, por ejemplo), los
   `datetime` de columnas `DATETIME`/`SMALLDATETIME` se envían en milisegundos, como hacen pymssql, pyodbc y
   `OPENJSON` (el driver redondearía `.998999` al segundo siguiente); `DATETIME2` conserva los microsegundos, que
-  pymssql corta a milisegundos por esa vía.
+  pymssql, según su versión, corta a milisegundos por esa vía (2.4.7 ya no).
 - Solo síncrono: `AsyncDatabaseManager` sigue con aioodbc.
-- Un valor demasiado largo para la columna llega como `ProgrammingError`, que `on_error="isolate"` no aparta (la
-  carga se deshace); las PK duplicadas y los `NOT NULL` sí se aíslan.
+- `on_error="isolate"` aparta las filas con PK duplicada, `NOT NULL` y, con `mssql-python` 1.19 o posterior, un texto
+  demasiado largo. Las versiones anteriores no dan el número de ese error y la carga se deshace.
 
 ```python
 conn_params = {"host": "localhost", "user": "sa", "password": "contraseña", "database": "mibd",

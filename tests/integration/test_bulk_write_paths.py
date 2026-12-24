@@ -42,6 +42,15 @@ def _engine(name: str) -> Engine:
     return create_engine(url)
 
 
+def _mssql_engine(base: Engine, driver: str) -> Engine:
+    """El mismo servidor que ``base`` con otro driver."""
+    query = {} if driver == "pymssql" else {"TrustServerCertificate": "yes"}
+    if driver == "pyodbc":
+        query["driver"] = "ODBC Driver 18 for SQL Server"
+    pytest.importorskip("mssql_python" if driver == "mssqlpython" else driver)
+    return create_engine(base.url.set(drivername=f"mssql+{driver}", query=query))
+
+
 @pytest.fixture(params=ENGINES)
 def engine(request: pytest.FixtureRequest) -> Iterator[Engine]:
     engine = _engine(request.param)
@@ -183,11 +192,7 @@ def test_update_paths_store_the_same(engine: Engine, table: Callable[[Engine, st
 @pytest.mark.parametrize("driver", ["pymssql", "pyodbc"])
 def test_sqlserver_datetime2_key_and_value_keep_microseconds(table: Callable[[Engine, str], str], driver: str) -> None:
     base = _engine("MSSQL")
-    url = base.url.set(drivername=f"mssql+{driver}")
-    if driver == "pyodbc":
-        pytest.importorskip("pyodbc")
-        url = url.set(query={"driver": "ODBC Driver 18 for SQL Server", "TrustServerCertificate": "yes"})
-    engine = create_engine(url)
+    engine = _mssql_engine(base, driver)
     name = table(base, "ts DATETIME2(6) PRIMARY KEY, o DATETIMEOFFSET(6), v INTEGER")
     key = dt.datetime(2024, 1, 2, 3, 4, 5, 123456)
     df = pd.DataFrame({"ts": [key], "o": [key.replace(tzinfo=dt.timezone(dt.timedelta(hours=2)))], "v": [1]})
@@ -233,6 +238,36 @@ def test_rows_with_reclassified_errors_are_isolated(
 
     assert _rows(engine, f"SELECT id FROM {name} ORDER BY id") == [(1,), (3,)]
     assert crud.rows_rejected == 1
+
+
+@pytest.mark.parametrize("driver", ["pymssql", "pyodbc", "mssqlpython"])
+@pytest.mark.parametrize("binary", [False, True], ids=["texto", "con_binario"])
+def test_sqlserver_too_long_text_is_isolated(
+    table: Callable[[Engine, str], str], tmp_path: Path, driver: str, binary: bool
+) -> None:
+    """Cada driver da el texto que no cabe a su manera; con binarios el lote va por ``executemany``."""
+    if driver == "mssqlpython":
+        exceptions = pytest.importorskip("mssql_python.exceptions")
+        if not hasattr(exceptions.ProgrammingError("x", "y"), "native_error"):
+            pytest.skip("mssql-python < 1.19: el error no trae su número")
+    base = _engine("MSSQL")
+    engine = _mssql_engine(base, driver)
+    name = table(base, "id INTEGER PRIMARY KEY, v VARCHAR(3), b VARBINARY(10)")
+    rows = pd.DataFrame({"id": [1, 2, 3], "v": ["ab", "demasiado largo", "cd"]})
+    if binary:
+        rows["b"] = [b"x"] * 3
+    crud = _crud(engine, rejects=RejectOptions(on_error="isolate", csv_path=tmp_path / "r.csv"))
+    try:
+        crud.bulk_insert_from_df(rows, name, dry_run=False)
+        assert _rows(base, f"SELECT id, v FROM {name} ORDER BY id") == [(1, "ab"), (3, "cd")]
+        assert crud.rows_rejected == 1
+        crud.bulk_update_from_df(
+            rows[["id", "v"]].assign(id=[1, 3, 3], v=["yy", "demasiado largo", "zz"]), name, dry_run=False
+        )
+        assert _rows(base, f"SELECT id, v FROM {name} ORDER BY id") == [(1, "yy"), (3, "zz")]
+    finally:
+        engine.dispose()
+        base.dispose()
 
 
 # --- lo desactivado antes sigue desactivado (B-10) -----------------------------------------------------------------
