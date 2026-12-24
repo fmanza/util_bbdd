@@ -8,9 +8,9 @@ Estado de los dos proyectos al traspasarlos y qué queda pendiente. Detalle de c
 | | util_bbdd (librería) | util_bbdd_web (web) |
 |---|---|---|
 | Ruta local | `c:\Desarrollo\python\libs\util_bbdd` | `c:\Desarrollo\python\libs\util_bbdd_web` |
-| Última versión | **9.10.0** (2026-12-23): tag `v9.10.0`; release de GitHub con wheel, `.sha256` y ZIP de documentación | **3.13.1** (2026-12-23): tag `v3.13.1` (`c6880e7`); fija util_bbdd 9.9.1 |
-| Ramas | `main` y `develop` = 9.10.0 | `main` y `develop` = 3.13.1 |
-| Trabajo a medias | 10.0.0 preparada en la rama local `claude/excel-9-12-0-2ca582`: sin push, PR, tag ni release | Ninguno |
+| Última versión | **10.0.1** (2026-12-24): tag `v10.0.1`; release de GitHub con wheel, `.sha256` y ZIP de documentación | **3.13.1** (2026-12-23): tag `v3.13.1` (`c6880e7`); fija util_bbdd 9.9.1 |
+| Ramas | `main` y `develop` = 10.0.1 | `main` y `develop` = 3.13.1 |
+| Trabajo a medias | Ninguno | Ninguno |
 
 **Despliegue local de la web**: 3.13.1 con `docker-compose.yml` del propio repositorio (`UBW_TAG=3.13.1` en `.env`,
 contenedores `util_bbdd_web-web-1` y `util_bbdd_web-worker-1`), en `http://127.0.0.1:8080`, con Oracle thick y la BD en
@@ -37,14 +37,16 @@ solo falla `forkserver`: `UBW_WORKER_START_METHOD=spawn` (jobs) o `UBW_ISOLATED_
 | # | Qué | Repositorio | Estado | Dónde |
 |---|---|---|---|---|
 | 1 | Etiquetas antiguas: `v0.35.3`, `v1.2.0`, `v2.0.0` y `v2.1.0` solo están en local (sus commits sí están en `develop`), y `v0.18.1` apunta a un commit distinto en local y en GitHub | librería | Sin decidir; no mover la publicada | — |
-| 2 | Lectura consistente entre tablas en el volcado, filtros en listados largos y descargas de Excel | los dos | Planes aprobados el 2026-12-23. El tema 1 está en la 9.9.2 y la parte de librería del 2, en la 9.10.0. La parte de librería del 4 está en la 10.0.0, sin publicar. Quedan la web 3.14.0 (H10 y H11), el tema 3 y la web del 4, en ese orden | `.ai/sessions/2026-12-23-plan-ficheros-consistencia-listados-excel/` |
-| 3 | Aplicar migraciones: claves a tablas que faltan, deshacer, crear la base, y charset y collation | los dos | Librería en la 10.0.0, sin publicar. Queda la web (W1 a W8) | `.ai/sessions/2026-12-23-plan-migrate-destino-fallos/` |
+| 2 | Lectura consistente entre tablas en el volcado, filtros en listados largos y descargas de Excel | los dos | Planes aprobados el 2026-12-23. El tema 1 está en la 9.9.2 y la parte de librería del 2, en la 9.10.0. La parte de librería del 4 está en la 10.0.0. Quedan la web 3.14.0 (H10 y H11), el tema 3 y la web del 4, en ese orden | `.ai/sessions/2026-12-23-plan-ficheros-consistencia-listados-excel/` |
+| 3 | Aplicar migraciones: claves a tablas que faltan, deshacer, crear la base, y charset y collation | los dos | Librería en la 10.0.0. Queda la web (W1 a W8) | `.ai/sessions/2026-12-23-plan-migrate-destino-fallos/` |
 
 **Límite conocido, sin trabajo previsto**: en Oracle RAC, si origen y destino entran por nodos distintos, la protección
 del volcado sobre la misma tabla (`dump/_same_server.py`) no actuaría. Deducido del código, sin probar. El responsable
 indicó el 2026-12-23 que RAC no se usará por el momento.
 
-**Sin probar**: el DDL y `doc` en Oracle 11 (el contenedor da `ORA-39212`), el driver `mssql_python` y Oracle por TCPS.
+**Probado el 2026-12-24** (antes, sin probar): Oracle por TCPS; el driver `mssql_python` 1.19.0 en volcado y carga masiva; y
+DDL, documentación y comparación en Oracle 11 con la imagen `gvenzl/oracle-xe:11.2.0.2-full` (la reducida da
+`ORA-39212`). Sigue sin probar el ejemplo `migrate_oracle_mariadb.py` en Oracle 11: conecta en modo thin.
 
 **Cerrados desde el traspaso anterior**:
 

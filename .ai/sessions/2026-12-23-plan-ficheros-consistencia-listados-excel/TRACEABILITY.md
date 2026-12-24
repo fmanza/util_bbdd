@@ -24,7 +24,7 @@ En [00_REQUEST.md](00_REQUEST.md).
 - **Tema 1**: siete ficheros divididos. Suite, `ruff`, `mypy`, capas, códigos de error y documentación en verde; detalle en [01](01_DIVISION_FICHEROS.md).
 - **Integración del tema 1** contra los cinco motores del banco: sin fallos.
 
-- **Tema 4, librería (10.0.0, sin publicar)**: E1 a E6. `write_plan_excel`, `write_dump_plan_excel` y `write_target_excel`; hoja de comentarios y autofiltro; avisos de volcado y migración en inglés (decisión del usuario del 2026-12-23).
+- **Tema 4, librería (10.0.0)**: E1 a E6. `write_plan_excel`, `write_dump_plan_excel` y `write_target_excel`; hoja de comentarios y autofiltro; avisos de volcado y migración en inglés (decisión del usuario del 2026-12-23).
 - Medido (600 tablas, 7 200 avisos): el Excel del plan añade unos 2,2 s y sube el pico de 78 a 182 MB; en inglés, 0,12 s más de CPU. Vista previa del volcado: +0,2 s y +3 MB.
 - `write_target_excel` probado con los cinco motores reales (`tests/integration/test_migrate_target_excel_e2e.py`). **No probado**: los libros en LibreOffice.
 
@@ -37,7 +37,7 @@ En [00_REQUEST.md](00_REQUEST.md).
 | Lectura consistente | `02_LECTURA_CONSISTENTE.md` | librería implementada (9.10.0); web pendiente |
 | Borrador de ADR-007 | `02_ADR_BORRADOR_lectura_consistente.md` | sustituido por `docs/adr/ADR-007-lectura-consistente-volcado.md` |
 | Listados | `03_LISTADOS.md` | emitido |
-| Excel | `04_EXCEL.md` | librería implementada (10.0.0, sin publicar); web pendiente |
+| Excel | `04_EXCEL.md` | librería implementada (10.0.0); web pendiente |
 
 ## Directrices para Futuras IAs
 - **[dump/pruebas]**: 75 sustituciones apuntan a nombres de `util_bbdd.dump.orchestrator`. El código que usa `_read_chunks`, `ConstraintManager`, `BulkCrud`, `ParallelBulkLoader` o `copy_table` no se puede mudar sin adaptarlas: dejarían de interceptar sin fallar.
@@ -69,5 +69,4 @@ Veredicto: GO_CONDICIONAL
 
 Pendientes al cierre:
 - Decisiones del [plan general](00_PLAN_GENERAL.md): **aprobadas todas** el 2026-12-23 («Apruebo todo»). Publicar cada versión sigue pidiendo confirmación.
-- Publicar la 10.0.0.
 - Web 3.14.0 (H10 y H11 del tema 2), tema 3 y web del tema 4 (E7 a E9), en ese orden. La web genera siempre el Excel del plan de migración (decisión del usuario del 2026-12-23).

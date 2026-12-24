@@ -16,8 +16,6 @@ from typing import TYPE_CHECKING, Any, LiteralString
 from ..shared.diagram_legend import (
     build_diagram_direction_help,
     build_diagram_legend_payload,
-    build_diagram_navigation_tips,
-    build_hidden_levels_help,
 )
 from ..shared.diagram_summary import build_diagram_summary_payload
 
@@ -203,23 +201,6 @@ class DiagramTabs:
             return self._text.t("diagram.badge.multi")
         return self._text.t("diagram.badge.direct")
 
-    def _build_diagram_navigation_tips(
-        self,
-        *,
-        visible_outgoing_levels: int,
-        visible_incoming_levels: int,
-        hidden_outgoing_levels: int,
-        hidden_incoming_levels: int,
-    ) -> list[str]:
-        """Construye consejos de lectura para diagramas con varias pestañas o profundidad oculta."""
-        return build_diagram_navigation_tips(
-            visible_outgoing_levels=visible_outgoing_levels,
-            visible_incoming_levels=visible_incoming_levels,
-            hidden_outgoing_levels=hidden_outgoing_levels,
-            hidden_incoming_levels=hidden_incoming_levels,
-            translator=self._text.tr,
-        )
-
     def build_diagram_legend_payload(self) -> dict[str, Any]:
         """Devuelve la leyenda HTML del diagrama basada en el contrato real actual."""
         return build_diagram_legend_payload(translator=self._text.tr)
@@ -227,10 +208,6 @@ class DiagramTabs:
     def _get_diagram_direction_help(self, direction_key: str) -> str:
         """Devuelve ayuda contextual por sentido del diagrama."""
         return build_diagram_direction_help(direction_key, translator=self._text.tr)
-
-    def _build_hidden_levels_help(self, direction_key: str) -> str:
-        """Explica qué significa que existan niveles ocultos por dirección."""
-        return build_hidden_levels_help(direction_key, translator=self._text.tr)
 
     @staticmethod
     def level_graph_kwargs(diagram_options: dict[str, Any]) -> dict[str, Any]:

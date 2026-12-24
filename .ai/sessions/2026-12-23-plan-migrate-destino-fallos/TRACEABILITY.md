@@ -47,4 +47,4 @@
 
 ## Veredicto
 
-GO_CONDICIONAL en la librería: sin publicar. Decisiones contestadas (ver 02_AUDIT_PLAN.md). La versión pasa a ser la 10.0.0 por M-11. Pendiente: publicar y la web (W1 a W8), con «Deshacer» marcado por defecto (M-5).
+GO en la librería: publicada en la 10.0.0. Decisiones contestadas (ver 02_AUDIT_PLAN.md). La versión pasa a ser la 10.0.0 por M-11. Pendiente: la web (W1 a W8), con «Deshacer» marcado por defecto (M-5).
