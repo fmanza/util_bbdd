@@ -7,6 +7,10 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [10.0.2] - 2026-12-24
+
+PATCH. `doc` y ejemplos. Sin cambios en la API ni en el comportamiento.
+
 ### Changed
 
 - **Ejemplo `migrate_oracle_mariadb`**: la página explica cómo usarlo con Oracle 11 (modo thick desde la URL). Probado en

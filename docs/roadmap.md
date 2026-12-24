@@ -7,12 +7,12 @@ El detalle exhaustivo de cada cambio vive en el
 [Keep a Changelog](https://keepachangelog.com/) + [SemVer](https://semver.org/)); esta página
 es la vista panorámica.
 
-> **Versión vigente: v10.0.1.** API pública estable bajo SemVer: la raíz `util_bbdd` (13 puntos de entrada) y sus
+> **Versión vigente: v10.0.2.** API pública estable bajo SemVer: la raíz `util_bbdd` (13 puntos de entrada) y sus
 > submódulos públicos solo cambian de forma incompatible en una versión MAJOR. Las series `0.x` eran pre-estables.
 
 ## En curso (`develop`)
 
-Tras v10.0.1, sin trabajo en curso. Lo que se añada a `develop` antes del próximo tag aparecerá en el
+Tras v10.0.2, sin trabajo en curso. Lo que se añada a `develop` antes del próximo tag aparecerá en el
 [CHANGELOG](https://github.com/fmanza/util_bbdd/blob/main/CHANGELOG.md).
 
 ### Limitaciones conocidas de los drivers
@@ -27,10 +27,11 @@ en el driver. Decisiones en [ADR-005](adr/ADR-005-conexiones-multimotor.md).
 
 ## Entregado
 
-### Serie 2.0 – 10.0.1 — Huecos de util_bbdd_web, documentación Markdown y conexiones normalizadas
+### Serie 2.0 – 10.0.2 — Huecos de util_bbdd_web, documentación Markdown y conexiones normalizadas
 
 | Versiones | Fechas | Hito |
 |---|---|---|
+| `v10.0.2` | 2026-12-24 | **PATCH 10.0.2**: código privado sin uso fuera del generador Excel de `doc`, sin cambiar el Excel generado, y el ejemplo `migrate_oracle_mariadb` explicado para Oracle 11 |
 | `v10.0.1` | 2026-12-24 | **PATCH 10.0.1**: en SQL Server, una fila con un texto demasiado largo se aparta con `on_error="isolate"` también con `mssql-python` (1.19 o posterior), con pyodbc y `fast_executemany`, y con compatibilidad menor que 150, en vez de fallar la carga entera |
 | `v10.0.0` | 2026-12-23 | **MAJOR 10.0.0**: con destino MariaDB o MySQL, las tablas toman el charset y la collation de la base si no se indican ([guía](guides/api_10_0_migration.md)). Plan, vista previa del volcado y resultado en el destino en Excel; avisos en inglés; `undo()`, claves a tablas que faltan y creación de la base de destino |
 | `v9.10.0` | 2026-12-23 | **MINOR 9.10.0**: todas las tablas del volcado se pueden leer en el mismo instante del origen (`read_consistency="snapshot"`) |

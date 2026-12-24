@@ -8,8 +8,8 @@ Estado de los dos proyectos al traspasarlos y qué queda pendiente. Detalle de c
 | | util_bbdd (librería) | util_bbdd_web (web) |
 |---|---|---|
 | Ruta local | `c:\Desarrollo\python\libs\util_bbdd` | `c:\Desarrollo\python\libs\util_bbdd_web` |
-| Última versión | **10.0.1** (2026-12-24): tag `v10.0.1`; release de GitHub con wheel, `.sha256` y ZIP de documentación | **3.18.0** (2026-12-24): tag `v3.18.0` (`72a49fd`); fija util_bbdd 10.0.1 |
-| Ramas | `main` y `develop` = 10.0.1 | `main` y `develop` = 3.18.0 |
+| Última versión | **10.0.2** (2026-12-24): tag `v10.0.2`; release de GitHub con wheel, `.sha256` y ZIP de documentación | **3.18.0** (2026-12-24): tag `v3.18.0` (`72a49fd`); fija util_bbdd 10.0.1 |
+| Ramas | `main` y `develop` = 10.0.2 | `main` y `develop` = 3.18.0 |
 | Trabajo a medias | Ninguno | Ninguno |
 
 **Despliegue local de la web**: 3.18.0 con `docker-compose.yml` del propio repositorio (`UBW_TAG=3.18.0` en `.env`,
@@ -37,8 +37,8 @@ Vuelta atrás: de la 3.13.1 a la 3.18.0 no hay migraciones, así que basta `UBW_
 | # | Qué | Repositorio | Estado | Dónde |
 |---|---|---|---|---|
 | 1 | Etiquetas antiguas: `v0.35.3`, `v1.2.0`, `v2.0.0` y `v2.1.0` solo están en local (sus commits sí están en `develop`) | librería | Decidido el 2026-12-24: se quedan en local, sin publicar. Subirlas de una en una crearía releases. La `v0.18.1` local ya coincide con la de GitHub (`3468c104`) | — |
-| 2 | Dependencias de la web: revisar qué se puede subir | web | Plan listo el 2026-12-24, pendiente de aprobar | Incidencia 24 de `util_bbdd_web` |
-| 3 | Prueba inestable de la web, tabla «Primeras filas» en el móvil, `_create_flat_sheet` sin uso y ejemplo `migrate_oracle_mariadb.py` en Oracle 11 | los dos | Aprobado e implementado el 2026-12-24, sin publicar (web 3.18.1 y librería 10.0.2) | `util_bbdd_web/.ai/sessions/2026-12-24-plan-resto-pendientes/` |
+| 2 | Dependencias de la web: revisar qué se puede subir | web | Hecho el 2026-12-24 (PR 82 de la web); va en la 3.18.1 | Incidencia 24 de `util_bbdd_web` |
+| 3 | Prueba inestable de la web, tabla «Primeras filas» en el móvil, `_create_flat_sheet` sin uso y ejemplo `migrate_oracle_mariadb.py` en Oracle 11 | los dos | Implementado el 2026-12-24: librería 10.0.2 y web 3.18.1 (publicación de la web, por confirmar) | `util_bbdd_web/.ai/sessions/2026-12-24-plan-resto-pendientes/` |
 
 **Límite conocido, sin trabajo previsto**: en Oracle RAC, si origen y destino entran por nodos distintos, la protección
 del volcado sobre la misma tabla (`dump/_same_server.py`) no actuaría. Deducido del código, sin probar. El responsable
