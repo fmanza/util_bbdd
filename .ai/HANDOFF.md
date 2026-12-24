@@ -8,20 +8,20 @@ Estado de los dos proyectos al traspasarlos y qué queda pendiente. Detalle de c
 | | util_bbdd (librería) | util_bbdd_web (web) |
 |---|---|---|
 | Ruta local | `c:\Desarrollo\python\libs\util_bbdd` | `c:\Desarrollo\python\libs\util_bbdd_web` |
-| Última versión | **10.0.2** (2026-12-24): tag `v10.0.2`; release de GitHub con wheel, `.sha256` y ZIP de documentación | **3.18.0** (2026-12-24): tag `v3.18.0` (`72a49fd`); fija util_bbdd 10.0.1 |
-| Ramas | `main` y `develop` = 10.0.2 | `main` y `develop` = 3.18.0 |
+| Última versión | **10.0.2** (2026-12-24): tag `v10.0.2`; release de GitHub con wheel, `.sha256` y ZIP de documentación | **3.18.2** (2026-12-24): tag `v3.18.2` (`5b80068`); fija util_bbdd 10.0.1 |
+| Ramas | `main` y `develop` = 10.0.2 | `main` y `develop` = 3.18.2 |
 | Trabajo a medias | Ninguno | Ninguno |
 
-**Despliegue local de la web**: 3.18.0 con `docker-compose.yml` del propio repositorio (`UBW_TAG=3.18.0` en `.env`,
+**Despliegue local de la web**: 3.18.2 con `docker-compose.yml` del propio repositorio (`UBW_TAG=3.18.2` en `.env`,
 contenedores `util_bbdd_web-web-1` y `util_bbdd_web-worker-1`), en `http://127.0.0.1:8080`, con Oracle thick y la BD en
 la revisión `0023`. Topes de memoria: `web` 2 GB y `worker` 4 GB.
 
-Copia previa, de la 3.17.0 (revisión `0023`): `/data/backups/ubw-backup-20261224T094202Z` (volumen `data`), verificada.
-Vuelta atrás: de la 3.13.1 a la 3.18.0 no hay migraciones, así que basta `UBW_TAG=3.17.0` y
-`docker compose up -d --no-build`; se conservan las imágenes 3.17.0 y 3.13.1. Si solo falla `forkserver`:
+Copia previa, de la 3.18.1 (revisión `0023`): `/data/backups/ubw-backup-20261224T141324Z` (volumen `data`), verificada.
+Vuelta atrás: de la 3.13.1 a la 3.18.2 no hay migraciones, así que basta `UBW_TAG=3.18.1` y
+`docker compose up -d --no-build`; se conservan las imágenes 3.18.1, 3.18.0, 3.17.0 y 3.13.1. Si solo falla `forkserver`:
 `UBW_WORKER_START_METHOD=spawn` (jobs) o `UBW_ISOLATED_START_METHOD=spawn` (tareas de la API).
 
-`/data/backups` guarda 7 copias y ocupa 24G (2026-12-24): no se borran solas; revísalas antes de borrar.
+`/data/backups` guarda 9 copias y ocupa 32G (2026-12-24): no se borran solas; revísalas antes de borrar.
 
 ## 2. Por dónde empezar
 
@@ -37,8 +37,6 @@ Vuelta atrás: de la 3.13.1 a la 3.18.0 no hay migraciones, así que basta `UBW_
 | # | Qué | Repositorio | Estado | Dónde |
 |---|---|---|---|---|
 | 1 | Etiquetas antiguas: `v0.35.3`, `v1.2.0`, `v2.0.0` y `v2.1.0` solo están en local (sus commits sí están en `develop`) | librería | Decidido el 2026-12-24: se quedan en local, sin publicar. Subirlas de una en una crearía releases. La `v0.18.1` local ya coincide con la de GitHub (`3468c104`) | — |
-| 2 | Dependencias de la web: revisar qué se puede subir | web | Hecho el 2026-12-24 (PR 82 de la web); va en la 3.18.1 | Incidencia 24 de `util_bbdd_web` |
-| 3 | Prueba inestable de la web, tabla «Primeras filas» en el móvil, `_create_flat_sheet` sin uso y ejemplo `migrate_oracle_mariadb.py` en Oracle 11 | los dos | Implementado el 2026-12-24: librería 10.0.2 y web 3.18.1 (publicación de la web, por confirmar) | `util_bbdd_web/.ai/sessions/2026-12-24-plan-resto-pendientes/` |
 
 **Límite conocido, sin trabajo previsto**: en Oracle RAC, si origen y destino entran por nodos distintos, la protección
 del volcado sobre la misma tabla (`dump/_same_server.py`) no actuaría. Deducido del código, sin probar. El responsable
@@ -50,6 +48,10 @@ DDL, documentación y comparación en Oracle 11 con la imagen `gvenzl/oracle-xe:
 
 **Cerrados desde el traspaso anterior**:
 
+- Prueba inestable de la web en Windows (`safe_path`), tabla «Primeras filas» en el móvil, código sin uso del Excel y
+  ejemplo `migrate_oracle_mariadb` en Oracle 11: librería 10.0.2 y web 3.18.1. Las demás tablas que se cortaban en el
+  móvil: web 3.18.2. `util_bbdd_web/.ai/sessions/2026-12-24-plan-resto-pendientes/`.
+- Dependencias de la web con el corte 2026-12-10 (incidencia 24 de `util_bbdd_web`): web 3.18.1.
 - Texto demasiado largo en SQL Server con `on_error="isolate"`: librería 10.0.1 y web 3.17.1.
 - Plan de ficheros grandes, lectura consistente, listados y Excel: librería 9.9.2, 9.10.0 y 10.0.0; web 3.14.0 (lectura
   consistente), 3.16.0 (listados) y 3.17.0 (Excel). `.ai/sessions/2026-12-23-plan-ficheros-consistencia-listados-excel/`.
