@@ -113,6 +113,15 @@ class _Mssql(Exception):
     ddbc_error = "[Microsoft][SQL Server]Arithmetic overflow error (8115)"
 
 
+class _MssqlNative(Exception):
+    """Como mssql-python 1.19: el número va en ``native_error`` y no en el mensaje."""
+
+    def __init__(self, native_error: int | None, ddbc_error: str) -> None:
+        super().__init__(f"Driver Error: x; DDBC Error: {ddbc_error}")
+        self.native_error = native_error
+        self.ddbc_error = ddbc_error
+
+
 @pytest.mark.parametrize(
     ("dialect", "error", "expected"),
     [
@@ -133,6 +142,21 @@ class _Mssql(Exception):
             False,
         ),
         ("mssql", ProgrammingError("s", {}, _Mssql()), True),
+        ("mssql", ProgrammingError("s", {}, _MssqlNative(2628, "String or binary data would be truncated")), True),
+        ("mssql", ProgrammingError("s", {}, _MssqlNative(102, "Incorrect syntax near '(2628)'")), False),
+        ("mssql", OperationalError("s", {}, Exception(8152, b"truncated")), True),  # compatibilidad menor que 150
+        # fast_executemany: pyodbc rechaza el texto sin enviarlo, sin número y con los argumentos al revés.
+        (
+            "mssql",
+            ProgrammingError("s", {}, Exception("String data, right truncation: length 30 buffer 6", "HY000")),
+            True,
+        ),
+        ("mssql", ProgrammingError("s", {}, Exception("The SQL contains 0 parameter markers", "HY000")), False),
+        (
+            "mysql",
+            ProgrammingError("s", {}, Exception("String data, right truncation: length 30 buffer 6", "HY000")),
+            False,
+        ),
         ("postgresql", OperationalError("s", {}, Exception(1292, "x")), False),
         ("postgresql", DataError("s", {}, Exception("x")), True),
         ("mysql", RuntimeError("x"), False),

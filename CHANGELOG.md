@@ -7,6 +7,12 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Texto demasiado largo en SQL Server con `on_error="isolate"`**: la fila se aparta también con `mssql-python` (1.19 o
+  posterior), con pyodbc y `fast_executemany`, y en bases con nivel de compatibilidad menor que 150 (error 8152) con
+  cualquier driver. Antes la operación fallaba entera.
+
 ## [10.0.0] - 2026-12-23
 
 MAJOR. `migrate`: las tablas de MariaDB y MySQL toman el charset y la collation de la base de datos si no se indica otra cosa.

@@ -3,7 +3,7 @@
 Con ``UTIL_BBDD_TEST_MSSQL_URL`` y ``mssql_python`` instalado: el manager conecta con y sin pool; INSERT (OPENJSON y,
 con binarios, ``executemany``), UPDATE y DELETE de ``BulkCrud`` dejan la tabla igual que con pymssql, también con un
 ``DATETIME`` de microsegundos (``.998999`` → ``.997`` en los dos, D-3), salvo que en ``executemany`` mssql-python
-conserva los microsegundos de ``DATETIME2`` y pymssql los corta a milisegundos; una PK duplicada se aísla con
+conserva los microsegundos de ``DATETIME2`` y pymssql, según su versión, los corta a milisegundos (2.4.7 ya no); una PK duplicada se aísla con
 ``on_error="isolate"``.
 """
 
@@ -135,8 +135,8 @@ def test_insert_update_delete_match_pymssql(engines: dict[str, Engine], binary: 
     assert seen["pymssql"][1][4] == "cambiado"
     assert seen["mssql_python"][0][2] == _AT.replace(microsecond=997000)  # DATETIME: ms, redondeo a 1/300 s (D-3)
     assert seen["mssql_python"][0][3] == _AT  # DATETIME2 conserva los microsegundos por las dos vías
-    if binary:  # executemany: pymssql manda DATETIME2 en milisegundos; mssql-python, entero
-        assert seen["pymssql"][0][3] == _AT.replace(microsecond=998000)
+    if binary:  # executemany: mssql-python manda DATETIME2 entero; pymssql, según su versión, en milisegundos
+        assert seen["pymssql"][0][3] in (_AT, _AT.replace(microsecond=998000))
         seen["pymssql"] = [(*row[:3], seen["mssql_python"][i][3], *row[4:]) for i, row in enumerate(seen["pymssql"])]
     assert seen["mssql_python"] == seen["pymssql"]
 
