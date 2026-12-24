@@ -8,8 +8,8 @@ Estado de los dos proyectos al traspasarlos y qué queda pendiente. Detalle de c
 | | util_bbdd (librería) | util_bbdd_web (web) |
 |---|---|---|
 | Ruta local | `c:\Desarrollo\python\libs\util_bbdd` | `c:\Desarrollo\python\libs\util_bbdd_web` |
-| Última versión | **10.0.0** (2026-12-23): tag `v10.0.0`; release de GitHub con wheel, `.sha256` y ZIP de documentación | **3.13.1** (2026-12-23): tag `v3.13.1` (`c6880e7`); fija util_bbdd 9.9.1 |
-| Ramas | `main` y `develop` = 10.0.0 | `main` y `develop` = 3.13.1 |
+| Última versión | **10.0.1** (2026-12-24): tag `v10.0.1`; release de GitHub con wheel, `.sha256` y ZIP de documentación | **3.13.1** (2026-12-23): tag `v3.13.1` (`c6880e7`); fija util_bbdd 9.9.1 |
+| Ramas | `main` y `develop` = 10.0.1 | `main` y `develop` = 3.13.1 |
 | Trabajo a medias | Ninguno | Ninguno |
 
 **Despliegue local de la web**: 3.13.1 con `docker-compose.yml` del propio repositorio (`UBW_TAG=3.13.1` en `.env`,
@@ -44,7 +44,9 @@ solo falla `forkserver`: `UBW_WORKER_START_METHOD=spawn` (jobs) o `UBW_ISOLATED_
 del volcado sobre la misma tabla (`dump/_same_server.py`) no actuaría. Deducido del código, sin probar. El responsable
 indicó el 2026-12-23 que RAC no se usará por el momento.
 
-**Sin probar**: el DDL y `doc` en Oracle 11 (el contenedor da `ORA-39212`), el driver `mssql_python` y Oracle por TCPS.
+**Probado el 2026-12-24** (antes, sin probar): Oracle por TCPS; el driver `mssql_python` 1.19.0 en volcado y carga masiva; y
+DDL, documentación y comparación en Oracle 11 con la imagen `gvenzl/oracle-xe:11.2.0.2-full` (la reducida da
+`ORA-39212`). Sigue sin probar el ejemplo `migrate_oracle_mariadb.py` en Oracle 11: conecta en modo thin.
 
 **Cerrados desde el traspaso anterior**:
 
