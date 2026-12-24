@@ -21,7 +21,7 @@ Vuelta atrás: de la 3.13.1 a la 3.18.2 no hay migraciones, así que basta `UBW_
 `docker compose up -d --no-build`; se conservan las imágenes 3.18.1, 3.18.0, 3.17.0 y 3.13.1. Si solo falla `forkserver`:
 `UBW_WORKER_START_METHOD=spawn` (jobs) o `UBW_ISOLATED_START_METHOD=spawn` (tareas de la API).
 
-`/data/backups` guarda 9 copias y ocupa 32G (2026-12-24): no se borran solas; revísalas antes de borrar.
+`/data/backups` guarda 3 copias (de la 3.17.0, la 3.18.0 y la 3.18.1) y ocupa 13G (2026-12-24): no se borran solas; revísalas antes de borrar.
 
 ## 2. Por dónde empezar
 
