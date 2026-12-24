@@ -39,7 +39,7 @@ def test_init_command_is_reapplied_on_every_checkout(monkeypatch: pytest.MonkeyP
     pool.get_connection()
     pool.get_connection()
 
-    assert [c.args[0] for c in cursor.execute.call_args_list] == ["SET NAMES utf8mb4", "SET NAMES utf8mb4"]
+    assert [c.args[0] for c in cursor.execute.call_args_list] == ["SET autocommit = 0, NAMES utf8mb4"] * 2
     pool.close()
 
 
@@ -50,7 +50,7 @@ def test_explicit_init_command_is_reapplied(monkeypatch: pytest.MonkeyPatch) -> 
 
     pool.get_connection()
 
-    cursor.execute.assert_called_once_with(init)
+    assert [c.args[0] for c in cursor.execute.call_args_list] == ["SET autocommit = 0", init]
     pool.close()
 
 
@@ -62,4 +62,25 @@ def test_reapply_failure_returns_connection_to_pool(monkeypatch: pytest.MonkeyPa
     with pytest.raises(RuntimeError, match="SET NAMES falló"):
         pool.get_connection()
     connection.close.assert_called_once()
+    pool.close()
+
+
+@pytest.mark.parametrize(
+    ("params", "expected"),
+    [
+        ({}, ["SET autocommit = 0, NAMES utf8mb4"]),
+        ({"autocommit": True}, ["SET autocommit = 1, NAMES utf8mb4"]),
+        ({"autocommit": "0", "init_command": "set  names latin1"}, ["SET autocommit = 0, names latin1"]),
+        ({"init_command": "SET ROLE lector"}, ["SET autocommit = 0", "SET ROLE lector"]),
+    ],
+)
+def test_autocommit_is_set_on_every_checkout(
+    monkeypatch: pytest.MonkeyPatch, params: dict[str, Any], expected: list[str]
+) -> None:
+    """CON-6 (10.1.0): tras el reset de la sesión, el servidor vuelve a ``autocommit=1``."""
+    cursor = MagicMock()
+    pool, _ = _pool_accepting_init_command(monkeypatch, cursor, **params)
+    pool.get_connection()
+    pool.get_connection()
+    assert [c.args[0] for c in cursor.execute.call_args_list] == expected * 2
     pool.close()
