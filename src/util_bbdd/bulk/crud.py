@@ -1459,6 +1459,8 @@ class BulkCrud:
             null_markers=options.null_markers,
             timezone_policy=options.timezone_policy,
             strip_strings=options.strip_strings,
+            dialect_name=self.engine.dialect.name,
+            driver_name=self.engine.dialect.driver,
         )
 
     def __warn_nanoseconds(self, df: pd.DataFrame, tabla: Table) -> None:
@@ -1529,6 +1531,7 @@ class BulkCrud:
         update_plan = build_update_plan(tabla, list(df.columns), tabla_destino)
         # P-09: solo PK + columnas actualizables; el resto del DataFrame no se usa.
         update_df: pd.DataFrame = df[update_plan.pk_cols + update_plan.update_cols]
+        update_df = self.__coercer(tabla).matching_keys(update_df, update_plan.pk_cols)  # BK-04 y BK-17
         self.__warn_nanoseconds(update_df, tabla)
         numero_registros: int = len(update_df)
 
@@ -1623,7 +1626,9 @@ class BulkCrud:
         tabla: Table = self.reflect_table(tabla_destino)
         pk_cols: list[str] = self.__obtener_pk_cols(tabla, df.columns)
         numero_registros: int = len(df)
-        df = self.__coercer(tabla).keys(df[pk_cols], pk_cols)  # B-4: como las claves del INSERT y el UPDATE
+        coercer = self.__coercer(tabla)
+        df = coercer.keys(df[pk_cols], pk_cols)  # B-4: como las claves del INSERT y el UPDATE
+        coercer.require_numbers(df, pk_cols)
 
         def delete_lines() -> Iterator[str]:
             for start in range(0, len(df), self.chunk_size):  # P-07: por bloques

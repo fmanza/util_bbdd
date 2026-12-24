@@ -70,7 +70,7 @@ def test_composite_pk_uses_unnest_with_one_array_per_column() -> None:
     assert connection.execute.call_count == 1
     assert _sql(connection) == (
         'DELETE FROM "Order" AS _bulk_del_t USING unnest(CAST(%(pk_0)s::INTEGER[] AS INTEGER[]), '
-        "CAST(%(pk_1)s::VARCHAR(10)[] AS VARCHAR(10)[]), CAST(%(pk_2)s::TIMESTAMP WITHOUT TIME ZONE[] AS TIMESTAMP "
+        "CAST(%(pk_1)s::VARCHAR[] AS VARCHAR[]), CAST(%(pk_2)s::TIMESTAMP WITHOUT TIME ZONE[] AS TIMESTAMP "
         'WITHOUT TIME ZONE[])) AS _bulk_del_k(k1, "Code", at) WHERE _bulk_del_t.k1 = _bulk_del_k.k1 AND '
         '_bulk_del_t."Code" = _bulk_del_k."Code" AND _bulk_del_t.at = _bulk_del_k.at'
     )

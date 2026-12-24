@@ -173,7 +173,7 @@ def test_postgresql_sql_simple_and_composite() -> None:
 
     assert _count_postgresql(conn, table, [table.c.a, table.c.b], [(1, "x"), (2, "y")]) == 7  # type: ignore[arg-type]
     sql, params = conn.executed[-1]
-    assert "unnest(CAST(:k0 AS INTEGER[]), CAST(:k1 AS VARCHAR(10)[]))" in sql
+    assert "unnest(CAST(:k0 AS INTEGER[]), CAST(:k1 AS VARCHAR[]))" in sql
     assert params == {"k0": [1, 2], "k1": ["x", "y"]}
 
 

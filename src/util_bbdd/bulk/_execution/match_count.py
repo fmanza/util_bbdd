@@ -38,6 +38,8 @@ from typing import Any, Final
 from sqlalchemy import Column, ColumnElement, Connection, Engine, Table, and_, func, or_, select, text, tuple_
 from sqlalchemy.types import Float, Integer, Numeric, String, Unicode
 
+from .._support.dialect import MYSQL_FAMILY
+from .._support.key_values import is_not_a_number, is_text_key, matching_values, pg_key_type
 from .delete_strategies import MSSQLOpenJsonDeleteStrategy, _openjson_payload, _sql_type
 
 #: Claves por consulta en la vía de 7.1.0 (``IN`` con PK simple; ``OR`` de ``AND`` con PK compuesta).
@@ -70,6 +72,9 @@ def count_pk_matches(engine: Engine, table: Table, keys: Sequence[Key], pk: Sequ
         return 0
     columns = [table.c[name] for name in pk]
     dialect: str = engine.dialect.name
+    unique = _matching(unique, columns, dialect, engine.dialect.driver)
+    if not unique:
+        return 0
     fast, batch = _fast_counter(dialect, len(columns))
     total = 0
     with engine.connect() as connection:
@@ -86,6 +91,28 @@ def count_pk_matches(engine: Engine, table: Table, keys: Sequence[Key], pk: Sequ
             counted = fast(connection, table, columns, plain)
             total += counted if counted is not None else _legacy_count(connection, table, columns, plain)
     return total
+
+
+def _matching(keys: list[Key], columns: list[Column[Any]], dialect: str, driver: str = "") -> list[Key]:
+    """Las claves como las comparan el UPDATE y el DELETE (:mod:`.._support.key_values`, 10.1.0).
+
+    util_bbdd_web llama a ``count_matches`` con las claves del fichero, sin pasar por ``TableCoercer``.
+    """
+    changed: dict[int, list[Any]] = {}
+    for i, column in enumerate(columns):
+        values = [key[i] for key in keys]
+        kinds = set(map(type, values))
+        if kinds <= ({str} if is_text_key(column.type) else {int}):
+            continue
+        matching = matching_values(values, column.type, dialect, driver)
+        if str in kinds and dialect in MYSQL_FAMILY:
+            matching = [None if is_not_a_number(v, column.type, dialect) else v for v in matching or values]
+        if matching is not None:
+            changed[i] = matching
+    if not changed:
+        return keys
+    by_column = [changed.get(i) or [key[i] for key in keys] for i in range(len(columns))]
+    return [key for key in dict.fromkeys(zip(*by_column, strict=True)) if None not in key]
 
 
 def _has_numpy(key: Key) -> bool:
@@ -174,7 +201,9 @@ def _count_postgresql(connection: Connection, table: Table, columns: list[Column
     dialect = connection.dialect
     preparer = dialect.identifier_preparer
     quoted = [preparer.quote(column.name) for column in columns]
-    casts = [f"CAST(:k{i} AS {column.type.compile(dialect=dialect)}[])" for i, column in enumerate(columns)]
+    casts = [
+        f"CAST(:k{i} AS {pg_key_type(column.type).compile(dialect=dialect)}[])" for i, column in enumerate(columns)
+    ]
     if len(columns) == 1:
         sql = f"SELECT count(*) FROM {preparer.format_table(table)} WHERE {quoted[0]} = ANY({casts[0]})"
     else:

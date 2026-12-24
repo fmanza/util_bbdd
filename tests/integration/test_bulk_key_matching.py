@@ -1,0 +1,173 @@
+"""UPDATE, DELETE y recuento de ``preview`` tocan solo la fila de la clave pedida (BK-01, BK-04, BK-16 y BK-17, 10.1.0).
+
+Cada motor convierte a su manera una clave que no es del tipo de la PK: recortaba el texto, redondeaba los decimales o
+comparaba como números dos textos distintos, y cambiaba filas que nadie había pedido.
+"""
+
+from __future__ import annotations
+
+import os
+import uuid
+
+from collections.abc import Callable, Iterator
+from decimal import Decimal
+from typing import Any
+
+import pandas as pd
+import pytest
+
+from sqlalchemy import CHAR, Column, Engine, Integer, MetaData, Numeric, String, Table, create_engine, select
+
+from util_bbdd._core.exceptions import InvalidArgumentError
+from util_bbdd.bulk import BulkCrud
+from util_bbdd.bulk.options import ExecutionOptions
+
+pytestmark = [pytest.mark.integration, pytest.mark.cross_db]
+
+ENGINES = ("postgresql", "mysql", "mariadb", "mssql", "oracle")
+#: Cómo guarda cada motor un ``float`` entero en una columna de texto.
+PLAIN_FLOAT = frozenset({"mysql", "mariadb", "oracle"})
+
+MakeTable = Callable[[Any, list[Any]], Table]
+
+
+@pytest.fixture(params=ENGINES)
+def engine(request: pytest.FixtureRequest) -> Iterator[Engine]:
+    raw = os.environ.get(f"UTIL_BBDD_TEST_{request.param.upper()}_URL")
+    if not raw:
+        pytest.skip(f"sin UTIL_BBDD_TEST_{request.param.upper()}_URL")
+    current = create_engine(raw)
+    yield current
+    current.dispose()
+
+
+@pytest.fixture
+def make_table(engine: Engine) -> Iterator[MakeTable]:
+    created: list[Table] = []
+
+    def build(column_type: Any, keys: list[Any], composite: bool = False) -> Table:
+        table = Table(
+            f"zz_key_{uuid.uuid4().hex[:8]}",
+            MetaData(),
+            Column("k", column_type, primary_key=True, autoincrement=False),
+            Column("b", Integer, primary_key=composite, autoincrement=False, nullable=False),
+            Column("v", String(9)),
+        )
+        table.create(engine)
+        created.append(table)
+        with engine.begin() as conn:
+            conn.execute(table.insert(), [{"k": key, "b": 1, "v": "x"} for key in keys])
+        return table
+
+    yield build  # type: ignore[misc]
+    for table in created:
+        table.drop(engine)
+
+
+def _text(key: Any) -> str:
+    """La clave como texto; los ``Decimal``, sin ceros finales (Oracle los quita)."""
+    return f"{key.normalize():f}" if isinstance(key, Decimal) else str(key).strip()
+
+
+def _changed(engine: Engine, table: Table) -> list[Any]:
+    with engine.connect() as conn:
+        return [_text(k) for k in conn.execute(select(table.c.k).where(table.c.v == "NEW")).scalars()]
+
+
+def _left(engine: Engine, table: Table) -> set[str]:
+    with engine.connect() as conn:
+        return {_text(k) for k in conn.execute(select(table.c.k)).scalars()}
+
+
+def _check(engine: Engine, table: Table, key: Any, expected: list[str], composite: bool) -> None:
+    """La clave ``key`` cuenta, actualiza y borra exactamente las filas ``expected``."""
+    keys = pd.DataFrame({"k": [key], "b": [1]}) if composite else pd.DataFrame({"k": [key]})
+    before = _left(engine, table)
+    assert BulkCrud(engine).preview(keys, table.name, operation="delete").matches == len(expected)
+    for staging in (True, False):
+        crud = BulkCrud(engine, execution=ExecutionOptions(update_via_staging=staging))
+        crud.bulk_update_from_df(keys.assign(v="NEW"), table.name)
+        assert _changed(engine, table) == expected, f"update_via_staging={staging}"
+        with engine.begin() as conn:
+            conn.execute(table.update().values(v="x"))
+    BulkCrud(engine).bulk_delete_from_df(keys, table.name)
+    assert before - _left(engine, table) == set(expected)
+
+
+@pytest.mark.parametrize("composite", [False, True])
+@pytest.mark.parametrize("key", [1234, 1234.0])
+def test_number_against_a_text_key(engine: Engine, make_table: Any, key: Any, composite: bool) -> None:
+    """BK-04: ``1234`` cambiaba también ``01234`` y ``1234.0``."""
+    table = make_table(String(10), ["1234", "01234", "1234.0", "7"], composite)
+    plain = isinstance(key, int) or engine.dialect.name in PLAIN_FLOAT
+    _check(engine, table, key, ["1234" if plain else "1234.0"], composite)
+
+
+@pytest.mark.parametrize("composite", [False, True])
+@pytest.mark.parametrize(
+    ("column_type", "stored", "key"),
+    [
+        (Numeric(6, 2), Decimal("1.23"), Decimal("1.234")),
+        (Numeric(6, 2), Decimal("1.23"), 1.234),
+        (Integer(), 2, Decimal("1.5")),
+        (Integer(), 2, 1.5),
+    ],
+)
+def test_number_that_would_be_rounded(
+    engine: Engine, make_table: Any, column_type: Any, stored: Any, key: Any, composite: bool
+) -> None:
+    """BK-01 y BK-17: la clave se redondeaba y cambiaba la fila vecina."""
+    table = make_table(column_type, [stored], composite)
+    keys = pd.DataFrame({"k": pd.Series([key], dtype=object), "b": [1]}) if composite else pd.DataFrame({"k": [key]})
+    for staging in (True, False):
+        crud = BulkCrud(engine, execution=ExecutionOptions(update_via_staging=staging))
+        crud.bulk_update_from_df(keys.assign(v="NEW"), table.name)
+        assert _changed(engine, table) == [], f"update_via_staging={staging}"
+    BulkCrud(engine).bulk_delete_from_df(keys, table.name)
+    assert len(_left(engine, table)) == 1
+
+
+@pytest.mark.parametrize("composite", [False, True])
+@pytest.mark.parametrize("column_type", [String(5), CHAR(5)])
+def test_text_longer_than_the_key(engine: Engine, make_table: Any, column_type: Any, composite: bool) -> None:
+    """BK-01: PostgreSQL recortaba ``abcdeXYZ`` a ``abcde`` y borraba esa fila."""
+    table = make_table(column_type, ["abcde"], composite)
+    keys = pd.DataFrame({"k": ["abcdeXYZ"], "b": [1]}) if composite else pd.DataFrame({"k": ["abcdeXYZ"]})
+    BulkCrud(engine).bulk_delete_from_df(keys, table.name)
+    assert _left(engine, table) == {"abcde"}
+    assert BulkCrud(engine).preview(keys, table.name, operation="delete").matches == 0
+
+
+@pytest.mark.parametrize("composite", [False, True])
+@pytest.mark.parametrize(
+    ("column_type", "stored", "key"),
+    [
+        (Numeric(6, 2), Decimal("1.10"), Decimal("1.1")),
+        (Numeric(6, 2), Decimal("1.23"), 1.23),
+        (Integer(), 1234, 1234.0),
+        (Integer(), 1234, "01234"),
+    ],
+)
+def test_keys_that_do_match_still_do(
+    engine: Engine, make_table: Any, column_type: Any, stored: Any, key: Any, composite: bool
+) -> None:
+    table = make_table(column_type, [stored], composite)
+    _check(engine, table, key, [_text(stored)], composite)
+
+
+def test_short_text_in_a_char_key(engine: Engine, make_table: Any) -> None:
+    table = make_table(CHAR(5), ["ab", "abc"])
+    BulkCrud(engine).bulk_delete_from_df(pd.DataFrame({"k": ["ab"]}), table.name)
+    assert _left(engine, table) == {"abc"}
+
+
+@pytest.mark.parametrize("key", ["abc", "1234abc"])
+def test_text_that_is_not_a_number(engine: Engine, make_table: Any, key: str) -> None:
+    """BK-16: MariaDB lo leía como 0 o como 1234 y borraba esa fila."""
+    table = make_table(Integer(), [0, 1234])
+    with pytest.raises(Exception) as info:
+        BulkCrud(engine).bulk_delete_from_df(pd.DataFrame({"k": [key]}), table.name)
+    if engine.dialect.name in ("mysql", "mariadb"):
+        assert isinstance(info.value, InvalidArgumentError)
+        assert BulkCrud(engine).preview(pd.DataFrame({"k": [key]}), table.name, operation="delete").matches == 0
+    assert _left(engine, table) == {"0", "1234"}
