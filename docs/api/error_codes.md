@@ -38,6 +38,7 @@ faltar en uno de ellos: compruébala con `exc.params.get(...)`).
 | `BULK_ENGINE_REQUIRED` | `InvalidArgumentError` | — | `util_bbdd.bulk._support.validation` |
 | `BULK_GENERAR_SQL_AND_DRY_RUN` | `InvalidArgumentError` | `method` | `util_bbdd.bulk.crud` |
 | `BULK_IDENTITY_ALWAYS_NEEDS_OVERRIDE` | `InvalidArgumentError` | `columns` | `util_bbdd.bulk.crud` |
+| `BULK_INCOMPLETE_PRIMARY_KEY` | `InvalidArgumentError` | `columns`, `table` | `util_bbdd.bulk._support.validation` |
 | `BULK_ISOLATE_NEEDS_REJECTS_PATH` | `InvalidArgumentError` | — | `util_bbdd.bulk._support.rejects` |
 | `BULK_ISOLATE_NEEDS_TRANSACTION` | `InvalidArgumentError` | — | `util_bbdd.bulk._support.rejects` |
 | `BULK_KEY_NOT_A_NUMBER` | `InvalidArgumentError` | `columns`, `table` | `util_bbdd.bulk.crud` |
