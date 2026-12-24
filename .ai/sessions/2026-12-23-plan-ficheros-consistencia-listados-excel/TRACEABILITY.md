@@ -34,10 +34,10 @@ En [00_REQUEST.md](00_REQUEST.md).
 |---|---|---|
 | Plan general | `00_PLAN_GENERAL.md` | emitido |
 | División de ficheros | `01_DIVISION_FICHEROS.md` | implementado (9.9.2) |
-| Lectura consistente | `02_LECTURA_CONSISTENTE.md` | librería implementada (9.10.0); web pendiente |
+| Lectura consistente | `02_LECTURA_CONSISTENTE.md` | implementado (librería 9.10.0, web 3.14.0) |
 | Borrador de ADR-007 | `02_ADR_BORRADOR_lectura_consistente.md` | sustituido por `docs/adr/ADR-007-lectura-consistente-volcado.md` |
-| Listados | `03_LISTADOS.md` | emitido |
-| Excel | `04_EXCEL.md` | librería implementada (10.0.0); web pendiente |
+| Listados | `03_LISTADOS.md` | implementado (web 3.16.0) |
+| Excel | `04_EXCEL.md` | implementado (librería 10.0.0, web 3.17.0) |
 
 ## Directrices para Futuras IAs
 - **[dump/pruebas]**: 75 sustituciones apuntan a nombres de `util_bbdd.dump.orchestrator`. El código que usa `_read_chunks`, `ConstraintManager`, `BulkCrud`, `ParallelBulkLoader` o `copy_table` no se puede mudar sin adaptarlas: dejarían de interceptar sin fallar.
@@ -65,8 +65,8 @@ En [00_REQUEST.md](00_REQUEST.md).
 - **[pruebas]**: `tests/fixtures/migrate_gate/ir_plans.json` depende de `metadata_golden`: se regeneran juntos.
 
 ## Veredicto final
-Veredicto: GO_CONDICIONAL
+Veredicto: GO
 
 Pendientes al cierre:
 - Decisiones del [plan general](00_PLAN_GENERAL.md): **aprobadas todas** el 2026-12-23 («Apruebo todo»). Publicar cada versión sigue pidiendo confirmación.
-- Web 3.14.0 (H10 y H11 del tema 2), tema 3 y web del tema 4 (E7 a E9), en ese orden. La web genera siempre el Excel del plan de migración (decisión del usuario del 2026-12-23).
+- Ninguno (2026-12-24): web 3.14.0 (tema 2), 3.16.0 (tema 3) y 3.17.0 (tema 4). La web genera siempre el Excel del plan de migración (decisión del usuario del 2026-12-23).

@@ -53,6 +53,18 @@ python docs/examples/migrate_oracle_mariadb.py
 
 El script DDL se guarda con nombre sugerido por `plan.suggested_filename()` (`<schema>_<origen>_to_<destino>.sql`, p. ej. `hr_oracle_to_mariadb.sql`). `tests/integration/test_docs_examples_engines.py` lo ejecuta contra el banco del proyecto.
 
+### Oracle 11
+
+El modo thin de python-oracledb, el predeterminado, no conecta con Oracle 11: hace falta el modo thick, con un Oracle
+Instant Client que conecte con esa versión (probado con el 19c). Se pide en la propia URL, sin cambiar el ejemplo:
+
+```bash
+export UTIL_BBDD_EXAMPLE_URL="oracle+oracledb://reader:secret@oracle-host:1521/?service_name=XE&oracle_client_mode=thick&oracle_client_path=/opt/oracle/instantclient_19_33"
+```
+
+En Windows, escribe la ruta con barras normales (`C:/oracle/instantclient_19_32`). Instalación y límites del modo
+thick: [Drivers](../guides/drivers.md#thick-mode).
+
 ## 5. Referencias Relacionadas
 
 - **Documentación funcional**: [Migración Oracle como Origen](../functional/migrate_oracle_source.md) — casos de uso y reglas de negocio
