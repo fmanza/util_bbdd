@@ -11,7 +11,7 @@ if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncEngine
 
 from .._core.exceptions import ConnectionError, ValidationError
-from ._pool_policy import engine_pool_kwargs
+from ._pool_policy import engine_pool_kwargs, sqlite_connect_args
 from ._url import get_test_query, render_url, sanitize_conn_str, server_url, sqlite_url
 
 
@@ -128,6 +128,8 @@ class AsyncSQLAlchemyEngineFactory:
             async_creator = AsyncSQLAlchemyEngineFactory._native_async_creator(normalized_type, conn_params, database)
             if async_creator is not None:
                 engine_kwargs["async_creator"] = async_creator
+            if normalized_type == "sqlite":
+                engine_kwargs["connect_args"] = sqlite_connect_args(conn_params)
 
             engine: AsyncEngine = create_async_engine(conn_str, **engine_kwargs)
 

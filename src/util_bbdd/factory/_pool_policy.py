@@ -1,8 +1,10 @@
-"""Política de pool de los Engine de SQLAlchemy, común a ``SQLAlchemyEngineFactory`` y ``AsyncSQLAlchemyEngineFactory``."""
+"""Pool y espera por bloqueos de los Engine, comunes a ``SQLAlchemyEngineFactory`` y ``AsyncSQLAlchemyEngineFactory``."""
 
 from __future__ import annotations
 
 from typing import Any
+
+from ..connection.config import SQLiteConnectionConfig
 
 #: Valores por defecto del pool de los Engine. ``pool_size``/``max_overflow``/``pool_timeout`` coinciden con los de
 #: ``QueuePool``; ``pool_recycle`` coincide con el de los pools nativos (``MySQLPoolConfig``, ``MariaDBPoolConfig``).
@@ -35,3 +37,15 @@ def engine_pool_kwargs(db_type: str, conn_params: dict[str, Any], **overrides: i
             value = conn_params.get(key)
         kwargs[key] = default if value is None else int(value)
     return kwargs
+
+
+def sqlite_connect_args(conn_params: dict[str, Any]) -> dict[str, Any]:
+    """``connect_args`` del Engine de SQLite: ``lock_timeout``, como en la conexión del manager.
+
+    El Engine conecta por URL. No usa ``SQLiteConnection.connect`` como ``creator``: abre en autocommit y SQLAlchemy no
+    podría deshacer una transacción. Tampoco activa las claves foráneas, que el manager sí comprueba.
+    """
+    lock_timeout = SQLiteConnectionConfig.from_params(
+        {"database": ":memory:", "lock_timeout": conn_params.get("lock_timeout")}
+    ).lock_timeout
+    return {"timeout": lock_timeout}
