@@ -77,10 +77,15 @@ flowchart TD
 |---|---|
 | `ValidationError` | `db_type` no reconocido al construir |
 | `ConnectionError` | No se puede establecer conexión en `init()` |
-| `DatabaseOperationError` | Operación de metadatos fallida o executor no inicializado |
+| `DatabaseOperationError` | Operación de metadatos fallida, executor no inicializado o fallo al cerrar el Engine, el pool o la conexión en `close()` (se intentan todos) |
+| `DatabaseOperationError` (`READ_ONLY_PENDING_CHANGES`) | `read_only=True` con [cambios sin confirmar](query_execution.md#cambios-sin-confirmar-en-la-misma-conexion) en la misma conexión |
 | `QueryNotFoundError` | `query_name` no existe para el motor activo |
 
 **Diferencia crítica respecto a `SyncDatabaseManager`:** el constructor NO conecta. Olvidar el `await init()` no genera error inmediato, pero sí en la primera operación (inicialización perezosa automática).
+
+**Varias tareas a la vez:** si varias piden la primera operación al mismo tiempo, se abre un solo pool y las demás esperan. Si la apertura
+falla, todas reciben ese error y la siguiente llamada lo intenta de nuevo. `close()` espera a que una apertura en curso termine o agote
+`connect_timeout`, y después cierra. `get_sqlalchemy_engine()` funciona igual: un solo Engine por manager.
 
 ## 3. Componentes y Clases
 

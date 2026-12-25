@@ -31,7 +31,7 @@ flowchart TD
 | `SyncConnectionLifecycleManager` | `(db_type, logger)` | Gestiona ciclo de vida de conexiones sincrónicas | `SyncConnectionLifecycleManager` |
 | `get_connection` | `(*, pool_connection, connection)` | Obtiene conexión del pool o devuelve la directa | `Any` |
 | `release_connection` | `(*, pool_connection, connection)` | Devuelve la conexión al pool o la cierra | `None` |
-| `close_resources` | `(*, pool_connection, cursor, connection, timeout_seconds, force)` | Cierra pool, cursor y conexión acumulando errores | `None` |
+| `close_resources` | `(*, pool_connection, cursor, connection, timeout_seconds, force, dispose_engine=None)` | Cierra Engine, pool, cursor y conexión acumulando errores | `None` |
 
 #### Funciones async de módulo
 
@@ -40,7 +40,7 @@ flowchart TD
 | `init_async_resources` | `async (*, use_pool, create_pool, create_connection)` | Inicializa recursos async con fallback a conexión directa | `tuple[bool, Any, Any]` |
 | `get_async_connection` | `async (*, initialized, ensure_initialized, pool_connection, connection)` | Obtiene conexión async | `Any` |
 | `release_async_connection` | `async (*, pool_connection, connection)` | Libera conexión async al pool | `None` |
-| `close_async_resources` | `async (*, pool_connection, connection, close_mode, db_type="unknown", logger=None)` | Cierra pool y conexión directa async, acumulando errores | `None` |
+| `close_async_resources` | `async (*, pool_connection, connection, close_mode, db_type="unknown", logger=None, engine=None)` | Cierra AsyncEngine, pool y conexión directa async, acumulando errores | `None` |
 
 ### Contrato de entrada
 
@@ -66,7 +66,7 @@ flowchart TD
 | Error | Cuándo ocurre |
 |---|---|
 | `DatabaseOperationError` | Timeout al obtener del pool, pool devuelve `None`, o no hay conexión disponible |
-| `DatabaseOperationError` (acumulado) | `close_resources` / `close_async_resources` fallan en pool, cursor y/o conexión |
+| `DatabaseOperationError` (acumulado) | `close_resources` / `close_async_resources` fallan en Engine, pool, cursor y/o conexión |
 
 ## 3. Componentes y Clases
 

@@ -21,6 +21,13 @@ actualizar.** Sin cambios en las firmas de la API; `ParallelLoadResult` tiene un
 - **`BulkCrud.bulk_session()` dentro de otra**: `RuntimeError`. Antes, lo que venía después de la interior se guardaba aunque la
   exterior fallara. Solución: una sola sesión.
 - **Carga paralela con `disable_constraints=True` en PostgreSQL**: hace una consulta más por clave foránea al terminar.
+- **`read_only=True` con cambios sin confirmar en la misma conexión** (con `use_pool=False` o en SQLite): lanza `DatabaseOperationError`
+  con el código `READ_ONLY_PENDING_CHANGES`. Antes los deshacía sin avisar. Solución: `commit()` o `rollback()` antes, o consultar con
+  otro manager. En SQLite, MySQL, MariaDB async y asyncpg también salta con una transacción abierta a mano en la que no se ha escrito
+  nada. En SQL Server y en MariaDB síncrono no se puede detectar y se siguen deshaciendo.
+- **`close()` si falla el cierre del Engine**: lanza `DatabaseOperationError`, con el error original en `__cause__`. Antes salía el
+  error original.
+- **`AsyncDatabaseManager.close()`** espera a una apertura en curso, como mucho `connect_timeout`, y después cierra.
 
 ### Fixed
 
@@ -34,6 +41,16 @@ actualizar.** Sin cambios en las firmas de la API; `ParallelLoadResult` tiene un
   `preview` también las cuenta. Lo mismo con `bytes` o `timedelta` hacia una clave de texto.
 - **Carga paralela sin claves foráneas en PostgreSQL**: avisa de las filas huérfanas en `ParallelLoadResult.constraint_results` y en
   el log. Antes las guardaba sin decirlo.
+- **Varias consultas a la vez en un `AsyncDatabaseManager` recién creado**: abren un solo pool. Antes abrían uno cada una y `close()`
+  solo cerraba el último. Si el servidor no responde, todas reciben el error del mismo intento.
+- **`get_sqlalchemy_engine()` desde varios hilos o tareas**: crea un solo Engine.
+- **`close()`**: cierra el pool aunque falle el cierre del Engine. Antes quedaba abierto.
+- **Metadatos de MariaDB y MySQL desde varios hilos**: cada hilo lee con su conexión. Antes uno podía usar la de otro.
+- **asyncpg**: dentro de una transacción del usuario, `read_only=True` aceptaba escrituras.
+- **Lectura de metadatos que falla**: ya no deshace los cambios sin confirmar del usuario, salvo en PostgreSQL, donde el error anula la
+  transacción, y en SQL Server.
+- **Engine de SQLite**: respeta `lock_timeout`; antes esperaba siempre 5 segundos.
+- **`get_database_info()["connection_status"]`** del manager síncrono: `"connected"` también con pool.
 
 ## [10.5.0] - 2026-12-25
 
