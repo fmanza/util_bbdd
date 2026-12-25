@@ -23,6 +23,14 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 - **`dump` con `"nombre"` y `NOMBRE` en la misma tabla de Oracle**: no se pueden distinguir, así que `plan()` y `run()` fallan con
   `DUMP_COLUMN_COLLISION` antes de tocar el destino. En la 10.6.0, la tabla quedaba en `error` con el destino ya vaciado. Solución:
   cambiar el nombre de una de las dos o excluir la tabla.
+- **`migrate`, vistas**: una vista con una construcción sin equivalente comprobado en el destino se copia sin reescribir, con el aviso
+  `VIEW_NOT_REWRITTEN` y el motivo. Antes se entregaba como reescrita aunque diera otros datos. Pasa con `ROWNUM` junto a agregados,
+  `TOP n PERCENT`, `WITH TIES`, `CONVERT` con estilo, `TRY_CAST` y las funciones y formatos de fecha que enumera la documentación de
+  vistas. La vista copiada puede fallar al crearse: revisa esos avisos antes de ejecutar el plan.
+- **`migrate`, claves**: la clave `UNIQUE` a la que apunta una clave foránea se crea dentro de su `CREATE TABLE`, no como índice. Un plan
+  guardado con una versión anterior se carga, pero sus sentencias cambian si tiene alguna de esas claves.
+- **`migrate` desde MySQL o MariaDB**: una clave foránea hacia un índice no único da el aviso `FK_TARGET_NOT_UNIQUE` (`ERROR`), que impide
+  ejecutar el plan, salvo hacia MariaDB. Antes fallaba a medias.
 
 ### Added
 
@@ -57,6 +65,19 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
   UPDATE guardaba en las dos el valor de una, sin error; el INSERT también, en tablas con columnas LOB. Si las que difieren son de la
   clave primaria, el DELETE podía borrar otra fila y `preview` contaba mal.
   **Si has cargado, actualizado o borrado en una tabla así con la 10.6.0, revisa sus datos.**
+- **`migrate` creaba vistas que devolvían otros datos sin avisar.** Si has migrado vistas con una versión anterior, compáralas con el
+  origen, sobre todo si tienen:
+    - sumas o restas de horas, minutos o segundos hacia Oracle, que se aplicaban como días;
+    - `DATEDIFF` de SQL Server con una unidad distinta del día, o restas de fechas de Oracle, que perdían las horas;
+    - `ROWNUM` junto a `COUNT`, `SUM`, `GROUP BY` o `DISTINCT`, y `TOP n PERCENT` o `WITH TIES`, que cambiaban el número de filas;
+    - conversiones a decimal sin precisión o a entero, que redondeaban de otra forma;
+    - `to_char` de PostgreSQL, que podía escribir la máscara en lugar de la fecha;
+    - `SELECT *` de SQL Server sobre una tabla con `hierarchyid` o un tipo propio, que perdía esas columnas.
+- **`migrate` no creaba las tablas con una clave foránea hacia una clave `UNIQUE`**, en ningún destino, ni las que nombran las columnas de
+  una clave compuesta en otro orden (MySQL, MariaDB y SQL Server).
+- **`migrate` hacia MySQL y MariaDB**: una tabla cuyo `AUTO_INCREMENT` no es la primera columna de la clave primaria daba el error 1075.
+- **`MigrationPlan.execute` con `pg_schema` y un `Engine` propio**: la conexión volvía al pool con el `search_path` del plan, y quien la
+  usara después buscaba las tablas en ese schema.
 
 ## [10.6.0] - 2026-12-26
 

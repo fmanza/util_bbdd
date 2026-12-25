@@ -369,7 +369,8 @@ plan.execute(target_connection)             # ejecuta sentencia a sentencia
 ```
 
 `execute()` aplica las sentencias por una sola conexión del destino, con `commit` tras cada una (con `pg_schema`, el
-`SET search_path` inicial afecta a todo el plan). Las sentencias que solo contienen comentarios (rutinas sin cuerpo,
+`SET search_path` inicial afecta a todo el plan; si el destino es un `Engine` tuyo, la conexión recupera al terminar el
+que tenía, 10.7.0). Las sentencias que solo contienen comentarios (rutinas sin cuerpo,
 miembros de PACKAGE) no se envían. Devuelve un `ExecutionResult` (sentencias, aplicadas y fallidas). Si una sentencia
 falla, lanza `MigrationStatementError` (subclase de `DatabaseOperationError`, 4.3.0) con su posición y su sentencia;
 las anteriores quedan aplicadas. Con `stop_on_error=False` la registra en `ExecutionResult.failures` y sigue; antes de
@@ -525,8 +526,9 @@ Al reescribir, cada vista:
 - usa los nombres de tablas, vistas y columnas **del plan** (con las comillas del destino) y pierde el prefijo del
   schema origen;
 - traduce funciones y sintaxis del dialecto (`IFNULL`/`ISNULL`/`NVL`, concatenación, `LIMIT`/`TOP`/`FETCH FIRST`,
-  funciones de fecha…) y hace explícita la aritmética de fechas (`fecha + 30` de Oracle o PostgreSQL es una suma de
-  días, no un número);
+  funciones de fecha…) y la aritmética de fechas con la unidad y el resultado del origen (`fecha + 30` de Oracle o
+  PostgreSQL es una suma de días, `fecha + 1/24` de Oracle, una hora, y `DATEDIFF` de SQL Server cuenta cambios de
+  unidad; 10.7.0);
 - convierte construcciones propias del origen: el outer join `(+)` de Oracle en `LEFT JOIN`; `ROWNUM <= n` en
   `LIMIT`/`TOP`/`FETCH FIRST` (en el top-N con subconsulta ordenada, el límite va dentro de la subconsulta); `ILIKE`
   en `LOWER(...) LIKE LOWER(...)` hacia SQL Server; los agregados de texto (`GROUP_CONCAT`, `LISTAGG`) en
@@ -541,7 +543,9 @@ Al reescribir, cada vista:
 
 Una vista que no se puede reescribir de forma fiable se copia **sin reescribir** con un aviso `WARNING` que dice el
 motivo: `CONNECT BY` fuera del subconjunto convertible (`ORDER SIBLINGS BY` por una expresión, joins, condiciones distintas de `PRIOR a = b [AND LEVEL <= n]`…), `ROWNUM` fuera de un límite de filas (en la lista de columnas o junto a un `ORDER BY` de la misma consulta),
-SQL que sqlglot no analiza o no sabe generar. Las vistas que usan objetos
+límites en `PERCENT` o `WITH TIES`, funciones y formatos de fecha sin un equivalente comprobado (10.7.0; lista en
+[reescritura de vistas](../functional/migrate_views.md)) o SQL que sqlglot no analiza o no sabe generar. Una vista copiada
+puede fallar al crearse: filtra `VIEW_NOT_REWRITTEN` y adáptala antes de ejecutar el plan. Las vistas que usan objetos
 fuera del schema migrado se reescriben con un aviso de referencia externa.
 
 Antes de ejecutar el plan, valida las vistas contra el destino con `plan.validate_views(destino)`:
@@ -613,6 +617,7 @@ Cada aviso (`MigrationWarning`) indica **qué** es con `category` y, cuando trat
 | `FK_ON_UPDATE_IGNORED` | `FOREIGN_KEY` | `ON UPDATE` sin equivalente en Oracle |
 | `FK_TYPE_ALIGNED` | `FOREIGN_KEY` | La columna FK toma el tipo destino de la columna que referencia (`INFO`, 4.3.0) |
 | `FK_TYPE_UNRESOLVED` | `FOREIGN_KEY` | La columna FK no puede tomar ese tipo: referenciada inexistente u omitida, o dos FK hacia tipos distintos (`ERROR`, 4.3.0) |
+| `FK_TARGET_NOT_UNIQUE` | `FOREIGN_KEY` | La FK de MySQL o MariaDB apunta a columnas que no son clave primaria ni única; solo MariaDB la admite y el destino rechazaría la tabla (`ERROR`, 10.7.0) |
 | `INDEX_EXPRESSION_SKIPPED` | `INDEX` | Índice sobre expresiones que no se migra (crearlo a mano) |
 | `ORACLE_LENGTH_EXCEEDED` | `TYPE` | Longitud de texto o binario que no cabe en el tipo en línea de Oracle (`VARCHAR2`, `NVARCHAR2`, `CHAR`, `NCHAR`, `RAW`): `target_type` es el tipo que cabe (otro en línea o un LOB) y, con `oracle_max_string_size=4000`, `proposals` lleva el que tendría con `32767` si así no fuera LOB (`WARNING`, 9.2.0) |
 | `TYPE_CHOICE_AVAILABLE` | `TYPE` | La columna admite otro tipo destino con `column_overrides`; el tipo por defecto y las alternativas van en `proposals` (`INFO`, 9.1.0). `target_type` es el tipo que emite el plan y `proposals[0]`, el tipo por defecto del catálogo de elecciones, que puede no coincidir (p. ej. `DATETIME(3)` de MariaDB → Oracle emite `TIMESTAMP(3)` y `proposals` es `DATE`, `TIMESTAMP`) |
@@ -700,6 +705,7 @@ mensaje sin valores de filas. Los errores del motor salen en el idioma del servi
 | Pérdida de exactitud en `NUMBER` (Oracle) | `NUMBER` sin precisión usa el fallback por defecto (`DOUBLE`) | Usa `number_fallback="DECIMAL(38,10)"` |
 | Stored procedures sin traducir | El cuerpo de las rutinas no se traduce (pass-through, aviso `ROUTINE_PASSTHROUGH`). Entre MySQL y MariaDB se crean con `execute()` (el `CREATE` se reconstruye desde `INFORMATION_SCHEMA`, sin `DEFINER`); en el resto de pares van comentadas en el script y `execute()` no las envía | Adapta manualmente las rutinas comentadas al dialecto destino. Para crear **funciones** en MySQL con el binlog activo hace falta `SUPER` o `log_bin_trust_function_creators=1` (error 1419) |
 | Vistas sin reescribir | sqlglot no instalado, `view_strategy="passthrough"` o construcción sin traducción fiable (aviso `VIEW (sin reescribir)`) | Instalar el extra `migrate` (§3.5); si persiste, adapta esa vista a mano |
+| `FK_TARGET_NOT_UNIQUE` (`ERROR`) | FK de MySQL o MariaDB hacia un índice no único | Crea la clave única en el origen, si los datos lo permiten, o quita la FK |
 | Vista reescrita con otro resultado | Semántica distinta entre motores (Oracle: cadena vacía = `NULL`) | Revisa los avisos `VIEW (semántica Oracle)` y los datos con cadenas vacías |
 | FKs a tablas fuera del schema migrado | Referencias externas excluidas del script | Gestiona esas FKs manualmente tras la migración |
 | Identificadores demasiado largos | Superan el límite del motor destino | Se truncan con sufijo hash determinista; cada truncado queda como aviso |
