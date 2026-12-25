@@ -4,7 +4,8 @@ import logging
 
 from typing import Any
 
-from util_bbdd._core.exceptions import ConnectionError, InvalidArgumentError
+from util_bbdd._core.exceptions import ConnectionError, InvalidArgumentError, ValidationError
+from util_bbdd._core.sanitize import mask_connection_error
 
 from ..params import ConnectionParamsManager
 from ._dsn import apply_call_timeout, build_oracle_dsn, oracle_session_kwargs
@@ -73,6 +74,11 @@ class OracleConnection:
         except ImportError as e:
             OracleConnection.logger.error("❌ Error: módulo oracledb no disponible")
             raise ConnectionError("Módulo oracledb no disponible", db_type="oracle", details=str(e)) from e
+        except ValidationError:
+            raise  # un parámetro que no vale llega con su código, no como fallo de conexión
         except Exception as e:
-            OracleConnection.logger.exception(f"❌ Error conectando a Oracle: {e}")
-            raise ConnectionError(f"Error conectando a Oracle: {str(e)}", db_type="oracle", details=str(e)) from e
+            safe, leaks = mask_connection_error(e, conn_params.get("dsn"))  # DPY-4018 copia el dsn
+            OracleConnection.logger.error(f"❌ Error conectando a Oracle: {safe}", exc_info=not leaks)
+            raise ConnectionError(f"Error conectando a Oracle: {safe}", db_type="oracle", details=safe) from (
+                None if leaks else e
+            )

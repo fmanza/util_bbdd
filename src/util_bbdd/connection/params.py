@@ -10,6 +10,7 @@ from typing import Any, cast
 from util_bbdd._core.exceptions import InvalidArgumentError
 
 from .._core.exceptions import InvalidDatabaseType
+from .._core.sanitize import is_secret_name, mask_connection_string
 from .._drivers import DatabaseTypeValidator, get_database_validator
 from ..connection.builder import build_conn_params
 from ..connection.config import (
@@ -43,6 +44,8 @@ _CONFIG_CLASSES: dict[str, tuple[type, type | None]] = {
 
 #: Valor que sustituye a un secreto en :meth:`ConnectionParamsManager.redact_secrets` (G11).
 REDACTED: str = "***"
+#: Parámetros que no son secretos pero cuyo texto puede llevar una contraseña dentro (10.2.0, CON-5).
+_MAY_EMBED_SECRETS: frozenset[str] = frozenset({"dsn", "jdbc_url"})
 
 #: Claves aceptadas que no son campo de ninguna config: ``close_timeout`` lo usa el manager aunque no haya pool.
 _EXTRA_KEYS: dict[str, frozenset[str]] = {"*": frozenset({"close_timeout"})}
@@ -109,7 +112,8 @@ class ConnectionParamsManager:
 
         Sustituye por :data:`REDACTED` el valor no vacío de cada parámetro de clase ``secret`` (:meth:`param_kinds`) y,
         dentro de un valor ``dict`` (p. ej. ``connection_properties`` de HSQLDB, propiedades JDBC), el de cada clave que
-        contenga ``password``. El resto se copia tal cual; ``conn_params`` no se modifica.
+        contenga ``password`` u otro nombre de secreto. En ``jdbc_url`` y ``dsn`` oculta solo la contraseña
+        (``;password=…``, ``usuario/clave@…``; 10.2.0). El resto se copia tal cual; ``conn_params`` no se modifica.
 
         Args:
             db_type: Tipo de motor.
@@ -126,9 +130,11 @@ class ConnectionParamsManager:
                 redacted[name] = REDACTED
             elif isinstance(value, dict):
                 redacted[name] = {
-                    key: REDACTED if "password" in str(key).lower() and inner not in (None, "") else inner
+                    key: REDACTED if is_secret_name(key) and inner not in (None, "") else inner
                     for key, inner in value.items()
                 }
+            elif name in _MAY_EMBED_SECRETS and isinstance(value, str):
+                redacted[name] = mask_connection_string(value)
             else:
                 redacted[name] = value
         return redacted

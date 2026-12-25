@@ -128,3 +128,14 @@ def test_require_encrypts_with_a_foreign_ca() -> None:
     """``require`` cifra sin validar: una CA ajena no impide conectar (8.0.0)."""
     certifi = pytest.importorskip("certifi")
     assert _sync_cipher(_params(tls_mode="require", tls_ca=certifi.where()), use_pool=False).startswith("TLS")
+
+
+def test_async_verify_full_without_ca_checks_the_host_name(monkeypatch: pytest.MonkeyPatch) -> None:
+    """CON-3 (10.2.0): con la CA en el almacén del sistema, conectaba aunque el nombre no fuera el del certificado."""
+    monkeypatch.setenv("SSL_CERT_FILE", str(CA))
+    params = _params(tls_mode="verify-full")
+    assert asyncio.run(_async_cipher(params, use_pool=False), loop_factory=asyncio.SelectorEventLoop).startswith("TLS")
+    with pytest.raises(DatabaseException):
+        asyncio.run(
+            _async_cipher({**params, "host": "localhost"}, use_pool=False), loop_factory=asyncio.SelectorEventLoop
+        )

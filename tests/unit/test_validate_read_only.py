@@ -76,6 +76,72 @@ def test_evasions_are_rejected(engine: str, sql: str) -> None:
         validate_read_only(sql, engine)
 
 
+@pytest.mark.parametrize("engine", ["mysql", "mariadb"])
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT 1 /*!50000 INTO OUTFILE '/tmp/x'*/",
+        "SELECT * FROM t /*!FOR UPDATE*/",
+        "SELECT 1 /*M! INTO OUTFILE '/tmp/x'*/",
+        "SELECT 1 /*M!100100 FOR UPDATE*/",
+        "/*!50000 SELECT*/ 1",
+        "SELECT 1 --1 /*!50000 INTO OUTFILE '/tmp/x'*/",
+    ],
+)
+def test_executable_comments_are_rejected(engine: str, sql: str) -> None:
+    """COR-04: sqlglot los descarta como comentarios y el servidor los ejecuta."""
+    with pytest.raises(InvalidArgumentError) as raised:
+        validate_read_only(sql, engine)
+    assert raised.value.params == {"node": "ExecutableComment"}
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT 1 DELETE FROM t",
+        "SELECT 'a' delete FROM t",
+        "SELECT * FROM t SHUTDOWN",
+        "SELECT * FROM t WHERE a = 1 COMMIT",
+        "SELECT * FROM t x COMMIT",
+        "SELECT * FROM (SELECT 1 a) CHECKPOINT",
+        "SELECT CASE WHEN 1 = 1 THEN 1 END ROLLBACK",
+        "SELECT 1 EXEC sp_who",
+        "SELECT 1 DELETE t",
+    ],
+)
+def test_second_sqlserver_statement_without_semicolon_is_rejected(sql: str) -> None:
+    """COR-04: T-SQL no exige ``;`` y sqlglot leía la segunda sentencia como un alias."""
+    with pytest.raises(InvalidArgumentError) as raised:
+        validate_read_only(sql, "sqlserver")
+    assert raised.value.code in {"SQL_READ_ONLY_FORBIDDEN_NODE", "SQL_READ_ONLY_PARSE_ERROR"}
+
+
+@pytest.mark.parametrize(
+    ("engine", "sql"),
+    [
+        ("sqlserver", 'SELECT 1 AS [DELETE], 2 AS "COMMIT" FROM [OPEN]'),
+        ("sqlserver", "SELECT total importe FROM ventas v"),
+        ("sqlserver", "SELECT 'DELETE' AS accion, abierto AS cierre FROM t -- COMMIT"),
+        ("mysql", "SELECT '/*!50000 x*/' AS a"),
+        ("mysql", "SELECT /*+ MAX_EXECUTION_TIME(1000) */ 1 /* nota */ -- !aviso"),
+        ("oracle", "SELECT /*! no es ejecutable */ 1 FROM dual"),
+        ("postgresql", "SELECT 1 AS delete"),
+        ("PostgreSQL", "SELECT 1"),
+        (" SQLServer ", "SELECT 1"),
+    ],
+)
+def test_valid_queries_that_look_like_evasions(engine: str, sql: str) -> None:
+    validate_read_only(sql, engine)
+
+
+@pytest.mark.parametrize("sql", ["SELECT 'abc", 'SELECT "abc', "SELECT 1 /* sin cerrar"])
+def test_unterminated_text_is_a_parse_error(sql: str) -> None:
+    """Antes salía el ``TokenError`` de sqlglot."""
+    with pytest.raises(InvalidArgumentError) as raised:
+        validate_read_only(sql, "postgresql")
+    assert raised.value.code == "SQL_READ_ONLY_PARSE_ERROR"
+
+
 def test_codes_and_params() -> None:
     with pytest.raises(InvalidArgumentError) as raised:
         validate_read_only("SELECT 1", "hsqldb")

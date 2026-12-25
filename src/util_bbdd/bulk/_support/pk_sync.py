@@ -106,6 +106,7 @@ class PKSequenceSyncer:
                         result.max_value,
                     )
                 except SQLAlchemyError as exc:
+                    message = sanitize_error_message(exc)
                     try:
                         conn.rollback()
                     except Exception:  # noqa: BLE001
@@ -117,10 +118,10 @@ class PKSequenceSyncer:
                             engine_dialect=self._dialect,
                             max_value=None,
                             status="error",
-                            error_msg=sanitize_error_message(exc),
+                            error_msg=message,
                         )
                     )
-                    self.logger.warning("PK sync error en %s.%s: %s", table.name, col.name, exc)
+                    self.logger.warning("PK sync error en %s.%s: %s", table.name, col.name, message)
 
         return results
 

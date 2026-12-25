@@ -200,8 +200,8 @@ faltar en uno de ellos: compruébala con `exc.params.get(...)`).
 | `QUERY_FILE_INVALID` | `InvalidArgumentError` | `error` | `util_bbdd.query.registry` |
 | `READINESS_PURPOSE_INVALID` | `InvalidArgumentError` | `purpose`, `supported` | `util_bbdd.connection.performance_advisor` |
 | `READ_ONLY_DB_TYPE_REQUIRED` | `InvalidArgumentError` | `supported` | `util_bbdd.executors._read_only` |
+| `READ_ONLY_NOT_A_QUERY` | `InvalidArgumentError` | `db_type` | `util_bbdd.executors._read_only` |
 | `SQL_READ_ONLY_ENGINE_UNSUPPORTED` | `InvalidArgumentError` | `engine` | `util_bbdd.validators.read_only` |
-| `SQL_READ_ONLY_FORBIDDEN_NODE` | `InvalidArgumentError` | `node` | `util_bbdd.validators.read_only` |
 | `SQL_READ_ONLY_NOT_A_QUERY` | `InvalidArgumentError` | `node` | `util_bbdd.validators.read_only` |
 | `SQL_READ_ONLY_PARSE_ERROR` | `InvalidArgumentError` | — | `util_bbdd.validators.read_only` |
 | `SQL_READ_ONLY_SINGLE_STATEMENT` | `InvalidArgumentError` | `count` | `util_bbdd.validators.read_only` |

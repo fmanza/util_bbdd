@@ -12,6 +12,7 @@ import logging
 from collections.abc import Callable, Sequence, Set as AbstractSet
 from typing import TYPE_CHECKING, ClassVar
 
+from util_bbdd._core.sanitize import sanitize_error_message
 from util_bbdd.audit.events import AuditEvent, AuditStatus
 
 if TYPE_CHECKING:
@@ -176,7 +177,7 @@ class DumpAuditEvents:
             rows=None if result is None else sum(max(r.target_rows_after, 0) for r in result.table_results),
             elapsed_s=elapsed_s,
             error_type=None if error is None else type(error).__name__,
-            message=None if error is None else str(error),
+            message=None if error is None else sanitize_error_message(error),
             run_id=run_id,
             attributes=attributes,
         )

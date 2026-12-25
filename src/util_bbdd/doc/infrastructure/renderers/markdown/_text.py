@@ -13,18 +13,19 @@ import re
 from collections.abc import Callable
 from typing import Any
 
+from ....._core.markdown import code_block as md_code_block
+
 # Saltos de línea y caracteres de control (C0, DEL, C1) y separadores de línea/párrafo de Unicode
 _LINE_BREAKS: re.Pattern[str] = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]+")
 # Puntuación con significado en Markdown en línea; se escapa con barra invertida (CommonMark §2.4). El «_» entre dos
 # caracteres de palabra no abre énfasis (``cliente_id``) y se deja tal cual para que el Markdown en crudo se lea limpio.
 _MD_PUNCTUATION: re.Pattern[str] = re.compile(r"([\\`*~\[\]|#]|(?<!\w)_|_(?!\w))")
-_BACKTICK_RUN: re.Pattern[str] = re.compile(r"`+")
 
 
 def md_text(value: Any) -> str:
     """Texto del catálogo en línea (párrafo, título, celda): sin HTML, sin formato Markdown y en una sola línea.
 
-    ``&``, ``<`` y ``>`` pasan a entidades HTML (primero ``&``, para no recodificar las demás); la puntuación de Markdown
+    ``&``, ``<``, ``>``, ``{`` y ``}`` pasan a entidades HTML; la puntuación de Markdown
     (`` \\ ` * ~ [ ] | # `` y ``_`` en un extremo de palabra) se escapa con barra invertida; los saltos de línea pasan a
     espacio.
 
@@ -35,6 +36,9 @@ def md_text(value: Any) -> str:
     text = "" if value is None else str(value)
     text = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
     text = _MD_PUNCTUATION.sub(r"\\\1", text)
+    # ``{: onclick=… }`` (extensión attr_list de Zensical y MkDocs) añade atributos al elemento (10.2.0, DC-4). Al final:
+    # la puntuación escaparía el ``#`` de la entidad.
+    text = text.replace("{", "&#123;").replace("}", "&#125;")
     return _LINE_BREAKS.sub(" ", text).strip()
 
 
@@ -67,14 +71,6 @@ def md_table(
             cells[0] = f"{raw_first_cell[index]}{cells[0]}"
         lines.append("| " + " | ".join(cells) + " |")
     return lines
-
-
-def md_code_block(code: Any, language: str = "") -> list[str]:
-    """Bloque de código con una *fence* más larga que cualquier racha de backticks del contenido (mínimo 3)."""
-    text = "" if code is None else str(code).replace("\r\n", "\n").replace("\r", "\n")
-    longest = max((len(run) for run in _BACKTICK_RUN.findall(text)), default=0)
-    fence = "`" * max(3, longest + 1)
-    return [f"{fence}{language}", *text.rstrip("\n").split("\n"), fence]
 
 
 def plain_text(value: Any) -> str:

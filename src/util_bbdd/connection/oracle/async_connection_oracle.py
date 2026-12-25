@@ -6,7 +6,8 @@ import logging
 
 from typing import Any
 
-from util_bbdd._core.exceptions import ConnectionError
+from util_bbdd._core.exceptions import ConnectionError, ValidationError
+from util_bbdd._core.sanitize import mask_connection_error
 
 from ..params import ConnectionParamsManager
 from . import _thick_mode
@@ -37,8 +38,9 @@ class AsyncOracleConnection:
         """Establece conexión async a Oracle.
 
         Nota: Las conexiones asincrónicas siempre usan el modo thin de oracledb, que solo conecta
-        con Oracle 12.1+. Para Oracle 11g, use sincrónicas con oracle_client_mode='thick'.
+        con Oracle 12.1+. Para Oracle 11g, use sincrónicas con oracle_client_mode='thick'; aquí es un error.
         """
+        _thick_mode.reject_async_thick_mode(conn_params)
         try:
             import oracledb
 
@@ -75,10 +77,11 @@ class AsyncOracleConnection:
         except ImportError as err:
             AsyncOracleConnection.logger.error("❌ Error: módulo oracledb no disponible")
             raise ConnectionError("Módulo oracledb no disponible", db_type="oracle", details=str(err)) from err
+        except ValidationError:
+            raise  # un parámetro que no vale llega con su código, no como fallo de conexión
         except Exception as err:
-            AsyncOracleConnection.logger.exception(f"❌ Error conectando a Oracle async: {err}")
-            raise ConnectionError(
-                f"Error conectando a Oracle async: {str(err)}",
-                db_type="oracle",
-                details=str(err),
-            ) from err
+            safe, leaks = mask_connection_error(err, conn_params.get("dsn"))  # DPY-4018 copia el dsn
+            AsyncOracleConnection.logger.error(f"❌ Error conectando a Oracle async: {safe}", exc_info=not leaks)
+            raise ConnectionError(f"Error conectando a Oracle async: {safe}", db_type="oracle", details=safe) from (
+                None if leaks else err
+            )

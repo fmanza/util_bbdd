@@ -5,6 +5,7 @@ from __future__ import annotations
 import html
 import logging
 import os
+import re
 import subprocess
 import tempfile
 
@@ -43,6 +44,21 @@ from .base import (
 from .contracts import RelationshipGraphSource
 
 GRAPHVIZ_MISSING_MSG: str = "Graphviz no disponible. Instale: pip install graphviz"
+
+#: Con significado en un identificador del DOT: ``a:b`` es el puerto ``b`` del nodo ``a`` y ``<…>``, HTML.
+_NODE_ID_SPECIAL: re.Pattern[str] = re.compile(r"[:<>\\\x00-\x1f]")
+
+
+def graph_node_id(table: str) -> str:
+    """Identificador del nodo de ``table`` (el ``<title>`` del SVG); el propio nombre si no lleva caracteres especiales."""
+    return _NODE_ID_SPECIAL.sub(lambda match: f"%{ord(match[0]):02X}", table)
+
+
+def _literal_label(text: str) -> str:
+    """``text`` como etiqueta literal: Graphviz interpretaría ``<…>`` como HTML (con enlaces) y ``\\N`` como el nodo."""
+    return str(text) if graphviz is None else graphviz.escape(text)
+
+
 _MAX_DEFAULT_RENDER_WORKERS: int = 8
 # Grafos por proceso ``dot -O`` (acota la línea de comandos; arrancar dot cuesta ~0,25 s y renderizar ~0,01 s)
 _MAX_GRAPHS_PER_DOT_PROCESS: int = 200
@@ -595,7 +611,8 @@ class GraphvizRelationshipGraphExt(DatabaseRelationshipGraphBase):
         engine_name: str = "dot" if show_columns else "circo"
         splines_value: str = "ortho" if self.orthogonal_edges and engine_name == "dot" else "true"
         dot = graphviz.Digraph(
-            comment=self._t("graph.comment", table=table_name),
+            # Va en una línea ``//`` del DOT: un salto de línea en el nombre añadiría sentencias (10.2.0, DC-3).
+            comment=" ".join(self._t("graph.comment", table=table_name).splitlines()),
             format=format,
             engine=engine_name,
         )
@@ -655,13 +672,13 @@ class GraphvizRelationshipGraphExt(DatabaseRelationshipGraphBase):
                     node.visual_type,
                     is_raster=is_raster_format,
                 )
-                dot.node(table, html_label)
+                dot.node(graph_node_id(table), html_label)
                 continue
 
             bg_color: str = self._resolve_node_fill_color(node.visual_type)
             dot.node(
-                table,
-                table,
+                graph_node_id(table),
+                _literal_label(table),
                 shape="box",
                 style="filled",
                 fillcolor=bg_color,
@@ -681,7 +698,7 @@ class GraphvizRelationshipGraphExt(DatabaseRelationshipGraphBase):
         for edge in document.edges:
             relation = edge.relation
             edge_attributes = self._build_edge_attributes(edge=edge, edge_label_font_size=edge_label_font_size)
-            dot.edge(relation.source_table, relation.target_table, **edge_attributes)
+            dot.edge(graph_node_id(relation.source_table), graph_node_id(relation.target_table), **edge_attributes)
 
     def _build_edge_attributes(self, edge: GraphEdge, edge_label_font_size: str) -> dict[str, str]:
         """Construye los atributos de render de una arista, incluyendo cardinalidad legible."""
@@ -699,7 +716,7 @@ class GraphvizRelationshipGraphExt(DatabaseRelationshipGraphBase):
         cardinality_markers: CardinalityEndMarker = self._build_cardinality_markers(cardinality)
         edge_color: str = "#1D70B8" if edge.direction == LevelDirection.OUTGOING else "#A61C00"
         return {
-            "xlabel": relation_label,
+            "xlabel": _literal_label(relation_label),
             "taillabel": cardinality_markers.source_marker,
             "headlabel": cardinality_markers.target_marker,
             "fontsize": edge_label_font_size,

@@ -8,11 +8,15 @@ la traducción a los parámetros de cada driver está en su ``<Motor>ConnectionC
 
 from __future__ import annotations
 
+import logging
 import ssl
 
 from typing import Any, Final, Literal
 
 from .._core.exceptions import InvalidArgumentError
+from ._advisory import AdvisoryFinding, advice, warn_once
+
+logger: logging.Logger = logging.getLogger(__name__)
 
 TlsMode = Literal["disable", "prefer", "require", "verify-ca", "verify-full"]
 """Modo TLS canónico."""
@@ -22,6 +26,14 @@ TLS_MODES: Final[tuple[TlsMode, ...]] = ("disable", "prefer", "require", "verify
 
 VERIFYING_MODES: Final[frozenset[str]] = frozenset({"verify-ca", "verify-full"})
 """Modos que validan el certificado del servidor."""
+
+_DEFAULT_MODES: Final[dict[str, TlsMode]] = {
+    "mariadb": "disable",
+    "mysql": "prefer",
+    "oracle": "disable",
+    "postgresql": "prefer",
+}
+"""``tls_mode`` por defecto de los motores que admiten ficheros TLS."""
 
 
 def parse_tls_mode(params: dict[str, Any], db_type: str, default: TlsMode, supported: tuple[TlsMode, ...]) -> TlsMode:
@@ -39,6 +51,48 @@ def parse_tls_mode(params: dict[str, Any], db_type: str, default: TlsMode, suppo
             params={"db_type": db_type, "param": "tls_mode", "value": mode, "supported": list(supported)},
         )
     return mode
+
+
+def tls_file_findings(db_type: str, params: dict[str, Any]) -> list[AdvisoryFinding]:
+    """Ficheros TLS indicados que no protegen lo que parece (10.2.0, CON-4): un WARNING por problema.
+
+    ``tls_ca`` sin un ``tls_mode`` que la use no valida nada, y quien la indica cree que sí. En la próxima MAJOR será un
+    error.
+
+    Args:
+        db_type: Motor.
+        params: Parámetros de conexión. Sin ``tls_mode``, el modo por defecto del motor.
+    """
+    given = [name for name in ("tls_ca", "tls_cert", "tls_key") if str(params.get(name) or "").strip()]
+    if db_type not in _DEFAULT_MODES or not given:
+        return []
+    mode = str(params.get("tls_mode") or "").strip().lower() or _DEFAULT_MODES[db_type]
+
+    def finding(names: list[str], code: str) -> AdvisoryFinding:
+        joined = ", ".join(names)
+        return AdvisoryFinding(
+            level="WARNING", param="tls_files", current=joined, **advice(code, params=joined, mode=mode)
+        )
+
+    if mode == "disable" or (mode == "prefer" and db_type == "mysql"):
+        return [finding(given, "tls_files_unused")]
+    found: list[AdvisoryFinding] = []
+    # libpq valida con ``require`` si hay CA; con ``prefer``, si la validación falla sigue sin cifrar.
+    if "tls_ca" in given and mode not in VERIFYING_MODES and not (mode == "require" and db_type == "postgresql"):
+        found.append(finding(["tls_ca"], "tls_ca_not_enforced"))
+    if "tls_key" in given and "tls_cert" not in given:
+        found.append(finding(["tls_key"], "tls_key_without_cert"))
+    return found
+
+
+def warn_tls_files(db_type: str, params: dict[str, Any]) -> None:
+    """Registra los avisos de :func:`tls_file_findings`, una vez por servidor y problema."""
+    for item in tls_file_findings(db_type, params):
+        warn_once(
+            logger,
+            ("tls-files", db_type, params.get("host"), params.get("port"), item.code, item.current),
+            f"⚠️ {db_type}: {item.recommendation}",
+        )
 
 
 def unsupported_tls_mode(db_type: str, driver: str, mode: str, supported: tuple[str, ...]) -> InvalidArgumentError:
@@ -71,5 +125,7 @@ __all__: list[str] = [
     "TlsMode",
     "parse_tls_mode",
     "ssl_context",
+    "tls_file_findings",
     "unsupported_tls_mode",
+    "warn_tls_files",
 ]

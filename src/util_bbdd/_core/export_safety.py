@@ -47,14 +47,14 @@ def safe_text(value: object) -> str:
 
 
 def safe_frame(dataframe: pd.DataFrame) -> pd.DataFrame:
-    """Copia de ``dataframe`` con :func:`safe_value` aplicado a las columnas de texto (para ``to_excel``)."""
+    """Copia de ``dataframe`` con :func:`safe_value` aplicado a las cabeceras y a las columnas de texto (``to_excel``)."""
     result = dataframe.copy()
     for column in result.columns:
         if not pd.api.types.is_numeric_dtype(result[column]) and not pd.api.types.is_datetime64_any_dtype(
             result[column]
         ):
             result[column] = result[column].map(safe_value)
-    return result
+    return result.rename(columns=safe_value)
 
 
 def neutralize_formulas(worksheet: Worksheet) -> None:

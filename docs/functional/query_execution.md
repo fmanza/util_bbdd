@@ -57,7 +57,7 @@ sequenceDiagram
 **Límites y exclusiones:**
 
 - No gestiona transacciones ni commits; la única excepción es `read_only=True`, que ejecuta la consulta libre en una transacción de solo lectura que termina siempre en `rollback`
-- No valida el SQL de consultas libres (para SQL escrito por personas existe `validate_read_only` en `util_bbdd.validators`, que se llama aparte)
+- No valida el SQL de consultas libres (para SQL escrito por personas existe `validate_read_only` en `util_bbdd.validators`, que se llama aparte). En Oracle, `read_only=True` rechaza lo que no sea `SELECT` o `WITH`
 - No soporta ejecución batch (múltiples sentencias en un solo llamado)
 - No incluye caché de resultados; cada llamada ejecuta contra la base de datos
 - No transforma tipos de columna (fechas, decimales); el consumidor recibe tipos nativos del driver, salvo el `NUMBER` de Oracle, que llega como `Decimal` o `int` en lugar de `float` (desde 5.1.0)

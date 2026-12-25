@@ -160,10 +160,20 @@ un diccionario de 7.x, `migrate_conn_params` ([Migración a la API 8.0](api_8_0_
 | `postgresql` | `host`, `user`, `password`, `database` | `port`=5432, `schema` (→ `search_path`; nombres sin comillas separados por comas), `tls_mode`=`prefer` + `tls_ca`/`tls_cert`/`tls_key`, `connect_timeout`, `query_timeout`, `lock_timeout`, `application_name`, `keepalives`, pool (`pool_size`, `max_overflow`, `pool_timeout`, `pool_recycle`, `max_idle`) |
 | `mariadb` | `host`, `user`, `password`, `database` | `port`=3306, `unix_socket`, `charset`=utf8mb4, `init_command`=`"SET NAMES utf8mb4"`, `catalog_charset_mode`=`"auto"`, `autocommit`, `connect_timeout`, `read_timeout`, `write_timeout`, `query_timeout`, `lock_timeout` (ver [tiempos](#mysql-y-mariadb-query_timeout-y-lock_timeout)), pool, `tls_mode`=`disable` + `tls_ca`/`tls_cert`/`tls_key` (ver [TLS](#tls-tls_mode)) |
 | `mysql` | `host`, `user`, `password`, `database` | `port`=3306, `unix_socket`, `charset`, `autocommit`, `connect_timeout`, `read_timeout`, `write_timeout`, `query_timeout`, `lock_timeout` (ver [tiempos](#mysql-y-mariadb-query_timeout-y-lock_timeout)), pool, `tls_mode`=`prefer` + `tls_ca`/`tls_cert`/`tls_key` (`verify-full` exige `tls_ca`) |
-| `oracle` | `user`, `password` + **uno de** `service_name` / `sid` / `dsn` | `host`=localhost, `port`=1521, `tls_mode`=`disable` (TCPS; sin `dsn`), `tls_ca` (thin; 8.1.0), `connect_timeout`, `query_timeout`, `oracle_client_mode` (`thin`/`thick`), `oracle_client_path` (con `thick`), pool, `schema` (owner por defecto de los metadatos; sin él, el usuario; no cambia `CURRENT_SCHEMA`) |
+| `oracle` | `user`, `password` + **uno de** `service_name` / `sid` / `dsn` | `host`=localhost, `port`=1521, `tls_mode`=`disable` (TCPS), `tls_ca` (thin; 8.1.0), `connect_timeout`, `query_timeout`, `oracle_client_mode` (`thin`/`thick`), `oracle_client_path` (con `thick`), pool, `schema` (owner por defecto de los metadatos; sin él, el usuario; no cambia `CURRENT_SCHEMA`) |
 | `sqlserver` | `host`, `user`, `password`, `database` | `port`=1433, `schema`=`dbo`, `driver` (`pymssql`/`pyodbc`/`mssql_python`), `odbc_driver` (pyodbc; sin indicarlo, el «ODBC Driver NN for SQL Server» más reciente instalado y, si no hay ninguno, el 17), `tls_mode`=`prefer`, `connect_timeout`, `query_timeout`, `charset`, `use_mars` (pyodbc/aioodbc), pool |
 | `sqlite` | `database` (ruta al fichero) | `lock_timeout`=5, `isolation_level` (`""`/`DEFERRED`/`IMMEDIATE`/`EXCLUSIVE`) |
 | `hsqldb` | `user`, `jdbc_url`, `jdbc_jar` | `password`, `jdbc_driver`, `connection_properties` (propiedades JDBC). Sin Engine de SQLAlchemy ni pool: conexión nativa única |
+
+Detalles comunes (10.2.0):
+
+- Un parámetro opcional con `None` o texto en blanco toma su valor por defecto.
+- La contraseña se envía tal cual, con sus espacios. Solo se quitan los saltos de línea finales, habituales en los ficheros
+  de secretos.
+- `connect_timeout` limita la conexión con el servidor y `pool_timeout`, la espera de una conexión libre del pool. En
+  PostgreSQL, `connect_timeout=0` es «sin límite».
+- En PostgreSQL sync, con pool o sin él, `host` admite varios servidores separados por comas (`"h1,h2"`, con el mismo
+  `port`) y la ruta de un socket.
 
 ### Problemas frecuentes
 
@@ -196,13 +206,13 @@ con `CONNECTION_TLS_MODE_UNSUPPORTED`, que lista los admitidos en `supported`.
 
 | Motor (driver) | Por defecto | Modos | Notas |
 |---|---|---|---|
-| PostgreSQL (psycopg, asyncpg) | `prefer` | los cinco | Los modos de libpq |
+| PostgreSQL (psycopg, asyncpg) | `prefer` | los cinco | Los modos de libpq. `require` con `tls_ca` valida la CA, como `verify-ca` (en async, desde 10.2.0) |
 | MySQL (PyMySQL, aiomysql) | `prefer` | los cinco | `verify-full` exige `tls_ca`. `prefer` es lo que hacía PyMySQL 2.x sin opciones: cifra si el servidor lo ofrece, sin validar; `disable` lo apaga |
 | MariaDB sync (Connector/Python) | `disable` | `disable`, `require`, `verify-ca` | `verify-ca` comprueba también el host (salvo conectando como `localhost`): el conector no tiene `ssl_verify_identity` |
-| MariaDB async (aiomysql) | `disable` | `disable`, `require`, `verify-ca`, `verify-full` | — |
+| MariaDB async (aiomysql) | `disable` | `disable`, `require`, `verify-ca`, `verify-full` | `verify-full` comprueba siempre el nombre del host; sin `tls_ca`, valida con las CA del sistema (10.2.0) |
 | SQL Server (pyodbc, aioodbc, mssql_python) | `prefer` | `disable`, `prefer`, `require`, `verify-full` | `require` → `Encrypt=yes;TrustServerCertificate=yes`; `verify-full` → `Encrypt=yes;TrustServerCertificate=no` |
 | SQL Server (pymssql) | `prefer` | `disable`, `prefer`, `require` | La validación del certificado la decide FreeTDS (`freetds.conf`); con `require` la librería comprueba que la sesión va cifrada (requiere `VIEW SERVER STATE`; sin él solo avisa) |
-| Oracle (python-oracledb) | `disable` | `disable`, `verify-ca` (solo thin), `verify-full` | TCPS; sin `dsn`. `tls_ca` (8.1.0) solo en thin; en thick, error: la CA va en el wallet de `sqlnet.ora`. `verify-full` compara el host con el CN y los SAN de tipo DNS del certificado, no con los de IP: conectar por nombre |
+| Oracle (python-oracledb) | `disable` | `disable`, `verify-ca` (solo thin), `verify-full` | TCPS. Con `dsn`, todas sus direcciones tienen que usar TCPS y, con `verify-full`, sin `SSL_SERVER_DN_MATCH=OFF`; si no, o si es un alias de `tnsnames.ora` que no se puede comprobar, `CONNECTION_TLS_MODE_UNSUPPORTED` (10.2.0). `tls_ca` (8.1.0) solo en thin; en thick, error: la CA va en el wallet de `sqlnet.ora`. `verify-full` compara el host con el CN y los SAN de tipo DNS del certificado, no con los de IP: conectar por nombre |
 
 ```python
 conn_params = {"host": "sql.example", "user": "app", "password": "pwd", "database": "ventas",
@@ -214,6 +224,23 @@ oracle = {"host": "ora.example", "port": 2484, "service_name": "VENTAS", "user":
 ```
 
 Las rutas de `tls_ca`, `tls_cert` y `tls_key` pueden ser relativas al directorio de trabajo.
+
+**Indicar `tls_ca` no basta para validar el servidor**: hace falta un `tls_mode` que la use. Si no, desde 10.2.0 hay un
+aviso en el log y en el [asesor de motor](performance_readiness_guide.md) (comprobación `tls_files`); en la próxima
+versión MAJOR será un error. Avisa de tres casos:
+
+| Caso | Qué pasa |
+|---|---|
+| Certificados con `disable`, que es el valor por defecto en MariaDB y Oracle, o con `prefer` en MySQL | No se usan. La conexión puede ir sin cifrar |
+| `tls_ca` con `require` en MySQL y MariaDB, o con `prefer` en PostgreSQL | El servidor puede no ser el que dice ser. En PostgreSQL sync, si la validación falla, la conexión sigue **sin cifrar** |
+| `tls_key` sin `tls_cert` | La clave no se usa |
+
+### Contraseñas en logs y errores
+
+La librería no registra contraseñas. Desde 10.2.0 las oculta también dentro de la `jdbc_url` (`;password=…`,
+`;crypt_key=…`) y de un `dsn` de Oracle (`usuario/clave@…`): en los mensajes de error, en `get_database_info()` y en
+`ConnectionParamsManager.redact_secrets()`. Aun así, es preferible pasar la contraseña en `password`: el driver o el
+servidor pueden registrar la cadena de conexión por su cuenta.
 
 ### MySQL y MariaDB: `query_timeout` y `lock_timeout`
 
@@ -363,6 +390,17 @@ Cada motor envuelve un pool nativo distinto, así que `pool_size` no se comporta
 | SQL Server | pool propio | abre `pool_size` conexiones al crearse; se suman hasta `max_overflow` |
 | SQLite | conexión única | se ignora (siempre 1) |
 
+#### Qué pasa al devolver una conexión de SQL Server
+
+Desde 10.2.0, el pool de SQL Server (sync y async) hace `rollback()` al devolver la conexión, como los demás motores:
+
+- **Lo que no se haya confirmado se deshace.** Antes la transacción seguía abierta, con sus bloqueos, y la confirmaba el
+  `commit()` de quien recibiera después esa conexión. Para guardar un cambio hay que llamar a `commit()` en la misma
+  conexión, antes de devolverla.
+- **Una conexión rota se sustituye.** En sync se detecta al devolverla y, si lleva 5 segundos o más sin usarse, también
+  antes de prestarla. Si el servidor cortó una conexión usada hace menos, falla esa consulta y la siguiente va bien.
+- **La sesión no se limpia**: las opciones `SET` y las tablas temporales siguen en la conexión.
+
 #### `close_timeout`
 
 Segundos que espera el cierre del pool (por defecto `10`). Un valor `<= 0` lo desactiva (espera sin límite) y un valor
@@ -383,7 +421,7 @@ Desde v0.36.0 los Engine sync y async siguen la misma política, tomada de `conn
 | `pool_size` | 5 | |
 | `max_overflow` | 10 | |
 | `pool_timeout` | 30 | segundos de espera por una conexión libre |
-| `pool_recycle` | 3600 | antes: solo MariaDB/MySQL en sync (3600) y 1800 en async |
+| `pool_recycle` | 3600 | segundos de vida máxima de una conexión. Antes: solo MariaDB/MySQL en sync (3600) y 1800 en async. Desde 10.2.0 también lo aplican los pools nativos de SQL Server (en async, desde el último uso) |
 
 SQLite no usa estos parámetros (SQLAlchemy le asigna su propio pool). Con `use_pool=False`, el AsyncEngine no usa pool
 (`NullPool`); el Engine sync sigue usando el suyo.

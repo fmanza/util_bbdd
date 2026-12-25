@@ -17,11 +17,17 @@ def build_oracle_dsn(oracledb_module: Any, conn_params: dict[str, Any]) -> str:
     ``protocol="tcps"`` (``tls_mode`` distinto de ``disable``, ver ``OracleConnectionConfig.to_driver_kwargs``) cambia
     el ``PROTOCOL`` del descriptor (``makedsn`` solo genera TCP).
 
+    Un ``dsn`` explícito se envía tal cual, así que con ``protocol="tcps"`` tiene que pedirlo él (10.2.0): ver
+    :func:`_check_dsn_tls`.
+
     Raises:
-        InvalidArgumentError: Si no hay ``dsn`` ni ``service_name``/``sid``.
+        InvalidArgumentError: Si no hay ``dsn`` ni ``service_name``/``sid``, o si el ``dsn`` no cumple ``tls_mode``
+            (``CONNECTION_TLS_MODE_UNSUPPORTED``).
     """
     dsn: Any = conn_params.get("dsn")
     if dsn:
+        if str(conn_params.get("protocol") or "tcp").lower() == "tcps":
+            _check_dsn_tls(oracledb_module, str(dsn), verify_host=conn_params.get("ssl_server_dn_match") is not False)
         return str(dsn)
     host: str = str(conn_params.get("host") or "localhost")
     port: int = int(conn_params.get("port", 1521))
@@ -41,6 +47,40 @@ def build_oracle_dsn(oracledb_module: Any, conn_params: dict[str, Any]) -> str:
     if protocol != "TCP":
         descriptor = descriptor.replace("(PROTOCOL=TCP)", f"(PROTOCOL={protocol})", 1)
     return descriptor
+
+
+def _check_dsn_tls(oracledb_module: Any, dsn: str, *, verify_host: bool) -> None:
+    """Rechaza un ``dsn`` que conectaría con menos seguridad que la pedida en ``tls_mode`` (10.2.0, CON-2).
+
+    python-oracledb hace lo que diga el ``dsn``: sin TCPS conecta en claro, y ``SSL_SERVER_DN_MATCH=OFF`` prevalece
+    sobre el parámetro del mismo nombre. El análisis no conecta. El mensaje no incluye el ``dsn``, que puede llevar
+    credenciales.
+    """
+    mode = "verify-full" if verify_host else "verify-ca"
+    try:
+        parsed: Any = oracledb_module.ConnectParams()
+        parsed.parse_connect_string(dsn)
+    except Exception:
+        raise _dsn_tls_error(
+            mode, "no se puede comprobar si el dsn cifra la conexión (alias de tnsnames.ora o LDAP)", ("disable",)
+        ) from None
+    if any(str(protocol).lower() != "tcps" for protocol in _as_list(parsed.protocol)):
+        raise _dsn_tls_error(mode, "el dsn no usa TCPS en todas sus direcciones", ("disable",))
+    if verify_host and not all(_as_list(parsed.ssl_server_dn_match)):
+        raise _dsn_tls_error(mode, "el dsn desactiva SSL_SERVER_DN_MATCH", ("disable", "verify-ca"))
+
+
+def _as_list(value: Any) -> list[Any]:
+    """``ConnectParams`` da un valor suelto con una dirección y una lista con varias."""
+    return value if isinstance(value, list) else [value]
+
+
+def _dsn_tls_error(mode: str, reason: str, supported: tuple[str, ...]) -> InvalidArgumentError:
+    return InvalidArgumentError(
+        f"tls_mode={mode} no se cumple en oracle: {reason} (con este dsn: {', '.join(supported)})",
+        code="CONNECTION_TLS_MODE_UNSUPPORTED",
+        params={"db_type": "oracle", "driver": "oracledb", "value": mode, "supported": list(supported)},
+    )
 
 
 def oracle_session_kwargs(conn_params: dict[str, Any]) -> dict[str, Any]:

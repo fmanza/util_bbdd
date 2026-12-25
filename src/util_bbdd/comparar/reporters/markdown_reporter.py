@@ -7,7 +7,7 @@ import logging
 from typing import TYPE_CHECKING, ClassVar
 
 from util_bbdd._core.i18n import Translator
-from util_bbdd._core.markdown import code_span
+from util_bbdd._core.markdown import code_block, code_span
 from util_bbdd._core.mermaid import mermaid_node_id as _mermaid_node_id  # movida a _core en 5.3.0
 
 if TYPE_CHECKING:
@@ -313,9 +313,9 @@ class MarkdownDiffReporter:
                     vd.source_definition, vd.target_definition, DdlNormalizer.normalize_view_ddl
                 )
                 if src_ddl:
-                    lines.append(f"**{self._t('label.source')}:**\n```sql\n{src_ddl}\n```")
+                    lines += [f"**{self._t('label.source')}:**", *code_block(src_ddl, "sql")]
                 if tgt_ddl:
-                    lines.append(f"**{self._t('label.target')}:**\n```sql\n{tgt_ddl}\n```")
+                    lines += [f"**{self._t('label.target')}:**", *code_block(tgt_ddl, "sql")]
                 lines.append("</details>")
                 lines.append("")
         return lines
@@ -336,9 +336,9 @@ class MarkdownDiffReporter:
                     rd.source_definition, rd.target_definition, DdlNormalizer.normalize_routine_ddl
                 )
                 if src_ddl:
-                    lines.append(f"**{self._t('label.source')}:**\n```sql\n{src_ddl}\n```")
+                    lines += [f"**{self._t('label.source')}:**", *code_block(src_ddl, "sql")]
                 if tgt_ddl:
-                    lines.append(f"**{self._t('label.target')}:**\n```sql\n{tgt_ddl}\n```")
+                    lines += [f"**{self._t('label.target')}:**", *code_block(tgt_ddl, "sql")]
                 lines.append("</details>")
                 lines.append("")
         return lines

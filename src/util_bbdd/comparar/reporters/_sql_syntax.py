@@ -34,12 +34,20 @@ def commented(sql: str) -> list[str]:
     return [f"-- {line}" for line in sql.splitlines()]
 
 
+def one_line(value: str) -> str:
+    """``value`` sin saltos de línea: dentro de un ``--``, lo que siguiera a uno sería una sentencia (10.2.0, CMP-10)."""
+    return " ".join(value.splitlines())
+
+
 class SqlSyntax:
     """SQL suelto en el dialecto del destino y textos en el idioma de salida; no lee ningún esquema."""
 
     # ------------------------------------------------------------------
     # Sintaxis dialect-específica (ClassVars de estrategia)
     # ------------------------------------------------------------------
+
+    #: Parámetros de :meth:`t` que pueden ocupar varias líneas.
+    _MULTILINE_PARAMS: ClassVar[frozenset[str]] = frozenset({"definition", "expression"})
 
     #: Template estándar para MODIFY COLUMN (generic, mariadb, mysql).
     _MODIFY_COL_TEMPLATE: ClassVar[str] = "MODIFY COLUMN {col} {type}"
@@ -203,8 +211,15 @@ class SqlSyntax:
         self._mssql_default_seq = 0
 
     def t(self, key: str, /, **params: object) -> str:
-        """Texto ``comparar.<key>`` en el idioma de salida."""
-        return self.tr.t(f"comparar.{key}", **params)
+        """Texto ``comparar.<key>`` en el idioma de salida, para un comentario ``--``.
+
+        Los nombres, valores y errores van en una línea. ``definition`` y ``expression`` conservan las suyas: quien las
+        usa pasa el texto por :func:`commented`.
+        """
+        safe = {
+            name: value if name in self._MULTILINE_PARAMS else one_line(str(value)) for name, value in params.items()
+        }
+        return self.tr.t(f"comparar.{key}", **safe)
 
     def localize_template(self, tpl: str) -> str:
         """La plantilla de dialecto en el idioma de salida si es un aviso ``--``; el SQL, tal cual."""

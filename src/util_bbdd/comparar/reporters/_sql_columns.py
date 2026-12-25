@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, ClassVar
 from util_bbdd.comparar._columns import MYSQL_ENGINES, render_definition
 from util_bbdd.comparar.models import ColumnDefinition
 
-from ._sql_syntax import SqlSyntax, commented
+from ._sql_syntax import SqlSyntax, commented, one_line
 
 if TYPE_CHECKING:
     from sqlalchemy.engine.interfaces import ReflectedColumn
@@ -274,7 +274,7 @@ class ColumnSql:
                 "sql.type_change", column=col, old=repr(cd.target_value), new=repr(cd.source_value)
             )
             if clause.startswith("--"):
-                return [f"{clause} — {table}, {change}"]
+                return [one_line(f"{clause} — {table}, {change}")]
             return [f"ALTER TABLE {self._sql.quote(table)} {clause};  -- {change}"]
 
         if cd.attribute == "nullable":
@@ -341,7 +341,7 @@ class ColumnSql:
             return [f"ALTER TABLE {table_q} MODIFY ({col_q} {null_kw});"]
 
         if self._sql.dialect == "sqlite":
-            return [f"{self._sql.sqlite_rebuild_note} — {table}.{col}: {null_kw}"]
+            return [one_line(f"{self._sql.sqlite_rebuild_note} — {table}.{col}: {null_kw}")]
 
         # Standard SQL / PostgreSQL
         if target_null:
@@ -364,7 +364,7 @@ class ColumnSql:
 
         if self._sql.dialect == "sqlite":
             change: str = "DROP DEFAULT" if is_drop else f"DEFAULT {src_default}"
-            return [f"{self._sql.sqlite_rebuild_note} — {table}.{col}: {change}"]
+            return [one_line(f"{self._sql.sqlite_rebuild_note} — {table}.{col}: {change}")]
 
         # Generic / PostgreSQL
         if is_drop:

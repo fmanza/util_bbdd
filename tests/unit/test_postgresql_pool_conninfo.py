@@ -10,7 +10,6 @@ from __future__ import annotations
 import logging
 
 from typing import Any, cast
-from urllib.parse import unquote, urlsplit
 
 import pytest
 
@@ -53,33 +52,42 @@ def test_conninfo_url_encodes_password_with_reserved_characters(monkeypatch: pyt
         {"user": "app_user", "password": "p@ss/word#1", "host": "localhost", "port": 5432, "database": "mydb"},
     )
 
-    parsed = urlsplit(conninfo)
-    assert unquote(parsed.password or "") == "p@ss/word#1"
-    assert parsed.hostname == "localhost"
-    assert parsed.path == "/mydb"
+    params = _libpq_params(conninfo)
+    assert (params["password"], params["host"], params["dbname"]) == ("p@ss/word#1", "localhost", "mydb")
 
 
 def test_conninfo_url_encodes_user_and_database_with_slash(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Un '/' sin escapar en user/database desplaza los componentes siguientes de la URI."""
+    """Un '/' sin escapar en user/database desplazaba los componentes siguientes de la URI."""
     conninfo = _build_pool(
         monkeypatch,
         {"user": "dom/user", "password": "pw", "host": "localhost", "port": 5432, "database": "my/db"},
     )
 
-    parsed = urlsplit(conninfo)
-    assert unquote(parsed.username or "") == "dom/user"
-    assert unquote(parsed.password or "") == "pw"
-    assert parsed.hostname == "localhost"
-    assert unquote(parsed.path) == "/my/db"
+    params = _libpq_params(conninfo)
+    assert (params["user"], params["password"], params["host"]) == ("dom/user", "pw", "localhost")
+    assert params["dbname"] == "my/db"
 
 
-def test_conninfo_without_credentials_has_empty_userinfo(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("value", ["a b", "a'b", "a\\b", "x' host=malo", "a=b", " "])
+def test_conninfo_values_cannot_add_parameters(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
+    params = _libpq_params(_build_pool(monkeypatch, {**_BASE, "password": f"p{value}"}))
+    assert (params["password"], params["host"]) == (f"p{value}", "localhost")
+
+
+@pytest.mark.parametrize("host", ["h1,h2", "/var/run/postgresql", "::1", "[::1]"])
+def test_conninfo_accepts_what_the_direct_connection_accepts(monkeypatch: pytest.MonkeyPatch, host: str) -> None:
+    """CON-9: varios hosts o un socket daban ``invalid integer value`` o apuntaban a otro sitio."""
+    params = _libpq_params(_build_pool(monkeypatch, {**_BASE, "host": host}))
+    assert (params["host"], params["port"]) == (host.strip("[]"), "5432")
+
+
+def test_conninfo_without_credentials_omits_them(monkeypatch: pytest.MonkeyPatch) -> None:
     conninfo = _build_pool(
         monkeypatch,
         {"host": "localhost", "port": 5432, "database": "mydb"},
     )
 
-    assert conninfo == "postgresql://:@localhost:5432/mydb"
+    assert not {"user", "password"} & set(_libpq_params(conninfo))
 
 
 # H6 (sesión 2026-09-29b): el conninfo solo llevaba user/password/host/port/database y ``options``; el pool ignoraba

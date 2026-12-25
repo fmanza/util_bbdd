@@ -28,7 +28,7 @@ from sqlalchemy import text
 from sqlalchemy.engine import make_url
 
 from util_bbdd import AsyncDatabaseManager, SyncDatabaseManager
-from util_bbdd._core.exceptions import DatabaseException
+from util_bbdd._core.exceptions import DatabaseException, InvalidArgumentError
 from util_bbdd.factory.sqlalchemy_engine_factory import SQLAlchemyEngineFactory
 
 URL_ENV = "UTIL_BBDD_TEST_ORACLE_URL"
@@ -104,6 +104,24 @@ def test_engine_verify_full_with_own_ca() -> None:
             assert connection.execute(text(QUERY)).scalar_one() == "tcps"
     finally:
         engine.dispose()
+
+
+def _with_dsn(template: str, **extra: Any) -> dict[str, Any]:
+    params = _params(**extra)
+    host, port, service = params.pop("host"), params.pop("port"), params.pop("service_name")
+    return {**params, "dsn": template.format(host=host, port=port, service=service)}
+
+
+def test_dsn_with_tcps_and_verify_full() -> None:
+    """CON-2 (10.2.0): un ``dsn`` que pide TCPS sigue valiendo."""
+    params = _with_dsn("tcps://{host}:{port}/{service}", tls_mode="verify-full", tls_ca=str(CA))
+    assert _sync_protocol(params, use_pool=True) == "tcps"
+
+
+@pytest.mark.parametrize("dsn", ["{host}:{port}/{service}", "tcps://{host}:{port}/{service}?ssl_server_dn_match=false"])
+def test_dsn_weaker_than_verify_full_is_rejected(dsn: str) -> None:
+    with pytest.raises(InvalidArgumentError, match="tls_mode=verify-full"):
+        _sync_protocol(_with_dsn(dsn, tls_mode="verify-full", tls_ca=str(CA)), use_pool=True)
 
 
 def test_verify_ca_skips_the_name_check() -> None:

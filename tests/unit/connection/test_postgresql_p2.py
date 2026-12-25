@@ -16,6 +16,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from psycopg.conninfo import conninfo_to_dict
+
 from util_bbdd._core.exceptions import PoolTimeoutError
 from util_bbdd.connection.config import PostgreSQLConnectionConfig
 from util_bbdd.connection.params import ConnectionParamsManager
@@ -48,6 +50,20 @@ def test_asyncpg_with_a_ca_receives_an_ssl_context(tls_mode: str, check_hostname
     ctx = _async_kwargs(tls_mode=tls_mode, tls_ca=certifi.where())["ssl"]
     assert isinstance(ctx, ssl.SSLContext)
     assert (ctx.verify_mode, ctx.check_hostname) == (ssl.CERT_REQUIRED, check_hostname)
+
+
+@pytest.mark.parametrize(("with_ca", "expected"), [(True, True), (False, False)])
+def test_asyncpg_require_validates_the_ca_like_libpq(with_ca: bool, expected: bool) -> None:
+    """CON-15: con ``require`` y CA, psycopg valida y asyncpg cifraba sin validar."""
+    import ssl
+
+    import certifi
+
+    received = _async_kwargs(tls_mode="require", **({"tls_ca": certifi.where()} if with_ca else {}))["ssl"]
+    if not expected:
+        assert received == "require"
+        return
+    assert (received.verify_mode, received.check_hostname) == (ssl.CERT_REQUIRED, False)
 
 
 def test_asyncpg_receives_query_and_lock_timeouts_as_server_settings() -> None:
@@ -86,12 +102,17 @@ def _capture_pool(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     return captured
 
 
-def test_pool_uri_brackets_ipv6_host(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize(
+    ("host", "expected"),
+    [("::1", "::1"), ("[::1]", "::1"), ("[::1],[::2]", "::1,::2"), ("db1, [::2]", "db1,::2")],
+)
+def test_pool_ipv6_host(monkeypatch: pytest.MonkeyPatch, host: str, expected: str) -> None:
     captured = _capture_pool(monkeypatch)
 
-    pool_connection_postgresql.PoolConnection({**BASE, "host": "::1"})._closed = True
+    pool_connection_postgresql.PoolConnection({**BASE, "host": host})._closed = True
 
-    assert "@[::1]:5432/" in captured["conninfo"]
+    params = conninfo_to_dict(captured["conninfo"])
+    assert (params["host"], params["port"]) == (expected, "5432")
 
 
 def test_pool_timeout_is_translated_to_pool_timeout_error(monkeypatch: pytest.MonkeyPatch) -> None:

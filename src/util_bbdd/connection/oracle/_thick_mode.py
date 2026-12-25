@@ -10,6 +10,7 @@ Esta función es thread-safe y se ejecuta solo una vez por proceso.
 import logging
 import threading
 
+from collections.abc import Mapping
 from typing import Any
 
 from util_bbdd._core.exceptions import ConnectionError
@@ -25,9 +26,23 @@ _THICK_MODE_LOCK = threading.Lock()
 ORACLE_THICK_MODE_INITIALIZED: bool = False
 
 
-def wants_thick_mode(conn_params: dict[str, Any]) -> bool:
+def wants_thick_mode(conn_params: Mapping[str, Any]) -> bool:
     """``True`` si ``conn_params`` pide el modo thick (``oracle_client_mode="thick"``, 8.0.0)."""
     return str(conn_params.get("oracle_client_mode") or "thin").strip().lower() == "thick"
+
+
+def reject_async_thick_mode(conn_params: Mapping[str, Any]) -> None:
+    """Error si se pide el modo thick en una conexión async: python-oracledb usaría thin sin avisar (10.2.0, CON-11).
+
+    Raises:
+        ConnectionError: Con ``oracle_client_mode="thick"``.
+    """
+    if wants_thick_mode(conn_params):
+        raise ConnectionError(
+            "Oracle async no admite oracle_client_mode='thick': python-oracledb solo es asíncrono en modo thin, que "
+            "conecta con Oracle 12.1 o posterior. Para Oracle 11g, use conexiones síncronas.",
+            db_type="oracle",
+        )
 
 
 def init_oracle_thick_mode(client_path: str) -> None:

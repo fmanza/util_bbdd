@@ -262,8 +262,8 @@ class SyncDatabaseManager(SyncCatalogFacade, DatabaseManagerSharedMixin):
                 registry=self._query_catalog.registry,
                 resolver=self._query_catalog.resolver,
             )
-        except ConnectionError:
-            raise
+        except ConnectionError, ValidationError:
+            raise  # un parámetro que no vale llega con su código, como con pool
         except Exception as e:
             self.logger.error(f"❌ Error en conexión: {e}")
             raise ConnectionError(
@@ -510,7 +510,9 @@ class SyncDatabaseManager(SyncCatalogFacade, DatabaseManagerSharedMixin):
                 del motor que termina siempre en ``rollback``: una escritura falla en el motor (``SET TRANSACTION READ
                 ONLY`` en PostgreSQL y Oracle, ``START TRANSACTION READ ONLY`` en MySQL/MariaDB, ``PRAGMA query_only``
                 en SQLite, ``SET SESSION CHARACTERISTICS … READ ONLY`` en HSQLDB). SQL Server no tiene transacciones de
-                solo lectura: la consulta va en una transacción explícita que se deshace al terminar.
+                solo lectura: la consulta va en una transacción explícita que se deshace al terminar, salvo que el propio
+                SQL la confirme. Con SQL de terceros, ``validate_read_only`` antes y un usuario sin permisos de escritura.
+                Oracle solo admite ``SELECT`` y ``WITH``; PostgreSQL, una sentencia (10.2.0).
             max_rows: Como mucho estas filas (``fetchmany``; v4.6.0, G20): el resto no llega a memoria. Para saber si
                 había más, pide ``n + 1``. ``None`` (default): todas.
 

@@ -1,11 +1,11 @@
 """Conexión raw al driver HSQLDB."""
 
 import logging
-import re
 
 from typing import Any
 
 from util_bbdd._core.exceptions import ConnectionError, ValidationError
+from util_bbdd._core.sanitize import mask_connection_error, mask_credentials
 
 from ..params import ConnectionParamsManager
 
@@ -59,9 +59,8 @@ class HSQLDBConnection:
                 **(sanitized_conn_params.get("connection_properties") or {}),
             }
 
-            # La jdbc_url puede llevar ;password=...: no se registra en claro (S2068 es un falso positivo: la regex la oculta)
-            safe_url: str = re.sub(r"(?i)(password=)[^;]*", r"\1***", str(jdbc_url))  # NOSONAR
-            HSQLDBConnection.logger.debug(f"🔗 Conectando a HSQLDB con JDBC: {safe_url}")
+            # La jdbc_url puede llevar ;password=...: no se registra en claro
+            HSQLDBConnection.logger.debug(f"🔗 Conectando a HSQLDB con JDBC: {mask_credentials(str(jdbc_url))}")
             conn = jaydebeapi.connect(jdbc_driver, jdbc_url, driver_args, jdbc_jar)
             HSQLDBConnection.logger.info("✅ Conexión HSQLDB establecida")
             return conn
@@ -71,5 +70,9 @@ class HSQLDBConnection:
             HSQLDBConnection.logger.error("❌ Error: módulo jaydebeapi no disponible")
             raise ConnectionError("Módulo jaydebeapi no disponible", db_type="hsqldb", details=str(e)) from e
         except Exception as e:
-            HSQLDBConnection.logger.exception(f"❌ Error conectando a HSQLDB: {e}")
-            raise ConnectionError(f"Error conectando a HSQLDB: {str(e)}", db_type="hsqldb", details=str(e)) from e
+            # El error de Java copia la jdbc_url
+            safe, leaks = mask_connection_error(e, conn_params.get("jdbc_url"))
+            HSQLDBConnection.logger.error(f"❌ Error conectando a HSQLDB: {safe}", exc_info=not leaks)
+            raise ConnectionError(f"Error conectando a HSQLDB: {safe}", db_type="hsqldb", details=safe) from (
+                None if leaks else e
+            )

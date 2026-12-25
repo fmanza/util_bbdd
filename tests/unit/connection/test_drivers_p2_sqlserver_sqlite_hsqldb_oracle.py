@@ -14,6 +14,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import threading
 import time
@@ -23,7 +24,9 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from util_bbdd import AsyncDatabaseManager, SyncDatabaseManager
 from util_bbdd._core.exceptions import ConnectionError, InvalidArgumentError, PoolTimeoutError, ValidationError
+from util_bbdd.connection._advisory import reset_warned
 from util_bbdd.connection.config import OracleConnectionConfig
 from util_bbdd.connection.hsqldb.connection_hsqldb import HSQLDBConnection
 from util_bbdd.connection.oracle import _dsn, connection_oracle
@@ -143,6 +146,87 @@ def test_oracle_dsn_defaults_to_tcp() -> None:
     assert "(PROTOCOL=TCP)" in build_oracle_dsn(oracledb, {"host": "db", "port": 1521, "sid": "XE"})
 
 
+_DESCRIPTOR = "(DESCRIPTION=(ADDRESS=(PROTOCOL={})(HOST=h)(PORT=1))(CONNECT_DATA=(SERVICE_NAME=s)){})"
+_TWO_ADDRESSES = (
+    "(DESCRIPTION=(ADDRESS=(PROTOCOL=TCPS)(HOST=a)(PORT=1))(ADDRESS=(PROTOCOL=TCP)(HOST=b)(PORT=1))"
+    "(CONNECT_DATA=(SERVICE_NAME=s)))"
+)
+_NO_DN_MATCH = _DESCRIPTOR.format("TCPS", "(SECURITY=(SSL_SERVER_DN_MATCH=OFF))")
+
+
+@pytest.mark.parametrize(
+    ("dsn", "mode", "supported"),
+    [
+        ("h:1521/s", "verify-full", ["disable"]),
+        ("h:1521/s", "verify-ca", ["disable"]),
+        (_DESCRIPTOR.format("TCP", ""), "verify-full", ["disable"]),
+        (_TWO_ADDRESSES, "verify-full", ["disable"]),
+        ("ALIAS_TNS_INEXISTENTE", "verify-full", ["disable"]),
+        ("tcps://h:1/s?ssl_server_dn_match=false", "verify-full", ["disable", "verify-ca"]),
+        (_NO_DN_MATCH, "verify-full", ["disable", "verify-ca"]),
+    ],
+)
+def test_oracle_dsn_weaker_than_tls_mode_is_rejected(
+    monkeypatch: pytest.MonkeyPatch, dsn: str, mode: str, supported: list[str]
+) -> None:
+    """CON-2: antes conectaba en claro (o sin comprobar el nombre) sin avisar."""
+    oracledb = pytest.importorskip("oracledb")
+    connect = MagicMock()
+    monkeypatch.setattr(oracledb, "connect", connect)
+
+    with pytest.raises(InvalidArgumentError) as info:
+        connection_oracle.OracleConnection.connect({"user": "u", "password": "p", "dsn": dsn, "tls_mode": mode})
+
+    assert info.value.code == "CONNECTION_TLS_MODE_UNSUPPORTED"
+    assert info.value.params["supported"] == supported
+    assert dsn not in str(info.value)
+    connect.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("dsn", "mode"),
+    [
+        ("tcps://h:2484/s", "verify-full"),
+        (_DESCRIPTOR.format("TCPS", ""), "verify-full"),
+        (_NO_DN_MATCH, "verify-ca"),
+        ("h:1521/s", "disable"),
+        ("ALIAS_TNS_INEXISTENTE", "disable"),
+    ],
+)
+def test_oracle_dsn_that_meets_tls_mode_is_sent_unchanged(monkeypatch: pytest.MonkeyPatch, dsn: str, mode: str) -> None:
+    oracledb = pytest.importorskip("oracledb")
+    received: dict[str, Any] = {}
+    monkeypatch.setattr(oracledb, "connect", lambda **kwargs: received.update(kwargs) or MagicMock())
+
+    connection_oracle.OracleConnection.connect({"user": "u", "password": "p", "dsn": dsn, "tls_mode": mode})
+
+    assert received["dsn"] == dsn
+
+
+@pytest.mark.parametrize("use_pool", [False, True])
+@pytest.mark.parametrize("kind", ["sync", "async"])
+def test_oracle_managers_reject_a_cleartext_dsn(kind: str, use_pool: bool) -> None:
+    """Las cuatro vías (y el Engine, que usa la conexión directa) pasan por la misma comprobación, sin conectar."""
+    pytest.importorskip("oracledb")
+    params = {"user": "u", "password": "p", "dsn": "127.0.0.1:1/s", "tls_mode": "verify-full"}
+
+    async def use_async() -> None:
+        manager = AsyncDatabaseManager("oracle", params, use_pool=use_pool)
+        try:
+            await manager.init()
+            await manager.get_connection()
+        finally:
+            await manager.close()
+
+    with pytest.raises(InvalidArgumentError) as info:
+        if kind == "async":
+            asyncio.run(use_async())
+        else:
+            SyncDatabaseManager("oracle", params, use_pool=use_pool).get_connection()
+
+    assert info.value.code == "CONNECTION_TLS_MODE_UNSUPPORTED"
+
+
 def test_oracle_connect_honours_protocol(monkeypatch: pytest.MonkeyPatch) -> None:
     oracledb = pytest.importorskip("oracledb")
 
@@ -193,7 +277,8 @@ def test_oracle_tls_ca_builds_an_ssl_context(monkeypatch: pytest.MonkeyPatch, mo
     assert received.get("ssl_server_dn_match", True) is (mode == "verify-full")
 
 
-def test_oracle_tls_ca_is_ignored_without_tls() -> None:
+def test_oracle_tls_ca_is_ignored_without_tls_and_warned(caplog: pytest.LogCaptureFixture) -> None:
+    reset_warned()
     config = OracleConnectionConfig.from_params(
         {"user": "u", "password": "p", "service_name": "ORCL", "tls_ca": "/certs/ca.pem"}
     )
@@ -201,6 +286,7 @@ def test_oracle_tls_ca_is_ignored_without_tls() -> None:
     assert config.tls_ca == "/certs/ca.pem"
     assert "tls_ca" not in config.to_driver_kwargs()
     assert "ssl_context" not in _dsn.oracle_session_kwargs(config.to_driver_kwargs())
+    assert "tls_mode='disable' no se usa: tls_ca" in caplog.text
 
 
 def test_oracle_tls_ca_is_rejected_in_thick_mode() -> None:

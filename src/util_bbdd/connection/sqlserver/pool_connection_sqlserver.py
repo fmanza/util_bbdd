@@ -1,15 +1,23 @@
 """Pool de conexiones para SQL Server (pymssql/pyodbc/mssql_python)."""
 
 import logging
+import time
 
-from queue import Empty, LifoQueue
+from queue import Empty, Full, LifoQueue
 from threading import Lock
-from typing import Any
+from typing import Any, Final
 
 from ..._core.exceptions import PoolConnectionError, PoolTimeoutError
 from ..close import FORCE_CLOSE_TIMEOUT_SECONDS, SyncPoolCloseMixin, run_close_operation_sync
 from ..params import ConnectionParamsManager
 from ..sqlserver.connection_sqlserver import SQLServerConnection
+
+#: Segundos sin usar a partir de los que se comprueba una conexión antes de prestarla. Comprobarla siempre triplica el
+#: tiempo de una consulta corta; así, como mucho falla una consulta si el servidor la cortó hace menos.
+_IDLE_CHECK_SECONDS: Final[float] = 5.0
+#: Hueco de una conexión rota: sigue contando en ``_total_connections`` y se rellena al prestarlo. Va en la cola, y no
+#: descontado del total, para que despierte a quien espera una conexión.
+_EMPTY_SLOT: Final[object] = object()
 
 
 class PoolConnection(SyncPoolCloseMixin):
@@ -20,6 +28,10 @@ class PoolConnection(SyncPoolCloseMixin):
     - pool_size (int, default: 5): Número mínimo de conexiones
     - max_overflow (int, default: 10): Conexiones adicionales permitidas
     - pool_timeout (int, default: 30): Timeout en segundos
+    - pool_recycle (int, default: 3600): Segundos de vida máxima de una conexión (-1: sin límite)
+
+    Al devolverla, una conexión queda sin transacción abierta (``rollback()``); si está rota, se sustituye al volver a
+    prestarla (10.2.0, CON-1). No se deshacen las opciones ``SET`` ni las tablas temporales de la sesión.
     """
 
     def __init__(self, conn_params: dict[str, str | int]) -> None:
@@ -53,11 +65,15 @@ class PoolConnection(SyncPoolCloseMixin):
         self.pool_size: int = pool_config.pool_size
         self.max_overflow: int = pool_config.max_overflow
         self.pool_timeout: int = pool_config.pool_timeout
+        self.pool_recycle: int = pool_config.pool_recycle
 
         self._available: LifoQueue[Any] = LifoQueue(maxsize=self.pool_size)
         self._lock: Lock = Lock()
         self._total_connections: int = 0
         self._leased_connections: dict[int, Any] = {}
+        #: Por ``id`` de conexión abierta: cuándo se creó y desde cuándo está sin usar (``time.monotonic``).
+        self._created_at: dict[int, float] = {}
+        self._idle_since: dict[int, float] = {}
         self._closed: bool = False
         self._close_timeout_seconds: float | None = pool_config.close_timeout
 
@@ -66,6 +82,12 @@ class PoolConnection(SyncPoolCloseMixin):
     def _create_connection(self) -> Any:
         """Crea una conexión raw SQL Server usando el driver configurado."""
         return SQLServerConnection.connect(self._connect_params, self.driver)
+
+    def _open_connection(self) -> Any:
+        """Conexión nueva, con su hora de creación (para ``pool_recycle``)."""
+        connection = self._create_connection()
+        self._created_at[id(connection)] = self._idle_since[id(connection)] = time.monotonic()
+        return connection
 
     def __create_pool(self) -> None:
         """Crea pool nativo de conexiones SQL Server.
@@ -76,8 +98,7 @@ class PoolConnection(SyncPoolCloseMixin):
         try:
             created: int = 0
             while created < self.pool_size:
-                connection = self._create_connection()
-                self._available.put_nowait(connection)
+                self._available.put_nowait(self._open_connection())
                 created += 1
 
             self._total_connections = created
@@ -103,10 +124,7 @@ class PoolConnection(SyncPoolCloseMixin):
             raise RuntimeError("Pool SQL Server cerrado")
 
         try:
-            connection = self._available.get_nowait()
-            with self._lock:
-                self._leased_connections[id(connection)] = connection
-            return connection
+            return self._lease(self._available.get_nowait())
         except Empty:
             pass
 
@@ -123,7 +141,7 @@ class PoolConnection(SyncPoolCloseMixin):
 
         if reserved:
             try:
-                connection = self._create_connection()
+                connection = self._open_connection()
             except Exception:
                 with self._lock:
                     self._total_connections -= 1
@@ -134,16 +152,62 @@ class PoolConnection(SyncPoolCloseMixin):
 
         # Esperar devolución de conexión cuando ya alcanzó límite total
         try:
-            connection = self._available.get(timeout=self.pool_timeout)
-            with self._lock:
-                self._leased_connections[id(connection)] = connection
-            return connection
+            available = self._available.get(timeout=self.pool_timeout)
         except Empty as e:
             raise PoolTimeoutError(
                 timeout_seconds=float(self.pool_timeout),
                 operation="get_connection",
                 db_type="sqlserver",
             ) from e
+        return self._lease(available)
+
+    def _lease(self, available: Any) -> Any:
+        """Presta lo que había en la cola; si es un hueco o una conexión que ya no sirve, abre otra en su lugar."""
+        connection = available
+        if connection is not _EMPTY_SLOT and self._needs_replacing(connection):
+            self._discard(connection)
+            connection = _EMPTY_SLOT
+        if connection is _EMPTY_SLOT:
+            try:
+                connection = self._open_connection()
+            except Exception:
+                self._put_back(_EMPTY_SLOT)  # el hueco sigue ahí para el siguiente intento
+                raise
+        with self._lock:
+            self._leased_connections[id(connection)] = connection
+        return connection
+
+    def _needs_replacing(self, connection: Any) -> bool:
+        """``True`` si pasa de ``pool_recycle`` o si, tras un rato sin usar, el servidor ya no responde por ella."""
+        now = time.monotonic()
+        if self.pool_recycle > -1 and now - self._created_at.get(id(connection), now) > self.pool_recycle:
+            return True
+        if now - self._idle_since.get(id(connection), now) < _IDLE_CHECK_SECONDS:
+            return False
+        try:
+            cursor = connection.cursor()
+            cursor.execute("SELECT 1")
+            cursor.fetchall()
+            cursor.close()
+            connection.rollback()  # los drivers abren transacción también con un SELECT
+        except Exception as error:
+            self.logger.info(
+                "Conexión SQL Server cortada mientras estaba en el pool; se abre otra (%s)", type(error).__name__
+            )
+            return True
+        return False
+
+    def _discard(self, connection: Any) -> None:
+        """Cierra una conexión que no vuelve a prestarse, sin propagar errores."""
+        self._forget_times(connection)
+        try:
+            connection.close()
+        except Exception:
+            self.logger.debug("La conexión descartada no se pudo cerrar", exc_info=True)
+
+    def _forget_times(self, connection: Any) -> None:
+        self._created_at.pop(id(connection), None)
+        self._idle_since.pop(id(connection), None)
 
     def _forget_connection(self, connection: Any) -> None:
         """Saca la conexión del registro de prestadas (también si el pool ya está cerrado)."""
@@ -151,30 +215,52 @@ class PoolConnection(SyncPoolCloseMixin):
             self._leased_connections.pop(id(connection), None)
 
     def _return_to_pool(self, connection: Any) -> None:
-        """Devuelve la conexión a la cola, o la cierra si es de desbordamiento."""
+        """Deshace lo que quede sin confirmar y devuelve la conexión a la cola, o la cierra si es de desbordamiento.
+
+        Sin el ``rollback()``, la transacción seguía abierta (con sus bloqueos) y la confirmaba el ``commit()`` de quien
+        recibiera después la conexión. Si falla, la conexión está rota: deja su hueco en la cola.
+        """
+        returned: Any = connection
         try:
-            self._available.put_nowait(connection)
+            connection.rollback()
+            self._idle_since[id(connection)] = time.monotonic()
         except Exception:
-            # Si la cola base está llena, cerramos esta conexión de overflow.
-            try:
-                connection.close()
-            finally:
-                with self._lock:
-                    if self._total_connections > 0:
-                        self._total_connections -= 1
+            self.logger.warning("Conexión SQL Server rota al devolverla al pool; se sustituirá", exc_info=True)
+            self._discard(connection)
+            returned = _EMPTY_SLOT
+        self._put_back(returned)
+
+    def _put_back(self, item: Any) -> None:
+        """Deja la conexión (o el hueco de una rota) en la cola; si está llena, sobra: se cierra y se descuenta."""
+        try:
+            self._available.put_nowait(item)
+        except Full:
+            with self._lock:
+                if self._total_connections > 0:
+                    self._total_connections -= 1
+            if item is not _EMPTY_SLOT:
+                self._discard(item)
+        if self._closed:
+            # close() vació la cola mientras esta conexión hacía su rollback(): nadie más la cerraría
+            for connection in self._collect_available_connections():
+                self._discard(connection)
 
     def _collect_available_connections(self) -> list[Any]:
         available_connections: list[Any] = []
         while True:
             try:
-                available_connections.append(self._available.get_nowait())
+                available = self._available.get_nowait()
             except Empty:
                 return available_connections
+            if available is not _EMPTY_SLOT:
+                available_connections.append(available)
 
     def _collect_and_reset_leased_connections(self) -> list[Any]:
         with self._lock:
             leased_connections = list(self._leased_connections.values())
             self._leased_connections.clear()
+            self._created_at.clear()
+            self._idle_since.clear()
             self._total_connections = 0
         return leased_connections
 
