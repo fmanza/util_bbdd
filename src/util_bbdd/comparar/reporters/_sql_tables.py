@@ -86,7 +86,19 @@ class TableSql:
         lines.extend(self._new_table_comments(table_name, cols))
 
         # Sin la tabla no hay índices ni comentarios: si hay que completarla, va todo comentado
-        return [*warnings, *fk_notes, *check_notes, *self._sql.comment_unread(table_name, lines)]
+        written = self._sql.comment_unread_column(table_name, "", lines)
+        if written is lines and self._references_unread(table_name, fks):
+            written = self._sql.comment_dependent(table_name, lines)
+            self._sql.mark_unread_table(table_name)
+        return [*warnings, *fk_notes, *check_notes, *written]
+
+    def _references_unread(self, table: str, fks: list[ReflectedForeignKeyConstraint]) -> bool:
+        """Si alguna clave foránea de la tabla nueva va a una tabla o columna que el script no crea."""
+        return any(
+            self._sql.fk_uses_unread(table, "", ref, ",".join(fk.get("referred_columns") or []))
+            for fk in fks
+            if (ref := fk.get("referred_table") or "").lower() != table.lower()
+        )
 
     def _build_check_definitions(self, table: str, columns: list[str]) -> tuple[list[str], list[str]]:
         """``CHECK`` de una tabla nueva: en el ``CREATE TABLE`` o, si son de otro motor, como aviso."""
@@ -233,6 +245,11 @@ class TableSql:
         )
         return f"CREATE {unique}INDEX {self._sql.quote(idx.index_name)} ON {self._sql.quote(table)} ({cols})"
 
+    def index_uses_unread(self, idx: IndexDiff, table: str) -> bool:
+        """Si el índice del origen usa una columna cuyo cambio ha quedado comentado."""
+        text = idx.source_definition if idx.source_engine_specific else idx.source_columns
+        return self._sql.mentions_unread(table, text)
+
     def manual_index(self, idx: IndexDiff, table: str) -> list[str]:
         """Aviso para crear a mano un índice que el script no puede escribir; el del destino, si lo hay, no se toca."""
         definition = idx.source_definition or f"({idx.source_columns or self._sql.t('sql.placeholder.columns')})"
@@ -272,16 +289,21 @@ class TableSql:
                     )
                 )
                 continue
-            if ck.status != "removed" and is_unread(ck.source_definition):
-                prefix = self._sql.constraint_prefix(ck.constraint_name)
-                add = f"ALTER TABLE {self._sql.quote(td.table_name)} ADD {prefix}CHECK {ck.source_definition};"
-                adds.extend(self._sql.comment_unread(td.table_name, [add]))
-                continue
+            drop: list[str] = []
             if ck.status != "added":
-                drops.append(self._sql.alter_table_sql(td.table_name, self._sql.drop_check_clause(ck)))
-            if ck.status != "removed":
-                prefix = self._sql.constraint_prefix(ck.constraint_name)
-                adds.append(f"ALTER TABLE {self._sql.quote(td.table_name)} ADD {prefix}CHECK {ck.source_definition};")
+                drop = [self._sql.alter_table_sql(td.table_name, self._sql.drop_check_clause(ck))]
+            if ck.status == "removed":
+                drops += drop
+                continue
+            prefix = self._sql.constraint_prefix(ck.constraint_name)
+            add = f"ALTER TABLE {self._sql.quote(td.table_name)} ADD {prefix}CHECK {ck.source_definition};"
+            if is_unread(ck.source_definition):
+                adds += self._sql.comment_unread(td.table_name, [*drop, add])
+            elif self._sql.mentions_unread(td.table_name, ck.source_definition):
+                adds += self._sql.comment_dependent(td.table_name, [*drop, add])
+            else:
+                drops += drop
+                adds.append(add)
         return drops, adds
 
     # ------------------------------------------------------------------

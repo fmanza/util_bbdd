@@ -79,14 +79,14 @@ class ColumnSql:
         for cd in td.column_diffs:
             if not together or cd.attribute not in ("type", "nullable", "default", "generated", "on_update"):
                 change = self._render_single_column_diff(td.table_name, cd)
-                lines.extend(self._sql.comment_unread(td.table_name, change))
+                lines.extend(self._sql.comment_unread_column(td.table_name, cd.column_name, change))
             else:
                 grouped.setdefault(cd.column_name, []).append(cd)
         if self._sql.dialect in MYSQL_ENGINES:
             return lines + self._render_mysql_columns(td, grouped)
         for column, diffs in grouped.items():
             change = self._render_mssql_column(td, column, {d.attribute: d for d in diffs})
-            lines.extend(self._sql.comment_unread(td.table_name, change))
+            lines.extend(self._sql.comment_unread_column(td.table_name, column, change))
         return lines
 
     def _target_definition(self, td: TableDiff, column: str) -> ColumnDefinition | None:
@@ -119,7 +119,8 @@ class ColumnSql:
                     changes.setdefault(ck.column_name, {})["check"] = ck.source_definition or None
         for column, change in changes.items():
             if change:
-                lines.extend(self._sql.comment_unread(td.table_name, self._mysql_modify(td, column, change)))
+                modify = self._mysql_modify(td, column, change)
+                lines.extend(self._sql.comment_unread_column(td.table_name, column, modify))
         return lines
 
     @staticmethod

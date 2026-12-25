@@ -72,7 +72,8 @@ for nota in diff.not_compared:
 | `ROUTINES_UNAVAILABLE` | El motor no lista rutinas o no se han podido leer |
 
 Lo que no se ha podido leer sale en el script como `<expresión>`, en sentencias comentadas que hay que completar a mano. Con
-ellas se comentan las que dependen de la misma expresión: el script no quita un `DEFAULT` que no puede volver a crear.
+ellas se comentan las que las necesitan (un índice, un `CHECK` o una clave foránea sobre esa columna): el script no los quita si no
+puede volver a crearlos. Lo que solo está en el destino sí se quita, como siempre.
 
 ### Paso 4 — Generar reportes
 

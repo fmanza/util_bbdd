@@ -169,6 +169,7 @@
   "sql.generated_not_portable": "⚠ {table}.{column} es una columna calculada en el origen; aquí queda como normal: {expression}",
   "sql.check_not_portable": "⚠ CHECK {name} de {table} sin aplicar, revisar a mano: {definition}",
   "sql.unread_definition": "⚠ {table}: falta una definición que no se ha podido leer (<expresión>). Completarla antes de ejecutar:",
+  "sql.unread_dependent": "⚠ {table}: usa algo que ha quedado comentado porque no se ha podido leer (<expresión>). Ejecutarlo después de completarlo:",
   "sql.index_manual": "⚠ Índice {index} de {table}: no se puede escribir completo para este motor. Crearlo a mano:",
   "sql.fk_action_unsupported": "⚠ {table}: el motor destino no admite {action}; la clave foránea queda sin esa acción.",
   "sql.pk_order": "⚠ PRIMARY KEY de {table} con las columnas en otro orden: {old} → {new}.",

@@ -8,6 +8,7 @@ from __future__ import annotations
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -17,6 +18,7 @@ from util_bbdd.comparar import (
     ColumnDefinition,
     ColumnDiff,
     ConstraintDiff,
+    ForeignKeyDiff,
     IndexDiff,
     NotCompared,
     SchemaComparator,
@@ -42,6 +44,8 @@ def test_the_mark_inside_a_literal_is_user_text() -> None:
     assert is_unread(UNREAD)
     assert is_unread(f"({UNREAD}) STORED")
     assert not is_unread(f"('{UNREAD}')")
+    assert not is_unread(f"('sin {UNREAD}, no''s')")
+    assert is_unread(f"ALTER TABLE [it's] ADD [o'k] AS ({UNREAD})")  # las comillas son de los nombres
     assert not is_unread("((1))")
 
 
@@ -190,3 +194,87 @@ def test_unread_check_and_index_are_commented_out(tmp_path: Path) -> None:
     assert f"-- CREATE INDEX ix ON t (a) WHERE {UNREAD};" in script
     assert f"CHECK ({UNREAD});" in script
     assert executable == []  # tampoco se borra el índice que hay
+
+
+#: La columna calculada ``v`` y la que tiene un DEFAULT (``b``) no se pueden añadir ni cambiar
+_UNREAD_COLUMNS = (
+    ColumnDiff("v", "generated", f"({UNREAD}) VIRTUAL", "([a]+(1)) VIRTUAL"),
+    ColumnDiff("b", "default", UNREAD, ""),
+    ColumnDiff("c", "default", "((1))", ""),
+)
+
+
+def _index(name: str, columns: str) -> IndexDiff:
+    return IndexDiff(name, "t", "modified", source_columns=columns, target_columns="z")
+
+
+def _fk(name: str, columns: str, referred: str = "p", referred_columns: str = "id") -> ForeignKeyDiff:
+    return ForeignKeyDiff(
+        name,
+        "t",
+        "modified",
+        source_columns=columns,
+        target_columns=columns,
+        source_referred_table=referred,
+        target_referred_table="old",
+        source_referred_columns=referred_columns,
+        target_referred_columns="id",
+    )
+
+
+def _check(name: str, text: str) -> ConstraintDiff:
+    return ConstraintDiff(name, "t", "CHECK", "modified", text, "([z]>(0))")
+
+
+def test_what_uses_an_unread_column_is_not_dropped(tmp_path: Path) -> None:
+    """El script no quita un índice, un CHECK o una FK si no va a poder crearlos otra vez."""
+    table = TableDiff(
+        "t",
+        "modified",
+        _UNREAD_COLUMNS,
+        index_diffs=(_index("ix_v", "a, V"), _index("ix_c", "c")),
+        constraint_diffs=(_check("ck_b", "([b]>(0))"), _check("ck_c", "([c]>(0) AND [bb]>(0))")),
+        fk_diffs=(_fk("fk_b", "b"), _fk("fk_c", "c")),
+    )
+    script, executable = _script(tmp_path, table)
+    for name in ("ix_v", "ck_b", "fk_b"):
+        assert not any(name in line for line in executable), name
+        commented = [line for line in script.splitlines() if name in line]
+        assert [("DROP" in line, line.startswith("--")) for line in commented] == [(True, True), (False, True)], name
+    for name in ("ix_c", "ck_c", "fk_c"):
+        assert ["DROP" in line for line in executable if name in line] == [True, False], name
+
+
+def test_foreign_key_of_another_table_to_an_unread_column(tmp_path: Path) -> None:
+    """La tabla con la columna sin leer puede ir después de la que la referencia."""
+    child = TableDiff("a_child", "modified", fk_diffs=(_fk("fk", "x", "t", "v"),))
+    parent = TableDiff("t", "modified", _UNREAD_COLUMNS)
+    output = tmp_path / "diff.sql"
+    diff = SchemaDiff("a", "b", (child, parent), source_engine="sqlserver", target_engine="sqlserver")
+    SqlDiffReporter(dialect="sqlserver").render(diff, output)
+    lines = [line for line in output.read_text(encoding="utf-8").splitlines() if "CONSTRAINT fk" in line]
+    assert len(lines) == 2
+    assert all(line.startswith("-- ALTER") for line in lines)
+
+
+def test_new_table_that_references_an_unread_one_is_commented_out(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    columns = {"p": [{"name": "id", "type": sqltypes.Integer(), "nullable": False, "default": UNREAD}]}
+    columns["t"] = [{"name": "id", "type": sqltypes.Integer(), "nullable": False}]
+    columns["free"] = columns["t"]
+    fk = {"name": "fk", "constrained_columns": ["id"], "referred_table": "p", "referred_columns": ["id"]}
+    inspector = MagicMock()
+    inspector.dialect.name = "sqlserver"
+    inspector.get_columns.side_effect = lambda table, **_: columns[table]
+    inspector.get_pk_constraint.return_value = {}
+    inspector.get_indexes.return_value = []
+    inspector.get_foreign_keys.side_effect = lambda table, **_: [fk] if table == "t" else []
+    monkeypatch.setattr("util_bbdd.comparar.reporters._sql_source.schema_details", lambda *_a, **_k: None)
+    output = tmp_path / "diff.sql"
+    changed = TableDiff("z", "modified", fk_diffs=(_fk("fk_z", "x", "p"),))
+    diff = SchemaDiff("a", "b", (*(TableDiff(name, "added") for name in ("free", "p", "t")), changed))
+    SqlDiffReporter(dialect="sqlserver", source_inspector=inspector).render(diff, output)
+    executable = [line for line in output.read_text(encoding="utf-8").splitlines() if not line.startswith("--")]
+    assert [line for line in executable if "CREATE TABLE" in line] == ["CREATE TABLE free ("]
+    assert not any("fk_z" in line for line in executable)

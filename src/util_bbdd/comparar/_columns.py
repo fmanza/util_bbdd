@@ -53,12 +53,16 @@ def unqualify(definition: str, schema: str | None) -> str:
     return re.sub(pattern, "", definition, flags=re.IGNORECASE)
 
 
+#: Literales y nombres entre comillas: estos se reconocen para que un ``'`` en un nombre no pase por el de un literal.
+_QUOTED: re.Pattern[str] = re.compile(r"""\[[^\]]*\]|"[^"]*"|`[^`]*`|'(?:[^']|'')*'""")
+
+
 def is_unread(text: str) -> bool:
     """Si ``text`` lleva la marca de una expresión que existe pero que el catálogo no deja leer (10.4.0).
 
-    SQL Server la oculta sin permiso ``VIEW DEFINITION``. Dentro de un literal (``'<expresión>'``) es texto del usuario.
+    SQL Server la oculta sin permiso ``VIEW DEFINITION``. Dentro de un literal (``'sin <expresión>'``) es texto del usuario.
     """
-    return UNKNOWN_EXPRESSION in text.replace(f"'{UNKNOWN_EXPRESSION}'", "")
+    return UNKNOWN_EXPRESSION in _QUOTED.sub(lambda m: "" if m[0].startswith("'") else m[0], text)
 
 
 def _collation(col: Mapping[str, Any], meta: ColumnMeta | None, engine: str) -> str:

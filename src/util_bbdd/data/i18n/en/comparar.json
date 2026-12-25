@@ -169,6 +169,7 @@
   "sql.generated_not_portable": "⚠ {table}.{column} is a generated column in the source; here it becomes a regular one: {expression}",
   "sql.check_not_portable": "⚠ CHECK {name} on {table} not applied, review by hand: {definition}",
   "sql.unread_definition": "⚠ {table}: a definition could not be read (<expresión>). Fill it in before running:",
+  "sql.unread_dependent": "⚠ {table}: it uses something left commented out because it could not be read (<expresión>). Run it after completing that:",
   "sql.index_manual": "⚠ Index {index} on {table}: it cannot be written in full for this engine. Create it by hand:",
   "sql.fk_action_unsupported": "⚠ {table}: the target engine does not support {action}; the foreign key is created without it.",
   "sql.pk_order": "⚠ PRIMARY KEY of {table} has its columns in a different order: {old} → {new}.",
