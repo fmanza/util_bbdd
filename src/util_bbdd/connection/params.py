@@ -10,7 +10,7 @@ from typing import Any, cast
 from util_bbdd._core.exceptions import InvalidArgumentError
 
 from .._core.exceptions import InvalidDatabaseType
-from .._core.sanitize import is_secret_name, mask_credentials
+from .._core.sanitize import is_secret_name, mask_connection_string
 from .._drivers import DatabaseTypeValidator, get_database_validator
 from ..connection.builder import build_conn_params
 from ..connection.config import (
@@ -134,7 +134,7 @@ class ConnectionParamsManager:
                     for key, inner in value.items()
                 }
             elif name in _MAY_EMBED_SECRETS and isinstance(value, str):
-                redacted[name] = mask_credentials(value)
+                redacted[name] = mask_connection_string(value)
             else:
                 redacted[name] = value
         return redacted

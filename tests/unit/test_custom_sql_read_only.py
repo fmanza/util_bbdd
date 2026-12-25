@@ -124,7 +124,15 @@ def test_each_engine_wraps_the_query(db_type: str) -> None:
         "/* a */ CREATE TABLE z AS /* b */ SELECT * FROM t",
         "/**/ BEGIN DELETE FROM t; COMMIT; /**/ SELECT 1 INTO x FROM dual; END;",
         "/* a **/ DROP TABLE t /* b */ SELECT",
-        "-- a\rDROP TABLE t -- b\nSELECT 1 FROM dual",
+        "-- a\rSELECT 1 FROM dual",  # Oracle solo cierra el comentario en \n: no queda ninguna sentencia
+        "WITH --a\r--b\nFUNCTION f RETURN NUMBER IS BEGIN RETURN 1; END; SELECT f FROM dual",
+        "WITH FUNCTION --a\r--b\nf RETURN NUMBER IS BEGIN RETURN 1; END; SELECT f FROM dual",
+        'WITH FUNCTION"f" RETURN NUMBER IS BEGIN RETURN 1; END; SELECT "f" FROM dual',
+        "SELECT /*+ WITH_PLSQL */ * FROM (WITH FUNCTION f RETURN NUMBER IS BEGIN RETURN 1; END; SELECT f FROM dual)",
+        "SELECT q'[']' FROM (WITH FUNCTION f RETURN NUMBER IS BEGIN RETURN 1; END; SELECT f FROM dual) WHERE '' = ''",
+        "SELECT 1 xq'[' FROM (WITH FUNCTION f RETURN NUMBER IS BEGIN RETURN 1; END; SELECT f FROM dual) --]'",
+        "SELECT 'sin cerrar",
+        "SELECT 1 /* sin cerrar",
         "WITH /* a */ FUNCTION /* b */ f RETURN NUMBER IS BEGIN RETURN 1; END; SELECT f FROM dual",
     ],
 )
@@ -148,6 +156,10 @@ def test_oracle_only_sends_queries(sql: str) -> None:
         "SELECT/**/1 FROM dual",
         "/***/ /* a * b ** / c **/ SELECT 1 /* d */ FROM dual",
         "-- nota\r\nSELECT 1 FROM dual",
+        "-- a\r\r\nSELECT 1 FROM dual",
+        "WITH function (a) AS (SELECT 1 FROM dual) SELECT a FROM function",
+        "SELECT 'with function f', q'[it's with procedure p]', nq'!a'b!', \"with function f\" FROM dual",
+        "SELECT date'2020-01-01', N'x', a$b, c#d FROM dual -- with function f",
     ],
 )
 def test_oracle_queries_are_sent(sql: str) -> None:
@@ -160,7 +172,12 @@ def test_other_engines_do_not_check_the_statement() -> None:
 
 def test_oracle_check_is_linear() -> None:
     started = time.perf_counter()
-    for sql in ("/*" * 20_000 + "-- \n" * 20_000 + "(" * 20_000 + "x", "/**/" * 20_000 + "x", "/*" + "*" * 40_000):
+    for sql in (
+        "/*" * 20_000 + "-- \n" * 20_000 + "(" * 20_000 + "x",
+        "/**/" * 20_000 + "x",
+        "/*" + "*" * 40_000,
+        "q'[" * 20_000,
+    ):
         with pytest.raises(InvalidArgumentError):
             require_query("oracle", sql)
     assert time.perf_counter() - started < 2

@@ -52,7 +52,12 @@ _SECRET_PAIR = re.compile(
 _JDBC_SECRET = re.compile(rf"({_SECRET_NAME}\s*=)[^;]*", re.IGNORECASE)
 #: ``usuario/clave@servidor`` (Oracle), también con proxy (``usuario[otro]/…``). La clave puede ir entre comillas y
 #: contener ``/`` o ``@``.
-_ORACLE_LOGIN = re.compile(r'(?<![\w/\\.:-])((?:"[^"]+"|\w[\w$#.]*)(?:\[[^\]]*\])?)/(?:"[^"]*"|\S+)@')
+#: Con longitudes máximas: sin ellas, un error largo con muchas ``/`` tardaba un tiempo cuadrático.
+_ORACLE_LOGIN = re.compile(
+    r'(?<![\w/\\.:-])((?:"[^"]{1,128}"|\w[\w$#.]{0,127})(?:\[[^\]]{0,130}\])?)/(?:"[^"]{0,256}"|\S{1,256})@'
+)
+#: Un secreto dentro de un descriptor ``(…)`` o de los parámetros ``?…`` de un ``dsn``: su valor puede tener espacios.
+_DSN_SECRET = re.compile(rf"({_SECRET_NAME}\s*=)[^()&]*", re.IGNORECASE)
 _MASK = "***"
 
 
@@ -75,6 +80,27 @@ def mask_credentials(text: str) -> str:
     return _ORACLE_LOGIN.sub(rf"\1/{_MASK}@", _SECRET_PAIR.sub(rf"\1{_MASK}", text))
 
 
+def mask_connection_string(value: str) -> str:
+    """Una ``jdbc_url`` o un ``dsn`` sin contraseñas, también si están mal escritos.
+
+    De un ``dsn`` se quita todo lo que precede a la última ``@``, salvo el usuario si tiene la forma habitual.
+
+    Examples:
+        >>> mask_connection_string("scott/tiger@db:1521/ventas")
+        'scott/***@db:1521/ventas'
+        >>> mask_connection_string("tcps://scott/ti ger@db:2484/ventas")
+        '***@db:2484/ventas'
+    """
+    if value.lstrip().lower().startswith("jdbc:"):
+        return mask_credentials(value)
+    login, separator, server = value.rpartition("@")
+    if not separator:
+        return _DSN_SECRET.sub(rf"\1{_MASK}", value)
+    usual = _ORACLE_LOGIN.fullmatch(f"{login.strip()}@")
+    user = f"{usual[1]}/" if usual else ""
+    return f"{user}{_MASK}@{_DSN_SECRET.sub(rf'\1{_MASK}', server)}"
+
+
 def mask_connection_error(error: BaseException, connection_string: object) -> tuple[str, bool]:
     """Mensaje de un fallo de conexión sin contraseñas, y si las llevaba.
 
@@ -82,8 +108,16 @@ def mask_connection_error(error: BaseException, connection_string: object) -> tu
     (``from None``) ni registrar la traza: las dos enseñarían el mensaje original.
     """
     text = str(error)
-    given = str(connection_string or "").strip()
-    safe = mask_credentials(text.replace(given, mask_credentials(given)) if given else text)
+    given = str(connection_string or "")
+    safe = text
+    login = given.rpartition("@")[0]
+    if "/" not in login or given.lstrip().lower().startswith(("(", "jdbc:")):
+        login = ""  # no es ``usuario/clave``: ya queda oculto con la cadena entera
+    for secret, masked in ((given, mask_connection_string(given)), (login, _MASK)):
+        for shown in (secret, secret.strip(), repr(secret)[1:-1]):
+            if shown.strip():
+                safe = safe.replace(shown, masked)
+    safe = mask_credentials(safe)
     return safe, safe != text
 
 
@@ -117,4 +151,10 @@ def sanitize_error_message(error: BaseException | str) -> str:
     return line
 
 
-__all__: list[str] = ["is_secret_name", "mask_connection_error", "mask_credentials", "sanitize_error_message"]
+__all__: list[str] = [
+    "is_secret_name",
+    "mask_connection_error",
+    "mask_connection_string",
+    "mask_credentials",
+    "sanitize_error_message",
+]

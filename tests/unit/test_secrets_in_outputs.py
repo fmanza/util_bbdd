@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import sqlite3
+import time
 import traceback
 import zipfile
 
@@ -18,7 +19,12 @@ from sqlalchemy import Column, Identity, Integer, MetaData, Table, create_engine
 from sqlalchemy.exc import OperationalError
 
 from util_bbdd import DatabaseDocumentation, SyncDatabaseManager
-from util_bbdd._core.sanitize import mask_credentials
+from util_bbdd._core.sanitize import (
+    mask_connection_error,
+    mask_connection_string,
+    mask_credentials,
+    sanitize_error_message,
+)
 from util_bbdd.bulk._support.pk_sync import PKSequenceSyncer
 from util_bbdd.connection.config import OraclePoolConfig
 from util_bbdd.connection.hsqldb.connection_hsqldb import HSQLDBConnection
@@ -180,3 +186,61 @@ def test_oracle_config_repr_does_not_show_the_dsn(pool: bool) -> None:
 @pytest.mark.parametrize("user", ["usr[app]", '"Usr"[app]', "usr"])
 def test_proxy_login_is_masked(user: str) -> None:
     assert mask_credentials(f"{user}/clave@h:1/s") == f"{user}/***@h:1/s"
+
+
+BAD_LOGINS = [
+    "scott/a tigreSecreto",
+    "scott/a\ntigreSecreto",
+    'scott/x"y tigreSecreto"',
+    "app-user/tigreSecreto",
+    "/tigreSecreto",
+    "tcps://scott/tigreSecreto",
+    "DOM\\user/tigreSecreto",
+    "scott / tigreSecreto",
+    "scott:tigreSecreto",
+    "tigreSecreto",
+    "scott/tigreSecreto@x",
+]
+
+
+@pytest.mark.parametrize("login", BAD_LOGINS)
+@pytest.mark.parametrize("open_connection", ["connect", "pool"])
+def test_a_malformed_dsn_does_not_show_its_password(
+    caplog: pytest.LogCaptureFixture, login: str, open_connection: str
+) -> None:
+    """El driver copia el ``dsn`` justo cuando no lo entiende."""
+    params = {**ORACLE, "dsn": f"{login}@127.0.0.1:1/ventas"}
+    with caplog.at_level(logging.DEBUG), pytest.raises(Exception) as raised:
+        OracleConnection.connect(params) if open_connection == "connect" else PoolConnection(params)
+    assert "tigreSecreto" not in "".join(traceback.format_exception(raised.value)) + caplog.text
+    assert "tigreSecreto" not in str(ConnectionParamsManager.redact_secrets("oracle", params))
+
+
+@pytest.mark.parametrize("text", ["{dsn}", "parte: {login}", "repr: {dsn!r}"])
+def test_connection_error_hides_the_login_in_any_form(text: str) -> None:
+    login = "scott/a\ntigreSecreto"
+    error = RuntimeError(text.format(dsn=f"{login}@h:1/s", login=login))
+    message, leaked = mask_connection_error(error, f"{login}@h:1/s")
+    assert leaked and "tigreSecreto" not in message
+
+
+@pytest.mark.parametrize(
+    "dsn",
+    ["db:1521/ventas", "tcps://db:2484/ventas", "ALIAS", "(DESCRIPTION=(ADDRESS=(PROTOCOL=tcp)(HOST=h)(PORT=1)))"],
+)
+def test_dsn_without_secrets_is_kept(dsn: str) -> None:
+    assert mask_connection_string(dsn) == dsn
+    error = RuntimeError(f"a: no responde {dsn}")
+    assert mask_connection_error(error, dsn) == (str(error), False)
+    assert mask_connection_error(RuntimeError("base caída"), "a@h") == ("base caída", False)
+
+
+def test_wallet_password_with_spaces_is_masked() -> None:
+    assert mask_connection_string("(X=(WALLET_PASSWORD=a b)(Y=1))") == "(X=(WALLET_PASSWORD=***)(Y=1))"
+
+
+@pytest.mark.parametrize("value", ["a/b," * 10_000, "a[" * 20_000, '"a/' * 13_000, "password={" * 4_000])
+def test_sanitizing_a_long_error_is_not_quadratic(value: str) -> None:
+    started = time.perf_counter()
+    sanitize_error_message(f'invalid input syntax for type integer: "{value}"')
+    assert time.perf_counter() - started < 0.5

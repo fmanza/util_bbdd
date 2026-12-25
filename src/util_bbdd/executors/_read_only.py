@@ -10,7 +10,7 @@ Una sentencia que confirma por su cuenta se salía de la transacción (10.2.0, C
 * MySQL y MariaDB: además de la transacción, la **sesión** en solo lectura. El DDL confirma la transacción, pero la
   siguiente, en la que se ejecuta, también es de solo lectura. aiomysql acepta varias sentencias en un texto, que
   podrían quitarla: se desactiva mientras dura la consulta (:func:`set_multi_statements`).
-* Oracle: solo se envía ``SELECT`` o ``WITH`` (:func:`require_query`): ni DDL ni bloques PL/SQL.
+* Oracle: solo se envía ``SELECT`` o ``WITH`` (:func:`require_query`): ni DDL ni PL/SQL.
 
 SQL Server no tiene transacciones de solo lectura: el prólogo abre una transacción explícita y el ``rollback()`` final
 deshace cualquier cambio. Es una garantía más débil: la escritura llega a ejecutarse y bloquea filas hasta el rollback, y
@@ -84,15 +84,57 @@ def read_only_statements(db_type: str | None) -> tuple[tuple[str, ...], tuple[st
     return READ_ONLY_PRELUDE[key], READ_ONLY_EPILOGUE.get(key, ())
 
 
-#: Espacios, comentarios y paréntesis que pueden preceder a una consulta. Cada comentario acaba en su primer cierre: con
-#: ``.*?`` la expresión lo alargaba hasta otro posterior y tomaba por comentario la sentencia de en medio.
-_SKIP: Final[str] = r"(?:\s|--[^\r\n]*(?:\r?\n|\Z)|/\*(?:[^*]|\*(?!/))*\*/)"
-#: ``SELECT`` o ``WITH``, pero no ``WITH FUNCTION f…``/``WITH PROCEDURE p…``: es PL/SQL, que puede confirmar en una
-#: transacción autónoma. Una CTE que se llame ``function`` sí vale (le sigue ``AS`` o la lista de columnas).
-_ORACLE_QUERY: Final[re.Pattern[str]] = re.compile(
-    rf"(?:{_SKIP}|\()*(?:SELECT\b|WITH\b(?!{_SKIP}+(?:FUNCTION|PROCEDURE)\b{_SKIP}+(?!AS\b)[\w\"]))",
-    re.IGNORECASE,
+#: Partes de una sentencia de Oracle, en este orden. Un comentario ``--`` solo acaba en ``\n`` (comprobado en Oracle 23).
+_ORACLE_TOKEN: Final[re.Pattern[str]] = re.compile(
+    r"""(?P<skip>\s+|--[^\n]*|/\*.*?\*/)
+    |(?P<text>n?q'(?:\[.*?\]|\{.*?\}|\(.*?\)|<.*?>|(?P<mark>[^\s\[{(<]).*?(?P=mark))'|'[^']*'|"[^"]*")
+    |(?P<word>[\w$\#]+)
+    |(?P<other>.)""",
+    re.IGNORECASE | re.DOTALL | re.VERBOSE,
 )
+
+
+def _oracle_tokens(sql: str) -> list[str] | None:
+    """Palabras y signos de ``sql`` en mayúsculas, sin comentarios; un texto o un nombre entre comillas es ``"'"``.
+
+    ``None`` si algo no se reconoce (un comentario o unas comillas sin cerrar, o ``xq'…'``, que se podría leer de dos
+    formas): con la duda no se puede asegurar que sea una consulta.
+    """
+    tokens: list[str] = []
+    end_of_word = -1
+    for match in _ORACLE_TOKEN.finditer(sql):
+        token = match.group()
+        if match["skip"] is not None:
+            continue
+        if match["text"] is not None:
+            if match.start() == end_of_word and tokens[-1].endswith("Q"):
+                return None
+            tokens.append("'")
+        elif match["word"] is not None:
+            tokens.append(token.upper())
+            end_of_word = match.end()
+        elif token in "'\"" or sql.startswith("/*", match.start()):
+            return None
+        else:
+            tokens.append(token)
+    return tokens
+
+
+def _is_oracle_query(sql: str) -> bool:
+    """``True`` si ``sql`` empieza por ``SELECT`` o ``WITH`` y no declara funciones ni procedimientos.
+
+    ``WITH FUNCTION f…`` es PL/SQL, que puede confirmar en una transacción autónoma, y vale también en una subconsulta
+    con el hint ``WITH_PLSQL``. Una CTE que se llame ``function`` sí se admite: le sigue ``AS`` o su lista de columnas.
+    """
+    tokens = _oracle_tokens(sql)
+    if tokens is None:
+        return False
+    first = next((token for token in tokens if token != "("), None)
+    declares_code = any(
+        word == "WITH" and kind in ("FUNCTION", "PROCEDURE") and following not in ("AS", "(")
+        for word, kind, following in zip(tokens, tokens[1:], [*tokens[2:], ""], strict=False)
+    )
+    return first in ("SELECT", "WITH") and not declares_code
 
 
 def require_query(db_type: str | None, sql: str) -> None:
@@ -104,7 +146,7 @@ def require_query(db_type: str | None, sql: str) -> None:
     Raises:
         InvalidArgumentError: ``READ_ONLY_NOT_A_QUERY``.
     """
-    if (db_type or "").lower().strip() == "oracle" and not _ORACLE_QUERY.match(sql):
+    if (db_type or "").lower().strip() == "oracle" and not _is_oracle_query(sql):
         raise InvalidArgumentError(
             "read_only=True solo admite consultas en Oracle (SELECT o WITH)",
             code="READ_ONLY_NOT_A_QUERY",
@@ -117,7 +159,7 @@ def single_statement(connection: Any) -> Iterator[None]:
     """Con psycopg 3, lo que se ejecute dentro va por el protocolo extendido, que rechaza varias sentencias a la vez.
 
     Se usa el modo *pipeline* y no ``prepare=True``: no deja sentencias preparadas en la conexión, que fallarían tras un
-    ``ALTER TABLE`` («cached plan must not change result type»), y funciona a través de PgBouncer. Con libpq anterior a
+    ``ALTER TABLE`` («cached plan must not change result type») o en un PgBouncer que no las admita. Con libpq anterior a
     la 14, que no lo tiene, y en los demás drivers no hace nada.
     """
     pipeline = getattr(connection, "pipeline", None)

@@ -28,11 +28,27 @@ from ..models import ResolvedQuery
 from ..validators import get_type_validator
 from .registry import QueryRegistry
 
-#: ``-`` justo antes de un ``{param}``. Los literales, los identificadores entre comillas y los comentarios se reconocen
-#: antes para dejarlos como están: dentro de ellos ``--`` no abre un comentario y un espacio cambiaría el valor.
-_MINUS_BEFORE_PARAM: re.Pattern[str] = re.compile(
-    r"""'(?:[^']|'')*'|"(?:[^"]|"")*"|`[^`]*`|--[^\n]*|/\*.*?\*/|-(?=\{(?P<param>\w+))""", re.DOTALL
+#: ``-`` justo antes de un ``{param}``.
+_MINUS_BEFORE_PARAM: re.Pattern[str] = re.compile(r"-(?=\{(?P<param>\w+))")
+#: Lo mismo, pero saltando los textos y nombres entre comillas y los comentarios, donde ``--`` no abre un comentario y un
+#: espacio cambiaría el valor.
+_MINUS_OUTSIDE_QUOTES: re.Pattern[str] = re.compile(
+    r"""'[^']*'|"[^"]*"|`[^`]*`|--[^\n]*|/\*.*?\*/|-(?=\{(?P<param>\w+))|(?P<unclosed>['"`]|/\*)""", re.DOTALL
 )
+#: Formas que dependen del motor y con las que no se sabe dónde acaba un texto: ``\'``, ``$$…$$``, ``q'[…]'`` y ``[…]``.
+_ENGINE_QUOTING: re.Pattern[str] = re.compile(r"\\|\$\w*\$|q'|\[", re.IGNORECASE)
+
+
+def _minus_pattern(template: str) -> re.Pattern[str]:
+    """Con qué expresión se buscan los ``-{param}`` de ``template``.
+
+    Ante la duda se separan todos: un espacio de más en un texto cambia un valor; ``--`` deja sin efecto el ``WHERE``.
+    """
+    tokens = [match for match in _MINUS_OUTSIDE_QUOTES.finditer(template) if match["param"] is None]
+    nested = any(match.group().startswith("/*") and "/*" in match.group()[2:] for match in tokens)
+    if nested or any(match["unclosed"] for match in tokens) or _ENGINE_QUOTING.search(template):
+        return _MINUS_BEFORE_PARAM
+    return _MINUS_OUTSIDE_QUOTES
 
 
 class QueryResolver:
@@ -209,7 +225,7 @@ class QueryResolver:
             # "SELECT * FROM users WHERE id = 123"
         """
         try:
-            safe_template: str = _MINUS_BEFORE_PARAM.sub(
+            safe_template: str = _minus_pattern(template).sub(
                 lambda match: (
                     "- " if match["param"] and str(params.get(match["param"], "")).startswith("-") else match[0]
                 ),

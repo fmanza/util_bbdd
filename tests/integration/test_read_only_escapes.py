@@ -56,6 +56,22 @@ ESCAPES = [
     ("oracle", "BEGIN COMMIT; DELETE FROM {t}; COMMIT; END;"),
     ("oracle", "/* a */ CREATE TABLE {n} AS /* b */ SELECT * FROM {t}"),
     ("oracle", "/**/ BEGIN DELETE FROM {t}; COMMIT; /**/ SELECT 1 INTO x FROM dual; END;"),
+    (
+        "oracle",
+        "WITH FUNCTION f RETURN NUMBER IS PRAGMA AUTONOMOUS_TRANSACTION; BEGIN DELETE FROM {t}; COMMIT; RETURN 1; END; SELECT f FROM dual",
+    ),
+    (
+        "oracle",
+        "WITH --a\r--b\nFUNCTION f RETURN NUMBER IS PRAGMA AUTONOMOUS_TRANSACTION; BEGIN DELETE FROM {t}; COMMIT; RETURN 1; END; SELECT f FROM dual",
+    ),
+    (
+        "oracle",
+        'WITH FUNCTION"f" RETURN NUMBER IS PRAGMA AUTONOMOUS_TRANSACTION; BEGIN DELETE FROM {t}; COMMIT; RETURN 1; END; SELECT "f" FROM dual',
+    ),
+    (
+        "oracle",
+        "SELECT /*+ WITH_PLSQL */ * FROM (WITH FUNCTION f RETURN NUMBER IS PRAGMA AUTONOMOUS_TRANSACTION; BEGIN DELETE FROM {t}; COMMIT; RETURN 1; END; SELECT f FROM dual)",
+    ),
 ]
 
 

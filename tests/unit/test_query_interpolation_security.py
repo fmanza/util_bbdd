@@ -89,3 +89,22 @@ def test_quoted_text_and_comments_are_left_as_they_are(resolver: QueryResolver, 
     """Dentro de comillas ``--`` no abre un comentario: el espacio cambiaba el valor."""
     assert resolver._interpolate_sql(template, {"n": -5}) == template.replace("{n}", "-5")
     assert resolver._interpolate_sql(f"{template}, x-{{n}}", {"n": -5}).endswith(", x- -5")
+
+
+@pytest.mark.parametrize(
+    "template",
+    [
+        "SELECT [cliente's], x-{n} FROM t WHERE c='a'",
+        r"SELECT E'it\'s', x-{n} FROM t WHERE c='a'",
+        "SELECT $$it's$$, x-{n} FROM t WHERE c='a'",
+        "SELECT $a$it's$a$, x-{n} FROM t WHERE c='a'",
+        "SELECT q'[it's]', x-{n} FROM t WHERE c='a'",
+        "SELECT /* a /* b */ it's */ x-{n} FROM t WHERE c='a'",
+        "SELECT a[1-{n}], x-{n} FROM t",
+        "SELECT 1 -- it's\n, x-{n} FROM t WHERE c='a'",
+        "SELECT x-{n}, 'sin cerrar",
+    ],
+)
+def test_the_minus_is_separated_when_in_doubt(resolver: QueryResolver, template: str) -> None:
+    """Un apóstrofo que solo entiende el motor no puede esconder el ``--`` que comentaría el resto de la línea."""
+    assert "x- -5" in resolver._interpolate_sql(template, {"n": -5})
