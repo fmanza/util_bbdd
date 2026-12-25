@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -71,31 +71,51 @@ def normalize_dataframe_columns(df: pd.DataFrame, dialect_name: str, logger: log
         logger.warning(f"⚠️ Dialecto no reconocido: {dialect_name}")
 
 
-def match_column(name: object, table_columns: Collection[str], dialect_name: str) -> str | None:
-    """Columna de la tabla a la que va la columna ``name`` del DataFrame; ``None`` si no hay ninguna o no se sabe cuál.
+class ColumnMatcher:
+    """A qué columna de la tabla va cada una del DataFrame: la misma regla para la carga, ``preview`` y los hilos.
 
     Primero, la que se llama igual; después, la del nombre con el case del motor; si no, la única que coincide sin
-    distinguir mayúsculas. Lo usan la carga, ``preview`` y el reparto en hilos: antes, con ``Foo`` y ``foo`` en la tabla,
-    los valores de ``Foo`` iban a ``foo`` (BK-11, 10.6.0).
+    distinguir mayúsculas. Antes, con ``Foo`` y ``foo`` en la tabla, los valores de ``Foo`` iban a ``foo`` (BK-11, 10.6.0).
     """
-    if not isinstance(name, str):
-        return None
-    if name in table_columns:
-        return name
-    normalized = name if dialect_name in MYSQL_FAMILY else normalize_identifier(name, dialect_name)
-    if normalized in table_columns:
-        return normalized
-    candidates = [column for column in table_columns if column.lower() == name.lower()]
-    return candidates[0] if len(candidates) == 1 else None
+
+    def __init__(self, table_columns: Iterable[str], dialect_name: str) -> None:
+        self._dialect = dialect_name
+        self._names: set[str] = set(table_columns)
+        self._by_lower: dict[str, list[str]] = {}
+        for name in sorted(self._names):
+            self._by_lower.setdefault(name.lower(), []).append(name)
+
+    def match(self, name: object) -> str | None:
+        """Columna de la tabla para ``name``; ``None`` si no hay ninguna o no se sabe cuál."""
+        if not isinstance(name, str):
+            return None
+        if name in self._names:
+            return name
+        normalized = name if self._dialect in MYSQL_FAMILY else normalize_identifier(name, self._dialect)
+        if normalized in self._names:
+            return normalized
+        candidates = self._by_lower.get(name.lower(), [])
+        return candidates[0] if len(candidates) == 1 else None
+
+    def ambiguous(self, name: object) -> list[str]:
+        """Columnas que solo difieren de ``name`` en mayúsculas si no se sabe a cuál va; vacío si no hay duda."""
+        candidates = self._by_lower.get(name.lower(), []) if isinstance(name, str) else []
+        return candidates if len(candidates) > 1 and self.match(name) is None else []
 
 
-def ambiguous_targets(name: object, table_columns: Collection[str]) -> set[str]:
-    """Columnas de la tabla que solo difieren de ``name`` en mayúsculas, si son varias; vacío si no hay duda."""
-    candidates = {column for column in table_columns if column.lower() == str(name).lower()}
-    return candidates if len(candidates) > 1 else set()
+def sendable_columns(table: Table, operation: str, *, exclude_autoincrement_pk: bool = False) -> set[str]:
+    """Columnas de la tabla que puede enviar la operación: la PK en el DELETE; en el INSERT, sin las que calcula el motor."""
+    if operation == "delete":
+        return {column.name for column in table.primary_key.columns}
+    names = {column.name for column in table.columns}
+    if operation == "insert":
+        names -= set(generated_column_names(table))
+        if exclude_autoincrement_pk:
+            names -= {column.name for column in table.primary_key.columns if is_identity_pk(column)}
+    return names
 
 
-def reject_repeated_columns(columns: Sequence[object], table: Table, dialect_name: str, sent: Collection[str]) -> None:
+def reject_repeated_columns(columns: Sequence[object], table: Table, dialect_name: str, sent: set[str]) -> None:
     """Falla si varias columnas del DataFrame van a la misma de ``sent`` o no se sabe a cuál va una (BK-11, 10.6.0).
 
     Antes se guardaba solo la última, o el valor iba a una de las candidatas, sin avisar.
@@ -109,11 +129,12 @@ def reject_repeated_columns(columns: Sequence[object], table: Table, dialect_nam
     Raises:
         InvalidArgumentError: ``BULK_REPEATED_TARGET`` o ``BULK_AMBIGUOUS_COLUMN``, con las columnas de la tabla.
     """
-    names = {column.name for column in table.columns}
+    matcher = ColumnMatcher((column.name for column in table.columns), dialect_name)
     sources: dict[str, list[str]] = {}
     for column in columns:
-        target = match_column(column, names, dialect_name)
-        if target is None and (candidates := sorted(ambiguous_targets(column, names) & set(sent))):
+        target = matcher.match(column)
+        candidates = matcher.ambiguous(column)
+        if not set(candidates).isdisjoint(sent):
             raise InvalidArgumentError(
                 f"❌ No se sabe a qué columna de '{table.name}' va '{column}': {', '.join(candidates)} solo difieren en "
                 "mayúsculas. Ponle el nombre exacto.",
@@ -258,8 +279,8 @@ def _pk_param_aliases(pk_cols: Sequence[str], table_columns: set[str]) -> dict[s
 
 
 __all__: list[str] = [
+    "ColumnMatcher",
     "UpdatePlan",
-    "ambiguous_targets",
     "build_update_plan",
     "detect_always_identity_columns",
     "generated_column_names",
@@ -267,10 +288,10 @@ __all__: list[str] = [
     "get_pk_columns",
     "is_generated_column",
     "is_identity_pk",
-    "match_column",
     "normalize_dataframe_columns",
     "normalize_identifier",
     "reject_repeated_columns",
     "resolve_sql_output_path",
+    "sendable_columns",
     "validate_engine",
 ]

@@ -15,7 +15,7 @@ import hashlib
 import json
 
 from collections import Counter
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any, Literal
 
@@ -27,7 +27,7 @@ from ._execution.match_count import count_pk_matches
 from ._execution.staging_update import resolve_update_strategy
 from ._models import BulkUpdateStrategy
 from ._support.coerce import TableCoercer
-from ._support.validation import ambiguous_targets, is_identity_pk, match_column
+from ._support.validation import ColumnMatcher, is_identity_pk, sendable_columns
 
 PreviewOperation = Literal["insert", "update", "delete"]
 
@@ -120,8 +120,14 @@ def resolve_mapping(
     table_columns: Sequence[str],
     mapping: Mapping[str, str] | None,
     dialect_name: str = "",
+    sendable: Collection[str] | None = None,
 ) -> tuple[dict[str, str], list[str], list[str]]:
-    """``(resuelto, desconocidas, del mapeo que faltan en el DataFrame)``; sin mapeo, por nombre (:func:`match_column`)."""
+    """``(resuelto, desconocidas, del mapeo que faltan en el DataFrame)``; sin mapeo, por nombre (:class:`ColumnMatcher`).
+
+    Sin mapeo, una columna que no se sabe a cuál va es desconocida si alguna de sus candidatas está en ``sendable``
+    (``None``: todas): la carga la rechaza.
+    """
+    matcher = ColumnMatcher(table_columns, dialect_name)
     resolved: dict[str, str] = {}
     unknown: list[str] = []
     missing_in_frame = [source for source in (mapping or {}) if source not in frame_columns]
@@ -129,9 +135,10 @@ def resolve_mapping(
     for source, target in pairs:
         if source not in frame_columns:
             continue
-        real = match_column(str(target), table_columns, dialect_name)
+        real = matcher.match(str(target))
         if real is None:
-            if mapping or ambiguous_targets(target, table_columns):  # la carga la rechaza (BK-11)
+            candidates = matcher.ambiguous(target)
+            if mapping or not set(candidates).isdisjoint(table_columns if sendable is None else sendable):
                 unknown.append(target)
             continue
         resolved[source] = real
@@ -224,7 +231,10 @@ def build_preview(
     table_columns = [column.name for column in table.columns]
     pk = [column.name for column in table.primary_key.columns]
     frame_columns = [str(column) for column in df.columns]
-    resolved, unknown, missing_in_frame = resolve_mapping(frame_columns, table_columns, mapping, engine.dialect.name)
+    sendable = sendable_columns(table, operation, exclude_autoincrement_pk=exclude_autoincrement_pk)
+    resolved, unknown, missing_in_frame = resolve_mapping(
+        frame_columns, table_columns, mapping, engine.dialect.name, sendable
+    )
     issues: list[BulkPreviewIssue] = []
     if unknown:
         issues.append(BulkPreviewIssue("BULK_PREVIEW_UNKNOWN_COLUMNS", {"columns": unknown}))
@@ -247,7 +257,7 @@ def build_preview(
         override_identity=override_identity,
         exclude_autoincrement_pk=exclude_autoincrement_pk,
     )
-    repeated = repeated_targets(frame_columns, resolved, sent)
+    repeated = repeated_targets(frame_columns, resolved, sent & sendable)
     if repeated:
         issues.append(BulkPreviewIssue("BULK_PREVIEW_REPEATED_TARGET", {"columns": repeated}))
     coercer = coercer or TableCoercer(

@@ -15,7 +15,7 @@ from sqlalchemy import Column, Integer, MetaData, Table, create_engine, text
 from sqlalchemy.engine import Engine
 
 from util_bbdd.bulk import BulkCrud, ParallelOptions
-from util_bbdd.bulk._support.validation import match_column, reject_repeated_columns
+from util_bbdd.bulk._support.validation import ColumnMatcher, reject_repeated_columns
 from util_bbdd.bulk.preview import resolve_mapping
 from util_bbdd.exceptions import InvalidArgumentError
 
@@ -50,7 +50,7 @@ def _rows(engine: Engine) -> list[tuple[object, ...]]:
     ],
 )
 def test_match_column(name: object, columns: list[str], dialect: str, expected: str | None) -> None:
-    assert match_column(name, columns, dialect) == expected
+    assert ColumnMatcher(columns, dialect).match(name) == expected
 
 
 @pytest.mark.parametrize("operation", ["insert", "update"])
@@ -107,6 +107,26 @@ def test_ambiguous_column_is_rejected_and_preview_reports_it() -> None:
     assert info.value.params == {"table": "t", "column": "fOO", "candidates": ["FOO", "Foo"]}
     assert resolve_mapping(["id", "fOO"], names, None, "postgresql")[1] == ["fOO"]
     reject_repeated_columns(["id", "fOO"], table, "postgresql", {"id"})  # en un DELETE no se envía
+
+
+def test_ambiguous_column_that_is_not_sent_is_fine_for_both() -> None:
+    names = ["id", "Foo", "FOO"]
+
+    assert resolve_mapping(["id", "fOO"], names, None, "postgresql", {"id"})[1] == []
+
+
+def test_repeated_generated_column_is_not_sent_by_an_insert(engine: Engine) -> None:
+    with engine.begin() as conn:
+        conn.execute(text("CREATE TABLE g (id INTEGER PRIMARY KEY, g INTEGER GENERATED ALWAYS AS (id * 2))"))
+    df = pd.DataFrame({"id": [1], "G": [0], "g": [0]})
+
+    assert "BULK_PREVIEW_REPEATED_TARGET" not in {
+        i.code for i in BulkCrud(engine).preview(df, "g", operation="insert").issues
+    }
+    BulkCrud(engine).bulk_insert_from_df(df, "g")
+
+    with engine.connect() as conn:
+        assert conn.execute(text("SELECT id, g FROM g")).all() == [(1, 2)]
 
 
 def test_each_column_goes_to_its_own_and_preview_agrees() -> None:

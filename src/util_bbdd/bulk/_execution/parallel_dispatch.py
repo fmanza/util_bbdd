@@ -22,7 +22,7 @@ from ..._core.exceptions import InvalidArgumentError, ParallelLoadError
 from ...audit.counters import AuditCounters
 from .._support.coerce import TableCoercer
 from .._support.iterables import closing_iterable
-from .._support.validation import match_column
+from .._support.validation import ColumnMatcher
 from ..options import BulkOptions, ParallelOptions
 from .progress import BatchProgress
 from .range_partitioner import HashPartitioner, RangePartitioner
@@ -83,9 +83,8 @@ class ParallelDispatch:
             return None
         # Repartir por la clave como se guardará: "1" y "01" son la misma fila en una columna numérica (B-4, 9.5.0).
         tabla = self._reflect_table(tabla_destino)
-        names = [column.name for column in tabla.columns]
-        dialect = self._engine.dialect.name
-        real = {name: match_column(name, names, dialect) or name for name in map(str, df.columns)}
+        matcher = ColumnMatcher((column.name for column in tabla.columns), self._engine.dialect.name)
+        real = {name: matcher.match(name) or name for name in map(str, df.columns)}
         coercer = self._coercer(tabla)
         df = coercer.keys(df, columns, names=[real[name] for name in columns])
         if operation == "delete":  # antes de repartir: cada partición confirma por su cuenta (BK-16, 10.1.0)
@@ -109,8 +108,8 @@ class ParallelDispatch:
                 )
             return [column]
         tabla = self._reflect_table(tabla_destino)
-        names = [col.name for col in tabla.columns]
-        by_target = {match_column(str(name), names, self._engine.dialect.name): str(name) for name in df.columns}
+        matcher = ColumnMatcher((col.name for col in tabla.columns), self._engine.dialect.name)
+        by_target = {matcher.match(str(name)): str(name) for name in df.columns}
         pk: list[str | None] = [by_target.get(col.name) for col in tabla.primary_key]
         if not pk or any(name is None for name in pk):
             return None

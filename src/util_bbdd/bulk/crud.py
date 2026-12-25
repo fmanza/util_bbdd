@@ -107,17 +107,17 @@ from ._support.sql_helpers import (
     should_wrap_identity_insert,
 )
 from ._support.validation import (
+    ColumnMatcher,
     UpdatePlan,
     build_update_plan,
     detect_always_identity_columns,
     generated_column_names,
     get_insert_columns,
     get_pk_columns,
-    is_identity_pk,
-    match_column,
     normalize_dataframe_columns,
     normalize_identifier,
     reject_repeated_columns,
+    sendable_columns,
     validate_engine,
 )
 from .audit import AuditError, AuditManager
@@ -1717,9 +1717,7 @@ class BulkCrud:
         exclude_autoincrement_pk: bool,
     ) -> None:
         """Rechaza varias columnas hacia la misma de las que se envían, como ``preview`` (BK-11)."""
-        sent = {column.name for column in (tabla.primary_key if operation == "delete" else tabla.columns)}
-        if operation == "insert" and exclude_autoincrement_pk:
-            sent -= {column.name for column in tabla.primary_key if is_identity_pk(column)}
+        sent = sendable_columns(tabla, operation, exclude_autoincrement_pk=exclude_autoincrement_pk)
         reject_repeated_columns(list(df.columns), tabla, self.engine.dialect.name, sent)
 
     def __actualizar_df(self, df: pd.DataFrame, tabla: Table) -> None:
@@ -1747,8 +1745,8 @@ class BulkCrud:
         original = list(df.columns)
         if dialect not in MYSQL_FAMILY:
             normalize_dataframe_columns(df, dialect, self.logger)
-        names = {column.name for column in tabla.columns}
-        df.columns = [match_column(old, names, dialect) or new for old, new in zip(original, df.columns, strict=True)]
+        matcher = ColumnMatcher((column.name for column in tabla.columns), dialect)
+        df.columns = [matcher.match(old) or new for old, new in zip(original, df.columns, strict=True)]
 
     def reflect_table(self, tabla_destino: str) -> Table:
         """
