@@ -16,7 +16,7 @@ EXECUTORS = [SyncQueryExecutor, AsyncQueryExecutor]
 
 @pytest.mark.parametrize("executor", EXECUTORS, ids=lambda e: e.__name__)
 class TestPercentEscapingForMySQL:
-    """T1: PyMySQL/aiomysql solo formatean con ``%`` cuando reciben parámetros."""
+    """T1: PyMySQL/aiomysql solo formatean con ``%`` cuando reciben parámetros, y estos van siempre por nombre."""
 
     def test_without_params_sql_is_untouched(self, executor: type) -> None:
         sql = "SELECT 1 FROM t WHERE c LIKE 'FK_%'"
@@ -24,17 +24,17 @@ class TestPercentEscapingForMySQL:
         assert executor._normalize_sql_for_db(sql, "mysql") == sql
 
     def test_with_params_escapes_only_literal_percent(self, executor: type) -> None:
-        sql = "SELECT %(x)s, %s FROM t WHERE c LIKE 'a%' AND d = '100%%'"
+        sql = "SELECT %(x)s, DATE_FORMAT(h, '%H:%i:%s') FROM t WHERE c LIKE 'a%' AND d = '100%%'"
         normalized = executor._normalize_sql_for_db(sql, "mysql", {"x": 1})
-        assert normalized == "SELECT %(x)s, %s FROM t WHERE c LIKE 'a%%' AND d = '100%%'"
+        assert normalized == ("SELECT %(x)s, DATE_FORMAT(h, '%%H:%%i:%%s') FROM t WHERE c LIKE 'a%%' AND d = '100%%'")
 
     def test_params_not_used_by_sql_do_not_escape(self, executor: type) -> None:
         sql = "SELECT 1 FROM t WHERE c LIKE 'a%'"
         assert executor._normalize_sql_for_db(sql, "mysql", {"unused": 1}) == sql
 
-    def test_mariadb_behaviour_is_unchanged(self, executor: type) -> None:
-        assert executor._normalize_sql_for_db("LIKE 'a%'", "mariadb") == "LIKE 'a%%'"
-        assert executor._normalize_sql_for_db("LIKE 'a%'", "mariadb", {"x": 1}) == "LIKE 'a%%'"
+    def test_mariadb_does_not_escape_without_params_either(self, executor: type) -> None:
+        assert executor._normalize_sql_for_db("LIKE 'a%'", "mariadb") == "LIKE 'a%'"
+        assert executor._normalize_sql_for_db("LIKE 'a%'", "mariadb", {"unused": 1}) == "LIKE 'a%'"
 
 
 class TestMySQLRegistration:
