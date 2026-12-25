@@ -23,6 +23,7 @@ from ._oracle_numbers import prepare_query_cursor
 from ._read_only import (
     is_server_timeout,
     read_only_statements,
+    require_query,
     server_timeout_restore,
     server_timeout_statements,
     validate_max_rows,
@@ -281,6 +282,8 @@ class AsyncQueryExecutor(QueryExecutorSharedMixin):
         start_time: float = time.perf_counter()  # monotónico (T1)
         validate_max_rows(max_rows)
         prelude, epilogue = read_only_statements(db_type) if read_only else ((), ())
+        if read_only:
+            require_query(db_type, sql)
         timeout_statements = (
             server_timeout_statements(db_type, deadline_seconds) if read_only and server_timeout else ()
         )
@@ -368,6 +371,8 @@ class AsyncQueryExecutor(QueryExecutorSharedMixin):
             await self._run_statements(conn, epilogue)
         except Exception:
             self.logger.warning("No se pudo restaurar la sesión tras una consulta read_only", exc_info=True)
+            if type(conn).__module__.startswith("aiomysql"):
+                conn.close()  # al devolverla cerrada, el pool abre otra: no vuelve en solo lectura
 
     async def execute_query_many(
         self,

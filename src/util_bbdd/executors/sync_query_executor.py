@@ -5,6 +5,7 @@ import re
 import time
 
 from collections.abc import Callable
+from contextlib import nullcontext
 from typing import Any, cast
 
 from .._core.exceptions import (
@@ -20,8 +21,10 @@ from ._oracle_numbers import prepare_query_cursor
 from ._read_only import (
     is_server_timeout,
     read_only_statements,
+    require_query,
     server_timeout_restore,
     server_timeout_statements,
+    single_statement,
     validate_max_rows,
 )
 from ._shared import QueryExecutorSharedMixin
@@ -388,6 +391,8 @@ class SyncQueryExecutor(QueryExecutorSharedMixin):
         deadline: float | None = self._build_deadline(timeout)
         validate_max_rows(max_rows)
         prelude, epilogue = read_only_statements(db_type) if read_only else ((), ())
+        if read_only:
+            require_query(db_type, sql)
         if read_only and server_timeout:
             prelude += server_timeout_statements(db_type, timeout)
             epilogue += server_timeout_restore(db_type, timeout)
@@ -401,7 +406,8 @@ class SyncQueryExecutor(QueryExecutorSharedMixin):
                 self._start_read_only(conn, prelude)
             cursor = conn.cursor()
             prepare_query_cursor(conn, cursor)
-            self._execute_sql_with_optional_params(cursor, sql, params)
+            with single_statement(conn) if read_only else nullcontext():
+                self._execute_sql_with_optional_params(cursor, sql, params)
             self._raise_if_timed_out(deadline, timeout_msg)
             if columns is not None:
                 columns.extend(str(item[0]) for item in cursor.description or ())
@@ -453,7 +459,12 @@ class SyncQueryExecutor(QueryExecutorSharedMixin):
             cursor.close()
 
     def _end_read_only(self, conn: Any, epilogue: tuple[str, ...]) -> None:
-        """``rollback()`` siempre (nada queda confirmado) y quita las marcas de sesión; un fallo aquí solo se registra."""
+        """``rollback()`` siempre (nada queda confirmado) y quita las marcas de sesión.
+
+        Un fallo aquí no se propaga, pero la conexión no puede volver al pool en solo lectura: rechazaría las escrituras
+        de quien la recibiera. ``invalidate()`` (pool de MySQL, SQLAlchemy) la sustituye; el de MariaDB ya limpia la
+        sesión al devolverla.
+        """
         self._rollback_quietly(conn)
         try:
             cursor = conn.cursor()
@@ -464,6 +475,9 @@ class SyncQueryExecutor(QueryExecutorSharedMixin):
                 cursor.close()
         except Exception:
             self.logger.warning("No se pudo restaurar la sesión tras una consulta read_only", exc_info=True)
+            invalidate = getattr(conn, "invalidate", None)
+            if callable(invalidate):
+                invalidate()
 
     def _rollback_quietly(self, conn: Any) -> None:
         """``conn.rollback()``; con autocommit (JDBC de HSQLDB) el driver puede rechazarlo, y no hay nada que deshacer."""

@@ -67,7 +67,7 @@ classDiagram
 | Función | Firma simplificada | Descripción | Retorna |
 |---|---|---|---|
 | `get_type_validator` | `(db_type)` | Obtiene el validador concreto para el motor (sin distinguir mayúsculas; una instancia cacheada por motor) | `QueryParameterValidator` |
-| `validate_read_only` | `(sql, db_type)` | Comprueba con sqlglot (extra `util_bbdd[migrate]`) que `sql` es una única sentencia de lectura: raíz `SELECT`/`UNION`/`INTERSECT`/`EXCEPT`/subconsulta y ningún nodo que escriba, bloquee, cambie la sesión o ejecute código (desde 7.1.0). Es una defensa en la aplicación, no sustituye a los permisos ni a `read_only=True` | `None` |
+| `validate_read_only` | `(sql, db_type)` | Comprueba con sqlglot (extra `util_bbdd[migrate]`) que `sql` es una única sentencia de lectura: raíz `SELECT`/`UNION`/`INTERSECT`/`EXCEPT`/subconsulta y ningún nodo que escriba, bloquee, cambie la sesión o ejecute código (desde 7.1.0). Desde 10.2.0 rechaza también los comentarios ejecutables de MySQL y MariaDB (`/*!…*/`, `/*M!…*/`) y, en SQL Server, una segunda sentencia sin `;` (`SELECT 1 DELETE FROM t`). No reconoce las funciones que escriben (`setval`, `lo_export`, `OPENROWSET`…). Es una defensa en la aplicación: no sustituye a un usuario sin permisos de escritura ni a `read_only=True` | `None` |
 | `READ_ONLY_DIALECTS` | `dict[str, str]` (constante) | Dialecto de sqlglot por motor que admite `validate_read_only`: todos salvo HSQLDB | — |
 
 ### Contrato de entrada

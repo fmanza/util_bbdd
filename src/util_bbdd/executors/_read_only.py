@@ -4,24 +4,51 @@ La consulta se ejecuta entre un prólogo que pone la transacción (o la sesión)
 siempre la cierra, seguido del epílogo que devuelve la sesión a su estado (SQLite y HSQLDB). Así, una escritura falla en
 el motor en lugar de aplicarse, y nada queda confirmado.
 
+Una sentencia que confirma por su cuenta se salía de la transacción (10.2.0, COR-08). Cada motor lo impide a su manera:
+
+* PostgreSQL (psycopg): protocolo extendido, que solo admite una sentencia por envío (:func:`single_statement`).
+* MySQL y MariaDB: además de la transacción, la **sesión** en solo lectura. El DDL confirma la transacción, pero la
+  siguiente, en la que se ejecuta, también es de solo lectura.
+* Oracle: solo se envía ``SELECT`` o ``WITH`` (:func:`require_query`): ni DDL ni bloques PL/SQL.
+
 SQL Server no tiene transacciones de solo lectura: el prólogo abre una transacción explícita y el ``rollback()`` final
-deshace cualquier cambio. Es una garantía más débil (la escritura llega a ejecutarse y bloquea filas hasta el rollback).
+deshace cualquier cambio. Es una garantía más débil: la escritura llega a ejecutarse y bloquea filas hasta el rollback, y
+un texto con ``COMMIT`` puede confirmarla. Con SQL de terceros hay que pasar antes ``validate_read_only`` y usar un usuario
+sin permisos de escritura.
 """
 
 from __future__ import annotations
 
 import math
+import re
 
-from typing import Final
+from collections.abc import Iterator
+from contextlib import contextmanager
+from typing import Any, Final
 
 from util_bbdd._core.exceptions import InvalidArgumentError
+
+#: Variable de la sesión que la pone en solo lectura, con su nombre en cada servidor: MySQL ejecuta el primer comentario
+#: y MariaDB el segundo. Así vale también si ``db_type`` dice ``mysql`` y el servidor es MariaDB, o al revés.
+_MYSQL_READ_ONLY_VARIABLE: Final[str] = "@@SESSION./*!50720 transaction_read_only*//*M!100000 tx_read_only*/"
+#: Variable de usuario que guarda el valor que tenía la sesión (puede estar en solo lectura por configuración).
+_SAVED_READ_ONLY: Final[str] = "@util_bbdd_saved_read_only"
+_MYSQL_PRELUDE: Final[tuple[str, ...]] = (
+    f"SET {_SAVED_READ_ONLY} = {_MYSQL_READ_ONLY_VARIABLE}, {_MYSQL_READ_ONLY_VARIABLE} = 1",
+    "START TRANSACTION READ ONLY",
+)
+#: COALESCE: si el prólogo no llegó a ejecutarse, la sesión se queda como estaba.
+_MYSQL_EPILOGUE: Final[tuple[str, ...]] = (
+    f"SET {_MYSQL_READ_ONLY_VARIABLE} = COALESCE({_SAVED_READ_ONLY}, {_MYSQL_READ_ONLY_VARIABLE}), "
+    f"{_SAVED_READ_ONLY} = NULL",
+)
 
 #: Sentencias antes de la consulta. MySQL/MariaDB y Oracle necesitan empezar una transacción nueva: ``SET``/``START
 #: TRANSACTION`` solo valen como primera sentencia (el ``rollback()`` previo cierra la que hubiera abierta).
 READ_ONLY_PRELUDE: Final[dict[str, tuple[str, ...]]] = {
     "postgresql": ("SET TRANSACTION READ ONLY",),
-    "mysql": ("START TRANSACTION READ ONLY",),
-    "mariadb": ("START TRANSACTION READ ONLY",),
+    "mysql": _MYSQL_PRELUDE,
+    "mariadb": _MYSQL_PRELUDE,
     "oracle": ("SET TRANSACTION READ ONLY",),
     "sqlserver": ("BEGIN TRANSACTION",),
     "sqlite": ("PRAGMA query_only = ON",),
@@ -30,6 +57,8 @@ READ_ONLY_PRELUDE: Final[dict[str, tuple[str, ...]]] = {
 
 #: Sentencias después del ``rollback()`` final: las marcas de solo lectura de sesión se quitan.
 READ_ONLY_EPILOGUE: Final[dict[str, tuple[str, ...]]] = {
+    "mysql": _MYSQL_EPILOGUE,
+    "mariadb": _MYSQL_EPILOGUE,
     "sqlite": ("PRAGMA query_only = OFF",),
     "hsqldb": ("SET SESSION CHARACTERISTICS AS TRANSACTION READ WRITE",),
 }
@@ -49,6 +78,54 @@ def read_only_statements(db_type: str | None) -> tuple[tuple[str, ...], tuple[st
             params={"supported": sorted(READ_ONLY_PRELUDE)},
         )
     return READ_ONLY_PRELUDE[key], READ_ONLY_EPILOGUE.get(key, ())
+
+
+#: Espacios, comentarios y paréntesis que pueden preceder a una consulta.
+_SKIP: Final[str] = r"(?:\s|--[^\n]*(?:\n|\Z)|/\*.*?\*/)"
+#: ``SELECT`` o ``WITH``, pero no ``WITH FUNCTION f…``/``WITH PROCEDURE p…``: es PL/SQL, que puede confirmar en una
+#: transacción autónoma. Una CTE que se llame ``function`` sí vale (le sigue ``AS`` o la lista de columnas).
+_ORACLE_QUERY: Final[re.Pattern[str]] = re.compile(
+    rf"(?:{_SKIP}|\()*(?:SELECT\b|WITH\b(?!{_SKIP}+(?:FUNCTION|PROCEDURE)\b{_SKIP}+(?!AS\b)[\w\"]))",
+    re.IGNORECASE | re.DOTALL,
+)
+
+
+def require_query(db_type: str | None, sql: str) -> None:
+    """En Oracle, rechaza antes de enviarla cualquier sentencia que no sea una consulta (10.2.0, COR-08).
+
+    El DDL y los bloques PL/SQL confirman aunque la transacción sea de solo lectura. No devuelven filas, así que ya
+    terminaban en error, pero después de ejecutarse.
+
+    Raises:
+        InvalidArgumentError: ``READ_ONLY_NOT_A_QUERY``.
+    """
+    if (db_type or "").lower().strip() == "oracle" and not _ORACLE_QUERY.match(sql):
+        raise InvalidArgumentError(
+            "read_only=True solo admite consultas en Oracle (SELECT o WITH)",
+            code="READ_ONLY_NOT_A_QUERY",
+            params={"db_type": "oracle"},
+        )
+
+
+@contextmanager
+def single_statement(connection: Any) -> Iterator[None]:
+    """Con psycopg 3, lo que se ejecute dentro va por el protocolo extendido, que rechaza varias sentencias a la vez.
+
+    Se usa el modo *pipeline* y no ``prepare=True``: no deja sentencias preparadas en la conexión, que fallarían tras un
+    ``ALTER TABLE`` («cached plan must not change result type»), y funciona a través de PgBouncer. Con libpq anterior a
+    la 14, que no lo tiene, y en los demás drivers no hace nada.
+    """
+    pipeline = getattr(connection, "pipeline", None)
+    if not callable(pipeline) or not type(connection).__module__.startswith("psycopg"):
+        yield
+        return
+    from psycopg import Pipeline
+
+    if not Pipeline.is_supported():  # pragma: no cover - libpq < 14
+        yield
+        return
+    with pipeline():
+        yield
 
 
 def validate_max_rows(max_rows: int | None) -> None:
@@ -144,7 +221,9 @@ __all__: list[str] = [
     "READ_ONLY_PRELUDE",
     "is_server_timeout",
     "read_only_statements",
+    "require_query",
     "server_timeout_restore",
     "server_timeout_statements",
+    "single_statement",
     "validate_max_rows",
 ]

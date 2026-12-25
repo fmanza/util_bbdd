@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import time
+
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -9,8 +11,8 @@ from typing import Any
 import pytest
 
 from util_bbdd import AsyncDatabaseManager, SyncDatabaseManager
-from util_bbdd.exceptions import DatabaseOperationError
-from util_bbdd.executors._read_only import READ_ONLY_EPILOGUE, READ_ONLY_PRELUDE
+from util_bbdd.exceptions import DatabaseOperationError, InvalidArgumentError
+from util_bbdd.executors._read_only import READ_ONLY_EPILOGUE, READ_ONLY_PRELUDE, require_query
 from util_bbdd.executors.sync_query_executor import SyncQueryExecutor
 
 pytestmark = pytest.mark.unit
@@ -103,6 +105,78 @@ def test_each_engine_wraps_the_query(db_type: str) -> None:
         "<rollback>",
         *READ_ONLY_EPILOGUE.get(db_type, ()),
     ]
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "DROP TABLE t",
+        "CREATE TABLE x (a NUMBER)",
+        "BEGIN COMMIT; END;",
+        "/* SELECT */ DELETE FROM t",
+        "-- SELECT\nTRUNCATE TABLE t",
+        "SELECTED",
+        "WITH FUNCTION f RETURN NUMBER IS BEGIN RETURN 1; END; SELECT f FROM dual",
+        "with /* x */ procedure p IS BEGIN NULL; END; SELECT 1 FROM dual",
+        "",
+    ],
+)
+def test_oracle_only_sends_queries(sql: str) -> None:
+    """COR-08: el DDL y el PL/SQL confirman aunque la transacción sea de solo lectura."""
+    conn = _Connection()
+    with pytest.raises(InvalidArgumentError) as raised:
+        SyncQueryExecutor(lambda: conn, lambda _conn: None).execute_custom_many(sql, read_only=True, db_type="Oracle")
+    assert raised.value.code == "READ_ONLY_NOT_A_QUERY"
+    assert conn.log == []
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT 1 FROM dual",
+        "\n  -- nota\n /* otra */ ((select 1 from dual))",
+        "WITH c AS (SELECT 1 a FROM dual) SELECT a FROM c",
+        "WITH function AS (SELECT 1 a FROM dual) SELECT a FROM function",
+        "WITH function_x (a) AS (SELECT 1 FROM dual) SELECT a FROM function_x",
+        "SELECT/**/1 FROM dual",
+    ],
+)
+def test_oracle_queries_are_sent(sql: str) -> None:
+    require_query("oracle", sql)
+
+
+def test_other_engines_do_not_check_the_statement() -> None:
+    require_query("mysql", "SHOW TABLES")
+
+
+def test_oracle_check_is_linear() -> None:
+    started = time.perf_counter()
+    with pytest.raises(InvalidArgumentError):
+        require_query("oracle", "/*" * 20_000 + "-- \n" * 20_000 + "(" * 20_000 + "x")
+    assert time.perf_counter() - started < 2
+
+
+class _Pooled(_Connection):
+    """Conexión de un pool de SQLAlchemy cuyo epílogo falla."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.invalidated = False
+
+    def cursor(self) -> _Cursor:
+        cursor = _Cursor(self.log)
+        if self.log.count("<rollback>") == 2:
+            raise OSError("cortada")
+        return cursor
+
+    def invalidate(self) -> None:
+        self.invalidated = True
+
+
+def test_connection_left_in_read_only_does_not_go_back_to_the_pool() -> None:
+    conn = _Pooled()
+    SyncQueryExecutor(lambda: conn, lambda _conn: None).execute_custom_many("SELECT 1", read_only=True, db_type="mysql")
+    assert conn.invalidated
 
 
 def test_read_only_needs_a_known_engine() -> None:

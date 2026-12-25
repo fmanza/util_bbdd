@@ -97,6 +97,26 @@ ejecutores; normalmente se usan a través de `execute_query_*` / `execute_custom
 | `QueryTimeoutError` | Se supera el timeout o `deadline_seconds` configurado |
 | `DatabaseOperationError` | Cualquier otro error de ejecución (conexión caída, SQL inválido), con el original en `__cause__` |
 
+### Consultas de solo lectura (`read_only`)
+
+`read_only=True` ejecuta la consulta en una transacción que termina siempre en `rollback`. Lo que impide cada motor:
+
+| Motor | Cómo se protege |
+|---|---|
+| PostgreSQL | Transacción de solo lectura. Solo admite una sentencia por llamada (10.2.0 en sync; asyncpg ya lo hacía) |
+| MySQL, MariaDB | Transacción y sesión de solo lectura: también falla el DDL (10.2.0). No impide `SELECT … INTO OUTFILE` |
+| Oracle | Transacción de solo lectura. Lo que no sea `SELECT` o `WITH` se rechaza sin enviarlo, con `READ_ONLY_NOT_A_QUERY` (10.2.0) |
+| SQLite | `PRAGMA query_only` |
+| HSQLDB | Sesión de solo lectura |
+| SQL Server | **No tiene solo lectura.** Los cambios se deshacen al terminar, pero un texto con `COMMIT` puede confirmarlos |
+
+`read_only=True` protege de un error, no de quien quiera saltárselo. Para ejecutar SQL escrito por otras personas:
+
+1. Usa un usuario de base de datos **sin permisos de escritura**. Es la única garantía completa, sobre todo en SQL Server
+   y frente a las funciones que escriben (`setval`, `lo_export`, `OPENROWSET`…).
+2. Pasa antes el SQL por [`validate_read_only`](validators_system.md).
+3. Ejecútalo con `read_only=True`.
+
 ## 3. Componentes y Clases
 
 | Clase | Responsabilidad |
