@@ -110,6 +110,10 @@ def test_each_engine_wraps_the_query(db_type: str) -> None:
     ]
 
 
+#: Nombres con caracteres que una expresión con ``\w`` no incluye.
+NON_ASCII_NAMES = ("€f", "\u0301f", "\u0e31f", "·f", "™f", "\U0001f600f")
+
+
 @pytest.mark.parametrize(
     "sql",
     [
@@ -136,6 +140,9 @@ def test_each_engine_wraps_the_query(db_type: str) -> None:
         "SELECT Nq'é É' é' v FROM (WITH FUNCTION f RETURN NUMBER IS BEGIN RETURN 1; END; SELECT f FROM dual) --'",
         "WITH\x00FUNCTION f RETURN NUMBER IS BEGIN RETURN 1; END; SELECT f FROM dual",
         "WITH\u200bFUNCTION f RETURN NUMBER IS BEGIN RETURN 1; END; SELECT f FROM dual",
+        *(f"WITH FUNCTION {name} RETURN NUMBER IS BEGIN RETURN 1; END; SELECT 1 FROM dual" for name in NON_ASCII_NAMES),
+        "SELECT 1 a\u0301q'[' FROM (WITH FUNCTION f RETURN NUMBER IS BEGIN RETURN 1; END; SELECT f FROM dual) --]'",
+        "SELECT 1\u00a0q'[' FROM (WITH FUNCTION f RETURN NUMBER IS BEGIN RETURN 1; END; SELECT f FROM dual) --]'",
         "WITH\u3000FUNCTION f RETURN NUMBER IS BEGIN RETURN 1; END; SELECT f FROM dual",
         "SELECT 'sin cerrar",
         "SELECT 1 /* sin cerrar",
@@ -164,6 +171,7 @@ def test_oracle_only_sends_queries(sql: str) -> None:
         "-- nota\r\nSELECT 1 FROM dual",
         "-- a\r\r\nSELECT 1 FROM dual",
         'SELECT freq"Frecuencia" FROM t',
+        "SELECT cafe\u0301, \u0e1b\u0e35\u0e48, \u00f1\u3000FROM t",
         "SELECT a FROM t START WITH function = 1 CONNECT BY PRIOR a = b",
         "SELECT Q'a A' a', '\x00\u200b' FROM dual /* \x00 */",
         "WITH function (a) AS (SELECT 1 FROM dual) SELECT a FROM function",

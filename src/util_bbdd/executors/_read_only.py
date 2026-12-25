@@ -86,10 +86,12 @@ def read_only_statements(db_type: str | None) -> tuple[tuple[str, ...], tuple[st
 
 #: Partes de una sentencia de Oracle, en este orden. Un comentario ``--`` solo acaba en ``\n``, y ``q'a…a'`` distingue
 #: mayúsculas en su marca (comprobado en Oracle 23): la expresión no puede llevar ``IGNORECASE``.
+#: Los espacios son los de Oracle. Cualquier otro carácter no ASCII cuenta como parte de un nombre: si no lo es, la sentencia
+#: ya es incorrecta.
 _ORACLE_TOKEN: Final[re.Pattern[str]] = re.compile(
-    r"""(?P<skip>\s+|--[^\n]*|/\*.*?\*/)
+    r"""(?P<skip>[\t-\r\ \u3000]+|--[^\n]*|/\*.*?\*/)
     |(?P<text>[nN]?[qQ]'(?:\[.*?\]|\{.*?\}|\(.*?\)|<.*?>|(?P<mark>[^\s\[{(<]).*?(?P=mark))'|'[^']*'|"[^"]*")
-    |(?P<word>[\w$\#]+)
+    |(?P<word>(?:[\w$\#]|[^\x00-\x7f\u3000])+)
     |(?P<other>.)""",
     re.DOTALL | re.VERBOSE,
 )
@@ -111,10 +113,12 @@ def _oracle_tokens(sql: str) -> list[str] | None:
             if match.start() == end_of_word and token.startswith("'") and tokens[-1].endswith("Q"):
                 return None
             tokens.append("'")
+        elif not token.isprintable():
+            return None
         elif match["word"] is not None:
             tokens.append(token.upper())
             end_of_word = match.end()
-        elif token in "'\"" or not token.isprintable() or sql.startswith("/*", match.start()):
+        elif token in "'\"" or sql.startswith("/*", match.start()):
             return None
         else:
             tokens.append(token)
@@ -125,14 +129,17 @@ def _is_oracle_query(sql: str) -> bool:
     """``True`` si ``sql`` empieza por ``SELECT`` o ``WITH`` y no declara funciones ni procedimientos.
 
     ``WITH FUNCTION f…`` es PL/SQL, que puede confirmar en una transacción autónoma, y vale también en una subconsulta
-    con el hint ``WITH_PLSQL``. Una CTE o una columna que se llame ``function`` sí se admite: no le sigue un nombre.
+    con el hint ``WITH_PLSQL``. Una CTE o una columna que se llame ``function`` sí se admite si no le sigue otra palabra.
     """
     tokens = _oracle_tokens(sql)
     if tokens is None:
         return False
     first = next((token for token in tokens if token != "("), None)
     declares_code = any(
-        word == "WITH" and kind in ("FUNCTION", "PROCEDURE") and following != "AS" and re.match(r"[\w$#']", following)
+        word == "WITH"
+        and kind in ("FUNCTION", "PROCEDURE")
+        and following != "AS"
+        and re.match(r"[\w$#']|[^\x00-\x7f]", following)
         for word, kind, following in zip(tokens, tokens[1:], [*tokens[2:], ""], strict=False)
     )
     return first in ("SELECT", "WITH") and not declares_code
