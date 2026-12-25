@@ -105,6 +105,46 @@ def test_fk_with_a_generated_name_matches_any_hidden_generated_one(monkeypatch: 
     assert diff.not_compared == (NotCompared("DEFINITION_UNAVAILABLE", "child.FK__child__p__4E5F6071"),)
 
 
+@pytest.mark.parametrize("name", ["child_p_fkey", "child_ibfk_1"])
+def test_generated_names_of_other_engines(monkeypatch: pytest.MonkeyPatch, name: str) -> None:
+    """Oracle limitado frente a PostgreSQL o MySQL, en los dos sentidos."""
+    full, sees = (FULL[0], FULL[1].replace("fk_p", name)), SchemaVisibility(hidden_fks=(("CHILD", "SYS_C0012"),))
+    partial = ((full[0], *PARTIAL), sees)
+    assert not _compare(monkeypatch, partial, (full, COMPLETE)).has_differences
+    assert not _compare(monkeypatch, (full, COMPLETE), partial).has_differences
+
+
+def test_fk_whose_actions_cannot_be_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    """MariaDB con solo ``SELECT``: la FK se ve, sin su ``ON DELETE``."""
+    cascade = (FULL[0], FULL[1].replace("(id))", "(id) ON DELETE CASCADE)"))
+    sees = SchemaVisibility(hidden_fks=(("child", "fk_p"),))
+    diff = _compare(monkeypatch, (FULL[:2], sees), (cascade, COMPLETE))
+    assert not diff.has_differences
+    assert diff.not_compared == (NotCompared("DEFINITION_UNAVAILABLE", "child.fk_p"),)
+    assert _compare(monkeypatch, (FULL[:2], COMPLETE), (cascade, COMPLETE)).has_differences
+
+
+def test_new_table_with_a_hidden_fk_says_so(monkeypatch: pytest.MonkeyPatch) -> None:
+    diff = _compare(monkeypatch, (PARTIAL, LIMITED), ((), COMPLETE))
+    assert [(d.table_name, d.status) for d in diff.table_diffs] == [("child", "added")]
+    assert NotCompared("DEFINITION_UNAVAILABLE", "child.FK_P") in diff.not_compared
+
+
+def test_table_with_hidden_columns_is_not_compared(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """MySQL y MariaDB ocultan las columnas sin permiso: no se quitan, ni sus índices."""
+    full = (
+        "CREATE TABLE t (id INTEGER PRIMARY KEY, x INTEGER)",
+        "CREATE INDEX ix ON t (x)",
+        "CREATE TABLE u (a INTEGER)",
+    )
+    partial = ("CREATE TABLE t (id INTEGER PRIMARY KEY)", "CREATE TABLE u (b INTEGER)")
+    sees = SchemaVisibility(columns=False, full_tables=frozenset({"u"}))
+    diff = _compare(monkeypatch, (partial, sees), (full, COMPLETE))
+    assert [d.table_name for d in diff.table_diffs] == ["u"]  # de esta ve todas las columnas
+    assert diff.not_compared == (NotCompared("DEFINITION_UNAVAILABLE", "t"),)
+    assert "ix" not in _script(diff, tmp_path)
+
+
 def _routines(monkeypatch: pytest.MonkeyPatch, source_sees: SchemaVisibility) -> SchemaDiff:
     left, right = _inspector(()), _inspector(())
     found: dict[int, list[dict[str, Any]]] = {

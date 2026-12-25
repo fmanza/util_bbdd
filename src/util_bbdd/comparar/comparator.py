@@ -35,7 +35,6 @@ from ._matching import (
     fk_structure,
     is_generated_fk_name,
     is_generated_index_name,
-    is_generated_name,
     join_columns,
     match_by_structure,
     routine_key,
@@ -64,7 +63,7 @@ type _RoutineType = Literal["PROCEDURE", "FUNCTION"]
 
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Mapping
+    from collections.abc import Callable, Iterable, Mapping, Sequence
 
     from sqlalchemy.engine import Inspector
     from sqlalchemy.engine.interfaces import (
@@ -114,6 +113,11 @@ class _TableColumns:
             return bool(source) != bool(target)
         left, right = (DdlNormalizer.normalize_for_comparison(text, same_engine=True) for text in (source, target))
         return left != right
+
+
+def _named_fk(name: str, columns: Sequence[str] = ()) -> ReflectedForeignKeyConstraint:
+    """Lo que hace falta de una FK para saber si su nombre lo generó el motor."""
+    return cast("ReflectedForeignKeyConstraint", {"name": name, "constrained_columns": list(columns)})
 
 
 class SchemaComparator:
@@ -404,6 +408,12 @@ class SchemaComparator:
             between=first_side_read,
         )
         progress.emit("metadata", 2, 2)
+        if include_foreign_keys:
+            notes.extend(
+                NotCompared("DEFINITION_UNAVAILABLE", f"{table}.{fk}")
+                for table in only_source
+                for fk in source.hidden_fks(table).values()
+            )
         if pairs:
             self._note_unread_details(source, target, details, notes)
 
@@ -412,6 +422,11 @@ class SchemaComparator:
         progress.emit("tables", 0, len(pairs))
         for done, (src_table, tgt_table) in enumerate(pairs, start=1):
             progress.check("tables")
+            if not (source.sees_columns(src_table) and target.sees_columns(tgt_table)):
+                # Faltarían columnas, y con ellas índices y restricciones, que sí existen
+                notes.append(NotCompared("DEFINITION_UNAVAILABLE", src_table))
+                progress.emit("tables", done, len(pairs), src_table)
+                continue
             diff = self._compare_table(
                 source,
                 target,
@@ -823,7 +838,7 @@ class SchemaComparator:
         diffs: tuple[ForeignKeyDiff, ...],
         notes: list[NotCompared],
     ) -> tuple[ForeignKeyDiff, ...]:
-        """Quita las FKs que solo faltan porque el usuario no ve la tabla a la que apuntan, y las anota (10.5.0)."""
+        """Quita las FKs que faltan o cambian solo porque el usuario no puede leerlas enteras, y las anota (10.5.0)."""
         in_source, in_target = source.hidden_fks(src_table), target.hidden_fks(tgt_table)
         if not in_source and not in_target:
             return diffs
@@ -832,10 +847,17 @@ class SchemaComparator:
         )
 
         def hidden(diff: ForeignKeyDiff) -> bool:
-            names = {"added": in_target, "removed": in_source}.get(diff.status, {})
-            generated = partial(is_generated_name, patterns=self._GENERATED_FK_NAME_PATTERNS)
+            if diff.fk_name.lower() in in_source or diff.fk_name.lower() in in_target:
+                return True
+            if diff.status == "modified":
+                return False
             # El nombre que genera el motor cambia entre schemas: no se sabe cuál de las ocultas es
-            return diff.fk_name.lower() in names or (generated(diff.fk_name) and any(map(generated, names)))
+            added = diff.status == "added"
+            columns = (diff.source_columns if added else diff.target_columns).split(",")
+            own, other = (src_table, tgt_table) if added else (tgt_table, src_table)
+            return self._is_generated_fk_name(_named_fk(diff.fk_name, columns), own) and any(
+                self._is_generated_fk_name(_named_fk(name), other) for name in (in_target if added else in_source)
+            )
 
         return tuple(diff for diff in diffs if not hidden(diff))
 

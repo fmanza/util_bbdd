@@ -32,6 +32,8 @@ S = f"zz_hid_{SUFFIX}"
 _MYSQL_USERS = {
     "read": ("GRANT SELECT ON {s}.* TO {u}",),
     "table": ("GRANT SELECT ON {s}.t2 TO {u}",),
+    "columns": ("GRANT SELECT (id) ON {s}.t2 TO {u}",),
+    "delete": ("GRANT DELETE ON {s}.* TO {u}",),
     "one_proc": ("GRANT SELECT ON {s}.* TO {u}", "GRANT EXECUTE ON PROCEDURE {s}.p1 TO {u}"),
 }
 _MYSQL_ROUTINES = (
@@ -45,10 +47,18 @@ CASES: dict[str, tuple[tuple[str, ...], dict[str, tuple[str, ...]]]] = {
             "CREATE PROCEDURE {s}.p1 AS SELECT 1",
             "CREATE PROCEDURE {s}.p2 AS SELECT 2",
             "CREATE FUNCTION {s}.fs(@a INT) RETURNS INT AS BEGIN RETURN @a END",
+            "CREATE FUNCTION {s}.fi(@a INT) RETURNS TABLE AS RETURN SELECT @a AS x",
         ),
         {
             "read": ("GRANT SELECT ON SCHEMA::{s} TO {u}",),
             "table": ("GRANT SELECT ON {s}.t2 TO {u}",),
+            "execute": ("GRANT EXECUTE ON SCHEMA::{s} TO {u}",),
+            "database": ("GRANT SELECT ON SCHEMA::{s} TO {u}", "DENY VIEW DEFINITION TO {u}"),
+            "server": (
+                "GRANT SELECT ON SCHEMA::{s} TO {u}",
+                "EXEC master.sys.sp_executesql N'DENY VIEW ANY DEFINITION TO {u}'",
+            ),
+            "schema_read": ("GRANT SELECT ON SCHEMA::{s} TO {u}", "DENY VIEW DEFINITION ON SCHEMA::{s} TO {u}"),
             "schema": ("GRANT VIEW DEFINITION TO {u}", "DENY VIEW DEFINITION ON SCHEMA::{s} TO {u}"),
             "denied": (
                 "GRANT VIEW DEFINITION ON SCHEMA::{s} TO {u}",
@@ -68,6 +78,7 @@ CASES: dict[str, tuple[tuple[str, ...], dict[str, tuple[str, ...]]]] = {
         {
             "read": ("GRANT SELECT ON {s}.t TO {u}", "GRANT SELECT ON {s}.t2 TO {u}", "GRANT SELECT ON {s}.v TO {u}"),
             "table": ("GRANT SELECT ON {s}.t2 TO {u}",),
+            "drop_any": ("GRANT SELECT ANY TABLE TO {u}", "GRANT DROP ANY PROCEDURE TO {u}"),
             "any_table": ("GRANT SELECT ANY TABLE TO {u}",),
         },
     ),
@@ -116,7 +127,7 @@ class Bench:
             CREATE_SCHEMA[self.engine],
             "CREATE TABLE {s}.t (id INT PRIMARY KEY, n INT)",
             "CREATE TABLE {s}.t2 (id INT PRIMARY KEY, a INT, b INT, "
-            "CONSTRAINT zz_fk FOREIGN KEY (a) REFERENCES {s}.t (id), FOREIGN KEY (b) REFERENCES {s}.t (id))",
+            "CONSTRAINT zz_fk FOREIGN KEY (a) REFERENCES {s}.t (id) ON DELETE CASCADE, FOREIGN KEY (b) REFERENCES {s}.t (id))",
             "CREATE VIEW {s}.v AS SELECT id FROM {s}.t",
             *self.routines,
         )
@@ -143,7 +154,7 @@ class Bench:
         if self.engine == "mssql":
             self.run(
                 "DROP VIEW {s}.v", "DROP TABLE {s}.t2", "DROP TABLE {s}.t", "DROP PROCEDURE {s}.p1",
-                "DROP PROCEDURE {s}.p2", "DROP FUNCTION {s}.fs", "DROP SCHEMA {s}", ignore=True,
+                "DROP PROCEDURE {s}.p2", "DROP FUNCTION {s}.fs", "DROP FUNCTION {s}.fi", "DROP SCHEMA {s}", ignore=True,
             )  # fmt: skip
         else:
             self.run("DROP USER {s} CASCADE" if self.engine == "oracle" else "DROP DATABASE {s}", ignore=True)
@@ -209,5 +220,5 @@ def test_admin_still_sees_real_differences(bench: Bench) -> None:
     # Un schema vacío (en SQL Server y Oracle, que no existe): el administrador sabe que ahí no hay nada
     diff = _compare(admin, admin, bench.schema, f"{bench.schema}_e")
     assert {d.table_name.lower() for d in diff.table_diffs} == {"t", "t2"}
-    assert {d.routine_name.lower() for d in diff.routine_diffs} == {"p1", "p2", "fs"}
+    assert {d.routine_name.lower() for d in diff.routine_diffs} - {"fi"} == {"p1", "p2", "fs"}
     assert "OBJECTS_NOT_VISIBLE" not in {note.code for note in diff.not_compared}

@@ -89,8 +89,12 @@ class Side:
         """Restricciones ``CHECK`` de ``table``."""
         return self.details.checks(table) if self.details is not None and self.has(Kind.CHECKS) else ()
 
+    def sees_columns(self, table: str) -> bool:
+        """Si el usuario ve todas las columnas de ``table``."""
+        return self.sees.sees_columns(table)
+
     def hidden_fks(self, table: str) -> dict[str, str]:
-        """``{nombre en minúsculas: nombre}`` de las FKs de ``table`` hacia una tabla que el usuario no ve."""
+        """``{nombre en minúsculas: nombre}`` de las FKs de ``table`` que el usuario no puede leer enteras."""
         return {name.lower(): name for owner, name in self.sees.hidden_fks if owner.lower() == table.lower()}
 
     def quote(self, name: str) -> str:
