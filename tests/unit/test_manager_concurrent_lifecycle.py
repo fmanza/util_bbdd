@@ -160,7 +160,8 @@ def test_the_engine_can_be_requested_while_close_waits_for_a_connection() -> Non
         engine = await asyncio.wait_for(manager.get_sqlalchemy_engine(), GUARD / 4)
         released.set()
         await close
-        await engine.dispose()
+        assert manager._sqlalchemy_engine is None  # close() cierra también el Engine creado mientras esperaba
+        assert engine is not None
 
     _run(_scenario())
 
@@ -380,4 +381,169 @@ def test_sync_close_does_not_wait_forever_for_an_engine_being_created(monkeypatc
 
     assert [type(result) for result in results] == [DatabaseOperationError]
     assert disposed == [True]
+    assert manager._sqlalchemy_engine is None
+
+
+class _Pool:
+    def __init__(self) -> None:
+        self.closed = False
+
+    async def close(self, mode: str = "immediate") -> None:
+        self.closed = True
+
+
+class _SlowPools:
+    """Cada apertura espera su propia orden: ``release(i)`` la termina, con un pool o con un error."""
+
+    def __init__(self) -> None:
+        self.waiting: list[asyncio.Future[None]] = []
+        self.pools: list[_Pool] = []
+
+    async def __call__(self, *_args: Any) -> _Pool:
+        gate = asyncio.get_running_loop().create_future()
+        self.waiting.append(gate)
+        await gate
+        self.pools.append(_Pool())
+        return self.pools[-1]
+
+    async def started(self, count: int) -> None:
+        async with asyncio.timeout(GUARD / 4):
+            while len(self.waiting) < count:
+                await asyncio.sleep(0)
+
+    @property
+    def open(self) -> int:
+        return sum(not pool.closed for pool in self.pools)
+
+
+def _slow_manager() -> tuple[AsyncDatabaseManager, _SlowPools]:
+    pools = _SlowPools()
+    params = {"database": ":memory:", "close_timeout": 0.05}
+    return AsyncDatabaseManager("sqlite", params, pool_factory=pools), pools
+
+
+def test_a_hung_opening_does_not_block_the_manager_after_close() -> None:
+    manager, pools = _slow_manager()
+
+    async def _scenario() -> None:
+        hung = asyncio.create_task(manager.init())
+        await pools.started(1)
+        await manager.close()
+
+        again = asyncio.create_task(manager.init())
+        await pools.started(2)
+        pools.waiting[1].set_result(None)
+        await again
+        current = manager.pool_connection
+
+        pools.waiting[0].set_result(None)  # la colgada termina después: cierra lo suyo y no toca lo nuevo
+        with pytest.raises(DatabaseOperationError, match="se cerró mientras"):
+            await hung
+        assert manager.pool_connection is current
+        assert pools.open == 1
+        await manager.close()
+
+    _run(_scenario())
+    assert pools.open == 0
+
+
+def test_a_discarded_opening_that_fails_does_not_hide_the_next_one_from_close() -> None:
+    manager, pools = _slow_manager()
+
+    async def _scenario() -> None:
+        first = asyncio.create_task(manager.init())
+        await pools.started(1)
+        await manager.close()
+        second = asyncio.create_task(manager.init())
+        await asyncio.sleep(0)
+        pools.waiting[0].set_exception(RuntimeError("sin respuesta"))
+        with pytest.raises(Exception, match="sin respuesta"):
+            await first
+        await pools.started(2)
+
+        await manager.close()
+        pools.waiting[1].set_result(None)
+        with pytest.raises(DatabaseOperationError, match="se cerró mientras"):
+            await second
+
+    _run(_scenario())
+    assert pools.open == 0
+
+
+def test_a_close_that_stopped_waiting_does_not_drop_a_new_pool() -> None:
+    manager, pools = _slow_manager()
+
+    class _SlowEngine:
+        async def dispose(self) -> None:
+            await asyncio.sleep(0.1)
+
+    async def _scenario() -> None:
+        hung = asyncio.create_task(manager.init())
+        await pools.started(1)
+        manager._sqlalchemy_engine = _SlowEngine()
+        close = asyncio.create_task(manager.close())
+        while manager._sqlalchemy_engine is not None:  # close() ya no espera a la apertura y está cerrando el Engine
+            await asyncio.sleep(0.005)
+        pools.waiting[0].set_result(None)
+        with pytest.raises(DatabaseOperationError):
+            await hung
+        again = asyncio.create_task(manager.init())
+        while len(pools.waiting) < 2:
+            await asyncio.sleep(0.005)
+        pools.waiting[1].set_result(None)
+        await asyncio.gather(again, close)
+        assert manager.pool_connection is pools.pools[-1]
+        await manager.close()
+
+    _run(_scenario())
+    assert pools.open == 0
+
+
+def test_a_hung_sync_engine_does_not_block_the_manager_after_close(monkeypatch: pytest.MonkeyPatch) -> None:
+    create = SQLAlchemyEngineFactory.create_engine
+    started, gate = threading.Event(), threading.Event()
+    calls: list[int] = []
+
+    def _create(*args: Any, **kwargs: Any) -> Any:
+        calls.append(1)
+        if len(calls) == 1:
+            started.set()
+            assert gate.wait(GUARD)
+        return create(*args, **kwargs)
+
+    monkeypatch.setattr(SQLAlchemyEngineFactory, "create_engine", staticmethod(_create))
+    manager = SyncDatabaseManager("sqlite", {"database": ":memory:"})
+    errors: list[Exception] = []
+
+    def _hung() -> None:
+        try:
+            manager.get_sqlalchemy_engine()
+        except Exception as error:
+            errors.append(error)
+
+    engines: list[Any] = []
+    hung = threading.Thread(target=_hung, daemon=True)
+    hung.start()
+    assert started.wait(GUARD)
+    manager.close(timeout_seconds=0.05)
+
+    again = threading.Thread(target=lambda: engines.append(manager.get_sqlalchemy_engine()), daemon=True)
+    again.start()
+    again.join(GUARD / 4)
+    assert len(engines) == 1
+
+    gate.set()
+    hung.join(GUARD)
+    assert [type(error) for error in errors] == [DatabaseOperationError]
+    assert manager.get_sqlalchemy_engine() is engines[0]
+    manager.close()
+
+
+def test_sync_close_accepts_an_infinite_timeout() -> None:
+    manager = SyncDatabaseManager("sqlite", {"database": ":memory:"}, use_pool=False)
+    engine = manager.get_sqlalchemy_engine()
+
+    manager.close(timeout_seconds=float("inf"))
+
+    assert engine is not None
     assert manager._sqlalchemy_engine is None

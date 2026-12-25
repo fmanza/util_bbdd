@@ -40,7 +40,7 @@ flowchart TD
 | `init_async_resources` | `async (*, use_pool, create_pool, create_connection)` | Inicializa recursos async con fallback a conexión directa | `tuple[bool, Any, Any]` |
 | `get_async_connection` | `async (*, initialized, ensure_initialized, pool_connection, connection)` | Obtiene conexión async | `Any` |
 | `release_async_connection` | `async (*, pool_connection, connection)` | Libera conexión async al pool | `None` |
-| `close_async_resources` | `async (*, pool_connection, connection, close_mode, db_type="unknown", logger=None, engine=None)` | Cierra AsyncEngine, pool y conexión directa async, acumulando errores | `None` |
+| `close_async_resources` | `async (*, pool_connection, connection, close_mode, db_type="unknown", logger=None, dispose_engine=None)` | Cierra pool, conexión directa async y AsyncEngine, acumulando errores | `None` |
 
 ### Contrato de entrada
 

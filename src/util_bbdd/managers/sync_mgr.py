@@ -106,8 +106,9 @@ class SyncDatabaseManager(SyncCatalogFacade, DatabaseManagerSharedMixin):
                 inesperado al inicializar
         """
         # Turno para crear o retirar el Engine. Reentrante: un manejador de señales puede llamar a close() mientras se crea.
-        self._engine_lock = threading.RLock()
-        self._engine_opening = SharedOpening()
+        self._engine_opening = SharedOpening(threading.RLock)
+        # Protege solo la asignación de _sqlalchemy_engine frente a un close() que deja de esperar.
+        self._engine_guard = threading.RLock()
 
         # Inicializar logger
         self.logger: logging.Logger = logging.getLogger(__name__)
@@ -371,18 +372,28 @@ class SyncDatabaseManager(SyncCatalogFacade, DatabaseManagerSharedMixin):
         Si otro hilo lo está creando, espera como mucho ``timeout_seconds`` (10 s si no tiene límite); pasado ese plazo,
         lo cierra el hilo que lo crea.
         """
-        lock = getattr(self, "_engine_lock", None)  # sin __init__ (tests), no hay cerrojo
-        limit = DEFAULT_CLOSE_TIMEOUT_SECONDS if timeout_seconds is None else max(timeout_seconds, 0)
-        in_turn = lock is not None and lock.acquire(timeout=limit)
-        try:
-            if lock is not None and not in_turn:
-                self._engine_opening.discard()  # antes de leer: get_sqlalchemy_engine() lo mira después de guardarlo
+        opening = getattr(self, "_engine_opening", None)
+        if opening is None:  # sin __init__ (tests)
             engine: Engine | None = getattr(self, "_sqlalchemy_engine", None)
             self._sqlalchemy_engine = None
             return engine
+        limit = DEFAULT_CLOSE_TIMEOUT_SECONDS if timeout_seconds is None else max(timeout_seconds, 0)
+        attempt = opening.join()
+        in_turn = attempt.lock.acquire(timeout=min(limit, threading.TIMEOUT_MAX))
+        try:
+            with self._engine_guard:
+                if not in_turn:
+                    opening.discard(
+                        DatabaseOperationError(
+                            "El manager se cerró mientras se creaba el Engine", operation="INIT", db_type=self.db_type
+                        )
+                    )
+                engine = self._sqlalchemy_engine
+                self._sqlalchemy_engine = None
+                return engine
         finally:
-            if lock is not None and in_turn:
-                lock.release()
+            if in_turn:
+                attempt.lock.release()
 
     def _get_sync_query_executor(self) -> SyncQueryExecutor:
         """Obtiene el ejecutor sync garantizando inicialización."""
@@ -968,7 +979,7 @@ class SyncDatabaseManager(SyncCatalogFacade, DatabaseManagerSharedMixin):
         if engine is not None:
             return engine
         attempt = self._engine_opening.join()
-        with self._engine_lock:
+        with attempt.lock:
             engine = self._sqlalchemy_engine
             if engine is None:
                 # Antes cada llamada creaba un Engine (pool propio + SELECT 1) que nadie cerraba.
@@ -979,13 +990,13 @@ class SyncDatabaseManager(SyncCatalogFacade, DatabaseManagerSharedMixin):
                         self.database,
                         sql_server_driver=self.sql_server_driver,
                     )
-                    self._sqlalchemy_engine = engine
-                    if attempt.discarded:
-                        self._sqlalchemy_engine = None
+                    with self._engine_guard:
+                        discarded = attempt.error  # close() dejó de esperar
+                        if discarded is None:
+                            self._sqlalchemy_engine = engine
+                    if discarded is not None:
                         engine.dispose()
-                        raise DatabaseOperationError(
-                            "El manager se cerró mientras se creaba el Engine", operation="INIT", db_type=self.db_type
-                        )
+                        raise discarded
         return engine
 
     def get_engine_readiness(self, *, locale: str = "es", purpose: Purpose | None = None) -> EngineReadinessReport:

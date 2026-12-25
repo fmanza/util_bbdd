@@ -59,6 +59,8 @@ from ._manager_lifecycle import (
 )
 from ._manager_shared_mixin import DatabaseManagerSharedMixin
 
+type _Opening = SharedOpening[asyncio.Lock]
+
 
 class AsyncDatabaseManager(AsyncCatalogFacade, DatabaseManagerSharedMixin):
     """Manager async-first para conexiones directas o con pool."""
@@ -66,8 +68,8 @@ class AsyncDatabaseManager(AsyncCatalogFacade, DatabaseManagerSharedMixin):
     _PARAMETER_PATTERN = r"\{(\w+)\}"
     _ERROR_EXECUTOR_NOT_INITIALIZED = "AsyncQueryExecutor no inicializado"
 
-    #: Bucle de eventos y sus dos cerrojos (ver ``_locks``).
-    _loop_locks: tuple[asyncio.AbstractEventLoop, asyncio.Lock, asyncio.Lock] | None = None
+    #: Bucle de eventos y sus dos aperturas (ver ``_openings``).
+    _loop_openings: tuple[asyncio.AbstractEventLoop, _Opening, _Opening] | None = None
 
     def __init__(
         self,
@@ -134,8 +136,6 @@ class AsyncDatabaseManager(AsyncCatalogFacade, DatabaseManagerSharedMixin):
 
         # Estado de conexión
         self._initialized: bool = False
-        self._opening = SharedOpening()
-        self._engine_opening = SharedOpening()
         self._connection: Any = None
         self.pool_connection: Any = None
         self.query_executor: AsyncQueryExecutor | None = None
@@ -162,33 +162,33 @@ class AsyncDatabaseManager(AsyncCatalogFacade, DatabaseManagerSharedMixin):
         """Inicializa recursos async una única vez, también si varias tareas lo piden a la vez."""
         if self._initialized:
             return self
-        attempt = self._opening.join()
-        resources_lock, _ = self._locks()
-        async with resources_lock:
+        opening, _ = self._openings()
+        attempt = opening.join()
+        async with attempt.lock:
             if not self._initialized:
-                with self._opening.run(attempt):
+                with opening.run(attempt):
                     await self._open_resources(attempt)
         return self
 
-    def _locks(self) -> tuple[asyncio.Lock, asyncio.Lock]:
-        """Turno para abrir y cerrar el pool o la conexión, y turno para crear el Engine.
+    def _openings(self) -> tuple[_Opening, _Opening]:
+        """Apertura del pool o la conexión, y apertura del Engine, cada una con su turno.
 
-        Son dos porque ``close("graceful")`` tiene el primero mientras espera a que se devuelvan las conexiones: quien
-        tiene una puede pedir el Engine antes de devolverla. Van por bucle de eventos: tras ``close()``, el manager se
-        puede reutilizar en otro ``asyncio.run()``, y un ``asyncio.Lock`` que ha tenido tareas en espera no sirve ahí.
+        Son dos porque ``close("graceful")`` tiene el primer turno mientras espera a que se devuelvan las conexiones:
+        quien tiene una puede pedir el Engine antes de devolverla. Van por bucle de eventos: tras ``close()``, el manager
+        se puede reutilizar en otro ``asyncio.run()``, y un ``asyncio.Lock`` que ha tenido tareas en espera no sirve ahí.
         """
         loop = asyncio.get_running_loop()
-        if self._loop_locks is None or self._loop_locks[0] is not loop:
-            self._loop_locks = (loop, asyncio.Lock(), asyncio.Lock())
-        return self._loop_locks[1], self._loop_locks[2]
+        if self._loop_openings is None or self._loop_openings[0] is not loop:
+            self._loop_openings = (loop, SharedOpening(asyncio.Lock), SharedOpening(asyncio.Lock))
+        return self._loop_openings[1], self._loop_openings[2]
 
-    async def _open_resources(self, attempt: OpenAttempt) -> None:
+    async def _open_resources(self, attempt: OpenAttempt[asyncio.Lock]) -> None:
         use_pool, pool_connection, connection = await init_async_resources(
             use_pool=self.use_pool,
             create_pool=lambda: self._pool_factory(self.db_type, self.conn_params),
             create_connection=lambda: self._connection_factory(self.db_type, self.conn_params),
         )
-        if attempt.discarded:
+        if attempt.error is not None:  # close() dejó de esperar
             await close_async_resources(
                 pool_connection=pool_connection,
                 connection=connection,
@@ -196,7 +196,7 @@ class AsyncDatabaseManager(AsyncCatalogFacade, DatabaseManagerSharedMixin):
                 db_type=self.db_type,
                 logger=self.logger,
             )
-            raise self._closed_while_opening()
+            raise attempt.error
         self.use_pool, self.pool_connection, self._connection = use_pool, pool_connection, connection
 
         # Construir executor
@@ -579,32 +579,28 @@ class AsyncDatabaseManager(AsyncCatalogFacade, DatabaseManagerSharedMixin):
             DatabaseOperationError: Si falla el cierre del Engine, del pool o de la conexión (se intentan todos).
         """
         close_mode: AsyncCloseMode = normalize_close_mode(mode)
-        resources_lock, engine_lock = self._locks()
         limit = parse_close_timeout(self.conn_params.get("close_timeout")) or DEFAULT_CLOSE_TIMEOUT_SECONDS
         deadline = asyncio.get_running_loop().time() + limit
-        if await self._wait_turn(engine_lock, self._engine_opening, deadline):
-            engine_lock.release()  # solo se esperaba a que acabara de crearse
-        in_turn = await self._wait_turn(resources_lock, self._opening, deadline)
+        opening, _ = self._openings()
+        attempt = await self._take_turn(opening, deadline)
         try:
-            await self._close_resources(close_mode)
+            await self._close_resources(close_mode, deadline)
         finally:
-            if in_turn:
-                resources_lock.release()
+            attempt.lock.release()
 
-    async def _wait_turn(self, lock: asyncio.Lock, opening: SharedOpening, deadline: float) -> bool:
-        """Coge ``lock``; si no llega antes de ``deadline``, descarta la apertura en curso y devuelve ``False``."""
+    async def _take_turn(self, opening: _Opening, deadline: float) -> OpenAttempt[asyncio.Lock]:
+        """Coge el turno de ``opening``; si no llega antes de ``deadline``, descarta la apertura en curso."""
+        attempt = opening.join()
         try:
             async with asyncio.timeout_at(deadline):
-                await lock.acquire()
+                await attempt.lock.acquire()
         except TimeoutError:
-            opening.discard()
             self.logger.warning(f"[{self.db_type}] La apertura sigue en curso al cerrar: se descartará cuando termine")
-            return False
-        return True
+            attempt = opening.discard(self._closed_while_opening())
+            await attempt.lock.acquire()  # está libre: no espera
+        return attempt
 
-    async def _close_resources(self, close_mode: AsyncCloseMode) -> None:
-        engine: Any = getattr(self, "_sqlalchemy_engine", None)
-        self._sqlalchemy_engine = None
+    async def _close_resources(self, close_mode: AsyncCloseMode, deadline: float) -> None:
         pool_connection = self.pool_connection
         connection = self._connection
         try:
@@ -614,16 +610,29 @@ class AsyncDatabaseManager(AsyncCatalogFacade, DatabaseManagerSharedMixin):
                 close_mode=close_mode,
                 db_type=self.db_type,
                 logger=self.logger,
-                engine=engine,
+                dispose_engine=lambda: self._dispose_engine(deadline),
             )
+        finally:
+            # Si otro close() dejó de esperar a este, el manager puede tener ya recursos nuevos
+            if self.pool_connection is pool_connection and self._connection is connection:
+                self.pool_connection = None
+                self._connection = None
+                self._initialized = False
+
+    async def _dispose_engine(self, deadline: float) -> None:
+        _, opening = self._openings()
+        attempt = await self._take_turn(opening, deadline)
+        engine: Any = getattr(self, "_sqlalchemy_engine", None)
+        self._sqlalchemy_engine = None
+        attempt.lock.release()
+        if engine is None:
+            return
+        try:
+            await engine.dispose()
         except asyncio.CancelledError:
-            if getattr(self, "_sqlalchemy_engine", None) is None:
+            if self._sqlalchemy_engine is None:
                 self._sqlalchemy_engine = engine  # sin cerrar: lo hará el siguiente close()
             raise
-        finally:
-            self.pool_connection = None
-            self._connection = None
-            self._initialized = False
 
     async def get_query_info(self) -> dict[str, Any]:
         """Obtiene información sobre las consultas disponibles para el motor.
@@ -777,12 +786,12 @@ class AsyncDatabaseManager(AsyncCatalogFacade, DatabaseManagerSharedMixin):
         engine: Any = getattr(self, "_sqlalchemy_engine", None)
         if engine is not None:
             return engine
-        attempt = self._engine_opening.join()
-        _, engine_lock = self._locks()
-        async with engine_lock:
+        _, opening = self._openings()
+        attempt = opening.join()
+        async with attempt.lock:
             engine = getattr(self, "_sqlalchemy_engine", None)
             if engine is None:
-                with self._engine_opening.run(attempt):
+                with opening.run(attempt):
                     engine = await AsyncSQLAlchemyEngineFactory.create_engine(
                         self.db_type,
                         self.conn_params,
@@ -790,9 +799,9 @@ class AsyncDatabaseManager(AsyncCatalogFacade, DatabaseManagerSharedMixin):
                         use_pool=self.use_pool,
                         sql_server_driver="aioodbc",  # el camino async de SQL Server siempre usa aioodbc
                     )
-                    if attempt.discarded:
+                    if attempt.error is not None:  # close() dejó de esperar
                         await engine.dispose()
-                        raise self._closed_while_opening()
+                        raise attempt.error
                 self._sqlalchemy_engine = engine
         return engine
 
