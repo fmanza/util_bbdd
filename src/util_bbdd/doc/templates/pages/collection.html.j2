@@ -364,15 +364,21 @@
       URL.revokeObjectURL(link.href);
     }
 
+    {# Un nombre o comentario del catálogo que empieza por =, +, - o @ sería una fórmula al abrirlo en Excel (DC-16). #}
+    function delimitedCell(value) {
+      const isFormula = /^[=+\-@\t\r]/.test(value) && !/^[+\-]?\d+([.,]\d+)*$/.test(value);
+      return '"' + (isFormula ? "'" : '') + value.replace(/"/g, '""') + '"';
+    }
+
     function exportDelimited(separator, fileExtension, mimeType) {
       const lines = [];
       const headerValues = Array.from(table.querySelectorAll('thead th')).map(function (th) {
-        return '"' + (th.textContent || '').trim().replace(/"/g, '""') + '"';
+        return delimitedCell((th.textContent || '').trim());
       });
       lines.push(headerValues.join(separator));
       filteredRows().forEach(function (row) {
         const values = columnKinds.map(function (_kind, index) {
-          return '"' + cellValue(row, index).replace(/"/g, '""') + '"';
+          return delimitedCell(cellValue(row, index));
         });
         lines.push(values.join(separator));
       });

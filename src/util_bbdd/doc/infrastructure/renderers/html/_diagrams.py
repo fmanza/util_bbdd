@@ -13,6 +13,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, LiteralString
 
+from .....analysis.graphviz_ext import graph_node_id
 from ..shared.diagram_legend import (
     build_diagram_direction_help,
     build_diagram_legend_payload,
@@ -283,6 +284,7 @@ class DiagramTabs:
         if not navigation_links:
             return _decode_markup(svg_bytes)
 
+        links = {graph_node_id(table): url for table, url in navigation_links.items()}
         try:
             root: ET.Element = ET.fromstring(svg_bytes)
             node_selector: LiteralString = f".//{{{svg_ns}}}g[@class='node']"
@@ -290,7 +292,7 @@ class DiagramTabs:
                 title_element: ET.Element | None = node_group.find(f"{{{svg_ns}}}title")
                 if title_element is None or not title_element.text:
                     continue
-                target_href: str | None = navigation_links.get(title_element.text)
+                target_href: str | None = links.get(title_element.text)
                 if not target_href:
                     continue
                 existing_anchor: ET.Element | None = node_group.find(f"{{{svg_ns}}}a")

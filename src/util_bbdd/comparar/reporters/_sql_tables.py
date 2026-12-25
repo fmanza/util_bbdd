@@ -13,7 +13,7 @@ from util_bbdd.comparar._indexes import index_info
 from util_bbdd.comparar.models import IndexDiff
 
 from ._sql_columns import ABSENT_VALUES
-from ._sql_syntax import SqlSyntax, commented
+from ._sql_syntax import SqlSyntax, commented, one_line
 
 if TYPE_CHECKING:
     from sqlalchemy.engine.interfaces import (
@@ -206,7 +206,7 @@ class TableSql:
         lines += [
             f"-- {self._sql.t('sql.no_column_definition')}",
             f"-- {self._sql.t('sql.query_source_ddl')}",
-            f"-- CREATE TABLE {table_name} (",
+            f"-- CREATE TABLE {one_line(table_name)} (",
             f"--   {self._sql.t('sql.placeholder.source_schema_columns')}",
             "-- );",
         ]
@@ -282,7 +282,7 @@ class TableSql:
 
     def add_fk_sql(self, table: str, fk: ForeignKeyDiff) -> list[str]:
         if self._sql.dialect == "sqlite":
-            return [f"{self._sql.sqlite_rebuild_note} — {table}: ADD CONSTRAINT {fk.fk_name} FOREIGN KEY"]
+            return [one_line(f"{self._sql.sqlite_rebuild_note} — {table}: ADD CONSTRAINT {fk.fk_name} FOREIGN KEY")]
         cols: str = (
             self._sql.quote_columns(fk.source_columns)
             if fk.source_columns

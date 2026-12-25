@@ -64,7 +64,7 @@ from ._base import not_compared_texts
 from ._sql_columns import EXISTS_VALUES, ColumnSql
 from ._sql_definitions import DefinitionSql
 from ._sql_source import SourceSchema
-from ._sql_syntax import SqlSyntax
+from ._sql_syntax import SqlSyntax, one_line
 from ._sql_tables import TableSql
 
 # ---------------------------------------------------------------------------
@@ -404,7 +404,7 @@ class SqlDiffReporter:
             f"-- {self._sql.t('sql.header.note_3')}",
             f"-- {self._sql.t('sql.header.note_4')}",
             *([f"-- {self._sql.t('sql.header.not_compared')}"] if unread else []),
-            *(f"--   · {text}" for text in unread),
+            *(f"--   · {one_line(text)}" for text in unread),
             f"-- {sep}",
             "",
         ]

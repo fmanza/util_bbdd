@@ -35,4 +35,12 @@ def escape_html(text: str) -> str:
     return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
-__all__: list[str] = ["code_span", "escape_html"]
+def code_block(code: object, language: str = "") -> list[str]:
+    """Bloque de código con una *fence* más larga que cualquier racha de backticks del contenido (mínimo 3)."""
+    text = "" if code is None else str(code).replace("\r\n", "\n").replace("\r", "\n")
+    longest = max((len(run) for run in _BACKTICK_RUN.findall(text)), default=0)
+    fence = "`" * max(3, longest + 1)
+    return [f"{fence}{language}", *text.rstrip("\n").split("\n"), fence]
+
+
+__all__: list[str] = ["code_block", "code_span", "escape_html"]
