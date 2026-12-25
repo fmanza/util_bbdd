@@ -92,6 +92,44 @@ def test_shift(source: str, target: str, expression: str, expected: str) -> None
     assert _expression(source, target, expression) == expected
 
 
+@pytest.mark.parametrize(
+    ("source", "target", "expression", "expected"),
+    [
+        ("mysql", "sqlserver", "curdate()", "cast(getdate() as date)"),
+        ("mysql", "oracle", "alta >= curdate() - interval 7 day", "alta >= (trunc(current_date) - 7)"),
+        ("postgresql", "oracle", "CURRENT_DATE - alta", "(trunc(current_date) - alta)"),
+        ("oracle", "mysql", "CURRENT_DATE", "current_timestamp()"),  # en Oracle lleva la hora
+    ],
+)
+def test_today(source: str, target: str, expression: str, expected: str) -> None:
+    assert _expression(source, target, expression) == expected
+
+
+@pytest.mark.parametrize("expression", ["NVL2(ini, fin, ini) + 1", "DECODE(id, 1, ini, fin) + 1"])
+def test_oracle_conditional_functions_know_their_type(expression: str) -> None:
+    assert _expression("oracle", "mysql", expression).startswith("date_add(case when")
+
+
+def test_operand_of_unknown_type_is_not_taken_as_a_number() -> None:
+    """La columna de una tabla fuera del plan podría ser una fecha (o un texto en SQL Server)."""
+    for source, sql in (
+        ("oracle", "SELECT x.f + 1 AS r FROM otra x"),
+        ("sqlserver", "SELECT x.a + x.b AS r FROM otra x"),
+    ):
+        view = transpile_view(_view(sql), _ctx(source, "mysql"))
+        assert "una suma o resta sobre un tipo desconocido" in view.warnings[0].message
+    assert _expression("sqlserver", "postgresql", "FLOOR(id) + CEILING(id)") == "floor(id) + ceil(id)"
+
+
+def test_recursive_cte_columns_have_the_type_of_the_first_query() -> None:
+    sql = (
+        "WITH c AS (SELECT id, 1 AS n, ini AS f FROM e "
+        "UNION ALL SELECT e.id, c.n + 1, DATEADD(DAY, 1, c.f) FROM e JOIN c ON c.id = e.id) SELECT id, n, f FROM c"
+    )
+    query = transpile_view(_view(sql), _ctx("sqlserver", "mysql")).query
+    assert "c.n + 1" in query and "DATE_ADD(c.f, INTERVAL 1 DAY)" in query
+
+
 def test_fraction_of_a_day_is_rounded_to_seconds() -> None:
     assert _expression("oracle", "mysql", "ini + 1/24") == ("date_add(ini, interval round((1 / 24) * 86400, 0) second)")
 
@@ -138,6 +176,8 @@ def test_difference(source: str, target: str, expression: str, expected: str) ->
         ("sqlserver", "DATEDIFF(week, ini, fin)", "DATEDIFF en semanas"),
         ("sqlserver", "DATEADD(ms, 5, ini)", "la unidad de fecha"),
         ("postgresql", "fin - ini", "la resta de fechas con hora"),
+        ("postgresql", "ini + id * '1 day'::interval", "operaciones con intervalos"),
+        ("sqlserver", "fin + '1'", "una suma de fecha y texto"),
         ("postgresql", "ini + '1 mon 2 days'::interval", "intervalos que no son una cantidad y una unidad"),
         ("oracle", "ts + 1", "TIMESTAMP ± número"),
         ("oracle", "ts - ini", "la resta de fechas con hora"),

@@ -18,7 +18,9 @@ from ._nodes import (
     has_decimal_scale,
     is_date,
     is_datetime,
+    is_integer,
     is_numeric,
+    is_numeric_trunc,
     is_temporal,
     is_text,
     is_zoned,
@@ -34,6 +36,7 @@ _MYSQL = ("mysql", "mariadb")
 _DEFAULT_DECIMAL = {"sqlserver": "DECIMAL(18,0)", "mysql": "DECIMAL(10,0)", "mariadb": "DECIMAL(10,0)"}
 #: La que se pone hacia esos motores si el origen no limita los decimales (decisión D-2).
 _WIDE_DECIMAL = "DECIMAL(38,10)"
+_COMPACT_DATE = re.compile(r"\d{8}", re.ASCII)
 _DATE_TEXT = re.compile(r"\d{4}-\d\d-\d\d([ T]\d\d:\d\d:\d\d(\.\d+)?)?", re.ASCII)
 
 
@@ -67,10 +70,27 @@ def aggregates(tree: Any, target: str) -> None:
 # ─── Conversiones de tipo ─────────────────────────────────────────────────────────
 
 
+def plain_converts(tree: Any) -> None:
+    """``CONVERT(tipo, x)`` de SQL Server sin estilo es un ``CAST``. Se cambia antes de resolver los tipos."""
+    for node in reversed(list(tree.find_all(exp.Convert))):
+        if not node.args.get("style") and not node.args.get("safe"):
+            node.replace(exp.Cast(this=node.expression.copy(), to=node.this.copy()))
+
+
+def current_dates(tree: Any, target: str) -> None:
+    """La fecha de hoy sin hora: sqlglot da ``GETDATE()`` en SQL Server y ``CURRENT_DATE`` en Oracle, que la llevan."""
+    template = {"sqlserver": "CAST(GETDATE() AS DATE)", "oracle": "TRUNC(CURRENT_DATE)"}.get(target)
+    if template is not None:
+        for node in list(tree.find_all(exp.CurrentDate)):
+            node.replace(target_sql(template, like=node))
+
+
 def conversions(tree: Any, source: str, target: str) -> None:
     """``CAST``, ``CONVERT`` y ``TRY_CAST`` que dan otro valor en ``target``."""
-    if any(node.args.get("style") for node in tree.find_all(exp.Convert)):
-        raise NotTranslatable("CONVERT con estilo")
+    for node in tree.find_all(exp.Convert):
+        if node.args.get("style"):
+            raise NotTranslatable("CONVERT con estilo")
+        raise NotTranslatable("una conversión que no falla con valores no válidos")
     for node in list(tree.find_all(exp.Cast)):
         if node.args.get("default") is not None or (isinstance(node, exp.TryCast) and source == "sqlserver"):
             raise NotTranslatable("una conversión que no falla con valores no válidos")
@@ -82,11 +102,11 @@ def conversions(tree: Any, source: str, target: str) -> None:
         elif kind == _Type.DATE:
             _date_cast(node, source, target)
         elif kind in TEXT_TYPES:
-            _text_cast(node, source, target)
+            _check_text_value(unwrap(node.this), source, target)
+        elif kind == _Type.FLOAT and source in ("sqlserver", "oracle") and not _is_single_float(node.to):
+            node.to.replace(exp.DataType.build("DOUBLE"))
         elif target == "oracle" and is_datetime(node) and _is_date_text(node.this):
-            text = str(node.this.name).replace("T", " ")
-            literal = exp.Literal.string(text if " " in text else f"{text} 00:00:00")
-            node.replace(target_sql("TIMESTAMP {0}", literal, like=node))
+            node.replace(_oracle_timestamp(node.this.name, like=node))
     if target == "oracle":  # DATE(x) de MySQL
         for node in list(tree.find_all(exp.TsOrDsToDate, exp.Date)):
             if is_datetime(unwrap(node.this)):
@@ -101,7 +121,8 @@ def _decimal_cast(node: Any, source: str, target: str) -> None:
         node.to.replace(exp.DataType.build(_DEFAULT_DECIMAL[source]))
     elif target in _DEFAULT_DECIMAL:
         value = unparen(node.this)
-        if has_decimal_scale(value) or (isinstance(value, exp.Literal) and not value.is_string):
+        # Un literal entero conserva el CAST: sin él, AVG(1) y 1 / 3 serían operaciones de enteros.
+        if has_decimal_scale(value) or (isinstance(value, exp.Literal) and not value.is_string and "." in value.name):
             node.replace(value.copy())
         else:
             node.to.replace(exp.DataType.build(_WIDE_DECIMAL))
@@ -137,13 +158,74 @@ def _date_cast(node: Any, source: str, target: str) -> None:
     node.replace(target_sql("TRUNC({0})", value, like=node))
 
 
-def _text_cast(node: Any, source: str, target: str) -> None:
-    """Fecha a texto sin formato: cada motor usa el suyo; solo coincide el de las fechas sin hora fuera de Oracle."""
-    value = unwrap(node.this)
-    if not (is_temporal(value) or is_zoned(value)):
+def _check_text_value(value: exp.Expr, source: str, target: str) -> None:
+    """Fecha o número a texto sin formato: cada motor usa el suyo.
+
+    Solo coinciden, fuera de Oracle, el de las fechas sin hora y el de los decimales (Oracle quita los ceros finales).
+    """
+    if is_temporal(value) or is_zoned(value):
+        if "oracle" in (source, target) or not is_date(value):
+            raise NotTranslatable("una fecha convertida a texto sin formato")
+    elif "oracle" in (source, target) and is_numeric(value) and not (is_integer(value) or value.is_number):
+        raise NotTranslatable("un número con decimales convertido a texto")
+
+
+def _is_single_float(data_type: Any) -> bool:
+    """``FLOAT(n)`` de simple precisión; ``FLOAT`` a secas es doble en SQL Server y Oracle."""
+    params = data_type.expressions
+    return bool(params) and params[0].name.isdigit() and int(params[0].name) <= 24
+
+
+def _oracle_timestamp(text: str, *, like: exp.Expr) -> exp.Expr:
+    text = text.replace("T", " ")
+    return target_sql("TIMESTAMP {0}", exp.Literal.string(text if " " in text else f"{text} 00:00:00"), like=like)
+
+
+_COMPARISONS = (exp.EQ, exp.NEQ, exp.GT, exp.GTE, exp.LT, exp.LTE, exp.NullSafeEQ, exp.NullSafeNEQ)
+
+
+def _tsql_text_operand(operand: Any) -> None:
+    """SQL Server suma en ``'10' + id``: los números y las fechas de una concatenación necesitan su ``CAST``."""
+    value = unwrap(operand)
+    if (is_numeric(value) or is_temporal(value)) and not isinstance(operand, exp.Cast):
+        text = target_sql("CAST({0} AS VARCHAR(50))", value)
+        text.type = exp.DataType.build("VARCHAR")
+        operand.replace(text)
+
+
+def implicit_conversions(tree: Any, source: str, target: str) -> None:
+    """Fechas y números que el motor convierte sin ``CAST``: al concatenar y al comparar una fecha con un texto."""
+    for node in tree.find_all(exp.Concat, exp.DPipe, exp.GroupConcat):
+        for operand in [node.this, node.expression] if isinstance(node, exp.DPipe) else node.expressions or [node.this]:
+            value = unwrap(operand)
+            while isinstance(value, (exp.Distinct, exp.Order)):
+                value = unwrap(value.expressions[0] if isinstance(value, exp.Distinct) else value.this)
+            _check_text_value(value, source, target)
+            if target == "sqlserver" and not isinstance(node, exp.GroupConcat):
+                _tsql_text_operand(operand)
+    if "oracle" not in (source, target):
         return
-    if "oracle" in (source, target) or not is_date(value):
-        raise NotTranslatable("una fecha convertida a texto sin formato")
+    for node in list(tree.find_all(*_COMPARISONS, exp.Between, exp.In)):
+        operands = [node.this, node.expression, node.args.get("low"), node.args.get("high"), *node.expressions]
+        operands = [operand for operand in operands if isinstance(operand, exp.Expr)]
+        if not any(is_temporal(unwrap(operand)) or is_zoned(unwrap(operand)) for operand in operands):
+            continue
+        for operand in operands:
+            literal = unwrap(operand)
+            if isinstance(literal, exp.Literal) and literal.is_string:
+                operand.replace(_oracle_date_text(literal, source))
+
+
+def _oracle_date_text(literal: Any, source: str) -> exp.Expr:
+    """Texto comparado con una fecha, hacia Oracle: allí la conversión depende de ``NLS_DATE_FORMAT``."""
+    text = str(literal.name)
+    if source == "sqlserver" and _COMPACT_DATE.fullmatch(text):
+        text = f"{text[:4]}-{text[4:6]}-{text[6:]}"
+    if source == "oracle" or not _is_date_text(exp.Literal.string(text)):
+        raise NotTranslatable("una fecha comparada con un texto")
+    if len(text) > 10:
+        return _oracle_timestamp(text, like=literal)
+    return exp.DateStrToDate(this=exp.Literal.string(text))
 
 
 def _is_date_text(node: exp.Expr) -> bool:
@@ -153,27 +235,33 @@ def _is_date_text(node: exp.Expr) -> bool:
 # ─── Formatos de fecha ────────────────────────────────────────────────────────────
 
 _ORACLE_MASK = (("YYYY", "%Y"), ("HH24", "%H"), ("MM", "%m"), ("MI", "%M"), ("DD", "%d"), ("SS", "%S"))
+_SHARED_MASK = re.compile(r"YYYY|MM|DD|HH24|MI|SS|%[YmdHMS]")
+_SHARED_NUMBER_MASK = re.compile(r"[FM90.,]+")
 _FORMAT_FUNCTIONS = (exp.TimeToStr, exp.ToChar, exp.StrToTime, exp.StrToDate, exp.NumberToStr)
+
+
+_TO_TEXT = (exp.TimeToStr, exp.ToChar, exp.NumberToStr)
 
 
 def date_formats(tree: Any, source: str, target: str) -> None:
     """Máscaras de ``TO_CHAR``, ``FORMAT``, ``DATE_FORMAT`` y ``STR_TO_DATE``: solo las numéricas básicas."""
-    if {source, target} == {"postgresql", "oracle"}:  # las mismas máscaras en los dos
-        for node in tree.find_all(exp.StrToDate, exp.StrToTime):
-            # TO_DATE de PostgreSQL quita la hora
-            if source == "oracle" and re.search(r"%[HIMSp]|HH|MI|SS", _mask(node)):
-                raise NotTranslatable("TO_DATE con hora")
+    if {source, target} == {"postgresql", "oracle"}:
+        for node in tree.find_all(*_FORMAT_FUNCTIONS):
+            _check_shared_mask(node, source, target)
         return
     if source == "oracle":
         for node in list(tree.find_all(exp.ToChar)):
             mask = _mask(node)
             if mask and is_temporal(unwrap(node.this)):
+                mask = mask.upper()
                 for oracle, python in _ORACLE_MASK:
                     mask = mask.replace(oracle, python)
                 node.replace(exp.TimeToStr(this=node.this.copy(), format=exp.Literal.string(mask)))
     for node in tree.find_all(*_FORMAT_FUNCTIONS):
         value = unwrap(node.this)
-        to_text = isinstance(node, (exp.TimeToStr, exp.ToChar, exp.NumberToStr))
+        to_text = isinstance(node, _TO_TEXT)
+        if isinstance(node, exp.ToChar) and node.args.get("format") is None and _is_plain_text(value, source, target):
+            continue
         if to_text and not (is_temporal(value) or is_zoned(value)):
             raise NotTranslatable("un número o un valor de tipo desconocido con formato")
         mask = _mask(node)
@@ -181,6 +269,26 @@ def date_formats(tree: Any, source: str, target: str) -> None:
             raise NotTranslatable("un formato de fecha sin equivalente comprobado")
         if not to_text and target not in _MYSQL:
             raise NotTranslatable("un texto convertido a fecha con formato")
+
+
+def _is_plain_text(value: exp.Expr, source: str, target: str) -> bool:
+    """``TO_CHAR(x)`` de Oracle sin máscara: un texto o un entero; con lo demás, renuncia."""
+    _check_text_value(value, source, target)
+    return is_text(value) or is_integer(value)
+
+
+def _check_shared_mask(node: Any, source: str, target: str) -> None:
+    """PostgreSQL y Oracle comparten las máscaras numéricas; los nombres, ``D`` o ``MS`` no significan lo mismo."""
+    value, mask = unwrap(node.this), _mask(node)
+    if isinstance(node, exp.ToChar) and node.args.get("format") is None and _is_plain_text(value, source, target):
+        return
+    if isinstance(node, _TO_TEXT) and is_numeric(value) and _SHARED_NUMBER_MASK.fullmatch(mask):
+        return
+    if not mask or re.search(r"[A-Za-z%]", _SHARED_MASK.sub("", mask if "%" in mask else mask.upper())):
+        raise NotTranslatable("un formato de fecha sin equivalente comprobado")
+    # TO_DATE de PostgreSQL quita la hora
+    if source == "oracle" and not isinstance(node, _TO_TEXT) and re.search(r"%[HMS]|HH|MI|SS", mask.replace("%m", "")):
+        raise NotTranslatable("TO_DATE con hora")
 
 
 def _mask(node: Any) -> str:
@@ -250,6 +358,18 @@ _WEEKDAY = {
 }
 
 
+_FRACTIONAL_SECOND = ("postgresql", "oracle")
+_WHOLE_SECOND = {
+    "postgresql": "FLOOR(EXTRACT(SECOND FROM {0}))",
+    "oracle": "FLOOR(EXTRACT(SECOND FROM CAST({0} AS TIMESTAMP)))",
+}
+_SECOND_WITH_FRACTION = {
+    "mysql": "(EXTRACT(SECOND_MICROSECOND FROM {0}) / 1000000)",
+    "mariadb": "(EXTRACT(SECOND_MICROSECOND FROM {0}) / 1000000)",
+    "sqlserver": "(DATEPART(SECOND, {0}) + DATEPART(MICROSECOND, {0}) / 1000000.0)",
+}
+
+
 def date_functions(tree: Any, source: str, target: str) -> None:
     """Funciones de fecha: traduce las que tienen equivalente comprobado y renuncia con las demás."""
     for node in list(tree.find_all(exp.Extract)):
@@ -257,16 +377,23 @@ def date_functions(tree: Any, source: str, target: str) -> None:
     for node in list(tree.find_all(exp.Hour, exp.Minute, exp.Second)):
         if is_datetime(unwrap(node.this)):
             part = type(node).__name__.upper()
-            node.replace(_extract(part, unwrap(node.this), target, like=node))
+            node.replace(_extract(part, unwrap(node.this), source, target, like=node))
     for node in list(tree.find_all(exp.Year, exp.Month, exp.Day)):
         if target == "oracle":
             node.replace(exp.Extract(this=exp.var(type(node).__name__.upper()), expression=unwrap(node.this).copy()))
+    if source == "postgresql":
+        for node in list(tree.find_all(exp.TimestampTrunc, exp.DateTrunc)):
+            _postgres_date_trunc(node, target)
     for node in list(tree.find_all(exp.LastDay)):
         if is_temporal(unwrap(node.this)):
             node.replace(_last_day(node, unwrap(node.this), source, target))
     for node in list(tree.find_all(exp.DayOfWeek)):
         if source in _MYSQL and is_temporal(unwrap(node.this)):
             node.replace(target_sql(f"({_WEEKDAY[target]} + 1)", unwrap(node.this), like=node))
+    for node in list(tree.find_all(exp.Anonymous)):
+        if is_numeric_trunc(node):
+            template = {"sqlserver": "ROUND({0}, 0, 1)", "postgresql": "TRUNC({0})"}.get(target, "TRUNCATE({0}, 0)")
+            node.replace(target_sql(template, node.expressions[0], like=node))
     for node in tree.find_all(*_DATE_FUNCTIONS):
         if not _keeps_meaning(node, source):
             name = node.sql_name() if isinstance(node, exp.Func) else type(node).__name__.upper()
@@ -277,7 +404,7 @@ def date_functions(tree: Any, source: str, target: str) -> None:
 
 
 def _keeps_meaning(node: Any, source: str) -> bool:
-    """``TRUNC(número)`` y ``TRUNC(fecha, 'MM' | 'YYYY')`` de Oracle: sqlglot los traduce bien."""
+    """``TRUNC(número, n)`` y ``TRUNC(fecha, 'MM' | 'YYYY')`` de Oracle: sqlglot los traduce bien."""
     if isinstance(node, exp.Trunc):
         return is_numeric(node.this)
     return (
@@ -287,7 +414,11 @@ def _keeps_meaning(node: Any, source: str) -> bool:
     )
 
 
-def _extract(part: str, value: exp.Expr, target: str, *, like: exp.Expr) -> exp.Expr:
+def _extract(part: str, value: exp.Expr, source: str, target: str, *, like: exp.Expr) -> exp.Expr:
+    if part == "SECOND" and not is_date(value):  # con decimales en PostgreSQL y Oracle; sin ellos en los demás
+        fraction = source in _FRACTIONAL_SECOND
+        if fraction != (target in _FRACTIONAL_SECOND):
+            return target_sql((_SECOND_WITH_FRACTION if fraction else _WHOLE_SECOND)[target], value, like=like)
     if target == "sqlserver":
         return target_sql(f"DATEPART({part}, {{0}})", value, like=like)
     if target == "oracle" and part in ("HOUR", "MINUTE", "SECOND"):
@@ -298,11 +429,33 @@ def _extract(part: str, value: exp.Expr, target: str, *, like: exp.Expr) -> exp.
 def _extract_part(node: Any, source: str, target: str) -> None:
     part, value = str(node.this.name).upper(), unwrap(node.expression)
     if part in _PARTS:
-        node.replace(_extract(part, value, target, like=node))
+        node.replace(_extract(part, value, source, target, like=node))
     elif part == "DOW" and source == "postgresql" and is_temporal(value):
         node.replace(target_sql(_WEEKDAY[target], value, like=node))
     else:
         raise NotTranslatable(f"la función de fecha EXTRACT({part}) sin equivalente comprobado")
+
+
+_TRUNC_MONTH = {
+    "mysql": "CAST(DATE_FORMAT({0}, '%Y-%m-01') AS DATETIME)",
+    "mariadb": "CAST(DATE_FORMAT({0}, '%Y-%m-01') AS DATETIME)",
+    "sqlserver": "DATETIME2FROMPARTS(YEAR({0}), MONTH({0}), 1, 0, 0, 0, 0, 0)",
+    "oracle": "TRUNC({0}, 'MM')",
+}
+
+
+def _postgres_date_trunc(node: Any, target: str) -> None:
+    """``date_trunc('month' | 'year', x)``; las demás unidades quedan para :func:`_keeps_meaning`."""
+    value, unit = unwrap(node.this), node.args.get("unit")
+    if isinstance(value, exp.Cast) and is_date(unwrap(value.this)):  # PostgreSQL guarda una fecha como timestamptz
+        value = unwrap(value.this)
+    name = str(unit.name).upper() if unit is not None else ""
+    if not is_temporal(value) or name not in ("MONTH", "YEAR"):
+        return
+    template = _TRUNC_MONTH[target]
+    if name == "YEAR":
+        template = template.replace("%m", "01").replace("MONTH({0})", "1").replace("'MM'", "'YYYY'")
+    node.replace(target_sql(template, value, like=node))
 
 
 def _last_day(node: Any, value: exp.Expr, source: str, target: str) -> exp.Expr:
@@ -339,6 +492,8 @@ def tsql_string_plus(tree: Any) -> None:
             continue
         if is_numeric(left) or is_numeric(right):  # SQL Server convierte el texto y suma
             raise NotTranslatable("una suma de texto y número")
+        if any(is_temporal(side) or is_zoned(side) for side in (left, right)):  # convierte el texto a fecha
+            raise NotTranslatable("una suma de fecha y texto")
         joined = exp.DPipe(this=node.this.copy(), expression=node.expression.copy(), safe=False)
         joined.type = exp.DataType.build("VARCHAR")
         node.replace(joined)
@@ -355,9 +510,12 @@ def oracle_target_text(tree: Any) -> None:
 __all__: list[str] = [
     "aggregates",
     "conversions",
+    "current_dates",
     "date_formats",
     "date_functions",
+    "implicit_conversions",
     "oracle_target_text",
+    "plain_converts",
     "row_limits",
     "tsql_string_plus",
 ]

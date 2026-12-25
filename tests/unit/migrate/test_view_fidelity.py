@@ -13,7 +13,7 @@ pytest.importorskip("sqlglot")
 from util_bbdd.migrate._warning_texts import translate  # noqa: E402
 from util_bbdd.migrate.ir.models import CanonicalView  # noqa: E402
 from util_bbdd.migrate.views import transpiler  # noqa: E402
-from util_bbdd.migrate.views.transpiler import ViewTranspileContext, transpile_view  # noqa: E402
+from util_bbdd.migrate.views.transpiler import ViewTranspileContext, transpile_view, transpile_views  # noqa: E402
 
 pytestmark = pytest.mark.unit
 
@@ -82,6 +82,24 @@ def test_row_limits() -> None:
     ("source", "target", "expression", "expected"),
     [
         ("sqlserver", "oracle", "CAST(sal AS DECIMAL)", "NUMBER(18, 0)"),
+        (
+            "postgresql",
+            "sqlserver",
+            "1::numeric / 3::numeric",
+            "CAST(1 AS NUMERIC(38, 10)) / CAST(3 AS NUMERIC(38, 10))",
+        ),
+        ("sqlserver", "postgresql", "CAST(id AS FLOAT) / 3", "CAST(e.id AS DOUBLE PRECISION) / 3"),
+        ("sqlserver", "oracle", "CONVERT(DATE, ini)", "TRUNC("),
+        ("sqlserver", "mysql", "CONVERT(INT, sal)", "TRUNCATE("),
+        ("mysql", "postgresql", "SECOND(ini)", "FLOOR(EXTRACT(SECOND FROM"),
+        ("postgresql", "sqlserver", "EXTRACT(second FROM ini)", "DATEPART(MICROSECOND"),
+        ("oracle", "mysql", "TRUNC(sal)", "TRUNCATE("),
+        ("oracle", "sqlserver", "TRUNC(sal)", ", 0, 1)"),
+        ("oracle", "postgresql", "TO_CHAR(id)", "CAST(E.ID AS TEXT)"),
+        ("mysql", "sqlserver", "CONCAT('10', id)", "'10' + CAST(e.id AS VARCHAR(50))"),
+        ("postgresql", "sqlserver", "date_trunc('month'::text, ini)", "DATETIME2FROMPARTS("),
+        ("postgresql", "oracle", "date_trunc('year', alta::timestamp with time zone)", "TRUNC(e.alta, 'YYYY')"),
+        ("oracle", "mysql", "TO_CHAR(ini, 'dd/mm/yyyy')", "'%d/%m/%Y'"),
         ("postgresql", "mysql", "libre::numeric", "DECIMAL(38, 10)"),
         ("sqlserver", "mysql", "CAST(sal AS INT)", "TRUNCATE("),
         ("sqlserver", "postgresql", "CAST(sal AS INT)", "TRUNC("),
@@ -101,6 +119,26 @@ def test_value_is_kept(source: str, target: str, expression: str, expected: str)
     assert expected in _query(source, target, f"SELECT {expression} AS r FROM e")
 
 
+def test_date_compared_with_a_text_does_not_depend_on_nls_date_format() -> None:
+    query = _query("mysql", "oracle", "SELECT id FROM e WHERE ini BETWEEN '2024-01-01' AND '2024-02-01 10:00:00'")
+    assert "BETWEEN TO_DATE('2024-01-01', 'YYYY-MM-DD') AND TIMESTAMP '2024-02-01 10:00:00'" in query
+    assert "TO_DATE('2024-01-15'" in _query("sqlserver", "oracle", "SELECT id FROM e WHERE ini >= '20240115'")
+    assert "= '2024-01-01'" in _query("mysql", "oracle", "SELECT id FROM e WHERE nombre = '2024-01-01'")
+    reason = _reason("oracle", "mysql", "SELECT id FROM e WHERE ini >= '01-JAN-24'")
+    assert "una fecha comparada con un texto" in reason
+
+
+@pytest.mark.parametrize("source", ["mysql", "postgresql", "sqlserver", "oracle"])
+@pytest.mark.parametrize("name", ["Order Details", "ventas-2024", "2024", "select", "a.b", 'con "comillas"', "[x]"])
+def test_view_name_that_is_not_a_simple_identifier(source: str, name: str) -> None:
+    """El nombre se analizaba como SQL y el error detenía ``plan()`` entero."""
+    context = ViewTranspileContext(
+        source, "mysql" if source != "mysql" else "oracle", "s", column_types={"e": {"id": "int"}}
+    )
+    [view] = transpile_views([CanonicalView(name, name, "s", "SELECT id FROM e", [], "", [])], context)
+    assert view.warnings[0].code == "VIEW_REWRITTEN"
+
+
 def test_decimal_cast_of_a_column_with_scale_is_removed() -> None:
     assert "CAST" not in _query("postgresql", "mysql", "SELECT sal::numeric AS r FROM e")
 
@@ -109,6 +147,13 @@ def test_decimal_cast_of_a_column_with_scale_is_removed() -> None:
     ("source", "target", "expression", "reason"),
     [
         ("sqlserver", "mysql", "CONVERT(VARCHAR(10), ini, 103)", "CONVERT con estilo"),
+        ("sqlserver", "mysql", "TRY_CONVERT(INT, nombre)", "valores no válidos"),
+        ("mysql", "oracle", "CONCAT(nombre, alta)", "una fecha convertida a texto"),
+        ("oracle", "mysql", "nombre || ' ' || ini", "una fecha convertida a texto"),
+        ("oracle", "postgresql", "TO_CHAR(ini)", "una fecha convertida a texto"),
+        ("oracle", "postgresql", "TO_CHAR(sal)", "un número con decimales convertido a texto"),
+        ("postgresql", "oracle", "to_char(ini, 'TMMonth')", "un formato de fecha"),
+        ("postgresql", "oracle", "to_char(ini, 'MS')", "un formato de fecha"),
         ("sqlserver", "mysql", "TRY_CAST(nombre AS INT)", "valores no válidos"),
         ("sqlserver", "postgresql", "CAST(ini AS VARCHAR(30))", "una fecha convertida a texto"),
         ("sqlserver", "oracle", "RIGHT(nombre, 2)", "RIGHT"),

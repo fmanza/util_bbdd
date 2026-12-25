@@ -28,6 +28,7 @@ from ._nodes import (
     is_numeric,
     is_oracle_date,
     is_temporal,
+    is_untyped,
     is_zoned,
     target_sql,
     unit_name,
@@ -105,7 +106,12 @@ def _number_of_days(node: Any, left: exp.Expr, right: exp.Expr, source: str, tar
     if not (is_temporal(left) or is_zoned(left)):
         if is_temporal(right) or is_zoned(right):
             raise NotTranslatable("aritmética de fechas sobre un tipo desconocido")
+        # En MySQL ``+`` y ``-`` siempre son de números; en los demás, un operando sin tipo podría ser una fecha.
+        if source not in _MYSQL and (is_untyped(left) or is_untyped(right)):
+            raise NotTranslatable("una suma o resta sobre un tipo desconocido")
         return None
+    if any(is_interval(part) for part in right.walk()):  # n * INTERVAL '1 day'
+        raise NotTranslatable("operaciones con intervalos")
     if not is_numeric(right):
         raise NotTranslatable("aritmética de fechas sobre un tipo desconocido")
     if source in _MYSQL:

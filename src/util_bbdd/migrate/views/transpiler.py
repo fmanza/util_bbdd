@@ -131,7 +131,9 @@ def _register_view(tree: Any, view: CanonicalView, schema: MappingSchema, dialec
         else exp.DataType.build("UNKNOWN")
         for name, item in zip(names, selects, strict=True)
     }
-    schema.add_table(_schema_name(view.original_name, dialect), columns, normalize=False)
+    # Como identificador: un ``str`` se analizaría como SQL, y un nombre puede llevar espacios, puntos o comillas.
+    table = exp.Table(this=exp.to_identifier(_schema_name(view.original_name, dialect), quoted=True))
+    schema.add_table(table, columns, normalize=False)
 
 
 def _external_tables(tree: exp.Expr, ctx: ViewTranspileContext) -> list[str]:
@@ -288,6 +290,9 @@ def _transpile_view(view: CanonicalView, ctx: ViewTranspileContext, tree: Any, s
         if source_dialect != target_dialect:
             tree = _rewrites.mysql_now(tree)
 
+    elif ctx.source_engine == "sqlserver":
+        _fidelity.plain_converts(tree)
+
     tree = _resolve_types(tree, source_dialect, schema)
     _register_view(tree, view, schema, source_dialect)
 
@@ -382,9 +387,11 @@ def _source_rewrites(tree: Any, source: str, target: str) -> Any:
         return tree
     if source == "sqlserver":
         _fidelity.tsql_string_plus(tree)
+    _fidelity.current_dates(tree, target)
     _fidelity.row_limits(tree, source, target)
     _fidelity.aggregates(tree, target)
     _fidelity.conversions(tree, source, target)
+    _fidelity.implicit_conversions(tree, source, target)
     tree = date_arithmetic(tree, source, target)
     _fidelity.date_formats(tree, source, target)
     _fidelity.date_functions(tree, source, target)

@@ -111,6 +111,39 @@ def is_interval(node: exp.Expr) -> bool:
     return isinstance(node, exp.Interval) or type_of(node) == _Type.INTERVAL
 
 
+#: Dan siempre un número, aunque sqlglot no les ponga tipo. No se les asigna uno: si es entero o no depende del motor.
+_NUMBERS = (
+    exp.Mul,
+    exp.Div,
+    exp.IntDiv,
+    exp.Mod,
+    exp.Ceil,
+    exp.Floor,
+    exp.Trunc,
+    exp.ToNumber,
+    exp.Median,
+    exp.Variance,
+    exp.VariancePop,
+    exp.RegexpCount,
+    exp.RegexpInstr,
+)
+_NUMBER_FUNCTIONS: frozenset[str] = frozenset(
+    {"CHECKSUM", "DATALENGTH", "ISNUMERIC", "LENGTHB", "OCTET_LENGTH", "PATINDEX", "REGEXP_INSTR", "REMAINDER"}
+)
+
+
+def is_untyped(node: exp.Expr) -> bool:
+    """No se sabe si es una fecha, un texto o un número."""
+    node = unparen(node)
+    if isinstance(node, exp.Neg):
+        return is_untyped(node.this)
+    if isinstance(node, (exp.Literal, exp.Null, *_NUMBERS)):
+        return False
+    if isinstance(node, exp.Anonymous) and node.name.upper() in _NUMBER_FUNCTIONS:
+        return False
+    return type_of(node) in (None, _Type.UNKNOWN)
+
+
 def is_integer(node: exp.Expr) -> bool:
     """Número entero seguro: literal, tipo entero o decimal con precisión y sin escala."""
     node = unparen(node)
@@ -201,20 +234,64 @@ def annotate(tree: Any, schema: MappingSchema | None, dialect: str) -> Any:
     sqlglot da a ``fecha - fecha`` el tipo de los operandos. Aquí es un número o un intervalo, de modo que también queda
     bien el tipo de lo que lo contiene (``NVL(fin - ini, 0) + 1``) y el de las columnas de subconsultas y CTE.
     """
-    if dialect == "oracle":  # SYSDATE es un DATE; sqlglot lo anota como TIMESTAMP
+    if dialect == "oracle":  # SYSDATE y CURRENT_DATE son un DATE con hora; sqlglot los anota como TIMESTAMP y DATE
+        for node in list(tree.find_all(exp.CurrentDate)):
+            node.replace(exp.CurrentTimestamp(sysdate=True))
         for node in list(tree.find_all(exp.CurrentTimestamp)):
             if node.args.get("sysdate"):
-                node.replace(exp.Cast(this=node.copy(), to=exp.DataType.build("DATETIME"), sysdate=True))
+                node.replace(_typed(node, exp.DataType.build("DATETIME")))
     metadata: dict[Any, Any] = dict(Dialect.get_or_raise(dialect).EXPRESSION_METADATA)
     for cls in (exp.Add, exp.Sub):
         metadata[cls] = {"annotator": _arithmetic_annotator(metadata[cls]["annotator"], dialect)}
+    if dialect == "oracle":
+        metadata[exp.Nvl2] = {
+            "annotator": lambda self, node: _set_common_type(node, [node.args["true"], node.args.get("false")])
+        }
+        metadata[exp.DecodeCase] = {"annotator": lambda self, node: _set_common_type(node, _decode_results(node))}
+        metadata[exp.Anonymous] = {"annotator": _trunc_annotator(metadata[exp.Anonymous]["annotator"])}
     tree = annotate_types(tree, schema=schema, dialect=dialect, expression_metadata=metadata)
+    if _type_recursive_columns(tree):
+        tree = annotate_types(tree, schema=schema, dialect=dialect, expression_metadata=metadata)
     for node in list(tree.find_all(exp.Cast)):
-        if node.args.get("sysdate"):
+        if node.meta.get(_TYPED):
             inner = node.this.copy()
-            inner.type = exp.DataType.build("DATETIME")
+            inner.type = node.to.copy()
             node.replace(inner)
     return tree
+
+
+#: Marca del ``CAST`` provisional que da su tipo a un nodo mientras se anota el árbol.
+_TYPED = "util_bbdd_typed"
+
+
+def _typed(node: exp.Expr, data_type: exp.DataType) -> exp.Expr:
+    cast = exp.Cast(this=node.copy(), to=data_type.copy())
+    cast.meta[_TYPED] = True
+    return cast
+
+
+def _type_recursive_columns(tree: Any) -> bool:
+    """Da a las columnas de una CTE recursiva, dentro de ella, el tipo de su primera consulta; sqlglot no lo hace."""
+    changed = False
+    for cte in list(tree.find_all(exp.CTE)):
+        anchor = cte.this
+        while isinstance(anchor, (exp.SetOperation, exp.Subquery)):
+            anchor = anchor.this
+        if anchor is cte.this or not isinstance(anchor, exp.Select):
+            continue
+        names = cte.alias_column_names or [item.alias_or_name for item in anchor.selects]
+        types = {name.lower(): item for name, item in zip(names, anchor.selects, strict=False) if not is_untyped(item)}
+        for table in list(cte.this.find_all(exp.Table)):
+            if table.name.lower() != cte.alias.lower() or table.parent_select is None:
+                continue
+            for column in list(table.parent_select.find_all(exp.Column)):
+                source = types.get(column.name.lower())
+                if column.table.lower() != table.alias_or_name.lower() or source is None or not is_untyped(column):
+                    continue
+                if isinstance(source.type, exp.DataType):
+                    column.replace(_typed(column, source.type))
+                    changed = True
+    return changed
 
 
 def _arithmetic_annotator(default: Any, dialect: str) -> Any:
@@ -228,6 +305,41 @@ def _arithmetic_annotator(default: Any, dialect: str) -> Any:
     return annotator
 
 
+def _set_common_type(node: Any, results: list[Any]) -> Any:
+    """Tipo de ``NVL2`` y ``DECODE``: el de sus resultados si coincide; ``UNKNOWN`` si no."""
+    types = [item.type for item in results if item is not None and type_of(item) not in (None, _Type.NULL)]
+    kinds = {item.this for item in types}
+    if len(kinds) == 1 and len(types) == sum(not isinstance(item, exp.Null) for item in results if item is not None):
+        node.type = types[0].copy()
+    elif kinds and kinds <= set(exp.DataType.NUMERIC_TYPES):
+        node.type = exp.DataType.build("DECIMAL")
+    else:
+        node.type = exp.DataType.build("UNKNOWN")
+    return node
+
+
+def _decode_results(node: Any) -> list[Any]:
+    """Resultados de ``DECODE(x, valor, resultado, ..., [otro])``."""
+    items = node.expressions
+    return [items[i] for i in range(2, len(items), 2)] + ([items[-1]] if len(items) % 2 == 0 else [])
+
+
+def _trunc_annotator(default: Any) -> Any:
+    """``TRUNC(número)`` de Oracle, que sqlglot no interpreta porque también puede ser ``TRUNC(fecha)``."""
+
+    def annotator(annotate_with: Any, node: Any) -> Any:
+        result = default(annotate_with, node)
+        if is_numeric_trunc(node):
+            node.type = node.expressions[0].type.copy()
+        return result
+
+    return annotator
+
+
+def is_numeric_trunc(node: Any) -> bool:
+    return node.name.upper() == "TRUNC" and len(node.expressions) == 1 and is_numeric(node.expressions[0])
+
+
 __all__: list[str] = [
     "TEXT_TYPES",
     "NotTranslatable",
@@ -239,9 +351,11 @@ __all__: list[str] = [
     "is_integer",
     "is_interval",
     "is_numeric",
+    "is_numeric_trunc",
     "is_oracle_date",
     "is_temporal",
     "is_text",
+    "is_untyped",
     "is_zoned",
     "render_target_sql",
     "target_sql",
