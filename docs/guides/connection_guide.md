@@ -225,6 +225,13 @@ versión MAJOR será un error. Avisa de tres casos:
 | `tls_ca` con `require` en MySQL y MariaDB, o con `prefer` en PostgreSQL | El servidor puede no ser el que dice ser. En PostgreSQL sync, si la validación falla, la conexión sigue **sin cifrar** |
 | `tls_key` sin `tls_cert` | La clave no se usa |
 
+### Contraseñas en logs y errores
+
+La librería no registra contraseñas. Desde 10.2.0 las oculta también dentro de la `jdbc_url` (`;password=…`,
+`;crypt_key=…`) y de un `dsn` de Oracle (`usuario/clave@…`): en los mensajes de error, en `get_database_info()` y en
+`ConnectionParamsManager.redact_secrets()`. Aun así, es preferible pasar la contraseña en `password`: el driver o el
+servidor pueden registrar la cadena de conexión por su cuenta.
+
 ### MySQL y MariaDB: `query_timeout` y `lock_timeout`
 
 Desde 8.1.0, los dos motores admiten los mismos nombres que PostgreSQL, en segundos y con 0 (por defecto) sin límite.

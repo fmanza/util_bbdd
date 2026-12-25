@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING, Any
 
 from ...._core.exceptions import DatabaseException
 from ...._core.i18n import Translator
+from ...._core.sanitize import sanitize_error_message
 
 if TYPE_CHECKING:
     from .runtime import StorageInventoryRuntime
@@ -185,7 +186,7 @@ def _process_oracle_tablespaces(runtime: StorageInventoryRuntime, spec: StorageQ
         try:
             sql_text, tablespace_rows = runtime.execute(spec.name, database=database, tablespace=tablespace)
         except DatabaseException as error:
-            errors.append(f"{tablespace}: {error}")
+            errors.append(f"{tablespace}: {sanitize_error_message(error)}")
             continue
         rows.extend(row for row in tablespace_rows if row not in rows)
         sql_list.append(sql_text)

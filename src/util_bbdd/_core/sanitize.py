@@ -21,14 +21,57 @@ _VALUE_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"(duplicate key value is )\(.*?\)(?=\.|\s|$)"), r"\1(…)"),
     # SQL Server: Conversion failed when converting the varchar value '<v>' to data type int.
     (re.compile(r"(converting the \w+ value )'.*'(?= to data type)"), _MASKED_QUOTED),
+    # SQL Server: The conversion of the nvarchar value '<v>' overflowed an int column.
+    (re.compile(r"(conversion of the \w+ value )'.*'(?= overflowed)"), _MASKED_QUOTED),
     # SQL Server 2019+: String or binary data would be truncated in table '<t>', column '<c>'. Truncated value: '<v>'.
     (re.compile(r"(Truncated value: )'.*'"), _MASKED_QUOTED),
+    # MySQL/MariaDB: Truncated incorrect DOUBLE value: '<v>'
+    (re.compile(r"(Truncated incorrect [\w ()]+ value: )'.*'"), _MASKED_QUOTED),
     # PostgreSQL: invalid input syntax for type integer: "<v>"
     (re.compile(r'(invalid input syntax for type [\w ]+: )".*"'), r'\1"…"'),
     # PostgreSQL: invalid input value for enum <t>: "<v>"
     (re.compile(r'(invalid input value for enum \S+: )".*"'), r'\1"…"'),
+    # PostgreSQL: value "<v>" is out of range for type integer
+    (re.compile(r'(\bvalue )".*"(?= is out of range for type)'), r'\1"…"'),
+    # PostgreSQL: date/time field value out of range: "<v>"
+    (re.compile(r'(field value out of range: )".*"'), r'\1"…"'),
+    # Oracle 23ai: ORA-01722: unable to convert string value containing '<v>' to a number: …
+    (re.compile(r"(unable to convert string value containing )(?:.*(?= to a number)|.*)"), r"\1…"),
 )
-_URL = re.compile(r"\b[a-z][a-z0-9+]*://\S+")
+_URL = re.compile(r"\b[a-z][a-z0-9+]*://\S+", re.IGNORECASE)
+
+#: Nombres de clave que llevan un secreto (``password``, ``wallet_password``, ``PWD``, ``crypt_key`` de HSQLDB).
+_SECRET_NAME = r"(?:password|passwd|pwd|crypt_key)"
+_IS_SECRET_NAME = re.compile(_SECRET_NAME, re.IGNORECASE)
+#: ``password=…`` de una cadena de conexión: hasta el separador, o el valor entero entre comillas o llaves.
+_SECRET_PAIR = re.compile(
+    rf"({_SECRET_NAME}\s*=\s*)(?:\"[^\"]*\"|'[^']*'|\{{[^}}]*\}}|[^\s;,&)]+)",
+    re.IGNORECASE,
+)
+#: Propiedad de una URL JDBC: su valor llega hasta el ``;`` y puede tener espacios.
+_JDBC_SECRET = re.compile(rf"({_SECRET_NAME}\s*=)[^;]*", re.IGNORECASE)
+#: ``usuario/clave@servidor`` (Oracle). La clave puede ir entre comillas y contener ``/`` o ``@``.
+_ORACLE_LOGIN = re.compile(r'(?<![\w/\\.:-])("[^"]+"|\w[\w$#.]*)/(?:"[^"]*"|\S+)@')
+_MASK = "***"
+
+
+def is_secret_name(name: object) -> bool:
+    """``True`` si el nombre de un parámetro o propiedad indica que su valor es un secreto."""
+    return _IS_SECRET_NAME.search(str(name)) is not None
+
+
+def mask_credentials(text: str) -> str:
+    """``text`` con ``***`` en lugar de las contraseñas de una cadena de conexión (10.2.0, CON-5).
+
+    Examples:
+        >>> mask_credentials("scott/tiger@db:1521/ventas")
+        'scott/***@db:1521/ventas'
+        >>> mask_credentials("jdbc:hsqldb:mem:t;password=secreto;ifexists=true")
+        'jdbc:hsqldb:mem:t;password=***;ifexists=true'
+    """
+    if text.lstrip().lower().startswith("jdbc:"):
+        return _JDBC_SECRET.sub(rf"\1{_MASK}", text)
+    return _ORACLE_LOGIN.sub(rf"\1/{_MASK}@", _SECRET_PAIR.sub(rf"\1{_MASK}", text))
 
 
 def sanitize_error_message(error: BaseException | str) -> str:
@@ -37,7 +80,8 @@ def sanitize_error_message(error: BaseException | str) -> str:
     Se queda con la primera línea: los errores de SQLAlchemy añaden después la sentencia (``[SQL: …]``), sus
     parámetros (``[parameters: …]``, filas del origen) y el enlace de ayuda; PostgreSQL pone la clave repetida en
     ``DETAIL`` y Oracle 23ai los valores en ``ORA-03301``, ambos en líneas siguientes. De esa línea quita una URL de
-    conexión y enmascara los valores que MySQL/MariaDB, SQL Server y PostgreSQL ponen en ella (:data:`_VALUE_PATTERNS`).
+    conexión y las contraseñas (:func:`mask_credentials`, 10.2.0) y enmascara los valores que los motores ponen en ella
+    (:data:`_VALUE_PATTERNS`).
 
     Args:
         error: Excepción o texto ya formado (p. ej. un error de partición de ``ParallelBulkLoader``).
@@ -54,10 +98,10 @@ def sanitize_error_message(error: BaseException | str) -> str:
         return type(error).__name__ if isinstance(error, BaseException) else ""
     line = text.splitlines()[0]
     line = line.split("[SQL:")[0].split("(Background on this error")[0].strip()
-    line = _URL.sub("[url]", line)
+    line = _URL.sub("[url]", mask_credentials(line))
     for pattern, replacement in _VALUE_PATTERNS:
         line = pattern.sub(replacement, line)
     return line
 
 
-__all__: list[str] = ["sanitize_error_message"]
+__all__: list[str] = ["is_secret_name", "mask_credentials", "sanitize_error_message"]

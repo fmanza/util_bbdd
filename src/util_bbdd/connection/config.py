@@ -946,11 +946,12 @@ class SQLitePoolConfig:
 @dataclass(frozen=True)
 class HSQLDBConnectionConfig:
     user: str
-    jdbc_url: str
+    #: Puede llevar ``;password=…``: fuera del ``repr``, como ``connection_properties`` (10.2.0, CON-5).
+    jdbc_url: str = field(repr=False)
     jdbc_jar: str
     password: str = field(default="", repr=False)
     jdbc_driver: str = "org.hsqldb.jdbcDriver"
-    connection_properties: dict[str, Any] | None = None
+    connection_properties: dict[str, Any] | None = field(default=None, repr=False)
     #: Schema por defecto de los metadatos; no se envía al driver.
     schema: str = "PUBLIC"
 
