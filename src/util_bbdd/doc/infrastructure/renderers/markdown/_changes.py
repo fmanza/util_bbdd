@@ -22,6 +22,7 @@ from typing import Any, Literal, cast
 from ....._core.exceptions import DocumentationConfigError
 from ....._core.i18n import Translator
 from ....._core.markdown import code_span
+from .....comparar._columns import is_unread
 from .....comparar.models import (
     ColumnDiff,
     CommentDiff,
@@ -242,6 +243,7 @@ def build_changes(
     )
     table_diffs = _compare(before.get("table", {}), after.get("table", {}), _table_diff) if "table" in compared else []
     view_diffs = _compare(before.get("view", {}), after.get("view", {}), _view_diff) if "view" in compared else []
+    unread = _unread_defaults(before.get("table", {}), after.get("table", {})) if "table" in compared else []
     routine_diffs: list[RoutineDiff] = []
     not_comparable: list[str] = []
     other_kinds = sorted((set(before) | set(after)) - {"table", "view"})
@@ -265,8 +267,10 @@ def build_changes(
         table_diffs=tuple(table_diffs),
         view_diffs=tuple(view_diffs),
         routine_diffs=tuple(sorted(routine_diffs, key=lambda r: (sort_key(r.routine_name), r.routine_type))),
-        not_compared=tuple(NotCompared("DEFINITION_UNAVAILABLE", name) for name in not_comparable),
+        not_compared=tuple(NotCompared("DEFINITION_UNAVAILABLE", name) for name in [*unread, *not_comparable]),
     )
+    if unread:
+        notices.append(tr.t("doc_md.changes.notice.defaults", names=", ".join(unread)))
     if not_comparable:
         notices.append(tr.t("doc_md.changes.notice.routines", names=", ".join(not_comparable)))
     changes.notices = notices
@@ -365,8 +369,31 @@ def _column_diffs(old: dict[str, Any], new: dict[str, Any]) -> list[ColumnDiff]:
             ("primary_key", str(key in old_pk), str(key in new_pk)),
             ("default", str(s.get("default") or ""), str(t.get("default") or "")),
         ]
+        if _default_unread(s, t):
+            pairs.pop()
         diffs += [ColumnDiff(str(t["name"]), attribute, a, b) for attribute, a, b in pairs if a != b]
     return diffs
+
+
+def _default_unread(old: dict[str, Any], new: dict[str, Any]) -> bool:
+    """Si alguna de las dos generaciones no pudo leer el DEFAULT (SQL Server sin ``VIEW DEFINITION``).
+
+    Hasta la 10.3.0 se guardaba como si la columna no tuviera: un valor vacío tampoco dice que lo haya ganado.
+    """
+    return any(is_unread(str(column.get("default") or "")) for column in (old, new))
+
+
+def _unread_defaults(before: dict[str, dict[str, Any]], after: dict[str, dict[str, Any]]) -> list[str]:
+    """``tabla.columna`` de los DEFAULT que no se comparan aunque salgan distintos."""
+    names: list[str] = []
+    for table in sorted(before.keys() & after.keys(), key=sort_key):
+        old, new = _columns(before[table]), _columns(after[table])
+        names += [
+            f"{table}.{new[key]['name']}"
+            for key in sorted(old.keys() & new.keys())
+            if old[key].get("default") != new[key].get("default") and _default_unread(old[key], new[key])
+        ]
+    return names
 
 
 def _index_diffs(table: str, old: dict[str, Any], new: dict[str, Any]) -> list[IndexDiff]:

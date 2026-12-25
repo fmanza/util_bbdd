@@ -158,6 +158,7 @@
   "changes.notice.not_compared_previous": "Objects of type \"{key}\" are not compared: they were not documented in the previous generation.",
   "changes.notice.not_compared_current": "Objects of type \"{key}\" are not compared: they were not documented in the current generation.",
   "changes.notice.filters": "The two generations have different table filters: only tables and views included by both are compared.",
+  "changes.notice.defaults": "It is not known whether these default values have changed, because one of the two runs could not read them: {names}.",
   "changes.notice.routines": "It is not known whether these routines have changed, because the previous generation did not store their data separately: {names}.",
   "changes.summary": "Summary",
   "changes.none": "No schema changes.",

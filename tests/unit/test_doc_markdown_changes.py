@@ -23,7 +23,7 @@ from util_bbdd.doc.infrastructure.renderers.markdown._changes import Changes, Pr
 from util_bbdd.doc.infrastructure.renderers.markdown._front_matter import ObjectRecords
 from util_bbdd.exceptions import DocumentationConfigError
 from util_bbdd.managers import SyncDatabaseManager
-from util_bbdd.metadata.model import Kind, RoutineMeta, SchemaSnapshot
+from util_bbdd.metadata.model import UNKNOWN_EXPRESSION, Kind, RoutineMeta, SchemaSnapshot
 
 pytestmark = pytest.mark.unit
 
@@ -261,6 +261,41 @@ def test_routines_of_an_old_catalog_without_their_own_data_are_not_compared(sign
     assert [(n.code, n.object_name) for n in changes.diff.not_compared] == [("DEFINITION_UNAVAILABLE", "f(a integer)")]
     assert len(changes.notices) == 1
     assert "f(a integer)" in changes.notices[0]
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "changed", "unread"),
+    [
+        (None, UNKNOWN_EXPRESSION, [], ["t.c"]),  # hasta la 10.3.0, sin permiso se guardaba como si no hubiera
+        ("((1))", UNKNOWN_EXPRESSION, [], ["t.c"]),
+        (UNKNOWN_EXPRESSION, "((1))", [], ["t.c"]),
+        (UNKNOWN_EXPRESSION, UNKNOWN_EXPRESSION, [], []),
+        (None, "((1))", ["default"], []),
+    ],
+)
+def test_defaults_that_could_not_be_read_are_not_changes(
+    before: str | None, after: str, changed: list[str], unread: list[str]
+) -> None:
+    """META-1: SQL Server sin ``VIEW DEFINITION`` en una de las dos generaciones."""
+
+    def record(default: str | None) -> dict[str, Any]:
+        column = {"name": "c", "ordinal": 1, "type": "int", "nullable": True, "default": default}
+        return {"kind": "table", "name": "t", "columns": [column], "hash": f"sha256:{default}"}
+
+    selection = {"tables": True}
+    old = {"engine": "sqlserver", "schema": "dbo", "selection": selection, "objects": [record(before)]}
+    changes = build_changes(
+        PreviousCatalog(old, "sha256:x"),
+        [CatalogEntry(record(after), "tables/t.md")],
+        engine="sqlserver",
+        schema="dbo",
+        database="db",
+        selection=selection,
+    )
+
+    assert [c.attribute for table in changes.diff.table_diffs for c in table.column_diffs] == changed
+    assert [n.object_name for n in changes.diff.not_compared] == unread
+    assert len(changes.notices) == len(unread)
 
 
 def test_without_previous_there_are_no_changes_files(sqlite_db: Path, tmp_path: Path) -> None:
