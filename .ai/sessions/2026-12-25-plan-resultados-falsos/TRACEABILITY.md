@@ -1,7 +1,7 @@
 # TRAZABILIDAD
 
 - id: 2026-12-25-plan-resultados-falsos
-- rama: `fix/resultados-falsos-10-4-0`, desde `d2352987` (10.3.0)
+- rama: `fix/resultados-falsos-10-4-0`, desde `d2352987` (10.3.0; PR #71)
 - skill: hotfix
 - fase: VERSION (10.4.0)
 
