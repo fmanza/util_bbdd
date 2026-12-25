@@ -15,7 +15,7 @@ from util_bbdd.comparar._ddl import DdlNormalizer
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from util_bbdd.comparar.models import SchemaDiff
+    from util_bbdd.comparar.models import NotCompared, SchemaDiff
 
 StatusLabel = Literal["added", "removed", "modified"]
 
@@ -155,9 +155,14 @@ def definition_texts(source: str, target: str, clean: Callable[[str], str]) -> t
 def not_compared_texts(diff: SchemaDiff, translator: Translator | None = None) -> list[str]:
     """Lo que no se ha podido comparar (``SchemaDiff.not_compared``), una línea por elemento (9.8.0)."""
     tr = translator or Translator()
+
+    def key(note: NotCompared) -> str:
+        unnamed = note.code == "OBJECTS_NOT_VISIBLE" and not note.object_name
+        return f"comparar.not_compared.{note.code}{'_UNNAMED' if unnamed else ''}"
+
     return [
         " ".join(
-            tr.t(f"comparar.not_compared.{n.code}", object=n.object_name, detail=n.detail).splitlines()
+            tr.t(key(n), object=n.object_name, detail=n.detail).splitlines()
         )  # un nombre con saltos de línea no puede salirse de su línea (en el script SQL, del comentario)
         for n in diff.not_compared
     ]

@@ -29,6 +29,16 @@ CHECK_TEXT: Final = f"ISNULL(ck.definition, {_UNKNOWN})"
 DEFAULT_OR_NULL: Final = f"CASE WHEN {HAS_DEFAULT} THEN {DEFAULT_TEXT} END"
 COMPUTED_OR_NULL: Final = f"CASE WHEN {IS_COMPUTED} THEN {COMPUTED_TEXT} END"
 
+#: Columnas de una tabla con DEFAULT (``NULL``) o calculadas (``is_persisted``) cuyo texto no se puede leer
+UNREAD_COLUMNS_SQL: Final = (
+    "SELECT c.name, CASE WHEN c.is_computed = 1 THEN CAST(cc.is_persisted AS INT) END FROM sys.columns c "
+    "JOIN sys.objects o ON o.object_id = c.object_id JOIN sys.schemas s ON s.schema_id = o.schema_id "
+    "LEFT JOIN sys.default_constraints dc ON dc.object_id = c.default_object_id "
+    "LEFT JOIN sys.computed_columns cc ON cc.object_id = c.object_id AND cc.column_id = c.column_id "
+    "WHERE s.name = COALESCE(:schema, SCHEMA_NAME()) AND o.name = :table "
+    f"AND (({HAS_DEFAULT} AND dc.definition IS NULL) OR ({IS_COMPUTED} AND cc.definition IS NULL))"
+)
+
 
 def filter_or_null(alias: str) -> str:
     """Condición del índice ``alias`` (``sys.indexes``); ``NULL`` si no es filtrado."""
@@ -43,5 +53,6 @@ __all__: list[str] = [
     "DEFAULT_TEXT",
     "HAS_DEFAULT",
     "IS_COMPUTED",
+    "UNREAD_COLUMNS_SQL",
     "filter_or_null",
 ]

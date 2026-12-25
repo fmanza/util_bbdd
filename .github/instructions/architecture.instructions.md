@@ -113,7 +113,7 @@ class SchemaComparator:
 - SQL de catálogo por tipo de objeto → `metadata/<motor>/catalog.py` (`CatalogDialect`, registrado en
   `metadata/catalog_registry.py`), siempre con bind parameters `:nombre`.
 - Consultas puntuales → `metadata/facts.py`; DDL → `metadata/ddl.py`; inventario de almacenamiento →
-  `metadata/storage.py`; tipos y objetos de SQLAlchemy por lotes → `metadata/reflection.py`.
+  `metadata/storage.py`; qué ve el usuario → `metadata/visibility.py`; tipos y objetos de SQLAlchemy por lotes → `metadata/reflection.py`.
 - Excepciones registradas (ADR-003 § Excepciones): configuración de servidor o sesión y SQL **emitido** (el que ejecuta
   el destino, p. ej. el script de nivelación de `comparar`).
 - Guarda: `tests/unit/test_architecture_metadata_rules.py` (falla con SQL de catálogo o `Inspector` fuera de

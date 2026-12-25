@@ -185,6 +185,9 @@ def test_views_and_routines_differences(case: tuple[Case, Engine]) -> None:
         assert "1" in added.source_definition  # la definición viaja al informe
     # Una consulta de definiciones de vistas por lado (antes, una por vista y lado)
     view_queries = [
-        s for s in statements if "definition" in s.lower() or "all_views" in s.lower() or "sql_modules" in s.lower()
+        s
+        for s in statements
+        if ("definition" in s.lower() or "all_views" in s.lower() or "sql_modules" in s.lower())
+        and "'VIEW DEFINITION'" not in s  # las que preguntan por el permiso (10.5.0)
     ]
     assert len(view_queries) <= 4, view_queries

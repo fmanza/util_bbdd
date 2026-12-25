@@ -15,12 +15,13 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
+import pandas as pd
 import pytest
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 
-from util_bbdd import AsyncDatabaseManager, MigrationPlanner, SchemaComparator, SyncDatabaseManager
+from util_bbdd import AsyncDatabaseManager, BulkCrud, MigrationPlanner, SchemaComparator, SyncDatabaseManager
 from util_bbdd.comparar import SchemaDiff
 from util_bbdd.comparar.reporters import SqlDiffReporter
 from util_bbdd.metadata.model import UNKNOWN_EXPRESSION, Kind, SchemaSnapshot
@@ -100,6 +101,7 @@ def params() -> Iterator[dict[str, dict[str, Any]]]:
                 f"CREATE USER {LOGIN} FOR LOGIN {LOGIN}",
                 f"GRANT SELECT ON SCHEMA::{SCHEMA} TO {LOGIN}",
                 f"GRANT SELECT ON SCHEMA::{OTHER} TO {LOGIN}",
+                f"GRANT INSERT ON SCHEMA::{SCHEMA} TO {LOGIN}",
             ):
                 conn.exec_driver_sql(statement)
         yield {"admin": admin, "reader": {**admin, "user": LOGIN, "password": password}}
@@ -236,3 +238,31 @@ def test_migration_read_by_the_reader_warns(params: dict[str, dict[str, Any]]) -
     } <= {w.code for w in plan.warnings}
     executable = [line for line in plan.emit_ddl().splitlines() if not line.lstrip().startswith("--")]
     assert UNKNOWN_EXPRESSION not in "\n".join(executable)
+
+
+@pytest.mark.parametrize("user", ["admin", "reader"])
+def test_bulk_knows_which_columns_the_database_fills(params: dict[str, dict[str, Any]], user: str) -> None:
+    """10.5.0: ``preview`` pedía las columnas con DEFAULT, y el INSERT enviaba las calculadas (error 271)."""
+    url = make_url(os.environ[ENV]).set(username=params[user]["user"], password=params[user]["password"])
+    engine = create_engine(url)
+    crud = BulkCrud(engine)
+    try:
+        columns = crud.reflect_table(f"{SCHEMA}.orders").columns
+        assert {c.name for c in columns if c.computed is not None} == {"total", "fixed"}
+        assert {c.name for c in columns if c.server_default is not None and c.computed is None and not c.identity} == {
+            "price",
+            "created",
+            "bound",
+        }
+        assert columns["fixed"].computed is not None
+        assert columns["fixed"].computed.persisted
+
+        assert crud.preview(pd.DataFrame({"qty": [1]}), f"{SCHEMA}.orders", operation="insert").ok
+        crud.bulk_insert_from_df(pd.DataFrame({"qty": [4], "total": [0], "fixed": [0]}), f"{SCHEMA}.orders")
+        with engine.begin() as conn:
+            row = conn.execute(text(f"SELECT price, total, fixed, bound FROM {SCHEMA}.orders WHERE qty = 4")).one()
+        assert tuple(map(float, row)) == (1.5, 6.0, 8.0, 7.0)
+    finally:
+        engine.dispose()
+        with create_engine(os.environ[ENV]).begin() as conn:  # el lector no puede borrar
+            conn.execute(text(f"DELETE FROM {SCHEMA}.orders"))

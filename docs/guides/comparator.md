@@ -68,12 +68,33 @@ for nota in diff.not_compared:
 | `EXPRESSIONS_OTHER_ENGINE` | Motores distintos: de los `CHECK`, columnas calculadas e índices con expresiones solo se mira si existen |
 | `EXPRESSIONS_OTHER_VERSION` | Versiones distintas del mismo motor: la diferencia puede ser solo de escritura; el script no la aplica |
 | `DETAILS_UNAVAILABLE` | No se ha podido leer parte del catálogo en algún lado (permisos): se compara lo que da la lectura básica |
-| `DEFINITION_UNAVAILABLE` | Está en los dos lados, pero en al menos uno no se puede leer su definición: vista, rutina, columna calculada y, desde 10.4.0, `DEFAULT`, `CHECK` y condición de un índice de SQL Server. Pasa sin permiso `VIEW DEFINITION`: concédelo en los dos lados para comparar todo |
+| `DEFINITION_UNAVAILABLE` | Está en los dos lados, pero en al menos uno no se puede leer su definición: vista, rutina, columna calculada y, desde 10.4.0, `DEFAULT`, `CHECK` y condición de un índice de SQL Server. Pasa sin permiso `VIEW DEFINITION`: concédelo en los dos lados para comparar todo. Desde 10.5.0, también una clave foránea hacia una tabla que el usuario no ve (SQL Server y Oracle) o cuyas acciones no puede leer (MariaDB con solo `SELECT`), y una tabla de la que no ve todas las columnas (MySQL y MariaDB), que no se compara |
 | `ROUTINES_UNAVAILABLE` | El motor no lista rutinas o no se han podido leer |
+| `OBJECTS_NOT_VISIBLE` | El usuario de uno de los lados no tiene permisos para ver todas las tablas (`TABLES`), vistas (`VIEWS`) o rutinas (`ROUTINES`). `object_name` lleva las que solo salen en un lado: no se sabe si faltan o si no las ve. Vacío si no hay ninguna (10.5.0) |
+
+#### Permisos para compararlo todo
+
+Sin permiso sobre un objeto, el catálogo no da error: no lo enseña. Desde 10.5.0, lo que solo está en un lado cuenta como
+diferencia únicamente si el usuario del otro lado puede verlo todo. Hasta 10.4.0 salía como eliminado, con su `DROP` en el script.
+
+| Motor | Tablas y vistas | Rutinas |
+|---|---|---|
+| SQL Server | `GRANT SELECT ON SCHEMA::dbo TO usuario` | `GRANT VIEW DEFINITION ON SCHEMA::dbo TO usuario`: `db_datareader` no basta |
+| MySQL, MariaDB | `GRANT SELECT ON base.* TO usuario`. En MariaDB, también `REFERENCES`: sin él no se leen las acciones de las claves foráneas | `GRANT EXECUTE ON base.* TO usuario`. Para leer también su código: `SHOW_ROUTINE` en MySQL, `SHOW CREATE ROUTINE` en MariaDB 11.3 o posterior |
+| Oracle | Ser el dueño del schema o tener `SELECT ANY TABLE`; desde la 23 basta `SELECT ANY TABLE ON SCHEMA …` | Ser el dueño o tener `EXECUTE ANY PROCEDURE`; desde la 23, también `ON SCHEMA …` |
+| PostgreSQL, SQLite | Ninguno | Ninguno |
+
+En Oracle, un `SELECT` concedido tabla a tabla no basta, aunque sea sobre todas: no se puede saber si hay más.
+En SQL Server, un `DENY` sobre un objeto que el usuario no ve deja la lista incompleta, esté en el schema que esté. Un
+`DENY VIEW DEFINITION` en la base o en el servidor lo oculta todo, aunque el usuario pueda leer las tablas. `EXECUTE` no
+enseña las funciones que devuelven tablas.
+
+Límite conocido: si el usuario entra en SQL Server por un grupo de Windows, ese `DENY VIEW DEFINITION` no se detecta, y lo que
+oculta puede salir como eliminado.
 
 Lo que no se ha podido leer sale en el script como `<expresión>`, en sentencias comentadas que hay que completar a mano. Con
 ellas se comentan las que las necesitan (un índice, un `CHECK`, una clave foránea, otra columna calculada, una vista o una rutina): el script no los quita si no
-puede volver a crearlos. Lo que solo está en el destino sí se quita, como siempre.
+puede volver a crearlos. Lo que solo está en el destino sí se quita, si el usuario del origen puede verlo todo (10.5.0).
 
 ### Paso 4 — Generar reportes
 

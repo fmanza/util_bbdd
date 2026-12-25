@@ -7,6 +7,33 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [10.5.0] - 2026-12-25
+
+MINOR. `comparar` ya no da por eliminado lo que el usuario no tiene permiso para ver. Sin cambios en las firmas de la API.
+
+### Cambios de comportamiento
+
+- **`comparar` con un usuario que no lo ve todo** (SQL Server, Oracle, MySQL y MariaDB): las tablas, vistas y rutinas que solo salen
+  en un lado ya no son diferencias si el usuario del otro no tiene permisos para verlas todas. Van a `not_compared` con el código nuevo
+  `OBJECTS_NOT_VISIBLE`. En Oracle le pasa a cualquier usuario con `SELECT` concedido tabla a tabla. Los permisos que hacen falta están
+  en la guía de comparación.
+- **`SchemaDiff` guardado como JSON**: las versiones anteriores no leen uno que lleve el código nuevo.
+
+### Added
+
+- `util_bbdd.metadata.visibility.schema_visibility(inspector, schema)`: si el usuario ve todas las tablas y rutinas de un schema.
+
+### Fixed
+
+- **`comparar` con MySQL y MariaDB**: una tabla de la que el usuario no ve todas las columnas (permiso por columnas) ya no
+  se compara; antes el script las quitaba. En MariaDB, con solo `SELECT`, una clave foránea con `ON DELETE` u `ON UPDATE` ya no sale como
+  modificada.
+- **`comparar` escribía el `DROP` de objetos que existen**: los que el usuario del origen no podía ver. Pasaba con las rutinas y un
+  usuario `db_datareader` de SQL Server, y con tablas, vistas y claves foráneas si solo tenía permiso sobre algunas tablas.
+  **Si has generado un script con un usuario limitado, revísalo antes de ejecutarlo.**
+- **`BulkCrud` en SQL Server sin permiso `VIEW DEFINITION`**: `preview` ya no pide las columnas con `DEFAULT`, y la carga ya no envía las
+  calculadas (error 271).
+
 ## [10.4.0] - 2026-12-25
 
 MINOR. Corrige casos en los que la librería daba un resultado falso sin avisar. Sin cambios en las firmas de la API.

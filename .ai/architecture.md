@@ -73,6 +73,7 @@
 │    ├── catalog_registry.py         # CatalogDialect por motor
 │    ├── reflection.py               # SQLAlchemy por lotes (comparar, dump, bulk)
 │    ├── facts.py / ddl.py / storage.py  # consultas puntuales, DDL, inventario de almacenamiento
+│    ├── visibility.py               # qué objetos de un schema ve el usuario (10.5.0)
 │    ├── contracts.py                # MetadataSource, CatalogDialect, Sync/AsyncMetadataProvider
 │    └── hsqldb/ mariadb/ oracle/ postgresql/ sqlite/ sqlserver/
 │        └── catalog.py              # ← SQL de catálogo del motor (único punto canónico de introspección)
