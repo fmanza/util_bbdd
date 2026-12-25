@@ -513,8 +513,8 @@ class DocumentationSession:
         if extension is None:
             return output_dir
 
-        output_base: Path = output_dir / self.output_policy.get_output_base_filename(self.fichero_salida)
-        return output_base.with_suffix(extension)
+        # Se añade, no se sustituye: with_suffix cortaría «informe v1.2» en «informe v1»
+        return output_dir / f"{self.output_policy.get_output_base_filename(self.fichero_salida)}{extension}"
 
 
 class DocumentationOutputPlanner:
