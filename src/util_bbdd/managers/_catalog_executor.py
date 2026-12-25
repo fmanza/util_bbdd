@@ -157,9 +157,16 @@ def _has_unicode_error_in_chain(exc: BaseException) -> bool:
 def _keeps_user_transaction(connection: Any, idle_before: bool) -> bool:
     """Si, tras un error de lectura, sigue abierta y utilizable una transacción anterior: es del usuario y no se deshace.
 
-    Si no se sabe el estado (SQL Server), se deshace: la conexión tiene que quedar usable.
+    Si no se sabe el estado (SQL Server, o una conexión ya cerrada, que falla al preguntarlo), se deshace: la conexión
+    tiene que quedar usable.
     """
-    return not idle_before and _in_transaction(connection) is True and not is_aborted(connection)
+    if idle_before:
+        return False
+    try:
+        return _in_transaction(connection) is True and not is_aborted(connection)
+    except Exception as exc:
+        logger.debug(f"No se pudo leer el estado de la transacción (continuando): {exc}")
+        return False
 
 
 def _rollback(connection: Any) -> None:

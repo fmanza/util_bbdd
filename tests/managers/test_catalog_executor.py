@@ -209,7 +209,7 @@ class TestManagerCatalogExecutorAdaptive:
         cls.assert_called_once()
 
     def test_charset_diagnosis_is_reused_with_one_executor_per_read(self) -> None:
-        """COR-09: cada lectura usa su conexión; solo se comparte el diagnóstico, que se hace una vez."""
+        """El diagnóstico (8 consultas) se hace una vez, aunque cada lectura tenga su ejecutor y su conexión."""
         connections = [self._mariadb_conn(), self._mariadb_conn()]
         executor = ManagerCatalogExecutor(Mock(side_effect=connections), Mock())
         used: list[object] = []

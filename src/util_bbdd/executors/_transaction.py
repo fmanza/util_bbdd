@@ -14,6 +14,8 @@ _PG_IN_TRANSACTION: Final[int] = 2  # TransactionStatus.INTRANS de psycopg (3 es
 #: Solo hay transacción asignada si se ha escrito o bloqueado algo: leer no la asigna. Una fila, o ninguna.
 _PG_HAS_WRITTEN: Final[str] = "SELECT 1 WHERE txid_current_if_assigned() IS NOT NULL"
 
+_PG_10: Final[int] = 100000  # primera versión con txid_current_if_assigned()
+
 PENDING_CHANGES_CODE: Final[str] = "READ_ONLY_PENDING_CHANGES"
 
 
@@ -73,8 +75,9 @@ def has_pending_changes(connection: Any) -> bool:
 
     No basta con que haya transacción: en PostgreSQL y MariaDB la abre un simple ``SELECT``. PostgreSQL dice si se ha
     escrito algo; los drivers de SQLite, Oracle y MySQL (PyMySQL, aiomysql) solo la marcan con una escritura o si se abre
-    a mano, y asyncpg, si se abre a mano. MariaDB Connector no distingue leer de escribir y SQL Server no informa:
-    ahí devuelve ``False``.
+    a mano, y asyncpg, si se abre a mano. Devuelve ``False`` cuando no se puede saber: MariaDB Connector no distingue leer
+    de escribir, SQL Server no informa, PostgreSQL 9.6 no tiene la función, y PyMySQL y aiomysql no se enteran de una
+    escritura que devuelve filas (``INSERT … RETURNING``).
     """
     if in_transaction(connection) is not True:
         return False
@@ -83,7 +86,10 @@ def has_pending_changes(connection: Any) -> bool:
         return False
     if root not in ("psycopg", "psycopg2"):
         return True
-    if getattr(getattr(connection, "info", None), "transaction_status", None) != _PG_IN_TRANSACTION:
+    info = getattr(connection, "info", None)
+    if getattr(info, "transaction_status", None) != _PG_IN_TRANSACTION:
+        return False
+    if getattr(info, "server_version", _PG_10) < _PG_10:
         return False
     cursor = connection.cursor()
     try:

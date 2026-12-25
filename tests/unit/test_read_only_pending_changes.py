@@ -89,8 +89,8 @@ def test_a_timeout_before_starting_does_not_roll_back() -> None:
 class _Postgresql:
     """psycopg: ``status`` es su ``TransactionStatus``; ``written``, si ``txid_current_if_assigned()`` tiene valor."""
 
-    def __init__(self, status: int, *, written: bool = False) -> None:
-        self.info = SimpleNamespace(transaction_status=status)
+    def __init__(self, status: int, *, written: bool = False, version: int = 170000) -> None:
+        self.info = SimpleNamespace(transaction_status=status, server_version=version)
         self._written = written
         self.executed: list[str] = []
         self.rollbacks = 0
@@ -141,6 +141,14 @@ def test_other_drivers(driver: str, state: dict[str, Any], pending: bool) -> Non
     connection = type("Connection", (), {"__module__": driver, **state})()
 
     assert has_pending_changes(connection) is pending
+
+
+def test_postgresql_9_6_is_not_asked() -> None:
+    """``txid_current_if_assigned()`` es de la 10: preguntarlo anularía la transacción del usuario."""
+    connection = _Postgresql(2, written=True, version=90624)
+
+    assert has_pending_changes(connection) is False
+    assert connection.executed == []
 
 
 def test_asyncpg_rejects_inside_a_transaction_of_the_user() -> None:
@@ -211,3 +219,30 @@ def test_a_failed_catalog_read_ends_an_aborted_transaction(status: int, rollback
         executor.fetch_all("SELECT * FROM missing", {})
 
     assert connection.rollbacks == rollbacks
+
+
+def test_a_failed_catalog_read_reports_its_error_if_the_connection_is_closed() -> None:
+    """Una conexión cerrada falla también al preguntarle por su transacción: ese error tapaba el de la lectura."""
+
+    class _Closed(_Postgresql):
+        closed = False
+
+        @property
+        def info(self) -> Any:
+            if self.closed:
+                raise ValueError("no active connection")
+            return SimpleNamespace(transaction_status=2)
+
+        @info.setter
+        def info(self, _value: Any) -> None:
+            return None
+
+        def cursor(self) -> Any:
+            self.closed = True
+            raise RuntimeError("conexión perdida")
+
+    _Closed.__module__ = "psycopg"
+    executor = ManagerCatalogExecutor(lambda: _Closed(2), lambda _c: None)
+
+    with pytest.raises(MetadataError, match="conexión perdida"):
+        executor.fetch_all("SELECT 1", {})
