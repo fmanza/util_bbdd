@@ -19,6 +19,7 @@ from util_bbdd._core.exceptions import InvalidArgumentError
 
 from .._core.exceptions import DatabaseException, MetadataError
 from ..async_utils import maybe_await
+from ..executors._transaction import driver_root as _driver_root, in_transaction as _in_transaction, is_aborted
 from ..metadata._adaptive_executor import AdaptiveCatalogExecutor, inject_convert, select_strategy
 from ..metadata._charset_detection import adiagnose
 from ..metadata._paramstyle import ParamStyle, to_driver
@@ -32,16 +33,6 @@ from ..metadata.source import DbapiCatalogExecutor
 _ADAPTIVE_DRIVERS: frozenset[str] = frozenset({"mariadb", "pymysql"})
 #: Drivers async de la familia MariaDB/MySQL: diagnóstico de charset y CONVERT si el diagnóstico lo pide.
 _ASYNC_ADAPTIVE_DRIVERS: frozenset[str] = frozenset({"aiomysql"})
-
-
-def _driver_root(connection: Any) -> str:
-    """Módulo raíz del driver de ``connection``, desenvolviendo el proxy de un pool de SQLAlchemy (MySQL con pool)."""
-    root = type(connection).__module__.split(".")[0]
-    if root == "sqlalchemy":
-        wrapped = getattr(connection, "dbapi_connection", None)
-        if wrapped is not None and wrapped is not connection:
-            return _driver_root(wrapped)
-    return root
 
 
 _KNOWN_STYLES: dict[str, ParamStyle] = {
@@ -163,43 +154,12 @@ def _has_unicode_error_in_chain(exc: BaseException) -> bool:
     return False
 
 
-_SERVER_STATUS_IN_TRANS: int = 0x0001  # protocolo MySQL/MariaDB: SERVER_STATUS_IN_TRANS
+def _keeps_user_transaction(connection: Any, idle_before: bool) -> bool:
+    """Si, tras un error de lectura, sigue abierta y utilizable una transacción anterior: es del usuario y no se deshace.
 
-
-def _in_transaction(connection: Any) -> bool | None:
-    """Si la conexión tiene una transacción abierta; ``None`` si el driver no permite saberlo.
-
-    psycopg 3 (``info.transaction_status``), psycopg2 (``get_transaction_status()``), python-oracledb
-    (``transaction_in_progress``), sqlite3/aiosqlite (``in_transaction``), asyncpg (``is_in_transaction()``) y
-    PyMySQL/aiomysql (``server_status``). El resto (pyodbc, pymssql, jaydebeapi…) devuelve ``None``.
-
-    SQL Server (H1-MS, v0.42.1): pymssql, pyodbc, aioodbc y mssql-python tienen ``@@TRANCOUNT = 1`` desde que
-    conectan, así que ``@@TRANCOUNT`` tampoco distingue una transacción del usuario; no se hace ``rollback``. Con READ
-    COMMITTED la lectura no retiene bloqueos y el DDL de otra sesión se ve tras ``clear_cache()``
-    (``test_catalog_transaction_end.py``).
+    Si no se sabe el estado (SQL Server), se deshace: la conexión tiene que quedar usable.
     """
-    # Solo valores int/bool reales: un atributo con otro tipo (p. ej. un Mock) no informa del estado.
-    status = getattr(getattr(connection, "info", None), "transaction_status", None)
-    if isinstance(status, int):
-        return status != 0  # TransactionStatus.IDLE (IntEnum)
-    get_status = getattr(connection, "get_transaction_status", None)
-    if callable(get_status):
-        value = get_status()
-        if isinstance(value, int):
-            return value != 0  # TRANSACTION_STATUS_IDLE
-    for attribute in ("transaction_in_progress", "in_transaction"):
-        value = getattr(connection, attribute, None)
-        if isinstance(value, bool):
-            return value
-    is_in_transaction = getattr(connection, "is_in_transaction", None)
-    if callable(is_in_transaction):
-        value = is_in_transaction()
-        if isinstance(value, bool):
-            return value
-    server_status = getattr(connection, "server_status", None)
-    if isinstance(server_status, int):
-        return bool(server_status & _SERVER_STATUS_IN_TRANS)
-    return None
+    return not idle_before and _in_transaction(connection) is True and not is_aborted(connection)
 
 
 def _rollback(connection: Any) -> None:
@@ -316,7 +276,8 @@ class ManagerCatalogExecutor:
             except DatabaseException:
                 raise
             except SystemError as exc:  # Error específico del driver mariadb (cursor corrupto)
-                _rollback(connection)
+                if not _keeps_user_transaction(connection, idle_before):
+                    _rollback(connection)
                 is_unicode_error = _has_unicode_error_in_chain(exc)
                 # Se conserva el diagnóstico de charset: el ejecutor adaptativo ya cae a CONVERT si la lectura nativa
                 # falla, y repetirlo costaba 8 consultas por reintento.
@@ -334,7 +295,8 @@ class ManagerCatalogExecutor:
                 logger.error(f"SystemError persistente tras {total_attempts} intentos (sin fallback): {exc}")
                 raise MetadataError(_build_system_error_msg(total_attempts, exc, is_unicode_error)) from exc
             except Exception as exc:  # noqa: BLE001 - error del driver
-                _rollback(connection)
+                if not _keeps_user_transaction(connection, idle_before):
+                    _rollback(connection)
                 raise MetadataError(f"Error leyendo el catálogo: {exc}") from exc
             finally:
                 self._releaser(connection)
@@ -420,7 +382,8 @@ class AsyncManagerCatalogExecutor:
             except DatabaseException:
                 raise
             except SystemError as exc:  # Error específico del driver mariadb
-                await _arollback(connection)
+                if not _keeps_user_transaction(connection, idle_before):
+                    await _arollback(connection)
                 is_unicode_error = _has_unicode_error_in_chain(exc)
 
                 if attempt < total_attempts - 1:
@@ -436,7 +399,8 @@ class AsyncManagerCatalogExecutor:
                 logger.error(f"SystemError persistente (async) tras {total_attempts} intentos (sin fallback): {exc}")
                 raise MetadataError(_build_system_error_msg(total_attempts, exc, is_unicode_error)) from exc
             except Exception as exc:  # noqa: BLE001 - ver ManagerCatalogExecutor.fetch_all
-                await _arollback(connection)
+                if not _keeps_user_transaction(connection, idle_before):
+                    await _arollback(connection)
                 raise MetadataError(f"Error leyendo el catálogo: {exc}") from exc
             finally:
                 await self._releaser(connection)
