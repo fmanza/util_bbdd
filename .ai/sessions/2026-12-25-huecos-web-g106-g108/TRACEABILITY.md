@@ -1,7 +1,7 @@
 # TRAZABILIDAD
 
 - id: 2026-12-25-huecos-web-g106-g108
-- rama: feat/huecos-web-g106-g108, desde `v10.2.0`
+- rama: feat/huecos-web-g106-g108, desde `v10.2.0` (PR #69)
 - skill: new-feature
 - fase: VERSION (10.3.0)
 
