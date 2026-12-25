@@ -61,7 +61,8 @@ class SourceSchema:
         self._source_tables: TableMetadata | None = None
         #: Origen con los detalles del catálogo (tipos nativos, CHECK, expresiones de índice) de las tablas que crear.
         self.source: Side | None = None
-        self._source_engine: str = ""
+        #: Motor del origen; vacío si no se sabe.
+        self.engine: str = ""
         #: Tablas cuyas expresiones pueden diferir solo por la versión del motor: sus cambios van comentados.
         self._review_tables: frozenset[str] = frozenset()
 
@@ -72,7 +73,7 @@ class SourceSchema:
         self._idx_cache = {}
         self.col_error_cache = {}
         self.source = Side(self.source_inspector, self._source_schema) if self.source_inspector else None
-        self._source_engine = diff.source_engine or (self.source.engine if self.source else "")
+        self.engine = diff.source_engine or (self.source.engine if self.source else "")
         self._review_tables = frozenset(
             n.object_name for n in diff.not_compared if n.code == "EXPRESSIONS_OTHER_VERSION"
         )
@@ -80,7 +81,7 @@ class SourceSchema:
     @property
     def same_engine(self) -> bool:
         """Si el script se ejecuta en el mismo motor que el origen: sus expresiones y tipos valen tal cual."""
-        return self._source_engine == self._sql.dialect
+        return self.engine == self._sql.dialect
 
     def same_source_schema(self, referred_schema: str | None) -> bool:
         """Si una FK con ``referred_schema`` apunta al schema origen comparado (``None``: el mismo)."""
@@ -259,4 +260,4 @@ class SourceSchema:
     def original(self, raw_ddl: str) -> str:
         """Definición del origen para el script: la original, sin ``DEFINER`` ni el nombre del schema origen (C-5)."""
         schema = self.source.own_schema if self.source else self._source_schema
-        return unqualify(DdlNormalizer.strip_definer(raw_ddl, self._source_engine), schema, self._source_engine)
+        return unqualify(DdlNormalizer.strip_definer(raw_ddl, self.engine), schema, self.engine)

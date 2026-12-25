@@ -111,3 +111,41 @@ def test_a_default_that_only_differs_in_the_schema_of_its_text_is_a_difference(t
     assert [(c.attribute, c.source_value) for c in before.table_diffs[0].column_diffs] == [
         ("default", "'main.example.com'")
     ]
+
+
+# ─── Vistas con comentarios ──────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("ddl", "columns"),
+    [
+        ("-- creada as total\nCREATE VIEW v AS SELECT 1 AS x", ""),
+        ("/* it's */ CREATE VIEW [dbo].[v] (x) /* as SELECT */ WITH SCHEMABINDING -- nota as\nAS SELECT 1 AS x", "(x)"),
+        ("CREATE VIEW v /* total as calculado */ AS SELECT 1 AS x", ""),
+        ("CREATE VIEW v (x, -- (a)\n y) AS SELECT 1 AS x", "(x, -- (a)\n y)"),
+        ('CREATE VIEW "a as b" AS SELECT 1 AS x', ""),
+    ],
+)
+def test_view_header_may_have_comments(ddl: str, columns: str) -> None:
+    assert DdlNormalizer.split_view(ddl, "sqlserver") == (columns, "SELECT 1 AS x")
+
+
+def test_blank_keeps_every_position() -> None:
+    sql = "a 'x''y' /* b\nc */ \"d\" -- e"
+    blank = DdlNormalizer.blank(sql, "oracle")
+    assert len(blank) == len(sql)
+    assert blank.index("\n") == sql.index("\n")
+    assert blank.index('"d"') == sql.index('"d"')
+    assert blank.split() == ["a", '"d"']
+
+
+def test_view_with_comments_is_replaced_and_ends_its_statement(tmp_path: Path) -> None:
+    table = "CREATE TABLE t (id INT)"
+    source = [
+        table,
+        "CREATE VIEW v /* total as calculado */ AS SELECT id FROM t -- fin",
+        "CREATE VIEW w -- total as calculado\nAS SELECT id FROM t",
+    ]
+    before, after = _round_trip(tmp_path, source, [table, "CREATE VIEW w AS SELECT 1 AS id"])
+    assert [v.view_name for v in before.view_diffs] == ["v", "w"]
+    assert not after.has_differences

@@ -40,7 +40,7 @@ class DefinitionSql:
                 la vista.
         """
         original: str = self._src.original(raw_ddl).rstrip(";").rstrip()
-        columns, body = DdlNormalizer.split_view(original)
+        columns, body = DdlNormalizer.split_view(original, self._src.engine)
         if self._src.same_engine and self._sql.dialect in ("sqlserver", "sqlite") and body != original:
             return original
         header = (
@@ -79,11 +79,15 @@ class DefinitionSql:
             return [f"-- {self._sql.t('sql.view_modified_no_definition', view=vd.view_name)}", ""]
 
         modified = vd.status == "modified"
-        create = f"{self._build_view_create_sql(vd.view_name, vd.source_definition, or_replace=modified)};"
+        create = self._build_view_create_sql(vd.view_name, vd.source_definition, or_replace=modified)
         drop = [drop_tpl.format(name=self._sql.quote(vd.view_name))]
         if self._sql.dialect == "sqlserver":  # CREATE VIEW tiene que ser la primera sentencia de su lote (C-7)
-            return [*(drop if modified else []), "GO", create.removesuffix(";"), "GO", ""]
-        return [*(drop if modified and self._sql.dialect == "sqlite" else []), create, ""]
+            return [*(drop if modified else []), "GO", create, "GO", ""]
+        return [
+            *(drop if modified and self._sql.dialect == "sqlite" else []),
+            DdlNormalizer.terminated(create, self._src.engine),
+            "",
+        ]
 
     # ------------------------------------------------------------------
     # Rutinas

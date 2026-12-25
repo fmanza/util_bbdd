@@ -136,6 +136,22 @@ class DdlNormalizer:
         return re.sub(r"\x00(\d+)\x00", lambda m: kept[int(m.group(1))], result)
 
     @staticmethod
+    def blank(sql: str, engine: str = "") -> str:
+        """``sql`` con los literales y comentarios en blanco y cada carácter en su sitio (10.7.0).
+
+        Lo encontrado aquí vale como posición en ``sql``: sirve para buscar una palabra clave que un comentario puede repetir.
+        """
+        return DdlNormalizer.opaque(engine).sub(
+            lambda m: m[0] if DdlNormalizer._is_name(m[0], engine) else re.sub(r"[^\n]", " ", m[0]), sql
+        )
+
+    @staticmethod
+    def terminated(sql: str, engine: str = "") -> str:
+        """``sql`` con su ``;`` final, en otra línea si acaba en un comentario ``--``: dentro de él no se vería (10.7.0)."""
+        comments = (m for m in DdlNormalizer.opaque(engine).finditer(sql) if m[0].startswith(("--", "#")))
+        return f"{sql}\n;" if any(m.end() == len(sql) for m in comments) else f"{sql};"
+
+    @staticmethod
     def strip_definer(raw_ddl: str, engine: str = "") -> str:
         """El DDL sin ``DEFINER=…`` y sin tocar nada más: para el script SQL (9.8.0).
 
@@ -264,15 +280,17 @@ class DdlNormalizer:
     )
 
     @staticmethod
-    def split_view(raw_ddl: str) -> tuple[str, str]:
+    def split_view(raw_ddl: str, engine: str = "") -> tuple[str, str]:
         """``(lista de columnas de la cabecera, cuerpo)`` de una vista, sin cambiar el cuerpo (9.8.0).
 
-        La lista va con sus paréntesis o vacía. Sin cabecera ``CREATE … VIEW``, todo es cuerpo.
+        La lista va con sus paréntesis o vacía. Sin cabecera ``CREATE … VIEW``, todo es cuerpo. La cabecera puede llevar
+        comentarios, también antes de ``CREATE`` (10.7.0).
         """
-        match = DdlNormalizer._VIEW_HEADER.match(raw_ddl)
+        match = DdlNormalizer._VIEW_HEADER.match(DdlNormalizer.blank(raw_ddl, engine))
         if match is None:
             return "", raw_ddl.strip().rstrip(";").rstrip()
-        return match.group(1) or "", raw_ddl[match.end() :].strip().rstrip(";").rstrip()
+        columns = raw_ddl[match.start(1) : match.end(1)] if match.group(1) else ""
+        return columns, raw_ddl[match.end() :].strip().rstrip(";").rstrip()
 
     @staticmethod
     def extract_view_body(raw_ddl: str) -> str:
