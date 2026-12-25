@@ -9,7 +9,6 @@ import threading
 import time
 
 from collections.abc import Callable, Collection
-from contextlib import nullcontext
 from functools import partial
 from pathlib import Path
 from types import TracebackType
@@ -39,7 +38,7 @@ from .._drivers import (
     validate_db_type,
 )
 from ..connection._advisory import Purpose
-from ..connection.close import parse_close_timeout
+from ..connection.close import DEFAULT_CLOSE_TIMEOUT_SECONDS, parse_close_timeout
 from ..connection.factory import ConnectionFactory
 from ..connection.params import ConnectionParamsManager
 from ..connection.performance_advisor import EngineReadinessAdvisor, EngineReadinessReport
@@ -330,9 +329,7 @@ class SyncDatabaseManager(SyncCatalogFacade, DatabaseManagerSharedMixin):
         effective_timeout: float | None = (
             self._default_close_timeout_seconds if timeout_seconds is None else timeout_seconds
         )
-        with getattr(self, "_engine_lock", nullcontext()):  # sin __init__ (tests), no hay cerrojo
-            engine: Engine | None = getattr(self, "_sqlalchemy_engine", None)
-            self._sqlalchemy_engine = None
+        engine = self._detach_engine(effective_timeout)
         # En la finalización del intérprete (close() desde __del__) no se cierran las conexiones del driver: no es
         # fiable (MariaDB: InterfaceError «Invalid connection or not connected») y el proceso las libera al salir.
         dispose_engine = None if engine is None else partial(engine.dispose, close=not sys.is_finalizing())
@@ -367,6 +364,25 @@ class SyncDatabaseManager(SyncCatalogFacade, DatabaseManagerSharedMixin):
         finally:
             if pool is not None and not getattr(pool, "_closed", True):
                 self.pool_connection = pool  # el cierre falló y se puede repetir
+
+    def _detach_engine(self, timeout_seconds: float | None) -> Engine | None:
+        """Retira el Engine para cerrarlo.
+
+        Si otro hilo lo está creando, espera como mucho ``timeout_seconds`` (10 s si no tiene límite); pasado ese plazo,
+        lo cierra el hilo que lo crea.
+        """
+        lock = getattr(self, "_engine_lock", None)  # sin __init__ (tests), no hay cerrojo
+        limit = DEFAULT_CLOSE_TIMEOUT_SECONDS if timeout_seconds is None else max(timeout_seconds, 0)
+        in_turn = lock is not None and lock.acquire(timeout=limit)
+        try:
+            if lock is not None and not in_turn:
+                self._engine_opening.discard()  # antes de leer: get_sqlalchemy_engine() lo mira después de guardarlo
+            engine: Engine | None = getattr(self, "_sqlalchemy_engine", None)
+            self._sqlalchemy_engine = None
+            return engine
+        finally:
+            if lock is not None and in_turn:
+                lock.release()
 
     def _get_sync_query_executor(self) -> SyncQueryExecutor:
         """Obtiene el ejecutor sync garantizando inicialización."""
@@ -963,7 +979,13 @@ class SyncDatabaseManager(SyncCatalogFacade, DatabaseManagerSharedMixin):
                         self.database,
                         sql_server_driver=self.sql_server_driver,
                     )
-                self._sqlalchemy_engine = engine
+                    self._sqlalchemy_engine = engine
+                    if attempt.discarded:
+                        self._sqlalchemy_engine = None
+                        engine.dispose()
+                        raise DatabaseOperationError(
+                            "El manager se cerró mientras se creaba el Engine", operation="INIT", db_type=self.db_type
+                        )
         return engine
 
     def get_engine_readiness(self, *, locale: str = "es", purpose: Purpose | None = None) -> EngineReadinessReport:

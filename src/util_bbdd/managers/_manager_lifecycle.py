@@ -14,12 +14,13 @@ from ..connection.close import AsyncCloseMode, run_close_operation_sync
 
 
 class OpenAttempt:
-    """Intento de abrir un recurso (pool, conexión o Engine): su error, si falló."""
+    """Intento de abrir un recurso (pool, conexión o Engine): su error, si falló, y si ``close()`` dejó de esperarlo."""
 
-    __slots__ = ("error",)
+    __slots__ = ("discarded", "error")
 
     def __init__(self) -> None:
         self.error: Exception | None = None
+        self.discarded: bool = False
 
 
 class SharedOpening:
@@ -35,6 +36,11 @@ class SharedOpening:
     def join(self) -> OpenAttempt:
         """Intento en curso, o el siguiente si no hay ninguno."""
         return self._current
+
+    def discard(self) -> None:
+        """``close()`` no espera más: quien está abriendo tiene que cerrar lo que obtenga y lanzar un error."""
+        self._current.discarded = True
+        self._current = OpenAttempt()
 
     @contextmanager
     def run(self, attempt: OpenAttempt) -> Iterator[None]:
@@ -290,13 +296,6 @@ async def close_async_resources(
     active_logger: logging.Logger = logger or logging.getLogger(__name__)
     close_errors: list[Exception] = []
 
-    if engine is not None:
-        try:
-            await engine.dispose()
-        except Exception as error:
-            close_errors.append(error)
-            active_logger.error(f"[{db_type}] Error cerrando el Engine: {error}", exc_info=True)
-
     if pool_connection is not None:
         try:
             await maybe_await(pool_connection.close(mode=close_mode))
@@ -310,6 +309,14 @@ async def close_async_resources(
         except Exception as error:
             close_errors.append(error)
             active_logger.error(f"[{db_type}] Error cerrando conexión: {error}", exc_info=True)
+
+    # El último: si se cancela aquí, el pool y la conexión ya están cerrados, y ``dispose()`` se puede repetir.
+    if engine is not None:
+        try:
+            await engine.dispose()
+        except Exception as error:
+            close_errors.append(error)
+            active_logger.error(f"[{db_type}] Error cerrando el Engine: {error}", exc_info=True)
 
     if close_errors:
         error_details: str = " | ".join(str(error) for error in close_errors)

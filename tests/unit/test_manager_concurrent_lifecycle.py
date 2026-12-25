@@ -15,7 +15,7 @@ import pytest
 
 from util_bbdd import AsyncDatabaseManager, SyncDatabaseManager
 from util_bbdd.connection.factory import ConnectionFactory
-from util_bbdd.exceptions import ConnectionError
+from util_bbdd.exceptions import ConnectionError, DatabaseOperationError
 from util_bbdd.factory import AsyncSQLAlchemyEngineFactory, SQLAlchemyEngineFactory
 from util_bbdd.factory.pool_factory import PoolFactory
 
@@ -104,6 +104,96 @@ def test_close_waits_for_the_opening_in_progress() -> None:
     _run(_scenario())
     assert (pools.calls, pools.open) == (1, 0)
     assert manager.pool_connection is None
+
+
+def test_close_does_not_wait_forever_for_an_opening_that_hangs() -> None:
+    """``connect_timeout`` no cubre todo: aiomysql, por ejemplo, espera sin límite el saludo del servidor."""
+    pools = _Counting(PoolFactory.create_async_pool, gated=True)
+    manager = AsyncDatabaseManager("sqlite", {"database": ":memory:", "close_timeout": 0.05}, pool_factory=pools)
+
+    async def _scenario() -> None:
+        pools.arm()
+        assert pools.started is not None and pools.gate is not None
+        opening = asyncio.create_task(manager.init())
+        waiting = asyncio.create_task(manager.execute_custom_many("SELECT 1"))
+        await pools.started.wait()
+        await manager.close()
+        assert not opening.done()
+
+        pools.gate.set()  # el servidor responde tarde: lo abierto se cierra y quien esperaba recibe un error
+        for task in (opening, waiting):
+            with pytest.raises(DatabaseOperationError, match="se cerró mientras"):
+                await task
+        assert (pools.calls, pools.open) == (1, 0)
+        assert manager.pool_connection is None
+
+        assert len(await manager.execute_custom_many("SELECT 1")) == 1  # se puede volver a abrir
+        await manager.close()
+
+    _run(_scenario())
+    assert pools.open == 0
+
+
+def test_the_engine_can_be_requested_while_close_waits_for_a_connection() -> None:
+    """Quien tiene una conexión puede pedir el Engine antes de devolverla: con un solo turno, los dos se esperaban."""
+    closing = asyncio.Event()
+    released = asyncio.Event()
+
+    async def _pool_factory(db_type: str, params: dict[str, Any]) -> Any:
+        pool = await PoolFactory.create_async_pool(db_type, params)
+        close = pool.close
+
+        async def _close(*args: Any, **kwargs: Any) -> None:
+            closing.set()
+            await released.wait()  # como un cierre "graceful" con una conexión prestada
+            await close(*args, **kwargs)
+
+        pool.close = _close
+        return pool
+
+    manager = AsyncDatabaseManager("sqlite", {"database": ":memory:"}, pool_factory=_pool_factory)
+
+    async def _scenario() -> None:
+        await manager.init()
+        close = asyncio.create_task(manager.close("graceful"))
+        await closing.wait()
+        engine = await asyncio.wait_for(manager.get_sqlalchemy_engine(), GUARD / 4)
+        released.set()
+        await close
+        await engine.dispose()
+
+    _run(_scenario())
+
+
+def test_cancelling_close_while_the_engine_closes_leaves_nothing_open() -> None:
+    pools = _Counting(PoolFactory.create_async_pool)
+    manager = AsyncDatabaseManager("sqlite", {"database": ":memory:"}, pool_factory=pools)
+    disposing: list[asyncio.Event] = []
+    disposed: list[bool] = []
+
+    class _SlowEngine:
+        async def dispose(self) -> None:
+            if not disposing:
+                disposing.append(asyncio.Event())
+                started.set()
+                await disposing[0].wait()
+            disposed.append(True)
+
+    started = asyncio.Event()
+
+    async def _scenario() -> None:
+        await manager.init()
+        manager._sqlalchemy_engine = _SlowEngine()
+        close = asyncio.create_task(manager.close())
+        await started.wait()
+        close.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await close
+        await manager.close()
+
+    _run(_scenario())
+    assert pools.open == 0
+    assert disposed == [True]
 
 
 def test_cancelling_the_first_opening_does_not_break_the_others() -> None:
@@ -255,3 +345,39 @@ def test_the_sync_engine_can_be_requested_again_after_a_failure(monkeypatch: pyt
             manager.get_sqlalchemy_engine()
         assert manager.get_sqlalchemy_engine() is manager.get_sqlalchemy_engine()
     assert calls == 2
+
+
+def test_sync_close_does_not_wait_forever_for_an_engine_being_created(monkeypatch: pytest.MonkeyPatch) -> None:
+    create = SQLAlchemyEngineFactory.create_engine
+    started, gate = threading.Event(), threading.Event()
+    disposed: list[bool] = []
+
+    def _create(*args: Any, **kwargs: Any) -> Any:
+        engine = create(*args, **kwargs)
+        dispose = engine.dispose
+        engine.dispose = lambda *a, **kw: (dispose(*a, **kw), disposed.append(True))  # type: ignore[method-assign]
+        started.set()
+        assert gate.wait(GUARD)
+        return engine
+
+    monkeypatch.setattr(SQLAlchemyEngineFactory, "create_engine", staticmethod(_create))
+    manager = SyncDatabaseManager("sqlite", {"database": ":memory:"})
+    results: list[Any] = []
+
+    def _request() -> None:
+        try:
+            results.append(manager.get_sqlalchemy_engine())
+        except Exception as error:
+            results.append(error)
+
+    thread = threading.Thread(target=_request, daemon=True)
+    thread.start()
+    assert started.wait(GUARD)
+    manager.close(timeout_seconds=0.05)
+    assert disposed == []
+    gate.set()
+    thread.join(GUARD)
+
+    assert [type(result) for result in results] == [DatabaseOperationError]
+    assert disposed == [True]
+    assert manager._sqlalchemy_engine is None
