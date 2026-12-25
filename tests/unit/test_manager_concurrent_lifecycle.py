@@ -578,3 +578,13 @@ def test_sync_close_accepts_an_infinite_timeout() -> None:
 
     assert engine is not None
     assert manager._sqlalchemy_engine is None
+
+
+def test_sync_close_with_an_infinite_timeout_waits_for_the_pool() -> None:
+    manager = SyncDatabaseManager("sqlite", {"database": ":memory:", "close_timeout": 0.05})
+    received: list[float | None] = []
+    manager.pool_connection.close = lambda timeout_seconds, force: received.append(timeout_seconds)  # type: ignore
+
+    manager.close(timeout_seconds=float("inf"))
+
+    assert received == [threading.TIMEOUT_MAX]  # None sería el ``close_timeout`` del pool, 0,05 s

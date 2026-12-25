@@ -57,10 +57,14 @@ def _supported_params(connect: Any) -> set[str]:
     return {p.name for p in parameters if p.kind is not inspect.Parameter.VAR_POSITIONAL}
 
 
+#: Lo que ``open_within_connect_timeout`` espera de más para que el plazo del driver venza primero.
+_DRIVER_TIMEOUT_MARGIN_SECONDS: float = 1.0
+
+
 async def open_within_connect_timeout[T](
     opening: Awaitable[T], connect_kwargs: dict[str, Any], *, connections: int = 1
 ) -> T:
-    """Espera ``opening`` (``aiomysql.connect`` o ``create_pool``) como mucho ``connect_timeout`` por conexión.
+    """Espera ``opening`` (``aiomysql.connect`` o ``create_pool``) como mucho ``connect_timeout`` × ``connections``.
 
     aiomysql solo aplica ``connect_timeout`` a abrir el socket: si el servidor acepta la conexión y no contesta (un
     proxy sin servidor detrás, por ejemplo), esperaba sin límite. ``connections``: las que abre, una detrás de otra.
@@ -71,7 +75,8 @@ async def open_within_connect_timeout[T](
     timeout: float | None = connect_kwargs.get("connect_timeout")
     limit = timeout * max(connections, 1) if timeout else None
     try:
-        async with asyncio.timeout(limit) as deadline:
+        # Con margen: si no se abre el socket, vence antes el plazo de aiomysql, con su error 2003
+        async with asyncio.timeout(None if limit is None else limit + _DRIVER_TIMEOUT_MARGIN_SECONDS) as deadline:
             return await opening
     except TimeoutError:
         if not deadline.expired():

@@ -82,7 +82,26 @@ def test_a_server_that_does_not_answer_fails_and_the_next_call_retries(db_type: 
     asyncio.run(_scenario())
 
 
-def test_the_limit_is_per_connection_and_optional() -> None:
+def test_a_port_that_does_not_answer_keeps_the_driver_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Si ni siquiera se abre el socket, el error es el 2003 de siempre, que se puede consultar por su código."""
+    from aiomysql import connection as driver
+
+    async def _never(*_args: Any, **_kwargs: Any) -> Any:
+        await asyncio.sleep(30)
+
+    monkeypatch.setattr(driver, "_open_connection", _never)
+    params = {"host": "127.0.0.1", "user": "u", "password": "p", "database": "d", "connect_timeout": 1}
+    manager = AsyncDatabaseManager("mysql", params, use_pool=False)
+
+    with pytest.raises(ConnectionError) as caught:
+        asyncio.run(asyncio.wait_for(manager.execute_custom_many("SELECT 1"), 8))
+    assert caught.value.__cause__ is not None
+    assert caught.value.__cause__.args[0] == 2003
+
+
+def test_the_limit_grows_with_the_pool_and_is_optional(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("util_bbdd.connection._aiomysql._DRIVER_TIMEOUT_MARGIN_SECONDS", 0.0)
+
     async def _open(seconds: float) -> str:
         await asyncio.sleep(seconds)
         return "abierta"

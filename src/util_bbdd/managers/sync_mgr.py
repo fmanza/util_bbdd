@@ -331,9 +331,7 @@ class SyncDatabaseManager(SyncCatalogFacade, DatabaseManagerSharedMixin):
             self._default_close_timeout_seconds if timeout_seconds is None else timeout_seconds
         )
         if effective_timeout is not None and effective_timeout > threading.TIMEOUT_MAX:
-            effective_timeout = (
-                None  # p. ej. ``inf``: el sistema no admite un plazo así; sin límite, como 0 en los parámetros
-            )
+            effective_timeout = threading.TIMEOUT_MAX  # p. ej. ``inf``: el sistema no admite un plazo mayor
         engine = self._detach_engine(effective_timeout)
         # En la finalización del intérprete (close() desde __del__) no se cierran las conexiones del driver: no es
         # fiable (MariaDB: InterfaceError «Invalid connection or not connected») y el proceso las libera al salir.

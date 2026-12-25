@@ -32,8 +32,8 @@ actualizar.** Sin cambios en las firmas de la API; `ParallelLoadResult` tiene un
   mismo con el Engine. La espera dura como mucho `close_timeout` (10 segundos si no tiene límite). Pasado ese plazo, `close()` vuelve y
   quien estaba abriendo recibe `DatabaseOperationError`.
 - **`connect_timeout` en MySQL y MariaDB async**: cubre la conexión completa, incluida la autenticación. Antes, si el servidor aceptaba
-  la conexión y no contestaba, la espera no tenía límite. En un pool, el plazo es por conexión. Con un servidor lento, sube
-  `connect_timeout`; con 0 no hay límite.
+  la conexión y no contestaba, la espera no tenía límite. Al crear un pool, el límite es `connect_timeout` × `pool_size`.
+  Con un servidor lento, sube `connect_timeout`; con 0 no hay límite.
 
 ### Fixed
 
