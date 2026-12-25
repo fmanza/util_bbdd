@@ -13,6 +13,7 @@ from sqlalchemy.sql import sqltypes
 
 from ..metadata.column_types import oracle_data_types
 from ..metadata.reflection import TableMetadata
+from ._column_match import match_columns
 from ._models import DumpConfig
 from ._sql_utils import quote_identifier
 from ._value_policies import (
@@ -58,9 +59,10 @@ def build_read_plans(
             continue
         try:
             src_cols = source.get("columns", table)
-            dst_by_lower = {c["name"].lower(): c for c in target_meta.get("columns", dst_table)}
+            dst_by_name = {c["name"]: c for c in target_meta.get("columns", dst_table)}
         except SQLAlchemyError:
             continue
+        matched = match_columns([c["name"] for c in src_cols], dst_by_name, table)
         raw_types = (
             source_raw_types(cfg, table) if any(isinstance(c.get("type"), sqltypes.NullType) for c in src_cols) else {}
         )
@@ -73,7 +75,7 @@ def build_read_plans(
             if cfg.bfile_mode == "skip" and is_bfile(src_dialect, column):
                 plan.skip.add(name)
                 continue
-            target = dst_by_lower.get(name.lower())
+            target = dst_by_name.get(matched.get(name, ""))
             expr = projection(
                 src_dialect, quoted, column, raw, cfg.timezone_policy, target=target, target_dialect=dst_dialect
             )

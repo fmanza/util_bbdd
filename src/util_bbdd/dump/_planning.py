@@ -20,6 +20,7 @@ from .._core.exceptions import DumpError
 from ..metadata import facts
 from ..metadata.reflection import TableMetadata
 from ._catalog import generated_target_columns
+from ._column_match import match_columns
 from ._constraints import _SUPPORTED_DIALECTS as _SUPPORTED_CONSTRAINT_DIALECTS
 from ._engine_warnings import sqlite_source_key
 from ._fk_graph import FkEdges, outside_children, referred_tables
@@ -196,12 +197,9 @@ class PlanBuilder:
         generated = generated_target_columns(self._source, self._target, src_table, dst_table)
         if self._cfg.type_check != "off":
             warnings.extend(self._type_check_warnings(src_table, dst_table, common, name_map))
-        source_lower = {c.lower() for c in common + skipped + generated}
-        required = tuple(
-            c["name"]
-            for c in self._target.get("columns", dst_table)
-            if c["name"].lower() not in source_lower and is_required(c)
-        )
+        dst_columns = self._target.get("columns", dst_table)
+        covered = set(match_columns(common + generated, [c["name"] for c in dst_columns], src_table).values())
+        required = tuple(c["name"] for c in dst_columns if c["name"] not in covered and is_required(c))
         if not common:
             warnings.append(DumpPlanWarning.from_catalog("NO_COMMON_COLUMNS", "no_common_columns", src_table))
         elif skipped:
@@ -251,7 +249,7 @@ class PlanBuilder:
         """Avisos de tipos de la tabla (L3.1): pareja a pareja y, con ``profile_data``, mirando los datos."""
         cfg = self._cfg
         src_by_name = {c["name"]: c for c in self._source.get("columns", src_table)}
-        dst_by_lower = {c["name"].lower(): c for c in self._target.get("columns", dst_table)}
+        dst_by_name = {c["name"]: c for c in self._target.get("columns", dst_table)}
         found: list[DumpPlanWarning] = []
         src_dialect = cfg.source_engine.dialect.name
         unknown = [c for c in src_by_name.values() if isinstance(c.get("type"), sqltypes.NullType)]
@@ -269,7 +267,7 @@ class PlanBuilder:
                     )
                 )
         for name in common:
-            src, dst = src_by_name.get(name), dst_by_lower.get(name_map.get(name, name).lower())
+            src, dst = src_by_name.get(name), dst_by_name.get(name_map.get(name, name))
             if src is None or dst is None:
                 continue
             for code, key, params in type_warnings(

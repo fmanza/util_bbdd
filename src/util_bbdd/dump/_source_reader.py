@@ -18,6 +18,7 @@ from sqlalchemy.sql import sqltypes
 
 from ..bulk._support.iterables import close_if_closable
 from ..bulk._support.prefetch import PREFETCH_DEPTH, prefetch
+from ._column_match import match_columns
 
 
 def _read_chunks(conn: Any, sql: str, chunk_size: int, params: dict[str, Any] | None = None) -> Iterator[pd.DataFrame]:
@@ -106,7 +107,7 @@ type TemporalParser = Callable[[str], date | datetime | time]
 
 
 def _sqlite_temporal_parsers(
-    columns: Iterable[Mapping[str, Any]], target_columns: Iterable[Mapping[str, Any]]
+    columns: Iterable[Mapping[str, Any]], target_columns: Iterable[Mapping[str, Any]], table: str = ""
 ) -> dict[str, TemporalParser]:
     """Columnas ``DATE``/``DATETIME``/``TIMESTAMP``/``TIME`` de una tabla SQLite y su conversión desde texto ISO.
 
@@ -114,14 +115,16 @@ def _sqlite_temporal_parsers(
     lectura usa ``text()``, sin los procesadores de tipo de SQLAlchemy). Un destino servidor convertía el texto, pero
     uno SQLite lo rechazaba (``SQLite Date type only accepts Python date objects``) y la tabla terminaba en ``error``.
 
-    Solo se convierte si la columna del destino (``target_columns``, emparejada sin distinguir mayúsculas) es de fecha
+    Solo se convierte si la columna del destino (``target_columns``, emparejada con :func:`match_columns`) es de fecha
     u hora, y ``TIME`` solo hacia ``TIME``: hacia texto, o hacia el ``DATE`` de Oracle (sin ``TIME``; oracledb rechaza
     ``datetime.time``), el valor sigue llegando como texto, igual que antes.
     """
-    targets = {str(c["name"]).lower(): c.get("type") for c in target_columns}
+    columns = list(columns)
+    targets = {str(c["name"]): c.get("type") for c in target_columns}
+    matched = match_columns([str(c["name"]) for c in columns], targets, table)
     parsers: dict[str, TemporalParser] = {}
     for column in columns:
-        kind, target = column.get("type"), targets.get(str(column["name"]).lower())
+        kind, target = column.get("type"), targets.get(matched.get(str(column["name"]), ""))
         if not isinstance(target, (sqltypes.Date, sqltypes.DateTime, sqltypes.Time)):
             continue
         if isinstance(kind, sqltypes.DateTime):

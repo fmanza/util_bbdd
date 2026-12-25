@@ -75,6 +75,7 @@ from ..progress import ProgressReporter
 from . import _audit_summary, _fk_graph
 from ._audit_events import DumpAuditEvents, DumpAuditWriter
 from ._catalog import (
+    check_column_collisions,
     common_columns,
     detect_pk_range_col,
     source_tables,
@@ -314,6 +315,7 @@ class DumpOrchestrator:
         self._check_target_collisions(src_to_dst)
         self._check_not_onto_itself(src_to_dst)
         self._prefetch_metadata(effective_src_order, effective_dst_order)
+        check_column_collisions(self._side_meta("src"), self._side_meta("dst"), src_to_dst, effective_src_order)
         return _Analysis(
             src_tables,
             dst_lower,
