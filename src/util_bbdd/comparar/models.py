@@ -219,6 +219,7 @@ class NotCompared:
         "DETAILS_UNAVAILABLE",
         "DEFINITION_UNAVAILABLE",
         "ROUTINES_UNAVAILABLE",
+        "OBJECTS_NOT_VISIBLE",
     ]
     object_name: str = ""
     detail: str = ""

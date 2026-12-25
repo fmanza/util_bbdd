@@ -161,6 +161,8 @@
   "not_compared.DETAILS_UNAVAILABLE": "Could not be read from the catalog on both sides: {detail}. Only the basic metadata was compared.",
   "not_compared.DEFINITION_UNAVAILABLE": "{object}: definition not available on at least one side.",
   "not_compared.ROUTINES_UNAVAILABLE": "Routines: the engine does not list them or they could not be read.",
+  "not_compared.OBJECTS_NOT_VISIBLE": "{detail}: the user of one of the two sides lacks the permissions to see them all. They may be missing or just hidden: {object}.",
+  "not_compared.OBJECTS_NOT_VISIBLE_UNNAMED": "{detail}: the user of one of the two sides lacks the permissions to see them all. There may be differences not listed here.",
   "sql.header.note_4": "         Names carry no schema: run with the target schema as the default schema.",
   "sql.header.not_compared": "Not compared:",
   "sql.no_target_definition": "⚠ {table}.{column}: its definition in the target is missing. MODIFY COLUMN drops whatever it does not name (DEFAULT, comment, AUTO_INCREMENT…): complete it before running.",

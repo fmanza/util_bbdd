@@ -161,6 +161,8 @@
   "not_compared.DETAILS_UNAVAILABLE": "No se han podido leer del catálogo de los dos lados: {detail}. Se ha comparado lo que da la lectura básica.",
   "not_compared.DEFINITION_UNAVAILABLE": "{object}: definición no disponible en al menos uno de los dos lados.",
   "not_compared.ROUTINES_UNAVAILABLE": "Rutinas: el motor no las lista o no se han podido leer.",
+  "not_compared.OBJECTS_NOT_VISIBLE": "{detail}: el usuario de uno de los dos lados no tiene permisos para verlas todas. No se sabe si faltan o si no las ve: {object}.",
+  "not_compared.OBJECTS_NOT_VISIBLE_UNNAMED": "{detail}: el usuario de uno de los dos lados no tiene permisos para verlas todas. Puede haber diferencias que no salen aquí.",
   "sql.header.note_4": "         Los nombres van sin schema: ejecutar con el schema destino como schema por defecto.",
   "sql.header.not_compared": "No comparado:",
   "sql.no_target_definition": "⚠ {table}.{column}: falta su definición en el destino. MODIFY COLUMN borra lo que no nombra (DEFAULT, comentario, AUTO_INCREMENT…): completar antes de ejecutar.",

@@ -21,6 +21,7 @@ from ..metadata.reflection import (
     view_definitions,
     view_names,
 )
+from ..metadata.visibility import schema_visibility
 from ..progress import CancellationToken, ProgressCallback, ProgressReporter
 from ._columns import column_definition, default_text, generated_text, is_unread, same_type, type_text, unqualify
 from ._constraints import column_checks, compare_checks, compare_primary_key_order
@@ -34,6 +35,7 @@ from ._matching import (
     fk_structure,
     is_generated_fk_name,
     is_generated_index_name,
+    is_generated_name,
     join_columns,
     match_by_structure,
     routine_key,
@@ -243,6 +245,11 @@ class SchemaComparator:
         src, tgt = Side(source, source_schema), Side(target, target_schema)
 
         with SideReader(together=can_read_together(source, target)) as reader:
+            if include_tables or include_views or include_routines:
+                visible = partial(schema_visibility, foreign_keys=include_tables and include_foreign_keys)
+                src.sees, tgt.sees = reader.both(
+                    partial(visible, source, source_schema), partial(visible, target, target_schema)
+                )
             if include_tables:
                 table_diffs = self._compare_tables(
                     src,
@@ -325,6 +332,30 @@ class SchemaComparator:
         )
 
     @staticmethod
+    def _really_missing(
+        source: Side,
+        target: Side,
+        kind: Literal["TABLES", "VIEWS", "ROUTINES"],
+        only_source: list[str],
+        only_target: list[str],
+        notes: list[NotCompared],
+        *,
+        name_of: Callable[[str], str] = str,
+    ) -> tuple[list[str], list[str]]:
+        """Lo que falta de verdad en el otro lado; lo que su usuario podría no ver queda anotado (10.5.0).
+
+        Sin permiso, el catálogo no da error sino menos filas: darlo por eliminado escribía su ``DROP`` en el script.
+        """
+        source_complete, target_complete = (
+            side.sees.routines if kind == "ROUTINES" else side.sees.tables for side in (source, target)
+        )
+        unsure = [*([] if target_complete else only_source), *([] if source_complete else only_target)]
+        if not (source_complete and target_complete):
+            # También sin nombres: puede faltar algo que ninguno de los dos lados enseña
+            notes.append(NotCompared("OBJECTS_NOT_VISIBLE", ", ".join(map(name_of, unsure)), kind))
+        return (only_source if target_complete else []), (only_target if source_complete else [])
+
+    @staticmethod
     def _read_tables(side: Side, names: list[str], kinds: list[MetadataKind], details: list[Kind]) -> None:
         """Metadatos de las tablas ``names`` de un lado: los del ``Inspector`` y los del catálogo."""
         side.tables = prefetch_table_metadata(side.inspector, side.schema, names, kinds=kinds)
@@ -348,6 +379,7 @@ class SchemaComparator:
             partial(table_names, source.inspector, source.schema), partial(table_names, target.inspector, target.schema)
         )
         only_source, only_target, pairs = self._pair_tables(source_names, target_names, notes)
+        only_source, only_target = self._really_missing(source, target, "TABLES", only_source, only_target, notes)
 
         kinds: list[MetadataKind] = ["columns", "pk"]
         details = [Kind.COLUMNS, Kind.CHECKS]
@@ -459,6 +491,7 @@ class SchemaComparator:
                 tgt_table,
                 engines=(source.engine, target.engine),
             )
+            fk_diffs = self._without_hidden_fks(source, target, src_table, tgt_table, fk_diffs, notes)
         if include_comments:
             comment_diffs = self._compare_comments_from_raw(
                 source_cols,
@@ -781,6 +814,31 @@ class SchemaComparator:
             target_on_update=fk_action(fk, "onupdate"),
         )
 
+    def _without_hidden_fks(
+        self,
+        source: Side,
+        target: Side,
+        src_table: str,
+        tgt_table: str,
+        diffs: tuple[ForeignKeyDiff, ...],
+        notes: list[NotCompared],
+    ) -> tuple[ForeignKeyDiff, ...]:
+        """Quita las FKs que solo faltan porque el usuario no ve la tabla a la que apuntan, y las anota (10.5.0)."""
+        in_source, in_target = source.hidden_fks(src_table), target.hidden_fks(tgt_table)
+        if not in_source and not in_target:
+            return diffs
+        notes.extend(
+            NotCompared("DEFINITION_UNAVAILABLE", f"{src_table}.{name}") for name in {**in_target, **in_source}.values()
+        )
+
+        def hidden(diff: ForeignKeyDiff) -> bool:
+            names = {"added": in_target, "removed": in_source}.get(diff.status, {})
+            generated = partial(is_generated_name, patterns=self._GENERATED_FK_NAME_PATTERNS)
+            # El nombre que genera el motor cambia entre schemas: no se sabe cuál de las ocultas es
+            return diff.fk_name.lower() in names or (generated(diff.fk_name) and any(map(generated, names)))
+
+        return tuple(diff for diff in diffs if not hidden(diff))
+
     def _compare_foreign_keys(
         self,
         source_fks: Iterable[ReflectedForeignKeyConstraint],
@@ -942,12 +1000,21 @@ class SchemaComparator:
             partial(self._read_views, target, "vistas destino", with_columns=with_columns),
         )
         diffs: list[ViewDiff] = []
+        only_source, only_target = self._really_missing(
+            source,
+            target,
+            "VIEWS",
+            sorted(source_views.keys() - target_views.keys()),
+            sorted(target_views.keys() - source_views.keys()),
+            notes,
+            name_of=lambda key: source_views.get(key) or target_views[key],
+        )
 
-        for key in sorted(source_views.keys() - target_views.keys()):
+        for key in only_source:
             view_name = source_views[key]
             diffs.append(ViewDiff(view_name=view_name, status="added", source_definition=source_defs[view_name]))
 
-        for key in sorted(target_views.keys() - source_views.keys()):
+        for key in only_target:
             view_name = target_views[key]
             diffs.append(ViewDiff(view_name=view_name, status="removed", target_definition=target_defs[view_name]))
 
@@ -1020,8 +1087,17 @@ class SchemaComparator:
         )
 
         diffs: list[RoutineDiff] = []
+        only_source, only_target = self._really_missing(
+            source,
+            target,
+            "ROUTINES",
+            sorted(set(source_map) - set(target_map)),
+            sorted(set(target_map) - set(source_map)),
+            notes,
+            name_of=lambda key: (source_map.get(key) or target_map[key])["name"],
+        )
 
-        for key in sorted(set(source_map) - set(target_map)):
+        for key in only_source:
             source_routine = source_map[key]
             diffs.append(
                 RoutineDiff(
@@ -1032,7 +1108,7 @@ class SchemaComparator:
                 ),
             )
 
-        for key in sorted(set(target_map) - set(source_map)):
+        for key in only_target:
             target_routine: dict[str, str] = target_map[key]
             diffs.append(
                 RoutineDiff(
