@@ -4,6 +4,7 @@ Responsabilidades:
   - Generar CREATE TABLE con comillas dobles "name".
   - Emitir SERIAL/BIGSERIAL/SMALLSERIAL para columnas AUTO_INCREMENT.
   - Incluir SET search_path = schema; al inicio si pg_schema no es None.
+  - Crear dentro de su tabla la clave UNIQUE a la que apunta una FK del plan; el resto de índices, después.
   - Ordenar tablas topológicamente (FKs primero la tabla referenciada).
   - Detectar FKs circulares y emitirlas como ALTER TABLE al final.
   - Emitir FK externas como ALTER TABLE con comentario al final del script.

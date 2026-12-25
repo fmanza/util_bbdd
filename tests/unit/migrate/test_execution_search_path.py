@@ -7,7 +7,9 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from util_bbdd.exceptions import OperationCancelledError
 from util_bbdd.migrate.ir.models import MigrationPlan
+from util_bbdd.progress import CancellationToken, ProgressEvent
 
 pytestmark = pytest.mark.unit
 
@@ -71,6 +73,19 @@ def test_restored_after_a_failure() -> None:
     connection = _Connection(fails="CREATE TABLE")
     with pytest.raises(Exception, match="CREATE TABLE"):
         _plan(SET, "CREATE TABLE a (x INT)").execute(_engine(connection))
+    assert connection.executed[-1] == RESTORE
+
+
+def test_restored_after_a_cancellation() -> None:
+    connection, token = _Connection(), CancellationToken()
+
+    def cancel(event: ProgressEvent) -> None:
+        if event.current == 1:
+            token.cancel()
+
+    with pytest.raises(OperationCancelledError):
+        _plan(SET, "CREATE TABLE a (x INT)").execute(_engine(connection), on_progress=cancel, cancel_token=token)
+    assert "CREATE TABLE a (x INT)" not in connection.executed
     assert connection.executed[-1] == RESTORE
 
 

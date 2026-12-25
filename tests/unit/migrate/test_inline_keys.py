@@ -2,16 +2,26 @@
 
 from __future__ import annotations
 
+import json
+
 from typing import Any
 
 import pytest
 
+from util_bbdd.exceptions import MigrationPlanValidationError
 from util_bbdd.migrate.emitters.mariadb import MariaDBDDLEmitter
 from util_bbdd.migrate.emitters.mysql import MySQLDDLEmitter
 from util_bbdd.migrate.emitters.oracle import OracleDDLEmitter
 from util_bbdd.migrate.emitters.postgresql import PostgreSQLDDLEmitter
 from util_bbdd.migrate.emitters.sqlserver import SQLServerDDLEmitter
-from util_bbdd.migrate.ir.models import CanonicalCheck, CanonicalColumn, CanonicalFK, CanonicalIndex, CanonicalTable
+from util_bbdd.migrate.ir.models import (
+    CanonicalCheck,
+    CanonicalColumn,
+    CanonicalFK,
+    CanonicalIndex,
+    CanonicalTable,
+    MigrationPlan,
+)
 from util_bbdd.migrate.transformers._fk_types import check_fk_targets
 
 pytestmark = pytest.mark.unit
@@ -91,6 +101,29 @@ def test_self_reference_defines_the_key_before_the_fk(emitter: Any) -> None:
     table = _table("p", "id cod sup", indexes=[_index("uq_cod", "cod")], fks=[_fk("fk_p", "sup", "p", "cod")])
     create = _emit(emitter, table)[0]["p"]
     assert create.index("unique (cod)") < create.index("foreign key (sup)")
+
+
+@pytest.mark.parametrize("emitter", EMITTERS)
+def test_circular_fks_find_both_keys(emitter: Any) -> None:
+    a = _table("a", "id cod x", indexes=[_index("uq_a", "cod")], fks=[_fk("fa", "x", "b", "cod")])
+    b = _table("b", "id cod x", indexes=[_index("uq_b", "cod")], fks=[_fk("fb", "x", "a", "cod")])
+    creates, indexes = _emit(emitter, a, b)
+    assert "unique (cod)" in creates["a"] and "unique (cod)" in creates["b"]
+    assert indexes == []
+
+
+def test_saved_plan_round_trips_and_an_older_one_is_rejected() -> None:
+    """Con una versión anterior la clave era un índice aparte: la huella no coincide y hay que volver a planificar."""
+    tables = [
+        _table("p", "id cod", indexes=[_index("uq_cod", "cod")]),
+        _table("h", "id cod", fks=[_fk("fk_h", "cod", "p", "cod")]),
+    ]
+    plan = MigrationPlan(tables, [], "s", "mysql", "postgresql", emitter=PostgreSQLDDLEmitter())
+    data = json.loads(json.dumps(plan.to_dict()))
+    assert MigrationPlan.from_dict(data).emit_statements() == plan.emit_statements()
+    data["statements_sha256"] = "0" * 64
+    with pytest.raises(MigrationPlanValidationError, match="Vuelve a planificar"):
+        MigrationPlan.from_dict(data)
 
 
 @pytest.mark.parametrize("emitter", EMITTERS)
