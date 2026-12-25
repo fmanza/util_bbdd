@@ -4,12 +4,49 @@ from __future__ import annotations
 
 import logging
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterator
+from contextlib import contextmanager
 from typing import Any
 
 from .._core.exceptions import DatabaseOperationError
 from ..async_utils import maybe_await
 from ..connection.close import AsyncCloseMode, run_close_operation_sync
+
+
+class OpenAttempt:
+    """Intento de abrir un recurso (pool, conexión o Engine): su error, si falló."""
+
+    __slots__ = ("error",)
+
+    def __init__(self) -> None:
+        self.error: Exception | None = None
+
+
+class SharedOpening:
+    """Reparte el fallo de una apertura entre quienes la esperaban, para que no la repitan uno detrás de otro.
+
+    Quien va a abrir pide :meth:`join` **antes** de esperar su turno (el cerrojo) y abre dentro de :meth:`run`. Con el
+    servidor caído, los que esperaban reciben el error de ese intento; una llamada posterior lo intenta de nuevo.
+    """
+
+    def __init__(self) -> None:
+        self._current = OpenAttempt()
+
+    def join(self) -> OpenAttempt:
+        """Intento en curso, o el siguiente si no hay ninguno."""
+        return self._current
+
+    @contextmanager
+    def run(self, attempt: OpenAttempt) -> Iterator[None]:
+        """Ejecuta la apertura con el turno ya cogido; si ``attempt`` falló mientras se esperaba, lanza su error."""
+        if attempt.error is not None:
+            raise attempt.error
+        try:
+            yield
+        except Exception as error:
+            attempt.error = error
+            self._current = OpenAttempt()
+            raise
 
 
 class SyncConnectionLifecycleManager:

@@ -5,9 +5,11 @@ Soporta MariaDB, Oracle, PostgreSQL, SQLite, HSQLDB y SQL Server.
 
 import logging
 import sys
+import threading
 import time
 
 from collections.abc import Callable, Collection
+from contextlib import nullcontext
 from pathlib import Path
 from types import TracebackType
 from typing import TYPE_CHECKING, Any, Literal, Self, cast
@@ -57,7 +59,7 @@ from ..query import DatabaseQueries
 from ..results import CustomQueryResult, RowOrNone
 from ._catalog_executor import ManagerCatalogExecutor
 from ._catalog_facade import SyncCatalogFacade
-from ._manager_lifecycle import SyncConnectionLifecycleManager
+from ._manager_lifecycle import SharedOpening, SyncConnectionLifecycleManager
 from ._manager_lifecycle_sync import SyncLifecycleManager
 from ._manager_session import SyncSessionManager
 from ._manager_shared_mixin import DatabaseManagerSharedMixin
@@ -103,6 +105,10 @@ class SyncDatabaseManager(SyncCatalogFacade, DatabaseManagerSharedMixin):
             DatabaseConfigurationError: Si falla la creación del pool (p. ej. servidor inalcanzable) u otro error
                 inesperado al inicializar
         """
+        # Turno para crear o retirar el Engine. Reentrante: un manejador de señales puede llamar a close() mientras se crea.
+        self._engine_lock = threading.RLock()
+        self._engine_opening = SharedOpening()
+
         # Inicializar logger
         self.logger: logging.Logger = logging.getLogger(__name__)
         self.logger.info(f"🔧 Inicializando SyncDatabaseManager para {db_type.upper()}")
@@ -323,8 +329,9 @@ class SyncDatabaseManager(SyncCatalogFacade, DatabaseManagerSharedMixin):
         effective_timeout: float | None = (
             self._default_close_timeout_seconds if timeout_seconds is None else timeout_seconds
         )
-        engine: Engine | None = getattr(self, "_sqlalchemy_engine", None)
-        self._sqlalchemy_engine = None
+        with getattr(self, "_engine_lock", nullcontext()):  # sin __init__ (tests), no hay cerrojo
+            engine: Engine | None = getattr(self, "_sqlalchemy_engine", None)
+            self._sqlalchemy_engine = None
         if engine is not None:
             # En la finalización del intérprete (close() desde __del__) no se cierran las conexiones del driver: no es
             # fiable (MariaDB: InterfaceError «Invalid connection or not connected») y el proceso las libera al salir.
@@ -937,16 +944,22 @@ class SyncDatabaseManager(SyncCatalogFacade, DatabaseManagerSharedMixin):
             from util_bbdd.bulk import bulk_crud
             bcm = bulk_crud(engine)
         """
-        engine: Engine | None = getattr(self, "_sqlalchemy_engine", None)
-        if engine is None:
-            # Antes cada llamada creaba un Engine (pool propio + SELECT 1) que nadie cerraba.
-            engine = SQLAlchemyEngineFactory.create_engine(
-                self.db_type,
-                self.conn_params,
-                self.database,
-                sql_server_driver=self.sql_server_driver,
-            )
-            self._sqlalchemy_engine = engine
+        engine: Engine | None = self._sqlalchemy_engine
+        if engine is not None:
+            return engine
+        attempt = self._engine_opening.join()
+        with self._engine_lock:
+            engine = self._sqlalchemy_engine
+            if engine is None:
+                # Antes cada llamada creaba un Engine (pool propio + SELECT 1) que nadie cerraba.
+                with self._engine_opening.run(attempt):
+                    engine = SQLAlchemyEngineFactory.create_engine(
+                        self.db_type,
+                        self.conn_params,
+                        self.database,
+                        sql_server_driver=self.sql_server_driver,
+                    )
+                self._sqlalchemy_engine = engine
         return engine
 
     def get_engine_readiness(self, *, locale: str = "es", purpose: Purpose | None = None) -> EngineReadinessReport:
