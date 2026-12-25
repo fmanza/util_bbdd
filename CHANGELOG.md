@@ -7,6 +7,10 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [10.4.0] - 2026-12-25
+
+MINOR. Corrige casos en los que la librería daba un resultado falso sin avisar. Sin cambios en las firmas de la API.
+
 ### Cambios de comportamiento
 
 - **`geography` y `geometry` de SQL Server en `migrate`**: se crean como `GEOMETRY` en PostgreSQL, MySQL y MariaDB, y como `CLOB` en
