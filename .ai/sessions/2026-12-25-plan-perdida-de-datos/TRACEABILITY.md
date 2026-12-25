@@ -26,6 +26,8 @@
 ## Directrices para Futuras IAs
 
 - **[bulk]**: en PostgreSQL, `CHAR` sin longitud es `CHAR(1)`; para comparar sin recortar hay que usar `BPCHAR`.
+- **[bulk]**: un tipo nuevo en `PostgresCopyStrategy._BINARY_SAFE` necesita un conversor binario en psycopg (`test_the_driver_can_write_every_binary_type`); si no lo tiene, va en `_DUMP_AS`.
+- **[bulk]**: Oracle solo iguala los espacios de relleno si los dos lados son `CHAR`; una colección `ODCIVARCHAR2LIST` no lo es.
 - **[bulk]**: util_bbdd_web llama directamente a `count_matches`, sin `TableCoercer`.
 - **[dump]**: `DumpConfig.tables` admite vistas y nombres con otra caja; no se puede validar contra `table_names`.
 - **[dump]**: el `Inspector` de SQLAlchemy no da `ON DELETE` en las FK de columna de SQLite; `PRAGMA foreign_key_list`, sí.

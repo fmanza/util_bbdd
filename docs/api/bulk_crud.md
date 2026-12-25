@@ -221,6 +221,7 @@ columna:
 | `1234` | `VARCHAR` | `1234`; no `01234` ni `1234.0` |
 | `1234.0` (`float`) | `VARCHAR` | la que guarda el INSERT de ese motor: `1234` en MySQL, MariaDB, Oracle y SQL Server con `mssql-python`; `1234.0` en PostgreSQL y SQL Server con los demás drivers |
 | `"abcdeXYZ"` | `VARCHAR(5)`, `CHAR(5)` | ninguna: no se recorta |
+| `"ab"` | `CHAR(5)` | `ab`: los espacios de relleno no cuentan |
 | `1.234` | `NUMERIC(6, 2)` | ninguna: no se redondea |
 | `1.5` | `INTEGER` | ninguna |
 | `1234.0`, `"01234"` | `INTEGER` | `1234` |
@@ -236,9 +237,6 @@ corresponden a ninguna fila (el UPDATE y el DELETE no cambian nada y `preview` n
 | SQL Server con `mssql-python` | Los de más de seis cifras: el servidor los guarda redondeados |
 
 En PostgreSQL con `psycopg` pasa lo mismo con un `Decimal` escrito con exponente (`Decimal("1E+3")`).
-
-Límite conocido: en Oracle, con una PK `CHAR` y un texto más corto que la columna, `preview` cuenta 0 aunque el UPDATE y el
-DELETE sí encuentran la fila.
 
 ### Contrato de salida
 

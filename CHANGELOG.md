@@ -46,6 +46,11 @@ Operaciones que antes terminaban sin error y ahora fallan o se comportan de otra
   `statement_timeout`), la carga se guarda y la FK sale como `unverified`, con un WARNING. Antes se perdía sin error.
 - **Volcado de una tabla sobre sí misma** con `mysql` en un lado y `mariadb` en el otro: se rechaza. Antes vaciaba el origen.
 - **Tabla repetida en `tables`**: se carga una vez. Antes, sin PK, sus filas quedaban duplicadas.
+- **Tablas con columnas `CHAR(n)` en PostgreSQL con psycopg**: el INSERT y el UPDATE por tabla temporal funcionan con las
+  opciones por defecto. Antes fallaban con `cannot find a dumper for type bpchar` si el lote podía ir en formato binario. Ya no
+  hace falta `ExecutionOptions(pg_copy_format="text")`.
+- **`preview` y `count_matches` en Oracle con una PK `CHAR`**: cuentan también las claves más cortas que la columna, como hacen
+  el UPDATE y el DELETE. Antes contaban 0.
 
 ## [10.0.2] - 2026-12-24
 

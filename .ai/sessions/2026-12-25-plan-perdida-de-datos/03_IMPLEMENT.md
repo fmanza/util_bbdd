@@ -18,7 +18,8 @@ Rama `fix/perdida-de-datos-10-1-0`, desde `develop` (`c586f4fa`). Decisiones apr
 
 ## Encontrado y fuera del plan
 
-Fallos anteriores a este cambio, reproducidos también en 10.0.2. No pierden datos.
+Fallos anteriores a este cambio, reproducidos también en 10.0.2. No pierden datos. Corregidos después, a petición del usuario
+y en la misma versión:
 
-- **PostgreSQL**: con las opciones por defecto, cargar o actualizar una tabla con una columna `CHAR(n)` falla (`cannot find a dumper for type bpchar`). Rodeo: `ExecutionOptions(pg_copy_format="text")`.
-- **Oracle**: con una PK `CHAR` y un texto más corto que la columna, `preview` cuenta 0; el UPDATE y el DELETE sí encuentran la fila.
+- **PostgreSQL**: con las opciones por defecto, cargar o actualizar una tabla con una columna `CHAR(n)` fallaba (`cannot find a dumper for type bpchar`). psycopg no tiene conversor binario para `bpchar`; se usa el de `text`, que envía lo mismo (`PostgresCopyStrategy._DUMP_AS`).
+- **Oracle**: con una PK `CHAR` y un texto más corto que la columna, `preview` contaba 0; el UPDATE y el DELETE sí encontraban la fila. La colección es `VARCHAR2` y Oracle la compara con `CHAR` contando el relleno; ahora cada elemento se convierte a `CHAR` (`_count_oracle`). 200.000 claves: 0,51 s, frente a 2,10 s por la vía de 7.1.0.
