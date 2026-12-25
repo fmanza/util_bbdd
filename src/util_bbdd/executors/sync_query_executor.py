@@ -105,7 +105,8 @@ class SyncQueryExecutor(QueryExecutorSharedMixin):
         """Materializa LOB/CLOB/BLOB mientras la conexión sigue abierta.
 
         Mismo recorrido que ``AsyncQueryExecutor._materialize_lob_value`` (``QueryExecutorSharedMixin``): un resultado
-        sin LOB se devuelve tal cual, sin copiar sus filas.
+        sin LOB se devuelve tal cual, sin copiar sus filas. Si un LOB no se puede leer, el error sigue: devolver ``""``
+        lo haría pasar por vacío.
         """
         lobs: list[Any] = []
         self._collect_lobs(value, lobs)
@@ -115,11 +116,7 @@ class SyncQueryExecutor(QueryExecutorSharedMixin):
         for lob in lobs:
             if id(lob) in contents:
                 continue
-            try:
-                contents[id(lob)] = lob.read()
-            except Exception:
-                self.logger.debug("No se pudo materializar LOB en sync", exc_info=True)
-                contents[id(lob)] = ""
+            contents[id(lob)] = lob.read()
         return self._replace_lobs(value, contents)
 
     @staticmethod

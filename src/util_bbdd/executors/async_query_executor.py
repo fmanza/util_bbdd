@@ -82,6 +82,7 @@ class AsyncQueryExecutor(QueryExecutorSharedMixin):
         Con ``oracledb`` async, ``AsyncLOB.read()`` es una corrutina: hay que esperarla (antes se devolvía la corrutina en
         lugar del contenido). Primero se buscan los LOB sin ``await``, así un resultado sin LOB no paga una corrutina
         por celda; solo si hay alguno se leen (en orden, la conexión no admite lecturas concurrentes) y se sustituyen.
+        Si uno no se puede leer, el error sigue: devolver ``""`` lo haría pasar por vacío.
         """
         lobs: list[Any] = []
         self._collect_lobs(value, lobs)
@@ -91,11 +92,7 @@ class AsyncQueryExecutor(QueryExecutorSharedMixin):
         for lob in lobs:
             if id(lob) in contents:
                 continue
-            try:
-                contents[id(lob)] = await maybe_await(lob.read())
-            except Exception:
-                self.logger.debug("No se pudo materializar LOB en async", exc_info=True)
-                contents[id(lob)] = ""
+            contents[id(lob)] = await maybe_await(lob.read())
         return self._replace_lobs(value, contents)
 
     @staticmethod
