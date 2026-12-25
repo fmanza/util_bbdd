@@ -174,6 +174,10 @@ UPDATE/DELETE (o INSERT con la PK), las filas distintas del destino con esas cla
 se puede cargar y `preview.fingerprint()` identifica la estructura (operación, tabla, columnas, PK y mapeo), no los
 datos: compárala con la de una vista previa nueva antes de cargar.
 
+En SQL Server, una columna con `DEFAULT` no se da por obligatoria y una calculada no se envía, aunque el usuario no tenga permiso
+`VIEW DEFINITION` (10.5.0). Hasta 10.4.0, sin él, la vista previa pedía la primera (`BULK_PREVIEW_MISSING_REQUIRED`) y la carga
+fallaba con la segunda (error 271).
+
 ```python
 preview = crud.preview(df, "clientes", operation="update", mapping={"codigo": "id", "poblacion": "ciudad"})
 if preview.ok:

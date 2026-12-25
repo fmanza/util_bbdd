@@ -57,7 +57,7 @@ flowchart TD
 
 | Parámetro | Tipo | Descripción | Restricciones |
 |---|---|---|---|
-| `source` / `target` | `Inspector` | Inspectors SQLAlchemy de las dos BDs | Ambos activos y con permisos de lectura |
+| `source` / `target` | `Inspector` | Inspectors SQLAlchemy de las dos BDs | Ambos activos y con permisos de lectura. Si un usuario no puede verlo todo, `not_compared` lo dice ([permisos](../guides/comparator.md#permisos-para-compararlo-todo)) |
 | `source_schema` / `target_schema` | `str \| None` | Schema a comparar | `None` usa el schema por defecto; Oracle requiere valor explícito para rutinas |
 | `source_label` / `target_label` | `str \| None` | Etiqueta de cada lado en el `SchemaDiff`, el log, los informes y el nombre de sus ficheros (4.2.0) | `None` usa `motor [schema]` (`oracle [ESQ_ORIGEN]`, `postgresql [public]`), sin host, puerto, usuario, ruta ni parámetros de la URL |
 | `on_progress` | `ProgressCallback \| None` | Recibe los `ProgressEvent` de la comparación ([Progreso y cancelación](progress_autodoc.md)) (4.2.0) | Operación `"compare"`: `"metadata"` (0, 1 y 2 de 2 lados), `"tables"` (`0` de N y uno por tabla común, con su nombre), `"views"` y `"routines"` (`0` y `1` de 1); solo las fases incluidas |
@@ -113,6 +113,7 @@ flowchart TD
 |---|---|
 | `SchemaDiffValidationError` | `render()` con `format` no soportado; `sql_dialect` no soportado; ruta de Word que no es un `.docx` |
 | Excepción del reporter | En `render()`, se propaga tal cual. En `render_all()`, se registra (ERROR) y se sigue con el siguiente formato; con `raise_on_error=True` se relanza la primera |
+| Nota `OBJECTS_NOT_VISIBLE` en `not_compared` (10.5.0) | El usuario de un lado no tiene permisos para ver todas las tablas, vistas o rutinas: lo que solo está en el otro lado no sale como diferencia ni en el script |
 | `FileNotFoundError` | `WordDiffReporter` con `template_path` inexistente |
 | Warning `Se omite la comparación de routines` | Con `include_routines=True`, un lado no permite listar sus routines (conexión, permisos u Oracle sin `schema`): `routine_diffs` queda vacío en lugar de dar falsos «añadida/eliminada» |
 

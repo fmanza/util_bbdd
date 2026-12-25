@@ -7,12 +7,12 @@ El detalle exhaustivo de cada cambio vive en el
 [Keep a Changelog](https://keepachangelog.com/) + [SemVer](https://semver.org/)); esta página
 es la vista panorámica.
 
-> **Versión vigente: v10.4.0.** API pública estable bajo SemVer: la raíz `util_bbdd` (13 puntos de entrada) y sus
+> **Versión vigente: v10.5.0.** API pública estable bajo SemVer: la raíz `util_bbdd` (13 puntos de entrada) y sus
 > submódulos públicos solo cambian de forma incompatible en una versión MAJOR. Las series `0.x` eran pre-estables.
 
 ## En curso (`develop`)
 
-Tras v10.4.0, sin trabajo en curso. Lo que se añada a `develop` antes del próximo tag aparecerá en el
+Tras v10.5.0, sin trabajo en curso. Lo que se añada a `develop` antes del próximo tag aparecerá en el
 [CHANGELOG](https://github.com/fmanza/util_bbdd/blob/main/CHANGELOG.md).
 
 ### Limitaciones conocidas de los drivers
@@ -27,10 +27,11 @@ en el driver. Decisiones en [ADR-005](adr/ADR-005-conexiones-multimotor.md).
 
 ## Entregado
 
-### Serie 2.0 – 10.4.0 — Huecos de util_bbdd_web, documentación Markdown y conexiones normalizadas
+### Serie 2.0 – 10.5.0 — Huecos de util_bbdd_web, documentación Markdown y conexiones normalizadas
 
 | Versiones | Fechas | Hito |
 |---|---|---|
+| `v10.5.0` | 2026-12-25 | **MINOR 10.5.0**: `comparar` ya no da por eliminado, ni borra en el script, lo que el usuario no tiene permiso para ver |
 | `v10.4.0` | 2026-12-25 | **MINOR 10.4.0**: consultas, documentación y comparaciones que daban un resultado falso sin avisar: `%` en MariaDB, LOB que no se pueden leer y lo que SQL Server oculta sin `VIEW DEFINITION` |
 | `v10.3.0` | 2026-12-25 | **MINOR 10.3.0**: comprobaciones que util_bbdd_web hacía por su cuenta: `validate_read_only` rechaza funciones que una transacción de solo lectura no frena, y la vista previa de la carga avisa de dos columnas hacia la misma de la tabla |
 | `v10.2.0` | 2026-12-25 | **MINOR 10.2.0**: correcciones de seguridad y de conexión: TLS que se comprueba o se rechaza, consultas de solo lectura que no escriben, contraseñas fuera de errores y log, nombres del catálogo neutralizados en las salidas, y pools que no prestan conexiones rotas ni con cambios ajenos |
