@@ -5,10 +5,11 @@ import logging
 import re
 import time
 
-from collections.abc import AsyncGenerator, Awaitable, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable, Coroutine
 from contextlib import asynccontextmanager
 from typing import Any
 
+from .._core.async_cleanup import CLEANUP_TIMEOUT_SECONDS, run_to_completion
 from .._core.exceptions import (
     DatabaseOperationError,
     QueryNotFoundError,
@@ -23,8 +24,10 @@ from ._oracle_numbers import prepare_query_cursor
 from ._read_only import (
     is_server_timeout,
     read_only_statements,
+    require_query,
     server_timeout_restore,
     server_timeout_statements,
+    set_multi_statements,
     validate_max_rows,
 )
 from ._shared import QueryExecutorSharedMixin
@@ -259,7 +262,7 @@ class AsyncQueryExecutor(QueryExecutorSharedMixin):
             self.logger.error(msg, exc_info=True)
             raise DatabaseOperationError(msg, "SELECT", db_type=db_type) from err
         finally:
-            await self._cleanup_cursor_and_connection(owns_cursor, cursor, conn)
+            await run_to_completion(self._finish(owns_cursor, cursor, conn))
 
     async def _execute_custom(
         self,
@@ -281,12 +284,15 @@ class AsyncQueryExecutor(QueryExecutorSharedMixin):
         start_time: float = time.perf_counter()  # monotónico (T1)
         validate_max_rows(max_rows)
         prelude, epilogue = read_only_statements(db_type) if read_only else ((), ())
+        if read_only:
+            require_query(db_type, sql)
         timeout_statements = (
             server_timeout_statements(db_type, deadline_seconds) if read_only and server_timeout else ()
         )
         if read_only and server_timeout:
             epilogue += server_timeout_restore(db_type, deadline_seconds)
         asyncpg_transaction: Any = None
+        finished = False
         result: RowOrNone | Rows
 
         try:
@@ -319,6 +325,7 @@ class AsyncQueryExecutor(QueryExecutorSharedMixin):
                     else:
                         result, result_rows = await self._fetch_and_normalize(cursor, expect_one, max_rows)
 
+            finished = True
             elapsed_ms: float = (time.perf_counter() - start_time) * 1000
             self.logger.debug(f"✅ Custom query executed: elapsed_ms={elapsed_ms:.2f}, result_rows={result_rows}")
             return result
@@ -332,16 +339,31 @@ class AsyncQueryExecutor(QueryExecutorSharedMixin):
             self.logger.error(msg, exc_info=True)
             raise DatabaseOperationError(msg, "CUSTOM", db_type="unknown") from err
         finally:
+            restore = None
             if asyncpg_transaction is not None:
-                await self._quietly(asyncpg_transaction.rollback())
+                restore = self._quietly(asyncpg_transaction.rollback())
             elif read_only and conn is not None:
-                await self._end_read_only(conn, epilogue)
+                restore = self._end_read_only(conn, epilogue, None if finished else cursor)
+            await run_to_completion(self._finish(owns_cursor, cursor, conn, restore))
+
+    async def _finish(
+        self, owns_cursor: bool, cursor: Any, conn: Any, restore: Coroutine[Any, Any, None] | None = None
+    ) -> None:
+        """Cierra la transacción de solo lectura (``restore``) y devuelve la conexión, en un único paso.
+
+        Va en ``run_to_completion``: si la cancelación llegaba durante la limpieza, la conexión no volvía al pool y el
+        manager se quedaba sin ella (10.2.0, COR-03).
+        """
+        try:
+            if restore is not None:
+                await restore
+        finally:
             await self._cleanup_cursor_and_connection(owns_cursor, cursor, conn)
 
     async def _quietly(self, awaitable: Any) -> None:
         """Espera ``awaitable`` y solo registra su fallo (cierre de la transacción de solo lectura)."""
         try:
-            await maybe_await(awaitable)
+            await asyncio.wait_for(maybe_await(awaitable), CLEANUP_TIMEOUT_SECONDS)
         except Exception:
             self.logger.debug("Cierre de la transacción read_only no aplicable", exc_info=True)
 
@@ -358,16 +380,36 @@ class AsyncQueryExecutor(QueryExecutorSharedMixin):
         """Como ``SyncQueryExecutor._start_read_only`` (G19)."""
         if hasattr(conn, "rollback"):
             await self._quietly(conn.rollback())
+        await set_multi_statements(conn, enabled=False)
         await self._run_statements(conn, prelude)
 
-    async def _end_read_only(self, conn: Any, epilogue: tuple[str, ...]) -> None:
-        """Como ``SyncQueryExecutor._end_read_only`` (G19)."""
+    async def _end_read_only(self, conn: Any, epilogue: tuple[str, ...], unfinished: Any = None) -> None:
+        """Como ``SyncQueryExecutor._end_read_only`` (G19).
+
+        ``unfinished``: cursor de una consulta que no terminó. Cancelar la tarea no la para en el hilo de aiosqlite, y
+        la limpieza agotaba su plazo esperándola y dejaba la única conexión en solo lectura.
+        """
+        if unfinished is not None and type(conn).__module__.startswith("aiosqlite"):
+            await self._quietly(conn.interrupt())
+            # SQLite interrumpe también las sentencias nuevas mientras quede alguna a medias: la cierra el cursor.
+            await self._quietly(unfinished.close())
         if hasattr(conn, "rollback"):
             await self._quietly(conn.rollback())
         try:
-            await self._run_statements(conn, epilogue)
+            await asyncio.wait_for(self._restore_session(conn, epilogue), CLEANUP_TIMEOUT_SECONDS)
         except Exception:
             self.logger.warning("No se pudo restaurar la sesión tras una consulta read_only", exc_info=True)
+            if type(conn).__module__.startswith("aiomysql"):
+                conn.close()  # al devolverla cerrada, el pool abre otra: no vuelve en solo lectura
+
+    async def _restore_session(self, conn: Any, epilogue: tuple[str, ...]) -> None:
+        if type(conn).__module__.startswith("aiosqlite"):
+            # Cada orden entra en la cola del hilo en cuanto se pide: se ejecuta aunque venza el plazo, y antes que
+            # cualquier uso posterior de la conexión.
+            await asyncio.gather(*(conn.execute_fetchall(statement) for statement in epilogue))
+            return
+        await self._run_statements(conn, epilogue)
+        await set_multi_statements(conn, enabled=True)
 
     async def execute_query_many(
         self,

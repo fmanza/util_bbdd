@@ -51,7 +51,7 @@ class _OracleManager:
         if query_name == "user_tablespaces":
             return [("USERS", "TEMP")]
         if params.get("tablespace") == "BAD":
-            raise DatabaseException("ORA-00942")
+            raise DatabaseException("ORA-00942 oracle://scott:tiger@h/db")
         tablespace = params["tablespace"]
         return [(tablespace, f"/u01/{tablespace.lower()}.dbf", 100.5, "AVAILABLE", "DATA", "YES", 2048)]
 
@@ -75,6 +75,7 @@ def test_oracle_reports_partial_errors_and_missing_tablespaces() -> None:
     files = report["sections"][0]
     assert files["status"] == "ok"
     assert "Con incidencias parciales: BAD: ORA-00942" in files["message"]
+    assert "tiger" not in files["message"]  # DC-13
 
     class _NoTablespaces:
         conn_params: dict[str, Any] = {}

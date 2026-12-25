@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import PureWindowsPath
 from typing import Any
 
 
@@ -17,11 +18,16 @@ class DocumentationContextDomainService:
         query_context_database: str,
     ) -> str:
         """Resuelve el identificador mostrado en generadores y metadatos."""
+        normalized_db_type: str = str(db_type or "").strip().lower() or "unknown"
         resolved_context: str = str(query_context_database or "").strip()
+        if normalized_db_type == "sqlite":
+            # Solo el nombre del fichero (10.2.0, DC-15): la ruta descubre el usuario y las carpetas del equipo, y este
+            # valor sale en los títulos. ``PureWindowsPath`` separa por las dos barras.
+            location = resolved_context or str(database or "").strip()
+            return PureWindowsPath(location).name or normalized_db_type
         if resolved_context:
             return resolved_context
 
-        normalized_db_type: str = str(db_type or "").strip().lower() or "unknown"
         database_value: str = str(database or "").strip()
         user_value: str = str(conn_params.get("user", "") or "").strip()
         schema_value: str = str(conn_params.get("schema", "") or "").strip()
@@ -31,7 +37,6 @@ class DocumentationContextDomainService:
             "postgresql": schema_value or database_value or "public",
             "hsqldb": schema_value or database_value or "PUBLIC",
             "sqlserver": schema_value or database_value or "dbo",
-            "sqlite": database_value or normalized_db_type,
         }
 
         return context_resolver.get(normalized_db_type, database_value or user_value or normalized_db_type)

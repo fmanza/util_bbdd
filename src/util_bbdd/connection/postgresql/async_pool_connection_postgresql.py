@@ -17,7 +17,7 @@ from ..close import (
     run_close_operation_async,
 )
 from ..params import ConnectionParamsManager
-from ._server_settings import asyncpg_ssl, build_server_settings
+from ._server_settings import asyncpg_connect_timeout, asyncpg_ssl, build_server_settings
 
 
 class AsyncPostgreSQLPool:
@@ -37,7 +37,6 @@ class AsyncPostgreSQLPool:
         """Separa kwargs de conexión y kwargs de pool para asyncpg.create_pool."""
         pool_size: int = int(conn_params.get("pool_size", 5))
         max_overflow: int = int(conn_params.get("max_overflow", 10))
-        pool_timeout: int = int(conn_params.get("pool_timeout", 30))
         max_idle: int = int(conn_params.get("max_idle", 300))
 
         conn_keys: set[str] = {
@@ -46,7 +45,6 @@ class AsyncPostgreSQLPool:
             "user",
             "password",
             "database",
-            "timeout",
             "command_timeout",
             "ssl",
             "sslmode",
@@ -58,6 +56,9 @@ class AsyncPostgreSQLPool:
         if "ssl" not in conn_kwargs and ssl_arg is not None:
             conn_kwargs["ssl"] = ssl_arg
 
+        # Va a connect(): espera de conexión, no de un hueco en el pool (10.2.0, CON-13).
+        conn_kwargs["timeout"] = asyncpg_connect_timeout(conn_params)
+
         server_settings: dict[str, str] = build_server_settings(conn_params)
         if server_settings:
             conn_kwargs["server_settings"] = server_settings
@@ -66,7 +67,6 @@ class AsyncPostgreSQLPool:
             # 9.0.0: hasta max_overflow conexiones extra en los picos; asyncpg cierra las inactivas tras max_idle.
             "min_size": pool_size,
             "max_size": pool_size + max_overflow,
-            "timeout": pool_timeout,
             "max_inactive_connection_lifetime": max_idle,
         }
         return conn_kwargs, pool_kwargs
@@ -87,10 +87,8 @@ class AsyncPostgreSQLPool:
             )
             pool: Any = await asyncpg.create_pool(**conn_kwargs, **pool_kwargs)
             cls.logger.info("✅ Pool PostgreSQL async creado")
-            # El "timeout" de create_pool es el de conexión (asyncpg lo pasa a connect()); la espera de acquire() se
-            # acota aparte con el mismo pool_timeout (hotfix B2).
             return cls(
-                pool, close_timeout_seconds=close_timeout_seconds, acquire_timeout_seconds=pool_kwargs["timeout"]
+                pool, close_timeout_seconds=close_timeout_seconds, acquire_timeout_seconds=pool_config.pool_timeout
             )
         except ImportError as err:
             cls.logger.error("❌ Error: módulo asyncpg no disponible")
@@ -115,8 +113,8 @@ class AsyncPostgreSQLPool:
         """Cierra el pool en modo inmediato o graceful."""
         if self._closed:
             return
-        self._closed = True
         close_mode: AsyncCloseMode = normalize_close_mode(mode)
+        self._closed = True
 
         async def _force_close() -> None:
             terminate = getattr(self._pool, "terminate", None)

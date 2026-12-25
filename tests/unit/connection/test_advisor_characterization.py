@@ -317,7 +317,7 @@ def _levels(engine: str, params: dict[str, Any], server: str = "sin_conexion") -
 @pytest.mark.parametrize(("engine", "param"), [("postgresql", "keepalives"), ("sqlserver", "use_mars")])
 def test_false_as_text_is_false(engine: str, param: str) -> None:
     # Antes bool("false") daba True y el check salía OK.
-    assert _levels(engine, {param: "false"})[param] == "WARNING"
+    assert _levels(engine, {param: "false", "driver": "pyodbc"})[param] == "WARNING"
 
 
 @pytest.mark.parametrize("engine", ["postgresql", "sqlserver", "oracle", "sqlite"])

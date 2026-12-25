@@ -8,7 +8,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Literal
 
 from ._base import DdlNormalizer
-from ._sql_syntax import SqlSyntax
+from ._sql_syntax import SqlSyntax, one_line
 
 if TYPE_CHECKING:
     from util_bbdd.comparar.models import RoutineDiff, ViewDiff
@@ -66,7 +66,7 @@ class DefinitionSql:
             return [
                 f"-- {self._sql.t('sql.new_view', view=vd.view_name)}",
                 f"-- {self._sql.t('sql.definition_unavailable')}",
-                f"-- CREATE VIEW {vd.view_name} AS {self._sql.t('sql.placeholder.source_definition')};",
+                f"-- CREATE VIEW {one_line(vd.view_name)} AS {self._sql.t('sql.placeholder.source_definition')};",
                 "",
             ]
         if not vd.source_definition:

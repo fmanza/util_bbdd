@@ -17,9 +17,24 @@ from typing import Any, ClassVar
 
 from util_bbdd._core.exceptions import InvalidArgumentError
 
-from ._tls import TlsMode, parse_tls_mode
+from ._tls import TlsMode, parse_tls_mode, warn_tls_files
 from .close import DEFAULT_CLOSE_TIMEOUT_SECONDS, parse_close_timeout
 from .sqlserver._odbc_driver import FALLBACK_ODBC_DRIVER, resolve_odbc_driver
+
+
+def _or_default(params: dict[str, Any], key: str, default: Any) -> Any:
+    """``params[key]``, o ``default`` si falta, es ``None`` o es texto en blanco (como en ``ConnectionSpec``)."""
+    value: Any = params.get(key)
+    return default if value is None or (isinstance(value, str) and not value.strip()) else value
+
+
+def _password(params: dict[str, Any], db_type: str) -> str:
+    """``password`` tal cual, sin los saltos de línea finales de un fichero de secretos (10.2.0, CON-12).
+
+    Los espacios son parte de la contraseña: quitarlos daba un «contraseña incorrecta» sin explicación.
+    """
+    _require_str(params, "password", db_type)
+    return str(params["password"]).rstrip("\r\n")
 
 
 def _require_str(params: dict[str, Any], key: str, db_type: str) -> str:
@@ -95,9 +110,8 @@ def _to_bool(value: Any, key: str, db_type: str) -> bool:
 
 
 def _opt_int(params: dict[str, Any], key: str, db_type: str, default: int, min_value: int = 0) -> int:
-    """Entero ``>= min_value`` de ``params[key]`` (``default`` si falta o es ``None``)."""
-    value: Any = params.get(key)
-    return default if value is None else _to_int(value, key, db_type, min_value=min_value)
+    """Entero ``>= min_value`` de ``params[key]`` (``default`` si no tiene valor)."""
+    return _to_int(_or_default(params, key, default), key, db_type, min_value=min_value)
 
 
 #: Valores por defecto del pool del ``Engine`` de SQLAlchemy (``factory/_pool_policy.py``) que se declaran en las
@@ -228,6 +242,7 @@ class MariaDBConnectionConfig:
     @classmethod
     def from_params(cls, params: dict[str, Any]) -> MariaDBConnectionConfig:
         db_type: str = "mariadb"
+        warn_tls_files(db_type, params)
         charset = _opt_str(params, "charset") or "utf8mb4"
         # El charset llega al driver y al SET NAMES por defecto: solo nombres de charset (letras, dígitos, _).
         if not re.fullmatch(r"\w+", charset, re.ASCII):  # ASCII: sin él, \w admite letras Unicode
@@ -254,14 +269,16 @@ class MariaDBConnectionConfig:
         return cls(
             host=_require_str(params, "host", db_type),
             user=_require_str(params, "user", db_type),
-            password=_require_str(params, "password", db_type),
+            password=_password(params, db_type),
             database=_require_str(params, "database", db_type),
-            port=_to_int(params.get("port", 3306), "port", db_type, min_value=1),
+            port=_to_int(_or_default(params, "port", 3306), "port", db_type, min_value=1),
             unix_socket=_opt_str(params, "unix_socket"),
-            autocommit=_to_bool(params.get("autocommit", False), "autocommit", db_type),
-            connect_timeout=_to_int(params.get("connect_timeout", 10), "connect_timeout", db_type, min_value=0),
-            read_timeout=_to_int(params.get("read_timeout", 30), "read_timeout", db_type, min_value=0),
-            write_timeout=_to_int(params.get("write_timeout", 60), "write_timeout", db_type, min_value=0),
+            autocommit=_to_bool(_or_default(params, "autocommit", False), "autocommit", db_type),
+            connect_timeout=_to_int(
+                _or_default(params, "connect_timeout", 10), "connect_timeout", db_type, min_value=0
+            ),
+            read_timeout=_to_int(_or_default(params, "read_timeout", 30), "read_timeout", db_type, min_value=0),
+            write_timeout=_to_int(_or_default(params, "write_timeout", 60), "write_timeout", db_type, min_value=0),
             charset=charset,
             init_command=init_command,
             query_timeout=query_timeout,
@@ -345,10 +362,10 @@ class MariaDBPoolConfig:
         connection = MariaDBConnectionConfig.from_params(params)
         return cls(
             connection=connection,
-            pool_size=_to_int(params.get("pool_size", 5), "pool_size", db_type, min_value=1),
+            pool_size=_to_int(_or_default(params, "pool_size", 5), "pool_size", db_type, min_value=1),
             max_overflow=_opt_int(params, "max_overflow", db_type, ENGINE_MAX_OVERFLOW),
             pool_timeout=_opt_int(params, "pool_timeout", db_type, ENGINE_POOL_TIMEOUT),
-            pool_recycle=_to_int(params.get("pool_recycle", 3600), "pool_recycle", db_type, min_value=-1),
+            pool_recycle=_to_int(_or_default(params, "pool_recycle", 3600), "pool_recycle", db_type, min_value=-1),
             close_timeout=_close_timeout(params),
         )
 
@@ -397,17 +414,20 @@ class MySQLConnectionConfig:
     @classmethod
     def from_params(cls, params: dict[str, Any]) -> MySQLConnectionConfig:
         db_type: str = "mysql"
+        warn_tls_files(db_type, params)
         return cls(
             host=_require_str(params, "host", db_type),
             user=_require_str(params, "user", db_type),
-            password=_require_str(params, "password", db_type),
+            password=_password(params, db_type),
             database=_require_str(params, "database", db_type),
-            port=_to_int(params.get("port", 3306), "port", db_type, min_value=1),
+            port=_to_int(_or_default(params, "port", 3306), "port", db_type, min_value=1),
             unix_socket=_opt_str(params, "unix_socket"),
-            autocommit=_to_bool(params.get("autocommit", False), "autocommit", db_type),
-            connect_timeout=_to_int(params.get("connect_timeout", 10), "connect_timeout", db_type, min_value=0),
-            read_timeout=_to_int(params.get("read_timeout", 30), "read_timeout", db_type, min_value=0),
-            write_timeout=_to_int(params.get("write_timeout", 60), "write_timeout", db_type, min_value=0),
+            autocommit=_to_bool(_or_default(params, "autocommit", False), "autocommit", db_type),
+            connect_timeout=_to_int(
+                _or_default(params, "connect_timeout", 10), "connect_timeout", db_type, min_value=0
+            ),
+            read_timeout=_to_int(_or_default(params, "read_timeout", 30), "read_timeout", db_type, min_value=0),
+            write_timeout=_to_int(_or_default(params, "write_timeout", 60), "write_timeout", db_type, min_value=0),
             charset=_opt_str(params, "charset"),
             query_timeout=_opt_int(params, "query_timeout", db_type, 0),
             lock_timeout=_opt_int(params, "lock_timeout", db_type, 0),
@@ -468,10 +488,10 @@ class MySQLPoolConfig:
         db_type: str = "mysql"
         return cls(
             connection=MySQLConnectionConfig.from_params(params),
-            pool_size=_to_int(params.get("pool_size", 5), "pool_size", db_type, min_value=1),
-            max_overflow=_to_int(params.get("max_overflow", 10), "max_overflow", db_type, min_value=0),
-            pool_timeout=_to_int(params.get("pool_timeout", 30), "pool_timeout", db_type, min_value=0),
-            pool_recycle=_to_int(params.get("pool_recycle", 3600), "pool_recycle", db_type, min_value=-1),
+            pool_size=_to_int(_or_default(params, "pool_size", 5), "pool_size", db_type, min_value=1),
+            max_overflow=_to_int(_or_default(params, "max_overflow", 10), "max_overflow", db_type, min_value=0),
+            pool_timeout=_to_int(_or_default(params, "pool_timeout", 30), "pool_timeout", db_type, min_value=0),
+            pool_recycle=_to_int(_or_default(params, "pool_recycle", 3600), "pool_recycle", db_type, min_value=-1),
             close_timeout=_close_timeout(params),
         )
 
@@ -512,6 +532,7 @@ class PostgreSQLConnectionConfig:
     @classmethod
     def from_params(cls, params: dict[str, Any]) -> PostgreSQLConnectionConfig:
         db_type: str = "postgresql"
+        warn_tls_files(db_type, params)
         schema: str | None = _opt_str(params, "schema") or "public"
         # schema va a ``options=-c search_path=<schema>``, que libpq separa por espacios: un valor con espacios
         # añadiría otros ``-c``. Solo nombres sin comillas (letras, dígitos, _ y $), separados por comas.
@@ -524,19 +545,21 @@ class PostgreSQLConnectionConfig:
         return cls(
             host=_require_str(params, "host", db_type),
             user=_require_str(params, "user", db_type),
-            password=_require_str(params, "password", db_type),
+            password=_password(params, db_type),
             database=_require_str(params, "database", db_type),
-            port=_to_int(params.get("port", 5432), "port", db_type, min_value=1),
+            port=_to_int(_or_default(params, "port", 5432), "port", db_type, min_value=1),
             schema=schema,
             tls_mode=parse_tls_mode(params, db_type, "prefer", cls.TLS_MODES),
             tls_ca=_opt_str(params, "tls_ca"),
             tls_cert=_opt_str(params, "tls_cert"),
             tls_key=_opt_str(params, "tls_key"),
-            connect_timeout=_to_int(params.get("connect_timeout", 10), "connect_timeout", db_type, min_value=0),
+            connect_timeout=_to_int(
+                _or_default(params, "connect_timeout", 10), "connect_timeout", db_type, min_value=0
+            ),
             query_timeout=_opt_int(params, "query_timeout", db_type, 0),
             lock_timeout=_opt_int(params, "lock_timeout", db_type, 0),
             application_name=_opt_str(params, "application_name"),
-            keepalives=_to_bool(params.get("keepalives", True), "keepalives", db_type),
+            keepalives=_to_bool(_or_default(params, "keepalives", True), "keepalives", db_type),
         )
 
     def to_driver_kwargs(self) -> dict[str, Any]:
@@ -586,9 +609,9 @@ class PostgreSQLPoolConfig:
         db_type: str = "postgresql"
         return cls(
             connection=PostgreSQLConnectionConfig.from_params(params),
-            pool_size=_to_int(params.get("pool_size", 5), "pool_size", db_type, min_value=1),
-            pool_timeout=_to_int(params.get("pool_timeout", 30), "pool_timeout", db_type, min_value=0),
-            max_idle=_to_int(params.get("max_idle", 300), "max_idle", db_type, min_value=0),
+            pool_size=_to_int(_or_default(params, "pool_size", 5), "pool_size", db_type, min_value=1),
+            pool_timeout=_to_int(_or_default(params, "pool_timeout", 30), "pool_timeout", db_type, min_value=0),
+            max_idle=_to_int(_or_default(params, "max_idle", 300), "max_idle", db_type, min_value=0),
             max_overflow=_opt_int(params, "max_overflow", db_type, ENGINE_MAX_OVERFLOW),
             pool_recycle=_opt_int(params, "pool_recycle", db_type, ENGINE_POOL_RECYCLE, min_value=-1),
             close_timeout=_close_timeout(params),
@@ -611,7 +634,8 @@ class PostgreSQLPoolConfig:
 class OracleConnectionConfig:
     user: str
     password: str = field(repr=False)  # fuera de repr: tracebacks, depuradores, Sentry
-    dsn: str | None = None
+    #: Puede llevar ``usuario/clave@``: fuera del ``repr`` (10.2.0, CON-5).
+    dsn: str | None = field(default=None, repr=False)
     host: str = "localhost"
     port: int = 1521
     service_name: str | None = None
@@ -643,6 +667,7 @@ class OracleConnectionConfig:
     @classmethod
     def from_params(cls, params: dict[str, Any]) -> OracleConnectionConfig:
         db_type: str = "oracle"
+        warn_tls_files(db_type, params)
         dsn: str | None = _opt_str(params, "dsn")
         service_name: str | None = _opt_str(params, "service_name")
         sid: str | None = _opt_str(params, "sid")
@@ -682,10 +707,10 @@ class OracleConnectionConfig:
             )
         return cls(
             user=_require_str(params, "user", db_type),
-            password=_require_str(params, "password", db_type),
+            password=_password(params, db_type),
             dsn=dsn,
-            host=str(params.get("host", "localhost")),
-            port=_to_int(params.get("port", 1521), "port", db_type, min_value=1),
+            host=str(_or_default(params, "host", "localhost")),
+            port=_to_int(_or_default(params, "port", 1521), "port", db_type, min_value=1),
             service_name=service_name,
             sid=sid,
             oracle_client_path=_opt_str(params, "oracle_client_path"),
@@ -745,8 +770,8 @@ class OraclePoolConfig:
         db_type: str = "oracle"
         return cls(
             connection=OracleConnectionConfig.from_params(params),
-            pool_size=_to_int(params.get("pool_size", 5), "pool_size", db_type, min_value=1),
-            pool_recycle=_to_int(params.get("pool_recycle", 3600), "pool_recycle", db_type, min_value=1),
+            pool_size=_to_int(_or_default(params, "pool_size", 5), "pool_size", db_type, min_value=1),
+            pool_recycle=_to_int(_or_default(params, "pool_recycle", 3600), "pool_recycle", db_type, min_value=1),
             max_overflow=_opt_int(params, "max_overflow", db_type, ENGINE_MAX_OVERFLOW),
             pool_timeout=_opt_int(params, "pool_timeout", db_type, ENGINE_POOL_TIMEOUT),
             close_timeout=_close_timeout(params),
@@ -798,7 +823,7 @@ class SQLServerConnectionConfig:
     @classmethod
     def from_params(cls, params: dict[str, Any], driver: str | None = None) -> SQLServerConnectionConfig:
         db_type: str = "sqlserver"
-        selected_driver: str = str(driver or params.get("driver") or "pymssql").lower()
+        selected_driver: str = str(driver or _or_default(params, "driver", "pymssql")).lower()
         if selected_driver not in {"pymssql", "pyodbc", "mssql_python"}:
             raise InvalidArgumentError(
                 f"Driver invalido para SQL Server: {selected_driver}",
@@ -808,20 +833,20 @@ class SQLServerConnectionConfig:
         return cls(
             host=_require_str(params, "host", db_type),
             user=_require_str(params, "user", db_type),
-            password=_require_str(params, "password", db_type),
+            password=_password(params, db_type),
             database=_require_str(params, "database", db_type),
-            port=_to_int(params.get("port", 1433), "port", db_type, min_value=1),
+            port=_to_int(_or_default(params, "port", 1433), "port", db_type, min_value=1),
             connect_timeout=_opt_int(params, "connect_timeout", db_type, 20),
             query_timeout=_opt_int(params, "query_timeout", db_type, 0),
-            charset=str(params.get("charset") or "UTF-8"),
+            charset=str(_or_default(params, "charset", "UTF-8")),
             tls_mode=parse_tls_mode(params, db_type, "prefer", cls.TLS_MODES),
-            use_mars=_to_bool(params.get("use_mars", True), "use_mars", db_type),
+            use_mars=_to_bool(_or_default(params, "use_mars", True), "use_mars", db_type),
             driver=selected_driver,
             # 5.7.0: sin odbc_driver, con pyodbc, el ODBC Driver más reciente instalado (pymssql no lo usa)
             odbc_driver=(
                 resolve_odbc_driver(params)
                 if selected_driver == "pyodbc"
-                else str(params.get("odbc_driver") or FALLBACK_ODBC_DRIVER)  # se conserva si se indicó
+                else str(_or_default(params, "odbc_driver", FALLBACK_ODBC_DRIVER))  # se conserva si se indicó
             ),
             schema=_opt_str(params, "schema") or "dbo",
         )
@@ -855,7 +880,7 @@ class SQLServerPoolConfig:
     pool_size: int = 5
     max_overflow: int = 10
     pool_timeout: int = 30
-    #: Del pool del ``Engine`` de SQLAlchemy (carga y volcado en paralelo); el pool nativo no lo usa (8.0.0).
+    #: Segundos de vida máxima de una conexión, en el pool del ``Engine`` y, desde 10.2.0, en los nativos (-1: sin límite).
     pool_recycle: int = ENGINE_POOL_RECYCLE
     #: Segundos de espera al cerrar el pool (``None``: sin límite). No se envía al driver.
     close_timeout: float | None = DEFAULT_CLOSE_TIMEOUT_SECONDS
@@ -865,9 +890,9 @@ class SQLServerPoolConfig:
         db_type: str = "sqlserver"
         return cls(
             connection=SQLServerConnectionConfig.from_params(params, driver=driver),
-            pool_size=_to_int(params.get("pool_size", 5), "pool_size", db_type, min_value=1),
-            max_overflow=_to_int(params.get("max_overflow", 10), "max_overflow", db_type, min_value=0),
-            pool_timeout=_to_int(params.get("pool_timeout", 30), "pool_timeout", db_type, min_value=0),
+            pool_size=_to_int(_or_default(params, "pool_size", 5), "pool_size", db_type, min_value=1),
+            max_overflow=_to_int(_or_default(params, "max_overflow", 10), "max_overflow", db_type, min_value=0),
+            pool_timeout=_to_int(_or_default(params, "pool_timeout", 30), "pool_timeout", db_type, min_value=0),
             pool_recycle=_opt_int(params, "pool_recycle", db_type, ENGINE_POOL_RECYCLE, min_value=-1),
             close_timeout=_close_timeout(params),
         )
@@ -907,7 +932,7 @@ class SQLiteConnectionConfig:
             )
         return cls(
             database=_require_str(params, "database", db_type),
-            lock_timeout=_to_float(params.get("lock_timeout", 5), "lock_timeout", db_type, min_value=0),
+            lock_timeout=_to_float(_or_default(params, "lock_timeout", 5), "lock_timeout", db_type, min_value=0),
             isolation_level=isolation_level,
         )
 
@@ -942,11 +967,12 @@ class SQLitePoolConfig:
 @dataclass(frozen=True)
 class HSQLDBConnectionConfig:
     user: str
-    jdbc_url: str
+    #: Puede llevar ``;password=…``: fuera del ``repr``, como ``connection_properties`` (10.2.0, CON-5).
+    jdbc_url: str = field(repr=False)
     jdbc_jar: str
     password: str = field(default="", repr=False)
     jdbc_driver: str = "org.hsqldb.jdbcDriver"
-    connection_properties: dict[str, Any] | None = None
+    connection_properties: dict[str, Any] | None = field(default=None, repr=False)
     #: Schema por defecto de los metadatos; no se envía al driver.
     schema: str = "PUBLIC"
 
@@ -974,8 +1000,8 @@ class HSQLDBConnectionConfig:
             connection_properties = normalized_properties
         return cls(
             user=_require_str(params, "user", db_type),
-            password=str(params.get("password", "")),
-            jdbc_driver=str(params.get("jdbc_driver", "org.hsqldb.jdbcDriver")),
+            password="" if params.get("password") is None else str(params["password"]),
+            jdbc_driver=str(_or_default(params, "jdbc_driver", "org.hsqldb.jdbcDriver")),
             jdbc_url=_require_str(params, "jdbc_url", db_type),
             jdbc_jar=_require_str(params, "jdbc_jar", db_type),
             connection_properties=connection_properties,

@@ -1,6 +1,6 @@
-Todas las funciones - <sqlite_db>
+Todas las funciones - util_bbdd_golden.db
 Todas las funciones
-Base de datos: <sqlite_db> · Generado: <fecha> · Registros: 0
+Base de datos: util_bbdd_golden.db · Generado: <fecha> · Registros: 0
 Anterior
 Página 1/1
 Siguiente
@@ -26,9 +26,9 @@ Valor por defecto
 Posición
 Detalle
 Esta página necesita JavaScript para mostrar las filas.
-Todos los procedures - <sqlite_db>
+Todos los procedures - util_bbdd_golden.db
 Todos los procedures
-Base de datos: <sqlite_db> · Generado: <fecha> · Registros: 0
+Base de datos: util_bbdd_golden.db · Generado: <fecha> · Registros: 0
 Anterior
 Página 1/1
 Siguiente
@@ -54,9 +54,9 @@ Valor por defecto
 Posición
 Detalle
 Esta página necesita JavaScript para mostrar las filas.
-Todo el almacenamiento - <sqlite_db>
+Todo el almacenamiento - util_bbdd_golden.db
 Todo el almacenamiento
-Base de datos: <sqlite_db> · Generado: <fecha> · Registros: 0
+Base de datos: util_bbdd_golden.db · Generado: <fecha> · Registros: 0
 Anterior
 Página 1/1
 Siguiente
@@ -77,9 +77,9 @@ Estado
 Mensaje
 Detalle
 Esta página necesita JavaScript para mostrar las filas.
-Todas las tablas y columnas - <sqlite_db>
+Todas las tablas y columnas - util_bbdd_golden.db
 Todas las tablas y columnas
-Base de datos: <sqlite_db> · Generado: <fecha> · Registros: 16
+Base de datos: util_bbdd_golden.db · Generado: <fecha> · Registros: 16
 Anterior
 Página 1/1
 Siguiente
@@ -228,9 +228,9 @@ No
 -> zz_gold_composite(b)
 Abrir detalle
 Esta página necesita JavaScript para mostrar las filas.
-Todas las vistas y columnas - <sqlite_db>
+Todas las vistas y columnas - util_bbdd_golden.db
 Todas las vistas y columnas
-Base de datos: <sqlite_db> · Generado: <fecha> · Registros: 2
+Base de datos: util_bbdd_golden.db · Generado: <fecha> · Registros: 2
 Anterior
 Página 1/1
 Siguiente
@@ -266,8 +266,8 @@ VARCHAR(20)
 YES
 Abrir detalle
 Esta página necesita JavaScript para mostrar las filas.
-Índice documentación BD - <sqlite_db>
-Índice de documentación - <sqlite_db>
+Índice documentación BD - util_bbdd_golden.db
+Índice de documentación - util_bbdd_golden.db
 Generado: <fecha>
 Buscar en
 TABLA
@@ -331,21 +331,21 @@ Triggers
 No se encontraron triggers.
 Qué no incluye este documento
 No se ha encontrado nada más en el esquema entre los tipos de objeto que se comprueban. Nunca se recogen usuarios, permisos ni datos de las tablas.
-Esquema - Qué no incluye este documento | <sqlite_db>
+Esquema - Qué no incluye este documento | util_bbdd_golden.db
 Esquema: Qué no incluye este documento
 Generado: <fecha>
-Base de datos: <sqlite_db>
+Base de datos: util_bbdd_golden.db
 No se ha encontrado nada más en el esquema entre los tipos de objeto que se comprueban.
 Nunca se recogen usuarios, permisos ni datos de las tablas.
-Esquema - Triggers | <sqlite_db>
+Esquema - Triggers | util_bbdd_golden.db
 Esquema: Triggers
 Generado: <fecha>
-Base de datos: <sqlite_db>
+Base de datos: util_bbdd_golden.db
 No se encontraron triggers.
-Tabla - zz_gold_child | <sqlite_db>
+Tabla - zz_gold_child | util_bbdd_golden.db
 Tabla: zz_gold_child
 Generado: <fecha>
-Base de datos: <sqlite_db>
+Base de datos: util_bbdd_golden.db
 Comentario:
 DDL
 Copiar DDL
@@ -393,10 +393,10 @@ label
 No
 Restricciones CHECK
 No se pudo comprobar: no está disponible en este motor.
-Tabla - zz_gold_composite | <sqlite_db>
+Tabla - zz_gold_composite | util_bbdd_golden.db
 Tabla: zz_gold_composite
 Generado: <fecha>
-Base de datos: <sqlite_db>
+Base de datos: util_bbdd_golden.db
 Comentario:
 DDL
 Copiar DDL
@@ -436,10 +436,10 @@ b
 Sí
 Restricciones CHECK
 No se pudo comprobar: no está disponible en este motor.
-Tabla - zz_gold_identity | <sqlite_db>
+Tabla - zz_gold_identity | util_bbdd_golden.db
 Tabla: zz_gold_identity
 Generado: <fecha>
-Base de datos: <sqlite_db>
+Base de datos: util_bbdd_golden.db
 Comentario:
 DDL
 Copiar DDL
@@ -468,10 +468,10 @@ No se encontraron claves únicas.
 No se encontraron índices.
 Restricciones CHECK
 No se pudo comprobar: no está disponible en este motor.
-Tabla - zz_gold_parent | <sqlite_db>
+Tabla - zz_gold_parent | util_bbdd_golden.db
 Tabla: zz_gold_parent
 Generado: <fecha>
-Base de datos: <sqlite_db>
+Base de datos: util_bbdd_golden.db
 Comentario:
 DDL
 Copiar DDL
@@ -518,10 +518,10 @@ code
 Sí
 Restricciones CHECK
 No se pudo comprobar: no está disponible en este motor.
-Tabla - zz_gold_ref_composite | <sqlite_db>
+Tabla - zz_gold_ref_composite | util_bbdd_golden.db
 Tabla: zz_gold_ref_composite
 Generado: <fecha>
-Base de datos: <sqlite_db>
+Base de datos: util_bbdd_golden.db
 Comentario:
 DDL
 Copiar DDL
@@ -568,10 +568,10 @@ No se encontraron claves únicas.
 No se encontraron índices.
 Restricciones CHECK
 No se pudo comprobar: no está disponible en este motor.
-Vista - zz_gold_v_parent | <sqlite_db>
+Vista - zz_gold_v_parent | util_bbdd_golden.db
 Vista: zz_gold_v_parent
 Generado: <fecha>
-Base de datos: <sqlite_db>
+Base de datos: util_bbdd_golden.db
 Comentario:
 DDL
 Copiar DDL

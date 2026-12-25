@@ -180,6 +180,8 @@ def test_sqlserver_pool_close_also_closes_leased_connections() -> None:
     pool._lock = Lock()
     pool._total_connections = 2
     pool._leased_connections = {id(leased_conn): leased_conn}
+    pool._created_at = {}
+    pool._idle_since = {}
 
     pool.close(timeout_seconds=None, force=False)
 

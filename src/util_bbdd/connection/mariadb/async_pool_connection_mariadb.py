@@ -82,8 +82,8 @@ class AsyncMariaDBPool:
         """Cierra el pool en modo inmediato o graceful."""
         if self._closed:
             return
-        self._closed = True
         close_mode: AsyncCloseMode = normalize_close_mode(mode)
+        self._closed = True
 
         async def _force_close() -> None:
             terminate = getattr(self._pool, "terminate", None)

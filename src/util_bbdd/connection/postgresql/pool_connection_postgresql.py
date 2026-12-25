@@ -30,10 +30,8 @@ class PoolConnection(SyncPoolCloseMixin):
     - max_idle (int, default: 300): Tiempo máximo de inactividad
     """
 
-    #: Claves de conn_params que no van como parámetro libpq de la URI: las que ya forman la URI y las del pool.
-    _CONNINFO_URI_OR_POOL_KEYS: ClassVar[frozenset[str]] = frozenset(
-        {"user", "password", "host", "port", "dbname", "pool_size", "max_overflow", "pool_timeout", "max_idle"}
-    )
+    #: Claves de conn_params que son del pool y no de libpq.
+    _POOL_KEYS: ClassVar[frozenset[str]] = frozenset({"pool_size", "max_overflow", "pool_timeout", "max_idle"})
 
     def __init__(self, conn_params: dict[str, str | int]) -> None:
         """Inicializa pool nativo de psycopg 3.
@@ -93,38 +91,18 @@ class PoolConnection(SyncPoolCloseMixin):
             Exception: Si la creación del pool falla.
         """
         try:
-            from urllib.parse import quote, urlencode
+            from psycopg.conninfo import make_conninfo
 
-            # Construir conninfo string para psycopg. user/password/database van URL-encoded:
-            # interpolarlos crudos permite que un valor con "/", "#", "%" o espacios reinterprete
-            # la URI y desvíe la conexión (ver AUDIT_CODE CNX-01, 2026-09-22).
-            user: str | None = str(self.conn_params.get("user")) if self.conn_params.get("user") else None
-            password: str | None = str(self.conn_params.get("password")) if self.conn_params.get("password") else None
-            host: str = str(self.conn_params.get("host", "localhost"))
-            port: str | int = self.conn_params.get("port", 5432)
+            # make_conninfo escapa cada valor: interpolarlos permitía que uno con "/", "#", "%" o espacios desviara la
+            # conexión (CNX-01, 2026-09-22), y la URI no admitía varios hosts ni un socket (10.2.0, CON-9).
             # Nombres y valores de libpq (dbname con prioridad sobre database, keepalives_*, booleanos 0/1).
-            libpq_params: dict[str, Any] = to_libpq_params(dict(self.conn_params))
-            raw_database: Any = libpq_params.get("dbname")
-            database: str | None = str(raw_database) if raw_database else None
-
-            user_enc: str = quote(user, safe="") if user else ""
-            password_enc: str = quote(password, safe="") if password else ""
-            database_enc: str = quote(database, safe="") if database else ""
-
-            # IPv6 literal: la URI necesita corchetes (postgresql://u:p@[::1]:5432/db)
-            host_uri: str = f"[{host}]" if ":" in host and not host.startswith("[") else host
-            conninfo: str = f"postgresql://{user_enc}:{password_enc}@{host_uri}:{port}/{database_enc}"
-
-            # H6: el resto de opciones libpq (sslmode, connect_timeout, keepalives, application_name,
-            # options...) van como parámetros de la URI; antes solo iba ``options`` y el pool ignoraba
-            # p. ej. sslmode="require".
-            query_params: dict[str, Any] = {
-                key: value
-                for key, value in libpq_params.items()
-                if key not in self._CONNINFO_URI_OR_POOL_KEYS and value is not None and str(value).strip() != ""
-            }
-            if query_params:
-                conninfo = f"{conninfo}?{urlencode(query_params, quote_via=quote)}"
+            conninfo: str = make_conninfo(
+                **{
+                    key: value
+                    for key, value in to_libpq_params(dict(self.conn_params)).items()
+                    if key not in self._POOL_KEYS and value is not None and str(value).strip() != ""
+                }
+            )
 
             self.pool = PsycopgConnectionPool(
                 conninfo=conninfo,

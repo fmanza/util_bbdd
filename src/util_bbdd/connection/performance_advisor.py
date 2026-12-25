@@ -40,6 +40,7 @@ from ._advisory import (
 )
 from ._readiness_checks import classify
 from ._readiness_facts_checks import facts_findings
+from ._tls import tls_file_findings
 
 if TYPE_CHECKING:
     from sqlalchemy.engine import Engine
@@ -565,7 +566,7 @@ class EngineReadinessAdvisor:
         """
         try:
             validator = factory()
-            findings = validator.check_static(conn_params)
+            findings = [*validator.check_static(conn_params), *tls_file_findings(engine, conn_params)]
         except Exception as exc:
             EngineReadinessAdvisor._log_internal_error(engine, "estáticos", exc)
             return []

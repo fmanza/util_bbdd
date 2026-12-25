@@ -37,7 +37,9 @@ def build_ssl_context(options: dict[str, Any]) -> ssl.SSLContext:
     """``SSLContext`` equivalente al que PyMySQL crea desde ``options`` (``Connection._create_ssl_ctx``).
 
     Con CA: verifica certificado y hostname salvo que ``verify_mode`` / ``check_hostname`` digan lo contrario; sin CA,
-    ninguna de las dos (cifrado sin verificación), como PyMySQL. Lo usa aiomysql, que solo acepta ``ssl=SSLContext``.
+    ninguna de las dos (cifrado sin verificación), como PyMySQL, salvo que se pidan: entonces valida con las CA del
+    sistema. PyMySQL no comprueba el hostname sin CA aunque se pida; aquí sí (10.2.0, CON-3). Lo usa aiomysql, que solo
+    acepta ``ssl=SSLContext``.
     """
     has_ca: bool = "ca" in options
     ctx: ssl.SSLContext = ssl.create_default_context(cafile=options.get("ca"))
@@ -46,7 +48,7 @@ def build_ssl_context(options: dict[str, Any]) -> ssl.SSLContext:
     verify: Any = options.get("verify_mode")
     if verify is None:
         verify = has_ca
-    ctx.check_hostname = bool(verify) and has_ca and bool(options.get("check_hostname", True))
+    ctx.check_hostname = bool(verify) and bool(options.get("check_hostname", has_ca))
     ctx.verify_mode = ssl.CERT_REQUIRED if verify else ssl.CERT_NONE
     if "cert" in options:
         ctx.load_cert_chain(options["cert"], keyfile=options.get("key"))

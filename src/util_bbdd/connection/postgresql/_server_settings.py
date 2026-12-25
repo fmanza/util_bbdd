@@ -59,11 +59,18 @@ def build_server_settings(conn_params: dict[str, Any]) -> dict[str, str]:
     return settings
 
 
+def asyncpg_connect_timeout(conn_params: dict[str, Any]) -> float | None:
+    """``timeout`` de ``asyncpg.connect``: ``connect_timeout``, con ``0`` como «sin límite», igual que en libpq."""
+    return conn_params.get("connect_timeout") or None
+
+
 def asyncpg_ssl(conn_params: dict[str, Any]) -> str | ssl.SSLContext | None:
     """Argumento ``ssl`` de asyncpg desde ``sslmode``/``sslrootcert``/``sslcert``/``sslkey`` saneados (8.0.0).
 
     asyncpg acepta el ``sslmode`` de libpq como cadena, pero no los ficheros: con alguno y un modo que cifra
     siempre (``require``/``verify-*``) se pasa un ``SSLContext`` equivalente (:func:`~util_bbdd.connection._tls.ssl_context`).
+    ``require`` con ``sslrootcert`` valida la CA, como ``verify-ca``: es lo que hace libpq, y por tanto el camino sync
+    (10.2.0, CON-15).
     """
     mode: Any = conn_params.get("sslmode")
     if mode is None:
@@ -71,8 +78,8 @@ def asyncpg_ssl(conn_params: dict[str, Any]) -> str | ssl.SSLContext | None:
     mode = str(mode).lower()
     ca, cert, key = (conn_params.get(name) for name in ("sslrootcert", "sslcert", "sslkey"))
     if (ca or cert) and mode in {"require", "verify-ca", "verify-full"}:
-        return ssl_context(mode, ca=ca, cert=cert, key=key)
+        return ssl_context("verify-ca" if ca and mode == "require" else mode, ca=ca, cert=cert, key=key)
     return str(mode)
 
 
-__all__: list[str] = ["asyncpg_ssl", "build_server_settings", "parse_libpq_options"]
+__all__: list[str] = ["asyncpg_connect_timeout", "asyncpg_ssl", "build_server_settings", "parse_libpq_options"]

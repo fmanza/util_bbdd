@@ -47,8 +47,10 @@ _SESSION_TIMEOUTS: tuple[str, ...] = ("statement_timeout", "lock_timeout", "idle
 
 
 def _parse_pg_memory(value: str) -> int:
-    """Convierte valor de memoria PostgreSQL ('4MB', '1GB', '8192kB') a bytes."""
+    """Convierte valor de memoria PostgreSQL ('4MB', '1GB', '8192kB', '1TB', '512B') a bytes."""
     v = value.strip()
+    if v.endswith("TB"):
+        return int(float(v[:-2]) * 1_099_511_627_776)
     if v.endswith("GB"):
         return int(float(v[:-2]) * 1_073_741_824)
     if v.endswith("MB"):
@@ -56,7 +58,7 @@ def _parse_pg_memory(value: str) -> int:
     if v.endswith("kB"):
         return int(float(v[:-2]) * 1024)
     try:
-        return int(v)
+        return int(v.removesuffix("B"))
     except ValueError:
         return 0
 

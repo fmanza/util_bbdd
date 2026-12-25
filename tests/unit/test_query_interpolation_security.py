@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import sqlite3
 
+from contextlib import closing
 from decimal import Decimal
 from pathlib import Path
 
@@ -60,3 +62,49 @@ def test_missing_parameter_keeps_its_error(resolver: QueryResolver) -> None:
 
     with pytest.raises((QueryParameterError, QueryValidationError)):
         resolver.resolve("filtrar", {"tabla": "pedidos", "limite": 1})
+
+
+@pytest.mark.parametrize("value", [-5, -5.5, Decimal("-5")])
+def test_a_negative_number_after_a_minus_is_not_a_comment(tmp_path: Path, value: object) -> None:
+    """10.2.0 (COR-12): ``10--5`` comentaba el resto de la línea, ``WHERE`` incluido."""
+    path = tmp_path / "queries.json"
+    template = "SELECT x-{n} FROM (SELECT 1 AS i, 10 AS x UNION ALL SELECT 2, 20) AS t WHERE i-{n} > 1 AND i = {i}"
+    path.write_text(json.dumps({"sqlite": {"resta": template}}), encoding="utf-8")
+    sql = QueryResolver(QueryRegistry(path), db_type="sqlite").resolve("resta", {"n": value, "i": 1}).final_sql
+    with closing(sqlite3.connect(":memory:")) as connection:
+        assert connection.execute(sql).fetchall() == [(10 - float(str(value)),)]
+
+
+@pytest.mark.parametrize(("value", "expected"), [(5, "10-5"), (-5, "10- -5"), ("col", "10-col")])
+def test_only_the_negative_number_is_separated(resolver: QueryResolver, value: object, expected: str) -> None:
+    assert resolver._interpolate_sql("10-{n}", {"n": value}) == expected
+    assert resolver._interpolate_sql("a-{{n}} - {n}", {"n": value}) == f"a-{{n}} - {value}"
+
+
+@pytest.mark.parametrize(
+    "template",
+    ["SELECT 'REF-{n}' AS v", "SELECT 'it''s-{n}'", 'SELECT 1 AS "c-{n}"', "SELECT `c-{n}`", "SELECT 1 /* a-{n} */"],
+)
+def test_quoted_text_and_comments_are_left_as_they_are(resolver: QueryResolver, template: str) -> None:
+    """Dentro de comillas ``--`` no abre un comentario: el espacio cambiaba el valor."""
+    assert resolver._interpolate_sql(template, {"n": -5}) == template.replace("{n}", "-5")
+    assert resolver._interpolate_sql(f"{template}, x-{{n}}", {"n": -5}).endswith(", x- -5")
+
+
+@pytest.mark.parametrize(
+    "template",
+    [
+        "SELECT [cliente's], x-{n} FROM t WHERE c='a'",
+        r"SELECT E'it\'s', x-{n} FROM t WHERE c='a'",
+        "SELECT $$it's$$, x-{n} FROM t WHERE c='a'",
+        "SELECT $a$it's$a$, x-{n} FROM t WHERE c='a'",
+        "SELECT q'[it's]', x-{n} FROM t WHERE c='a'",
+        "SELECT /* a /* b */ it's */ x-{n} FROM t WHERE c='a'",
+        "SELECT a[1-{n}], x-{n} FROM t",
+        "SELECT 1 -- it's\n, x-{n} FROM t WHERE c='a'",
+        "SELECT x-{n}, 'sin cerrar",
+    ],
+)
+def test_the_minus_is_separated_when_in_doubt(resolver: QueryResolver, template: str) -> None:
+    """Un apóstrofo que solo entiende el motor no puede esconder el ``--`` que comentaría el resto de la línea."""
+    assert "x- -5" in resolver._interpolate_sql(template, {"n": -5})

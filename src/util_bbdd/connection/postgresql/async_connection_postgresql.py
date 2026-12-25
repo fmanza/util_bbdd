@@ -9,7 +9,7 @@ from typing import Any
 from util_bbdd._core.exceptions import ConnectionError
 
 from ..params import ConnectionParamsManager
-from ._server_settings import asyncpg_ssl, build_server_settings
+from ._server_settings import asyncpg_connect_timeout, asyncpg_ssl, build_server_settings
 
 
 class AsyncPostgreSQLConnection:
@@ -33,7 +33,7 @@ class AsyncPostgreSQLConnection:
         mapped: dict[str, Any] = {k: v for k, v in conn_params.items() if k in allowed_keys}
         # asyncpg llama ``timeout`` al connect_timeout de libpq
         if "timeout" not in mapped and conn_params.get("connect_timeout") is not None:
-            mapped["timeout"] = conn_params["connect_timeout"]
+            mapped["timeout"] = asyncpg_connect_timeout(conn_params)
 
         ssl_arg: Any = asyncpg_ssl(conn_params)
         if "ssl" not in mapped and ssl_arg is not None:

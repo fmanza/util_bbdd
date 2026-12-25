@@ -37,6 +37,8 @@
   "check_mysql_sql_mode_why": "Without it, values that do not fit are truncated silently",
   "check_mysql_temp_tables_privilege_what": "Privilege to create temporary tables",
   "check_mysql_temp_tables_privilege_why": "Bulk UPDATE uses a temporary staging table; without it, it runs row by row",
+  "check_mysql_tls_files_what": "TLS certificates given (tls_ca, tls_cert, tls_key)",
+  "check_mysql_tls_files_why": "With a tls_mode that does not use them, the server is not validated even if its CA is given",
   "check_mysql_wait_timeout_what": "Maximum idle time of a connection",
   "check_mysql_wait_timeout_why": "Idle pool connections are closed by the server",
   "check_mysql_write_timeout_what": "Driver write timeout",
@@ -69,6 +71,8 @@
   "check_oracle_sga_target_why": "With little, the data cache falls short",
   "check_oracle_tablespace_quota_what": "Quota on the default tablespace",
   "check_oracle_tablespace_quota_why": "Without quota, creating or loading tables fails with ORA-01536",
+  "check_oracle_tls_files_what": "TLS certificates given (tls_ca, tls_cert, tls_key)",
+  "check_oracle_tls_files_why": "With a tls_mode that does not use them, the server is not validated even if its CA is given",
   "check_oracle_undo_retention_what": "Undo retention",
   "check_oracle_undo_retention_why": "If short, long reads fail with ORA-01555",
   "check_oracle_v_parameter_what": "Access to v$parameter",
@@ -111,6 +115,8 @@
   "check_postgresql_temp_tables_privilege_why": "Bulk UPDATE uses a temporary staging table; without it, it runs row by row",
   "check_postgresql_timezone_what": "Session time zone",
   "check_postgresql_timezone_why": "It affects displayed and converted timestamptz values",
+  "check_postgresql_tls_files_what": "TLS certificates given (tls_ca, tls_cert, tls_key)",
+  "check_postgresql_tls_files_why": "With a tls_mode that does not use them, the server is not validated even if its CA is given",
   "check_postgresql_tls_mode_what": "Connection encryption (tls_mode)",
   "check_postgresql_tls_mode_why": "Without TLS, data and credentials travel in clear text",
   "check_postgresql_transaction_read_only_what": "Read-only session or replica in recovery",
@@ -256,5 +262,8 @@
   "sqlserver_updateability_critical": "READ_ONLY database: writes are not possible (ALTER DATABASE … SET READ_WRITE)",
   "sqlserver_use_mars_warning": "Enable use_mars=True (Multiple Active Result Sets) for multiple active cursors",
   "temp_tables_privilege_missing": "No privilege to create temporary tables: bulk UPDATE cannot use staging and runs row by row (about 2–3 times slower)",
-  "temp_tables_privilege_unknown": "Whether a role grants CREATE TEMPORARY TABLES cannot be known without trying; the load checks it when it starts"
+  "temp_tables_privilege_unknown": "Whether a role grants CREATE TEMPORARY TABLES cannot be known without trying; the load checks it when it starts",
+  "tls_ca_not_enforced": "With tls_mode='{mode}', {params} does not guarantee that the server is validated. Set tls_mode='verify-ca' or 'verify-full'",
+  "tls_files_unused": "With tls_mode='{mode}' this is not used: {params}. To validate the server, set tls_mode='verify-ca' or 'verify-full'",
+  "tls_key_without_cert": "{params} is not used without tls_cert: set the client certificate too"
 }
