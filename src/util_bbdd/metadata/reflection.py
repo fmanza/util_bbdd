@@ -42,6 +42,7 @@ from sqlalchemy import Table, inspect, text, types as sqltypes
 from sqlalchemy.engine import Engine
 from sqlalchemy.engine.reflection import ReflectionDefaults
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.util import warn
 
 from util_bbdd._core.exceptions import MetadataError, MetadataIntrospectionError
 from util_bbdd.metadata.catalog_registry import CatalogDialectNotFoundError, get_catalog_dialect
@@ -443,8 +444,9 @@ def _mssql_column_type(dialect: Any, type_name: str, base_type: str | None, maxl
     coltype = dialect.ischema_names.get(type_name)
     if coltype is None and base_type is not None and base_type != type_name:
         coltype = dialect.ischema_names.get(base_type)
-    if coltype is None:
-        return None  # tipo no reconocido: lo resuelve la reflexión tabla a tabla (con su aviso)
+    if coltype is None:  # ``geography``, ``hierarchyid``…: lo mismo que da ``MSDialect.get_columns``, con su aviso
+        warn(f"Did not recognize type '{type_name}'")
+        return sqltypes.NULLTYPE
     kwargs: dict[str, Any] = _mssql_length_kwargs(coltype, maxlen, collation)
     if issubclass(coltype, _NUMERIC_BASE):
         kwargs["precision"] = prec
@@ -465,18 +467,18 @@ def _mssql_identity(coltype: Any, seed: Any, increment: Any) -> dict[str, Any]:
 def _mssql_build_columns(
     results: list[Sequence[Any]], _schema: str | None, _owner: str, names: Sequence[str], dialect: Any
 ) -> dict[str, Any]:
-    """Columnas con el formato de ``MSDialect.get_columns``; sin la tabla si alguna columna tiene un tipo desconocido."""
+    """Columnas con el formato de ``MSDialect.get_columns``.
+
+    Una columna de tipo desconocido no saca a su tabla de la precarga: tabla a tabla no se distingue el DEFAULT que no se
+    puede leer del que no existe (:mod:`util_bbdd.metadata.sqlserver._definitions`).
+    """
     result: dict[str, list[dict[str, Any]]] = {name: [] for name in names}
-    unknown: set[str] = set()
     for row in results[0]:
         (table, name, type_name, base_type, is_nullable, maxlen, prec, scale, default, collation, definition,
          is_persisted, is_identity, seed, increment, comment) = row  # fmt: skip
         if table not in result:
             continue
         coltype = _mssql_column_type(dialect, type_name, base_type, maxlen, prec, scale, collation)
-        if coltype is None:
-            unknown.add(table)
-            continue
         column: dict[str, Any] = {
             "name": name,
             "type": coltype,
@@ -490,8 +492,8 @@ def _mssql_build_columns(
         if is_identity is not None:
             column["identity"] = _mssql_identity(coltype, seed, increment)
         result[table].append(column)
-    # Sin filas (tabla inexistente) o con un tipo desconocido: fuera de la precarga, se consulta tabla a tabla
-    return {table: columns for table, columns in result.items() if columns and table not in unknown}
+    # Sin filas (tabla inexistente): fuera de la precarga, se consulta tabla a tabla
+    return {table: columns for table, columns in result.items() if columns}
 
 
 #: Consultas por schema de ``metadata.sqlserver`` y constructor del formato de ``MSDialect`` para cada metadato.

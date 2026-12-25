@@ -14,7 +14,8 @@ pytest.importorskip("sqlalchemy")
 
 from sqlalchemy import create_engine, event, inspect, text
 from sqlalchemy.engine import Engine
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import OperationalError, SAWarning
+from sqlalchemy.types import NULLTYPE
 
 from util_bbdd.comparar.comparator import SchemaComparator
 from util_bbdd.metadata.reflection import prefetch_table_metadata
@@ -336,18 +337,24 @@ class TestSqlServerPkIndexesComments:
         assert total["computed"] == {"sqltext": "([amount]*(2))", "persisted": True}
         assert "otra" not in meta.prefetched["columns"]  # no pedida
 
-    def test_unknown_column_type_falls_back_to_per_table(self) -> None:
+    def test_unknown_column_type_stays_in_the_prefetch(self) -> None:
+        """Tabla a tabla, SQLAlchemy no distingue el DEFAULT que no se puede leer del que no existe."""
         from sqlalchemy.dialects import mssql
 
-        rows = [("t", "g", "geography", None, 1, -1, 0, 0, None, None, None, None, None, None, None, None)]
+        rows = [
+            ("t", "a", "int", "int", 1, 4, 10, 0, "<expresión>", None, None, None, None, None, None, None),
+            ("t", "g", "geography", None, 1, -1, 0, 0, None, None, None, None, None, None, None, None),
+        ]
         insp = self._inspector(rows)
         insp.dialect = mssql.dialect()
-        insp.get_columns.return_value = ["por tabla"]
 
-        meta = prefetch_table_metadata(insp, None, ["t"], kinds=["columns"])
+        with pytest.warns(SAWarning, match="Did not recognize type 'geography'"):
+            meta = prefetch_table_metadata(insp, None, ["t"], kinds=["columns"])
 
-        assert "t" not in meta.prefetched["columns"]
-        assert meta.get("columns", "t") == ["por tabla"]
+        a, g = meta.get("columns", "t")
+        assert (a["name"], a["default"]) == ("a", "<expresión>")
+        assert (g["name"], g["type"], g["nullable"]) == ("g", NULLTYPE, True)
+        insp.get_columns.assert_not_called()
 
 
 def test_compare_on_sqlite_gives_same_result_and_query_count_with_prefetch() -> None:

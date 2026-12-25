@@ -50,7 +50,8 @@ SETUP = (
         bound INT NOT NULL,
         plain INT,
         CONSTRAINT ck_{SUFFIX} CHECK (price > 0))""",
-    f"CREATE TABLE {SCHEMA}.places (id INT NOT NULL, place GEOGRAPHY, node HIERARCHYID)",
+    f"""CREATE TABLE {SCHEMA}.places (
+        id INT NOT NULL DEFAULT 3, place GEOGRAPHY, node HIERARCHYID, twice AS (id * 2))""",
     f"EXEC sp_bindefault '{SCHEMA}.d_bound', '{SCHEMA}.orders.bound'",
     f"CREATE INDEX ix_{SUFFIX} ON {SCHEMA}.orders (qty) WHERE qty > 10",
 )
@@ -60,13 +61,14 @@ SETUP += (
     f"CREATE TABLE {SCHEMA}.same (a INT DEFAULT 1 CHECK (a > 0), v AS (a + 1))",
     f"CREATE VIEW {SCHEMA}.v_orders AS SELECT id FROM {SCHEMA}.orders",
     f"CREATE TABLE {SCHEMA}.fresh (a INT DEFAULT 1)",
+    f"CREATE TABLE {SCHEMA}.plain (a INT, place GEOGRAPHY)",
     f"CREATE SCHEMA {OTHER}",
     f"CREATE TABLE {OTHER}.orders (id INT IDENTITY(5,5) PRIMARY KEY, qty INT NOT NULL, price DECIMAL(10,2) NOT NULL)",
     f"CREATE TABLE {OTHER}.same (a INT DEFAULT 2 CHECK (a > 9), v AS (a + 1))",
 )
 TEARDOWN = (
     f"DROP VIEW IF EXISTS {SCHEMA}.v_orders",
-    f"DROP TABLE IF EXISTS {SCHEMA}.same, {SCHEMA}.fresh, {OTHER}.orders, {OTHER}.same",
+    f"DROP TABLE IF EXISTS {SCHEMA}.same, {SCHEMA}.fresh, {SCHEMA}.plain, {OTHER}.orders, {OTHER}.same",
     f"DROP SCHEMA IF EXISTS {OTHER}",
     f"DROP TABLE IF EXISTS {SCHEMA}.orders, {SCHEMA}.places",
     f"DROP DEFAULT IF EXISTS {SCHEMA}.d_bound",
@@ -143,7 +145,7 @@ def test_admin_reads_every_expression_but_the_bound_default(params: dict[str, di
     assert ddl.count(UNKNOWN_EXPRESSION) == 1
     assert f"CONSTRAINT [df_{SUFFIX}] DEFAULT ((1.5)) NOT NULL" in ddl
     assert "[fixed] AS ([qty]*(2)) PERSISTED NOT NULL" in ddl
-    assert [c.base_type for c in snapshot.columns("places")] == ["int", "geography", "hierarchyid"]
+    assert [c.base_type for c in snapshot.columns("places")] == ["int", "geography", "hierarchyid", "int"]
 
 
 def test_reader_sees_that_there_is_an_expression(params: dict[str, dict[str, Any]]) -> None:
@@ -205,7 +207,7 @@ def test_same_schema_read_with_and_without_permission_has_no_differences(
     orders = {
         f"orders.{name}" for name in ("price", "total", "fixed", "created", "bound", f"ck_{SUFFIX}", f"ix_{SUFFIX}")
     }
-    assert noted == orders | {"same.a", "same.v", "fresh.a", "v_orders"}
+    assert noted == orders | {"same.a", "same.v", "fresh.a", "v_orders", "places.id", "places.twice"}
     assert len(diff.not_compared) == len(noted) + 1  # y el CHECK sin nombre
 
 
@@ -217,7 +219,8 @@ def test_script_never_runs_what_the_reader_could_not_read(params: dict[str, dict
     executable = [line for line in text.splitlines() if line and not line.startswith("--")]
     assert not any(UNKNOWN_EXPRESSION in line for line in executable)
     assert "-- CREATE TABLE fresh (" in text
-    assert "CREATE TABLE places (" in executable
+    assert "-- CREATE TABLE places (" in text  # con ``geography`` tampoco se pierden sus DEFAULT
+    assert "CREATE TABLE plain (" in executable
     assert [t.table_name for t in diff.table_diffs if t.table_name == "same"] == []  # no se sabe si cambia
 
 
