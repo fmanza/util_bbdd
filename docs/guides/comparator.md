@@ -131,7 +131,8 @@ la lista) y con el cliente de cada motor: usa `GO` en SQL Server, `DELIMITER` en
   del schema destino, no hay diferencia.
 - **Tabla o alias con el nombre del schema origen**: en PostgreSQL y SQL Server, revisa las vistas que lo usan. En `ventas.id` no se
   puede saber si `ventas` es la tabla o el schema.
-- **Funciones nuevas** (10.7.0): van antes de la tabla o la vista que las usa. Las modificadas van al final.
+- **Funciones nuevas** (10.7.0): van antes de la tabla o la vista que las usa. Las modificadas van al final. Solo están en el script
+  si has comparado con `include_routines=True`; si no, créalas antes en el destino.
 - **Dependencias**: si una vista, un índice o una columna calculada sin cambios usa una columna que cambia de tipo,
   PostgreSQL y SQL Server rechazan el cambio. Hay que quitarla antes y volver a crearla.
 - **Tablas y columnas eliminadas**: el script las borra con sus datos.

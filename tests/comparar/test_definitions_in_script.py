@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import re
+import time
+
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
@@ -15,6 +18,7 @@ from sqlalchemy.engine import Engine
 from util_bbdd.comparar import (
     ConstraintDiff,
     ForeignKeyDiff,
+    IndexDiff,
     RoutineDiff,
     SchemaComparator,
     SchemaDiff,
@@ -68,6 +72,7 @@ from util_bbdd.metadata.model import CheckMeta, ColumnMeta, ForeignKeyMeta, Kind
         ("sqlserver", "/* a /* b */ don't app.x */ app.f(1)", "/* a /* b */ don't app.x */ f(1)"),
         ("postgresql", "/* a /* b */ don't */ app.f('app.x')", "/* a /* b */ don't */ f('app.x')"),
         ("sqlite", "/* a /* b */ app.f('it''s')", "/* a /* b */ f('it''s')"),
+        ("sqlserver", "SELECT 1 FROM otra..app WHERE otra..app.x > 1", None),
     ],
 )
 def test_unqualify_only_touches_the_code(engine: str, definition: str, expected: str | None) -> None:
@@ -310,6 +315,51 @@ def test_a_new_function_goes_before_what_uses_it(tmp_path: Path) -> None:
     positions = [script.index(text) for text in order]
     assert positions == sorted(positions)
     assert all(script.count(f"FUNCTION [ventas].{n}(") == 1 for n in names)
+
+
+def _pg_routines(tmp_path: Path, bodies: dict[str, str], **parts: Any) -> list[str]:
+    """Nombres de lo que crea el script de PostgreSQL, en orden."""
+    routines = tuple(
+        RoutineDiff(n, "FUNCTION", "added", f"CREATE FUNCTION {n}() RETURNS int LANGUAGE sql AS $$ {body} $$")
+        for n, body in bodies.items()
+    )
+    diff = SchemaDiff("a", "b", source_engine="postgresql", target_engine="postgresql", routine_diffs=routines, **parts)
+    script = SqlDiffReporter("postgresql").render(diff, tmp_path / "diff.sql").read_text(encoding="utf-8")
+    created = re.findall(
+        r"^CREATE (?:OR REPLACE )?(?:FUNCTION|VIEW|INDEX) (\w+)|ADD CONSTRAINT (\w+)", script, re.MULTILINE
+    )
+    return [a or b for a, b in created]
+
+
+def test_a_new_function_goes_after_the_new_ones_it_calls(tmp_path: Path) -> None:
+    check = ConstraintDiff("ck", "t", "CHECK", "added", source_definition="(valida(id) > 0)")
+    bodies = {
+        "valida": "SELECT base() + otra()",
+        "otra": "SELECT base()",
+        "base": "SELECT valida()",
+        "suelta": "SELECT 1",
+    }
+    table = TableDiff("t", "modified", constraint_diffs=(check,))
+    assert _pg_routines(tmp_path, bodies, table_diffs=(table,)) == ["base", "otra", "valida", "ck", "suelta"]
+
+
+def test_a_name_that_is_not_a_call_does_not_move_a_function(tmp_path: Path) -> None:
+    """Moverla la pondría delante de la tabla o la vista que ella lee."""
+    index = IndexDiff("ix", "pedidos", "added", source_columns="id", source_definition="")
+    fk = ForeignKeyDiff("fk", "pedidos", "added", "id", source_referred_table="clientes", source_referred_columns="id")
+    text = ConstraintDiff("ck", "pedidos", "CHECK", "added", source_definition="(a <> 'total(id)' /* resumen(a) */)")
+    table = TableDiff("pedidos", "modified", index_diffs=(index,), fk_diffs=(fk,), constraint_diffs=(text,))
+    view = ViewDiff("resumen", "added", "CREATE VIEW resumen (id) AS SELECT id FROM pedidos JOIN c ON en_vista(id) = 1")
+    names = ("pedidos", "clientes", "total", "resumen", "en_vista")
+    order = _pg_routines(tmp_path, dict.fromkeys(names, "SELECT 1"), table_diffs=(table,), view_diffs=(view,))
+    assert order == ["ck", "ix", "fk", "en_vista", "resumen", "pedidos", "clientes", "total", "resumen"]
+
+
+def test_unqualify_is_linear() -> None:
+    text = "SELECT a FROM app.t WHERE a = 1 AND b = 'x' -- nota\n" * 8000
+    start = time.perf_counter()
+    assert unqualify(text, "app", "postgresql").count(" t ") == 8000
+    assert time.perf_counter() - start < 5  # 27 s con la mitad de nombres si se recorre el texto en cada uno
 
 
 def test_compare_gives_both_sides_the_target_schema(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -28,8 +28,8 @@ _ENGINE_OF_DIALECT: dict[str, str] = {"mssql": "sqlserver"}
 _ON_UPDATE = re.compile(r"\s+ON\s+UPDATE\s+.*$", re.IGNORECASE | re.DOTALL)
 _SERIAL: dict[str, str] = {"integer": "serial", "bigint": "bigserial", "smallint": "smallserial"}
 
-#: Un punto que cuelga lo siguiente de otro nombre; los dos de un rango (``1..n``), no.
-_AFTER_DOT = re.compile(r"(?<!\.)\.\s*\Z")
+#: Motores en los que ``..`` es un rango (``1..n``). En SQL Server, ``otra..t`` es una tabla de otra base.
+_RANGE_ENGINES = frozenset({"postgresql", "oracle"})
 
 #: Tras un literal de PostgreSQL: ``::regclass`` (o ``::text)::regclass``) dice que contiene el nombre de un objeto.
 _NAMES_OBJECT = re.compile(r"(?:::text\))?::reg\w+")
@@ -43,6 +43,15 @@ def engine_name(inspector: object) -> str:
     if name == "mysql" and getattr(getattr(inspector, "dialect", None), "is_mariadb", False) is True:
         return "mariadb"
     return _ENGINE_OF_DIALECT.get(name, name)
+
+
+def _hangs(code: str, start: int, engine: str) -> bool:
+    """Si lo que empieza en ``start`` cuelga de otro nombre: lleva un punto delante que no es el final de un rango."""
+    end = start
+    while end and code[end - 1].isspace():
+        end -= 1
+    before = code[max(0, end - 2) : end]
+    return before.endswith(".") and not (before == ".." and engine in _RANGE_ENGINES)
 
 
 def unqualify(definition: str, schema: str | None, engine: str, to: str = "") -> str:
@@ -70,7 +79,7 @@ def unqualify(definition: str, schema: str | None, engine: str, to: str = "") ->
     written = f"[{to.replace(']', ']]')}]." if to else ""
 
     def strip(code: str) -> str:
-        return prefix.sub(lambda m: m[0] if _AFTER_DOT.search(code[: m.start()]) else written, code)
+        return prefix.sub(lambda m: m[0] if _hangs(code, m.start(), engine) else written, code)
 
     def strip_object_name(token: re.Match[str]) -> str:
         if token[0].startswith("'") and _NAMES_OBJECT.match(token.string, token.end()):

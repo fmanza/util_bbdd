@@ -40,6 +40,25 @@ def _or_alter(definition: str) -> str:
     return f"{definition[: match.end()]} OR ALTER{definition[match.end() :]}"
 
 
+_NAME = r"""(?:"[^"]*"|\[[^\]]*\]|`[^`]*`|[\w$#]+)"""
+#: Lo que se crea o se referencia: ``CREATE TABLE pedidos (`` no llama a una función ``pedidos``. ``ON``, solo el de un índice.
+_NOT_A_CALL: re.Pattern[str] = re.compile(
+    rf"\b(?:TABLE|EXISTS|REFERENCES|VIEW|FUNCTION|PROCEDURE|INDEX\s+{_NAME}\s+ON)\s+{_NAME}(?:\s*\.\s*{_NAME})*",
+    re.IGNORECASE,
+)
+
+
+def _code(sql: str, engine: str) -> str:
+    """``sql`` sin literales, comentarios ni los nombres de lo que crea o referencia."""
+    return _NOT_A_CALL.sub(" ", DdlNormalizer.blank(sql, engine))
+
+
+def _calls(code: str, routine: str) -> bool:
+    """Si ``code`` llama a ``routine``, que en PostgreSQL puede llevar los tipos de sus argumentos."""
+    name = re.escape(routine.partition("(")[0])
+    return re.search(rf"""(?<![\w$#]){name}["\]`]?\s*\(""", code, re.IGNORECASE) is not None
+
+
 class DefinitionSql:
     """``CREATE``/``DROP`` de vistas y rutinas."""
 
@@ -121,19 +140,22 @@ class DefinitionSql:
             lines.extend(self._usable(rd.routine_name, rd.source_definition, self._render_single_routine_diff(rd)))
         return lines
 
-    @staticmethod
-    def new_functions_used(routine_diffs: Iterable[RoutineDiff], lines: Iterable[str]) -> list[RoutineDiff]:
-        """Funciones nuevas a las que se llama en ``lines``: tienen que existir antes (10.7.0)."""
-        text = "\n".join(lines)
-        return [
-            rd
-            for rd in routine_diffs
-            if rd.status == "added"
-            and rd.routine_type == "FUNCTION"
-            and re.search(
-                rf"""(?<![\w$#]){re.escape(rd.routine_name.partition("(")[0])}["\]`]?\s*\(""", text, re.IGNORECASE
-            )
-        ]
+    def new_functions_used(self, routine_diffs: Iterable[RoutineDiff], lines: Iterable[str]) -> list[RoutineDiff]:
+        """Funciones nuevas a las que se llama en ``lines`` y las que ellas usan, cada una detrás de las suyas (10.7.0)."""
+        new = [rd for rd in routine_diffs if rd.status == "added" and rd.routine_type == "FUNCTION"]
+        found: list[RoutineDiff] = []
+        visited: list[RoutineDiff] = []
+
+        def visit(text: str) -> None:
+            for rd in new:
+                if rd not in visited and _calls(text, rd.routine_name):
+                    visited.append(rd)
+                    visit(_code(rd.source_definition, self._src.engine))
+                    found.append(rd)
+
+        if new:
+            visit(_code("\n".join(lines), self._sql.dialect))
+        return found
 
     def _render_single_routine_diff(self, rd: RoutineDiff) -> list[str]:
         drop_tpl: str = self._sql.localize_template(
