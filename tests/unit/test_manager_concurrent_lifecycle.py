@@ -499,6 +499,37 @@ def test_a_close_that_stopped_waiting_does_not_drop_a_new_pool() -> None:
     assert pools.open == 0
 
 
+def test_cancelling_the_late_opening_does_not_leave_its_pool_open() -> None:
+    manager, pools = _slow_manager()
+    closing = asyncio.Event()
+
+    class _SlowClosing(_Pool):
+        async def close(self, mode: str = "immediate") -> None:
+            closing.set()
+            await asyncio.sleep(0.05)
+            self.closed = True
+
+    async def _factory(*args: Any) -> _Pool:
+        await pools(*args)
+        pools.pools[-1] = _SlowClosing()
+        return pools.pools[-1]
+
+    manager._pool_factory = _factory
+
+    async def _scenario() -> None:
+        hung = asyncio.create_task(manager.init())
+        await pools.started(1)
+        await manager.close()
+        pools.waiting[0].set_result(None)
+        await closing.wait()
+        hung.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await hung
+
+    _run(_scenario())
+    assert pools.open == 0
+
+
 def test_a_hung_sync_engine_does_not_block_the_manager_after_close(monkeypatch: pytest.MonkeyPatch) -> None:
     create = SQLAlchemyEngineFactory.create_engine
     started, gate = threading.Event(), threading.Event()

@@ -13,6 +13,7 @@ from typing import Any, cast
 
 from util_bbdd._drivers.validator import DatabaseTypeValidator
 
+from .._core.async_cleanup import run_to_completion
 from .._core.exceptions import (
     DatabaseConfigurationError,
     DatabaseOperationError,
@@ -189,12 +190,14 @@ class AsyncDatabaseManager(AsyncCatalogFacade, DatabaseManagerSharedMixin):
             create_connection=lambda: self._connection_factory(self.db_type, self.conn_params),
         )
         if attempt.error is not None:  # close() dejó de esperar
-            await close_async_resources(
-                pool_connection=pool_connection,
-                connection=connection,
-                close_mode="immediate",
-                db_type=self.db_type,
-                logger=self.logger,
+            await run_to_completion(
+                close_async_resources(
+                    pool_connection=pool_connection,
+                    connection=connection,
+                    close_mode="immediate",
+                    db_type=self.db_type,
+                    logger=self.logger,
+                )
             )
             raise attempt.error
         self.use_pool, self.pool_connection, self._connection = use_pool, pool_connection, connection
@@ -800,7 +803,7 @@ class AsyncDatabaseManager(AsyncCatalogFacade, DatabaseManagerSharedMixin):
                         sql_server_driver="aioodbc",  # el camino async de SQL Server siempre usa aioodbc
                     )
                     if attempt.error is not None:  # close() dejó de esperar
-                        await engine.dispose()
+                        await run_to_completion(engine.dispose())
                         raise attempt.error
                 self._sqlalchemy_engine = engine
         return engine
