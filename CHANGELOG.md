@@ -7,6 +7,42 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Cambios de comportamiento
+
+- **`comparar` y las claves foráneas a otro schema**: una clave a `archivo.clientes` ya no es igual a otra a `clientes`. Pueden salir
+  diferencias que antes no se veían.
+- **Script de `comparar` en SQL Server**: las vistas y rutinas modificadas usan `CREATE OR ALTER` (SQL Server 2016 SP1 o posterior) en
+  lugar de `DROP` y `CREATE`: si la sentencia falla, el objeto sigue como estaba, y no pierde sus permisos. Solo se elimina antes una
+  función que cambia de clase (de escalar a tabla, por ejemplo). Lo que lleva el schema origen se escribe con el del destino:
+  `[ventas].fn_iva(total)`.
+- **`comparar` entre Oracle y otro motor**: `NUMBER(10,2)` y `NUMBER` ya no son iguales a un entero. `NUMBER(10,2)` es igual a
+  `NUMERIC(10,2)`; `NUMBER(10)`, a un entero o a `NUMERIC(10,0)`, y `NUMBER(1)`, también a un booleano.
+- **Metadatos de MySQL**: los `CHECK`, columnas calculadas, `DEFAULT` con expresión e índices funcionales que llevan un texto se leen
+  como SQL (`_utf8mb4'a'`). Antes llegaban escapados (`_utf8mb4\'a\'`), también en la documentación: en la
+  primera que se genere tras actualizar, `changes.md` puede marcar esos `DEFAULT` como modificados.
+
+### Added
+
+- `ForeignKeyDiff.source_referred_schema` y `target_referred_schema`: schema de la tabla referenciada, vacío si es el comparado. Los
+  informes lo muestran junto a la tabla.
+- `SchemaDiff.target_schema`: schema del destino. Un `SchemaDiff` guardado sin estos campos se sigue leyendo.
+
+### Fixed
+
+- **`comparar` cambiaba los textos que contienen el nombre del schema**: `DEFAULT 'dbo.example.com'` salía igual a `'example.com'`, y el
+  script escribía `'example.com'`. Pasaba en los `DEFAULT`, `CHECK`, columnas calculadas e índices de todos los motores. En MySQL y MariaDB, el
+  script podía cambiar el valor al modificar solo el comentario de la columna. **Si has aplicado un script a columnas con textos así,
+  revisa sus valores por defecto y sus `CHECK`.**
+- **Script de `comparar` en SQL Server**: una columna calculada, un `DEFAULT` o un `CHECK` que llama a una función, y las vistas y funciones
+  con `SCHEMABINDING`, ya se crean. Antes la sentencia fallaba cuando el objeto anterior ya se había eliminado.
+- **Script de `comparar` con MySQL**: las expresiones que llevan un texto ya no dan el error 1064.
+- **Vistas con comentarios antes de `CREATE` o en la cabecera** (SQL Server y SQLite): el script ya las crea. Una vista que termina en
+  un comentario `--` ya no se une a la sentencia siguiente.
+- **Nombres de otra base** (`otra_base.dbo.pedidos`): el script los conserva enteros.
+- **`DEFAULT` con « on update » dentro de un texto**: ya no se corta.
+- **Textos que terminan en una barra invertida** (`'C:\'`): en SQL Server, Oracle, PostgreSQL y SQLite, un cambio de mayúsculas en el texto
+  siguiente ya se detecta.
+
 ## [10.6.0] - 2026-12-26
 
 MINOR. Corrige siete casos en los que `dump` y `bulk` perdían o cambiaban datos sin avisar. En los managers, `read_only=True` ya no

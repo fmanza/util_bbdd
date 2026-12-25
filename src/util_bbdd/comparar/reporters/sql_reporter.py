@@ -35,7 +35,8 @@ El orden de las secciones garantiza la viabilidad de ejecución secuencial:
 5. Vistas.
 6. Rutinas.
 
-Los nombres van sin schema: el script se ejecuta con el schema destino como schema por defecto.
+El script se ejecuta con el schema destino como schema por defecto. Los nombres van sin schema, salvo los de otro schema y, en
+SQL Server, los que lo llevan en su definición (10.7.0).
 """
 
 from __future__ import annotations

@@ -115,13 +115,20 @@ print("Reportes generados:", ficheros)
 
 ### Paso 5 — Revisar y aplicar el script SQL
 
-El script se ejecuta a mano, con el schema destino como schema por defecto (los nombres van sin schema) y con el cliente
-de cada motor: usa `GO` en SQL Server, `DELIMITER` en MySQL y MariaDB, y `/` en Oracle.
+El script se ejecuta a mano, con el schema destino como schema por defecto (los nombres van sin schema, salvo los de
+la lista) y con el cliente de cada motor: usa `GO` en SQL Server, `DELIMITER` en MySQL y MariaDB, y `/` en Oracle.
 
 - **Lee los avisos `⚠`**: marcan lo que no se aplica y hay que hacer a mano, como el orden de una clave primaria, un
   índice con expresiones de otro motor o pasar una columna normal a calculada.
 - **MySQL y MariaDB**: cada columna cambia con un solo `MODIFY COLUMN` que parte de su definición en el destino. Si el
   `SchemaDiff` viene de una versión anterior no la trae, y la sentencia sale comentada.
+- **SQL Server** (10.7.0): las vistas y rutinas modificadas usan `CREATE OR ALTER`, que necesita SQL Server 2016 SP1 o posterior.
+  Donde la definición lleva el schema origen, el script escribe el del destino (`[ventas].fn_iva(total)`), porque SQL Server lo
+  exige para llamar a una función y con `SCHEMABINDING`.
+- **Claves foráneas a otro schema** (10.7.0): se escriben con él (`REFERENCES archivo.clientes`). Esa tabla tiene que existir en el
+  destino.
+- **Tabla llamada como su schema**: en PostgreSQL y SQL Server, revisa las vistas que la usan. En `ventas.id` no se puede saber si
+  `ventas` es la tabla o el schema.
 - **Dependencias**: si una vista, un índice o una columna calculada sin cambios usa una columna que cambia de tipo,
   PostgreSQL y SQL Server rechazan el cambio. Hay que quitarla antes y volver a crearla.
 - **Tablas y columnas eliminadas**: el script las borra con sus datos.
