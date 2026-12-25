@@ -69,6 +69,35 @@ def test_run_with_the_reviewed_fingerprint_loads_and_plans_once(
     assert _target_ids(config) == [1, 2]
 
 
+def test_the_same_orchestrator_sees_the_changes_after_plan(config: DumpConfig) -> None:
+    """DP-8 (10.6.0): con el catálogo guardado, la huella coincidía y la columna nueva del origen se perdía."""
+    orchestrator = DumpOrchestrator(config)
+    fingerprint = orchestrator.plan().fingerprint()
+    with config.target_engine.begin() as conn:
+        conn.execute(text("ALTER TABLE cliente DROP COLUMN nombre"))
+
+    with pytest.raises(DumpPlanChangedError) as raised:
+        orchestrator.run(expected_fingerprint=fingerprint)
+
+    assert raised.value.actual == DumpOrchestrator(config).plan().fingerprint()
+    assert _target_ids(config) == [9]
+
+
+def test_a_second_run_loads_the_columns_added_in_between(config: DumpConfig) -> None:
+    orchestrator = DumpOrchestrator(config)
+    orchestrator.run()
+    for engine in (config.source_engine, config.target_engine):
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE cliente ADD COLUMN edad INTEGER"))
+    with config.source_engine.begin() as conn:
+        conn.execute(text("UPDATE cliente SET edad = 30"))
+
+    orchestrator.run()
+
+    with config.target_engine.connect() as conn:
+        assert conn.execute(text("SELECT id, edad FROM cliente ORDER BY id")).all() == [(1, 30), (2, 30)]
+
+
 def test_run_with_another_fingerprint_writes_nothing(config: DumpConfig) -> None:
     with pytest.raises(DumpPlanChangedError) as raised:
         DumpOrchestrator(config).run(expected_fingerprint="0" * 64)
