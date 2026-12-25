@@ -18,6 +18,7 @@ if TYPE_CHECKING:
     from types import TracebackType
 
     from sqlalchemy.engine import Inspector
+    from sqlalchemy.engine.interfaces import ReflectedForeignKeyConstraint
 
     from ..metadata.model import CheckMeta, ColumnMeta, IndexMeta, SchemaSnapshot
     from ..metadata.reflection import TableMetadata
@@ -27,6 +28,7 @@ DETAIL_KINDS: dict[Kind, str] = {
     Kind.COLUMNS: "COLUMNS",
     Kind.INDEXES: "INDEXES",
     Kind.CHECKS: "CHECKS",
+    Kind.FOREIGN_KEYS: "FOREIGN_KEYS",
 }
 
 
@@ -99,6 +101,27 @@ class Side:
     def checks(self, table: str) -> tuple[CheckMeta, ...]:
         """Restricciones ``CHECK`` de ``table``."""
         return self.details.checks(table) if self.details is not None and self.has(Kind.CHECKS) else ()
+
+    def detail_kinds(self, kinds: Iterable[Kind], *, foreign_keys: bool) -> list[Kind]:
+        """``kinds`` y, en PostgreSQL, las claves foráneas (10.7.0).
+
+        Su ``Inspector`` no dice de qué schema es la tabla referenciada si está en el ``search_path``.
+        """
+        return [*kinds, *([Kind.FOREIGN_KEYS] if foreign_keys and self.engine == "postgresql" else [])]
+
+    def with_schema(
+        self, table: str, fks: Iterable[ReflectedForeignKeyConstraint]
+    ) -> list[ReflectedForeignKeyConstraint]:
+        """Las FKs de ``table`` con ``referred_schema`` solo si la tabla referenciada es de otro schema (10.7.0)."""
+        catalog: dict[str, str] = {}
+        if self.details is not None and self.has(Kind.FOREIGN_KEYS):
+            catalog = {fk.name.lower(): fk.ref_schema for fk in self.details.foreign_keys(table)}
+        own = (self.own_schema or "").lower()
+        result: list[ReflectedForeignKeyConstraint] = []
+        for fk in fks:
+            referred = catalog.get((fk.get("name") or "").lower()) or fk.get("referred_schema")
+            result.append({**fk, "referred_schema": referred if referred and referred.lower() != own else None})
+        return result
 
     def sees_columns(self, table: str) -> bool:
         """Si el usuario ve todas las columnas de ``table``."""

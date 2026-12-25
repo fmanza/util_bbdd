@@ -234,7 +234,7 @@ class SqlDiffReporter:
             (td.table_name, fk)
             for td in modified
             for fk in td.fk_diffs
-            if fk.status != "added" and fk.target_referred_table.lower() in names
+            if fk.status != "added" and not fk.target_referred_schema and fk.target_referred_table.lower() in names
         ]
         for table_name in dict.fromkeys(table for table, _ in fks):
             lines.append(f"-- {self._sql.t('sql.fk_constraints_in', table=table_name)}")
@@ -257,7 +257,7 @@ class SqlDiffReporter:
                 fk.target_referred_table.lower()
                 for td in pending
                 for fk in td.fk_diffs
-                if fk.target_referred_table.lower() != td.table_name.lower()
+                if not fk.target_referred_schema and fk.target_referred_table.lower() != td.table_name.lower()
             }
             ready = [td for td in pending if td.table_name.lower() not in referenced] or pending
             ordered.extend(ready)
@@ -317,7 +317,7 @@ class SqlDiffReporter:
                 if (ref := fk.get("referred_table"))
                 and ref.lower() in by_lower
                 and by_lower[ref.lower()] != td.table_name
-                and self._src.same_source_schema(fk.get("referred_schema"))
+                and not fk.get("referred_schema")
             }
 
         done: set[str] = set()
@@ -355,8 +355,11 @@ class SqlDiffReporter:
         return fk.status != "added" and (table.lower(), fk.fk_name.lower()) not in self._dropped_fks
 
     def _fk_uses_unread(self, table: str, fk: ForeignKeyDiff) -> bool:
+        referred = (
+            "" if fk.source_referred_schema else fk.source_referred_table
+        )  # la de otro schema no la crea el script
         return fk.status != "removed" and self._sql.fk_uses_unread(
-            table, fk.source_columns, fk.source_referred_table, fk.source_referred_columns
+            table, fk.source_columns, referred, fk.source_referred_columns
         )
 
     def _add_fk_lines(self, table: str, fk: ForeignKeyDiff) -> list[str]:

@@ -99,7 +99,7 @@ class TableSql:
         return any(
             self._sql.fk_uses_unread(table, "", ref, ",".join(fk.get("referred_columns") or []))
             for fk in fks
-            if (ref := fk.get("referred_table") or "").lower() != table.lower()
+            if not fk.get("referred_schema") and (ref := fk.get("referred_table") or "").lower() != table.lower()
         )
 
     def _build_check_definitions(self, table: str, columns: list[str]) -> tuple[list[str], list[str]]:
@@ -153,7 +153,7 @@ class TableSql:
             notes.extend(fk_notes)
             fk_defs.append(
                 f"  {self._sql.constraint_prefix(fk.get('name'))}FOREIGN KEY ({constrained_str}) "
-                f"REFERENCES {self._sql.quote(ref_table)}{ref_cols_str}{actions}"
+                f"REFERENCES {self._sql.quote_table(ref_table, fk.get('referred_schema'))}{ref_cols_str}{actions}"
             )
         return fk_defs, notes
 
@@ -321,7 +321,7 @@ class TableSql:
             else self._sql.t("sql.placeholder.source_columns")
         )
         ref_table: str = (
-            self._sql.quote(fk.source_referred_table)
+            self._sql.quote_table(fk.source_referred_table, fk.source_referred_schema)
             if fk.source_referred_table
             else self._sql.t("sql.placeholder.referred_table")
         )

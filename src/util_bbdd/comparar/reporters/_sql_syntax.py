@@ -389,6 +389,10 @@ class SqlSyntax:
         """
         return str(self._identifier_preparer.quote(identifier))
 
+    def quote_table(self, table: str, schema: str | None = "") -> str:
+        """Tabla citada, con su schema si es otro."""
+        return ".".join(self.quote(name) for name in (schema, table) if name)
+
     def quote_columns(self, joined: str) -> str:
         """Cita cada columna de una lista de nombres separados por comas.
 

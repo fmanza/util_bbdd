@@ -371,7 +371,8 @@ class SchemaComparator:
         """Metadatos de las tablas ``names`` de un lado: los del ``Inspector`` y los del catálogo."""
         side.tables = prefetch_table_metadata(side.inspector, side.schema, names, kinds=kinds)
         if names:
-            side.details = schema_details(side.inspector, side.schema, names, kinds=details)
+            kept = side.detail_kinds(details, foreign_keys="fks" in kinds)
+            side.details = schema_details(side.inspector, side.schema, names, kinds=kept)
 
     def _compare_tables(
         self,
@@ -422,7 +423,7 @@ class SchemaComparator:
                 for fk in source.hidden_fks(table).values()
             )
         if pairs:
-            self._note_unread_details(source, target, details, notes)
+            self._note_unread_details(source, target, details, notes, foreign_keys=include_foreign_keys)
 
         diffs: list[TableDiff] = [TableDiff(table_name=name, status="added") for name in only_source]
         diffs.extend(self._removed_table(target, name, with_fks=include_foreign_keys) for name in only_target)
@@ -450,9 +451,13 @@ class SchemaComparator:
         return tuple(diffs)
 
     @staticmethod
-    def _note_unread_details(source: Side, target: Side, details: list[Kind], notes: list[NotCompared]) -> None:
+    def _note_unread_details(
+        source: Side, target: Side, details: list[Kind], notes: list[NotCompared], *, foreign_keys: bool
+    ) -> None:
         """Anota los tipos de objeto del catálogo que no se han podido leer en alguno de los lados."""
-        missing = [DETAIL_KINDS[k] for k in details if not (source.has(k) and target.has(k))]
+        wanted = [(side, side.detail_kinds(details, foreign_keys=foreign_keys)) for side in (source, target)]
+        unread = {kind for side, kinds in wanted for kind in kinds if not side.has(kind)}
+        missing = [name for kind, name in DETAIL_KINDS.items() if kind in unread]
         if missing and source.engine and target.engine:
             notes.append(NotCompared("DETAILS_UNAVAILABLE", detail=", ".join(missing)))
 
@@ -460,7 +465,7 @@ class SchemaComparator:
         """Tabla que solo está en el destino, con las FKs que hay que quitar antes de eliminarla."""
         fks: Iterable[ReflectedForeignKeyConstraint] = ()
         if with_fks and target.tables is not None:
-            fks = target.tables.get("fks", name)
+            fks = target.with_schema(name, target.tables.get("fks", name))
         return TableDiff(table_name=name, status="removed", fk_diffs=tuple(self._removed_fk(fk, name) for fk in fks))
 
     def _compare_table(
@@ -507,8 +512,8 @@ class SchemaComparator:
             )
         if include_foreign_keys:
             fk_diffs = self._compare_foreign_keys(
-                src_meta.get("fks", src_table),
-                tgt_meta.get("fks", tgt_table),
+                source.with_schema(src_table, src_meta.get("fks", src_table)),
+                target.with_schema(tgt_table, tgt_meta.get("fks", tgt_table)),
                 src_table,
                 tgt_table,
                 engines=(source.engine, target.engine),
@@ -841,6 +846,7 @@ class SchemaComparator:
             target_referred_columns=join_columns(fk.get("referred_columns")),
             target_on_delete=fk_action(fk, "ondelete"),
             target_on_update=fk_action(fk, "onupdate"),
+            target_referred_schema=fk.get("referred_schema") or "",
         )
 
     def _without_hidden_fks(
@@ -927,6 +933,7 @@ class SchemaComparator:
                     source_referred_columns=join_columns(fk.get("referred_columns")),
                     source_on_delete=fk_action(fk, "ondelete"),
                     source_on_update=fk_action(fk, "onupdate"),
+                    source_referred_schema=fk.get("referred_schema") or "",
                 ),
             )
 
@@ -952,6 +959,8 @@ class SchemaComparator:
                         target_on_delete=fk_action(t_fk, "ondelete"),
                         source_on_update=fk_action(s_fk, "onupdate"),
                         target_on_update=fk_action(t_fk, "onupdate"),
+                        source_referred_schema=s_fk.get("referred_schema") or "",
+                        target_referred_schema=t_fk.get("referred_schema") or "",
                     ),
                 )
 

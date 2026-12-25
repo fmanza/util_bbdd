@@ -102,6 +102,7 @@ class ForeignKeyDiff:
     """Diferencia detectada en una foreign key.
 
     ``*_on_delete``/``*_on_update`` (9.8.0): acción (``CASCADE``, ``SET NULL``…); vacío si es ``NO ACTION``.
+    ``*_referred_schema`` (10.7.0): schema de la tabla referenciada; vacío si es el comparado.
     """
 
     fk_name: str
@@ -117,16 +118,20 @@ class ForeignKeyDiff:
     target_on_delete: str = ""
     source_on_update: str = ""
     target_on_update: str = ""
+    source_referred_schema: str = ""
+    target_referred_schema: str = ""
 
     @property
     def source_reference(self) -> str:
-        """Tabla referenciada en el origen con las acciones de la FK (``p ON DELETE CASCADE``), para un informe."""
-        return self._reference(self.source_referred_table, self.source_on_delete, self.source_on_update)
+        """Tabla referenciada en el origen, con su schema si es otro y las acciones (``s.p ON DELETE CASCADE``)."""
+        table = ".".join(filter(None, (self.source_referred_schema, self.source_referred_table)))
+        return self._reference(table, self.source_on_delete, self.source_on_update)
 
     @property
     def target_reference(self) -> str:
         """Tabla referenciada en el destino; ver ``source_reference``."""
-        return self._reference(self.target_referred_table, self.target_on_delete, self.target_on_update)
+        table = ".".join(filter(None, (self.target_referred_schema, self.target_referred_table)))
+        return self._reference(table, self.target_on_delete, self.target_on_update)
 
     @staticmethod
     def _reference(table: str, on_delete: str, on_update: str) -> str:

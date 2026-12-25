@@ -88,12 +88,6 @@ class SourceSchema:
         """Si el script se ejecuta en el mismo motor que el origen: sus expresiones y tipos valen tal cual."""
         return self.engine == self._sql.dialect
 
-    def same_source_schema(self, referred_schema: str | None) -> bool:
-        """Si una FK con ``referred_schema`` apunta al schema origen comparado (``None``: el mismo)."""
-        if referred_schema is None:
-            return True
-        return self._source_schema is not None and referred_schema.lower() == self._source_schema.lower()
-
     # ------------------------------------------------------------------
     # Acceso al Inspector origen
     # ------------------------------------------------------------------
@@ -108,9 +102,8 @@ class SourceSchema:
         """Precarga lo que hay que leer del origen con una consulta por tipo (no una por tabla)."""
         if not names or self.source is None:
             return
-        self.source.details = schema_details(
-            self.source.inspector, self._source_schema, names, kinds=(Kind.COLUMNS, Kind.INDEXES, Kind.CHECKS)
-        )
+        kinds = self.source.detail_kinds((Kind.COLUMNS, Kind.INDEXES, Kind.CHECKS), foreign_keys=True)
+        self.source.details = schema_details(self.source.inspector, self._source_schema, names, kinds=kinds)
         try:
             self._source_tables = prefetch_table_metadata(
                 cast("Inspector", self.source_inspector),
@@ -161,6 +154,8 @@ class SourceSchema:
     def fetch_source_foreign_keys(self, table_name: str) -> list[ReflectedForeignKeyConstraint]:
         """Obtiene la lista de foreign keys SA del esquema origen para *table_name*.
 
+        ``referred_schema`` solo está si la tabla referenciada es de otro schema (:meth:`Side.with_schema`).
+
         Usa caché interna ``_fk_cache`` para evitar consultas repetidas al Inspector
         durante un mismo ``render()``.  Devuelve lista vacía si el Inspector no está
         disponible o lanza excepción.
@@ -169,8 +164,8 @@ class SourceSchema:
             return []
         if table_name not in self._fk_cache:
             try:
-                self._fk_cache[table_name] = list(
-                    self.source_meta().get("fks", table_name),
+                self._fk_cache[table_name] = cast("Side", self.source).with_schema(
+                    table_name, self.source_meta().get("fks", table_name)
                 )
             except OperationalError, DatabaseError, NotImplementedError:
                 self.logger.warning(

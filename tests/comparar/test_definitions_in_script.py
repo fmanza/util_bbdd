@@ -5,20 +5,21 @@ from __future__ import annotations
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
+from unittest.mock import MagicMock
 
 import pytest
 
 from sqlalchemy import create_engine, inspect, types as sqltypes
 from sqlalchemy.engine import Engine
 
-from util_bbdd.comparar import RoutineDiff, SchemaComparator, SchemaDiff, ViewDiff
+from util_bbdd.comparar import ForeignKeyDiff, RoutineDiff, SchemaComparator, SchemaDiff, TableDiff, ViewDiff
 from util_bbdd.comparar._columns import default_text, unqualify
 from util_bbdd.comparar._constraints import compare_checks
 from util_bbdd.comparar._ddl import DdlNormalizer
 from util_bbdd.comparar._sides import Side
 from util_bbdd.comparar.comparator import _TableColumns
 from util_bbdd.comparar.reporters import SqlDiffReporter
-from util_bbdd.metadata.model import CheckMeta, ColumnMeta, Kind, SchemaSnapshot
+from util_bbdd.metadata.model import CheckMeta, ColumnMeta, ForeignKeyMeta, Kind, SchemaSnapshot
 
 # ─── Quitar el schema sin tocar los textos ───────────────────────────────────
 
@@ -267,3 +268,122 @@ def test_functions_of_a_table_are_compared_by_name_and_written_with_the_target_s
         ("generated", "(([ventas].[f]((1)))) VIRTUAL"),
     ]
     assert [c.source_definition for c in checks] == ["(([ventas].[f]([a])=(1)))"]
+
+
+# ─── Schema de la tabla referenciada ─────────────────────────────────────────
+
+
+def _fk(schema: str | None, name: str = "fk") -> Any:
+    return {
+        "name": name,
+        "constrained_columns": ["c"],
+        "referred_schema": schema,
+        "referred_table": "clientes",
+        "referred_columns": ["id"],
+        "options": {},
+    }
+
+
+def _compare_fks(source: str | None, target: str | None, *, name: str = "fk") -> tuple[ForeignKeyDiff, ...]:
+    a, b = _side("oracle", "app", {}), _side("oracle", "ventas", {})
+    return SchemaComparator()._compare_foreign_keys(
+        a.with_schema("t", [_fk(source, name)]),
+        b.with_schema("t", [_fk(target, name)]),
+        "t",
+        "t",
+        engines=("oracle", "oracle"),
+    )
+
+
+@pytest.mark.parametrize(
+    ("source", "target", "references"),
+    [
+        (None, None, None),
+        ("APP", "ventas", None),  # cada una, a su propio schema
+        ("archivo", "ARCHIVO", None),
+        ("archivo", None, ("archivo.clientes", "clientes")),
+        (None, "archivo", ("clientes", "archivo.clientes")),
+        ("archivo", "historico", ("archivo.clientes", "historico.clientes")),
+    ],
+)
+def test_foreign_key_to_another_schema(
+    source: str | None, target: str | None, references: tuple[str, str] | None
+) -> None:
+    diffs = _compare_fks(source, target)
+    assert [(d.source_reference, d.target_reference) for d in diffs] == ([references] if references else [])
+
+
+def test_generated_names_are_not_paired_if_the_schema_differs() -> None:
+    assert [d.status for d in _compare_fks("archivo", None, name="SYS_C001")] == ["modified"]
+    a = _side("oracle", "app", {}).with_schema("t", [_fk("archivo", "SYS_C001")])
+    b = _side("oracle", "app", {}).with_schema("t", [_fk(None, "SYS_C002")])
+    diffs = SchemaComparator()._compare_foreign_keys(a, b, "t", "t", engines=("oracle", "oracle"))
+    assert [(d.status, d.source_reference, d.target_reference) for d in diffs] == [
+        ("added", "archivo.clientes", ""),
+        ("removed", "", "clientes"),
+    ]
+
+
+def test_postgresql_takes_the_schema_from_the_catalog() -> None:
+    """Su ``Inspector`` da ``None`` si la tabla referenciada está en el ``search_path``."""
+    keys = tuple(ForeignKeyMeta("t", n, ("c",), s, "clientes", ("id",)) for n, s in (("a", "archivo"), ("b", "app")))
+    side = _side("postgresql", "app", {Kind.FOREIGN_KEYS: keys})
+    fks = side.with_schema("t", [_fk(None, "a"), _fk(None, "b")])
+    assert [fk["referred_schema"] for fk in fks] == ["archivo", None]
+    assert Kind.FOREIGN_KEYS in side.detail_kinds([], foreign_keys=True)
+    assert Kind.FOREIGN_KEYS not in side.detail_kinds([], foreign_keys=False)
+    assert Kind.FOREIGN_KEYS not in _side("oracle", "app", {}).detail_kinds([], foreign_keys=True)
+
+
+def test_script_writes_the_schema_of_the_referenced_table(tmp_path: Path) -> None:
+    fk = ForeignKeyDiff("fk", "t", "added", "c", source_referred_table="clientes", source_referred_columns="id",
+                        source_referred_schema="archivo")  # fmt: skip
+    diff = SchemaDiff("a", "b", (TableDiff("t", "modified", fk_diffs=(fk,)),))
+    assert SchemaDiff.from_dict(diff.to_dict()) == diff
+    path = SqlDiffReporter("postgresql").render(diff, tmp_path / "diff.sql")
+    assert "FOREIGN KEY (c) REFERENCES archivo.clientes (id);" in path.read_text(encoding="utf-8")
+
+
+def test_a_reference_to_another_schema_does_not_order_the_dropped_tables(tmp_path: Path) -> None:
+    """``z`` apunta a ``archivo.a``, no a la ``a`` que se elimina: su clave no hay que quitarla antes."""
+
+    def removed(table: str, schema: str) -> ForeignKeyDiff:
+        return ForeignKeyDiff(f"fk_{table}", table, "removed", target_columns="c", target_referred_table="a",
+                              target_referred_columns="id", target_referred_schema=schema)  # fmt: skip
+
+    def script(schema: str) -> list[str]:
+        tables = (
+            TableDiff("a", "removed"),
+            TableDiff("b", "removed", fk_diffs=(removed("b", schema),)),
+            TableDiff("z", "modified", fk_diffs=(removed("z", schema),)),
+        )
+        path = SqlDiffReporter("postgresql").render(SchemaDiff("a", "b", tables), tmp_path / "diff.sql")
+        lines = path.read_text(encoding="utf-8").splitlines()
+        return [line.split()[-1].rstrip(";") for line in lines if "DROP" in line and not line.startswith("--")]
+
+    assert script("") == ["fk_b", "fk_z", "b", "a"]
+    assert script("archivo") == ["fk_b", "a", "b", "fk_z"]
+
+
+def test_a_reference_to_another_schema_does_not_order_the_new_tables(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("util_bbdd.comparar.reporters._sql_source.schema_details", lambda *_a, **_k: None)
+
+    def script(schema: str | None) -> str:
+        inspector = MagicMock()
+        inspector.dialect.name = "postgresql"
+        inspector.default_schema_name = "app"
+        inspector.get_columns.return_value = [{"name": "c", "type": sqltypes.INTEGER(), "nullable": True}]
+        inspector.get_pk_constraint.return_value = {}
+        inspector.get_indexes.return_value = []
+        inspector.get_foreign_keys.side_effect = lambda table, **_: [_fk(schema)] if table == "a" else []
+        diff = SchemaDiff("a", "b", (TableDiff("a", "added"), TableDiff("clientes", "added")))
+        path = SqlDiffReporter("postgresql", source_inspector=inspector).render(diff, tmp_path / "diff.sql")
+        return path.read_text(encoding="utf-8")
+
+    own, other = script("app"), script("archivo")
+    assert own.index("EXISTS clientes") < own.index("EXISTS a ")
+    assert "REFERENCES clientes (id)" in own
+    assert other.index("EXISTS a ") < other.index("EXISTS clientes")
+    assert "REFERENCES archivo.clientes (id)" in other
