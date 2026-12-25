@@ -30,7 +30,11 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 - **Documentación Markdown con rutinas sobrecargadas**: `catalog.json` guarda cada una con su firma, y un cambio en ella sale en
   `changes.md`. En la primera comparación con un catálogo anterior, un aviso dice cuáles no se pueden comparar.
 - **`comparar` con SQL Server**: lo que está en los dos lados pero no se puede leer en alguno sale en `not_compared` y no como diferencia.
-  El script comenta las sentencias que lo necesitan, en vez de quitar un `DEFAULT`, un `CHECK` o un índice que no puede volver a crear.
+  El script comenta las sentencias que lo necesitan, en vez de quitar un `DEFAULT`, un `CHECK`, un índice o una clave foránea que no
+  puede volver a crear.
+- **`changes.md`**: conceder `VIEW DEFINITION` entre dos generaciones ya no marca como modificadas las vistas y rutinas; un aviso dice
+  cuáles no se pueden comparar.
+- **Cierre forzado del pool de Oracle**: ya no falla si el primer cierre termina justo después de agotar su tiempo.
 - **MySQL (sync y async) y MariaDB async con `connect_timeout=0`**: conectan sin límite de tiempo, como los demás. Antes no
   conectaban nunca. En MySQL sync, también `read_timeout=0` y `write_timeout=0`.
 - **Oracle sync**: si `close()` falla porque hay conexiones prestadas, se puede repetir, con `force=True` o después de
