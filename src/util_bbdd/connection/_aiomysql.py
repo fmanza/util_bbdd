@@ -5,11 +5,12 @@ La usan la conexión y el pool async de MariaDB y de MySQL (antes había tres im
 
 from __future__ import annotations
 
+import asyncio
 import inspect
 import logging
 import ssl
 
-from collections.abc import Collection
+from collections.abc import Awaitable, Collection
 from typing import Any
 
 from ._advisory import warn_once
@@ -54,6 +55,29 @@ def _supported_params(connect: Any) -> set[str]:
     if any(p.kind is inspect.Parameter.VAR_KEYWORD for p in parameters):
         return set(AIOMYSQL_CONNECT_PARAMS)
     return {p.name for p in parameters if p.kind is not inspect.Parameter.VAR_POSITIONAL}
+
+
+async def open_within_connect_timeout[T](
+    opening: Awaitable[T], connect_kwargs: dict[str, Any], *, connections: int = 1
+) -> T:
+    """Espera ``opening`` (``aiomysql.connect`` o ``create_pool``) como mucho ``connect_timeout`` por conexión.
+
+    aiomysql solo aplica ``connect_timeout`` a abrir el socket: si el servidor acepta la conexión y no contesta (un
+    proxy sin servidor detrás, por ejemplo), esperaba sin límite. ``connections``: las que abre, una detrás de otra.
+
+    Raises:
+        TimeoutError: Si se agota el plazo. Sin ``connect_timeout`` (0 en los parámetros) no hay plazo.
+    """
+    timeout: float | None = connect_kwargs.get("connect_timeout")
+    limit = timeout * max(connections, 1) if timeout else None
+    try:
+        async with asyncio.timeout(limit) as deadline:
+            return await opening
+    except TimeoutError:
+        if not deadline.expired():
+            raise
+    # Fuera del ``except``: la traza del error original retendría la conexión a medias, y su socket, sin cerrar.
+    raise TimeoutError(f"El servidor no ha completado la conexión en {limit} s (connect_timeout)")
 
 
 def build_aiomysql_connect_kwargs(

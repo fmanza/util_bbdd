@@ -10,6 +10,7 @@ from typing import Any, ClassVar
 from util_bbdd._core.exceptions import ConnectionError
 
 from ...async_utils import maybe_await
+from .._aiomysql import open_within_connect_timeout
 from .._pool_acquire import acquire_within
 from ..close import (
     FORCE_CLOSE_TIMEOUT_SECONDS,
@@ -47,11 +48,15 @@ class AsyncMariaDBPool:
 
             cls.logger.debug(f"🔗 Creando pool MariaDB async (min=max={pool_config.pool_size})")
             # Sin pool_recycle, las conexiones ociosas más allá de wait_timeout se entregaban muertas.
-            pool: Any = await aiomysql.create_pool(
-                minsize=pool_config.pool_size,
-                maxsize=pool_config.pool_size,
-                pool_recycle=pool_config.pool_recycle,
-                **conn_kwargs,
+            pool: Any = await open_within_connect_timeout(
+                aiomysql.create_pool(
+                    minsize=pool_config.pool_size,
+                    maxsize=pool_config.pool_size,
+                    pool_recycle=pool_config.pool_recycle,
+                    **conn_kwargs,
+                ),
+                conn_kwargs,
+                connections=pool_config.pool_size,
             )
             cls.logger.info("✅ Pool MariaDB async creado")
             return cls(
