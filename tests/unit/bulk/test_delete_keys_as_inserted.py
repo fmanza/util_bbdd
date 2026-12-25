@@ -62,12 +62,20 @@ def test_binary_keys_that_are_valid_text_are_found() -> None:
     assert _remaining(engine) == [b" x "]
 
 
-def test_other_adapted_keys_are_found() -> None:
+@pytest.mark.parametrize(
+    "keys",
+    [
+        pd.Series([dt.time(10, 30), dt.timedelta(hours=1)], dtype=object),
+        pd.Series([b"abc", " x "], dtype=object),  # el INSERT guarda 'abc' y 'x'
+        pd.Series(pd.to_timedelta(["1h", "2h"])),
+    ],
+    ids=["hora y duración", "bytes", "timedelta64"],
+)
+def test_other_adapted_keys_are_found(keys: pd.Series) -> None:
     engine = _engine("VARCHAR(20)")
     crud = BulkCrud(engine)
-    keys = [dt.time(10, 30), dt.timedelta(hours=1)]
-    crud.bulk_insert_from_df(pd.DataFrame({"id": pd.Series(keys, dtype=object), "v": "a"}), "d")
+    crud.bulk_insert_from_df(pd.DataFrame({"id": keys, "v": "a"}), "d")
 
-    crud.bulk_delete_from_df(pd.DataFrame({"id": pd.Series(keys, dtype=object)}), "d")
+    crud.bulk_delete_from_df(pd.DataFrame({"id": keys}), "d")
 
     assert _remaining(engine) == []

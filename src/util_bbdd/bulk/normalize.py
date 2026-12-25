@@ -442,18 +442,16 @@ def _adapt_values(values: list[Any], target: ColumnTarget | None) -> list[Any]:
     return values
 
 
-def key_values_as_inserted(values: list[Any], target: ColumnTarget | None, strip_strings: bool = True) -> list[Any]:
-    """Valores de una clave adaptados a su columna como los guardó el INSERT (BK-05, 10.6.0).
+def key_column_as_inserted(series: pd.Series, target: ColumnTarget | None, strip_strings: bool = True) -> list[Any]:
+    """Valores de una clave tal como los guardó el INSERT, con su misma conversión (BK-05, 10.6.0).
 
     El DELETE no pasa por :func:`dataframe_to_sql_records`: un ``UUID`` hacia ``BINARY(16)`` llegaba al driver como texto,
     y MySQL borraba 0 filas sin error.
     """
-    if target == "binary":
-        adapted = _normalize_binary_values(values, strip_strings)
-        return [value.encode("utf-8") if isinstance(value, str) else value for value in adapted]
-    if strip_strings:
-        values = [value.strip() if isinstance(value, str) else value for value in values]
-    return _adapt_values(values, target)
+    values = _normalize_column(series, strip_strings, target)
+    if target == "binary":  # como restore_binary_values en el INSERT
+        return [value.encode("utf-8") if isinstance(value, str) else value for value in values]
+    return values
 
 
 def _normalize_float_values(values: list[Any]) -> list[Any]:
