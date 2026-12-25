@@ -1538,12 +1538,6 @@
   ],
   [
    "OK",
-   "use_mars",
-   "True",
-   ""
-  ],
-  [
-   "OK",
    "recovery_model",
    "BULK_LOGGED",
    ""
@@ -1585,12 +1579,6 @@
    "log_space",
    "",
    "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
-  ],
-  [
-   "OK",
-   "use_mars",
-   "True",
-   ""
   ],
   [
    "OK",
@@ -1647,12 +1635,6 @@
    "log_space",
    "",
    "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
-  ],
-  [
-   "OK",
-   "use_mars",
-   "True",
-   ""
   ]
  ],
  "mssql|bajos|sin_conexion": [
@@ -1679,12 +1661,6 @@
    "driver",
    "pymssql",
    "pyodbc + ODBC Driver 17/18 es ~15× más rápido en INSERT/UPDATE masivo (ver docs/guides/benchmarks.md)"
-  ],
-  [
-   "OK",
-   "use_mars",
-   "True",
-   ""
   ]
  ],
  "mssql|bajos|tipicos": [
@@ -1741,12 +1717,6 @@
    "log_space",
    "",
    "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
-  ],
-  [
-   "OK",
-   "use_mars",
-   "True",
-   ""
   ]
  ],
  "mssql|buenos|bajos": [
@@ -2227,12 +2197,6 @@
  ],
  "mssql|texto|bajos": [
   [
-   "WARNING",
-   "use_mars",
-   "False",
-   "Activar use_mars=True (Multiple Active Result Sets) para múltiples cursores activos"
-  ],
-  [
    "INFO",
    "driver",
    "pymssql",
@@ -2283,12 +2247,6 @@
  ],
  "mssql|texto|optimos": [
   [
-   "WARNING",
-   "use_mars",
-   "False",
-   "Activar use_mars=True (Multiple Active Result Sets) para múltiples cursores activos"
-  ],
-  [
    "INFO",
    "driver",
    "pymssql",
@@ -2333,12 +2291,6 @@
  ],
  "mssql|texto|servidor_caido": [
   [
-   "WARNING",
-   "use_mars",
-   "False",
-   "Activar use_mars=True (Multiple Active Result Sets) para múltiples cursores activos"
-  ],
-  [
    "INFO",
    "driver",
    "pymssql",
@@ -2365,12 +2317,6 @@
  ],
  "mssql|texto|sin_conexion": [
   [
-   "WARNING",
-   "use_mars",
-   "False",
-   "Activar use_mars=True (Multiple Active Result Sets) para múltiples cursores activos"
-  ],
-  [
    "INFO",
    "driver",
    "pymssql",
@@ -2384,12 +2330,6 @@
   ]
  ],
  "mssql|texto|tipicos": [
-  [
-   "WARNING",
-   "use_mars",
-   "False",
-   "Activar use_mars=True (Multiple Active Result Sets) para múltiples cursores activos"
-  ],
   [
    "INFO",
    "driver",
@@ -2472,12 +2412,6 @@
   ],
   [
    "OK",
-   "use_mars",
-   "True",
-   ""
-  ],
-  [
-   "OK",
    "pool_size",
    "5",
    ""
@@ -2501,12 +2435,6 @@
    "log_space",
    "",
    "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
-  ],
-  [
-   "OK",
-   "use_mars",
-   "True",
-   ""
   ],
   [
    "OK",
@@ -2548,12 +2476,6 @@
   ],
   [
    "OK",
-   "use_mars",
-   "True",
-   ""
-  ],
-  [
-   "OK",
    "pool_size",
    "5",
    ""
@@ -2565,12 +2487,6 @@
    "driver",
    "pymssql",
    "pyodbc + ODBC Driver 17/18 es ~15× más rápido en INSERT/UPDATE masivo (ver docs/guides/benchmarks.md)"
-  ],
-  [
-   "OK",
-   "use_mars",
-   "True",
-   ""
   ],
   [
    "OK",
@@ -2609,12 +2525,6 @@
    "log_space",
    "",
    "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
-  ],
-  [
-   "OK",
-   "use_mars",
-   "True",
-   ""
   ],
   [
    "OK",
@@ -6804,12 +6714,6 @@
    "database",
    ":memory:",
    "Base de datos en memoria: sin persistencia; datos se pierden al cerrar"
-  ],
-  [
-   "OK",
-   "lock_timeout",
-   "5.0s",
-   ""
   ]
  ],
  "sqlite|vacio|optimos": [
@@ -6818,12 +6722,6 @@
    "database",
    ":memory:",
    "Base de datos en memoria: sin persistencia; datos se pierden al cerrar"
-  ],
-  [
-   "OK",
-   "lock_timeout",
-   "5.0s",
-   ""
   ]
  ],
  "sqlite|vacio|servidor_caido": [
@@ -6832,12 +6730,6 @@
    "database",
    ":memory:",
    "Base de datos en memoria: sin persistencia; datos se pierden al cerrar"
-  ],
-  [
-   "OK",
-   "lock_timeout",
-   "5.0s",
-   ""
   ]
  ],
  "sqlite|vacio|sin_conexion": [
@@ -6846,12 +6738,6 @@
    "database",
    ":memory:",
    "Base de datos en memoria: sin persistencia; datos se pierden al cerrar"
-  ],
-  [
-   "OK",
-   "lock_timeout",
-   "5.0s",
-   ""
   ]
  ],
  "sqlite|vacio|tipicos": [
@@ -6860,12 +6746,6 @@
    "database",
    ":memory:",
    "Base de datos en memoria: sin persistencia; datos se pierden al cerrar"
-  ],
-  [
-   "OK",
-   "lock_timeout",
-   "5.0s",
-   ""
   ]
  ],
  "sqlserver|bajos|bajos": [
@@ -6925,12 +6805,6 @@
   ],
   [
    "OK",
-   "use_mars",
-   "True",
-   ""
-  ],
-  [
-   "OK",
    "recovery_model",
    "BULK_LOGGED",
    ""
@@ -6972,12 +6846,6 @@
    "log_space",
    "",
    "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
-  ],
-  [
-   "OK",
-   "use_mars",
-   "True",
-   ""
   ],
   [
    "OK",
@@ -7034,12 +6902,6 @@
    "log_space",
    "",
    "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
-  ],
-  [
-   "OK",
-   "use_mars",
-   "True",
-   ""
   ]
  ],
  "sqlserver|bajos|sin_conexion": [
@@ -7066,12 +6928,6 @@
    "driver",
    "pymssql",
    "pyodbc + ODBC Driver 17/18 es ~15× más rápido en INSERT/UPDATE masivo (ver docs/guides/benchmarks.md)"
-  ],
-  [
-   "OK",
-   "use_mars",
-   "True",
-   ""
   ]
  ],
  "sqlserver|bajos|tipicos": [
@@ -7128,12 +6984,6 @@
    "log_space",
    "",
    "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
-  ],
-  [
-   "OK",
-   "use_mars",
-   "True",
-   ""
   ]
  ],
  "sqlserver|buenos|bajos": [
@@ -7614,12 +7464,6 @@
  ],
  "sqlserver|texto|bajos": [
   [
-   "WARNING",
-   "use_mars",
-   "False",
-   "Activar use_mars=True (Multiple Active Result Sets) para múltiples cursores activos"
-  ],
-  [
    "INFO",
    "driver",
    "pymssql",
@@ -7670,12 +7514,6 @@
  ],
  "sqlserver|texto|optimos": [
   [
-   "WARNING",
-   "use_mars",
-   "False",
-   "Activar use_mars=True (Multiple Active Result Sets) para múltiples cursores activos"
-  ],
-  [
    "INFO",
    "driver",
    "pymssql",
@@ -7720,12 +7558,6 @@
  ],
  "sqlserver|texto|servidor_caido": [
   [
-   "WARNING",
-   "use_mars",
-   "False",
-   "Activar use_mars=True (Multiple Active Result Sets) para múltiples cursores activos"
-  ],
-  [
    "INFO",
    "driver",
    "pymssql",
@@ -7752,12 +7584,6 @@
  ],
  "sqlserver|texto|sin_conexion": [
   [
-   "WARNING",
-   "use_mars",
-   "False",
-   "Activar use_mars=True (Multiple Active Result Sets) para múltiples cursores activos"
-  ],
-  [
    "INFO",
    "driver",
    "pymssql",
@@ -7771,12 +7597,6 @@
   ]
  ],
  "sqlserver|texto|tipicos": [
-  [
-   "WARNING",
-   "use_mars",
-   "False",
-   "Activar use_mars=True (Multiple Active Result Sets) para múltiples cursores activos"
-  ],
   [
    "INFO",
    "driver",
@@ -7859,12 +7679,6 @@
   ],
   [
    "OK",
-   "use_mars",
-   "True",
-   ""
-  ],
-  [
-   "OK",
    "pool_size",
    "5",
    ""
@@ -7888,12 +7702,6 @@
    "log_space",
    "",
    "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
-  ],
-  [
-   "OK",
-   "use_mars",
-   "True",
-   ""
   ],
   [
    "OK",
@@ -7935,12 +7743,6 @@
   ],
   [
    "OK",
-   "use_mars",
-   "True",
-   ""
-  ],
-  [
-   "OK",
    "pool_size",
    "5",
    ""
@@ -7952,12 +7754,6 @@
    "driver",
    "pymssql",
    "pyodbc + ODBC Driver 17/18 es ~15× más rápido en INSERT/UPDATE masivo (ver docs/guides/benchmarks.md)"
-  ],
-  [
-   "OK",
-   "use_mars",
-   "True",
-   ""
   ],
   [
    "OK",
@@ -7996,12 +7792,6 @@
    "log_space",
    "",
    "No verificado: hace falta leer el catálogo (get_engine_readiness() del manager o BulkCrud lo hacen)"
-  ],
-  [
-   "OK",
-   "use_mars",
-   "True",
-   ""
   ],
   [
    "OK",

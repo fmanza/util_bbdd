@@ -59,6 +59,11 @@ def build_server_settings(conn_params: dict[str, Any]) -> dict[str, str]:
     return settings
 
 
+def asyncpg_connect_timeout(conn_params: dict[str, Any]) -> float | None:
+    """``timeout`` de ``asyncpg.connect``: ``connect_timeout``, con ``0`` como «sin límite», igual que en libpq."""
+    return conn_params.get("connect_timeout") or None
+
+
 def asyncpg_ssl(conn_params: dict[str, Any]) -> str | ssl.SSLContext | None:
     """Argumento ``ssl`` de asyncpg desde ``sslmode``/``sslrootcert``/``sslcert``/``sslkey`` saneados (8.0.0).
 
@@ -77,4 +82,4 @@ def asyncpg_ssl(conn_params: dict[str, Any]) -> str | ssl.SSLContext | None:
     return str(mode)
 
 
-__all__: list[str] = ["asyncpg_ssl", "build_server_settings", "parse_libpq_options"]
+__all__: list[str] = ["asyncpg_connect_timeout", "asyncpg_ssl", "build_server_settings", "parse_libpq_options"]

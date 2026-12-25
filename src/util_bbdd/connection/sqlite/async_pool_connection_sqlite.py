@@ -43,6 +43,9 @@ class AsyncSQLitePool:
         if self._closed:
             raise RuntimeError("Pool SQLite async cerrado")
         await self._semaphore.acquire()
+        if self._closed:
+            self._semaphore.release()  # despierta al siguiente que espera, que también recibirá el error
+            raise RuntimeError("Pool SQLite async cerrado")
         return self._connection
 
     async def release(self, _connection: Any) -> None:
@@ -57,8 +60,9 @@ class AsyncSQLitePool:
         """Cierra conexión y marca pool como cerrado."""
         if self._closed:
             return
-        self._closed = True
         close_mode: AsyncCloseMode = normalize_close_mode(mode)
+        self._closed = True
+        self._semaphore.release()  # quien espera la conexión no la tendrá: sin esto no despertaba (10.2.0, CON-7)
         if self._connection is not None and hasattr(self._connection, "close"):
             effective_timeout = (
                 FORCE_CLOSE_TIMEOUT_SECONDS if close_mode == "immediate" else self._close_timeout_seconds

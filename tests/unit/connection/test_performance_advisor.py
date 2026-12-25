@@ -310,12 +310,12 @@ class TestSQLServerStaticChecks:
         return self.advisor.check("mssql", conn_params)
 
     def test_use_mars_false_warning(self) -> None:
-        findings = self._check({"use_mars": False, "pool_size": 10})
+        findings = self._check({"use_mars": False, "pool_size": 10, "driver": "pyodbc"})
         f = _find(findings, "use_mars")
         assert f is not None and f.level == "WARNING"
 
     def test_use_mars_true_ok(self) -> None:
-        findings = self._check({"use_mars": True, "pool_size": 10})
+        findings = self._check({"use_mars": True, "pool_size": 10, "driver": "pyodbc"})
         f = _find(findings, "use_mars")
         assert f is not None and f.level == "OK"
 

@@ -218,7 +218,9 @@ class ConnParamReader:
         )
 
     def _read[T](self, key: str, default: T, parse: Callable[[Any], T], code: str) -> T | None:
-        value = self._conn_params.get(key)
+        from .config import _or_default
+
+        value = _or_default(self._conn_params, key, None)
         if value is None:
             return default
         try:

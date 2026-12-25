@@ -207,7 +207,7 @@ class PoolConnection(SyncPoolCloseMixin):
             else:
                 self.logger.info(f"Cerrando pool Oracle (timeout={effective_timeout}s)")
                 run_close_operation_sync(
-                    action=lambda: pool_ref.close(),
+                    action=lambda: pool_ref.close(force=force),
                     timeout_seconds=effective_timeout,
                     action_name="cierre pool Oracle",
                     db_type="oracle",

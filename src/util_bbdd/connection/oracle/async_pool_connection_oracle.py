@@ -18,6 +18,7 @@ from ..close import (
 from ..params import ConnectionParamsManager
 from ._dsn import apply_call_timeout, build_oracle_dsn, oracle_session_kwargs
 from ._pool import ORACLE_POOL_IDLE_TIMEOUT_SECONDS, is_pool_wait_timeout
+from ._thick_mode import reject_async_thick_mode
 
 
 class AsyncOraclePool:
@@ -79,7 +80,8 @@ class AsyncOraclePool:
 
     @classmethod
     async def create(cls, conn_params: dict[str, Any]) -> AsyncOraclePool:
-        """Crea un pool async de Oracle."""
+        """Crea un pool async de Oracle; :class:`ConnectionError` si se pide el modo thick."""
+        reject_async_thick_mode(conn_params)
         try:
             import oracledb
 
@@ -143,8 +145,8 @@ class AsyncOraclePool:
         """Cierra pool async en modo inmediato o graceful."""
         if self._closed:
             return
-        self._closed = True
         close_mode: AsyncCloseMode = normalize_close_mode(mode)
+        self._closed = True
 
         async def _force_close() -> None:
             try:

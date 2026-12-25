@@ -18,6 +18,9 @@ def to_libpq_params(params: dict[str, Any]) -> dict[str, Any]:
         if key == "database":
             continue
         result[key] = int(value) if isinstance(value, bool) else value
+    host: Any = params.get("host")
+    if isinstance(host, str) and host.startswith("[") and host.endswith("]"):
+        result["host"] = host[1:-1]  # los corchetes de IPv6 son de la URI, no de libpq
     database: Any = params.get("database")
     if database is not None:
         result["dbname"] = database

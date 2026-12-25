@@ -48,7 +48,6 @@ class AsyncSQLServerPool:
 
             dsn: str = AsyncSQLServerConnection._build_dsn(sanitized_pool_params)
             pool_size: int = int(sanitized_pool_params.get("pool_size", 5))
-            pool_timeout: int = int(sanitized_pool_params.get("pool_timeout", 30))
 
             # 9.0.0: tamaño fijo. aioodbc no cierra las conexiones extra al devolverlas (siguen abiertas hasta
             # pool_recycle), así que max_overflow no se aplica aquí: se acepta y lo usa el Engine de SQLAlchemy.
@@ -57,12 +56,14 @@ class AsyncSQLServerPool:
                 dsn=dsn,
                 minsize=pool_size,
                 maxsize=pool_size,
-                timeout=pool_timeout,
+                timeout=pool_config.connection.connect_timeout,  # el de login de pyodbc (10.2.0, CON-13)
                 pool_recycle=pool_config.pool_recycle,
                 after_created=AsyncSQLServerConnection.query_timeout_hook(sanitized_pool_params),
             )
             cls.logger.info("✅ Pool SQL Server async creado")
-            return cls(pool, close_timeout_seconds=close_timeout_seconds, acquire_timeout_seconds=pool_timeout)
+            return cls(
+                pool, close_timeout_seconds=close_timeout_seconds, acquire_timeout_seconds=pool_config.pool_timeout
+            )
         except ImportError as err:
             cls.logger.error("❌ Error: módulo aioodbc no disponible")
             raise ConnectionError("Módulo aioodbc no disponible", db_type="sqlserver", details=str(err)) from err
@@ -109,8 +110,8 @@ class AsyncSQLServerPool:
         """Cierra pool async en modo inmediato o graceful."""
         if self._closed:
             return
-        self._closed = True
         close_mode: AsyncCloseMode = normalize_close_mode(mode)
+        self._closed = True
 
         async def _force_close() -> None:
             terminate = getattr(self._pool, "terminate", None)

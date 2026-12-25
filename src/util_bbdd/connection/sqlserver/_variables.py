@@ -29,7 +29,7 @@ class SQLServerVariableValidator:
         driver: str = str(conn_params.get("driver") or "pymssql").lower()
         findings: list[AdvisoryFinding] = reader.invalid
 
-        if use_mars is not None:
+        if use_mars is not None and driver != "pymssql":  # pymssql no tiene MARS (10.2.0, CON-14)
             if not use_mars:
                 findings.append(
                     AdvisoryFinding(

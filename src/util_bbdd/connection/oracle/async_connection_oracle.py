@@ -37,8 +37,9 @@ class AsyncOracleConnection:
         """Establece conexión async a Oracle.
 
         Nota: Las conexiones asincrónicas siempre usan el modo thin de oracledb, que solo conecta
-        con Oracle 12.1+. Para Oracle 11g, use sincrónicas con oracle_client_mode='thick'.
+        con Oracle 12.1+. Para Oracle 11g, use sincrónicas con oracle_client_mode='thick'; aquí es un error.
         """
+        _thick_mode.reject_async_thick_mode(conn_params)
         try:
             import oracledb
 
