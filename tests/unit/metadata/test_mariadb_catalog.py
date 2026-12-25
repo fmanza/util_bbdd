@@ -162,3 +162,30 @@ def test_mysql_literal_defaults_are_values() -> None:
 
     assert [default(v) for v in ("", "NULL", " x ", None)] == ["''", "'NULL'", "' x '", None]
     assert default("uuid()", "DEFAULT_GENERATED") == "uuid()"
+
+
+def test_mysql_expressions_are_read_unescaped() -> None:
+    """``information_schema`` de MySQL las da con apóstrofos y barras escapados; MariaDB, no."""
+    escaped, plain = r"(`a` <> _utf8mb4\'it\\\'s\')", r"(`a` <> _utf8mb4'it\'s')"
+    rows = ([("ck", escaped)], [("t", "ck")])
+    assert MY._parse_checks(rows, "s")[0].expression == plain
+
+    index = ("t", "i", 1, "BTREE", None, escaped, "A", "A", None)
+    assert MY._parse_indexes([index], "s")[0].columns == (plain,)
+    assert MARIA._parse_indexes([index], "s")[0].columns == (escaped,)
+
+
+@pytest.mark.parametrize(
+    ("default", "extra", "generated", "expected"),
+    [
+        (r"concat(_utf8mb4\'a\')", "DEFAULT_GENERATED", None, ("concat(_utf8mb4'a')", None)),
+        (r"a\b", "", None, (r"'a\b'", None)),
+        (None, "VIRTUAL GENERATED", r"concat(`a`,_utf8mb4\'x\')", (None, "concat(`a`,_utf8mb4'x')")),
+    ],
+)
+def test_mysql_columns_only_unescape_expressions(
+    default: str | None, extra: str, generated: str | None, expected: tuple[str | None, str | None]
+) -> None:
+    row = ("t", "c", 1, "varchar(9)", "varchar", "YES", 9, None, None, default, None, None, extra, generated)
+    column = MY._parse_columns([row], "s")[0]
+    assert (column.default, column.generated) == expected

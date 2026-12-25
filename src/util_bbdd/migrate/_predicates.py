@@ -37,6 +37,8 @@ _CASE_SENSITIVE = frozenset({"postgresql", "oracle"})
 _MYSQL_FAMILY = frozenset({"mysql", "mariadb"})
 #: MySQL guarda los literales de un ``CHECK`` como ``_utf8mb4\'x\'``.
 _MYSQL_LITERAL = re.compile(r"_utf8mb[34]\\'([^'\\]*)\\'")
+#: El juego de caracteres de un literal ya sin escapar (``_utf8mb4'x'``), como lo da ``metadata/`` desde la 10.7.0.
+_MYSQL_INTRODUCER = re.compile(r"_utf8mb[34](?='(?:[^'\\]|\\.|'')*')", re.DOTALL)
 #: PostgreSQL da la definición entera. Con ``NOT VALID`` hay filas que quizá no la cumplen: no se traduce.
 _POSTGRESQL_CHECK = re.compile(r"CHECK \((.*)\)", re.DOTALL)
 _SQLSERVER_MAX_PRECISION = 38
@@ -356,7 +358,7 @@ def translate_expression(
     from .views._dialects import SQLGLOT_DIALECT
 
     if source_engine in _MYSQL_FAMILY:
-        expression = _MYSQL_LITERAL.sub(r"'\1'", expression)
+        expression = _MYSQL_INTRODUCER.sub("", _MYSQL_LITERAL.sub(r"'\1'", expression))
     if source_engine == "postgresql" and (definition := _POSTGRESQL_CHECK.fullmatch(expression)):
         expression = definition.group(1)
     try:

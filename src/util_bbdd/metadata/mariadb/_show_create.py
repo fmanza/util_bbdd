@@ -10,6 +10,8 @@ todas las tablas con cinco consultas por schema, con las reglas de formato de ca
   forma SQL (``0``, ``'x'``, ``NULL``, ``uuid()``).
 - **Collation**: ``CHARACTER SET … COLLATE …`` si la de la columna no es la de la tabla (los dos servidores).
 - **Columnas generadas**: ``GENERATED ALWAYS AS (<GENERATION_EXPRESSION>) VIRTUAL|STORED``.
+- **Expresiones**: ``information_schema`` de MySQL las da con los apóstrofos y las barras escapados; ver
+  :func:`unescape_expression`.
 - **FK**: MySQL omite ``NO ACTION``; MariaDB omite ``RESTRICT``.
 
 El texto se interpreta con el parser del propio dialecto, así que tipos, collations, ``computed``, longitudes de
@@ -83,6 +85,15 @@ class SchemaRows:
         return rows
 
 
+def unescape_expression(text: str) -> str:
+    """Una expresión de ``information_schema`` de MySQL 8 como SQL: ``_utf8mb4\\'a\\'`` → ``_utf8mb4'a'`` (10.7.0).
+
+    Vale para ``CHECK_CLAUSE``, ``GENERATION_EXPRESSION``, ``EXPRESSION`` y el ``COLUMN_DEFAULT`` con
+    ``DEFAULT_GENERATED``. ``SHOW CREATE TABLE`` y MariaDB las dan ya sin escapar.
+    """
+    return re.sub(r"\\(.)", r"\1", text, flags=re.DOTALL)
+
+
 def _literal(value: str) -> str:
     return "'" + value.replace("\\", "\\\\").replace("'", "''") + "'"
 
@@ -98,7 +109,7 @@ def _default(server: str, row: tuple[Any, ...]) -> str:
     if server == "mariadb":
         return f" DEFAULT {text}{suffix}"
     if "DEFAULT_GENERATED" in extra.upper():
-        rendered = text if text.upper().startswith("CURRENT_TIMESTAMP") else f"({text})"
+        rendered = text if text.upper().startswith("CURRENT_TIMESTAMP") else f"({unescape_expression(text)})"
     elif column_type.lower().startswith("bit") and text.startswith("b'"):
         rendered = text
     else:
@@ -114,7 +125,8 @@ def _column_line(server: str, row: tuple[Any, ...], table_collation: str | None,
     extra_upper = str(extra or "").upper()
     if generated:
         persistence = "STORED" if "STORED" in extra_upper else "VIRTUAL"
-        line += f" GENERATED ALWAYS AS ({generated}) {persistence}"
+        expression = unescape_expression(str(generated)) if server == "mysql" else generated
+        line += f" GENERATED ALWAYS AS ({expression}) {persistence}"
         if nullable == "NO":
             line += " NOT NULL"
     else:
@@ -133,7 +145,8 @@ def _key_line(name: str, rows: list[tuple[Any, ...]], quote: Callable[[str], str
     parts = []
     for r in rows:
         column, sub_part, collation, expression = r[3], r[4], r[5], r[7]
-        part = f"({expression})" if expression else quote(str(column))
+        # Solo MySQL tiene índices sobre expresiones
+        part = f"({unescape_expression(str(expression))})" if expression else quote(str(column))
         if sub_part is not None:
             part += f"({int(sub_part)})"
         if collation == "D":
