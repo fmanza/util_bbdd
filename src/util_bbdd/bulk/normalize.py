@@ -442,6 +442,20 @@ def _adapt_values(values: list[Any], target: ColumnTarget | None) -> list[Any]:
     return values
 
 
+def key_values_as_inserted(values: list[Any], target: ColumnTarget | None, strip_strings: bool = True) -> list[Any]:
+    """Valores de una clave adaptados a su columna como los guardó el INSERT (BK-05, 10.6.0).
+
+    El DELETE no pasa por :func:`dataframe_to_sql_records`: un ``UUID`` hacia ``BINARY(16)`` llegaba al driver como texto,
+    y MySQL borraba 0 filas sin error.
+    """
+    if target == "binary":
+        adapted = _normalize_binary_values(values, strip_strings)
+        return [value.encode("utf-8") if isinstance(value, str) else value for value in adapted]
+    if strip_strings:
+        values = [value.strip() if isinstance(value, str) else value for value in values]
+    return _adapt_values(values, target)
+
+
 def _normalize_float_values(values: list[Any]) -> list[Any]:
     """Normaliza valores float de numpy, convirtiendo NaN en None."""
     return [None if isinstance(value, (float, np.floating)) and math.isnan(value) else value for value in values]
