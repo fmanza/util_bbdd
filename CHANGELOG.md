@@ -7,6 +7,8 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [10.2.0] - 2026-12-25
+
 Conexión, consultas y salidas: correcciones de seguridad y de casos en los que se perdían conexiones o cambios sin avisar. Sin
 cambios en las firmas de la API. **Se recomienda actualizar.**
 
