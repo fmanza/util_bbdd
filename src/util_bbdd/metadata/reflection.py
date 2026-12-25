@@ -32,6 +32,7 @@ import itertools
 import logging
 
 from collections import Counter
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Literal, overload
 
@@ -766,6 +767,25 @@ def reflect_table(engine: Engine, table: Table, *, foreign_keys: bool = True) ->
 def table_names(inspector: Inspector, schema: str | None) -> list[str]:
     """Tablas del schema con los nombres de SQLAlchemy (los que espera la reflexión de ``Table``/``get_multi_*``)."""
     return list(inspector.get_table_names(schema=schema))
+
+
+def unreadable_tables(inspector: Inspector, schema: str | None, names: Iterable[str]) -> list[str]:
+    """Los ``names`` que no están en ``schema`` o no se pueden leer.
+
+    Los que no salen en la lista de tablas pueden ser vistas o venir con otra caja: valen si se leen sus columnas.
+    """
+    known = set(table_names(inspector, schema))
+    missing: list[str] = []
+    for name in names:
+        if name in known:
+            continue
+        try:
+            found = bool(inspector.get_columns(name, schema=schema))
+        except SQLAlchemyError:
+            found = False
+        if not found:
+            missing.append(name)
+    return missing
 
 
 def inspector_for(bind: Engine) -> Inspector:

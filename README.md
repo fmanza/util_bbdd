@@ -4,7 +4,7 @@ Librería Python para **operaciones de base de datos** en MariaDB, MySQL, Oracle
 async) y HSQLDB (sync): conexiones con pool, carga masiva desde DataFrames, volcado entre motores, migración DDL,
 comparación de esquemas y documentación de la base de datos.
 
-**Version:** 10.0.2 | **Status:** ✅ Estable | **Python:** 3.15+
+**Version:** 10.1.0 | **Status:** ✅ Estable | **Python:** 3.15+
 
 ---
 
@@ -29,11 +29,11 @@ comparación de esquemas y documentación de la base de datos.
 `util_bbdd` no está publicado en PyPI: se instala desde el repositorio, fijando la versión con su tag.
 
 ```bash
-pip install "util_bbdd @ git+https://github.com/fmanza/util_bbdd.git@v10.0.2"
+pip install "util_bbdd @ git+https://github.com/fmanza/util_bbdd.git@v10.1.0"
 
 # Con los drivers de un motor (extras: postgresql, mariadb, mysql, oracle, sqlserver, sqlserver-odbc,
 # sqlserver-mssql-python, hsqldb, sqlite-async; se combinan con comas)
-pip install "util_bbdd[postgresql] @ git+https://github.com/fmanza/util_bbdd.git@v10.0.2"
+pip install "util_bbdd[postgresql] @ git+https://github.com/fmanza/util_bbdd.git@v10.1.0"
 ```
 
 La documentación de BD (`openpyxl`, `python-docx`, `jinja2`) y pandas van en la instalación base; los drivers de
@@ -348,7 +348,7 @@ pruebas (`scripts/bench_env.example.sh`). Flujo con asistentes de IA (Claude Cod
 [Semantic Versioning](https://semver.org/): desde 1.0.0, la API pública (la raíz y los submódulos públicos listados
 arriba) solo cambia de forma incompatible en una versión MAJOR.
 
-**Current Version: v10.0.2** (PATCH: código privado sin uso fuera del generador Excel de `doc`, sin cambiar el Excel generado, y el ejemplo `migrate_oracle_mariadb` explicado para Oracle 11)
+**Current Version: v10.1.0** (MINOR: correcciones de `bulk`, `dump` y conexión para no cambiar, borrar ni perder datos sin avisar: claves comparadas con el tipo de la PK, clave primaria completa obligatoria en UPDATE y DELETE, volcado que no toca tablas ajenas y `autocommit` en el pool de MariaDB)
 
 Historial completo: [CHANGELOG.md](CHANGELOG.md) · Hoja de ruta: [docs/roadmap.md](docs/roadmap.md).
 

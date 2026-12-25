@@ -103,7 +103,7 @@ from ._models import (
 )
 from ._planning import PlanBuilder, _Analysis, check_target_collisions, is_required
 from ._read_plans import _ReadPlan, build_read_plans
-from ._same_server import Location, location, same_server
+from ._same_server import Location, location, same_family, same_server
 from ._server_copy import copy_table, same_dialect
 from ._source_reader import (
     _PREFETCH_SOURCE_DIALECTS,
@@ -330,7 +330,7 @@ class DumpOrchestrator:
     def _check_not_onto_itself(self, src_to_dst: dict[str, str]) -> None:
         """Origen y destino no pueden ser la misma tabla: vaciarla borraría el origen (D-1, 9.6.0)."""
         cfg = self._cfg
-        if not src_to_dst or cfg.source_engine.dialect.name != cfg.target_engine.dialect.name:
+        if not src_to_dst or not same_family(cfg.source_engine.dialect.name, cfg.target_engine.dialect.name):
             return
         try:
             origin = location(cfg.source_engine, cfg.source_schema)

@@ -211,6 +211,33 @@ Con `operation="update"`, `update_strategy` (7.2.0) dice qué vía tomará el UP
 | `executemany` | `BULK_UPDATE_OPENJSON_UNAVAILABLE` | SQL Server con nivel de compatibilidad < 130 (sin `OPENJSON`) |
 | `executemany` | `BULK_UPDATE_DIALECT_WITHOUT_STAGING` | Resto de motores (Oracle, SQLite…) |
 
+### Qué fila corresponde a una clave (10.1.0)
+
+El UPDATE, el DELETE y `preview` tocan solo la fila cuya clave es la pedida, aunque el valor no llegue con el tipo de la
+columna:
+
+| Clave | Columna de la PK | Fila |
+|---|---|---|
+| `1234` | `VARCHAR` | `1234`; no `01234` ni `1234.0` |
+| `1234.0` (`float`) | `VARCHAR` | la que guarda el INSERT de ese motor: `1234` en MySQL, MariaDB, Oracle y SQL Server con `mssql-python`; `1234.0` en PostgreSQL y SQL Server con los demás drivers |
+| `"abcdeXYZ"` | `VARCHAR(5)`, `CHAR(5)` | ninguna: no se recorta |
+| `"ab"` | `CHAR(5)` | `ab`: los espacios de relleno no cuentan |
+| `1.234` | `NUMERIC(6, 2)` | ninguna: no se redondea |
+| `1.5` | `INTEGER` | ninguna |
+| `1234.0`, `"01234"` | `INTEGER` | `1234` |
+
+**Envía como texto las claves de una PK de texto.** El INSERT guarda un `float` con un texto que depende del driver, y estos no
+corresponden a ninguna fila (el UPDATE y el DELETE no cambian nada y `preview` no los cuenta):
+
+| Motor y driver | `float` sin fila |
+|---|---|
+| MySQL, MariaDB | Desde `1e15` y los que se escriben con exponente (`1.5e-05`) |
+| SQL Server con `pymssql`; PostgreSQL con `psycopg2` | Los que se escriben con exponente (`1e16`, `1.5e-05`) |
+| SQL Server con `pyodbc` | Esos y los de más de unas 13 cifras: el driver los guarda cortados |
+| SQL Server con `mssql-python` | Los de más de seis cifras: el servidor los guarda redondeados |
+
+En PostgreSQL con `psycopg` pasa lo mismo con un `Decimal` escrito con exponente (`Decimal("1E+3")`).
+
 ### Contrato de salida
 
 - Los métodos de escritura (`bulk_insert_from_df`, `bulk_update_from_df`, `bulk_delete_from_df`) retornan `None`.
@@ -252,6 +279,8 @@ crud.bulk_insert_from_df(df, "ventas", generar_sql=False, on_progress=print, can
 | Error | Cuándo ocurre |
 |---|---|
 | `ValueError` | `engine=None`, DataFrame vacío, `generar_sql=True` sin `path_sql`, no hay PKs para UPDATE/DELETE |
+| `InvalidArgumentError` (`BULK_INCOMPLETE_PRIMARY_KEY`) | Desde 10.1.0: a un UPDATE o DELETE le falta alguna columna de la clave primaria (`params["columns"]`) |
+| `InvalidArgumentError` (`BULK_KEY_NOT_A_NUMBER`) | Desde 10.1.0, en el DELETE de MySQL y MariaDB: hay claves que no son un número y la columna de la PK es numérica. MariaDB leería `"abc"` como `0` y borraría esa fila |
 | `SQLAlchemyError` | Error al reflejar la tabla, timeout de BD, violación de constraint |
 | `AuditError` / `OSError` | Solo con `audit.strict=True`: no se pudo escribir el CSV de auditoría. Con el valor por defecto (`False`) no se lanza |
 | `ParallelLoadError` | Con `parallel`: falló alguna partición de una carga paralela; las demás quedan confirmadas. `exc.result` es el `ParallelLoadResult` |

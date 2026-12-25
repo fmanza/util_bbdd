@@ -230,7 +230,7 @@ class PlanBuilder:
             return []
         source_of = {dst: src for src, dst in analysis.src_to_dst.items()}
         dialect = self._cfg.target_engine.dialect.name
-        orphans = dialect in MYSQL_FAMILY or dialect == "sqlite"
+        orphans = dialect in MYSQL_FAMILY or (dialect == "sqlite" and not self._target_enforces_fks())
         return [
             DumpPlanWarning.from_catalog(
                 "TRUNCATE_OUTSIDE_CHILDREN",
@@ -240,6 +240,10 @@ class PlanBuilder:
             )
             for table, children in outside_children(analysis.effective_dst_order, self._target_fk_edges).items()
         ]
+
+    def _target_enforces_fks(self) -> bool:
+        with self._cfg.target_engine.connect() as conn:
+            return facts.foreign_keys_enabled(conn)
 
     def _type_check_warnings(
         self, src_table: str, dst_table: str, common: list[str], name_map: dict[str, str]

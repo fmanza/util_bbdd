@@ -38,8 +38,10 @@ faltar en uno de ellos: compruébala con `exc.params.get(...)`).
 | `BULK_ENGINE_REQUIRED` | `InvalidArgumentError` | — | `util_bbdd.bulk._support.validation` |
 | `BULK_GENERAR_SQL_AND_DRY_RUN` | `InvalidArgumentError` | `method` | `util_bbdd.bulk.crud` |
 | `BULK_IDENTITY_ALWAYS_NEEDS_OVERRIDE` | `InvalidArgumentError` | `columns` | `util_bbdd.bulk.crud` |
+| `BULK_INCOMPLETE_PRIMARY_KEY` | `InvalidArgumentError` | `columns`, `table` | `util_bbdd.bulk._support.validation` |
 | `BULK_ISOLATE_NEEDS_REJECTS_PATH` | `InvalidArgumentError` | — | `util_bbdd.bulk._support.rejects` |
 | `BULK_ISOLATE_NEEDS_TRANSACTION` | `InvalidArgumentError` | — | `util_bbdd.bulk._support.rejects` |
+| `BULK_KEY_NOT_A_NUMBER` | `InvalidArgumentError` | `columns`, `table` | `util_bbdd.bulk._support.coerce` |
 | `BULK_NO_INSERT_COLUMNS` | `InvalidArgumentError` | `table` | `util_bbdd.bulk._support.validation` |
 | `BULK_NO_PRIMARY_KEY_COLUMNS` | `InvalidArgumentError` | `table` | `util_bbdd.bulk._support.validation` |
 | `BULK_NO_UPDATE_COLUMNS` | `InvalidArgumentError` | — | `util_bbdd.bulk._support.validation` |
@@ -127,6 +129,7 @@ faltar en uno de ellos: compruébala con `exc.params.get(...)`).
 | `DUMP_ROW_COUNT_MODE_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.dump._models` |
 | `DUMP_SAME_SOURCE_AND_TARGET` | `DumpError` | `tables` | `util_bbdd.dump.orchestrator` |
 | `DUMP_SERVER_SIDE_COPY_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.dump._models` |
+| `DUMP_SOURCE_TABLES_NOT_FOUND` | `DumpError` | `tables` | `util_bbdd.dump._catalog` |
 | `DUMP_TABLES_AND_TABLE_FILTER` | `InvalidArgumentError` | — | `util_bbdd.dump._models` |
 | `DUMP_TABLE_FILTER_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.dump._models` |
 | `DUMP_TARGET_COLLISION` | `DumpError` | `tables`, `target` | `util_bbdd.dump._planning` |

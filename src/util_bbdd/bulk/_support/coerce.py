@@ -24,11 +24,21 @@ from sqlalchemy import Table
 from sqlalchemy.dialects.mysql import TINYINT
 from sqlalchemy.types import Boolean, Date, DateTime, Float, Integer, Numeric
 
+from ..._core.exceptions import InvalidArgumentError
+from .key_values import (
+    NUMBER as _NUMBER,
+    is_not_a_number,
+    matching_floats,
+    matching_values,
+    needs_check,
+    reads_text_as_number,
+    shortest_floats,
+)
+
 TimezonePolicy = Literal["naive", "utc"]
 _Kind = Literal["integer", "decimal", "float", "boolean", "bit_integer", "datetime", "datetime_tz", "date"]
 
 _INTEGER = re.compile(r"([+-]?[0-9]+)(?:\.0*)?")
-_NUMBER = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]{1,3})?")
 #: ISO 8601 con separadores, hasta microsegundos (``fromisoformat`` truncaría en silencio los decimales de más).
 _ISO_DATETIME = re.compile(
     r"[0-9]{4}-[0-9]{2}-[0-9]{2}"
@@ -124,6 +134,11 @@ def _may_hold_text_or_zone(series: pd.Series) -> bool:
     return not (isinstance(dtype, np.dtype) and dtype.kind != "O")
 
 
+def _objects(series: pd.Series) -> Any:
+    """Los valores uno a uno, sin copiar la columna si ya son objetos."""
+    return series.to_numpy() if series.dtype == object else list(series.astype(object))
+
+
 class TableCoercer:
     """Convierte los valores de cada columna de una tabla según ``ExecutionOptions``.
 
@@ -134,6 +149,8 @@ class TableCoercer:
         timezone_policy: ``ExecutionOptions.timezone_policy``.
         strip_strings: ``ExecutionOptions.strip_strings``; solo en :meth:`keys` y :meth:`unconvertible`, que reciben
             los valores sin normalizar.
+        dialect_name: Motor del destino; sin él, las claves no se ajustan a su columna (:meth:`matching_keys`).
+        driver_name: Driver: el texto con el que se guarda un número depende de él en SQL Server.
     """
 
     def __init__(
@@ -144,7 +161,12 @@ class TableCoercer:
         null_markers: Sequence[str] = (),
         timezone_policy: TimezonePolicy = "naive",
         strip_strings: bool = True,
+        dialect_name: str = "",
+        driver_name: str = "",
     ) -> None:
+        self._table = table
+        self._dialect = dialect_name
+        self._driver = driver_name
         self._kinds: dict[str, _Kind] = {}
         for column in table.columns:
             kind = _column_kind(column.type)
@@ -217,7 +239,60 @@ class TableCoercer:
                 continue
             values = self.values(name, self._stripped(series))
             changed[column] = pd.Series(values, index=df.index, dtype=object)
+        return self.matching_keys(df.assign(**changed) if changed else df, columns, names=names)
+
+    def matching_keys(
+        self, df: pd.DataFrame, columns: Sequence[str], *, names: Sequence[str] | None = None
+    ) -> pd.DataFrame:
+        """``df`` con las claves que cambiaría el motor al compararlas ya ajustadas (:mod:`.key_values`, 10.1.0).
+
+        Solo las columnas de la PK: las demás (``ParallelOptions.partition_column``) son datos que se van a escribir.
+        """
+        changed: dict[str, pd.Series] = {}
+        for column, name in zip(columns, names or columns, strict=True):
+            target = self._table.c.get(name)
+            if target is None or not target.primary_key:
+                continue
+            series, column_type = df[column], target.type
+            if not needs_check(series.dtype, column_type):
+                continue
+            if isinstance(series.dtype, np.dtype) and series.dtype.kind == "f":
+                exact = shortest_floats(series.to_numpy(), column_type)
+                if exact.dtype != series.dtype:
+                    series = changed[column] = pd.Series(exact, index=df.index)
+                floats = matching_floats(exact, column_type, self._dialect)
+                if floats is not None:
+                    if floats.dtype != series.dtype:
+                        changed[column] = pd.Series(floats, index=df.index)
+                    continue
+            values = matching_values(_objects(series), column_type, self._dialect, self._driver)
+            if values is not None:
+                changed[column] = pd.Series(values, index=df.index, dtype=object)
         return df.assign(**changed) if changed else df
+
+    def require_numbers(self, df: pd.DataFrame, columns: Sequence[str], *, names: Sequence[str] | None = None) -> None:
+        """Rechaza un DELETE con texto que no es un número en una PK numérica (BK-16): MariaDB borraría otra fila.
+
+        Raises:
+            InvalidArgumentError: ``BULK_KEY_NOT_A_NUMBER``, con las columnas.
+        """
+        if wrong := self._not_numbers(df, columns, names or columns):
+            detail = ", ".join(f"{column} ({total})" for column, total in wrong.items())
+            raise InvalidArgumentError(
+                f"❌ DELETE en '{self._table.name}': hay claves que no son un número en columnas numéricas: {detail}.",
+                code="BULK_KEY_NOT_A_NUMBER",
+                params={"table": self._table.name, "columns": list(wrong)},
+            )
+
+    def _not_numbers(self, df: pd.DataFrame, columns: Sequence[str], names: Sequence[str]) -> dict[str, int]:
+        found: dict[str, int] = {}
+        for column, name in zip(columns, names, strict=True):
+            series, column_type = df[column], self._table.c[name].type
+            if reads_text_as_number(column_type, self._dialect) and _may_hold_text_or_zone(series):
+                total = sum(is_not_a_number(value, column_type, self._dialect) for value in series)
+                if total:
+                    found[name] = total
+        return found
 
     def _stripped(self, series: pd.Series) -> list[Any]:
         values: list[Any] = list(series.to_numpy(dtype=object))

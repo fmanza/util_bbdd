@@ -239,6 +239,9 @@ class PostgresCopyStrategy(_RawInsertStrategy):
         1184: frozenset({datetime.datetime}),  # timestamptz (con zona)
         2950: frozenset({uuid.UUID}),  # uuid
     }
+    #: OID de la columna → OID con el que psycopg convierte el valor, si no tiene conversor binario para el primero.
+    #: ``bpchar`` y ``text`` se envían igual; el servidor rellena con espacios y comprueba la longitud.
+    _DUMP_AS: ClassVar[dict[int, int]] = {1042: 25}
 
     def __init__(self, copy_format: Literal["text", "auto"] = "text") -> None:
         if copy_format not in ("text", "auto"):
@@ -318,7 +321,7 @@ class PostgresCopyStrategy(_RawInsertStrategy):
     def _binary_oids(
         self, connection: Any, quoted_table: str, cols: list[str], columns: list[list[Any]]
     ) -> list[int] | None:
-        """OID de cada columna si el bloque puede ir en binario; ``None`` si alguna columna o valor no lo admite.
+        """OID con el que convertir cada columna en binario; ``None`` si alguna columna o valor no lo admite.
 
         Solo los tipos de :attr:`_BINARY_SAFE` y, en cada columna, solo valores del tipo Python exacto que convierte
         igual que el COPY de texto (``bool`` no vale como entero, ``float`` no vale como ``numeric``, una fecha con
@@ -342,7 +345,7 @@ class PostgresCopyStrategy(_RawInsertStrategy):
                 return None
             if oid == 1184 and any(v is not None and v.tzinfo is None for v in values):
                 return None
-            oids.append(oid)
+            oids.append(self._DUMP_AS.get(oid, oid))
         return oids
 
     def _table_oids(self, connection: Any, quoted_table: str) -> dict[str, int]:

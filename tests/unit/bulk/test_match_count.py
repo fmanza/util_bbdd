@@ -15,7 +15,7 @@ import pytest
 
 from sqlalchemy import Column, DateTime, Engine, Integer, MetaData, Numeric, String, Table, create_engine, insert
 from sqlalchemy.dialects import mssql, oracle, postgresql
-from sqlalchemy.types import NVARCHAR, Float
+from sqlalchemy.types import CHAR, NVARCHAR, Float
 
 from util_bbdd.bulk._execution import match_count
 from util_bbdd.bulk._execution.match_count import (
@@ -173,7 +173,7 @@ def test_postgresql_sql_simple_and_composite() -> None:
 
     assert _count_postgresql(conn, table, [table.c.a, table.c.b], [(1, "x"), (2, "y")]) == 7  # type: ignore[arg-type]
     sql, params = conn.executed[-1]
-    assert "unnest(CAST(:k0 AS INTEGER[]), CAST(:k1 AS VARCHAR(10)[]))" in sql
+    assert "unnest(CAST(:k0 AS INTEGER[]), CAST(:k1 AS VARCHAR[]))" in sql
     assert params == {"k0": [1, 2], "k1": ["x", "y"]}
 
 
@@ -217,6 +217,8 @@ def test_mssql_sql_composite(monkeypatch: pytest.MonkeyPatch) -> None:
         (["a", "b"], String(20), "SYS.ODCIVARCHAR2LIST"),
         (["ñ" * 2000], String(4000), "SYS.ODCIVARCHAR2LIST"),  # 4000 bytes justos
         (["ñ" * 2001], String(4000), None),  # más de 4000 bytes
+        (["ñ" * 1000], CHAR(2000), "SYS.ODCIVARCHAR2LIST"),  # 2000 bytes: el máximo de un CHAR
+        (["ñ" * 1001], CHAR(2000), None),
         (["1", "2"], Integer(), None),  # claves de un CSV en una PK numérica: vía de 7.1.0
         ([1.0, 2.0], Float(), None),
         ([1, 2], Float(), None),
@@ -270,6 +272,16 @@ def test_count_oracle_binds_one_collection() -> None:
     ((sql, params),) = conn.calls
     assert sql == "SELECT count(*) FROM t WHERE id IN (SELECT column_value FROM TABLE(:keys))"
     assert params == {"keys": ("SYS.ODCINUMBERLIST", [1, 2])}
+
+
+def test_count_oracle_compares_char_keys_as_char() -> None:
+    """Contra un ``VARCHAR2``, ``'ab'`` no coincide con ``'ab   '``: se contaban 0 filas (hasta 10.0.2)."""
+    table = Table("t", MetaData(), Column("k", CHAR(5), primary_key=True))
+    conn = _OracleConnection()
+
+    assert _count_oracle(conn, table, [table.c.k], [("ab",), ("abc",)]) == 7  # type: ignore[arg-type]
+    ((sql, _),) = conn.calls
+    assert sql == "SELECT count(*) FROM t WHERE k IN (SELECT CAST(column_value AS CHAR(3 CHAR)) FROM TABLE(:keys))"
 
 
 def test_count_oracle_falls_back_without_collection() -> None:

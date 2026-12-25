@@ -37,6 +37,7 @@ from .oracle.indexes import (
 )
 from .oracle.tables import (
     fetch_disabled_constraints_sql,
+    fetch_fk_delete_rules_sql as _oracle_fk_delete_rules_sql,
     fetch_identity_generation_sql,
     fetch_identity_sequence_bound_sql,
     fetch_schema_fk_edges_sql as _oracle_fk_edges_sql,
@@ -54,6 +55,7 @@ from .postgresql.tables import (
     fetch_unique_indexes_sql as _pg_unique_indexes_sql,
     fetch_unvalidated_foreign_keys_sql,
 )
+from .sqlite.tables import fetch_fk_delete_rules_sql as _sqlite_fk_delete_rules_sql, fetch_foreign_keys_enabled_sql
 from .sqlserver.common import fetch_compatibility_level_sql
 from .sqlserver.indexes import (
     fetch_clustered_index_count_sql,
@@ -62,7 +64,11 @@ from .sqlserver.indexes import (
     fetch_snapshot_isolation_state_sql,
     fetch_unique_nonclustered_index_columns_sql as _mssql_unique_indexes_sql,
 )
-from .sqlserver.tables import fetch_constraint_states_sql, fetch_schema_fk_edges_sql as _mssql_fk_edges_sql
+from .sqlserver.tables import (
+    fetch_constraint_states_sql,
+    fetch_fk_delete_rules_sql as _mssql_fk_delete_rules_sql,
+    fetch_schema_fk_edges_sql as _mssql_fk_edges_sql,
+)
 
 #: Opción ``AUTO_INCREMENT`` de la última línea de ``SHOW CREATE TABLE``.
 _AUTO_INCREMENT_OPTION = re.compile(r"\bAUTO_INCREMENT=(\d+)")
@@ -249,6 +255,48 @@ def schema_fk_edges(conn: Any, schema: str | None, dialect: str | None = None) -
     if sql is None:
         return []
     return [(str(s), str(child), str(parent)) for s, child, parent in conn.execute(text(sql()), {"schema": schema})]
+
+
+@dataclass(frozen=True)
+class ForeignKeyDeleteRule:
+    """Qué hace una FK con las filas de la hija cuando se borra la fila referenciada (10.1.0)."""
+
+    child_schema: str | None
+    child: str
+    parent: str
+    rule: str
+    enabled: bool
+    same_schema: bool = True
+
+    @property
+    def changes_child(self) -> bool:
+        """Si un ``DELETE`` en la tabla referenciada borra o modifica filas de la hija."""
+        return self.enabled and self.rule in ("CASCADE", "SET NULL", "SET DEFAULT")
+
+
+def fk_delete_rules(conn: Any, schema: str | None, dialect: str | None = None) -> list[ForeignKeyDeleteRule]:
+    """Reglas ``ON DELETE`` de las FK hacia las tablas de ``schema``, también las desactivadas (10.1.0).
+
+    SQL Server y Oracle, con las hijas de otros schemas, y SQLite (activas solo si la conexión hace cumplir las FK).
+    ``[]`` en el resto: PostgreSQL y MySQL/MariaDB se vacían con ``TRUNCATE``, que no propaga nada.
+    """
+    dialect = dialect or conn.dialect.name
+    if dialect == "sqlite":
+        enabled = foreign_keys_enabled(conn)
+        rows = conn.execute(text(_sqlite_fk_delete_rules_sql(schema)))
+        return [ForeignKeyDeleteRule(schema, str(c), str(p), str(rule), enabled) for c, p, rule in rows]
+    sql = _FK_DELETE_RULES_SQL.get(dialect)
+    if sql is None:
+        return []
+    return [
+        ForeignKeyDeleteRule(str(owner), str(child), str(parent), str(rule), bool(enabled), bool(same))
+        for owner, child, parent, rule, enabled, same in conn.execute(text(sql()), {"schema": schema})
+    ]
+
+
+def foreign_keys_enabled(conn: Any) -> bool:
+    """SQLite: si la conexión hace cumplir las FK (``PRAGMA foreign_keys``)."""
+    return bool(conn.execute(text(fetch_foreign_keys_enabled_sql())).scalar())
 
 
 def disabled_constraints(conn: Any, schema: str | None, table: str) -> set[str]:
@@ -503,6 +551,12 @@ _FK_EDGES_SQL: dict[str, Any] = {
 }
 
 
+_FK_DELETE_RULES_SQL: dict[str, Any] = {
+    "mssql": _mssql_fk_delete_rules_sql,
+    "oracle": _oracle_fk_delete_rules_sql,
+}
+
+
 def inbound_foreign_keys(
     conn: Any, schema: str | None, table: str, dialect: str | None = None
 ) -> list[InboundForeignKeyFact]:
@@ -578,6 +632,9 @@ __all__: list[str] = [
     "constraint_exists",
     "constraint_states",
     "disabled_constraints",
+    "fk_delete_rules",
+    "ForeignKeyDeleteRule",
+    "foreign_keys_enabled",
     "foreign_key_definition",
     "identity_generation",
     "identity_last_value",
