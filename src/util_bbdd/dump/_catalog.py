@@ -13,6 +13,7 @@ from util_bbdd.bulk._support.validation import is_generated_column
 
 from .._core.exceptions import DumpError
 from ..metadata.reflection import TableMetadata, table_names, unreadable_tables
+from ._column_match import match_columns
 from ._models import DumpConfig
 from ._source_reader import TemporalParser, _sqlite_temporal_parsers
 
@@ -59,12 +60,27 @@ def common_columns(
     para soportar motores con diferente sensibilidad a mayúsculas.
     """
     src = [c["name"] for c in source.get("columns", src_table)]
-    dst_by_lower = {c["name"].lower(): c["name"] for c in target.get("columns", dst_table)}
-    generated = {name.lower() for name in generated_target_columns(source, target, src_table, dst_table)}
-    common = [name for name in src if name.lower() in dst_by_lower and name.lower() not in generated]
-    skipped = [name for name in src if name.lower() not in dst_by_lower]
-    name_map = {name: dst_by_lower[name.lower()] for name in common}
-    return common, skipped, name_map
+    matched = match_columns(src, [c["name"] for c in target.get("columns", dst_table)], src_table)
+    generated = set(generated_target_columns(source, target, src_table, dst_table))
+    common = [name for name in src if name in matched and name not in generated]
+    skipped = [name for name in src if name not in matched]
+    return common, skipped, {name: matched[name] for name in common}
+
+
+def check_column_collisions(
+    source: TableMetadata, target: TableMetadata, src_to_dst: dict[str, str], src_tables: list[str]
+) -> None:
+    """Empareja las columnas de todas las tablas antes de tocar el destino (DP-4, 10.6.0): falla si hay alguna duda.
+
+    Una tabla cuyas columnas no se pueden leer sigue: da su error al planificarla o al cargarla.
+    """
+    for table in src_tables:
+        try:
+            src = [c["name"] for c in source.get("columns", table)]
+            dst = [c["name"] for c in target.get("columns", src_to_dst[table])]
+        except SQLAlchemyError:
+            continue
+        match_columns(src, dst, table)
 
 
 def generated_target_columns(source: TableMetadata, target: TableMetadata, src_table: str, dst_table: str) -> list[str]:
@@ -73,10 +89,16 @@ def generated_target_columns(source: TableMetadata, target: TableMetadata, src_t
     Columnas calculadas y ``rowversion`` del destino (:func:`is_generated_column`). No cuentan como omitidas
     (``skipped_columns``) para que :meth:`DumpPlan.fingerprint` no cambie.
     """
-    dst_generated = {c["name"].lower() for c in target.get("columns", dst_table) if is_generated_column(c)}
+    columns = target.get("columns", dst_table)
+    dst_generated = {c["name"] for c in columns if is_generated_column(c)}
     if not dst_generated:
         return []
-    return [c["name"] for c in source.get("columns", src_table) if c["name"].lower() in dst_generated]
+    src = [c["name"] for c in source.get("columns", src_table)]
+    return [
+        name
+        for name, dst in match_columns(src, [c["name"] for c in columns], src_table).items()
+        if dst in dst_generated
+    ]
 
 
 def sqlite_temporal_columns(
@@ -96,6 +118,7 @@ def sqlite_temporal_columns(
             found = _sqlite_temporal_parsers(
                 source.get("columns", table),
                 target.get("columns", src_to_dst[table]),
+                table,
             )
         except SQLAlchemyError:
             continue

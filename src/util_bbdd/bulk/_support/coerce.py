@@ -25,6 +25,7 @@ from sqlalchemy.dialects.mysql import TINYINT
 from sqlalchemy.types import Boolean, Date, DateTime, Float, Integer, Numeric
 
 from ..._core.exceptions import InvalidArgumentError
+from ..normalize import key_column_as_inserted
 from .key_values import (
     NUMBER as _NUMBER,
     is_not_a_number,
@@ -34,6 +35,7 @@ from .key_values import (
     reads_text_as_number,
     shortest_floats,
 )
+from .sql_helpers import column_targets
 
 TimezonePolicy = Literal["naive", "utc"]
 _Kind = Literal["integer", "decimal", "float", "boolean", "bit_integer", "datetime", "datetime_tz", "date"]
@@ -233,11 +235,12 @@ class TableCoercer:
             names: Sus nombres en la tabla, si son otros.
         """
         changed: dict[str, pd.Series] = {}
+        targets = column_targets(self._table, names or columns)
         for column, name in zip(columns, names or columns, strict=True):
             series = df[column]
-            if not _may_hold_text_or_zone(series):
+            if not _may_hold_text_or_zone(series) and series.dtype.kind != "m":
                 continue
-            values = self.values(name, self._stripped(series))
+            values = self.values(name, key_column_as_inserted(series, targets.get(name), self._strip))
             changed[column] = pd.Series(values, index=df.index, dtype=object)
         return self.matching_keys(df.assign(**changed) if changed else df, columns, names=names)
 

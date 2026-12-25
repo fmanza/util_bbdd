@@ -24,7 +24,7 @@ La carga sigue 7 fases automáticas: introspección → análisis topológico FK
 |---|---|---|
 | Solo datos, nunca DDL | Si una tabla existe en origen pero no en destino, se informa como `missing_target` y se omite | La tabla no se crea automáticamente en destino |
 | Columnas faltantes se saltan | Si una columna existe en origen pero no en destino, se omite de la SELECT y se informa | No hay error; la columna se registra como omitida en el informe |
-| Comparación case-insensitive | Nombres de tabla y columna se comparan sin distinguir mayúsculas/minúsculas entre motores | Necesario para interoperabilidad entre motores (PostgreSQL lowercase ↔ Oracle UPPERCASE) |
+| Comparación case-insensitive | Las tablas se comparan sin distinguir mayúsculas/minúsculas entre motores. Las columnas, primero por su nombre exacto y, si no hay, sin distinguirlas (10.6.0); si no se sabe a cuál va una, el volcado falla antes de tocar el destino | Necesario para interoperabilidad entre motores (PostgreSQL lowercase ↔ Oracle UPPERCASE) |
 | Errores de tabla no detienen el volcado | Cada tabla es independiente; se registra el error y se continúa con la siguiente | Carga best-effort; validar integridad post-volcado |
 | Rehabilitación de constraints siempre se ejecuta | El gestor de constraints actúa como context manager y garantiza el intento de rehabilitación aunque la carga falle | Las constraints que no se puedan rehabilitar (p. ej. por filas huérfanas) salen en el informe; un fallo general al reactivarlas queda como ERROR en el log |
 | Informe Excel siempre se genera | Se genera independientemente de si hubo errores parciales | El informe refleja el estado real de cada tabla, incluidos los errores |

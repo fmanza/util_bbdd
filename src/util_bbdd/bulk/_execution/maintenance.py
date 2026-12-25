@@ -319,7 +319,7 @@ class TableMaintenance:
         if dialect in MYSQL_FAMILY:
             conn.execute(text("SET SESSION FOREIGN_KEY_CHECKS=1"))
             if self.validate_fks_after:
-                return self._check_fk_orphans(conn, tabla, quoted_name)
+                return self.check_fk_orphans(conn, tabla, quoted_name)
             return [
                 MaintenanceScopeConstraintResult(
                     constraint_name="FOREIGN_KEY_CHECKS",
@@ -330,7 +330,7 @@ class TableMaintenance:
         for sql in restore_sql or ():
             conn.execute(text(sql))
         if dialect == "postgresql" and restore_sql is not None:
-            return self._check_fk_orphans(conn, tabla, quoted_name)
+            return self.check_fk_orphans(conn, tabla, quoted_name)
         if dialect == "mssql" and restore_sql is not None:
             return [MaintenanceScopeConstraintResult(constraint_name="ALL", status="enabled")]
         if dialect == "oracle" and oracle_disabled:
@@ -352,7 +352,7 @@ class TableMaintenance:
             return results
         return []
 
-    def _check_fk_orphans(self, conn: Any, tabla: Table, quoted_name: str) -> list[MaintenanceScopeConstraintResult]:
+    def check_fk_orphans(self, conn: Any, tabla: Table, quoted_name: str) -> list[MaintenanceScopeConstraintResult]:
         """Filas huérfanas de cada FK de la tabla (``bulk/_support/fk_orphans.py``).
 
         PostgreSQL siempre (audit H-01, 2026-09-27: ``DISABLE TRIGGER`` no marca la FK como ``NOT VALID``); MariaDB/MySQL

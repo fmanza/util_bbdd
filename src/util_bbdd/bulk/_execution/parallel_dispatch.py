@@ -22,6 +22,7 @@ from ..._core.exceptions import InvalidArgumentError, ParallelLoadError
 from ...audit.counters import AuditCounters
 from .._support.coerce import TableCoercer
 from .._support.iterables import closing_iterable
+from .._support.validation import ColumnMatcher
 from ..options import BulkOptions, ParallelOptions
 from .progress import BatchProgress
 from .range_partitioner import HashPartitioner, RangePartitioner
@@ -82,13 +83,13 @@ class ParallelDispatch:
             return None
         # Repartir por la clave como se guardará: "1" y "01" son la misma fila en una columna numérica (B-4, 9.5.0).
         tabla = self._reflect_table(tabla_destino)
-        real = {column.name.lower(): column.name for column in tabla.columns}
+        matcher = ColumnMatcher((column.name for column in tabla.columns), self._engine.dialect.name)
+        real = {name: matcher.match(name) or name for name in map(str, df.columns)}
         coercer = self._coercer(tabla)
-        df = coercer.keys(df, columns, names=[real.get(name.lower(), name) for name in columns])
+        df = coercer.keys(df, columns, names=[real[name] for name in columns])
         if operation == "delete":  # antes de repartir: cada partición confirma por su cuenta (BK-16, 10.1.0)
             pk = {column.name for column in tabla.primary_key}
-            keys = {name: real.get(name.lower(), name) for name in map(str, df.columns)}
-            keys = {name: target for name, target in keys.items() if target in pk}
+            keys = {name: target for name, target in real.items() if target in pk}
             coercer.require_numbers(df, list(keys), names=list(keys.values()))
         if len(columns) == 1 and RangePartitioner.is_rangeable(df[columns[0]]) and df[columns[0]].is_unique:
             return RangePartitioner.partition_dataframe(df, columns[0], n)
@@ -106,8 +107,10 @@ class ParallelDispatch:
                     params={"column": str(column)},
                 )
             return [column]
-        by_name: dict[str, str] = {str(name).lower(): str(name) for name in df.columns}
-        pk: list[str | None] = [by_name.get(col.name.lower()) for col in self._reflect_table(tabla_destino).primary_key]
+        tabla = self._reflect_table(tabla_destino)
+        matcher = ColumnMatcher((col.name for col in tabla.columns), self._engine.dialect.name)
+        by_target = {matcher.match(str(name)): str(name) for name in df.columns}
+        pk: list[str | None] = [by_target.get(col.name) for col in tabla.primary_key]
         if not pk or any(name is None for name in pk):
             return None
         return [name for name in pk if name is not None]

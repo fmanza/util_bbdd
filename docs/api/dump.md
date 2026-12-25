@@ -180,6 +180,14 @@ Antes esas tablas fallaban. Desde 9.6.0 también `json`/`jsonb` (texto: Python p
 hacia `INTERVAL` o texto (por partes: `timedelta` no tiene meses; en texto, `P1M2DT3H0M0S`). Una tabla con valores que
 convertir no usa `server_side_copy`; si la proyección solo evita que Python altere el valor y el tipo es el mismo, sí.
 
+Desde 10.6.0, una columna `DOMAIN` de PostgreSQL se lee como su tipo base. Antes, un `DOMAIN` sobre `interval` guardaba
+`32 days` por `1 mon 2 days`, y uno sobre JSON podía perder dígitos.
+
+**Emparejado de columnas (10.6.0).** Cada columna del origen va a la del destino que se llama igual y, si no hay, a la única que
+coincide sin distinguir mayúsculas (`UserID` → `userid`). Las que no tienen pareja no se copian (`SKIPPED_COLUMNS`). Si no se sabe a
+cuál va alguna, `plan()` y `run()` fallan con `DUMP_COLUMN_COLLISION` antes de tocar el destino. Antes, con `"Nombre"` y `nombre` en los
+dos lados, un valor se perdía y el otro iba a la columna equivocada.
+
 **Horas de MySQL/MariaDB (9.6.0).** Su `TIME` va de −838 a 838 horas. Hacia el `TIME` de otro motor se copia de 00:00:00
 a 23:59:59; fuera de ahí la tabla queda en `error` (`DUMP_TIME_OUT_OF_RANGE`) con la columna, o se aparta la fila con
 `on_error="isolate"`. Para conservarlas, usa una columna de texto en el destino.
@@ -234,7 +242,8 @@ write_dump_plan_excel(plan, "informes/vista_previa.xlsx", source_rows={"clientes
 Con la `DumpPlan.fingerprint()` de la vista previa que se revisó, `run()` planifica **una sola vez** (el mismo análisis
 sirve para comparar y para cargar) y, si las tablas, columnas, orden o ciclos cambiaron, lanza `DumpPlanChangedError`
 (código `DUMP_PLAN_CHANGED_ERROR`, con `expected` y `actual`) antes de escribir nada: ni constraints, ni índices, ni
-filas, ni informe. El llamador no necesita repetir `plan()` para comprobarlo.
+filas, ni informe. El llamador no necesita repetir `plan()` para comprobarlo. Desde 10.6.0, `plan()` y `run()` leen el catálogo cada
+vez: con el mismo `DumpOrchestrator`, antes no se veían los cambios hechos después del `plan()`.
 
 ```python
 from util_bbdd.dump import DumpOrchestrator, DumpPlanChangedError
@@ -328,7 +337,7 @@ except DumpReportError as exc:
 |---|---|
 | `SQLAlchemyError` | Al crear el `DumpOrchestrator`, si no se puede conectar al origen o al destino |
 | `ValueError` | Al crear `DumpConfig`: `chunk_size`, `commit_every_n_chunks`, `write_batch_size` o la combinación `on_error`/`rejects_csv_path`/`max_rejects` no válidos, o `tables` y `table_filter` a la vez (5.9.0), o `locale` no soportado (5.10.0), o `row_count_mode` distinto de `"exact"` y `"estimate"` (9.1.0) |
-| `DumpError` | En `run()` y `plan()`, si falla la lectura de las tablas de origen o destino (con el `SQLAlchemyError` en `__cause__`), o si ninguna tabla del origen casa con `table_filter` (5.9.0). Desde 9.6.0, si origen y destino son la misma tabla (`DUMP_SAME_SOURCE_AND_TARGET`) o dos tablas del origen van a la misma del destino (`DUMP_TARGET_COLLISION`). Desde 10.1.0, si una tabla de `tables` no está en el origen o no se puede leer (`DUMP_SOURCE_TABLES_NOT_FOUND`, con `tables` en `params`). Desde 9.10.0, si `read_consistency="snapshot"` no se puede garantizar (`DUMP_CONSISTENT_READ_UNAVAILABLE`, con `engine` y `reason` en `params`) |
+| `DumpError` | En `run()` y `plan()`, si falla la lectura de las tablas de origen o destino (con el `SQLAlchemyError` en `__cause__`), o si ninguna tabla del origen casa con `table_filter` (5.9.0). Desde 9.6.0, si origen y destino son la misma tabla (`DUMP_SAME_SOURCE_AND_TARGET`) o dos tablas del origen van a la misma del destino (`DUMP_TARGET_COLLISION`). Desde 10.6.0, si no se sabe a qué columna del destino va una del origen (`DUMP_COLUMN_COLLISION`, con `table`, `source_columns` y `target_columns` en `params`). Desde 10.1.0, si una tabla de `tables` no está en el origen o no se puede leer (`DUMP_SOURCE_TABLES_NOT_FOUND`, con `tables` en `params`). Desde 9.10.0, si `read_consistency="snapshot"` no se puede garantizar (`DUMP_CONSISTENT_READ_UNAVAILABLE`, con `engine` y `reason` en `params`) |
 | `DumpConstraintError` (subclase de `DumpError`) | En `run()`, si no se pueden desactivar las constraints del destino, si no se puede escribir el diario o si ya hay uno pendiente en `output_dir` (4.4.0). Un fallo al reactivarlas no se lanza: se registra como ERROR en el log |
 | `ValueError` en `restore_constraints` | El fichero no es un diario válido o es de otro motor que el engine |
 | `DumpPlanChangedError` (subclase de `DumpError`, 9.1.0) | En `run(expected_fingerprint=…)`, si la huella del plan actual es otra. No se ha escrito nada |
