@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import re
 
+from ..emitters._inline_keys import fk_target_is_unique
 from ..ir.models import CanonicalColumn, CanonicalTable, MigrationWarning
 
 #: Ancho de visualización de los enteros de MySQL/MariaDB (``INT(11)``): no cambia el tipo.
@@ -146,4 +147,37 @@ def align_fk_types(tables: list[CanonicalTable]) -> None:
             )
 
 
-__all__: list[str] = ["align_fk_types"]
+def check_fk_targets(tables: list[CanonicalTable], source_engine: str, target_engine: str) -> None:
+    """Avisa (``FK_TARGET_NOT_UNIQUE``, ``ERROR``) de las FK hacia un índice no único, que solo admite MariaDB.
+
+    MySQL también las admitía hasta la 8.0 (``restrict_fk_on_non_standard_key``, 8.4). Solo pueden venir de MySQL o
+    MariaDB: con otro origen no se comprueba, para no parar un plan cuyo catálogo no dé los índices.
+    """
+    if source_engine not in ("mysql", "mariadb") or target_engine == "mariadb":
+        return
+    index = _index(tables)
+    for table in tables:
+        for fk in table.foreign_keys:
+            if fk.is_external or fk.ref_table.lower() not in index:
+                continue
+            target = index[fk.ref_table.lower()][0]
+            if fk_target_is_unique(fk, target):
+                continue
+            table.warnings.append(
+                MigrationWarning(
+                    table=table.name,
+                    column=None,
+                    category="FOREIGN_KEY",
+                    target_type=target.name,
+                    code="FK_TARGET_NOT_UNIQUE",
+                    message=(
+                        f"Tabla '{table.name}': la FK '{fk.name}' apunta a '{target.name}' ({', '.join(fk.ref_columns)}), "
+                        "que no es clave primaria ni única. El destino rechazaría la tabla; añadir la clave única en el "
+                        "origen o quitar la FK."
+                    ),
+                    severity="ERROR",
+                )
+            )
+
+
+__all__: list[str] = ["align_fk_types", "check_fk_targets"]

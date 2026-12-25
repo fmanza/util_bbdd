@@ -25,6 +25,7 @@ from ._default_fallback import default_fallback_warning
 from ._default_functions import function_default
 from ._generated import check_constraints, generated_column
 from ._index_sql import create_index
+from ._inline_keys import NO_KEYS, InlineKeys, fks_in_key_order, unique_constraints
 from ._trailing_comment import external_fk_reason, join_definitions, one_line, with_trailing_comment
 from .mariadb import _topological_sort, _topological_sort_views
 
@@ -52,6 +53,10 @@ _SS_FK_VALID_ACTIONS: frozenset[str] = frozenset({"CASCADE", "SET NULL", "SET DE
 def _br(name: str) -> str:
     """Escapa un identificador SQL Server con corchetes."""
     return f"[{name.replace(']', ']]')}]"
+
+
+def _pk_constraint_name(table: CanonicalTable) -> str:
+    return truncate_identifier(f"PK_{table.name}", MAX_SQLSERVER_IDENTIFIER_LENGTH)[0]
 
 
 def _is_string_type(target_type: str) -> bool:
@@ -111,7 +116,18 @@ class SQLServerDDLEmitter:
             CREATE OR ALTER VIEW, CREATE PROCEDURE/FUNCTION) en el orden correcto
             para ejecución.
         """
-        ordered, circular_fk_pairs = _topological_sort(tables)
+        ordered, circular_fk_pairs = _topological_sort(fks_in_key_order(tables))
+        # Una restricción comparte espacio de nombres con las tablas, vistas, rutinas y demás restricciones del schema.
+        taken_names = {o.name.upper() for group in (ordered, views or [], routines or []) for o in group}
+        taken_names |= {_pk_constraint_name(t).upper() for t in ordered if t.primary_key}
+        keys = unique_constraints(
+            ordered,
+            taken_names,
+            _br,
+            max_length=MAX_SQLSERVER_IDENTIFIER_LENGTH,
+            fold=str.upper,
+            target_label="SQL Server",
+        )
 
         external_fk_pairs: list[tuple[str, CanonicalFK]] = [
             (t.name, fk) for t in ordered for fk in t.foreign_keys if fk.is_external
@@ -121,7 +137,9 @@ class SQLServerDDLEmitter:
 
         for table in ordered:
             skip_fk_names = {fk.name for _, fk in circular_fk_pairs if _ == table.name}
-            statements.append(self._emit_create_table(table, skip_fk_names=skip_fk_names))
+            statements.append(
+                self._emit_create_table(table, skip_fk_names=skip_fk_names, keys=keys.get(table.name, NO_KEYS))
+            )
 
         # D3: comentarios reales en el destino (propiedad extendida MS_Description; antes solo `--` en el script)
         comments = self._emit_comments(ordered)
@@ -129,7 +147,7 @@ class SQLServerDDLEmitter:
             statements.append(comments)
 
         for table in ordered:
-            for stmt in self._emit_indexes(table):
+            for stmt in self._emit_indexes(table, keys.get(table.name, NO_KEYS)):
                 statements.append(stmt)
 
         for table_name, fk in circular_fk_pairs:
@@ -252,7 +270,7 @@ class SQLServerDDLEmitter:
 
     # ─── CREATE TABLE ─────────────────────────────────────────────────────────
 
-    def _emit_create_table(self, table: CanonicalTable, skip_fk_names: set[str]) -> str:
+    def _emit_create_table(self, table: CanonicalTable, skip_fk_names: set[str], keys: InlineKeys = NO_KEYS) -> str:
         lines: list[str] = [f"CREATE TABLE {_br(table.name)} ("]
         comment_lines: list[str] = []
         ddl_lines: list[str] = []
@@ -266,8 +284,9 @@ class SQLServerDDLEmitter:
 
         if table.primary_key:
             pk_cols = ", ".join(_br(c) for c in table.primary_key)
-            pk_name = _br(truncate_identifier(f"PK_{table.name}", MAX_SQLSERVER_IDENTIFIER_LENGTH)[0])
-            ddl_lines.append(f"    CONSTRAINT {pk_name} PRIMARY KEY ({pk_cols})")
+            ddl_lines.append(f"    CONSTRAINT {_br(_pk_constraint_name(table))} PRIMARY KEY ({pk_cols})")
+
+        ddl_lines.extend("    " + definition for definition in keys.definitions)
 
         for fk in table.foreign_keys:
             if fk.is_external:
@@ -369,7 +388,7 @@ class SQLServerDDLEmitter:
 
     # ─── Índices ──────────────────────────────────────────────────────────────
 
-    def _emit_indexes(self, table: CanonicalTable) -> list[str]:
+    def _emit_indexes(self, table: CanonicalTable, keys: InlineKeys = NO_KEYS) -> list[str]:
         pk_set = {c.upper() for c in table.primary_key}
         omitted_cols = {col.name.upper() for col in table.columns if col.omit}
         stmts: list[str] = []
@@ -378,7 +397,7 @@ class SQLServerDDLEmitter:
             idx_col_set = {c.upper() for c in idx.columns}
             if idx_col_set == pk_set and idx.unique:
                 continue
-            if idx_col_set & omitted_cols:
+            if idx_col_set & omitted_cols or idx.name in keys.indexes:
                 continue
 
             stmts.append(create_index(idx, _br(idx.name), _br(table.name), _br))
