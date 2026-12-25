@@ -21,9 +21,11 @@ from util_bbdd.comparar import (
     ForeignKeyDiff,
     IndexDiff,
     NotCompared,
+    RoutineDiff,
     SchemaComparator,
     SchemaDiff,
     TableDiff,
+    ViewDiff,
 )
 from util_bbdd.comparar._columns import is_unread
 from util_bbdd.comparar._constraints import compare_checks
@@ -45,6 +47,7 @@ def test_the_mark_inside_a_literal_is_user_text() -> None:
     assert is_unread(f"({UNREAD}) STORED")
     assert not is_unread(f"('{UNREAD}')")
     assert not is_unread(f"('sin {UNREAD}, no''s')")
+    assert not is_unread(f"ARRAY['{UNREAD}'::text]")
     assert is_unread(f"ALTER TABLE [it's] ADD [o'k] AS ({UNREAD})")  # las comillas son de los nombres
     assert not is_unread("((1))")
 
@@ -196,12 +199,15 @@ def test_unread_check_and_index_are_commented_out(tmp_path: Path) -> None:
     assert executable == []  # tampoco se borra el índice que hay
 
 
-#: La columna calculada ``v`` y la que tiene un DEFAULT (``b``) no se pueden añadir ni cambiar
+#: No se pueden cambiar la calculada ``v`` ni el tipo de ``b``, que tiene un DEFAULT; de ``d`` solo falta el DEFAULT
 _UNREAD_COLUMNS = (
+    ColumnDiff("w", "generated", "([b]+(1)) VIRTUAL", "([a]+(1)) VIRTUAL"),
     ColumnDiff("v", "generated", f"({UNREAD}) VIRTUAL", "([a]+(1)) VIRTUAL"),
-    ColumnDiff("b", "default", UNREAD, ""),
+    ColumnDiff("b", "type", "bigint", "int"),
     ColumnDiff("c", "default", "((1))", ""),
+    ColumnDiff("d", "default", UNREAD, ""),
 )
+_TARGET_COLUMNS = (ColumnDefinition("b", "int", True, default=UNREAD),)
 
 
 def _index(name: str, columns: str) -> IndexDiff:
@@ -232,23 +238,25 @@ def test_what_uses_an_unread_column_is_not_dropped(tmp_path: Path) -> None:
         "t",
         "modified",
         _UNREAD_COLUMNS,
-        index_diffs=(_index("ix_v", "a, V"), _index("ix_c", "c")),
+        index_diffs=(_index("ix_v", "a, V"), _index("ix_w", "w"), _index("ix_c", "c"), _index("ix_d", "d")),
         constraint_diffs=(_check("ck_b", "([b]>(0))"), _check("ck_c", "([c]>(0) AND [bb]>(0))")),
         fk_diffs=(_fk("fk_b", "b"), _fk("fk_c", "c")),
+        target_columns=_TARGET_COLUMNS,
     )
     script, executable = _script(tmp_path, table)
-    for name in ("ix_v", "ck_b", "fk_b"):
+    assert not any("DROP COLUMN w" in line for line in executable)  # ``w`` usa ``b``
+    for name in ("ix_v", "ix_w", "ck_b", "fk_b"):
         assert not any(name in line for line in executable), name
         commented = [line for line in script.splitlines() if name in line]
         assert [("DROP" in line, line.startswith("--")) for line in commented] == [(True, True), (False, True)], name
-    for name in ("ix_c", "ck_c", "fk_c"):
+    for name in ("ix_c", "ix_d", "ck_c", "fk_c"):
         assert ["DROP" in line for line in executable if name in line] == [True, False], name
 
 
 def test_foreign_key_of_another_table_to_an_unread_column(tmp_path: Path) -> None:
     """La tabla con la columna sin leer puede ir después de la que la referencia."""
     child = TableDiff("a_child", "modified", fk_diffs=(_fk("fk", "x", "t", "v"),))
-    parent = TableDiff("t", "modified", _UNREAD_COLUMNS)
+    parent = TableDiff("t", "modified", _UNREAD_COLUMNS, target_columns=_TARGET_COLUMNS)
     output = tmp_path / "diff.sql"
     diff = SchemaDiff("a", "b", (child, parent), source_engine="sqlserver", target_engine="sqlserver")
     SqlDiffReporter(dialect="sqlserver").render(diff, output)
@@ -278,3 +286,55 @@ def test_new_table_that_references_an_unread_one_is_commented_out(
     executable = [line for line in output.read_text(encoding="utf-8").splitlines() if not line.startswith("--")]
     assert [line for line in executable if "CREATE TABLE" in line] == ["CREATE TABLE free ("]
     assert not any("fk_z" in line for line in executable)
+
+
+@pytest.mark.parametrize(
+    ("body", "executed"),
+    [
+        ("SELECT a, B FROM dbo.t", False),
+        ("SELECT a FROM t", True),
+        ("SELECT b FROM other", True),
+        ("SELECT id FROM t WHERE bb = 1", True),
+    ],
+)
+def test_views_and_routines_that_use_an_unread_column_are_kept(tmp_path: Path, body: str, executed: bool) -> None:
+    """Quitarlas para crearlas otra vez fallaría a medias: se quedarían sin ellas."""
+    view = ViewDiff("vw", "modified", f"-- mi vista\nCREATE VIEW vw AS\n{body}", "CREATE VIEW vw AS SELECT 1 x")
+    routine = RoutineDiff(
+        "p", "PROCEDURE", "modified", f"CREATE PROCEDURE p AS\n{body}", "CREATE PROCEDURE p AS SELECT 1"
+    )
+    table = TableDiff("t", "modified", _UNREAD_COLUMNS, target_columns=_TARGET_COLUMNS)
+    output = tmp_path / "diff.sql"
+    diff = SchemaDiff("a", "b", (table,), (view,), (routine,), source_engine="sqlserver", target_engine="sqlserver")
+    SqlDiffReporter(dialect="sqlserver").render(diff, output)
+    script = output.read_text(encoding="utf-8")
+    lines = [line for line in script.splitlines() if not line.startswith("--")]
+    for text in ("DROP VIEW", "DROP PROCEDURE", "CREATE VIEW", "CREATE PROCEDURE", body):
+        assert text in script
+        assert any(text in line for line in lines) is executed, text
+
+
+def test_new_computed_column_that_uses_an_unread_one(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """``x`` usa ``w`` y ``w`` usa ``b``: no se crea ninguna, ni se toca el índice que las necesita."""
+
+    def computed(name: str, expression: str) -> dict[str, Any]:
+        return {"name": name, "type": sqltypes.Integer(), "nullable": True, **_computed(expression)}
+
+    inspector = MagicMock()
+    inspector.dialect.name = "mssql"
+    inspector.get_columns.return_value = [
+        computed("x", "([w]+(1))"),
+        computed("w", "([b]+(1))"),
+        {"name": "b", "type": sqltypes.Integer(), "nullable": True, "default": UNREAD},
+        computed("y", "([a]+(1))"),
+    ]
+    monkeypatch.setattr("util_bbdd.comparar.reporters._sql_source.schema_details", lambda *_a, **_k: None)
+    added = tuple(ColumnDiff(name, "existence", "exists", "missing") for name in "xwby")
+    table = TableDiff("t", "modified", added, index_diffs=(_index("ix", "a, x"),))
+    output = tmp_path / "diff.sql"
+    diff = SchemaDiff("a", "b", (table,), source_engine="sqlserver", target_engine="sqlserver")
+    SqlDiffReporter("sqlserver", inspector).render(diff, output)
+    executable = [
+        line for line in output.read_text(encoding="utf-8").splitlines() if line and not line.startswith("--")
+    ]
+    assert [line.split(" AS")[0] for line in executable] == ["ALTER TABLE t ADD y"]

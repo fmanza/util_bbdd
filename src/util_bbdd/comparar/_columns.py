@@ -54,7 +54,8 @@ def unqualify(definition: str, schema: str | None) -> str:
 
 
 #: Literales y nombres entre comillas: estos se reconocen para que un ``'`` en un nombre no pase por el de un literal.
-_QUOTED: re.Pattern[str] = re.compile(r"""\[[^\]]*\]|"[^"]*"|`[^`]*`|'(?:[^']|'')*'""")
+#: ``['`` empieza una lista de PostgreSQL (``ARRAY['a']``), no un nombre de SQL Server.
+_QUOTED: re.Pattern[str] = re.compile(r"""\[(?!')[^\]]*\]|"[^"]*"|`[^`]*`|'(?:[^']|'')*'""")
 
 
 def is_unread(text: str) -> bool:

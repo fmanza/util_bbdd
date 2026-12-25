@@ -29,6 +29,10 @@ _GENERATED_CONSTRAINT: re.Pattern[str] = re.compile(
 )
 
 
+#: Un nombre sin comillas
+_WORD: re.Pattern[str] = re.compile(r"[\w$#]+")
+
+
 def commented(sql: str) -> list[str]:
     """``sql`` como comentario, línea a línea: ninguna queda fuera del ``--``."""
     return [f"-- {line}" for line in sql.splitlines()]
@@ -205,13 +209,13 @@ class SqlSyntax:
         self._identifier_preparer: IdentifierPreparer = self._DIALECT_FACTORY[dialect]().identifier_preparer
         #: Contador de variables T-SQL ``@df_N`` (una por DEFAULT a eliminar en SQL Server) dentro de un render.
         self._mssql_default_seq: int = 0
-        #: ``(tabla, columna)`` cuyo cambio sale comentado porque falta una definición; columna ``""``: la tabla entera.
-        self._unread: set[tuple[str, str]] = set()
+        #: Columnas de cada tabla que el script no crea o no cambia porque falta una definición; ``""``: la tabla entera.
+        self._unread: dict[str, set[str]] = {}
 
     def start(self) -> None:
         """Empieza un script: la numeración de ``@df_N`` vuelve a cero y no hay nada sin leer."""
         self._mssql_default_seq = 0
-        self._unread = set()
+        self._unread = {}
 
     def t(self, key: str, /, **params: object) -> str:
         """Texto ``comparar.<key>`` en el idioma de salida, para un comentario ``--``.
@@ -231,41 +235,52 @@ class SqlSyntax:
         """
         if not any(is_unread(line) for line in lines if not line.startswith("--")):
             return lines
-        kept = [text for line in lines for text in ([line] if line.startswith("--") else commented(line))]
-        return [f"-- {self.t('sql.unread_definition', table=table)}", *kept]
+        return [f"-- {self.t('sql.unread_definition', table=table)}", *self._commented_lines(lines)]
 
-    def comment_unread_column(self, table: str, column: str, lines: list[str]) -> list[str]:
-        """:meth:`comment_unread` del cambio de ``column`` (``""``: la tabla nueva), y recuerda si no se va a ejecutar."""
-        result = self.comment_unread(table, lines)
-        if result is not lines:
-            self._unread.add((table.lower(), column.lower()))
-        return result
-
-    def comment_dependent(self, table: str, lines: list[str]) -> list[str]:
+    def comment_dependent(self, name: str, lines: list[str]) -> list[str]:
         """``lines`` comentadas: usan una tabla o una columna que el script no crea o no cambia."""
-        kept = [text for line in lines for text in ([line] if line.startswith("--") else commented(line))]
-        return [f"-- {self.t('sql.unread_dependent', table=table)}", *kept]
+        return [f"-- {self.t('sql.unread_dependent', table=name)}", *self._commented_lines(lines)]
+
+    @staticmethod
+    def _commented_lines(lines: list[str]) -> list[str]:
+        """Cada línea como comentario; una sentencia de varias puede empezar por un comentario propio."""
+        texts = [text for line in lines for text in line.splitlines()]
+        return [text if text.startswith("--") else f"-- {text}" for text in texts]
+
+    def mark_unread(self, table: str, column: str = "") -> None:
+        """El script no crea ``table`` o, con ``column``, no crea o no cambia esa columna."""
+        self._unread.setdefault(table.lower(), set()).add(column.lower())
 
     def mentions_unread(self, table: str, text: str) -> bool:
         """Si ``text`` (columnas o expresión) nombra una columna de ``table`` cuyo cambio ha quedado comentado."""
-        return any(
-            re.search(rf"(?<![\w$#]){re.escape(name)}(?![\w$#])", text, re.IGNORECASE)
-            for owner, column in self._unread
-            if owner == table.lower() and column
-            for name in {column, self.quote(column)}
-        )
+        names = self._unread.get(table.lower(), set()) - {""}
+        return bool(names) and self._mentions(text, names)
 
     def fk_uses_unread(self, table: str, columns: str, referred_table: str, referred_columns: str) -> bool:
         """Si una clave foránea usa una tabla o una columna que ha quedado comentada en cualquiera de sus dos lados."""
         return (
-            (referred_table.lower(), "") in self._unread
+            "" in self._unread.get(referred_table.lower(), ())
             or self.mentions_unread(table, columns)
             or self.mentions_unread(referred_table, referred_columns)
         )
 
-    def mark_unread_table(self, table: str) -> None:
-        """``table`` es nueva y el script no la crea."""
-        self._unread.add((table.lower(), ""))
+    def definition_uses_unread(self, definition: str) -> bool:
+        """Si una vista o una rutina nombra una tabla que no se crea, o una tabla y una de sus columnas sin leer."""
+        if not self._unread:
+            return False
+        words = set(_WORD.findall(definition.lower()))
+        return any(
+            self._mentions(definition, {table}, words) and ("" in columns or self._mentions(definition, columns, words))
+            for table, columns in self._unread.items()
+        )
+
+    def _mentions(self, text: str, names: set[str], words: set[str] | None = None) -> bool:
+        """Si ``text`` contiene alguno de los ``names`` (en minúsculas) como nombre completo."""
+        lowered = text.lower()
+        found = set(_WORD.findall(lowered)) if words is None else words
+        return not names.isdisjoint(found) or any(
+            name in lowered or self.quote(name).lower() in lowered for name in names if not _WORD.fullmatch(name)
+        )
 
     def localize_template(self, tpl: str) -> str:
         """La plantilla de dialecto en el idioma de salida si es un aviso ``--``; el SQL, tal cual."""

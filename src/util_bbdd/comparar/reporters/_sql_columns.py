@@ -73,21 +73,50 @@ class ColumnSql:
         En MariaDB/MySQL y SQL Server los atributos de una columna se cambian juntos, porque su sentencia redefine la
         columna; en el resto, uno a uno.
         """
-        lines: list[str] = []
+        changes: list[tuple[list[ColumnDiff], list[str]]] = []
         grouped: dict[str, list[ColumnDiff]] = {}
         together = self._sql.dialect in MYSQL_ENGINES or self._sql.dialect == "sqlserver"
         for cd in td.column_diffs:
             if not together or cd.attribute not in ("type", "nullable", "default", "generated", "on_update"):
-                change = self._render_single_column_diff(td.table_name, cd)
-                lines.extend(self._sql.comment_unread_column(td.table_name, cd.column_name, change))
+                changes.append(([cd], self._render_single_column_diff(td.table_name, cd)))
             else:
                 grouped.setdefault(cd.column_name, []).append(cd)
         if self._sql.dialect in MYSQL_ENGINES:
-            return lines + self._render_mysql_columns(td, grouped)
+            return self._comment_changes(td.table_name, changes) + self._render_mysql_columns(td, grouped)
         for column, diffs in grouped.items():
-            change = self._render_mssql_column(td, column, {d.attribute: d for d in diffs})
-            lines.extend(self._sql.comment_unread_column(td.table_name, column, change))
-        return lines
+            changes.append((diffs, self._render_mssql_column(td, column, {d.attribute: d for d in diffs})))
+        return self._comment_changes(td.table_name, changes)
+
+    def _comment_changes(self, table: str, changes: list[tuple[list[ColumnDiff], list[str]]]) -> list[str]:
+        """Las sentencias de ``changes``: comentadas las que no se han podido leer y las calculadas que las usan.
+
+        Si solo cambia el ``DEFAULT`` o la nulabilidad, la columna sirve igual para lo que depende de ella.
+        """
+        written = [self._sql.comment_unread(table, lines) for _, lines in changes]
+        pending = [i for i, (_, lines) in enumerate(changes) if written[i] is lines]
+        for i, (diffs, _) in enumerate(changes):
+            if i not in pending and any(d.attribute in ("existence", "type", "generated") for d in diffs):
+                self._sql.mark_unread(table, diffs[0].column_name)
+        while dependent := [
+            i for i in pending if self._sql.mentions_unread(table, self._expression(table, changes[i][0]))
+        ]:
+            for i in dependent:
+                diffs, lines = changes[i]
+                written[i] = self._sql.comment_dependent(table, lines)
+                self._sql.mark_unread(table, diffs[0].column_name)
+            pending = [i for i in pending if i not in dependent]
+        return [line for lines in written for line in lines]
+
+    def _expression(self, table: str, diffs: list[ColumnDiff]) -> str:
+        """Expresión en el origen de una columna calculada nueva o cambiada; ``""`` en el resto."""
+        for diff in diffs:
+            if diff.attribute == "generated":
+                return diff.source_value
+            if diff.attribute == "existence" and diff.source_value in EXISTS_VALUES and self._src.source_inspector:
+                for column in self._src.fetch_source_columns(table):
+                    if column["name"] == diff.column_name and (computed := column.get("computed")):
+                        return computed["sqltext"]
+        return ""
 
     def _target_definition(self, td: TableDiff, column: str) -> ColumnDefinition | None:
         """Definición de la columna en el destino, si el diff la trae."""
@@ -120,7 +149,10 @@ class ColumnSql:
         for column, change in changes.items():
             if change:
                 modify = self._mysql_modify(td, column, change)
-                lines.extend(self._sql.comment_unread_column(td.table_name, column, modify))
+                written = self._sql.comment_unread(td.table_name, modify)
+                if written is not modify and change.keys() & {"type", "generated"}:
+                    self._sql.mark_unread(td.table_name, column)
+                lines.extend(written)
         return lines
 
     @staticmethod

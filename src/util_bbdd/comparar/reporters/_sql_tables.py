@@ -86,10 +86,11 @@ class TableSql:
         lines.extend(self._new_table_comments(table_name, cols))
 
         # Sin la tabla no hay índices ni comentarios: si hay que completarla, va todo comentado
-        written = self._sql.comment_unread_column(table_name, "", lines)
+        written = self._sql.comment_unread(table_name, lines)
         if written is lines and self._references_unread(table_name, fks):
             written = self._sql.comment_dependent(table_name, lines)
-            self._sql.mark_unread_table(table_name)
+        if written is not lines:
+            self._sql.mark_unread(table_name)
         return [*warnings, *fk_notes, *check_notes, *written]
 
     def _references_unread(self, table: str, fks: list[ReflectedForeignKeyConstraint]) -> bool:
