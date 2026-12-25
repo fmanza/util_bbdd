@@ -7,7 +7,7 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from ._columns import unqualify
+from ._columns import is_unread, unqualify
 from ._ddl import DdlNormalizer
 from .models import ConstraintDiff
 
@@ -29,6 +29,10 @@ class _Check:
     generated: bool
     #: CHECK de columna de MariaDB: se llama como ella y forma parte de su definición.
     column: str = ""
+
+    @property
+    def unread(self) -> bool:
+        return is_unread(self.definition)
 
     @property
     def normalized(self) -> str:
@@ -64,14 +68,15 @@ def _is_json_check(check: _Check) -> bool:
 
 def compare_checks(
     source: Side, target: Side, source_table: str, target_table: str, columns: tuple[Sequence[str], Sequence[str]]
-) -> tuple[list[ConstraintDiff], bool]:
+) -> tuple[list[ConstraintDiff], bool, list[str]]:
     """Diferencias de ``CHECK`` de una tabla.
 
     En el mismo motor se compara la condición tal como la guarda el catálogo. Entre motores distintos, solo si existe:
-    por nombre o, si lo puso el motor, por cuántos hay.
+    por nombre o, si lo puso el motor, por cuántos hay. Una condición que el catálogo no deja leer no se compara.
 
     Returns:
-        (diferencias, si había condiciones emparejadas entre motores distintos y sin comparar).
+        (diferencias, si había condiciones emparejadas entre motores distintos y sin comparar, nombres de los que no se
+        han comparado porque su condición no se puede leer).
     """
     same_engine = source.engine == target.engine
     left, right = _checks(source, source_table, columns[0]), _checks(target, target_table, columns[1])
@@ -82,9 +87,18 @@ def compare_checks(
     diffs = [
         ConstraintDiff(s.name, source_table, "CHECK", "modified", s.definition, t.definition, s.column or t.column)
         for s, t in pairs
-        if same_engine and s.normalized != t.normalized
+        if same_engine and not (s.unread or t.unread) and s.normalized != t.normalized
     ]
+    blind = [(s, t) for s, t in pairs if same_engine and (s.unread or t.unread)]
+    unread = [s.name or t.name for s, t in blind]
     paired_left, paired_right = {id(s) for s, _ in pairs}, {id(t) for _, t in pairs}
+    if any(s.generated and t.generated for s, t in blind):
+        # Emparejados solo por cuántos hay: si sobra alguno, no se sabe cuál es, y quitarlo podría borrar otro
+        extra = [c for c in left if c.generated and id(c) not in paired_left]
+        extra += [c for c in right if c.generated and id(c) not in paired_right]
+        unread += [c.name for c in extra]
+        paired_left |= {id(c) for c in extra}
+        paired_right |= {id(c) for c in extra}
     added = [
         ConstraintDiff(c.name, source_table, "CHECK", "added", c.definition, column_name=c.column)
         for c in left
@@ -95,7 +109,7 @@ def compare_checks(
         for c in right
         if id(c) not in paired_right
     ]
-    return [*added, *removed, *diffs], bool(pairs) and not same_engine
+    return [*added, *removed, *diffs], bool(pairs) and not same_engine, unread
 
 
 def _pair(left: list[_Check], right: list[_Check], *, same_engine: bool) -> list[tuple[_Check, _Check]]:
@@ -114,6 +128,7 @@ def _pair(left: list[_Check], right: list[_Check], *, same_engine: bool) -> list
     if same_engine:
         take(lambda s, t: s.generated and t.generated and s.normalized == t.normalized and s.column == t.column)
         take(lambda s, t: s.name != "" and s.name.lower() == t.name.lower())
+        take(lambda s, t: s.generated and t.generated and s.column == t.column and (s.unread or t.unread))
     else:
         take(lambda s, t: not s.generated and s.name.lower() == t.name.lower())
         take(lambda s, t: s.generated and t.generated)

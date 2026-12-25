@@ -13,7 +13,7 @@ from sqlalchemy.dialects import mssql, mysql, oracle, postgresql, sqlite as sqli
 from sqlalchemy.engine.default import DefaultDialect
 
 from util_bbdd._core.i18n import Translator
-from util_bbdd.comparar._columns import MYSQL_ENGINES
+from util_bbdd.comparar._columns import MYSQL_ENGINES, is_unread
 
 if TYPE_CHECKING:
     from sqlalchemy.sql.compiler import IdentifierPreparer
@@ -220,6 +220,16 @@ class SqlSyntax:
             name: value if name in self._MULTILINE_PARAMS else one_line(str(value)) for name, value in params.items()
         }
         return self.tr.t(f"comparar.{key}", **safe)
+
+    def comment_unread(self, table: str, lines: list[str]) -> list[str]:
+        """``lines`` tal cual o, si alguna sentencia lleva la marca de lo que no se pudo leer, todas comentadas.
+
+        Van juntas porque dependen unas de otras: en SQL Server se quita el ``DEFAULT`` antes de volver a crearlo.
+        """
+        if not any(is_unread(line) for line in lines if not line.startswith("--")):
+            return lines
+        kept = [text for line in lines for text in ([line] if line.startswith("--") else commented(line))]
+        return [f"-- {self.t('sql.unread_definition', table=table)}", *kept]
 
     def localize_template(self, tpl: str) -> str:
         """La plantilla de dialecto en el idioma de salida si es un aviso ``--``; el SQL, tal cual."""

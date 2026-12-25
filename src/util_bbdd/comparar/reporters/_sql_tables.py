@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Literal, cast
 
-from util_bbdd.comparar._columns import MYSQL_ENGINES, render_definition, unqualify
+from util_bbdd.comparar._columns import MYSQL_ENGINES, is_unread, render_definition, unqualify
 from util_bbdd.comparar._constraints import column_checks
 from util_bbdd.comparar._indexes import index_info
 from util_bbdd.comparar.models import IndexDiff
@@ -85,7 +85,8 @@ class TableSql:
         lines.extend(self._build_secondary_indexes_lines(indexes, table_name, [c["name"] for c in cols]))
         lines.extend(self._new_table_comments(table_name, cols))
 
-        return [*warnings, *fk_notes, *check_notes, *lines]
+        # Sin la tabla no hay índices ni comentarios: si hay que completarla, va todo comentado
+        return [*warnings, *fk_notes, *check_notes, *self._sql.comment_unread(table_name, lines)]
 
     def _build_check_definitions(self, table: str, columns: list[str]) -> tuple[list[str], list[str]]:
         """``CHECK`` de una tabla nueva: en el ``CREATE TABLE`` o, si son de otro motor, como aviso."""
@@ -218,6 +219,8 @@ class TableSql:
 
     def index_statement(self, idx: IndexDiff, table: str) -> str:
         """``CREATE INDEX`` del índice del origen; ``""`` si no se puede escribir entero para el motor destino (C-2)."""
+        if is_unread(idx.source_definition):
+            return ""
         if idx.source_engine_specific:
             return idx.source_definition if self._src.writes_expressions(table) else ""
         if not idx.source_columns:
@@ -268,6 +271,11 @@ class TableSql:
                         )
                     )
                 )
+                continue
+            if ck.status != "removed" and is_unread(ck.source_definition):
+                prefix = self._sql.constraint_prefix(ck.constraint_name)
+                add = f"ALTER TABLE {self._sql.quote(td.table_name)} ADD {prefix}CHECK {ck.source_definition};"
+                adds.extend(self._sql.comment_unread(td.table_name, [add]))
                 continue
             if ck.status != "added":
                 drops.append(self._sql.alter_table_sql(td.table_name, self._sql.drop_check_clause(ck)))

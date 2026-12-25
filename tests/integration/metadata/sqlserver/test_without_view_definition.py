@@ -12,6 +12,7 @@ import secrets
 import uuid
 
 from collections.abc import Iterator
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -19,7 +20,9 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.engine import make_url
 
-from util_bbdd import AsyncDatabaseManager, MigrationPlanner, SyncDatabaseManager
+from util_bbdd import AsyncDatabaseManager, MigrationPlanner, SchemaComparator, SyncDatabaseManager
+from util_bbdd.comparar import SchemaDiff
+from util_bbdd.comparar.reporters import SqlDiffReporter
 from util_bbdd.metadata.model import UNKNOWN_EXPRESSION, Kind, SchemaSnapshot
 from util_bbdd.metadata.reflection import inspector_for, prefetch_table_metadata
 
@@ -51,7 +54,20 @@ SETUP = (
     f"EXEC sp_bindefault '{SCHEMA}.d_bound', '{SCHEMA}.orders.bound'",
     f"CREATE INDEX ix_{SUFFIX} ON {SCHEMA}.orders (qty) WHERE qty > 10",
 )
+#: Copia sin DEFAULT, CHECK ni índice en ``orders``, y sin ``places``; con lo mismo pero de otro valor en ``same``
+OTHER = f"zz_vo_{SUFFIX}"
+SETUP += (
+    f"CREATE TABLE {SCHEMA}.same (a INT DEFAULT 1 CHECK (a > 0), v AS (a + 1))",
+    f"CREATE VIEW {SCHEMA}.v_orders AS SELECT id FROM {SCHEMA}.orders",
+    f"CREATE TABLE {SCHEMA}.fresh (a INT DEFAULT 1)",
+    f"CREATE SCHEMA {OTHER}",
+    f"CREATE TABLE {OTHER}.orders (id INT IDENTITY(5,5) PRIMARY KEY, qty INT NOT NULL, price DECIMAL(10,2) NOT NULL)",
+    f"CREATE TABLE {OTHER}.same (a INT DEFAULT 2 CHECK (a > 9), v AS (a + 1))",
+)
 TEARDOWN = (
+    f"DROP VIEW IF EXISTS {SCHEMA}.v_orders",
+    f"DROP TABLE IF EXISTS {SCHEMA}.same, {SCHEMA}.fresh, {OTHER}.orders, {OTHER}.same",
+    f"DROP SCHEMA IF EXISTS {OTHER}",
     f"DROP TABLE IF EXISTS {SCHEMA}.orders, {SCHEMA}.places",
     f"DROP DEFAULT IF EXISTS {SCHEMA}.d_bound",
     f"DROP SCHEMA IF EXISTS {SCHEMA}",
@@ -81,6 +97,7 @@ def params() -> Iterator[dict[str, dict[str, Any]]]:
                 f"CREATE LOGIN {LOGIN} WITH PASSWORD = '{password}'",
                 f"CREATE USER {LOGIN} FOR LOGIN {LOGIN}",
                 f"GRANT SELECT ON SCHEMA::{SCHEMA} TO {LOGIN}",
+                f"GRANT SELECT ON SCHEMA::{OTHER} TO {LOGIN}",
             ):
                 conn.exec_driver_sql(statement)
         yield {"admin": admin, "reader": {**admin, "user": LOGIN, "password": password}}
@@ -160,6 +177,48 @@ def test_reflection_for_comparar_has_the_same_marks(params: dict[str, dict[str, 
     }
     (index,) = table.get("indexes", "orders")
     assert index["dialect_options"]["mssql_where"] == UNKNOWN_EXPRESSION
+
+
+def _compare(
+    source: dict[str, Any], target: dict[str, Any], schemas: tuple[str, str], script: Path | None = None
+) -> SchemaDiff:
+    with (
+        SyncDatabaseManager("sqlserver", source, use_pool=False) as left,
+        SyncDatabaseManager("sqlserver", target, use_pool=False) as right,
+    ):
+        inspectors = [inspector_for(manager.get_sqlalchemy_engine()) for manager in (left, right)]
+        diff = SchemaComparator().compare(*inspectors, source_schema=schemas[0], target_schema=schemas[1])
+        if script is not None:
+            SqlDiffReporter("sqlserver", inspectors[0], schemas[0]).render(diff, script)
+    return diff
+
+
+@pytest.mark.parametrize("roles", [("reader", "admin"), ("admin", "reader"), ("reader", "reader")])
+def test_same_schema_read_with_and_without_permission_has_no_differences(
+    params: dict[str, dict[str, Any]], roles: tuple[str, str]
+) -> None:
+    diff = _compare(params[roles[0]], params[roles[1]], (SCHEMA, SCHEMA))
+
+    assert not diff.has_differences
+    assert {n.code for n in diff.not_compared} == {"DEFINITION_UNAVAILABLE"}
+    noted = {n.object_name for n in diff.not_compared if not n.object_name.startswith("same.CK__")}
+    orders = {
+        f"orders.{name}" for name in ("price", "total", "fixed", "created", "bound", f"ck_{SUFFIX}", f"ix_{SUFFIX}")
+    }
+    assert noted == orders | {"same.a", "same.v", "fresh.a", "v_orders"}
+    assert len(diff.not_compared) == len(noted) + 1  # y el CHECK sin nombre
+
+
+def test_script_never_runs_what_the_reader_could_not_read(params: dict[str, dict[str, Any]], tmp_path: Path) -> None:
+    script = tmp_path / "diff.sql"
+    diff = _compare(params["reader"], params["reader"], (SCHEMA, OTHER), script)
+
+    text = script.read_text(encoding="utf-8")
+    executable = [line for line in text.splitlines() if line and not line.startswith("--")]
+    assert not any(UNKNOWN_EXPRESSION in line for line in executable)
+    assert "-- CREATE TABLE fresh (" in text
+    assert "CREATE TABLE places (" in executable
+    assert [t.table_name for t in diff.table_diffs if t.table_name == "same"] == []  # no se sabe si cambia
 
 
 def test_migration_read_by_the_reader_warns(params: dict[str, dict[str, Any]]) -> None:

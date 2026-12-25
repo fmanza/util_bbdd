@@ -8,10 +8,10 @@ from __future__ import annotations
 
 import re
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
-from ._columns import MYSQL_ENGINES, unqualify
+from ._columns import MYSQL_ENGINES, is_unread, unqualify
 from ._ddl import DdlNormalizer
 
 if TYPE_CHECKING:
@@ -43,6 +43,8 @@ class IndexInfo:
         engine_specific: Tiene expresiones, predicado, ``INCLUDE``, prefijos o método propio.
         features: Qué tiene de lo anterior, para comparar entre motores distintos.
         constraint: Lo mantiene una restricción ``UNIQUE``.
+        predicate: Condición con la que termina ``definition`` (``WHERE``); vacía en PostgreSQL y SQLite, que dan la
+            sentencia entera.
     """
 
     name: str
@@ -53,10 +55,13 @@ class IndexInfo:
     engine_specific: bool = False
     features: frozenset[str] = frozenset()
     constraint: bool = False
+    predicate: str = ""
 
-    def same_engine_key(self) -> tuple[Any, ...]:
+    def same_engine_key(self, *, with_predicate: bool = True) -> tuple[Any, ...]:
         """Lo que tiene que coincidir en el mismo motor (la definición, sin el nombre del índice)."""
         body = self.definition.partition(" ON ")[2] if self.definition else ""
+        if not with_predicate:
+            body = body.removesuffix(f" WHERE {self.predicate}")
         return (
             self.columns.lower(),
             self.unique,
@@ -70,6 +75,11 @@ class IndexInfo:
     def other_engine_key(self) -> tuple[Any, ...]:
         """Lo comparable entre motores distintos: columnas, unicidad, orden y si tiene o no elementos propios."""
         return self.columns.lower(), self.unique, self.descending.lower(), sorted(self.features)
+
+
+def predicate_unread(source: IndexInfo, target: IndexInfo) -> bool:
+    """Si los dos índices tienen condición y el catálogo no deja leer alguna."""
+    return bool(source.predicate and target.predicate) and (is_unread(source.predicate) or is_unread(target.predicate))
 
 
 def index_info(
@@ -110,7 +120,8 @@ def index_info(
     if not features:
         return info
     definition = _definition(info, meta, keys, table=table, engine=engine, schema=schema, quote=quote)
-    return IndexInfo(**{**info.__dict__, "definition": definition})
+    predicate = unqualify(meta.predicate or "", schema) if engine != "postgresql" else ""
+    return replace(info, definition=definition, predicate=predicate)
 
 
 def _join(names: list[str | None]) -> str:
@@ -199,4 +210,4 @@ def _expression(part: str, engine: str, schema: str | None) -> str:
     return f"({text})" if engine in MYSQL_ENGINES else text
 
 
-__all__: list[str] = ["IndexInfo", "index_info"]
+__all__: list[str] = ["IndexInfo", "index_info", "predicate_unread"]

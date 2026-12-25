@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any
 from sqlalchemy import types as sqltypes
 from sqlalchemy.dialects import mysql, oracle
 
+from ..metadata.model import UNKNOWN_EXPRESSION
 from .models import ColumnDefinition
 
 if TYPE_CHECKING:
@@ -50,6 +51,14 @@ def unqualify(definition: str, schema: str | None) -> str:
     name = re.escape(schema)
     pattern = rf'(?:"{name}"|\[{name}\]|`{name}`|(?<![\w$#"\]`]){name})\s*\.\s*(?=["\[`\w])'
     return re.sub(pattern, "", definition, flags=re.IGNORECASE)
+
+
+def is_unread(text: str) -> bool:
+    """Si ``text`` lleva la marca de una expresión que existe pero que el catálogo no deja leer (10.4.0).
+
+    SQL Server la oculta sin permiso ``VIEW DEFINITION``. Dentro de un literal (``'<expresión>'``) es texto del usuario.
+    """
+    return UNKNOWN_EXPRESSION in text.replace(f"'{UNKNOWN_EXPRESSION}'", "")
 
 
 def _collation(col: Mapping[str, Any], meta: ColumnMeta | None, engine: str) -> str:
