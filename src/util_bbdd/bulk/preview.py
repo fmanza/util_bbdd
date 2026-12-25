@@ -238,7 +238,9 @@ def build_preview(
         override_identity=override_identity,
         exclude_autoincrement_pk=exclude_autoincrement_pk,
     )
-    coercer = coercer or TableCoercer(table, coerce=False)
+    coercer = coercer or TableCoercer(
+        table, coerce=False, dialect_name=engine.dialect.name, driver_name=engine.dialect.driver
+    )
     sent_sources = [(target, df[source]) for source, target in resolved.items() if target in sent]
     unconvertible = {
         target: total for target, series in sent_sources if (total := coercer.unconvertible(target, series))

@@ -276,6 +276,11 @@ Con `use_pool=True` (pool nativo `mariadb.ConnectionPool`), desde v0.40.3 `init_
 `get_connection()`: el pool reinicia la sesión al reutilizar una conexión y la devuelve al charset del servidor. Hasta
 v0.40.2, con el servidor en `latin1`, la segunda lectura del catálogo por la misma conexión fallaba con
 `SystemError … fetchrows`.
+
+Desde 10.1.0 fija también `autocommit` en cada `get_connection()`. Ese reinicio lo devolvía al valor del servidor (`1`): desde
+el segundo uso de una conexión, lo escrito se guardaba sin `commit()` y `rollback()` no deshacía nada. El valor por defecto es
+`False`, como en los demás motores: para guardar sin `commit()`, `autocommit=True` en `conn_params`.
+
 Replica el comportamiento de PyMySQL/SQLAlchemy:
 
 - **Sin `init_command`**: El handshake fija `charset='utf8mb4'`, pero solo en `character_set_client` y

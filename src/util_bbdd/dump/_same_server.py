@@ -28,6 +28,7 @@ from typing import Any
 from sqlalchemy import Connection, Engine, text
 from sqlalchemy.exc import SQLAlchemyError
 
+from ..bulk._support.dialect import MYSQL_FAMILY
 from ._sql_utils import quote_identifier
 
 _log = logging.getLogger("util_bbdd.dump.server_copy")
@@ -81,10 +82,15 @@ def location(engine: Engine, schema: str | None) -> Location:
     return Location(database, schema or current, bool(sensitive))
 
 
+def same_family(source: str, target: str) -> bool:
+    """Si los dos dialectos pueden ser el mismo servidor: a un MariaDB se llega con ``mysql`` y ``mariadb`` (DP-3)."""
+    return source == target or {source, target} <= MYSQL_FAMILY
+
+
 def same_server(source: Engine, target: Engine) -> bool:
     """``True`` solo si se demuestra que el destino ve las tablas del origen (ver el módulo). No lanza."""
     dialect = source.dialect.name
-    if target.dialect.name != dialect:
+    if not same_family(dialect, target.dialect.name):
         return False
     if source is target:
         return True
@@ -167,4 +173,4 @@ _PROBES: dict[str, Callable[[Any, Any], bool]] = {
 }
 
 
-__all__: list[str] = ["Location", "location", "same_server"]
+__all__: list[str] = ["Location", "location", "same_family", "same_server"]

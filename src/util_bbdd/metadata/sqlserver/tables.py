@@ -112,6 +112,23 @@ def fetch_schema_fk_edges_sql() -> str:
     )
 
 
+def fetch_fk_delete_rules_sql() -> str:
+    """SQL con lo que hace cada FK hacia las tablas de un schema cuando se borra la fila referenciada (10.1.0).
+
+    Parámetro: ``:schema`` (``None`` = ``SCHEMA_NAME()``), el de las tablas referenciadas.
+
+    Returns:
+        str: SQL para (child_schema, child_table, parent_table, regla, activa 0/1, mismo schema 0/1).
+    """
+    return (
+        "SELECT DISTINCT OBJECT_SCHEMA_NAME(fk.parent_object_id), OBJECT_NAME(fk.parent_object_id), pt.name, "
+        "REPLACE(fk.delete_referential_action_desc, '_', ' '), 1 - CAST(fk.is_disabled AS int), "
+        "CASE WHEN fk.schema_id = pt.schema_id THEN 1 ELSE 0 END "
+        "FROM sys.foreign_keys fk JOIN sys.tables pt ON pt.object_id = fk.referenced_object_id "
+        "WHERE pt.schema_id = SCHEMA_ID(COALESCE(:schema, SCHEMA_NAME()))"
+    )
+
+
 def fetch_table_comments_for_schema_sql() -> str:
     """SQL de los comentarios (``MS_Description``) de las tablas de un schema SQL Server (uso: comparar).
 

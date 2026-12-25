@@ -153,7 +153,7 @@ def detect_always_identity_columns(columns: Sequence[str], table: Table) -> list
 
 
 def get_pk_columns(table: Table, df_columns: Sequence[str]) -> list[str]:
-    """Devuelve las claves primarias presentes en el DataFrame."""
+    """Devuelve las columnas de la clave primaria; falla si el DataFrame no las trae todas."""
     pk_cols: list[str] = [column.name for column in table.primary_key.columns if column.name in df_columns]
     if not pk_cols:
         raise InvalidArgumentError(
@@ -161,7 +161,19 @@ def get_pk_columns(table: Table, df_columns: Sequence[str]) -> list[str]:
             code="BULK_NO_PRIMARY_KEY_COLUMNS",
             params={"table": ""},
         )
+    _require_whole_pk(table, pk_cols, table.name)
     return pk_cols
+
+
+def _require_whole_pk(table: Table, pk_cols: Sequence[str], table_name: str) -> None:
+    """Con media clave, el UPDATE y el DELETE afectaban a todas las filas del grupo (BK-02, 10.1.0)."""
+    missing: list[str] = [column.name for column in table.primary_key.columns if column.name not in pk_cols]
+    if missing:
+        raise InvalidArgumentError(
+            f"❌ Faltan columnas de la clave primaria de '{table_name}' en el DataFrame: {', '.join(missing)}.",
+            code="BULK_INCOMPLETE_PRIMARY_KEY",
+            params={"table": table_name, "columns": missing},
+        )
 
 
 def build_update_plan(table: Table, df_columns: Sequence[str], table_name: str) -> UpdatePlan:
@@ -174,6 +186,7 @@ def build_update_plan(table: Table, df_columns: Sequence[str], table_name: str) 
             code="BULK_NO_PRIMARY_KEY_COLUMNS",
             params={"table": table_name},
         )
+    _require_whole_pk(table, pk_cols, table_name)
 
     update_cols: list[str] = [column for column in df_columns if column in table_columns and column not in pk_cols]
     if not update_cols:

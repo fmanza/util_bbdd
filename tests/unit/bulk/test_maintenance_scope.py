@@ -11,6 +11,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from sqlalchemy import Engine, create_engine
+from sqlalchemy.exc import OperationalError
 
 from util_bbdd.bulk._models import MaintenanceScopeResult
 from util_bbdd.bulk.crud import BulkCrud
@@ -723,6 +724,28 @@ class TestMaintenanceScopePostgreSQLOrphanCheck:
                 with crud.maintenance_scope("t"):
                     pass
         assert not any("violaciones" in msg for msg in caplog.messages)
+
+    def test_orphan_check_error_is_isolated_and_reported(self, caplog: pytest.LogCaptureFixture) -> None:
+        """BK-03: la consulta va en un SAVEPOINT y su error sale como ``unverified`` (antes, ni rastro)."""
+        crud, conn = self._make_pg_crud_with_fk()
+
+        def execute(statement: Any, *args: Any, **kwargs: Any) -> Any:
+            if "NOT EXISTS" in str(statement):
+                raise OperationalError("SELECT", {}, Exception("statement timeout"))
+            return MagicMock(**{"scalar.return_value": True})
+
+        conn.execute.side_effect = execute
+        conn.begin_nested.return_value.__exit__.return_value = False
+        with (
+            patch.object(BulkCrud, "_table_snapshot", return_value=_make_pg_inspector_mock(fks=[_FK_USER])),
+            caplog.at_level(logging.WARNING),
+            crud.maintenance_scope("t") as ms,
+        ):
+            pass
+        conn.begin_nested.assert_called_once()
+        assert [(r.constraint_name, r.status) for r in ms.constraint_results] == [("fk_user", "unverified")]
+        assert "statement timeout" in ms.constraint_results[0].error_msg
+        assert any("fk_user" in message for message in caplog.messages)
 
     def test_orphan_check_silently_skipped_when_inspect_raises(self, caplog: pytest.LogCaptureFixture) -> None:
         """Sin catálogo para el engine: sin WARNING, constraint_results retorna unverified (A-06)."""

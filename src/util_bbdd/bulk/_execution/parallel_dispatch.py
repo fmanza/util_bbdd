@@ -83,7 +83,13 @@ class ParallelDispatch:
         # Repartir por la clave como se guardará: "1" y "01" son la misma fila en una columna numérica (B-4, 9.5.0).
         tabla = self._reflect_table(tabla_destino)
         real = {column.name.lower(): column.name for column in tabla.columns}
-        df = self._coercer(tabla).keys(df, columns, names=[real.get(name.lower(), name) for name in columns])
+        coercer = self._coercer(tabla)
+        df = coercer.keys(df, columns, names=[real.get(name.lower(), name) for name in columns])
+        if operation == "delete":  # antes de repartir: cada partición confirma por su cuenta (BK-16, 10.1.0)
+            pk = {column.name for column in tabla.primary_key}
+            keys = {name: real.get(name.lower(), name) for name in map(str, df.columns)}
+            keys = {name: target for name, target in keys.items() if target in pk}
+            coercer.require_numbers(df, list(keys), names=list(keys.values()))
         if len(columns) == 1 and RangePartitioner.is_rangeable(df[columns[0]]) and df[columns[0]].is_unique:
             return RangePartitioner.partition_dataframe(df, columns[0], n)
         return HashPartitioner.partition_dataframe(df, columns, n)

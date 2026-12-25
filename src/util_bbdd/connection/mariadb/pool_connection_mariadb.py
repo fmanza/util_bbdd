@@ -1,6 +1,7 @@
 """Pool de conexiones para MariaDB (mariadb.ConnectionPool)."""
 
 import logging
+import re
 
 from typing import Any
 from uuid import uuid4
@@ -26,6 +27,8 @@ from .connection_mariadb import _rejected_optional_param
 
 # Parámetros que el pool puede rechazar según versión del driver; se eliminan uno a uno si procede.
 _OPTIONAL_POOL_PARAMS: frozenset[str] = frozenset({"init_command"})
+#: ``SET NAMES …`` admite otra asignación delante; ``SET ROLE`` o ``SET TRANSACTION``, no.
+_SET_NAMES: re.Pattern[str] = re.compile(r"\s*SET\s+(?=NAMES\b)", re.IGNORECASE)
 _MARIADB_MISSING_MSG: str = "Módulo 'mariadb' no está instalado. Instale con: pip install mariadb"
 
 
@@ -74,6 +77,7 @@ class PoolConnection(SyncPoolCloseMixin):
         self.pool: Any | None = None
         self._closed: bool = False
         self._pending_init_command: str | None = None
+        self._session_sql: tuple[str, ...] = ()
         # Valor provisional hasta validar la config en __create_pool (lo usa __del__ si la creación falla).
         self._close_timeout_seconds: float | None = DEFAULT_CLOSE_TIMEOUT_SECONDS
 
@@ -117,6 +121,7 @@ class PoolConnection(SyncPoolCloseMixin):
             # la sesión volvería al charset del servidor (p. ej. latin1). Se reaplica en cada get_connection().
             if self._pending_init_command is None:
                 self._pending_init_command = str(pool_params.get("init_command") or "") or None
+            self._session_sql = self._session_statements(bool(pool_params.get("autocommit", False)))
 
             self.logger.info(
                 f"✅ Pool MariaDB creado: {sanitized_conn_params.get('pool_size', 5)} conexiones (pool {pool_name})"
@@ -161,34 +166,49 @@ class PoolConnection(SyncPoolCloseMixin):
         )
         return {k: v for k, v in pool_params.items() if k != rejected}
 
+    def _session_statements(self, autocommit: bool) -> tuple[str, ...]:
+        """Lo que se ejecuta en cada entrega: ``autocommit`` e ``init_command``, en una sentencia si se puede.
+
+        Con SQL y no con ``conn.autocommit``: tras el reset, el driver compara con un estado que ya no es el del servidor
+        y no envía nada (medido con la 1.1.14).
+        """
+        setting = f"SET autocommit = {int(autocommit)}"
+        init = self._pending_init_command
+        if init is None:
+            return (setting,)
+        names = _SET_NAMES.match(init)
+        return (f"{setting}, {init[names.end() :]}",) if names else (setting, init)
+
     def get_connection(self) -> Any:
         """Obtiene conexión del pool.
 
-        Ejecuta ``init_command`` en cada entrega: el reset de sesión del pool nativo lo deshace al reutilizar la conexión.
+        Ejecuta ``init_command`` y fija ``autocommit`` en cada entrega: el reset de sesión del pool nativo los deshace al
+        reutilizar la conexión. Sin lo segundo, ``autocommit=False`` no se cumplía y ``rollback()`` no deshacía nada
+        (CON-6, 10.1.0).
 
         Returns:
             Conexión MariaDB lista para usar.
 
         Raises:
-            Exception: Si no hay conexiones disponibles o falla el ``init_command`` (la conexión vuelve al
-                pool: entregarla dejaría la sesión sin configurar, p. ej. sin ``SET NAMES utf8mb4``).
+            Exception: Si no hay conexiones disponibles o falla el ``autocommit`` o el ``init_command`` (la
+                conexión vuelve al pool: entregarla dejaría la sesión sin configurar, p. ej. sin ``SET NAMES utf8mb4``).
         """
         if self._closed:
             raise RuntimeError("Pool MariaDB cerrado")
         if not self.pool:
             raise RuntimeError("Pool MariaDB no inicializado")
         conn = self.pool.get_connection()
-        if self._pending_init_command:
+        try:
+            cursor = conn.cursor()
             try:
-                cursor = conn.cursor()
-                try:
-                    cursor.execute(self._pending_init_command)
-                finally:
-                    cursor.close()
-            except Exception as exc:
-                self.logger.error(f"❌ init_command falló; la conexión vuelve al pool: {exc}")
-                conn.close()
-                raise
+                for statement in self._session_sql:
+                    cursor.execute(statement)
+            finally:
+                cursor.close()
+        except Exception as exc:
+            self.logger.error(f"❌ No se pudo preparar la sesión (autocommit o init_command); vuelve al pool: {exc}")
+            conn.close()
+            raise
         return conn
 
     def _return_to_pool(self, connection: Any) -> None:

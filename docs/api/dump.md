@@ -41,13 +41,13 @@ flowchart TD
 | `source_engine` | `Engine` | — | Engine de origen (lectura) |
 | `target_engine` | `Engine` | — | Engine de destino (escritura) |
 | `source_schema` / `target_schema` | `str \| None` | `None` | Schema a volcar; `None` usa default del engine |
-| `tables` | `list[str] \| None` | `None` | Tablas a volcar; `None` = todas las del origen |
+| `tables` | `list[str] \| None` | `None` | Tablas a volcar; `None` = todas las del origen. Admite vistas. Desde 10.1.0, si alguna no está en el origen, `DumpError` antes de tocar el destino, y las repetidas cuentan una vez |
 | `table_filter` | `TableFilter \| None` | `None` | Tablas a volcar por patrones *glob* (`TableFilter.from_patterns` de `util_bbdd.metadata`, 5.9.0); incompatible con `tables`; sin ninguna tabla que case, `plan()`/`run()` lanzan `DumpError` |
 | `locale` | `"es" \| "en"` | `"es"` | Idioma del informe Excel (5.10.0): nombres de hoja, cabeceras y textos fijos. Ver [Idioma de los resultados](../guides/output_language.md) |
 | `chunk_size` | `int` | `5000` | Filas por chunk de lectura del origen; también el lote de escritura salvo lo que diga `write_batch_size` |
 | `write_batch_size` | `int \| None` | `None` | Filas por lote de escritura. `None`: 20 000 con destino PostgreSQL (`COPY`; −31 % a 3,5M filas) y `chunk_size` en el resto (en SQL Server los lotes grandes son más lentos); con `commit_every_n_chunks`, siempre `chunk_size`. Un entero fija el lote en todos los motores |
 | `output_dir` | `str \| Path` | `Path()` | Directorio donde guardar el informe Excel; se guarda como `Path` (desde v1.1.0 también `str`). Las tres rutas se leen siempre como `Path`, también para mypy, y se validan al reasignarlas (un tipo que no es ruta da `ValueError` en el acto) |
-| `truncate_target` | `bool` | `False` | `False` (default desde 5.0.0; hasta 4.x era `True`, ver [Migración a la API 5.0](../guides/api_5_0_migration.md)) = modo append, no se borra nada del destino. `True` = vaciar destino antes de cargar: `TRUNCATE TABLE`; en PostgreSQL, un único `TRUNCATE` con todas las tablas del volcado (tabla a tabla si falla); `DELETE FROM` en SQLite (no tiene `TRUNCATE`) y en las tablas de SQL Server referenciadas por FK. Desde 9.6.0, una tabla que no se puede vaciar y tiene filas queda en `error` y no se carga; las demás siguen |
+| `truncate_target` | `bool` | `False` | `False` (default desde 5.0.0; hasta 4.x era `True`, ver [Migración a la API 5.0](../guides/api_5_0_migration.md)) = modo append, no se borra nada del destino. `True` = vaciar destino antes de cargar: `TRUNCATE TABLE`; en PostgreSQL, un único `TRUNCATE` con todas las tablas del volcado (tabla a tabla si falla); `DELETE FROM` en SQLite (no tiene `TRUNCATE`) y en las tablas de SQL Server referenciadas por FK. Desde 9.6.0, una tabla que no se puede vaciar y tiene filas queda en `error` y no se carga; las demás siguen. Desde 10.1.0, tampoco se vacía ni se carga si el `DELETE` cambiaría filas de una tabla que no se vuelca (ver [Tablas que no se vuelcan](#tablas-que-no-se-vuelcan-1010)) |
 | `collect_row_counts` | `bool` | `True` | `COUNT(*)` en origen y destino por tabla para la volumetría del informe; `False` los omite (`-1`, «—» en el Excel). Desde 9.1.0 los dos recuentos de cada tabla van a la vez, con una conexión de cada engine (uno tras otro si es el mismo engine o SQLite) |
 | `max_chunk_bytes` | `int \| None` | `None` | 9.1.0. Tope aproximado de bytes por lote de lectura. Con LOB grandes, cada tabla se lee en lotes de `max_chunk_bytes // bytes por fila` filas (estimados con una muestra de 32 filas), como mucho `chunk_size`. Reduce la memoria pico (BLOB de 4 KB–1 MB, 16 MB: −33 % hacia MariaDB, −36 % hacia PostgreSQL) y evita paquetes demasiado grandes hacia MySQL/MariaDB; con él, el aviso de `max_allowed_packet` no se emite |
 | `server_side_copy` | `"off" \| "auto"` | `"off"` | 9.1.0. Con `"auto"`, el mismo motor en origen y destino (PostgreSQL, MySQL/MariaDB, SQL Server, Oracle) y `on_error="raise"`: cada tabla se copia dentro del servidor con un `INSERT … SELECT`, sin pasar las filas por Python, si se demuestra que los dos lados son el mismo servidor (9.6.0: una marca que deja el origen y tiene que ver el destino; en Oracle, la identidad de la base y su SCN) y la conexión del destino puede leer la tabla del origen (sonda `WHERE 1=0`). `TableDumpResult.server_copy` dice si se aplicó o por qué no. Si la sonda o el `INSERT` fallan, se deshace y la tabla va por la vía normal. Diferencias: los valores los convierte el motor (un `NaN` sigue siendo `NaN`), la tabla no tiene registro en la auditoría de `bulk` y el progreso da una actualización por tabla. Identidad: `OVERRIDING SYSTEM VALUE` en PostgreSQL, `SET IDENTITY_INSERT` en SQL Server; una identidad `ALWAYS` de Oracle va por la vía normal |
@@ -128,9 +128,22 @@ motor en el destino, calculadas o `rowversion`; no se copian), `OUTSIDE_REFERENC
 `CONSTRAINTS_NOT_MANAGED`, `SQLITE_SOURCE` y, con `type_check` (9.1.0), `TYPE_NARROWING`, `TYPE_LOB_TO_VARCHAR`,
 `TYPE_TZ_LOSS`, `TYPE_UNSUPPORTED_SOURCE` y `ORACLE_EMPTY_STRING`. `TRUNCATE_OUTSIDE_CHILDREN` (9.6.0): con
 `truncate_target`, una tabla que se vacía tiene hijas por FK que no se vuelcan; en MariaDB/MySQL (y SQLite) quedan
-huérfanas y en los demás motores el vaciado puede fallar. Con `read_consistency="snapshot"` (9.10.0),
+huérfanas y en los demás motores la tabla puede quedar sin vaciar ni cargar. Con `read_consistency="snapshot"` (9.10.0),
 `CONSISTENT_READ_SERIALIZED` (se pidió paralelo y este origen se lee tabla a tabla) y `CONSISTENT_READ_NON_TRANSACTIONAL`
 (tabla de MySQL/MariaDB que no es InnoDB: queda fuera de la foto). Ninguno cambia la huella del plan.
+
+#### Tablas que no se vuelcan (10.1.0)
+
+Con `truncate_target=True`, SQL Server, Oracle y SQLite vacían con `DELETE` las tablas que otra referencia por FK. Si esa FK es
+`ON DELETE CASCADE`, `SET NULL` o `SET DEFAULT`, el `DELETE` cambia también las filas de la hija. Cuando la hija tiene filas y
+no está en el volcado, o está pero no se pudo vaciar, la tabla queda en `error`, sin vaciar ni cargar, y `error_msg` la nombra.
+Hasta 10.0.2 esas filas se borraban o se modificaban sin aviso.
+
+- Solución: incluir la hija en el volcado.
+- Una hija vacía, una FK desactivada o una FK de la tabla a sí misma no lo impiden.
+- Si el motor rechaza el `TRUNCATE` por una FK y el usuario no ve ninguna hija, la tabla tampoco se vacía. Si el usuario ve
+  unas hijas y otras no, solo se protegen las que ve: usa un usuario con acceso al catálogo de todos los schemas.
+- En SQL Server, Oracle y SQLite las tablas se vacían con las hijas primero según las FK del destino, aunque el origen no las tenga.
 
 #### Lectura consistente del origen (9.10.0)
 
@@ -315,7 +328,7 @@ except DumpReportError as exc:
 |---|---|
 | `SQLAlchemyError` | Al crear el `DumpOrchestrator`, si no se puede conectar al origen o al destino |
 | `ValueError` | Al crear `DumpConfig`: `chunk_size`, `commit_every_n_chunks`, `write_batch_size` o la combinación `on_error`/`rejects_csv_path`/`max_rejects` no válidos, o `tables` y `table_filter` a la vez (5.9.0), o `locale` no soportado (5.10.0), o `row_count_mode` distinto de `"exact"` y `"estimate"` (9.1.0) |
-| `DumpError` | En `run()` y `plan()`, si falla la lectura de las tablas de origen o destino (con el `SQLAlchemyError` en `__cause__`), o si ninguna tabla del origen casa con `table_filter` (5.9.0). Desde 9.6.0, si origen y destino son la misma tabla (`DUMP_SAME_SOURCE_AND_TARGET`) o dos tablas del origen van a la misma del destino (`DUMP_TARGET_COLLISION`). Desde 9.10.0, si `read_consistency="snapshot"` no se puede garantizar (`DUMP_CONSISTENT_READ_UNAVAILABLE`, con `engine` y `reason` en `params`) |
+| `DumpError` | En `run()` y `plan()`, si falla la lectura de las tablas de origen o destino (con el `SQLAlchemyError` en `__cause__`), o si ninguna tabla del origen casa con `table_filter` (5.9.0). Desde 9.6.0, si origen y destino son la misma tabla (`DUMP_SAME_SOURCE_AND_TARGET`) o dos tablas del origen van a la misma del destino (`DUMP_TARGET_COLLISION`). Desde 10.1.0, si una tabla de `tables` no está en el origen o no se puede leer (`DUMP_SOURCE_TABLES_NOT_FOUND`, con `tables` en `params`). Desde 9.10.0, si `read_consistency="snapshot"` no se puede garantizar (`DUMP_CONSISTENT_READ_UNAVAILABLE`, con `engine` y `reason` en `params`) |
 | `DumpConstraintError` (subclase de `DumpError`) | En `run()`, si no se pueden desactivar las constraints del destino, si no se puede escribir el diario o si ya hay uno pendiente en `output_dir` (4.4.0). Un fallo al reactivarlas no se lanza: se registra como ERROR en el log |
 | `ValueError` en `restore_constraints` | El fichero no es un diario válido o es de otro motor que el engine |
 | `DumpPlanChangedError` (subclase de `DumpError`, 9.1.0) | En `run(expected_fingerprint=…)`, si la huella del plan actual es otra. No se ha escrito nada |

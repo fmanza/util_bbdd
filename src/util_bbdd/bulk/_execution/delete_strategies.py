@@ -45,6 +45,7 @@ from sqlalchemy.types import (
 )
 
 from ...metadata import facts
+from .._support.key_values import pg_key_type
 from ._driver_quirks import _MSSQL_MAX_DELETE_PARAMS, _MYSQL_MAX_STATEMENT_PARAMS
 from .mssql_datetime import (
     LEGACY_SOURCE_TYPE,
@@ -202,6 +203,8 @@ class PostgreSQLAnyDeleteStrategy:
     - PK compuesta: ``DELETE FROM t AS tgt USING unnest(CAST(:k0 AS tipo[]), ...) AS k(a, b) WHERE tgt.a = k.a AND ...``.
       No se usa ``(a, b) IN ((..), ..)``: PostgreSQL lo resuelve mucho peor (100K filas en 35–47 s).
 
+    El tipo del array va sin longitud ni escala (BK-01, 10.1.0: :func:`~util_bbdd.bulk._support.key_values.pg_key_type`).
+
     Antes era un ``executemany`` de una sentencia por fila. 100K filas (mediana de 3, PostgreSQL 17 en local):
     PK simple 2,8 s → 1,0 s con psycopg 3 y 26,8 s → 1,0 s con psycopg2; PK compuesta 2,8 s → 1,2 s y 28,8 s → 1,2 s.
     """
@@ -216,24 +219,21 @@ class PostgreSQLAnyDeleteStrategy:
     ) -> None:
         if len(pk_cols) == 1:
             column = table.c[pk_cols[0]]
-            stmt: Any = delete(table).where(column == any_(bindparam("pk_ids", type_=ARRAY(column.type))))
+            stmt: Any = delete(table).where(column == any_(bindparam("pk_ids", type_=ARRAY(pg_key_type(column.type)))))
             connection.execute(stmt, {"pk_ids": batch_df[pk_cols[0]].tolist()})
             return
 
         dialect = connection.dialect
         preparer = dialect.identifier_preparer
         quoted: list[str] = [preparer.quote(column) for column in pk_cols]
-        arrays: str = ", ".join(
-            f"CAST(:pk_{i} AS {table.c[column].type.compile(dialect=dialect)}[])" for i, column in enumerate(pk_cols)
-        )
+        types = [pg_key_type(table.c[column].type) for column in pk_cols]
+        arrays: str = ", ".join(f"CAST(:pk_{i} AS {t.compile(dialect=dialect)}[])" for i, t in enumerate(types))
         condition: str = " AND ".join(f"_bulk_del_t.{q} = _bulk_del_k.{q}" for q in quoted)
         sql: str = (
             f"DELETE FROM {preparer.format_table(table)} AS _bulk_del_t "
             f"USING unnest({arrays}) AS _bulk_del_k({', '.join(quoted)}) WHERE {condition}"
         )
-        stmt = text(sql).bindparams(
-            *(bindparam(f"pk_{i}", type_=ARRAY(table.c[column].type)) for i, column in enumerate(pk_cols))
-        )
+        stmt = text(sql).bindparams(*(bindparam(f"pk_{i}", type_=ARRAY(key_type)) for i, key_type in enumerate(types)))
         connection.execute(stmt, {f"pk_{i}": batch_df[column].tolist() for i, column in enumerate(pk_cols)})
 
 

@@ -176,7 +176,7 @@ class TestMariaDBNativePoolFallback:
 
         assert conn is fake_conn
         assert len(executed_commands) == 1
-        assert "SET NAMES" in executed_commands[0]
+        assert "NAMES utf8mb4" in executed_commands[0]
 
     def test_pool_reapplies_init_command_when_pool_accepts_it(
         self,

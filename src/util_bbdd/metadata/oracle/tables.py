@@ -108,6 +108,24 @@ def fetch_schema_fk_edges_sql() -> str:
     )
 
 
+def fetch_fk_delete_rules_sql() -> str:
+    """SQL con lo que hace cada FK hacia las tablas de un schema cuando se borra la fila referenciada (10.1.0).
+
+    Parámetro: ``:schema`` (``None`` = el esquema actual), el de las tablas referenciadas.
+
+    Returns:
+        str: SQL para (owner de la hija, tabla hija, tabla referenciada, regla, activa 0/1, mismo owner 0/1).
+    """
+    return (
+        "SELECT DISTINCT c.owner, c.table_name, p.table_name, c.delete_rule, "
+        "CASE c.status WHEN 'ENABLED' THEN 1 ELSE 0 END, CASE c.owner WHEN p.owner THEN 1 ELSE 0 END "
+        "FROM all_constraints c "
+        "JOIN all_constraints p ON p.owner = c.r_owner AND p.constraint_name = c.r_constraint_name "
+        "WHERE c.constraint_type = 'R' "
+        "AND p.owner = COALESCE(UPPER(:schema), SYS_CONTEXT('USERENV', 'CURRENT_SCHEMA'))"
+    )
+
+
 __all__: list[str] = [
     "fetch_disabled_constraints_sql",
     "fetch_identity_generation_sql",

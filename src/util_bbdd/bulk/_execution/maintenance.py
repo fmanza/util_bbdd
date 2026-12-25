@@ -10,7 +10,7 @@ from __future__ import annotations
 import logging
 
 from collections.abc import Callable, Generator
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from typing import Any
 
 from sqlalchemy import Engine, Table, literal, select, text
@@ -380,14 +380,28 @@ class TableMaintenance:
             ]
         results: list[MaintenanceScopeConstraintResult] = []
         prep = self.engine.dialect.identifier_preparer
+        # BK-03 (10.1.0): sin SAVEPOINT, un error en la consulta (statement_timeout, permisos) dejaba la transacción de
+        # PostgreSQL abortada y su COMMIT deshacía la carga sin decir nada. En autocommit no hay transacción que proteger.
+        savepoint = (
+            self.engine.dialect.name == "postgresql"
+            and getattr(conn.connection.driver_connection, "autocommit", False) is not True
+        )
         for fk in fks:
             sql = orphan_check_sql(self.engine.dialect.name, prep, quoted_name, fk)
             if sql is None:
                 continue  # metadata FK malformada
             fk_name = fk.get("name") or "?"
             try:
-                orphan = conn.execute(text(sql)).first()
-            except SQLAlchemyError:
+                with conn.begin_nested() if savepoint else nullcontext():
+                    orphan = conn.execute(text(sql)).first()
+            except SQLAlchemyError as exc:
+                error = sanitize_error_message(exc)
+                self.logger.warning(
+                    f"⚠️ No se pudo comprobar si la FK '{fk_name}' de '{tabla.name}' tiene filas huérfanas: {error}"
+                )
+                results.append(
+                    MaintenanceScopeConstraintResult(constraint_name=fk_name, status="unverified", error_msg=error)
+                )
                 continue
             if orphan is not None:
                 msg = (

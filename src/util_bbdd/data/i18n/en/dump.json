@@ -113,7 +113,7 @@
   "warning.consistent_read_serialized": "With consistent read, the {engine} source is read over a single connection: tables are copied one at a time.",
   "warning.consistent_read_non_transactional": "The table is {storage}, not InnoDB: it is left out of the consistent read.",
   "warning.truncate_children_orphaned": "Target tables that are not dumped and depend on it through FKs: {tables}; if it is emptied, their rows are orphaned.",
-  "warning.truncate_children_blocked": "Target tables that are not dumped and depend on it through FKs: {tables}; the target may refuse to empty it, and then it is not loaded.",
+  "warning.truncate_children_blocked": "Target tables that are not dumped and depend on it through FKs: {tables}; if the target refuses to empty it, or emptying it would change rows in those tables, it is neither emptied nor loaded.",
   "warning.unsupported_source": "{column}: type that the dump cannot read (unsupported_columns='{policy}').",
   "warning.narrowing_text": "{column}: text from {source} to {target} characters.",
   "warning.narrowing_numeric": "{column}: {source} to {target}.",
