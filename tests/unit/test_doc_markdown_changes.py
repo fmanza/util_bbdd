@@ -20,7 +20,7 @@ from util_bbdd.doc.application.use_cases.catalog_rows import CatalogRows
 from util_bbdd.doc.database_documentation import DatabaseDocumentation
 from util_bbdd.doc.infrastructure.renderers.markdown._catalog import CatalogEntry
 from util_bbdd.doc.infrastructure.renderers.markdown._changes import Changes, PreviousCatalog, build_changes
-from util_bbdd.doc.infrastructure.renderers.markdown._front_matter import ObjectRecords
+from util_bbdd.doc.infrastructure.renderers.markdown._front_matter import ObjectRecords, sha256_text
 from util_bbdd.exceptions import DocumentationConfigError
 from util_bbdd.managers import SyncDatabaseManager
 from util_bbdd.metadata.model import UNKNOWN_EXPRESSION, Kind, RoutineMeta, SchemaSnapshot
@@ -296,6 +296,42 @@ def test_defaults_that_could_not_be_read_are_not_changes(
     assert [c.attribute for table in changes.diff.table_diffs for c in table.column_diffs] == changed
     assert [n.object_name for n in changes.diff.not_compared] == unread
     assert len(changes.notices) == len(unread)
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "column", "modified"),
+    [(None, "h", "c", False), ("h", None, "c", False), ("h", "g", "c", True), (None, "h", "d", True)],
+)
+def test_definitions_that_could_not_be_read_are_not_changes(
+    before: str | None, after: str | None, column: str, modified: bool
+) -> None:
+    """Conceder ``VIEW DEFINITION`` entre dos generaciones no modifica las vistas ni las rutinas."""
+
+    def records(definition: str | None, column: str) -> list[dict[str, Any]]:
+        fields = {"columns": [{"name": column}], "definition_hash": definition, "hash": f"{definition}{column}"}
+        # La rutina sin definición guarda el hash de un texto vacío
+        routine = {**fields, "definition_hash": definition or sha256_text(""), "signatures": ["()"]}
+        return [
+            {"kind": "view", "name": "v", **fields},
+            {"kind": "procedure", "name": "p", **routine},
+            {"kind": "package", "name": "k", **routine},
+        ]
+
+    selection = {"views": True, "procedures": True}
+    old = {"engine": "sqlserver", "schema": "dbo", "selection": selection, "objects": records(before, "c")}
+    changes = build_changes(
+        PreviousCatalog(old, "sha256:x"),
+        [CatalogEntry(record, "x.md") for record in records(after, column)],
+        engine="sqlserver",
+        schema="dbo",
+        database="db",
+        selection=selection,
+    )
+
+    found = [d.view_name for d in changes.diff.view_diffs] + [d.routine_name for d in changes.diff.routine_diffs]
+    assert found + [name for name, *_ in changes.other_routines] == (["v", "p", "k"] if modified else [])
+    assert sorted(n.object_name for n in changes.diff.not_compared) == ([] if modified else ["k", "p", "v"])
+    assert len(changes.notices) == (0 if modified else 1)
 
 
 def test_without_previous_there_are_no_changes_files(sqlite_db: Path, tmp_path: Path) -> None:
