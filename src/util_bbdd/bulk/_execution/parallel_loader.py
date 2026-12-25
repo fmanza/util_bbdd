@@ -44,7 +44,7 @@ from ...metadata import facts
 from .._audit.counters import AuditCounters
 from .._audit.errors import AuditError
 from .._audit.events import BulkAuditEvents
-from .._models import IndexActionResult
+from .._models import IndexActionResult, MaintenanceScopeConstraintResult
 from .._support.constraints_journal import write_constraints_journal
 from .._support.dialect import (
     can_disable_pg_triggers,
@@ -154,6 +154,10 @@ class ParallelLoadResult:
 
     ``index_results``: con ``ParallelOptions(disable_indexes=...)`` (v3.2.0), un :class:`IndexActionResult` por índice
     desactivado antes de lanzar los hilos y reconstruido al terminar.
+
+    ``constraint_results`` (10.6.0): en PostgreSQL con ``ParallelOptions(disable_constraints=True)``, una comprobación por
+    FK tras reactivarlas: ``"failed"`` si hay filas sin su fila referenciada (ya están guardadas: no se borran ni se lanza
+    un error), ``"enabled"`` si no las hay y ``"unverified"`` si no se pudo comprobar. En los demás motores va vacía.
     """
 
     total_rows: int = 0
@@ -163,6 +167,7 @@ class ParallelLoadResult:
     audit_run_id: str | None = None
     plan: ParallelPlan | None = None
     index_results: list[IndexActionResult] = field(default_factory=list)
+    constraint_results: list[MaintenanceScopeConstraintResult] = field(default_factory=list)
 
     @property
     def audit_failures(self) -> int:
@@ -574,6 +579,8 @@ class ParallelBulkLoader:
                 )
             collect(as_completed(pending))
 
+        if skip_maintenance and self._engine.dialect.name == "postgresql":
+            result.constraint_results = self._check_fk_orphans(tabla_destino)
         result.elapsed_seconds = time.perf_counter() - t_start
         self._write_load_events(result, tabla_destino, operation)
         if index_errors:
@@ -1058,6 +1065,39 @@ class ParallelBulkLoader:
             finally:
                 self._restore_integrity(restore_sql)
 
+    def _check_fk_orphans(self, tabla_destino: str) -> list[MaintenanceScopeConstraintResult]:
+        """PostgreSQL: filas huérfanas que dejó la carga, como ``maintenance_scope`` (BK-06, 10.6.0).
+
+        ``ENABLE TRIGGER`` no valida lo cargado ni marca la FK como ``NOT VALID``. Las filas ya están confirmadas: un fallo
+        aquí no debe perder el resultado de la carga.
+        """
+        try:
+            maintenance, tabla = self._maintenance(tabla_destino)
+            quoted = self._engine.dialect.identifier_preparer.format_table(tabla)
+            with self._engine.connect() as conn:
+                return maintenance.check_fk_orphans(conn, tabla, quoted)
+        except SQLAlchemyError as exc:
+            error = sanitize_error_message(exc)
+            self.logger.warning("⚠️ No se pudo comprobar si '%s' tiene filas huérfanas: %s", tabla_destino, error)
+            return [MaintenanceScopeConstraintResult(constraint_name="*", status="unverified", error_msg=error)]
+
+    def _maintenance(self, tabla_destino: str) -> tuple[TableMaintenance, Table]:
+        """Lector de las constraints de la tabla, fuera de los hilos, y la tabla ya reflejada."""
+        crud = BulkCrud(
+            self._engine,
+            batch=self._options.batch,
+            audit=AuditOptions(warn_if_disabled=False),
+            execution=self._options.execution,
+        )
+        maintenance = TableMaintenance(
+            engine=self._engine,
+            session=crud._session,  # noqa: SLF001 — mismo paquete (bulk); solo se usa su lector de metadatos
+            cadence=crud._batch_statement_executor.cadence,  # noqa: SLF001
+            table_snapshot=crud._table_snapshot,  # noqa: SLF001
+            logger=self.logger,
+        )
+        return maintenance, crud.reflect_table(tabla_destino)
+
     def _restore_integrity(self, restore_sql: Sequence[str]) -> None:
         """SQL Server y PostgreSQL: deja la integridad de la tabla como estaba y borra el diario."""
         with self._engine.begin() as conn:
@@ -1169,20 +1209,8 @@ class ParallelBulkLoader:
         la UNIQUE quedaba ``DISABLED`` y sin índice. Mismas constraints que ``maintenance_scope``. Si alguna no se puede
         reactivar, se intentan las demás y se propaga el primer error (si la carga no había fallado ya).
         """
-        crud = BulkCrud(
-            self._engine,
-            batch=self._options.batch,
-            audit=AuditOptions(warn_if_disabled=False),
-            execution=self._options.execution,
-        )
-        tabla = crud.reflect_table(tabla_destino)
-        names = TableMaintenance(
-            engine=self._engine,
-            session=crud._session,  # noqa: SLF001 — mismo paquete (bulk); solo se usa su lector de metadatos
-            cadence=crud._batch_statement_executor.cadence,  # noqa: SLF001
-            table_snapshot=crud._table_snapshot,  # noqa: SLF001
-            logger=self.logger,
-        )._oracle_fetch_constraint_names(tabla)  # noqa: SLF001
+        maintenance, tabla = self._maintenance(tabla_destino)
+        names = maintenance._oracle_fetch_constraint_names(tabla)  # noqa: SLF001 — mismo paquete (bulk)
         prep = self._engine.dialect.identifier_preparer
         quoted = prep.format_table(tabla)
         disabled: list[str] = []
