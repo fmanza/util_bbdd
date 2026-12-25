@@ -99,3 +99,39 @@ def test_failed_periodic_commit_is_not_blamed_on_the_batch(engine: Engine, monke
     assert batch_notes == [
         "bulk INSERT en 'items': el lote 1 (filas 2–3 de la entrada, base 0) se ejecutó; falló el COMMIT periódico posterior"
     ]
+
+
+@pytest.mark.parametrize("every", [None, 1], ids=["atómica", "commit_every"])
+def test_a_session_inside_another_is_rejected_and_the_outer_one_rolls_back(engine: Engine, every: int | None) -> None:
+    """BK-09 (10.6.0): lo posterior a la sesión interior se guardaba aunque la exterior fallara."""
+    crud = BulkCrud(engine, batch=BatchOptions(commit_every_n_chunks=every))
+
+    with pytest.raises(RuntimeError, match="Ya hay una bulk_session"), crud.bulk_session():
+        if every is None:
+            crud.bulk_insert_from_df(_frame([1]), "items")
+        with crud.bulk_session():
+            crud.bulk_insert_from_df(_frame([2]), "items")
+
+    assert _rows(engine) == []
+    with crud.bulk_session():  # la instancia sigue sirviendo
+        crud.bulk_insert_from_df(_frame([3]), "items")
+    assert _rows(engine) == [(3, "v")]
+
+
+def test_the_outer_session_goes_on_if_the_error_is_caught(engine: Engine) -> None:
+    crud = BulkCrud(engine)
+    with pytest.raises(ValueError, match="fallo"), crud.bulk_session():
+        with pytest.raises(RuntimeError), crud.bulk_session():
+            pass
+        crud.bulk_insert_from_df(_frame([1]), "items")  # sigue en la exterior, que falla
+        raise ValueError("fallo")
+
+    assert _rows(engine) == []
+
+
+def test_non_atomic_sessions_can_be_nested(engine: Engine) -> None:
+    crud = BulkCrud(engine)
+    with crud.bulk_session(atomic=False), crud.bulk_session(), crud.bulk_session(atomic=False):
+        crud.bulk_insert_from_df(_frame([1]), "items")
+
+    assert _rows(engine) == [(1, "v")]

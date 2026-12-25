@@ -1966,6 +1966,10 @@ class BulkCrud:
                 rollback de toda la sesión. Si ``False``, cada ``bulk_insert_from_df``
                 gestiona su propia transacción (comportamiento legacy).
 
+        Raises:
+            RuntimeError: Si ya hay una sesión abierta en esta instancia (BK-09, 10.6.0). La interior guardaba lo suyo
+                aparte y dejaba a la exterior sin conexión: lo que venía después se quedaba aunque la exterior fallara.
+
         Nota: ``BulkCrud`` no es thread-safe. No compartir instancias entre hilos.
 
         Nota: si se construyó ``BulkCrud(batch=BatchOptions(commit_every_n_chunks=N))``, la sesión usa
@@ -1987,6 +1991,11 @@ class BulkCrud:
         if not atomic:
             yield
             return
+        if self._session.active:
+            raise RuntimeError(
+                "Ya hay una bulk_session() abierta en esta BulkCrud: no se puede abrir otra dentro. Haz todas las "
+                "operaciones en la misma sesión o ciérrala antes de abrir la siguiente."
+            )
         # La sesión la comparten el INSERT/UPDATE y el DELETE (P-26); la cadencia es la del INSERT/UPDATE.
         cadence = self._batch_statement_executor.cadence
         persistence = self._persistence
