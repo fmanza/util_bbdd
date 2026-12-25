@@ -70,9 +70,11 @@ def _restore_search_path(connection: Any, previous: str | None) -> None:
     ``SET search_path`` dura lo que la sesión y el pool no lo deshace: quien usara después esa conexión buscaría las
     tablas en el schema del plan.
     """
+    if previous is None:
+        with suppress(Exception):
+            connection.invalidate()
+        return
     try:
-        if previous is None:
-            raise ValueError("search_path anterior desconocido")
         connection.rollback()  # tras un error o una cancelación, la transacción puede estar abortada
         cursor = connection.cursor()
         try:
