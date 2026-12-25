@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Literal, cast
 
-from util_bbdd.comparar._columns import is_unread, render_definition, unqualify
+from util_bbdd.comparar._columns import is_unread, render_definition
 from util_bbdd.comparar._constraints import column_checks
 from util_bbdd.comparar._ddl import MYSQL_ENGINES
 from util_bbdd.comparar._indexes import index_info
@@ -111,7 +111,7 @@ class TableSql:
         for check in source.checks(table):
             if check.name.lower() in column_level:
                 continue  # va en la definición de la columna
-            expression = unqualify(check.expression.strip(), source.own_schema, source.engine)
+            expression = source.written(check.expression.strip())
             text = expression if expression.startswith("CHECK ") else f"CHECK ({expression})"
             if self._src.same_engine:
                 defs.append(f"  {self._sql.constraint_prefix(check.name)}{text}")

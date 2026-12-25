@@ -3,17 +3,22 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from types import SimpleNamespace
+from typing import Any, cast
 
 import pytest
 
-from sqlalchemy import create_engine, inspect
+from sqlalchemy import create_engine, inspect, types as sqltypes
 from sqlalchemy.engine import Engine
 
-from util_bbdd.comparar import SchemaComparator, SchemaDiff
+from util_bbdd.comparar import RoutineDiff, SchemaComparator, SchemaDiff, ViewDiff
 from util_bbdd.comparar._columns import default_text, unqualify
+from util_bbdd.comparar._constraints import compare_checks
 from util_bbdd.comparar._ddl import DdlNormalizer
+from util_bbdd.comparar._sides import Side
+from util_bbdd.comparar.comparator import _TableColumns
 from util_bbdd.comparar.reporters import SqlDiffReporter
+from util_bbdd.metadata.model import CheckMeta, ColumnMeta, Kind, SchemaSnapshot
 
 # ─── Quitar el schema sin tocar los textos ───────────────────────────────────
 
@@ -149,3 +154,116 @@ def test_view_with_comments_is_replaced_and_ends_its_statement(tmp_path: Path) -
     before, after = _round_trip(tmp_path, source, [table, "CREATE VIEW w AS SELECT 1 AS id"])
     assert [v.view_name for v in before.view_diffs] == ["v", "w"]
     assert not after.has_differences
+
+
+# ─── Schema destino en SQL Server ────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("definition", "to", "expected"),
+    [
+        ("([dbo].[f]([a]))", "ventas", "([ventas].[f]([a]))"),
+        ("SELECT dbo.f(a) FROM otra.dbo.t -- dbo.t", "ventas", "SELECT [ventas].f(a) FROM otra.dbo.t -- dbo.t"),
+        ("(dbo.f('dbo.x'))", "a]b", "([a]]b].f('dbo.x'))"),
+        ("SELECT @dbo.value('.', 'int')", "ventas", "SELECT @dbo.value('.', 'int')"),
+    ],
+)
+def test_the_own_schema_is_replaced_by_the_target_one(definition: str, to: str, expected: str) -> None:
+    assert unqualify(definition, "dbo", "sqlserver", to) == expected
+
+
+def test_own_schema_with_a_bracket_in_its_name() -> None:
+    assert unqualify("[a]]b].[t]", "a]b", "sqlserver") == "[t]"
+
+
+def _sqlserver_script(tmp_path: Path, target_schema: str = "ventas", **parts: Any) -> str:
+    diff = SchemaDiff(
+        "a", "b", source_engine="sqlserver", target_engine="sqlserver", target_schema=target_schema, **parts
+    )
+    path = SqlDiffReporter("sqlserver", source_schema="dbo").render(diff, tmp_path / "diff.sql")
+    return path.read_text(encoding="utf-8")
+
+
+def test_sqlserver_view_keeps_two_part_names_and_is_altered(tmp_path: Path) -> None:
+    ddl = "-- CREATE de prueba\nCREATE VIEW dbo.v WITH SCHEMABINDING AS SELECT dbo.f(a) AS x FROM dbo.t"
+    script = _sqlserver_script(
+        tmp_path, view_diffs=(ViewDiff("v", "modified", ddl, "CREATE VIEW ventas.v AS SELECT 1"),)
+    )
+    assert "DROP VIEW" not in script
+    assert (
+        "GO\n-- CREATE de prueba\nCREATE OR ALTER VIEW [ventas].v WITH SCHEMABINDING AS "
+        "SELECT [ventas].f(a) AS x FROM [ventas].t\nGO"
+    ) in script
+
+
+def test_a_diff_without_target_schema_removes_the_own_one(tmp_path: Path) -> None:
+    """Un ``SchemaDiff`` guardado antes de la 10.7.0 no lo lleva."""
+    view = ViewDiff("v", "added", "CREATE VIEW dbo.v AS SELECT a FROM dbo.t")
+    data = SchemaDiff("a", "b", view_diffs=(view,), source_engine="sqlserver", target_engine="sqlserver").to_dict()
+    del data["target_schema"]
+    diff = SchemaDiff.from_dict(data)
+    assert diff.target_schema == ""
+    path = SqlDiffReporter("sqlserver", source_schema="dbo").render(diff, tmp_path / "diff.sql")
+    assert "GO\nCREATE VIEW v AS SELECT a FROM t\nGO" in path.read_text(encoding="utf-8")
+
+
+_SCALAR = "CREATE FUNCTION dbo.f(@a int) RETURNS int AS BEGIN RETURN @a END"
+_INLINE = "CREATE FUNCTION dbo.f(@a int) RETURNS TABLE AS RETURN SELECT 1 AS x"
+_TABLE = "CREATE FUNCTION dbo.f(@a int) RETURNS @t TABLE (x int) AS BEGIN RETURN END"
+
+
+@pytest.mark.parametrize(
+    ("source", "target", "dropped"),
+    [
+        (_SCALAR, _SCALAR.replace("@a END", "@a + 1 END"), False),
+        (_INLINE, _INLINE.replace("1", "2"), False),
+        (_TABLE, _TABLE.replace("x int", "x bigint"), False),
+        (_SCALAR, _INLINE, True),
+        (_INLINE, _TABLE, True),
+        # En un comentario, RETURNS TABLE no dice nada
+        (_SCALAR, "/* RETURNS TABLE */ " + _SCALAR, False),
+        ("CREATE PROCEDURE dbo.f AS SELECT 1", "CREATE PROCEDURE dbo.f AS SELECT 2", False),
+        ("CREATE OR ALTER PROCEDURE dbo.f AS SELECT 1", "CREATE PROCEDURE dbo.f AS SELECT 2", False),
+    ],
+)
+def test_sqlserver_routine_is_only_dropped_if_its_kind_changes(
+    tmp_path: Path, source: str, target: str, dropped: bool
+) -> None:
+    kind: Any = "PROCEDURE" if "PROCEDURE" in source else "FUNCTION"
+    script = _sqlserver_script(tmp_path, routine_diffs=(RoutineDiff("f", kind, "modified", source, target),))
+    assert ("DROP " in script) is dropped
+    assert script.count("CREATE OR ALTER") == (0 if dropped else 1)
+    assert "[ventas].f" in script
+
+
+def _side(engine: str, schema: str, data: dict[Kind, tuple[Any, ...]], write_as: str = "") -> Side:
+    dialect = SimpleNamespace(name={"sqlserver": "mssql"}.get(engine, engine))
+    side = Side(cast(Any, SimpleNamespace(dialect=dialect, default_schema_name=schema)), None, write_as=write_as)
+    side.details = SchemaSnapshot(engine, schema, data)
+    return side
+
+
+def _function_columns(schema: str, function: str) -> tuple[Side, list[Any]]:
+    """Tabla de SQL Server con un DEFAULT, una columna calculada y un CHECK que usan ``schema.function``."""
+    text = f"([{schema}].[{function}]((1)))"
+    metas = tuple(ColumnMeta("t", name, i, "int", "int", True) for i, name in enumerate("ab", 1))
+    check = CheckMeta("t", "ck", f"([{schema}].[{function}]([a])=(1))")
+    integer = {"type": sqltypes.INTEGER(), "nullable": True}
+    columns = [{"name": "a", "default": text, **integer}, {"name": "b", "computed": {"sqltext": text}, **integer}]
+    return _side("sqlserver", schema, {Kind.COLUMNS: metas, Kind.CHECKS: (check,)}, "ventas"), columns
+
+
+@pytest.mark.parametrize("function", ["f", "g"])
+def test_functions_of_a_table_are_compared_by_name_and_written_with_the_target_schema(function: str) -> None:
+    (source, s_cols), (target, t_cols) = _function_columns("dbo", "f"), _function_columns("ventas", function)
+    columns = _TableColumns(source, target, "t", source.columns("t"), target.columns("t"))
+    diffs = SchemaComparator()._compare_columns(columns, s_cols, t_cols, [], [], [])
+    checks, _, _ = compare_checks(source, target, "t", "t", (["a", "b"], ["a", "b"]))
+    if function == "f":
+        assert (list(diffs), checks) == ([], [])
+        return
+    assert [(d.attribute, d.source_value) for d in diffs] == [
+        ("default", "([ventas].[f]((1)))"),
+        ("generated", "(([ventas].[f]((1)))) VIRTUAL"),
+    ]
+    assert [c.source_definition for c in checks] == ["(([ventas].[f]([a])=(1)))"]

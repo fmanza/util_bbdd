@@ -5,6 +5,8 @@ Separado de ``sql_reporter`` en 9.9.2 (división de ficheros grandes) sin cambio
 
 from __future__ import annotations
 
+import re
+
 from typing import TYPE_CHECKING, Literal
 
 from ._base import DdlNormalizer
@@ -14,6 +16,23 @@ if TYPE_CHECKING:
     from util_bbdd.comparar.models import RoutineDiff, ViewDiff
 
     from ._sql_source import SourceSchema
+
+
+#: Qué devuelve una función de SQL Server: ``int`` (escalar), ``TABLE`` (en línea) o ``@t TABLE`` (varias sentencias).
+_RETURNS: re.Pattern[str] = re.compile(r"\bRETURNS\s+(@\w+\s+)?(TABLE\b)?", re.IGNORECASE)
+_CREATE: re.Pattern[str] = re.compile(r"\bCREATE\b(?!\s+OR\s+ALTER\b)", re.IGNORECASE)
+
+
+def _function_kind(definition: str) -> tuple[bool, bool, bool]:
+    """Clase de una rutina de SQL Server (función, con variable, de tabla): ``ALTER`` no la puede cambiar (error 2010)."""
+    match = _RETURNS.search(DdlNormalizer.blank(definition, "sqlserver"))
+    return match is not None, bool(match and match[1]), bool(match and match[2])
+
+
+def _or_alter(definition: str) -> str:
+    """``CREATE`` → ``CREATE OR ALTER``: si la sentencia falla, el objeto del destino sigue como estaba."""
+    match = _CREATE.search(DdlNormalizer.blank(definition, "sqlserver"))
+    return f"{definition[: match.end()]} OR ALTER{definition[match.end() :]}" if match else definition
 
 
 class DefinitionSql:
@@ -36,18 +55,15 @@ class DefinitionSql:
         Args:
             view_name: Nombre de la vista (sin comillas).
             raw_ddl: DDL crudo procedente de ``ViewDiff.source_definition``.
-            or_replace: Si ``True`` genera ``CREATE OR REPLACE VIEW``. SQL Server y SQLite no lo tienen: se elimina antes
-                la vista.
+            or_replace: Si ``True`` genera ``CREATE OR REPLACE VIEW`` o, en SQL Server, ``CREATE OR ALTER VIEW`` (2016 SP1).
+                SQLite no lo tiene: se elimina antes la vista.
         """
         original: str = self._src.original(raw_ddl).rstrip(";").rstrip()
         columns, body = DdlNormalizer.split_view(original, self._src.engine)
         if self._src.same_engine and self._sql.dialect in ("sqlserver", "sqlite") and body != original:
-            return original
-        header = (
-            "CREATE OR REPLACE VIEW"
-            if or_replace and self._sql.dialect not in ("sqlserver", "sqlite")
-            else "CREATE VIEW"
-        )
+            return _or_alter(original) if or_replace and self._sql.dialect == "sqlserver" else original
+        replace = {"sqlserver": "CREATE OR ALTER VIEW", "sqlite": "CREATE VIEW"}
+        header = replace.get(self._sql.dialect, "CREATE OR REPLACE VIEW") if or_replace else "CREATE VIEW"
         return f"{header} {self._sql.quote(view_name)}{f' {columns}' if columns else ''} AS\n{body}"
 
     def render_view_diffs(self, view_diffs: tuple[ViewDiff, ...]) -> list[str]:
@@ -82,7 +98,7 @@ class DefinitionSql:
         create = self._build_view_create_sql(vd.view_name, vd.source_definition, or_replace=modified)
         drop = [drop_tpl.format(name=self._sql.quote(vd.view_name))]
         if self._sql.dialect == "sqlserver":  # CREATE VIEW tiene que ser la primera sentencia de su lote (C-7)
-            return [*(drop if modified else []), "GO", create, "GO", ""]
+            return ["GO", create, "GO", ""]
         return [
             *(drop if modified and self._sql.dialect == "sqlite" else []),
             DdlNormalizer.terminated(create, self._src.engine),
@@ -117,9 +133,14 @@ class DefinitionSql:
         if not rd.source_definition:
             return [f"-- {self._sql.t('sql.routine_modified_no_definition', routine=rd.routine_name)}", ""]
 
+        definition = self._src.original(rd.source_definition).rstrip(";").rstrip()
+        replaces = self._sql.dialect == "sqlserver" and self._src.same_engine
+        if rd.status == "modified" and replaces:
+            if _function_kind(rd.source_definition) == _function_kind(rd.target_definition):
+                return [*self._sql.routine_statement(_or_alter(definition)), ""]
         # Dialectos sin CREATE OR REPLACE PROCEDURE (mariadb, mysql, sqlserver, generic)
         # requieren DROP previo para evitar error si la rutina ya existe en destino.
         lines: list[str] = []
         if rd.status == "modified" and self._sql.dialect in ("mariadb", "mysql", "sqlserver", "generic"):
             lines.append(drop_tpl.format(rtype=rtype, name=self._sql.quote_routine(rd.routine_name)))
-        return [*lines, *self._sql.routine_statement(self._src.original(rd.source_definition).rstrip(";").rstrip()), ""]
+        return [*lines, *self._sql.routine_statement(definition), ""]

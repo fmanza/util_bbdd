@@ -111,6 +111,7 @@ class _TableColumns:
         """Expresiones distintas; entre motores distintos, solo si una de las dos no existe."""
         if not self.same_engine:
             return bool(source) != bool(target)
+        source, target = self.source.bare(source), self.target.bare(target)
         left, right = (
             DdlNormalizer.normalize_for_comparison(text, same_engine=True, engine=self.source.engine)
             for text in (source, target)
@@ -250,6 +251,8 @@ class SchemaComparator:
         routine_diffs: tuple[RoutineDiff, ...] = ()
         notes: list[NotCompared] = []
         src, tgt = Side(source, source_schema), Side(target, target_schema)
+        if src.engine == tgt.engine == "sqlserver":
+            src.write_as = tgt.write_as = tgt.own_schema or ""
 
         with SideReader(together=can_read_together(source, target)) as reader:
             if include_tables or include_views or include_routines:
@@ -296,6 +299,7 @@ class SchemaComparator:
             source_engine=src.engine,
             target_engine=tgt.engine,
             not_compared=tuple(notes),
+            target_schema=tgt.own_schema or "",
         )
 
     # ------------------------------------------------------------------
@@ -585,6 +589,7 @@ class SchemaComparator:
                 columns.target.engine,
                 schema=columns.target.own_schema,
                 check=checks.get(col["name"].lower()),
+                to=columns.target.write_as,
             )
             for col in target_cols
             if col["name"].lower() in changed and (meta := columns.target_meta.get(col["name"].lower())) is not None
@@ -680,17 +685,19 @@ class SchemaComparator:
         s_meta = columns.source_meta.get(name.lower())
         t_meta = columns.target_meta.get(t_col["name"].lower())
         both = s_meta is not None and t_meta is not None
-        s_schema, t_schema = columns.source.own_schema, columns.target.own_schema
-        s_engine, t_engine = columns.source.engine, columns.target.engine
-
         s_type, t_type = columns.types(s_col, t_col, notes)
         s_generated, t_generated = (
-            generated_text(s_col, s_schema, s_engine) or "",
-            generated_text(t_col, t_schema, t_engine) or "",
+            generated_text(col, side.own_schema, side.engine, side.write_as) or ""
+            for col, side in ((s_col, columns.source), (t_col, columns.target))
         )
-        # El DEFAULT con el que PostgreSQL guarda una secuencia lleva el schema si no está en el search_path
-        s_default = unqualify(default_text(s_col, s_engine, split_on_update=both), s_schema if both else None, s_engine)
-        t_default = unqualify(default_text(t_col, t_engine, split_on_update=both), t_schema if both else None, t_engine)
+        s_default, t_default = (default_text(s_col, columns.source.engine), default_text(t_col, columns.target.engine))
+        if both:
+            # El DEFAULT con el que PostgreSQL guarda una secuencia lleva el schema si no está en el search_path
+            s_default, t_default = (
+                side.written(default_text(col, side.engine, split_on_update=True))
+                for col, side in ((s_col, columns.source), (t_col, columns.target))
+            )
+        default_differs = columns.source.bare(s_default) != columns.target.bare(t_default)
         # Lo que está en los dos lados pero el catálogo no deja leer en alguno: no se sabe si es igual (10.4.0)
         unread_default = bool(s_default and t_default) and (is_unread(s_default) or is_unread(t_default))
         unread_generated = bool(s_generated and t_generated) and (is_unread(s_generated) or is_unread(t_generated))
@@ -702,7 +709,7 @@ class SchemaComparator:
         values: list[tuple[str, str, str, bool]] = [
             ("type", s_type, t_type, s_type != t_type),
             ("nullable", str(s_col.get("nullable", True)), str(t_col.get("nullable", True)), False),
-            ("default", s_default, t_default, not unread_default and s_default != t_default),
+            ("default", s_default, t_default, not unread_default and default_differs),
             ("generated", s_generated, t_generated, generated_differs),
         ]
         values[1] = (*values[1][:3], values[1][1] != values[1][2])

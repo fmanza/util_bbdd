@@ -11,7 +11,7 @@ from sqlalchemy.pool import QueuePool
 
 from ..metadata.model import Kind
 from ..metadata.visibility import COMPLETE, SchemaVisibility
-from ._columns import engine_name
+from ._columns import engine_name, unqualify
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping
@@ -40,6 +40,9 @@ class Side:
     details: SchemaSnapshot | None = None
     sees: SchemaVisibility = COMPLETE
     engine: str = field(init=False)
+    #: SQL Server: schema con el que se escribe lo que lleva el propio, porque una función exige nombre de dos partes y
+    #: ``SCHEMABINDING``, todos; vacío, el propio se quita (10.7.0).
+    write_as: str = ""
 
     def __post_init__(self) -> None:
         self.engine = engine_name(self.inspector)
@@ -57,6 +60,14 @@ class Side:
         if not isinstance(info, tuple):
             return ()
         return tuple(info[: 1 if self.engine == "postgresql" else 2])
+
+    def written(self, definition: str) -> str:
+        """``definition`` como va en el script: sin el schema propio o con el del destino."""
+        return unqualify(definition, self.own_schema, self.engine, self.write_as)
+
+    def bare(self, definition: str) -> str:
+        """``definition``, ya escrita, sin schema: el mismo objeto con y sin él no es una diferencia."""
+        return unqualify(definition, self.write_as, self.engine)
 
     def has(self, kind: Kind) -> bool:
         """Si se han leído los detalles de ``kind``."""

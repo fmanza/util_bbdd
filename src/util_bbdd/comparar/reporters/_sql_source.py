@@ -63,6 +63,8 @@ class SourceSchema:
         self.source: Side | None = None
         #: Motor del origen; vacío si no se sabe.
         self.engine: str = ""
+        #: SQL Server: schema del destino, que sustituye al del origen; vacío, el del origen se quita.
+        self._write_as: str = ""
         #: Tablas cuyas expresiones pueden diferir solo por la versión del motor: sus cambios van comentados.
         self._review_tables: frozenset[str] = frozenset()
 
@@ -74,6 +76,9 @@ class SourceSchema:
         self.col_error_cache = {}
         self.source = Side(self.source_inspector, self._source_schema) if self.source_inspector else None
         self.engine = diff.source_engine or (self.source.engine if self.source else "")
+        self._write_as = diff.target_schema if self.same_engine and self.engine == "sqlserver" else ""
+        if self.source is not None:
+            self.source.write_as = self._write_as
         self._review_tables = frozenset(
             n.object_name for n in diff.not_compared if n.code == "EXPRESSIONS_OTHER_VERSION"
         )
@@ -222,6 +227,7 @@ class SourceSchema:
             source.engine,
             schema=source.own_schema,
             check=column_checks(source, table, names).get(col["name"].lower()),
+            to=source.write_as,
         )
         if self.same_engine:
             return definition, []
@@ -258,6 +264,9 @@ class SourceSchema:
         return self.same_engine and table not in self._review_tables
 
     def original(self, raw_ddl: str) -> str:
-        """Definición del origen para el script: la original, sin ``DEFINER`` ni el nombre del schema origen (C-5)."""
+        """Definición del origen para el script: la original, sin ``DEFINER`` ni el nombre del schema origen (C-5).
+
+        En SQL Server, el schema origen se cambia por el del destino.
+        """
         schema = self.source.own_schema if self.source else self._source_schema
-        return unqualify(DdlNormalizer.strip_definer(raw_ddl, self.engine), schema, self.engine)
+        return unqualify(DdlNormalizer.strip_definer(raw_ddl, self.engine), schema, self.engine, self._write_as)

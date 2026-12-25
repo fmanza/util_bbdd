@@ -242,6 +242,9 @@ class SchemaDiff:
     target_engine: str = ""
     #: Lo que no se ha podido comparar y por qué; no cuenta como diferencia (9.8.0).
     not_compared: tuple[NotCompared, ...] = ()
+    #: Schema del destino; vacío si no se sabe. El script de SQL Server lo escribe donde el motor exige un nombre de dos
+    #: partes (10.7.0).
+    target_schema: str = ""
 
     #: Identificador y versión del formato de :meth:`to_dict`. La versión sube solo si un lector de la anterior dejaría
     #: de entenderlo (campo renombrado o quitado, valor con otro significado); añadir un campo opcional no la sube.

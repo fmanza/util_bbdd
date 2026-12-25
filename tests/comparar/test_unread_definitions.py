@@ -33,13 +33,16 @@ from util_bbdd.comparar._indexes import index_info
 from util_bbdd.comparar._sides import Side
 from util_bbdd.comparar.comparator import _TableColumns
 from util_bbdd.comparar.reporters import SqlDiffReporter
-from util_bbdd.metadata.model import UNKNOWN_EXPRESSION as UNREAD, CheckMeta, IndexMeta
+from util_bbdd.metadata.model import UNKNOWN_EXPRESSION as UNREAD, CheckMeta, IndexMeta, Kind, SchemaSnapshot
 
 pytestmark = pytest.mark.unit
 
 
 def _side(*checks: CheckMeta, engine: str = "sqlserver") -> Side:
-    return cast(Side, SimpleNamespace(engine=engine, own_schema="dbo", checks=lambda _table: checks))
+    dialect = SimpleNamespace(name={"sqlserver": "mssql"}.get(engine, engine))
+    side = Side(cast(Any, SimpleNamespace(dialect=dialect, default_schema_name="dbo")), None)
+    side.details = SchemaSnapshot(engine, "dbo", {Kind.CHECKS: checks})
+    return side
 
 
 def test_the_mark_inside_a_literal_is_user_text() -> None:
@@ -298,7 +301,7 @@ def test_new_table_that_references_an_unread_one_is_commented_out(
     ],
 )
 def test_views_and_routines_that_use_an_unread_column_are_kept(tmp_path: Path, body: str, executed: bool) -> None:
-    """Quitarlas para crearlas otra vez fallaría a medias: se quedarían sin ellas."""
+    """La columna de la que dependen no está en el destino: crearlas fallaría."""
     view = ViewDiff("vw", "modified", f"-- mi vista\nCREATE VIEW vw AS\n{body}", "CREATE VIEW vw AS SELECT 1 x")
     routine = RoutineDiff(
         "p", "PROCEDURE", "modified", f"CREATE PROCEDURE p AS\n{body}", "CREATE PROCEDURE p AS SELECT 1"
@@ -309,7 +312,7 @@ def test_views_and_routines_that_use_an_unread_column_are_kept(tmp_path: Path, b
     SqlDiffReporter(dialect="sqlserver").render(diff, output)
     script = output.read_text(encoding="utf-8")
     lines = [line for line in script.splitlines() if not line.startswith("--")]
-    for text in ("DROP VIEW", "DROP PROCEDURE", "CREATE VIEW", "CREATE PROCEDURE", body):
+    for text in ("CREATE OR ALTER VIEW", "CREATE OR ALTER PROCEDURE", body):
         assert text in script
         assert any(text in line for line in lines) is executed, text
 

@@ -42,7 +42,7 @@ def engine_name(inspector: object) -> str:
     return _ENGINE_OF_DIALECT.get(name, name)
 
 
-def unqualify(definition: str, schema: str | None, engine: str) -> str:
+def unqualify(definition: str, schema: str | None, engine: str, to: str = "") -> str:
     """Quita el prefijo del propio schema (``s.``, ``"s".``, ``[s].``, `` `s`. ``).
 
     ``pg_get_functiondef``, ``OBJECT_DEFINITION`` y otros guardan el nombre calificado del objeto: sin esto, la misma
@@ -50,14 +50,23 @@ def unqualify(definition: str, schema: str | None, engine: str) -> str:
 
     Los literales y los comentarios no cambian, salvo el nombre de ``nextval('s.seq'::regclass)`` de PostgreSQL. Tras un
     punto no es un schema propio (``otra_base.s.t``, ``t.s.campo``) y tampoco se toca (10.7.0).
+
+    Args:
+        definition: Definición, expresión o tipo tal como lo da el catálogo.
+        schema: Schema propio; sin él no se cambia nada.
+        engine: Motor de ``definition``.
+        to: Schema que se escribe en lugar del propio, con la sintaxis de SQL Server; vacío, se quita.
     """
     if not schema or not definition:
         return definition
     name = re.escape(schema)
-    prefix = re.compile(rf'(?<![\w$#"\]`])(?:"{name}"|\[{name}\]|`{name}`|{name})\s*\.\s*(?=["\[`\w])', re.IGNORECASE)
+    double, bracket = re.escape(schema.replace('"', '""')), re.escape(schema.replace("]", "]]"))
+    own = rf'(?:"{double}"|\[{bracket}\]|`{name}`|{name})'
+    prefix = re.compile(rf'(?<![\w$#@"\]`]){own}\s*\.\s*(?=["\[`\w])', re.IGNORECASE)
+    written = f"[{to.replace(']', ']]')}]." if to else ""
 
     def strip(code: str) -> str:
-        return prefix.sub(lambda m: m[0] if code[: m.start()].rstrip().endswith(".") else "", code)
+        return prefix.sub(lambda m: m[0] if code[: m.start()].rstrip().endswith(".") else written, code)
 
     def strip_object_name(token: re.Match[str]) -> str:
         if token[0].startswith("'") and _NAMES_OBJECT.match(token.string, token.end()):
@@ -101,12 +110,12 @@ def type_text(col: Mapping[str, Any], meta: ColumnMeta | None, engine: str, sche
     return unqualify(meta.data_type, schema, engine) + _collation(col, meta, engine)
 
 
-def generated_text(col: Mapping[str, Any], schema: str | None, engine: str) -> str | None:
+def generated_text(col: Mapping[str, Any], schema: str | None, engine: str, to: str = "") -> str | None:
     """``(expresión) STORED|VIRTUAL|PERSISTED`` de una columna calculada; ``None`` si no lo es."""
     computed = col.get("computed")
     if not isinstance(computed, dict):
         return None
-    expression = unqualify(str(computed.get("sqltext", "")), schema, engine)
+    expression = unqualify(str(computed.get("sqltext", "")), schema, engine, to)
     return f"({expression}) {'STORED' if computed.get('persisted') else 'VIRTUAL'}"
 
 
@@ -129,11 +138,15 @@ def column_definition(
     *,
     schema: str | None = None,
     check: str | None = None,
+    to: str = "",
 ) -> ColumnDefinition:
-    """Definición completa de una columna leída con el ``Inspector`` (``col``) y el catálogo (``meta``)."""
+    """Definición completa de una columna leída con el ``Inspector`` (``col``) y el catálogo (``meta``).
+
+    ``to``: ver :func:`unqualify`.
+    """
     identity: Any = col.get("identity")
     identity = identity if isinstance(identity, dict) else None
-    default = unqualify(default_text(col, engine, split_on_update=meta is not None), schema, engine).strip()
+    default = unqualify(default_text(col, engine, split_on_update=meta is not None), schema, engine, to).strip()
     column_type = type_text(col, meta, engine, schema)
     kind = meta.identity if meta else None
     if engine == "postgresql" and default.lower().startswith("nextval(") and column_type in _SERIAL:
@@ -149,7 +162,7 @@ def column_definition(
         identity=kind,
         identity_start=_int(identity, "start"),
         identity_increment=_int(identity, "increment"),
-        generated=generated_text(col, schema, engine),
+        generated=generated_text(col, schema, engine, to),
         on_update=meta.on_update if meta else None,
         extra=meta.extra if meta else None,
         check=check,

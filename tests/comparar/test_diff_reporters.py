@@ -1758,14 +1758,14 @@ class TestSqlDiffReporterViewNormalization:
         assert "CREATE OR REPLACE VIEW" in content
         assert "DEFINER" not in content
 
-    def test_modified_view_sqlserver_uses_drop_go_create(self, tmp_path: Path) -> None:
+    def test_modified_view_sqlserver_is_altered_without_dropping_it(self, tmp_path: Path) -> None:
+        """Si la sentencia falla, la vista del destino sigue como estaba (10.7.0)."""
         diff = self._view_diff("modified", source_def="CREATE VIEW orders_view AS SELECT id FROM orders")
         output = tmp_path / "diff.sql"
         SqlDiffReporter(dialect="sqlserver").render(diff, output)
         content = output.read_text(encoding="utf-8")
-        assert "DROP VIEW" in content
-        assert "GO" in content
-        assert "CREATE VIEW orders_view" in content
+        assert "DROP VIEW" not in content
+        assert "GO\nCREATE OR ALTER VIEW orders_view" in content
 
     def test_modified_view_oracle_force_stripped(self, tmp_path: Path) -> None:
         oracle_ddl = "CREATE OR REPLACE FORCE VIEW orders_view AS SELECT id FROM orders"
