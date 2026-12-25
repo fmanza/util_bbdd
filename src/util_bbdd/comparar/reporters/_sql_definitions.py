@@ -53,8 +53,14 @@ class DefinitionSql:
     def render_view_diffs(self, view_diffs: tuple[ViewDiff, ...]) -> list[str]:
         lines: list[str] = []
         for vd in view_diffs:
-            lines.extend(self._render_single_view_diff(vd))
+            lines.extend(self._usable(vd.view_name, vd.source_definition, self._render_single_view_diff(vd)))
         return lines
+
+    def _usable(self, name: str, definition: str, lines: list[str]) -> list[str]:
+        """``lines``, comentadas si la definición usa una tabla o columna que el script no crea: se perdería la actual."""
+        if not self._sql.definition_uses_unread(definition):
+            return lines
+        return [*self._sql.comment_dependent(name, lines), ""]
 
     def _render_single_view_diff(self, vd: ViewDiff) -> list[str]:
         drop_tpl: str = SqlSyntax.DROP_VIEW.get(self._sql.dialect, SqlSyntax.DROP_VIEW["generic"])
@@ -86,7 +92,7 @@ class DefinitionSql:
     def render_routine_diffs(self, routine_diffs: tuple[RoutineDiff, ...]) -> list[str]:
         lines: list[str] = []
         for rd in routine_diffs:
-            lines.extend(self._render_single_routine_diff(rd))
+            lines.extend(self._usable(rd.routine_name, rd.source_definition, self._render_single_routine_diff(rd)))
         return lines
 
     def _render_single_routine_diff(self, rd: RoutineDiff) -> list[str]:

@@ -24,6 +24,7 @@ El flujo de trabajo es idéntico al de otros motores origen: leer los metadatos 
 | Columnas IDENTITY detectadas en el catálogo | La detección de columnas IDENTITY usa el catálogo del sistema (`sys.*`) | Sin detección, la columna se genera sin autoincremento en el destino |
 | Vistas reescritas al destino | El SQL de las vistas se reescribe al dialecto destino con sqlglot (ver [reescritura de vistas](migrate_views.md)); sin sqlglot se emite sin traducir | Aviso de revisión por cada vista |
 | Definiciones completas | Vistas y rutinas se leen con `OBJECT_DEFINITION` (sin el límite de 4000 caracteres de `INFORMATION_SCHEMA.VIEW_DEFINITION`); una vista cifrada (`WITH ENCRYPTION`) o sin permiso `VIEW DEFINITION` no tiene definición | Aviso `VIEW_DEFINITION_UNAVAILABLE` y la vista no se emite |
+| DEFAULT, columnas calculadas, CHECK e índices filtrados sin permiso `VIEW DEFINITION` | SQL Server dice que existen, pero no su texto: no se pueden traducir | El plan avisa de cada uno (`DEFAULT_EXPRESSION_SKIPPED`, `GENERATED_COLUMN_FLATTENED`, `CHECK_SKIPPED`, `INDEX_PREDICATE_LOST`) y muestra `<expresión>`. Conviene leer el origen con un usuario que tenga ese permiso |
 | FKs circulares al final del script | Las dependencias circulares se emiten como `ALTER TABLE ADD CONSTRAINT` al final | El script completo es ejecutable en orden sin desactivar comprobaciones de FK |
 | Migración de una parte del schema (5.9.0) | Con un filtro de tablas por patrones (p. ej. `MVG_*`, sin distinguir mayúsculas) solo se migran las tablas y vistas que casan; los procedimientos y funciones se migran siempre | Si ninguna tabla casa, no se genera el plan. Una clave foránea hacia una tabla que queda fuera se crea al final del script con un aviso, y esa tabla debe existir ya en el destino |
 
@@ -51,7 +52,7 @@ flowchart TD
 
 **Stored procedures y funciones:** El módulo extrae el cuerpo T-SQL (`OBJECT_DEFINITION`) verbatim. La sintaxis T-SQL (variables `@`, `TOP`, `NOLOCK`, `GETDATE()`) no se traduce automáticamente. Va comentado en el script y `execute()` no lo envía (aviso `ROUTINE_PASSTHROUGH`): hay que adaptarlo y crearlo a mano.
 
-**Tipos geoespaciales:** `GEOGRAPHY` y `GEOMETRY` se mapean a tipos de texto con severidad ERROR en el plan de avisos, indicando que requieren revisión manual para conversión espacial.
+**Tipos geoespaciales:** `GEOGRAPHY` y `GEOMETRY` se crean como `GEOMETRY` en MariaDB, MySQL y PostgreSQL, y como `CLOB` en Oracle, siempre con un aviso. PostgreSQL necesita la extensión PostGIS (`CREATE EXTENSION postgis`): sin ella, la tabla no se crea. Hay que convertir los datos a mano. Hasta la 10.3.0 salían como texto, con un aviso de tipo desconocido.
 
 **Límites y exclusiones:**
 

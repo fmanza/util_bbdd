@@ -5,7 +5,8 @@ Solo vistas de catálogo ``sys.*`` (no ``INFORMATION_SCHEMA``: trunca ``VIEW_DEF
 baseline de la sesión 2026-10-03-metadata-centralization). El schema es el de la base de datos de la conexión.
 
 Definiciones de vistas y routines con ``OBJECT_DEFINITION`` (sentencia ``CREATE`` completa; ``NULL`` si está cifrada o
-sin permiso ``VIEW DEFINITION``). Comentarios: propiedad extendida ``MS_Description``.
+sin permiso ``VIEW DEFINITION``). Sin ese permiso, las demás expresiones salen como ``UNKNOWN_EXPRESSION``
+(``_definitions``). Comentarios: propiedad extendida ``MS_Description``.
 """
 
 from __future__ import annotations
@@ -32,6 +33,7 @@ from ..model import (
     UniqueMeta,
     ViewMeta,
 )
+from ._definitions import CHECK_TEXT, COMPUTED_OR_NULL, DEFAULT_OR_NULL, filter_or_null
 
 _ROUTINE_TYPES = {"P": "PROCEDURE", "PC": "PROCEDURE", "FN": "FUNCTION", "IF": "FUNCTION", "TF": "FUNCTION",
                   "FS": "FUNCTION", "FT": "FUNCTION"}  # fmt: skip
@@ -77,9 +79,9 @@ _SQL: dict[Kind, tuple[str, str | None]] = {
     ),
     Kind.COLUMNS: (
         "SELECT o.name, c.name, c.column_id, TYPE_NAME(c.user_type_id), TYPE_NAME(c.system_type_id), c.max_length, "
-        "c.precision, c.scale, c.is_nullable, dc.definition, CAST(ep.value AS NVARCHAR(4000)), "
+        f"c.precision, c.scale, c.is_nullable, {DEFAULT_OR_NULL}, CAST(ep.value AS NVARCHAR(4000)), "
         "CASE WHEN c.collation_name <> CAST(DATABASEPROPERTYEX(DB_NAME(), 'Collation') AS sysname) "
-        "THEN c.collation_name END, c.is_identity, cc.definition "
+        f"THEN c.collation_name END, c.is_identity, {COMPUTED_OR_NULL} "
         "FROM sys.columns c "
         "JOIN sys.objects o ON o.object_id = c.object_id AND o.type IN ('U', 'V') AND o.is_ms_shipped = 0 "
         "JOIN sys.schemas s ON s.schema_id = o.schema_id "
@@ -92,7 +94,7 @@ _SQL: dict[Kind, tuple[str, str | None]] = {
     Kind.PRIMARY_KEYS: (_key_constraints_sql("PK"), _T_NAME),
     Kind.UNIQUES: (_key_constraints_sql("UQ"), _T_NAME),
     Kind.CHECKS: (
-        "SELECT t.name, ck.name, ck.definition FROM sys.check_constraints ck "
+        f"SELECT t.name, ck.name, {CHECK_TEXT} FROM sys.check_constraints ck "
         "JOIN sys.tables t ON t.object_id = ck.parent_object_id "
         "JOIN sys.schemas s ON s.schema_id = t.schema_id "
         "WHERE s.name = :schema{filter} ORDER BY t.name, ck.name",
@@ -113,7 +115,7 @@ _SQL: dict[Kind, tuple[str, str | None]] = {
         _T_NAME,
     ),
     Kind.INDEXES: (
-        "SELECT t.name, i.name, i.is_unique, i.is_primary_key, i.type_desc, i.filter_definition, c.name, "
+        f"SELECT t.name, i.name, i.is_unique, i.is_primary_key, i.type_desc, {filter_or_null('i')}, c.name, "
         "ic.key_ordinal, ic.is_descending_key, ic.is_included_column "
         "FROM sys.indexes i "
         "JOIN sys.tables t ON t.object_id = i.object_id "
@@ -250,8 +252,10 @@ class SQLServerCatalog(SchemaObjectsParser):
         for r in rows:
             # Longitud, precisión y escala según el tipo de sistema: un tipo alias (CREATE TYPE … FROM varchar(10))
             # tiene la del tipo en que se basa, y se declara por su nombre
-            data_type, length, precision, scale = _type(str(r[4]), r[5], r[6], r[7])
-            if str(r[3]) != str(r[4]):
+            # Los tipos CLR (geography, geometry, hierarchyid) no tienen tipo de sistema: TYPE_NAME da NULL
+            base_type = str(r[4] or r[3])
+            data_type, length, precision, scale = _type(base_type, r[5], r[6], r[7])
+            if str(r[3]) != base_type:
                 data_type = str(r[3])
             computed = _text(r[13])
             out.append(
@@ -260,7 +264,7 @@ class SQLServerCatalog(SchemaObjectsParser):
                     name=str(r[1]),
                     ordinal=int(r[2]),
                     data_type=data_type,
-                    base_type=str(r[4]),
+                    base_type=base_type,
                     nullable=bool(r[8]),
                     length=length,
                     precision=precision,

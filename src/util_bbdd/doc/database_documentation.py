@@ -53,7 +53,8 @@ class DatabaseDocumentation:
     Args:
         db_manager: Fuente de metadatos (``DocumentationSourcePort``), normalmente un ``SyncDatabaseManager``.
         directorio_salida: Directorio de salida. Cada generación crea en él una carpeta con una subcarpeta por formato.
-        fichero_salida: Nombre base de la salida (sin extensión). Si es None, se genera automático como
+        fichero_salida: Nombre base de la salida. Se le quita la extensión si es ``.docx``, ``.xlsx``, ``.html`` o
+            ``.md``; cualquier otro punto es parte del nombre. Si es None, se genera automático como
             ``<base de datos>-<fecha_hora>``, único por generación (con sufijo ``-2``, ``-3``… si coincide en el mismo
             segundo) o, con ``batch_window_seconds`` > 0, reutilizado por las generaciones lanzadas dentro de la
             ventana para agruparlas en la misma carpeta.

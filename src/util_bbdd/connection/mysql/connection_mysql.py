@@ -55,13 +55,24 @@ def build_ssl_context(options: dict[str, Any]) -> ssl.SSLContext:
     return ctx
 
 
+#: «Sin límite» al conectar: PyMySQL no admite ``None`` y el sistema, como mucho, 2**31 - 1 ms (unos 24 días).
+_PYMYSQL_MAX_CONNECT_TIMEOUT: int = 2_147_483
+
+
 def build_pymysql_connect_kwargs(driver_kwargs: dict[str, Any]) -> dict[str, Any]:
     """Traduce los kwargs de ``MySQLConnectionConfig`` al contrato de ``pymysql.connect``.
 
     Los parámetros TLS van agrupados en ``ssl`` (ver :func:`pop_mysql_ssl_options`); el resto de claves coincide con
-    la firma de PyMySQL.
+    la firma de PyMySQL. Un tiempo a 0 es «sin límite», como en los demás motores: PyMySQL rechaza el 0.
     """
     kwargs: dict[str, Any] = dict(driver_kwargs)
+    for name, unlimited in (
+        ("connect_timeout", _PYMYSQL_MAX_CONNECT_TIMEOUT),
+        ("read_timeout", None),
+        ("write_timeout", None),
+    ):
+        if kwargs.get(name) == 0:
+            kwargs[name] = unlimited
     options: dict[str, Any] = pop_mysql_ssl_options(kwargs)
     if options:
         kwargs["ssl"] = options

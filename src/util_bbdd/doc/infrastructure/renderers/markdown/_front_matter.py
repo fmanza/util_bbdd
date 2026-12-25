@@ -15,6 +15,7 @@ from collections.abc import Collection
 from typing import Any, Protocol
 
 from .....metadata.model import ColumnMeta, IndexMeta, Kind, RoutineMeta, SchemaSnapshot, ViewMeta
+from ....application.use_cases.catalog_rows import routines_by_shown_name
 
 #: Tipos de objeto que el registro necesita del snapshot
 RECORD_KINDS: frozenset[Kind] = frozenset(
@@ -87,9 +88,7 @@ class ObjectRecords:
             table: sorted(names, key=str.casefold) for table, names in children.items()
         }
         self._views: dict[str, ViewMeta] = {view.name.lower(): view for view in snapshot.views()}
-        self._routines: dict[tuple[str, str], list[RoutineMeta]] = {}
-        for routine in snapshot.routines():
-            self._routines.setdefault((routine.routine_type.upper(), routine.name.lower()), []).append(routine)
+        self._routines: dict[tuple[str, str], list[RoutineMeta]] = routines_by_shown_name(snapshot.routines())
 
     def referencing_tables(self, name: str) -> list[str]:
         """Tablas con alguna FK que apunta a ``name`` (sección «Referenciada por», 5.5.0), por nombre."""
@@ -190,11 +189,11 @@ class ObjectRecords:
         return _with_hash(record)
 
     def routine(self, name: str, routine_type: str, comment: str) -> dict[str, Any]:
-        """Registro de una rutina (``kind`` = tipo en minúsculas): firmas y hash de las definiciones.
+        """Registro de una rutina (``kind`` = tipo en minúsculas): firma y hash de su definición.
 
-        Las sobrecargas (mismo tipo y nombre) se reúnen en un registro, como su página.
+        ``name`` es el nombre que se muestra: cada sobrecarga (``f(a integer)``) tiene su registro, como su página.
         """
-        overloads = sorted(self._routines.get((routine_type.upper(), name.lower()), []), key=lambda r: r.signature)
+        overloads = sorted(self._routines.get((name, routine_type.upper()), []), key=lambda r: r.signature)
         record = self._base(routine_type.lower(), name, comment)
         record |= {
             "signatures": [r.signature for r in overloads],

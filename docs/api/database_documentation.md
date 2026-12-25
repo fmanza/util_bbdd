@@ -52,7 +52,7 @@ validate_trace_map`). Desde
 |---|---|---|---|
 | `db_manager` | `DocumentationSourcePort` | Fuente de metadatos y consultas, normalmente un `SyncDatabaseManager` con conexión activa | No puede ser `None`; debe cumplir el puerto (`doc/application/ports.py`), incluido `get_schema_metadata()`: el catálogo se lee por lotes, una consulta por tipo de objeto (`doc.application.use_cases.catalog_rows`); no soporta `AsyncDatabaseManager` |
 | `directorio_salida` | `Path` | Directorio base donde escribir ficheros | Se crean subdirectorios por ejecución y formato |
-| `fichero_salida` | `Path \| None` | Nombre base sin extensión | `None` genera automáticamente con timestamp y clave de BD: uno por generación (con sufijo `-2`, `-3`… si coincide el segundo) o, con `batch_window_seconds` > 0, reutilizado por las generaciones seguidas dentro de la ventana |
+| `fichero_salida` | `Path \| None` | Nombre base. Si termina en `.docx`, `.xlsx`, `.html` o `.md`, se quita; cualquier otro punto es parte del nombre (`informe v1.2`) | `None` genera automáticamente con timestamp y clave de BD: uno por generación (con sufijo `-2`, `-3`… si coincide el segundo) o, con `batch_window_seconds` > 0, reutilizado por las generaciones seguidas dentro de la ventana |
 | `imprimir` | `dict[str, Any] \| None` | Configuración de secciones, estilos y grafos: qué se documenta, con qué plantilla y estilo, y cómo se dibujan los diagramas. Referencia completa en [Configuración de `imprimir`](#configuracion-de-imprimir) | `None` usa los valores por defecto (todas las secciones desactivadas) |
 | `formatos` | `list[str] \| None` | `["word"]`, `["excel"]`, `["html"]`, `["markdown"]` (alias `"md"`, desde 5.3.0) o combinaciones | `None` usa `["word"]`; valores inválidos lanzan `DocumentationConfigError` |
 | `headers_file` | `Path \| None` | JSON de cabeceras: `{"headers": {"COLUMNAS": {"base": [...]}, ...}}` | Desde 0.41.0 solo `base` por sección (las cabeceras son iguales en todos los motores). `None` (default desde 5.10.0) usa las del idioma de `locale`; uno explícito se usa en cualquier idioma |
@@ -373,7 +373,8 @@ generación continúa con el aviso.
 
 - `generate()` retorna un `DocumentationResult`: `outputs` (ruta de cada formato), `tables`, `views` y `routines`
   (los documentados, tras `filtro`) y `frontier` (5.5.0: tablas de la frontera del filtro; vacío sin filtro).
-- Los ficheros se escriben en `directorio_salida/<fichero_salida>/<FORMATO>/`.
+- Los ficheros se escriben en `directorio_salida/<fichero_salida>/<FORMATO>/`. Hasta la 10.3.0, un nombre con punto se
+  cortaba: `informe v1.2` escribía en `informe v1/`, y las bases `ventas.2023` y `ventas.2024`, en la misma carpeta.
 - **Word** → fichero `.docx` bajo `WORD/`.
 - **Excel** → fichero `.xlsx` bajo `EXCEL/`.
 - **HTML** → sitio HTML bajo `HTML/`.

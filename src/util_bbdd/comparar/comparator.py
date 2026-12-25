@@ -22,10 +22,10 @@ from ..metadata.reflection import (
     view_names,
 )
 from ..progress import CancellationToken, ProgressCallback, ProgressReporter
-from ._columns import column_definition, default_text, generated_text, same_type, type_text, unqualify
+from ._columns import column_definition, default_text, generated_text, is_unread, same_type, type_text, unqualify
 from ._constraints import column_checks, compare_checks, compare_primary_key_order
 from ._ddl import DdlNormalizer
-from ._indexes import IndexInfo, index_info
+from ._indexes import IndexInfo, index_info, predicate_unread
 from ._labels import build_label, build_short_label
 from ._matching import (
     case_insensitive_key_map,
@@ -434,9 +434,10 @@ class SchemaComparator:
         col_diffs = self._compare_columns(columns, source_cols, target_cols, source_pk, target_pk, notes)
         constraint_diffs = compare_primary_key_order(src_table, source_pk, target_pk)
         if source.has(Kind.CHECKS) and target.has(Kind.CHECKS):
-            check_diffs, unread = compare_checks(source, target, src_table, tgt_table, names)
+            check_diffs, other_engine, unread = compare_checks(source, target, src_table, tgt_table, names)
             constraint_diffs += check_diffs
-            if unread:
+            notes.extend(NotCompared("DEFINITION_UNAVAILABLE", f"{src_table}.{name}") for name in unread)
+            if other_engine:
                 self._note_expressions(source, target, src_table, notes)
         idx_diffs: tuple[IndexDiff, ...] = ()
         fk_diffs: tuple[ForeignKeyDiff, ...] = ()
@@ -448,6 +449,7 @@ class SchemaComparator:
                 src_table,
                 tgt_table,
                 same_engine=columns.same_engine,
+                notes=notes,
             )
         if include_foreign_keys:
             fk_diffs = self._compare_foreign_keys(
@@ -634,18 +636,26 @@ class SchemaComparator:
         # El DEFAULT con el que PostgreSQL guarda una secuencia lleva el schema si no está en el search_path
         s_default = unqualify(default_text(s_col, split_on_update=both), s_schema if both else None)
         t_default = unqualify(default_text(t_col, split_on_update=both), t_schema if both else None)
+        # Lo que está en los dos lados pero el catálogo no deja leer en alguno: no se sabe si es igual (10.4.0)
+        unread_default = bool(s_default and t_default) and (is_unread(s_default) or is_unread(t_default))
+        unread_generated = bool(s_generated and t_generated) and (is_unread(s_generated) or is_unread(t_generated))
+        generated_differs = (
+            columns.same_engine and s_generated.rpartition(" ")[2] != t_generated.rpartition(" ")[2]
+            if unread_generated
+            else columns.expressions_differ(s_generated, t_generated)
+        )
         values: list[tuple[str, str, str, bool]] = [
             ("type", s_type, t_type, s_type != t_type),
             ("nullable", str(s_col.get("nullable", True)), str(t_col.get("nullable", True)), False),
-            ("default", s_default, t_default, s_default != t_default),
-            ("generated", s_generated, t_generated, columns.expressions_differ(s_generated, t_generated)),
+            ("default", s_default, t_default, not unread_default and s_default != t_default),
+            ("generated", s_generated, t_generated, generated_differs),
         ]
         values[1] = (*values[1][:3], values[1][1] != values[1][2])
         if both and columns.same_engine:
             s_update, t_update = cast("ColumnMeta", s_meta).on_update or "", cast("ColumnMeta", t_meta).on_update or ""
             values.append(("on_update", s_update, t_update, s_update.lower() != t_update.lower()))
-        if any(text.startswith("()") for text in (s_generated, t_generated)):
-            # SQLite: SQLAlchemy no da la expresión de una columna calculada escrita sin GENERATED ALWAYS
+        if unread_default or unread_generated or any(text.startswith("()") for text in (s_generated, t_generated)):
+            # «()», SQLite: SQLAlchemy no da la expresión de una columna calculada escrita sin GENERATED ALWAYS
             notes.append(NotCompared("DEFINITION_UNAVAILABLE", f"{columns.table}.{name}"))
         elif s_generated and t_generated and not columns.same_engine:
             self._note_expressions(columns.source, columns.target, columns.table, notes)
@@ -685,6 +695,7 @@ class SchemaComparator:
         tgt_table: str,
         *,
         same_engine: bool,
+        notes: list[NotCompared],
     ) -> tuple[IndexDiff, ...]:
         # Comparación case-insensitive del nombre del índice (igual que tablas/columnas)
         # para soportar motores con convenciones de case distintas.
@@ -719,12 +730,15 @@ class SchemaComparator:
         diffs.extend(
             self._index_diff(None, target_map[key], src_table) for key in only_target if key not in matched_target
         )
-        diffs.extend(
-            self._index_diff(source_map[key], target_map[key], src_table)
-            for key in sorted(source_map.keys() & target_map.keys())
+        for key in sorted(source_map.keys() & target_map.keys()):
+            s, t = source_map[key], target_map[key]
             # Columnas case-insensitive (Oracle "ID" frente a PostgreSQL "id"); el diff conserva los nombres reales.
-            if key_of(source_map[key]) != key_of(target_map[key])
-        )
+            differs = key_of(s) != key_of(t)
+            if same_engine and predicate_unread(s, t):
+                notes.append(NotCompared("DEFINITION_UNAVAILABLE", f"{src_table}.{s.name}"))
+                differs = s.same_engine_key(with_predicate=False) != t.same_engine_key(with_predicate=False)
+            if differs:
+                diffs.append(self._index_diff(s, t, src_table))
         return tuple(diffs)
 
     @staticmethod
@@ -941,7 +955,7 @@ class SchemaComparator:
             view_name = source_views[key]
             source_def_cmp: str = source_defs[view_name]
             target_def_cmp: str = target_defs[target_views[key]]
-            if not source_def_cmp and not target_def_cmp:
+            if not source_def_cmp or not target_def_cmp:
                 notes.append(NotCompared("DEFINITION_UNAVAILABLE", view_name))
             elif self._definitions_differ(source, target, source_def_cmp, target_def_cmp):
                 diffs.append(
@@ -1033,7 +1047,7 @@ class SchemaComparator:
             s_r: dict[str, str] = source_map[key]
             t_r: dict[str, str] = target_map[key]
             s_ddl, t_ddl = s_r.get("definition", ""), t_r.get("definition", "")
-            if not s_ddl and not t_ddl:
+            if not s_ddl or not t_ddl:
                 notes.append(NotCompared("DEFINITION_UNAVAILABLE", s_r["name"]))
             elif self._definitions_differ(source, target, s_ddl, t_ddl):
                 diffs.append(

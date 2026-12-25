@@ -109,3 +109,44 @@ def test_async_executor_ends_only_its_own_transaction(before: bool, rollbacks: i
 
     assert rows == [(1,)]
     assert connection.rollbacks == rollbacks
+
+
+class _AsyncLob:
+    """LOB de Oracle en modo async: ``read()`` es una corrutina y necesita el cursor abierto."""
+
+    def __init__(self, text: str, cursor_state: dict[str, bool]) -> None:
+        self._text = text
+        self._cursor_state = cursor_state
+
+    async def read(self) -> str:
+        if not self._cursor_state["open"]:
+            raise RuntimeError("LOB leído con el cursor cerrado")
+        return self._text
+
+
+_AsyncLob.__module__ = "oracledb.lob"  # el ejecutor reconoce los LOB por el módulo del driver
+
+
+def test_async_executor_awaits_oracle_lobs() -> None:
+    """COR-01: el texto del LOB, no ``<coroutine object AsyncLOB.read …>``."""
+    state = {"open": True}
+    connection = _Connection(False)
+    cursor = connection.cursor()
+
+    async def close() -> None:
+        state["open"] = False
+
+    cursor.fetchall = lambda: [("T1", _AsyncLob("CREATE TABLE T1", state)), ("T2", None)]
+    cursor.close = close
+    connection.cursor = lambda: cursor  # type: ignore[method-assign]
+
+    async def provider() -> Any:
+        return connection
+
+    async def releaser(_c: Any) -> None:
+        return None
+
+    rows = asyncio.run(AsyncManagerCatalogExecutor(provider, releaser).fetch_all("SELECT 1", {}))
+
+    assert rows == [("T1", "CREATE TABLE T1"), ("T2", None)]
+    assert state == {"open": False}

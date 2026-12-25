@@ -6,6 +6,7 @@ import importlib
 import logging
 import sys
 import threading
+import time
 import types
 
 from queue import LifoQueue
@@ -208,3 +209,97 @@ def test_database_manager_close_propagates_errors_and_attempts_all_resources() -
     assert manager.cursor is None
     assert manager._connection is None
     assert fake_pool.called_with == (0.1, False)
+
+
+class _BusyOraclePool:
+    """Como el pool de python-oracledb: sin ``force`` no se cierra mientras haya conexiones prestadas."""
+
+    def __init__(self) -> None:
+        self.busy = True
+        self.open = True
+
+    def close(self, force: bool = False) -> None:
+        if not self.open:
+            raise RuntimeError("DPY-1002: connection pool is not open")
+        if self.busy and not force:
+            raise RuntimeError("DPY-1005: connection pool cannot be closed because connections are busy")
+        self.open = False
+
+
+def _oracle_manager(monkeypatch: pytest.MonkeyPatch, native: Any) -> SyncDatabaseManager:
+    pool = object.__new__(_import_oracle_pool_module(monkeypatch).PoolConnection)
+    pool.logger = logging.getLogger(__name__)
+    pool._closed = False
+    pool._close_timeout_seconds = 0.05
+    pool.pool = native
+    manager = object.__new__(SyncDatabaseManager)
+    manager.logger = logging.getLogger(__name__)
+    manager.db_type = "oracle"
+    manager._default_close_timeout_seconds = 0.05
+    manager.pool_connection = cast(ConnectionPoolProtocol, pool)
+    manager.cursor = None
+    manager._connection = None
+    return manager
+
+
+@pytest.mark.parametrize("force", [True, False])
+def test_oracle_close_can_be_repeated_after_it_fails(monkeypatch: pytest.MonkeyPatch, force: bool) -> None:
+    """Con conexiones prestadas el cierre falla; antes se soltaba el pool y repetirlo no hacía nada."""
+    native = _BusyOraclePool()
+    manager = _oracle_manager(monkeypatch, native)
+    with pytest.raises(DatabaseOperationError):
+        manager.close()
+    assert native.open and manager.pool_connection is not None
+
+    native.busy = force  # sin force, después de devolver las conexiones
+    manager.close(force=force)
+    assert not native.open
+    assert manager.pool_connection is None
+    manager.close()  # cerrado: no hace nada
+
+
+def test_oracle_close_repeated_after_a_timeout_that_ended_closing(monkeypatch: pytest.MonkeyPatch) -> None:
+    native = _BusyOraclePool()
+    blocked = _BlockingOracleClose()
+    manager = _oracle_manager(monkeypatch, blocked)
+    pool = cast(Any, manager.pool_connection)
+    with pytest.raises(DatabaseOperationError):
+        manager.close()
+    native.open = False
+    pool.pool = native
+    manager.close()
+    assert manager.pool_connection is None
+
+
+def test_oracle_forced_close_that_fails_is_not_repeated(monkeypatch: pytest.MonkeyPatch) -> None:
+    class _Broken:
+        def close(self, force: bool = False) -> None:
+            raise RuntimeError("DPY-4011: the database or network closed the connection")
+
+    manager = _oracle_manager(monkeypatch, _Broken())
+    with pytest.raises(DatabaseOperationError):
+        manager.close(force=True)
+    assert manager.pool_connection is None
+
+
+class _SlowOraclePool:
+    """El primer cierre agota su tiempo, pero termina antes de que empiece el forzado."""
+
+    def __init__(self) -> None:
+        self.closed = threading.Event()
+        self.calls = 0
+
+    def close(self, force: bool = False) -> None:
+        self.calls += 1
+        if self.calls == 1:
+            time.sleep(0.2)
+            self.closed.set()
+            return
+        assert self.closed.wait(5)
+        raise RuntimeError("DPY-1002: connection pool is not open")
+
+
+def test_oracle_forced_close_accepts_that_the_first_one_finished_late(monkeypatch: pytest.MonkeyPatch) -> None:
+    native = _SlowOraclePool()
+    _oracle_manager(monkeypatch, native).close(force=True)
+    assert native.calls == 2

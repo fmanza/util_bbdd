@@ -22,11 +22,13 @@ from typing import Any, Literal, cast
 from ....._core.exceptions import DocumentationConfigError
 from ....._core.i18n import Translator
 from ....._core.markdown import code_span
+from .....comparar._columns import is_unread
 from .....comparar.models import (
     ColumnDiff,
     CommentDiff,
     ForeignKeyDiff,
     IndexDiff,
+    NotCompared,
     RoutineDiff,
     SchemaDiff,
     TableDiff,
@@ -34,6 +36,7 @@ from .....comparar.models import (
 )
 from ....domain.table_filter import TableFilter
 from ._catalog import CATALOG_FORMAT, CATALOG_FORMAT_VERSION, CatalogEntry
+from ._front_matter import sha256_text
 from ._slugs import sort_key
 from ._text import admonition, md_link, md_table, md_text
 from ._trace import error_reason
@@ -240,13 +243,24 @@ def build_changes(
         labels=(previous.label_in(tr), tr.t("doc_md.changes.label.current", database=database, schema=schema)),
     )
     table_diffs = _compare(before.get("table", {}), after.get("table", {}), _table_diff) if "table" in compared else []
+    hidden = _hidden_definitions(before.get("view", {}), after.get("view", {})) if "view" in compared else []
     view_diffs = _compare(before.get("view", {}), after.get("view", {}), _view_diff) if "view" in compared else []
+    view_diffs = [diff for diff in view_diffs if diff.view_name not in hidden]
+    unread = _unread_defaults(before.get("table", {}), after.get("table", {})) if "table" in compared else []
     routine_diffs: list[RoutineDiff] = []
+    not_comparable: list[str] = []
     other_kinds = sorted((set(before) | set(after)) - {"table", "view"})
     for kind in other_kinds:
         if kind in _SELECTION_KEY and kind not in compared:
             continue
-        for name, status in _statuses(before.get(kind, {}), after.get(kind, {})):
+        old_routines, new_routines = before.get(kind, {}), after.get(kind, {})
+        mixed = _mixed_routines(old_routines, new_routines)
+        not_comparable += mixed
+        unread_routines = _hidden_definitions(old_routines, new_routines)
+        hidden += unread_routines
+        for name, status in _statuses(old_routines, new_routines):
+            if name in mixed or name in unread_routines:
+                continue
             if kind in {"procedure", "function"}:
                 routine_type = cast(Literal["PROCEDURE", "FUNCTION"], kind.upper())
                 routine_diffs.append(RoutineDiff(routine_name=name, routine_type=routine_type, status=status))
@@ -258,7 +272,14 @@ def build_changes(
         table_diffs=tuple(table_diffs),
         view_diffs=tuple(view_diffs),
         routine_diffs=tuple(sorted(routine_diffs, key=lambda r: (sort_key(r.routine_name), r.routine_type))),
+        not_compared=tuple(NotCompared("DEFINITION_UNAVAILABLE", name) for name in [*unread, *hidden, *not_comparable]),
     )
+    if unread:
+        notices.append(tr.t("doc_md.changes.notice.defaults", names=", ".join(unread)))
+    if hidden:
+        notices.append(tr.t("doc_md.changes.notice.definitions", names=", ".join(hidden)))
+    if not_comparable:
+        notices.append(tr.t("doc_md.changes.notice.routines", names=", ".join(not_comparable)))
     changes.notices = notices
     return changes
 
@@ -271,6 +292,38 @@ def _by_kind(objects: list[dict[str, Any]]) -> dict[str, dict[str, dict[str, Any
     for obj in objects:
         grouped.setdefault(str(obj.get("kind")), {})[str(obj.get("name"))] = obj
     return grouped
+
+
+def _mixed_routines(before: dict[str, dict[str, Any]], after: dict[str, dict[str, Any]]) -> list[str]:
+    """Rutinas que el catálogo anterior no guardó por separado: no se sabe si han cambiado.
+
+    Hasta la 10.3.0, el registro de una sobrecarga no llevaba firmas, y el de dos rutinas con el mismo nombre salvo
+    mayúsculas llevaba las de las dos. Ahora cada una tiene las suyas.
+    """
+
+    def signatures(record: dict[str, Any]) -> int:
+        return len(record.get("signatures") or [])
+
+    return [
+        name
+        for name in sorted(set(before) & set(after), key=sort_key)
+        if signatures(before[name]) != 1 and signatures(before[name]) != signatures(after[name])
+    ]
+
+
+def _hidden_definitions(before: dict[str, dict[str, Any]], after: dict[str, dict[str, Any]]) -> list[str]:
+    """Vistas o rutinas que solo se distinguen en que una de las dos generaciones no pudo leer la definición."""
+    empty = {None, sha256_text("")}
+
+    def rest(record: dict[str, Any]) -> dict[str, Any]:
+        return {key: value for key, value in record.items() if key not in ("hash", "definition_hash", "path")}
+
+    return [
+        name
+        for name in sorted(set(before) & set(after), key=sort_key)
+        if (before[name].get("definition_hash") in empty) != (after[name].get("definition_hash") in empty)
+        and rest(before[name]) == rest(after[name])
+    ]
 
 
 def _statuses(before: dict[str, dict[str, Any]], after: dict[str, dict[str, Any]]) -> list[tuple[str, Status]]:
@@ -338,8 +391,31 @@ def _column_diffs(old: dict[str, Any], new: dict[str, Any]) -> list[ColumnDiff]:
             ("primary_key", str(key in old_pk), str(key in new_pk)),
             ("default", str(s.get("default") or ""), str(t.get("default") or "")),
         ]
+        if _default_unread(s, t):
+            pairs.pop()
         diffs += [ColumnDiff(str(t["name"]), attribute, a, b) for attribute, a, b in pairs if a != b]
     return diffs
+
+
+def _default_unread(old: dict[str, Any], new: dict[str, Any]) -> bool:
+    """Si alguna de las dos generaciones no pudo leer el DEFAULT (SQL Server sin ``VIEW DEFINITION``).
+
+    Hasta la 10.3.0 se guardaba como si la columna no tuviera: un valor vacío tampoco dice que lo haya ganado.
+    """
+    return any(is_unread(str(column.get("default") or "")) for column in (old, new))
+
+
+def _unread_defaults(before: dict[str, dict[str, Any]], after: dict[str, dict[str, Any]]) -> list[str]:
+    """``tabla.columna`` de los DEFAULT que no se comparan aunque salgan distintos."""
+    names: list[str] = []
+    for table in sorted(before.keys() & after.keys(), key=sort_key):
+        old, new = _columns(before[table]), _columns(after[table])
+        names += [
+            f"{table}.{new[key]['name']}"
+            for key in sorted(old.keys() & new.keys())
+            if old[key].get("default") != new[key].get("default") and _default_unread(old[key], new[key])
+        ]
+    return names
 
 
 def _index_diffs(table: str, old: dict[str, Any], new: dict[str, Any]) -> list[IndexDiff]:

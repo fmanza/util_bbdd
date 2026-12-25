@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from util_bbdd.exceptions import DatabaseOperationError
 from util_bbdd.executors.async_query_executor import AsyncQueryExecutor
 from util_bbdd.executors.sync_query_executor import SyncQueryExecutor
 from util_bbdd.query.registry import QueryRegistry
@@ -150,11 +151,12 @@ async def test_async_executor_materializes_async_lobs_in_every_row(tmp_path) -> 
 
 
 @pytest.mark.asyncio
-async def test_async_executor_lob_read_failure_yields_empty_string(tmp_path) -> None:
-    conn_state = {"open": False}  # read() falla: se conserva el comportamiento anterior ("" y log en debug)
+async def test_async_executor_lob_read_failure_is_an_error(tmp_path) -> None:
+    conn_state = {"open": False}  # COR-06: read() falla y antes la celda llegaba como ""
     executor = _async_executor((_FakeAsyncOracleLob("DDL", conn_state), 1), conn_state, tmp_path, one=True)
 
-    assert await executor.execute_query_one("create_table", "oracle", {}) == ("", 1)
+    with pytest.raises(DatabaseOperationError):
+        await executor.execute_query_one("create_table", "oracle", {})
 
 
 @pytest.mark.asyncio
