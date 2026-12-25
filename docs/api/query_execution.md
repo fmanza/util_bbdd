@@ -127,7 +127,7 @@ consulta con otro manager. Haber hecho solo un `SELECT` no cuenta como cambio.
 | MariaDB en sync, SQL Server | **Nada**: su driver no lo dice |
 | HSQLDB | No aplica: confirma cada sentencia |
 
-**Lo que no se detecta se sigue deshaciendo sin aviso.** También en PostgreSQL 9.6, y en PostgreSQL si un error ya ha anulado la
+**Lo que no se detecta se sigue deshaciendo sin aviso.** También en el manager síncrono con PostgreSQL 9.6, y con PostgreSQL si un error ya ha anulado la
 transacción, aunque se pudiera volver a un `SAVEPOINT`.
 
 Afecta sobre todo a quien conserva la conexión entre una escritura y la consulta: con `use_pool=False` o en SQLite.
