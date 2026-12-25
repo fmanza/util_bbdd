@@ -56,6 +56,7 @@ from util_bbdd.metadata.mariadb._show_create import (
 )
 from util_bbdd.metadata.model import CheckMeta, IndexMeta, Kind, RoutineMeta, SchemaSnapshot
 from util_bbdd.metadata.source import CatalogSource, SqlAlchemyCatalogExecutor
+from util_bbdd.metadata.sqlserver._definitions import COMPUTED_OR_NULL, DEFAULT_OR_NULL
 from util_bbdd.metadata.sqlserver.constraints import fetch_schema_fk_details_sql
 from util_bbdd.metadata.sqlserver.tables import (
     fetch_index_columns_for_schema_sql,
@@ -392,8 +393,8 @@ def _mssql_build_comments(
 
 #: Columnas de todas las tablas y vistas de un schema: la consulta de ``MSDialect.get_columns`` con el nombre de la tabla.
 _MSSQL_COLUMNS_SQL = (
-    "SELECT o.name, c.name, t.name, bt.name, c.is_nullable, c.max_length, c.precision, c.scale, dc.definition, "
-    "c.collation_name, cc.definition, cc.is_persisted, ic.is_identity, CAST(ic.seed_value AS NUMERIC(38, 0)), "
+    f"SELECT o.name, c.name, t.name, bt.name, c.is_nullable, c.max_length, c.precision, c.scale, {DEFAULT_OR_NULL}, "
+    f"c.collation_name, {COMPUTED_OR_NULL}, cc.is_persisted, ic.is_identity, CAST(ic.seed_value AS NUMERIC(38, 0)), "
     "CAST(ic.increment_value AS NUMERIC(38, 0)), CAST(ep.value AS NVARCHAR(MAX)) "  # sql_variant: pymssql da bytes
     "FROM sys.columns c "
     "JOIN sys.objects o ON o.object_id = c.object_id AND o.type IN ('U', 'V') "

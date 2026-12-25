@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from util_bbdd.metadata.model import CheckMeta, IdentityMeta, IndexMeta
+from util_bbdd.metadata.model import UNKNOWN_EXPRESSION, CheckMeta, IdentityMeta, IndexMeta
 from util_bbdd.migrate import MigrationPlan, MigrationPlanner
 from util_bbdd.migrate.emitters._default_functions import function_default
 
@@ -364,3 +364,30 @@ def test_views_are_ordered_by_dependency_whatever_their_name() -> None:
     plan = _plan("postgresql", "mariadb", *objects, view_strategy="passthrough")
     ddl = plan.emit_ddl()
     assert ddl.index("VIEW `z$1`") < ddl.index("VIEW `a view`") < ddl.index("VIEW `b`")
+
+
+@pytest.mark.parametrize("target", ["postgresql", "mariadb", "mysql", "oracle"])
+def test_expressions_the_catalog_could_not_read_are_warned_and_never_emitted(target: str) -> None:
+    """META-1: SQL Server sin ``VIEW DEFINITION``. Hay DEFAULT, calculada, CHECK y filtro, pero no se sabe cuáles."""
+    unknown = UNKNOWN_EXPRESSION
+    plan = _plan(
+        "sqlserver",
+        target,
+        col("t", "id", 1, "int", nullable=False),
+        pk("t", "id"),
+        col("t", "price", 2, "int", nullable=False, default=unknown),
+        col("t", "total", 3, "int", generated=unknown),
+        CheckMeta("t", "ck", unknown),
+        IndexMeta("t", "ix", ("price",), False, False, "NONCLUSTERED", unknown),
+        IndexMeta("t", "ux", ("price",), True, False, "NONCLUSTERED", unknown),
+    )
+
+    executable = [line for line in plan.emit_ddl().splitlines() if not line.lstrip().startswith("--")]
+    assert unknown not in "\n".join(executable)
+    assert not any("UNIQUE INDEX" in line for line in executable)  # sin su condición rechazaría filas válidas
+    assert {
+        "CHECK_SKIPPED",
+        "DEFAULT_EXPRESSION_SKIPPED",
+        "GENERATED_COLUMN_FLATTENED",
+        "INDEX_PREDICATE_LOST",
+    } <= set(_warnings(plan))

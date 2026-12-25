@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from ._definitions import filter_or_null
+
 # ---------------------------------------------------------------------------
 # SQL para migrate/extractors — queries de extracción de esquema SQL Server
 # Parámetros estilo %(name)s (DB-API 2.0 / pymssql).
@@ -51,7 +53,7 @@ def fetch_index_details_for_schema_sql() -> str:
     """
     return (
         "SELECT tab.name AS TABLE_NAME, ind.index_id AS INDEX_ID, ind.name AS INDEX_NAME, "
-        "ind.is_unique AS IS_UNIQUE, ind.type AS INDEX_TYPE, ind.filter_definition AS FILTER_DEFINITION "
+        f"ind.is_unique AS IS_UNIQUE, ind.type AS INDEX_TYPE, {filter_or_null('ind')} AS FILTER_DEFINITION "
         "FROM sys.indexes ind "
         "JOIN sys.tables tab ON tab.object_id = ind.object_id "
         "WHERE tab.schema_id = SCHEMA_ID(:schema) AND ind.is_primary_key = 0 AND ind.type != 0 "
