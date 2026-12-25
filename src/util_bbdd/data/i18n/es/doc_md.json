@@ -158,6 +158,7 @@
   "changes.notice.not_compared_previous": "No se comparan los objetos de tipo «{key}»: no se documentaron en la generación anterior.",
   "changes.notice.not_compared_current": "No se comparan los objetos de tipo «{key}»: no se documentaron en la generación actual.",
   "changes.notice.filters": "Las dos generaciones tienen distinto filtro de tablas: solo se comparan las tablas y vistas que entran en ambos.",
+  "changes.notice.routines": "No se sabe si estas rutinas han cambiado, porque la generación anterior no guardó sus datos por separado: {names}.",
   "changes.summary": "Resumen",
   "changes.none": "Sin cambios de esquema.",
   "changes.kind.table": "Tabla",

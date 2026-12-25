@@ -27,6 +27,7 @@ from .....comparar.models import (
     CommentDiff,
     ForeignKeyDiff,
     IndexDiff,
+    NotCompared,
     RoutineDiff,
     SchemaDiff,
     TableDiff,
@@ -242,11 +243,17 @@ def build_changes(
     table_diffs = _compare(before.get("table", {}), after.get("table", {}), _table_diff) if "table" in compared else []
     view_diffs = _compare(before.get("view", {}), after.get("view", {}), _view_diff) if "view" in compared else []
     routine_diffs: list[RoutineDiff] = []
+    not_comparable: list[str] = []
     other_kinds = sorted((set(before) | set(after)) - {"table", "view"})
     for kind in other_kinds:
         if kind in _SELECTION_KEY and kind not in compared:
             continue
-        for name, status in _statuses(before.get(kind, {}), after.get(kind, {})):
+        old_routines, new_routines = before.get(kind, {}), after.get(kind, {})
+        mixed = _mixed_routines(old_routines, new_routines)
+        not_comparable += mixed
+        for name, status in _statuses(old_routines, new_routines):
+            if name in mixed:
+                continue
             if kind in {"procedure", "function"}:
                 routine_type = cast(Literal["PROCEDURE", "FUNCTION"], kind.upper())
                 routine_diffs.append(RoutineDiff(routine_name=name, routine_type=routine_type, status=status))
@@ -258,7 +265,10 @@ def build_changes(
         table_diffs=tuple(table_diffs),
         view_diffs=tuple(view_diffs),
         routine_diffs=tuple(sorted(routine_diffs, key=lambda r: (sort_key(r.routine_name), r.routine_type))),
+        not_compared=tuple(NotCompared("DEFINITION_UNAVAILABLE", name) for name in not_comparable),
     )
+    if not_comparable:
+        notices.append(tr.t("doc_md.changes.notice.routines", names=", ".join(not_comparable)))
     changes.notices = notices
     return changes
 
@@ -271,6 +281,23 @@ def _by_kind(objects: list[dict[str, Any]]) -> dict[str, dict[str, dict[str, Any
     for obj in objects:
         grouped.setdefault(str(obj.get("kind")), {})[str(obj.get("name"))] = obj
     return grouped
+
+
+def _mixed_routines(before: dict[str, dict[str, Any]], after: dict[str, dict[str, Any]]) -> list[str]:
+    """Rutinas que el catálogo anterior no guardó por separado: no se sabe si han cambiado.
+
+    Hasta la 10.3.0, el registro de una sobrecarga no llevaba firmas, y el de dos rutinas con el mismo nombre salvo
+    mayúsculas llevaba las de las dos. Ahora cada una tiene las suyas.
+    """
+
+    def signatures(record: dict[str, Any]) -> int:
+        return len(record.get("signatures") or [])
+
+    return [
+        name
+        for name in sorted(set(before) & set(after), key=sort_key)
+        if signatures(before[name]) != 1 and signatures(before[name]) != signatures(after[name])
+    ]
 
 
 def _statuses(before: dict[str, dict[str, Any]], after: dict[str, dict[str, Any]]) -> list[tuple[str, Status]]:
