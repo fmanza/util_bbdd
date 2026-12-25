@@ -40,7 +40,7 @@ class BulkPreviewIssue:
         code: Código estable: ``BULK_PREVIEW_UNKNOWN_COLUMNS``, ``BULK_PREVIEW_MAPPING_NOT_IN_FRAME``,
             ``BULK_PREVIEW_NO_COLUMNS``, ``BULK_PREVIEW_MISSING_REQUIRED``, ``BULK_PREVIEW_NO_PRIMARY_KEY``,
             ``BULK_PREVIEW_MISSING_PRIMARY_KEY``, ``BULK_PREVIEW_NOTHING_TO_UPDATE``, ``BULK_PREVIEW_IDENTITY_CONFLICT``,
-            ``BULK_PREVIEW_IDENTITY_ALWAYS`` o ``BULK_PREVIEW_REPEATED_TARGET`` (10.2.0).
+            ``BULK_PREVIEW_IDENTITY_ALWAYS`` o ``BULK_PREVIEW_REPEATED_TARGET`` (10.3.0).
         params: Datos del problema (``columns`` con los nombres, si los hay).
     """
 

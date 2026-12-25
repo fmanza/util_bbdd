@@ -152,8 +152,8 @@ def validate_read_only(sql: str, db_type: str) -> None:
         InvalidArgumentError: Con ``code``: ``SQL_READ_ONLY_ENGINE_UNSUPPORTED`` (``engine``),
             ``SQL_READ_ONLY_PARSE_ERROR``, ``SQL_READ_ONLY_SINGLE_STATEMENT`` (``count``),
             ``SQL_READ_ONLY_NOT_A_QUERY`` (``node``) o ``SQL_READ_ONLY_FORBIDDEN_NODE`` (``node``: el nodo de sqlglot,
-            ``ExecutableComment`` en MySQL y MariaDB, la palabra reservada en SQL Server o la función en PostgreSQL,
-            10.2.0).
+            ``ExecutableComment`` en MySQL y MariaDB, la palabra reservada en SQL Server (10.2.0) o la función en
+            PostgreSQL (10.3.0).
         DriverNotFoundError: sqlglot no está instalado (``SQL_READ_ONLY_SQLGLOT_MISSING``).
 
     Example:

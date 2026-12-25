@@ -192,7 +192,7 @@ los bloques y suma filas, coincidencias y textos no convertibles. Una clave repe
 
 Códigos: `BULK_PREVIEW_UNKNOWN_COLUMNS`, `BULK_PREVIEW_MAPPING_NOT_IN_FRAME`, `BULK_PREVIEW_NO_COLUMNS`,
 `BULK_PREVIEW_MISSING_REQUIRED`, `BULK_PREVIEW_NO_PRIMARY_KEY`, `BULK_PREVIEW_MISSING_PRIMARY_KEY`,
-`BULK_PREVIEW_NOTHING_TO_UPDATE`, `BULK_PREVIEW_IDENTITY_CONFLICT`, `BULK_PREVIEW_IDENTITY_ALWAYS` y, desde 10.2.0,
+`BULK_PREVIEW_NOTHING_TO_UPDATE`, `BULK_PREVIEW_IDENTITY_CONFLICT`, `BULK_PREVIEW_IDENTITY_ALWAYS` y, desde 10.3.0,
 `BULK_PREVIEW_REPEATED_TARGET` (`columns`): varias columnas del `DataFrame` van a la misma de la tabla, por el mapeo, por un
 nombre repetido o por diferir solo en mayúsculas. La carga no lo comprueba: se queda con la última.
 
