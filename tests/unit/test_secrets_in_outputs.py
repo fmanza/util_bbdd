@@ -237,6 +237,7 @@ def test_dsn_without_secrets_is_kept(dsn: str) -> None:
 
 def test_wallet_password_with_spaces_is_masked() -> None:
     assert mask_connection_string("(X=(WALLET_PASSWORD=a b)(Y=1))") == "(X=(WALLET_PASSWORD=***)(Y=1))"
+    assert mask_connection_string('(X=(WALLET_PASSWORD="a)b&c")(Y=1))') == "(X=(WALLET_PASSWORD=***)(Y=1))"
 
 
 @pytest.mark.parametrize("value", ["a/b," * 10_000, "a[" * 20_000, '"a/' * 13_000, "password={" * 4_000])

@@ -57,7 +57,7 @@ _ORACLE_LOGIN = re.compile(
     r'(?<![\w/\\.:-])((?:"[^"]{1,128}"|\w[\w$#.]{0,127})(?:\[[^\]]{0,130}\])?)/(?:"[^"]{0,256}"|\S{1,256})@'
 )
 #: Un secreto dentro de un descriptor ``(…)`` o de los parámetros ``?…`` de un ``dsn``: su valor puede tener espacios.
-_DSN_SECRET = re.compile(rf"({_SECRET_NAME}\s*=)[^()&]*", re.IGNORECASE)
+_DSN_SECRET = re.compile(rf"({_SECRET_NAME}\s*=\s*)(?:\"[^\"]*\"|[^()&]*)", re.IGNORECASE)
 _MASK = "***"
 
 

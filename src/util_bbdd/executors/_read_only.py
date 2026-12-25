@@ -84,21 +84,22 @@ def read_only_statements(db_type: str | None) -> tuple[tuple[str, ...], tuple[st
     return READ_ONLY_PRELUDE[key], READ_ONLY_EPILOGUE.get(key, ())
 
 
-#: Partes de una sentencia de Oracle, en este orden. Un comentario ``--`` solo acaba en ``\n`` (comprobado en Oracle 23).
+#: Partes de una sentencia de Oracle, en este orden. Un comentario ``--`` solo acaba en ``\n``, y ``q'a…a'`` distingue
+#: mayúsculas en su marca (comprobado en Oracle 23): la expresión no puede llevar ``IGNORECASE``.
 _ORACLE_TOKEN: Final[re.Pattern[str]] = re.compile(
     r"""(?P<skip>\s+|--[^\n]*|/\*.*?\*/)
-    |(?P<text>n?q'(?:\[.*?\]|\{.*?\}|\(.*?\)|<.*?>|(?P<mark>[^\s\[{(<]).*?(?P=mark))'|'[^']*'|"[^"]*")
+    |(?P<text>[nN]?[qQ]'(?:\[.*?\]|\{.*?\}|\(.*?\)|<.*?>|(?P<mark>[^\s\[{(<]).*?(?P=mark))'|'[^']*'|"[^"]*")
     |(?P<word>[\w$\#]+)
     |(?P<other>.)""",
-    re.IGNORECASE | re.DOTALL | re.VERBOSE,
+    re.DOTALL | re.VERBOSE,
 )
 
 
 def _oracle_tokens(sql: str) -> list[str] | None:
     """Palabras y signos de ``sql`` en mayúsculas, sin comentarios; un texto o un nombre entre comillas es ``"'"``.
 
-    ``None`` si algo no se reconoce (un comentario o unas comillas sin cerrar, o ``xq'…'``, que se podría leer de dos
-    formas): con la duda no se puede asegurar que sea una consulta.
+    ``None`` si algo no se reconoce (un comentario o unas comillas sin cerrar, un carácter no imprimible, o ``xq'…'``, que
+    se podría leer de dos formas): con la duda no se puede asegurar que sea una consulta.
     """
     tokens: list[str] = []
     end_of_word = -1
@@ -107,13 +108,13 @@ def _oracle_tokens(sql: str) -> list[str] | None:
         if match["skip"] is not None:
             continue
         if match["text"] is not None:
-            if match.start() == end_of_word and tokens[-1].endswith("Q"):
+            if match.start() == end_of_word and token.startswith("'") and tokens[-1].endswith("Q"):
                 return None
             tokens.append("'")
         elif match["word"] is not None:
             tokens.append(token.upper())
             end_of_word = match.end()
-        elif token in "'\"" or sql.startswith("/*", match.start()):
+        elif token in "'\"" or not token.isprintable() or sql.startswith("/*", match.start()):
             return None
         else:
             tokens.append(token)
@@ -124,14 +125,14 @@ def _is_oracle_query(sql: str) -> bool:
     """``True`` si ``sql`` empieza por ``SELECT`` o ``WITH`` y no declara funciones ni procedimientos.
 
     ``WITH FUNCTION f…`` es PL/SQL, que puede confirmar en una transacción autónoma, y vale también en una subconsulta
-    con el hint ``WITH_PLSQL``. Una CTE que se llame ``function`` sí se admite: le sigue ``AS`` o su lista de columnas.
+    con el hint ``WITH_PLSQL``. Una CTE o una columna que se llame ``function`` sí se admite: no le sigue un nombre.
     """
     tokens = _oracle_tokens(sql)
     if tokens is None:
         return False
     first = next((token for token in tokens if token != "("), None)
     declares_code = any(
-        word == "WITH" and kind in ("FUNCTION", "PROCEDURE") and following not in ("AS", "(")
+        word == "WITH" and kind in ("FUNCTION", "PROCEDURE") and following != "AS" and re.match(r"[\w$#']", following)
         for word, kind, following in zip(tokens, tokens[1:], [*tokens[2:], ""], strict=False)
     )
     return first in ("SELECT", "WITH") and not declares_code

@@ -65,7 +65,8 @@ Operaciones que antes funcionaban y ahora fallan o se comportan de otra forma:
   `host=None` buscaba un servidor llamado `None`.
 - **Pools async**: un modo de cierre incorrecto ya no deja el pool marcado como cerrado con las conexiones abiertas.
 - **Consultas con nombre**: `x-{n}` con un valor negativo se escribe `x- -5`. Antes salía `x--5`, que comentaba el resto de la
-  línea, `WHERE` incluido.
+  línea, `WHERE` incluido. Dentro de un texto entre comillas no se añade el espacio, salvo que la consulta use comillas propias
+  de un motor (`[…]`, `$$…$$`, `q'…'` o `\`).
 - **Excel de `doc` y `comparar`**: un carácter de control en el nombre de una columna ya no impide generar el fichero.
 - **Asesor de motor**: lee los valores en `TB` y `B` de PostgreSQL, y no opina de `use_mars` con pymssql ni de un `lock_timeout`
   de SQLite que no se ha indicado.
