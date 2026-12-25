@@ -1,0 +1,173 @@
+"""Aritmética de fechas de las vistas (sesión 2026-12-25): unidad, cantidad y tipo del motor origen.
+
+El SQL esperado es el que dio las mismas filas que el origen en motores reales; lo que no tiene equivalente comprobado
+se queda sin reescribir.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+pytest.importorskip("sqlglot")
+
+from util_bbdd.migrate.ir.models import CanonicalView  # noqa: E402
+from util_bbdd.migrate.views.transpiler import ViewTranspileContext, transpile_view, transpile_views  # noqa: E402
+
+pytestmark = pytest.mark.unit
+
+TYPES = {
+    "mysql": {"id": "int", "alta": "date", "ini": "datetime", "fin": "datetime", "ts": "timestamp"},
+    "sqlserver": {"id": "int", "alta": "date", "ini": "datetime2(6)", "fin": "datetime", "ts": "datetimeoffset(7)"},
+    "postgresql": {
+        "id": "integer",
+        "alta": "date",
+        "ini": "timestamp without time zone",
+        "fin": "timestamp without time zone",
+        "ts": "timestamp with time zone",
+    },
+    "oracle": {"id": "NUMBER(10,0)", "alta": "DATE", "ini": "DATE", "fin": "DATE", "ts": "TIMESTAMP(6)", "n": "NUMBER"},
+}
+TYPES["mariadb"] = TYPES["mysql"]
+
+
+def _ctx(source: str, target: str, *views: str) -> ViewTranspileContext:
+    upper = source == "oracle"
+    names = {name: name.upper() if upper else name for name in ("e", *views)}
+    columns = {name.upper() if upper else name: kind for name, kind in TYPES[source].items()}
+    return ViewTranspileContext(
+        source_engine=source,
+        target_engine=target,
+        source_schema="s",
+        object_names=names,
+        column_types={names["e"]: columns},
+        integer_columns={names["e"]: frozenset({"ID"} if upper else {"id"})},
+    )
+
+
+def _view(sql: str, name: str = "v") -> CanonicalView:
+    return CanonicalView(name, name, "s", sql, [], "", [])
+
+
+def _expression(source: str, target: str, expression: str) -> str:
+    """SQL del destino de ``expression``, sin alias de tabla ni comillas."""
+    view = transpile_view(_view(f"SELECT {expression} AS r FROM e"), _ctx(source, target))
+    assert [w.code for w in view.warnings][0] == "VIEW_REWRITTEN", view.warnings[0].message
+    sql = view.query.removeprefix("SELECT ").split(" AS r FROM")[0].split(" AS R FROM")[0]
+    for text in ("e.", "E.", "`", '"', "[", "]"):
+        sql = sql.replace(text, "")
+    return sql.lower()
+
+
+def _reason(source: str, target: str, expression: str) -> str:
+    query = f"SELECT {expression} AS r FROM e"
+    view = transpile_view(_view(query), _ctx(source, target))
+    assert [w.code for w in view.warnings] == ["VIEW_NOT_REWRITTEN"], view.query
+    assert view.query == query
+    return view.warnings[0].message
+
+
+@pytest.mark.parametrize(
+    ("source", "target", "expression", "expected"),
+    [
+        ("mysql", "oracle", "ini + interval 2 hour", "(ini + numtodsinterval(2, 'hour'))"),
+        ("sqlserver", "oracle", "DATEADD(hh, 2, ini)", "(ini + numtodsinterval(2, 'hour'))"),
+        ("mysql", "oracle", "ini - interval 2 week", "(ini - numtodsinterval(2 * 7, 'day'))"),
+        ("mysql", "oracle", "alta + interval 2 day", "(alta + 2)"),
+        ("mysql", "postgresql", "alta + interval 2 day", "cast((alta + interval '2 day') as date)"),
+        ("mysql", "postgresql", "alta + interval 1 quarter", "cast((alta + interval '3 month') as date)"),
+        ("mysql", "sqlserver", "alta + interval 2 hour", "dateadd(hour, 2, cast(alta as datetime2))"),
+        ("mysql", "sqlserver", "ini - interval 30 day", "dateadd(day, -30, ini)"),
+        ("mysql", "postgresql", "ini + interval `id` day", "(ini + id * interval '1 day')"),
+        ("mysql", "postgresql", "ts + interval -3 minute", "(ts + (-3) * interval '1 minute')"),
+        ("postgresql", "mysql", "ini + '1 day'::interval", "date_add(ini, interval 1 day)"),
+        ("postgresql", "mysql", "ts - '02:00:00'::interval", "date_sub(ts, interval 2 hour)"),
+        ("postgresql", "sqlserver", "ini + '00:01:30'::interval", "dateadd(second, 90, ini)"),
+        ("postgresql", "mysql", "alta + 1", "date_add(alta, interval 1 day)"),
+        ("oracle", "mysql", "ini - 1 + 1", "date_add(date_sub(ini, interval 1 day), interval 1 day)"),
+        ("oracle", "mysql", "ini + 0.5", "date_add(ini, interval 43200 second)"),
+        ("sqlserver", "postgresql", "fin + 0.5", "(fin + interval '43200 second')"),
+    ],
+)
+def test_shift(source: str, target: str, expression: str, expected: str) -> None:
+    assert _expression(source, target, expression) == expected
+
+
+def test_fraction_of_a_day_is_rounded_to_seconds() -> None:
+    assert _expression("oracle", "mysql", "ini + 1/24") == ("date_add(ini, interval round((1 / 24) * 86400, 0) second)")
+
+
+def test_months_to_oracle_do_not_jump_to_the_end_of_the_month() -> None:
+    """ADD_MONTHS('29-02', 1) es el 31-03; en los demás motores, el 29-03."""
+    assert _expression("mysql", "oracle", "alta + interval 1 month") == (
+        "least(add_months(alta, 1), add_months(trunc(alta, 'mm'), 1) + (alta - trunc(alta, 'mm')))"
+    )
+    assert "numtodsinterval(least(add_months(trunc(ini), -1)," in _expression(
+        "mysql", "oracle", "ini - interval 1 month"
+    )
+
+
+@pytest.mark.parametrize(
+    ("source", "target", "expression", "expected"),
+    [
+        ("sqlserver", "mysql", "DATEDIFF(day, alta, ini)", "datediff(ini, alta)"),
+        ("sqlserver", "postgresql", "DATEDIFF(day, ini, fin)", "(cast(fin as date) - cast(ini as date))"),
+        ("sqlserver", "oracle", "DATEDIFF(day, ini, fin)", "(trunc(fin) - trunc(ini))"),
+        ("sqlserver", "oracle", "DATEDIFF(day, '20240101', alta)", "(alta - to_date('2024-01-01', 'yyyy-mm-dd'))"),
+        ("sqlserver", "mysql", "DATEDIFF(year, ini, fin)", "(extract(year from fin) - extract(year from ini))"),
+        ("sqlserver", "mysql", "DATEDIFF(hour, ini, fin)",
+         "(datediff(fin, ini) * 24 + extract(hour from fin) - extract(hour from ini))"),
+        ("sqlserver", "mysql", "DATEDIFF(hour, alta, fin)", "(datediff(fin, alta) * 24 + extract(hour from fin) - 0)"),
+        ("mysql", "sqlserver", "to_days(`fin`) - to_days(`ini`)", "datediff(day, ini, fin)"),
+        ("postgresql", "sqlserver", "alta - alta", "datediff(day, alta, alta)"),
+        ("oracle", "mysql", "(fin - ini) * 24", "((timestampdiff(second, ini, fin) / 86400e0)) * 24"),
+        ("oracle", "sqlserver", "fin - ini", "(datediff_big(second, ini, fin) / 86400e0)"),
+        ("oracle", "postgresql", "NVL(fin, SYSDATE) - ini",
+         "(extract(epoch from (coalesce(fin, current_timestamp) - ini)) / 86400)"),
+    ],
+)  # fmt: skip
+def test_difference(source: str, target: str, expression: str, expected: str) -> None:
+    assert _expression(source, target, expression) == expected
+
+
+@pytest.mark.parametrize(
+    ("source", "expression", "reason"),
+    [
+        ("mysql", "alta + 1", "una fecha usada como número"),
+        ("mysql", "ini + interval '1:30' hour_minute", "HOUR_MINUTE"),
+        ("mysql", "timestampdiff(hour, ini, fin)", "TIMESTAMPDIFF"),
+        ("sqlserver", "DATEDIFF(week, ini, fin)", "DATEDIFF en semanas"),
+        ("sqlserver", "DATEADD(ms, 5, ini)", "la unidad de fecha"),
+        ("postgresql", "fin - ini", "la resta de fechas con hora"),
+        ("postgresql", "ini + '1 mon 2 days'::interval", "intervalos que no son una cantidad y una unidad"),
+        ("oracle", "ts + 1", "TIMESTAMP ± número"),
+        ("oracle", "ts - ini", "la resta de fechas con hora"),
+        ("oracle", "ADD_MONTHS(ini, 1)", "ADD_MONTHS"),
+        ("oracle", "TRUNC(ini)", "TRUNC"),
+    ],
+)
+def test_without_equivalent_is_not_rewritten(source: str, expression: str, reason: str) -> None:
+    target = "mariadb" if source == "oracle" else "oracle" if source != "postgresql" else "mysql"
+    assert reason in _reason(source, target, expression)
+
+
+def test_number_from_a_date_difference_is_not_taken_as_a_date() -> None:
+    """``NVL(fin - ini, 0) + 1`` suma 1 a un número: sqlglot daba a la resta el tipo de sus operandos."""
+    sql = _expression("oracle", "mysql", "NVL(fin - ini, 0) + 1")
+    assert sql.endswith(", 0) + 1") and "date_add" not in sql
+
+    outer = transpile_view(
+        _view("SELECT x.d + 1 AS r FROM (SELECT fin - ini AS d FROM e) x"), _ctx("oracle", "mysql")
+    ).query
+    assert "DATE_ADD" not in outer
+
+
+def test_view_over_view_knows_its_column_types_in_any_order() -> None:
+    views = [_view("SELECT id, d + INTERVAL 1 HOUR AS r FROM base", "v"), _view("SELECT id, ini AS d FROM e", "base")]
+    top, base = transpile_views(views, _ctx("mysql", "oracle", "v", "base"))
+    assert (top.name, base.name) == ("v", "base")
+    assert "NUMTODSINTERVAL(1, 'HOUR')" in top.query
+
+
+def test_between_mysql_and_mariadb_nothing_is_checked() -> None:
+    view = transpile_view(_view("SELECT timestampdiff(hour, ini, fin) AS r FROM e"), _ctx("mysql", "mariadb"))
+    assert view.warnings[0].code == "VIEW_REWRITTEN"

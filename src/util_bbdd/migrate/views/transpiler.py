@@ -2,8 +2,9 @@
 
 Para cada vista: analiza el SQL en el dialecto origen; convierte ``(+)``, ``ROWNUM`` y las jerarquías simples
 ``CONNECT BY`` de Oracle (CTE recursiva, V4); si quedan construcciones sin traducción fiable o no se puede analizar o
-generar, la emite sin reescribir (*pass-through*) con un aviso ``WARNING``. Si no, corrige los artefactos del texto de catálogo, resuelve y anota tipos con el esquema del plan,
-hace explícita la aritmética que depende del tipo, recoloca nombres (tablas, vistas y columnas del plan con el nombre
+generar, la emite sin reescribir (*pass-through*) con un aviso ``WARNING``. Si no, corrige los artefactos del texto de
+catálogo, resuelve y anota tipos con el esquema del plan, traduce la aritmética de fechas (``_dates.py``) y comprueba lo
+que sqlglot genera con otro resultado (``_fidelity.py``), recoloca nombres (tablas, vistas y columnas del plan con el nombre
 y las comillas del destino; sin el esquema origen) y genera el SQL del destino. Detalle y evidencias:
 ``.ai/sessions/2026-09-29c-migrate-views/v0/V0_SPIKE.md``.
 """
@@ -14,20 +15,22 @@ import re
 
 from copy import deepcopy
 from dataclasses import dataclass, field
+from graphlib import CycleError, TopologicalSorter
 from typing import Any
 
 import sqlglot
 
 from sqlglot import exp
 from sqlglot.errors import ErrorLevel
-from sqlglot.optimizer.annotate_types import annotate_types
 from sqlglot.optimizer.qualify import qualify
 from sqlglot.schema import MappingSchema
 
 from ..ir.models import CanonicalView, MigrationWarning, WarningCode
-from . import _connect_by, _rewrites
+from . import _connect_by, _fidelity, _rewrites
 from ._connect_by import ConnectByOutcome
+from ._dates import date_arithmetic
 from ._dialects import SQLGLOT_DIALECT
+from ._nodes import NotTranslatable, annotate, column_type, render_target_sql
 
 #: Identificador válido sin comillas en los 5 motores (Oracle no admite empezar por dígito ni por ``_``).
 _SIMPLE_IDENTIFIER: re.Pattern[str] = re.compile(r"^[A-Za-z]\w*$", re.ASCII)  # ASCII: sin él, \w admite letras Unicode
@@ -91,23 +94,44 @@ def _passthrough(view: CanonicalView, reason: str) -> CanonicalView:
     return result
 
 
-def _schema_for_sqlglot(ctx: ViewTranspileContext, dialect: str) -> MappingSchema | None:
-    """Esquema de tipos para sqlglot, ya construido; ``None`` si no hay ningún tipo.
+def _schema_for_sqlglot(ctx: ViewTranspileContext, dialect: str) -> MappingSchema:
+    """Esquema de tipos del plan para sqlglot, con todas las columnas aunque su tipo no se conozca.
 
-    Los tipos que no sabe interpretar se omiten (quedan como desconocidos). Es un ``MappingSchema`` y no un ``dict``
-    porque sqlglot vuelve a normalizar el ``dict`` entero en cada llamada, dos por vista (M-1, 9.7.0).
+    Es un ``MappingSchema`` y no un ``dict`` porque sqlglot vuelve a normalizar el ``dict`` entero en cada llamada, dos
+    por vista (M-1, 9.7.0). ``normalize=False``: los nombres son los del catálogo, y pasarlos a minúsculas haría que no
+    se encontrara ``"MiTabla"`` de PostgreSQL u Oracle.
     """
-    schema: dict[str, object] = {}
-    for table, columns in ctx.column_types.items():
-        parsed: dict[str, str] = {}
-        for column, type_name in columns.items():
-            try:
-                parsed[column] = exp.DataType.build(type_name, dialect=dialect).sql(dialect=dialect)
-            except Exception:  # noqa: BLE001 - tipo propio del motor que sqlglot no reconoce
-                continue
-        if parsed:
-            schema[table] = parsed
-    return MappingSchema(schema, dialect=dialect) if schema else None
+    schema: dict[str, object] = {
+        _schema_name(table, dialect): {
+            _schema_name(column, dialect): column_type(
+                type_name, dialect, integer=column in ctx.integer_columns.get(table, ())
+            )
+            for column, type_name in columns.items()
+        }
+        for table, columns in ctx.column_types.items()
+        if columns
+    }
+    return MappingSchema(schema, dialect=dialect, normalize=False)
+
+
+def _schema_name(name: str, dialect: str) -> str:
+    """Nombre como lo deja ``qualify``: SQL Server no distingue mayúsculas y sqlglot lo pasa todo a minúsculas."""
+    return name.lower() if dialect == "tsql" else name
+
+
+def _register_view(tree: Any, view: CanonicalView, schema: MappingSchema, dialect: str) -> None:
+    """Añade las columnas de la vista al esquema, con su tipo, para las vistas que la leen."""
+    selects = tree.selects if isinstance(tree, exp.Query) else []
+    names = view.columns if len(view.columns) == len(selects) else [item.alias_or_name for item in selects]
+    if not names or not all(names) or any(item.is_star for item in selects):
+        return
+    columns = {
+        _schema_name(name, dialect): item.type.copy()
+        if isinstance(item.type, exp.DataType)
+        else exp.DataType.build("UNKNOWN")
+        for name, item in zip(names, selects, strict=True)
+    }
+    schema.add_table(_schema_name(view.original_name, dialect), columns, normalize=False)
 
 
 def _external_tables(tree: exp.Expr, ctx: ViewTranspileContext) -> list[str]:
@@ -238,22 +262,13 @@ def _hierarchy_message(target_engine: str, *, nocycle: bool = False, siblings: b
 
 def transpile_view(view: CanonicalView, ctx: ViewTranspileContext) -> CanonicalView:
     """Devuelve ``view`` con el SQL en el dialecto destino, o sin reescribir con aviso si no es fiable."""
-    return _transpile_view(view, ctx, {})
+    return transpile_views([view], ctx)[0]
 
 
-def _transpile_view(
-    view: CanonicalView, ctx: ViewTranspileContext, schemas: dict[str, MappingSchema | None]
-) -> CanonicalView:
-    """Cuerpo de :func:`transpile_view`; ``schemas`` guarda el esquema de sqlglot por dialecto entre vistas (H-14)."""
-    if not view.query:
-        return deepcopy(view)
+def _transpile_view(view: CanonicalView, ctx: ViewTranspileContext, tree: Any, schema: MappingSchema) -> CanonicalView:
+    """Reescribe ``view``, ya analizada en ``tree``; ``schema`` se comparte entre las vistas del plan (H-14)."""
     source_dialect = SQLGLOT_DIALECT[ctx.source_engine]
     target_dialect = SQLGLOT_DIALECT[ctx.target_engine]
-
-    try:
-        tree: Any = sqlglot.parse_one(view.query.strip().rstrip(";"), read=source_dialect)
-    except Exception as err:  # noqa: BLE001 - cualquier fallo de análisis → pass-through
-        return _passthrough(view, f"sqlglot no pudo analizarlo: {str(err).splitlines()[0][:120]}")
 
     connect_by: ConnectByOutcome = None
     siblings = False
@@ -270,21 +285,25 @@ def _transpile_view(
     if ctx.source_engine in ("mysql", "mariadb"):
         tree = _rewrites.mysql_charset_casts(tree)
         tree = _rewrites.mysql_to_days_difference(tree)
+        if source_dialect != target_dialect:
+            tree = _rewrites.mysql_now(tree)
 
-    if source_dialect not in schemas:
-        schemas[source_dialect] = _schema_for_sqlglot(ctx, source_dialect)
-    tree = _resolve_types(tree, source_dialect, schemas[source_dialect])
+    tree = _resolve_types(tree, source_dialect, schema)
+    _register_view(tree, view, schema, source_dialect)
 
     header_columns_applied = False
     if view.columns and any(w.code == _HEADER_COLUMNS_CODE for w in view.warnings):
         header_columns_applied = _apply_header_columns(tree, view)
 
-    tree = _source_rewrites(tree, ctx.source_engine)
+    try:
+        tree = _source_rewrites(tree, ctx.source_engine, ctx.target_engine)
+    except NotTranslatable as err:
+        return _passthrough(view, _unsupported_text(str(err)))
     _apply_names(tree, ctx)
     tree = _target_rewrites(tree, ctx.target_engine)
 
     try:
-        query = tree.sql(dialect=target_dialect, unsupported_level=ErrorLevel.RAISE)
+        query = render_target_sql(tree, target_dialect).sql(dialect=target_dialect, unsupported_level=ErrorLevel.RAISE)
     except Exception as err:  # noqa: BLE001 - UnsupportedError u otro fallo de generación
         return _passthrough(view, f"sqlglot no lo traduce: {str(err).splitlines()[0][:120]}")
 
@@ -323,51 +342,63 @@ def _unsupported_reason(tree: Any, ctx: ViewTranspileContext, connect_by: Connec
         return None
     if connect_by is not None and connect_by not in _connect_by.CONNECT_BY_CONVERTED:
         unsupported = [f"CONNECT BY ({connect_by})" if item == "CONNECT BY" else item for item in unsupported]
-    return f"contiene {', '.join(unsupported)}, sin traducción automática fiable"
+    return _unsupported_text(", ".join(unsupported))
 
 
-def _resolve_types(tree: Any, source_dialect: str, schema: MappingSchema | None) -> Any:
+def _unsupported_text(constructs: str) -> str:
+    return f"contiene {constructs}, sin traducción automática fiable"
+
+
+def _resolve_types(tree: Any, source_dialect: str, schema: MappingSchema) -> Any:
     """Columnas y tipos resueltos con el esquema del plan; si falla, se sigue sin tipos."""
-    if schema is None:
-        return tree
     try:
-        tree = qualify(
-            tree,
-            schema=schema,
-            dialect=source_dialect,
-            validate_qualify_columns=False,
-            quote_identifiers=False,
-            identify=False,
-        )
+        if not schema.empty:
+            tree = qualify(
+                tree,
+                schema=schema,
+                dialect=source_dialect,
+                validate_qualify_columns=False,
+                quote_identifiers=False,
+                identify=False,
+            )
     except Exception:  # noqa: BLE001 - p. ej. referencias externas no resolubles
         pass
     try:
-        tree = annotate_types(tree, schema=schema, dialect=source_dialect)
+        tree = annotate(tree, schema, source_dialect)
     except Exception:  # noqa: BLE001
         pass
     return tree
 
 
-def _source_rewrites(tree: Any, source_engine: str) -> Any:
-    """Casts redundantes de PostgreSQL y aritmética que depende del tipo (B), según el motor origen."""
-    if source_engine == "postgresql":
+def _source_rewrites(tree: Any, source: str, target: str) -> Any:
+    """Deja en ``tree`` lo que da el mismo resultado en el destino.
+
+    Raises:
+        NotTranslatable: Si algo no tiene un equivalente comprobado.
+    """
+    if source == "postgresql":
         tree = _rewrites.postgres_redundant_text_casts(tree)
-    tree = _rewrites.interval_arithmetic(tree)
-    if source_engine in ("oracle", "postgresql", "sqlserver"):
-        tree = _rewrites.typed_date_arithmetic(tree)
-    if source_engine == "sqlserver":
-        tree = _rewrites.tsql_string_plus(tree)
+    if SQLGLOT_DIALECT[source] == SQLGLOT_DIALECT[target]:  # MySQL y MariaDB entre sí
+        return tree
+    if source == "sqlserver":
+        _fidelity.tsql_string_plus(tree)
+    _fidelity.row_limits(tree, source, target)
+    _fidelity.aggregates(tree, target)
+    _fidelity.conversions(tree, source, target)
+    tree = date_arithmetic(tree, source, target)
+    _fidelity.date_formats(tree, source, target)
+    _fidelity.date_functions(tree, source, target)
+    if target == "oracle":
+        _fidelity.oracle_target_text(tree)
     return tree
 
 
 def _target_rewrites(tree: Any, target_engine: str) -> Any:
-    """Ajustes del destino: tipos y fechas (Oracle), DATE + INTERVAL y agregados de texto (PostgreSQL), ILIKE (SQL
-    Server)."""
+    """Ajustes del destino: tipos (Oracle), agregados de texto (PostgreSQL) e ILIKE (SQL Server)."""
     if target_engine == "oracle":
         tree = _rewrites.oracle_target_types(tree)
-        tree = _rewrites.oracle_target_date_functions(tree)
+        tree = _rewrites.oracle_target_wrappers(tree)
     elif target_engine == "postgresql":
-        tree = _rewrites.postgres_target_date_add(tree)
         tree = _rewrites.postgres_target_text_aggregate(tree)
     elif target_engine == "sqlserver":
         tree = _rewrites.tsql_target_ilike(tree)
@@ -427,14 +458,52 @@ def _rewritten_warnings(
 
 
 def transpile_views(views: list[CanonicalView], ctx: ViewTranspileContext) -> list[CanonicalView]:
-    """Transpila todas las vistas (ver :func:`transpile_view`).
+    """Transpila todas las vistas (ver :func:`transpile_view`), en el orden recibido.
 
-    El esquema de tipos de sqlglot se construye una vez para todas las vistas: antes se rehacía por vista, con coste
-    O(vistas × columnas del plan) (H-14, sesión 2026-10-03-metadata-centralization: 500 tablas y 50 vistas, 17,7 de
-    20,4 s de ``MigrationPlanner.plan()``).
+    El esquema de tipos de sqlglot se construye una vez para todas: rehacerlo por vista costaba O(vistas × columnas del
+    plan) (H-14, sesión 2026-10-03-metadata-centralization). Cada vista se resuelve después de las que lee, para conocer
+    el tipo de sus columnas.
     """
-    schemas: dict[str, MappingSchema | None] = {}
-    return [_transpile_view(view, ctx, schemas) for view in views]
+    dialect = SQLGLOT_DIALECT[ctx.source_engine]
+    schema = _schema_for_sqlglot(ctx, dialect)
+    trees: dict[int, Any] = {}
+    done: dict[int, CanonicalView] = {}
+    for index, view in enumerate(views):
+        if not view.query:
+            done[index] = deepcopy(view)
+            continue
+        try:
+            trees[index] = _parse(view.query, dialect)
+        except Exception as err:  # noqa: BLE001 - cualquier fallo de análisis → pass-through
+            done[index] = _passthrough(view, f"sqlglot no pudo analizarlo: {str(err).splitlines()[0][:120]}")
+    for index in _dependency_order(views, trees):
+        done[index] = _transpile_view(views[index], ctx, trees.pop(index), schema)
+    return [done[index] for index in range(len(views))]
+
+
+def _parse(query: str, dialect: str) -> Any:
+    tree: Any = sqlglot.parse_one(query.strip().rstrip(";"), read=dialect)
+    if dialect == "postgres" and any(isinstance(cast.this, exp.Literal) for cast in tree.find_all(exp.Cast)):
+        # ``to_char(x, 'YYYY-MM'::text)``: sqlglot solo interpreta la máscara si es un literal sin cast.
+        tree = sqlglot.parse_one(_rewrites.postgres_redundant_text_casts(tree).sql(dialect=dialect), read=dialect)
+    return tree
+
+
+def _dependency_order(views: list[CanonicalView], trees: dict[int, Any]) -> list[int]:
+    """Índices de ``trees``, cada vista después de las que lee; el orden recibido si hubiera un ciclo."""
+    by_name = {views[index].original_name.lower(): index for index in trees}
+    reads = {
+        index: {
+            by_name[table.name.lower()]
+            for table in tree.find_all(exp.Table)
+            if by_name.get(table.name.lower(), index) != index
+        }
+        for index, tree in trees.items()
+    }
+    try:
+        return list(TopologicalSorter(reads).static_order())
+    except CycleError:
+        return list(trees)
 
 
 __all__: list[str] = ["ViewTranspileContext", "transpile_view", "transpile_views"]
