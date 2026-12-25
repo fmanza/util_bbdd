@@ -363,6 +363,17 @@ Cada motor envuelve un pool nativo distinto, así que `pool_size` no se comporta
 | SQL Server | pool propio | abre `pool_size` conexiones al crearse; se suman hasta `max_overflow` |
 | SQLite | conexión única | se ignora (siempre 1) |
 
+#### Qué pasa al devolver una conexión de SQL Server
+
+Desde 10.2.0, el pool de SQL Server (sync y async) hace `rollback()` al devolver la conexión, como los demás motores:
+
+- **Lo que no se haya confirmado se deshace.** Antes la transacción seguía abierta, con sus bloqueos, y la confirmaba el
+  `commit()` de quien recibiera después esa conexión. Para guardar un cambio hay que llamar a `commit()` en la misma
+  conexión, antes de devolverla.
+- **Una conexión rota se sustituye.** En sync se detecta al devolverla y, si lleva 5 segundos o más sin usarse, también
+  antes de prestarla. Si el servidor cortó una conexión usada hace menos, falla esa consulta y la siguiente va bien.
+- **La sesión no se limpia**: las opciones `SET` y las tablas temporales siguen en la conexión.
+
 #### `close_timeout`
 
 Segundos que espera el cierre del pool (por defecto `10`). Un valor `<= 0` lo desactiva (espera sin límite) y un valor
@@ -383,7 +394,7 @@ Desde v0.36.0 los Engine sync y async siguen la misma política, tomada de `conn
 | `pool_size` | 5 | |
 | `max_overflow` | 10 | |
 | `pool_timeout` | 30 | segundos de espera por una conexión libre |
-| `pool_recycle` | 3600 | antes: solo MariaDB/MySQL en sync (3600) y 1800 en async |
+| `pool_recycle` | 3600 | segundos de vida máxima de una conexión. Antes: solo MariaDB/MySQL en sync (3600) y 1800 en async. Desde 10.2.0 también lo aplican los pools nativos de SQL Server (en async, desde el último uso) |
 
 SQLite no usa estos parámetros (SQLAlchemy le asigna su propio pool). Con `use_pool=False`, el AsyncEngine no usa pool
 (`NullPool`); el Engine sync sigue usando el suyo.

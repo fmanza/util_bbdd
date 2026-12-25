@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-import inspect
+import asyncio
 import logging
 
 from typing import Any
 
+from util_bbdd._core.async_cleanup import CLEANUP_TIMEOUT_SECONDS, run_to_completion
 from util_bbdd._core.exceptions import ConnectionError
 
 from ...async_utils import maybe_await
@@ -57,6 +58,7 @@ class AsyncSQLServerPool:
                 minsize=pool_size,
                 maxsize=pool_size,
                 timeout=pool_timeout,
+                pool_recycle=pool_config.pool_recycle,
                 after_created=AsyncSQLServerConnection.query_timeout_hook(sanitized_pool_params),
             )
             cls.logger.info("✅ Pool SQL Server async creado")
@@ -77,10 +79,31 @@ class AsyncSQLServerPool:
         return await acquire_within(self._pool, timeout_seconds=self._acquire_timeout_seconds, db_type="sqlserver")
 
     async def release(self, connection: Any) -> None:
-        """Devuelve conexión al pool."""
-        result = self._pool.release(connection)
-        if inspect.isawaitable(result):
-            await result
+        """Deshace lo que quede sin confirmar y devuelve la conexión al pool; si está rota, la cierra (10.2.0, CON-1).
+
+        Termina aunque se cancele la tarea: si no, la conexión no volvería al pool.
+        """
+        await run_to_completion(self._rollback_and_release(connection))
+
+    async def _rollback_and_release(self, connection: Any) -> None:
+        broken = False
+        try:
+            await asyncio.wait_for(connection.rollback(), CLEANUP_TIMEOUT_SECONDS)
+        except Exception:
+            self.logger.warning("Conexión SQL Server async rota al devolverla al pool; se cierra", exc_info=True)
+            broken = True
+            try:
+                await asyncio.wait_for(connection.close(), CLEANUP_TIMEOUT_SECONDS)
+            except TimeoutError:
+                return  # sin cerrar, aioodbc la volvería a prestar: mejor perder el hueco
+            except Exception:
+                self.logger.debug("La conexión rota no se pudo cerrar", exc_info=True)
+        await maybe_await(self._pool.release(connection))
+        if broken:
+            # aioodbc no avisa a quien espera cuando la conexión que se devuelve ya está cerrada
+            wakeup = getattr(self._pool, "_wakeup", None)
+            if callable(wakeup):
+                await maybe_await(wakeup())
 
     async def close(self, mode: AsyncCloseMode | str = "immediate") -> None:
         """Cierra pool async en modo inmediato o graceful."""

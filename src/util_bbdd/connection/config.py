@@ -855,7 +855,7 @@ class SQLServerPoolConfig:
     pool_size: int = 5
     max_overflow: int = 10
     pool_timeout: int = 30
-    #: Del pool del ``Engine`` de SQLAlchemy (carga y volcado en paralelo); el pool nativo no lo usa (8.0.0).
+    #: Segundos de vida máxima de una conexión, en el pool del ``Engine`` y, desde 10.2.0, en los nativos (-1: sin límite).
     pool_recycle: int = ENGINE_POOL_RECYCLE
     #: Segundos de espera al cerrar el pool (``None``: sin límite). No se envía al driver.
     close_timeout: float | None = DEFAULT_CLOSE_TIMEOUT_SECONDS
