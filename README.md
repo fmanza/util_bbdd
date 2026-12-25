@@ -4,7 +4,7 @@ Librería Python para **operaciones de base de datos** en MariaDB, MySQL, Oracle
 async) y HSQLDB (sync): conexiones con pool, carga masiva desde DataFrames, volcado entre motores, migración DDL,
 comparación de esquemas y documentación de la base de datos.
 
-**Version:** 10.2.0 | **Status:** ✅ Estable | **Python:** 3.15+
+**Version:** 10.3.0 | **Status:** ✅ Estable | **Python:** 3.15+
 
 ---
 
@@ -29,11 +29,11 @@ comparación de esquemas y documentación de la base de datos.
 `util_bbdd` no está publicado en PyPI: se instala desde el repositorio, fijando la versión con su tag.
 
 ```bash
-pip install "util_bbdd @ git+https://github.com/fmanza/util_bbdd.git@v10.2.0"
+pip install "util_bbdd @ git+https://github.com/fmanza/util_bbdd.git@v10.3.0"
 
 # Con los drivers de un motor (extras: postgresql, mariadb, mysql, oracle, sqlserver, sqlserver-odbc,
 # sqlserver-mssql-python, hsqldb, sqlite-async; se combinan con comas)
-pip install "util_bbdd[postgresql] @ git+https://github.com/fmanza/util_bbdd.git@v10.2.0"
+pip install "util_bbdd[postgresql] @ git+https://github.com/fmanza/util_bbdd.git@v10.3.0"
 ```
 
 La documentación de BD (`openpyxl`, `python-docx`, `jinja2`) y pandas van en la instalación base; los drivers de
@@ -348,7 +348,7 @@ pruebas (`scripts/bench_env.example.sh`). Flujo con asistentes de IA (Claude Cod
 [Semantic Versioning](https://semver.org/): desde 1.0.0, la API pública (la raíz y los submódulos públicos listados
 arriba) solo cambia de forma incompatible en una versión MAJOR.
 
-**Current Version: v10.2.0** (MINOR: correcciones de seguridad y de conexión: TLS que se comprueba o se rechaza, consultas de solo lectura que no escriben, contraseñas fuera de errores y log, nombres del catálogo neutralizados en las salidas, y pools que no prestan conexiones rotas ni con cambios ajenos)
+**Current Version: v10.3.0** (MINOR: comprobaciones que util_bbdd_web hacía por su cuenta: `validate_read_only` rechaza funciones que una transacción de solo lectura no frena, y la vista previa de la carga avisa de dos columnas hacia la misma de la tabla)
 
 Historial completo: [CHANGELOG.md](CHANGELOG.md) · Hoja de ruta: [docs/roadmap.md](docs/roadmap.md).
 

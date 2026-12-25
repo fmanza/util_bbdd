@@ -14,6 +14,7 @@ from __future__ import annotations
 import hashlib
 import json
 
+from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any, Literal
@@ -38,8 +39,8 @@ class BulkPreviewIssue:
     Attributes:
         code: Código estable: ``BULK_PREVIEW_UNKNOWN_COLUMNS``, ``BULK_PREVIEW_MAPPING_NOT_IN_FRAME``,
             ``BULK_PREVIEW_NO_COLUMNS``, ``BULK_PREVIEW_MISSING_REQUIRED``, ``BULK_PREVIEW_NO_PRIMARY_KEY``,
-            ``BULK_PREVIEW_MISSING_PRIMARY_KEY``, ``BULK_PREVIEW_NOTHING_TO_UPDATE``, ``BULK_PREVIEW_IDENTITY_CONFLICT``
-            o ``BULK_PREVIEW_IDENTITY_ALWAYS``.
+            ``BULK_PREVIEW_MISSING_PRIMARY_KEY``, ``BULK_PREVIEW_NOTHING_TO_UPDATE``, ``BULK_PREVIEW_IDENTITY_CONFLICT``,
+            ``BULK_PREVIEW_IDENTITY_ALWAYS`` o ``BULK_PREVIEW_REPEATED_TARGET`` (10.3.0).
         params: Datos del problema (``columns`` con los nombres, si los hay).
     """
 
@@ -133,6 +134,12 @@ def resolve_mapping(
             continue
         resolved[source] = real
     return resolved, unknown, missing_in_frame
+
+
+def repeated_targets(frame_columns: Sequence[str], resolved: Mapping[str, str], sent: set[str]) -> list[str]:
+    """Columnas enviadas de la tabla a las que van varias del ``DataFrame``: la carga se queda con la última."""
+    targets = Counter(resolved[column] for column in frame_columns if column in resolved)
+    return [target for target, times in targets.items() if times > 1 and target in sent]
 
 
 def required_columns(table: Table) -> list[str]:
@@ -238,10 +245,13 @@ def build_preview(
         override_identity=override_identity,
         exclude_autoincrement_pk=exclude_autoincrement_pk,
     )
+    repeated = repeated_targets(frame_columns, resolved, sent)
+    if repeated:
+        issues.append(BulkPreviewIssue("BULK_PREVIEW_REPEATED_TARGET", {"columns": repeated}))
     coercer = coercer or TableCoercer(
         table, coerce=False, dialect_name=engine.dialect.name, driver_name=engine.dialect.driver
     )
-    sent_sources = [(target, df[source]) for source, target in resolved.items() if target in sent]
+    sent_sources = [(target, df[source]) for source, target in resolved.items() if target in sent - {*repeated}]
     unconvertible = {
         target: total for target, series in sent_sources if (total := coercer.unconvertible(target, series))
     }
