@@ -8,11 +8,11 @@ Estado de los dos proyectos al traspasarlos y qué queda pendiente. Detalle de c
 | | util_bbdd (librería) | util_bbdd_web (web) |
 |---|---|---|
 | Ruta local | `c:\Desarrollo\python\libs\util_bbdd` | `c:\Desarrollo\python\libs\util_bbdd_web` |
-| Última versión | **10.1.0** (2026-12-25): tag `v10.1.0`; release de GitHub con wheel, `.sha256` y ZIP de documentación | **3.18.3** (2026-12-25): tag `v3.18.3` (`76c9acc`); fija util_bbdd 10.0.1 |
-| Ramas | `main` y `develop` = 10.1.0 | `main` y `develop` = 3.18.3 |
+| Última versión | **10.2.0** (2026-12-25): tag `v10.2.0`; release de GitHub con wheel, `.sha256` y ZIP de documentación | **3.18.6** (2026-12-25): tag `v3.18.6`; fija util_bbdd 10.1.0 |
+| Ramas | `main` y `develop` = 10.2.0 | `main` y `develop` = 3.18.6 |
 | Trabajo a medias | Ninguno | Ninguno |
 
-**Despliegue local de la web**: 3.18.2 con `docker-compose.yml` del propio repositorio (`UBW_TAG=3.18.2` en `.env`,
+**Despliegue local de la web** (equipo con el puerto 8080): 3.18.2 con `docker-compose.yml` del propio repositorio (`UBW_TAG=3.18.2` en `.env`,
 contenedores `util_bbdd_web-web-1` y `util_bbdd_web-worker-1`), en `http://127.0.0.1:8080`, con Oracle thick y la BD en
 la revisión `0023`. Topes de memoria: `web` 2 GB y `worker` 4 GB.
 
@@ -22,6 +22,10 @@ Vuelta atrás: de la 3.13.1 a la 3.18.2 no hay migraciones, así que basta `UBW_
 `UBW_WORKER_START_METHOD=spawn` (jobs) o `UBW_ISOLATED_START_METHOD=spawn` (tareas de la API).
 
 `/data/backups` guarda 3 copias (de la 3.17.0, la 3.18.0 y la 3.18.1) y ocupa 13G (2026-12-24): no se borran solas; revísalas antes de borrar.
+
+**Equipo con el puerto 8081**: desplegada la 3.18.5 (revisión `0023`, Oracle thick). Copia previa, de la 3.5.0 (revisión
+`0019`): `/data/backups/ubw-backup-20261225T142308Z`, verificada. Entre esas versiones sí hay migraciones: para volver atrás
+hay que restaurar esa copia con la imagen 3.5.0; cambiar `UBW_TAG` no basta.
 
 ## 2. Por dónde empezar
 
@@ -37,7 +41,8 @@ Vuelta atrás: de la 3.13.1 a la 3.18.2 no hay migraciones, así que basta `UBW_
 | # | Qué | Repositorio | Estado | Dónde |
 |---|---|---|---|---|
 | 1 | Etiquetas antiguas: `v0.35.3`, `v1.2.0`, `v2.0.0` y `v2.1.0` solo están en local (sus commits sí están en `develop`) | librería | Decidido el 2026-12-24: se quedan en local, sin publicar. Subirlas de una en una crearía releases. La `v0.18.1` local ya coincide con la de GitHub (`3468c104`) | — |
-| 2 | Subir la web a la librería 10.1.0: probarla y revisar los cambios de comportamiento (PK incompleta, tablas del volcado en `error`, `autocommit` del pool de MariaDB) | web | Sin empezar | `CHANGELOG.md`, sección 10.1.0 |
+| 2 | Subir la web a la librería 10.2.0: probarla y revisar los cambios de comportamiento (TLS, `read_only`, `rollback` del pool de SQL Server) | web | Previsto | `CHANGELOG.md`, sección 10.2.0 |
+| 3 | Huecos G106 a G108 que pide la web: rama local `feat/huecos-web-g106-g108` | librería | Después de la 10.2.0 | — |
 
 **Límite conocido, sin trabajo previsto**: en Oracle RAC, si origen y destino entran por nodos distintos, la protección
 del volcado sobre la misma tabla (`dump/_same_server.py`) no actuaría. Deducido del código, sin probar. El responsable
@@ -49,6 +54,8 @@ DDL, documentación y comparación en Oracle 11 con la imagen `gvenzl/oracle-xe:
 
 **Cerrados desde el traspaso anterior**:
 
+- Conexiones y seguridad: librería 10.2.0. `.ai/sessions/2026-12-25-plan-conexiones-seguridad/`.
+- Subir la web a la librería 10.1.0: web 3.18.5.
 - Casos de pérdida de datos en `bulk`, `dump` y el pool de MariaDB, y columnas `CHAR`: librería 10.1.0.
   `.ai/sessions/2026-12-25-plan-perdida-de-datos/`.
 - Prueba inestable de la web en Windows (`safe_path`), tabla «Primeras filas» en el móvil, código sin uso del Excel y
