@@ -21,6 +21,7 @@ from sqlalchemy import CHAR, Column, Engine, Integer, MetaData, Numeric, String,
 from util_bbdd._core.exceptions import InvalidArgumentError
 from util_bbdd.bulk import BulkCrud
 from util_bbdd.bulk.options import ExecutionOptions
+from util_bbdd.bulk.preview import count_matches
 
 pytestmark = [pytest.mark.integration, pytest.mark.cross_db]
 
@@ -155,10 +156,17 @@ def test_keys_that_do_match_still_do(
     _check(engine, table, key, [_text(stored)], composite)
 
 
-def test_short_text_in_a_char_key(engine: Engine, make_table: Any) -> None:
+@pytest.mark.parametrize("composite", [False, True])
+@pytest.mark.parametrize("key", ["ab", "ñ", "abcde"])
+def test_short_text_in_a_char_key(engine: Engine, make_table: Any, key: str, composite: bool) -> None:
+    """En Oracle, ``preview`` contaba 0 si el texto era más corto que la columna."""
+    _check(engine, make_table(CHAR(5), ["ab", "abc", "ñ", "abcde"], composite), key, [key], composite)
+
+
+def test_char_keys_with_and_without_padding_are_the_same_row(engine: Engine, make_table: Any) -> None:
     table = make_table(CHAR(5), ["ab", "abc"])
-    BulkCrud(engine).bulk_delete_from_df(pd.DataFrame({"k": ["ab"]}), table.name)
-    assert _left(engine, table) == {"abc"}
+    keys = [("ab",), ("ab   ",), ("abc",), ("zz",), ("abcdeXYZ",)]
+    assert count_matches(engine, table, keys, ["k"]) == 2
 
 
 @pytest.mark.parametrize("key", ["abc", "1234abc"])

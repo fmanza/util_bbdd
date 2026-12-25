@@ -36,7 +36,7 @@ from collections.abc import Callable, Sequence
 from typing import Any, Final
 
 from sqlalchemy import Column, ColumnElement, Connection, Engine, Table, and_, func, or_, select, text, tuple_
-from sqlalchemy.types import Float, Integer, Numeric, String, Unicode
+from sqlalchemy.types import CHAR, Float, Integer, Numeric, String, Unicode
 
 from .._support.dialect import MYSQL_FAMILY
 from .._support.key_values import is_not_a_number, is_text_key, matching_values, pg_key_type
@@ -51,6 +51,8 @@ ARRAY_BATCH: Final = 20_000
 ORACLE_COLLECTION_BATCH: Final = 20_000
 #: Bytes máximos de un elemento de ``SYS.ODCIVARCHAR2LIST`` (``VARCHAR2(4000)``).
 ORACLE_VARCHAR2_MAX_BYTES: Final = 4000
+#: Bytes máximos de un ``CHAR`` de Oracle.
+ORACLE_CHAR_MAX_BYTES: Final = 2000
 #: Filas por ``(a, b) IN ((…), …)``.
 ROW_IN_BATCH: Final = 1000
 #: Dialectos con constructor de filas en ``IN`` para la PK compuesta.
@@ -247,7 +249,7 @@ def _oracle_collection_type(column: Column[Any], values: list[Any]) -> str | Non
     """Colección ``SYS`` para los valores de una PK de Oracle, o ``None`` si no encajan exactamente (vía de 7.1.0).
 
     Un solo tipo de Python: enteros o ``Decimal`` en una columna numérica que no sea de coma flotante
-    (``ODCINUMBERLIST``), o texto en una columna de texto no Unicode, cada uno de hasta 4000 bytes
+    (``ODCINUMBERLIST``), o texto en una columna de texto no Unicode, cada uno de hasta 4000 bytes, 2000 si es ``CHAR``
     (``ODCIVARCHAR2LIST``, que convierte al juego de caracteres de la base). Texto en una PK numérica (claves leídas de
     un CSV), ``float``, fechas o ``NVARCHAR2`` siguen por la vía de 7.1.0, que los compara igual que hasta ahora.
     """
@@ -261,7 +263,8 @@ def _oracle_collection_type(column: Column[Any], values: list[Any]) -> str | Non
     if isinstance(column_type, (Integer, Numeric)):
         return "SYS.ODCINUMBERLIST" if kind in (int, decimal.Decimal) else None
     if isinstance(column_type, String) and not isinstance(column_type, Unicode) and kind is str:
-        fits = all(len(value.encode("utf-8")) <= ORACLE_VARCHAR2_MAX_BYTES for value in values)
+        limit = ORACLE_CHAR_MAX_BYTES if isinstance(column_type, CHAR) else ORACLE_VARCHAR2_MAX_BYTES
+        fits = all(len(value.encode("utf-8")) <= limit for value in values)
         return "SYS.ODCIVARCHAR2LIST" if fits else None
     return None
 
@@ -270,6 +273,9 @@ def _count_oracle(connection: Connection, table: Table, columns: list[Column[Any
     """``IN (SELECT column_value FROM TABLE(:keys))`` con una colección ``SYS.ODCI*LIST`` (PK simple de Oracle).
 
     ``None`` (vía de 7.1.0) si los valores no encajan en la colección o el driver no la crea.
+
+    Con una PK ``CHAR``, los elementos se comparan como ``CHAR``: contra un ``VARCHAR2``, Oracle cuenta los espacios de
+    relleno y un texto más corto que la columna no coincidía, aunque el UPDATE y el DELETE sí encuentran la fila.
     """
     values = [key[0] for key in keys]
     type_name = _oracle_collection_type(columns[0], values)
@@ -280,10 +286,14 @@ def _count_oracle(connection: Connection, table: Table, columns: list[Column[Any
     except Exception:  # sin acceso al tipo o driver sin colecciones: la vía de 7.1.0 da el mismo número
         logger.debug(f"Recuento de Oracle sin colección {type_name}: vía de 7.1.0", exc_info=True)
         return None
+    element = "column_value"
+    if isinstance(columns[0].type, CHAR):
+        # El ancho es el de la clave más larga: el ``CAST`` no recorta ninguna.
+        element = f"CAST(column_value AS CHAR({max(1, *map(len, values))} CHAR))"
     preparer = connection.dialect.identifier_preparer
     sql = (
         f"SELECT count(*) FROM {preparer.format_table(table)} WHERE {preparer.quote(columns[0].name)} IN "
-        f"(SELECT column_value FROM TABLE(:keys))"
+        f"(SELECT {element} FROM TABLE(:keys))"
     )
     return int(connection.execute(text(sql), {"keys": collection}).scalar_one())
 
