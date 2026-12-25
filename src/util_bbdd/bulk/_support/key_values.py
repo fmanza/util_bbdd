@@ -37,7 +37,7 @@ class _BpChar(UserDefinedType[str]):
         return "BPCHAR"
 
 
-def _base(column_type: Any) -> Any:
+def base_type(column_type: Any) -> Any:
     """El tipo de datos de un ``DOMAIN`` de PostgreSQL; los demás, igual."""
     while isinstance(column_type, DOMAIN):
         column_type = column_type.data_type
@@ -50,7 +50,7 @@ def pg_key_type(column_type: Any) -> Any:
     Un ``CAST`` a ``VARCHAR(5)`` recorta sin error y a ``NUMERIC(6, 2)`` redondea: la clave ``abcdeXYZ`` borraba la fila
     ``abcde``. Las fechas conservan su precisión, que es la que aplica también el INSERT.
     """
-    column_type = _base(column_type)
+    column_type = base_type(column_type)
     if isinstance(column_type, CHAR):
         return _BpChar()
     if type(column_type).__name__.upper() in ("VARCHAR", "STRING"):
@@ -62,7 +62,7 @@ def pg_key_type(column_type: Any) -> Any:
 
 def is_text_key(column_type: Any) -> bool:
     """Si la columna guarda texto libre (un ``ENUM`` acepta también su posición)."""
-    column_type = _base(column_type)
+    column_type = base_type(column_type)
     return isinstance(column_type, String) and not isinstance(column_type, Enum) and _name(column_type) != "SET"
 
 
@@ -103,7 +103,7 @@ def matching_values(values: Sequence[Any], column_type: Any, dialect: str, drive
 
 def _scale(column_type: Any) -> int | None:
     """Decimales que guarda una columna numérica exacta; ``None`` si no es de esas o no los limita."""
-    column_type = _base(column_type)
+    column_type = base_type(column_type)
     if isinstance(column_type, Float):
         return None
     if isinstance(column_type, Numeric):  # antes que Integer: el NUMBER de Oracle es las dos cosas
@@ -217,6 +217,7 @@ def reads_text_as_number(column_type: Any, dialect: str) -> bool:
 
 
 __all__: list[str] = [
+    "base_type",
     "NUMBER",
     "is_not_a_number",
     "is_text_key",

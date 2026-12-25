@@ -17,6 +17,7 @@ from sqlalchemy.sql import sqltypes
 from util_bbdd.bulk._support.dialect import MYSQL_FAMILY
 
 from .._core.exceptions import DumpError
+from ..bulk._support.key_values import base_type
 from ..metadata import facts
 from ..metadata.reflection import TableMetadata
 from ._catalog import generated_target_columns
@@ -286,7 +287,7 @@ class PlanBuilder:
     def _fits(self, src_table: str, column: str, dst: Any) -> bool:
         """``profile_data``: el texto más largo de la columna del origen cabe en la columna del destino."""
         cfg = self._cfg
-        length = getattr(dst.get("type"), "length", None)
+        length = getattr(base_type(dst.get("type")), "length", None)
         if not length:
             return False
         # D-9 (9.6.0): LENGTH de MySQL/MariaDB cuenta bytes y daba por largo un texto con tildes que sí cabía.

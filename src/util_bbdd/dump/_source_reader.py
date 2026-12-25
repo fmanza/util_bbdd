@@ -17,6 +17,7 @@ from sqlalchemy import event, text
 from sqlalchemy.sql import sqltypes
 
 from ..bulk._support.iterables import close_if_closable
+from ..bulk._support.key_values import base_type
 from ..bulk._support.prefetch import PREFETCH_DEPTH, prefetch
 from ._column_match import match_columns
 
@@ -120,7 +121,7 @@ def _sqlite_temporal_parsers(
     ``datetime.time``), el valor sigue llegando como texto, igual que antes.
     """
     columns = list(columns)
-    targets = {str(c["name"]): c.get("type") for c in target_columns}
+    targets = {str(c["name"]): base_type(c.get("type")) for c in target_columns}
     matched = match_columns([str(c["name"]) for c in columns], targets, table)
     parsers: dict[str, TemporalParser] = {}
     for column in columns:
