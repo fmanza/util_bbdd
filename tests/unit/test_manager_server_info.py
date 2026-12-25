@@ -98,3 +98,12 @@ def test_dialect_without_the_protocol_raises() -> None:
     source.ping()  # solo necesita current_schema_sql
     with pytest.raises(MetadataError, match="schema_names_sql"):
         source.schema_names()
+
+
+@pytest.mark.parametrize("use_pool", [True, False])
+def test_connection_status(use_pool: bool) -> None:
+    """COR-16: con pool, el manager sync decía ``"disconnected"`` mientras funcionaba."""
+    manager = SyncDatabaseManager("sqlite", {"database": ":memory:"}, use_pool=use_pool)
+    assert manager.get_database_info()["connection_status"] == "connected"
+    manager.close()
+    assert manager.get_database_info()["connection_status"] == "disconnected"

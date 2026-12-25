@@ -811,7 +811,9 @@ class SyncDatabaseManager(SyncCatalogFacade, DatabaseManagerSharedMixin):
             "supported_features": self.get_database_type_features(),
             "driver_info": self.get_database_type_driver_info(),
             "available_queries": self.get_available_queries(),
-            "connection_status": "connected" if self.connection else "disconnected",
+            "connection_status": "connected"
+            if (self.pool_connection is not None or self._connection is not None)
+            else "disconnected",
         }
 
     @property
