@@ -32,9 +32,9 @@ from ._read_only import (
 )
 from ._shared import QueryExecutorSharedMixin
 
-# ``%`` literales en SQL para drivers pyformat (PyMySQL/aiomysql): todo ``%`` que no sea marcador (``%s``,
-# ``%(nombre)s``) ni esté ya escapado (``%%``) se duplica.
-_PYFORMAT_LITERAL_PERCENT: re.Pattern[str] = re.compile(r"%%|%(?!\([A-Za-z_]\w*\)s|s)")
+# ``%`` literales en SQL para drivers pyformat (PyMySQL/aiomysql): todo ``%`` que no sea marcador (``%(nombre)s``) ni esté
+# ya escapado (``%%``) se duplica. ``%s`` no es marcador: los parámetros van por nombre (``DATE_FORMAT(d, '%H:%i:%s')``).
+_PYFORMAT_LITERAL_PERCENT: re.Pattern[str] = re.compile(r"%%|%(?!\([A-Za-z_]\w*\)s)")
 
 # asyncpg no es DB-API: se ejecuta con ``fetch``/``fetchrow`` y parámetros ``$n``. Se traducen los dos estilos con nombre
 # que ya reconoce el ejecutor (``%(nombre)s``, el de psycopg en sync, y ``:nombre``); ``::`` (cast) y ``'10:30'`` no son
@@ -100,10 +100,11 @@ class AsyncQueryExecutor(QueryExecutorSharedMixin):
 
     @staticmethod
     def _normalize_sql_for_db(sql: str, db_type: str, params: dict[str, Any] | None = None) -> str:
-        """Escapa ``%`` literales para drivers pyformat (ver ``SyncQueryExecutor._normalize_sql_for_db``)."""
-        if db_type == "mariadb":
-            return sql.replace("%", "%%")
-        if db_type == "mysql" and params and AsyncQueryExecutor._sql_uses_bind_params(sql, params):
+        """Escapa ``%`` literales para aiomysql, que en async sirve a MySQL y a MariaDB.
+
+        Solo formatea si recibe parámetros (ver ``SyncQueryExecutor._normalize_sql_for_db``).
+        """
+        if db_type in ("mariadb", "mysql") and params and AsyncQueryExecutor._sql_uses_bind_params(sql, params):
             return _PYFORMAT_LITERAL_PERCENT.sub("%%", sql)
         return sql
 
