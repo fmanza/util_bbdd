@@ -1,9 +1,9 @@
 # TRAZABILIDAD
 
 - id: 2026-12-25-plan-perdida-de-datos
-- rama: fix/perdida-de-datos-10-1-0, desde `c586f4fa` (sin publicar)
+- rama: fix/perdida-de-datos-10-1-0, desde `c586f4fa` (PR #65)
 - skill: hotfix
-- fase: AUDIT_CODE (falta VERSION: PR, tag y release)
+- fase: VERSION (publicada en v10.1.0, 2026-12-25)
 
 ## Resumen de lo ejecutado
 
@@ -12,6 +12,7 @@
 - Prototipos sin tocar el código: SAVEPOINT de BK-03, `autocommit` de CON-6, clave como texto de BK-04 y validación de BK-02 (1.639 pruebas de `bulk` correctas).
 - Dos hallazgos nuevos: BK-16 y BK-17.
 - Cinco commits de corrección y uno de documentación y versión (10.1.0). Revisión independiente con diez hallazgos, corregidos.
+- Después, los dos fallos anteriores con `CHAR` (PostgreSQL y `preview` de Oracle): suite completa, 10.460 correctas, 0 fallidas y 1.543 omitidas.
 
 ## Artefactos
 
