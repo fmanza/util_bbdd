@@ -249,7 +249,7 @@ class PoolConnection(SyncPoolCloseMixin):
 
             def _force_close() -> None:
                 try:
-                    pool.close(force=True)
+                    _close_if_open(pool, True)  # el primer cierre puede haber terminado ya
                 except TypeError:
                     pool.close()
 

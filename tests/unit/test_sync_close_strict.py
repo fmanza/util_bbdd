@@ -6,6 +6,7 @@ import importlib
 import logging
 import sys
 import threading
+import time
 import types
 
 from queue import LifoQueue
@@ -279,3 +280,26 @@ def test_oracle_forced_close_that_fails_is_not_repeated(monkeypatch: pytest.Monk
     with pytest.raises(DatabaseOperationError):
         manager.close(force=True)
     assert manager.pool_connection is None
+
+
+class _SlowOraclePool:
+    """El primer cierre agota su tiempo, pero termina antes de que empiece el forzado."""
+
+    def __init__(self) -> None:
+        self.closed = threading.Event()
+        self.calls = 0
+
+    def close(self, force: bool = False) -> None:
+        self.calls += 1
+        if self.calls == 1:
+            time.sleep(0.2)
+            self.closed.set()
+            return
+        assert self.closed.wait(5)
+        raise RuntimeError("DPY-1002: connection pool is not open")
+
+
+def test_oracle_forced_close_accepts_that_the_first_one_finished_late(monkeypatch: pytest.MonkeyPatch) -> None:
+    native = _SlowOraclePool()
+    _oracle_manager(monkeypatch, native).close(force=True)
+    assert native.calls == 2
