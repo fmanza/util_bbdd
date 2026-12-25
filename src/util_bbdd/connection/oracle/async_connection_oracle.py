@@ -6,7 +6,7 @@ import logging
 
 from typing import Any
 
-from util_bbdd._core.exceptions import ConnectionError
+from util_bbdd._core.exceptions import ConnectionError, ValidationError
 
 from ..params import ConnectionParamsManager
 from . import _thick_mode
@@ -75,6 +75,8 @@ class AsyncOracleConnection:
         except ImportError as err:
             AsyncOracleConnection.logger.error("❌ Error: módulo oracledb no disponible")
             raise ConnectionError("Módulo oracledb no disponible", db_type="oracle", details=str(err)) from err
+        except ValidationError:
+            raise  # un parámetro que no vale llega con su código, no como fallo de conexión
         except Exception as err:
             AsyncOracleConnection.logger.exception(f"❌ Error conectando a Oracle async: {err}")
             raise ConnectionError(

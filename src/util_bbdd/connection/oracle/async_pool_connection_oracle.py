@@ -6,7 +6,7 @@ import logging
 
 from typing import Any
 
-from util_bbdd._core.exceptions import ConnectionError, PoolTimeoutError
+from util_bbdd._core.exceptions import ConnectionError, PoolTimeoutError, ValidationError
 
 from ...async_utils import maybe_await
 from ..close import (
@@ -110,6 +110,8 @@ class AsyncOraclePool:
         except ImportError as err:
             cls.logger.error("❌ Error: módulo oracledb no disponible")
             raise ConnectionError("Módulo oracledb no disponible", db_type="oracle", details=str(err)) from err
+        except ValidationError:
+            raise  # un parámetro que no vale llega con su código, no como fallo de conexión
         except Exception as err:
             cls.logger.error(f"❌ Error creando pool Oracle async: {err}")
             raise ConnectionError(

@@ -4,7 +4,7 @@ import logging
 
 from typing import Any
 
-from util_bbdd._core.exceptions import ConnectionError, InvalidArgumentError
+from util_bbdd._core.exceptions import ConnectionError, InvalidArgumentError, ValidationError
 
 from ..params import ConnectionParamsManager
 from ._dsn import apply_call_timeout, build_oracle_dsn, oracle_session_kwargs
@@ -73,6 +73,8 @@ class OracleConnection:
         except ImportError as e:
             OracleConnection.logger.error("❌ Error: módulo oracledb no disponible")
             raise ConnectionError("Módulo oracledb no disponible", db_type="oracle", details=str(e)) from e
+        except ValidationError:
+            raise  # un parámetro que no vale llega con su código, no como fallo de conexión
         except Exception as e:
             OracleConnection.logger.exception(f"❌ Error conectando a Oracle: {e}")
             raise ConnectionError(f"Error conectando a Oracle: {str(e)}", db_type="oracle", details=str(e)) from e

@@ -262,8 +262,8 @@ class SyncDatabaseManager(SyncCatalogFacade, DatabaseManagerSharedMixin):
                 registry=self._query_catalog.registry,
                 resolver=self._query_catalog.resolver,
             )
-        except ConnectionError:
-            raise
+        except ConnectionError, ValidationError:
+            raise  # un parámetro que no vale llega con su código, como con pool
         except Exception as e:
             self.logger.error(f"❌ Error en conexión: {e}")
             raise ConnectionError(
