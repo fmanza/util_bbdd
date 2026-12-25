@@ -113,7 +113,7 @@ ejecutores; normalmente se usan a través de `execute_query_*` / `execute_custom
 `read_only=True` protege de un error, no de quien quiera saltárselo. Para ejecutar SQL escrito por otras personas:
 
 1. Usa un usuario de base de datos **sin permisos de escritura**. Es la única garantía completa, sobre todo en SQL Server
-   y frente a las funciones que escriben (`setval`, `lo_export`, `OPENROWSET`…).
+   y frente a las funciones que `validate_read_only` no conoce (la lista está en `validators_system.md`).
 2. Pasa antes el SQL por [`validate_read_only`](validators_system.md).
 3. Ejecútalo con `read_only=True`.
 

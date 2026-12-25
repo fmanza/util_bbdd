@@ -67,7 +67,7 @@ classDiagram
 | Función | Firma simplificada | Descripción | Retorna |
 |---|---|---|---|
 | `get_type_validator` | `(db_type)` | Obtiene el validador concreto para el motor (sin distinguir mayúsculas; una instancia cacheada por motor) | `QueryParameterValidator` |
-| `validate_read_only` | `(sql, db_type)` | Comprueba con sqlglot (extra `util_bbdd[migrate]`) que `sql` es una única sentencia de lectura: raíz `SELECT`/`UNION`/`INTERSECT`/`EXCEPT`/subconsulta y ningún nodo que escriba, bloquee, cambie la sesión o ejecute código (desde 7.1.0). Desde 10.2.0 rechaza también los comentarios ejecutables de MySQL y MariaDB (`/*!…*/`, `/*M!…*/`) y, en SQL Server, una segunda sentencia sin `;` (`SELECT 1 DELETE FROM t`). No reconoce las funciones que escriben (`setval`, `lo_export`, `OPENROWSET`…). Es una defensa en la aplicación: no sustituye a un usuario sin permisos de escritura ni a `read_only=True` | `None` |
+| `validate_read_only` | `(sql, db_type)` | Comprueba con sqlglot (extra `util_bbdd[migrate]`) que `sql` es una única sentencia de lectura: raíz `SELECT`/`UNION`/`INTERSECT`/`EXCEPT`/subconsulta y ningún nodo que escriba, bloquee, cambie la sesión o ejecute código (desde 7.1.0). Desde 10.2.0 rechaza también los comentarios ejecutables de MySQL y MariaDB (`/*!…*/`, `/*M!…*/`) y, en SQL Server, una segunda sentencia sin `;` (`SELECT 1 DELETE FROM t`). También rechaza funciones que una transacción de solo lectura no frena (ver [Funciones que rechaza](#funciones-que-rechaza-validate_read_only)). Es una defensa en la aplicación: no sustituye a un usuario sin permisos de escritura ni a `read_only=True` | `None` |
 | `READ_ONLY_DIALECTS` | `dict[str, str]` (constante) | Dialecto de sqlglot por motor que admite `validate_read_only`: todos salvo HSQLDB | — |
 
 ### Contrato de entrada
@@ -94,6 +94,24 @@ classDiagram
 | `InvalidArgumentError` | `validate_read_only` rechaza el SQL; `code`: `SQL_READ_ONLY_ENGINE_UNSUPPORTED` (HSQLDB u otro motor sin dialecto), `SQL_READ_ONLY_PARSE_ERROR`, `SQL_READ_ONLY_SINGLE_STATEMENT`, `SQL_READ_ONLY_NOT_A_QUERY` o `SQL_READ_ONLY_FORBIDDEN_NODE` |
 | `DriverNotFoundError` | `validate_read_only` sin sqlglot instalado (`SQL_READ_ONLY_SQLGLOT_MISSING`) |
 | `TypeError` | Subclase sin implementar `validate_parameters` al instanciarla |
+
+#### Funciones que rechaza `validate_read_only`
+
+Desde 10.2.0, con `SQL_READ_ONLY_FORBIDDEN_NODE` y el nombre en `params["node"]`:
+
+| Motor | Qué | Ejemplos |
+|---|---|---|
+| SQL Server | Orígenes de datos externos | `OPENROWSET`, `OPENQUERY`, `OPENDATASOURCE` |
+| PostgreSQL | Otras conexiones | `dblink*`, `postgres_fdw_disconnect*` |
+| PostgreSQL | Ficheros del servidor | `pg_read_file`, `pg_ls_*dir`, `lo_import`, `lo_export` |
+| PostgreSQL | Sesiones, bloqueos, configuración y administración | `pg_terminate_backend`, `pg_advisory_lock`, `set_config`, `pg_switch_wal`, `pg_stat_reset` |
+| PostgreSQL | Replicación | `pg_drop_replication_slot`, `pg_logical_slot_get_changes` |
+| PostgreSQL | SQL escrito en un texto, donde se escondería cualquiera de las anteriores | `query_to_xml`, `ts_stat`, `crosstab`, `connectby` |
+
+!!! warning "La lista no es completa"
+    No incluye las funciones propias de cada base, las de otras extensiones ni las de los demás motores. Tampoco `nextval`,
+    `setval` y `lo_create`, que ya frena `read_only=True`. Con SQL escrito por otras personas hace falta además un usuario sin
+    permisos de escritura ni de administración.
 
 **Contrato crítico:** está prohibido lanzar excepciones dentro de `validate_parameters`. Los errores deben retornarse como `(False, [mensaje])`. Una excepción no controlada en un validador rompe el `QueryResolver`.
 

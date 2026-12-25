@@ -33,7 +33,15 @@ Operaciones que antes funcionaban y ahora fallan o se comportan de otra forma:
 - **`read_only=True`**: PostgreSQL sync y MySQL y MariaDB async admiten una sola sentencia por llamada (los demás drivers de
   estos motores ya lo hacían); MySQL y MariaDB rechazan también el DDL; Oracle rechaza lo que no sea `SELECT` o `WITH`, con `code="READ_ONLY_NOT_A_QUERY"`. Antes esas sentencias podían escribir.
 - **`validate_read_only`**: rechaza los comentarios ejecutables de MySQL y MariaDB (`/*!…*/`, `/*M!…*/`) y, en SQL Server, una
-  segunda sentencia sin `;`. Un texto mal formado da `SQL_READ_ONLY_PARSE_ERROR` en vez del error de sqlglot.
+  segunda sentencia sin `;`, también pegada a un número. Un texto mal formado da `SQL_READ_ONLY_PARSE_ERROR` en vez del error de
+  sqlglot.
+- **`validate_read_only`, funciones**: rechaza las de PostgreSQL que una transacción de solo lectura no frena (`dblink`,
+  `pg_read_file`, `pg_terminate_backend`, `set_config`…), las que ejecutan SQL escrito en un texto (`query_to_xml`,
+  `crosstab`…) y, en SQL Server, `OPENROWSET`, `OPENQUERY` y `OPENDATASOURCE`. La lista no es completa: sigue haciendo falta un
+  usuario sin permisos de escritura.
+- **`BulkCrud.preview` y `preview_from_chunks`**: dos columnas del `DataFrame` hacia la misma de la tabla (por el mapeo, por un
+  nombre repetido o por diferir solo en mayúsculas) son un problema, con el código nuevo `BULK_PREVIEW_REPEATED_TARGET`. Antes
+  no se avisaba y la carga se quedaba con la última. Solución: dejar solo una.
 - **Contraseña con espacios al principio o al final**: se envía tal cual; solo se quitan los saltos de línea finales. Antes se
   recortaba. Solución si estaba guardada con espacios de más: corregirla.
 - **Parámetro incorrecto en `SyncDatabaseManager` con `use_pool=False`** y en la conexión directa de Oracle: llega el error de
