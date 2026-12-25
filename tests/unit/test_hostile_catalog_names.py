@@ -153,9 +153,15 @@ def test_graph_node_id_keeps_normal_names() -> None:
 
 
 @pytest.mark.skipif(shutil.which("dot") is None, reason="sin Graphviz")
-def test_diagram_names_cannot_add_nodes_or_links(tmp_path: Path) -> None:
+@pytest.mark.parametrize("show_columns", [True, False])
+def test_diagram_names_cannot_add_nodes_or_links(tmp_path: Path, show_columns: bool) -> None:
     """DC-3: un salto de línea salía del comentario del DOT, ``a:b`` creaba otro nodo y ``<…>`` era HTML."""
-    pytest.importorskip("graphviz")
+    graphviz = pytest.importorskip("graphviz")
+    if not show_columns:  # se dibuja con ``circo``, que no traen todos los Graphviz (el del CI de Linux, no)
+        try:
+            graphviz.Digraph(engine="circo").pipe(format="svg")
+        except graphviz.CalledProcessError:
+            pytest.skip("Graphviz sin circo")
     broken = 'x\n"malo" [URL="javascript:alert(1)"]\n//'
     markup = '<<TABLE HREF="javascript:alert(2)"><TR><TD>t</TD></TR></TABLE>>'
     names = [broken, markup, "puerto:n", "barra\\N"]
@@ -168,7 +174,7 @@ def test_diagram_names_cannot_add_nodes_or_links(tmp_path: Path) -> None:
     connection.close()
     config = {
         "tablas": {"imprimir_tablas": True, "diagramas_relacionales": True},
-        "grafo": {"enabled": True, "max_depth": 1, "show_columns": False},
+        "grafo": {"enabled": True, "max_depth": 1, "show_columns": show_columns},
     }
     out = tmp_path / "salida"
     with SyncDatabaseManager("sqlite", {"database": str(database)}, use_pool=False) as manager:
