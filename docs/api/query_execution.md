@@ -123,12 +123,14 @@ consulta con otro manager. Haber hecho solo un `SELECT` no cuenta como cambio.
 | PostgreSQL | Que se haya escrito algo o bloqueado filas (`SELECT … FOR UPDATE`). En async, cualquier `conn.transaction()` abierta |
 | Oracle | Que se haya escrito algo |
 | SQLite | Una transacción abierta con `BEGIN`, aunque no se haya escrito nada |
-| MySQL, y MariaDB en async | Una escritura, o una transacción abierta a mano. También un `SELECT` seguido de un `SET` |
-| MariaDB en sync, SQL Server | **Nada**: su driver no lo dice. Los cambios sin confirmar **se siguen deshaciendo sin aviso** |
+| MySQL, y MariaDB en async | Una escritura, o una transacción abierta a mano. También un `SELECT` seguido de un `SET`. **No** se detecta una escritura que devuelve filas, como `INSERT … RETURNING` |
+| MariaDB en sync, SQL Server | **Nada**: su driver no lo dice |
 | HSQLDB | No aplica: confirma cada sentencia |
 
-Solo afecta a quien conserva la conexión entre una escritura y la consulta: con `use_pool=False` o en SQLite. Con pool, cada llamada
-recibe una conexión sin nada pendiente.
+**Lo que no se detecta se sigue deshaciendo sin aviso.** También en PostgreSQL 9.6, y en PostgreSQL si un error ya ha anulado la
+transacción, aunque se pudiera volver a un `SAVEPOINT`.
+
+Afecta sobre todo a quien conserva la conexión entre una escritura y la consulta: con `use_pool=False` o en SQLite.
 
 #### SQL escrito por otras personas
 

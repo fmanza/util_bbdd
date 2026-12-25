@@ -24,10 +24,13 @@ actualizar.** Sin cambios en las firmas de la API; `ParallelLoadResult` tiene un
 - **`read_only=True` con cambios sin confirmar en la misma conexión** (con `use_pool=False` o en SQLite): lanza `DatabaseOperationError`
   con el código `READ_ONLY_PENDING_CHANGES`. Antes los deshacía sin avisar. Solución: `commit()` o `rollback()` antes, o consultar con
   otro manager. En SQLite, MySQL, MariaDB async y asyncpg también salta con una transacción abierta a mano en la que no se ha escrito
-  nada. En SQL Server y en MariaDB síncrono no se puede detectar y se siguen deshaciendo.
+  nada. En SQL Server, en MariaDB síncrono y en otros casos concretos no se puede detectar y se siguen deshaciendo: la lista está en
+  `docs/api/query_execution.md`.
 - **`close()` si falla el cierre del Engine**: lanza `DatabaseOperationError`, con el error original en `__cause__`. Antes salía el
   error original.
-- **`AsyncDatabaseManager.close()`** espera a una apertura en curso, como mucho `connect_timeout`, y después cierra.
+- **`close()` durante una apertura**: `AsyncDatabaseManager.close()` espera a que termine y después cierra; el manager síncrono hace lo
+  mismo con el Engine. La espera dura como mucho `close_timeout` (10 segundos si no tiene límite). Pasado ese plazo, `close()` vuelve y
+  quien estaba abriendo recibe `DatabaseOperationError`.
 
 ### Fixed
 

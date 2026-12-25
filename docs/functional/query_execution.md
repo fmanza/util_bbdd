@@ -56,7 +56,7 @@ sequenceDiagram
 
 **Límites y exclusiones:**
 
-- No gestiona transacciones ni commits; la única excepción es `read_only=True`, que ejecuta la consulta libre en una transacción de solo lectura que termina siempre en `rollback`. Si la conexión tiene cambios sin confirmar, la consulta se rechaza para no perderlos (salvo en SQL Server y en MariaDB síncrono, donde [no se pueden detectar](../api/query_execution.md#cambios-sin-confirmar-en-la-misma-conexion))
+- No gestiona transacciones ni commits; la única excepción es `read_only=True`, que ejecuta la consulta libre en una transacción de solo lectura que termina siempre en `rollback`. Si la conexión tiene cambios sin confirmar, la consulta se rechaza para no perderlos (salvo en SQL Server, en MariaDB síncrono y en otros casos en los que [no se pueden detectar](../api/query_execution.md#cambios-sin-confirmar-en-la-misma-conexion))
 - No valida el SQL de consultas libres (para SQL escrito por personas existe `validate_read_only` en `util_bbdd.validators`, que se llama aparte). En Oracle, `read_only=True` rechaza lo que no sea `SELECT` o `WITH`
 - No soporta ejecución batch (múltiples sentencias en un solo llamado)
 - No incluye caché de resultados; cada llamada ejecuta contra la base de datos

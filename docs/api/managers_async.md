@@ -84,8 +84,11 @@ flowchart TD
 **Diferencia crítica respecto a `SyncDatabaseManager`:** el constructor NO conecta. Olvidar el `await init()` no genera error inmediato, pero sí en la primera operación (inicialización perezosa automática).
 
 **Varias tareas a la vez:** si varias piden la primera operación al mismo tiempo, se abre un solo pool y las demás esperan. Si la apertura
-falla, todas reciben ese error y la siguiente llamada lo intenta de nuevo. `close()` espera a que una apertura en curso termine o agote
-`connect_timeout`, y después cierra. `get_sqlalchemy_engine()` funciona igual: un solo Engine por manager.
+falla, todas reciben ese error y la siguiente llamada lo intenta de nuevo. `get_sqlalchemy_engine()` funciona igual: un solo Engine
+por manager.
+
+**`close()` durante una apertura:** espera a que termine y después cierra. No espera más de `close_timeout` (10 segundos si no tiene
+límite); pasado ese plazo vuelve, y lo que se estaba abriendo se cierra en cuanto se abra. Quien lo pidió recibe `DatabaseOperationError`.
 
 ## 3. Componentes y Clases
 
