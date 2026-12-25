@@ -7,6 +7,46 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [10.1.0] - 2026-12-25
+
+MINOR. `bulk`, `dump` y conexión: correcciones de casos en los que se cambiaban, borraban o perdían datos sin avisar. Sin
+cambios en las firmas de la API. **Se recomienda actualizar.**
+
+### Cambios de comportamiento
+
+Operaciones que antes terminaban sin error y ahora fallan o se comportan de otra forma:
+
+- **UPDATE y DELETE con la clave primaria incompleta** (`bulk`): `InvalidArgumentError` con
+  `code="BULK_INCOMPLETE_PRIMARY_KEY"` y las columnas que faltan. Antes afectaban a todas las filas con esa parte de la clave.
+- **DELETE en MariaDB y MySQL con una clave que no es un número** y una PK numérica: `InvalidArgumentError` con
+  `code="BULK_KEY_NOT_A_NUMBER"`, antes de enviar nada. MariaDB leía `"abc"` como `0` y `"1234abc"` como `1234`, y borraba esas filas.
+  Con `bulk_delete_from_chunks` se comprueba en cada bloque: los anteriores pueden estar ya confirmados.
+- **Clave `float` hacia una PK de texto** (`bulk`): si el driver la guarda con exponente o cortada, el UPDATE y el DELETE no
+  cambian ninguna fila. Valores por driver: [`docs/api/bulk_crud.md`](docs/api/bulk_crud.md). Solución: enviarla como texto.
+- **Volcado con `truncate_target=True`** (SQL Server, Oracle y SQLite con las FK activas): si vaciar una tabla borraría o
+  modificaría filas de otra que no se vuelca (`ON DELETE CASCADE`, `SET NULL` o `SET DEFAULT`), la tabla queda en `error`,
+  sin vaciar ni cargar, y el mensaje nombra la otra. Solución: incluirla en el volcado.
+- **Volcado con `tables`**: si alguna no está en el origen, `DumpError` con `code="DUMP_SOURCE_TABLES_NOT_FOUND"` antes de
+  tocar el destino. Antes se vaciaba la del destino. Las vistas y los nombres con otra caja siguen valiendo.
+- **Pool síncrono de MariaDB**: cumple `autocommit`, que por defecto es `False`. Antes solo lo hacía en el primer uso de cada
+  conexión: después lo escrito se guardaba solo y `rollback()` no deshacía nada. Quien dependa de eso debe poner
+  `autocommit=True` en `conn_params` o llamar a `commit()`.
+
+### Fixed
+
+- **Clave numérica hacia una PK de texto** (`bulk`): el UPDATE, el DELETE y `preview` tocan o cuentan solo la fila con el
+  texto que guarda el INSERT de ese motor. Antes, `1234` alcanzaba también a `01234` y `1234.0` en MySQL, MariaDB, SQL Server
+  y Oracle; en PostgreSQL, `preview` fallaba.
+- **DELETE y `preview` en PostgreSQL**: una clave más larga que la columna, o con más decimales, no coincide con ninguna fila.
+  Antes se recortaba o redondeaba y se borraba la fila vecina (`abcdeXYZ` borraba `abcde` en un `VARCHAR(5)`). También con
+  una PK de tipo `DOMAIN`.
+- **UPDATE con una clave que se redondearía** (`1.234` en `NUMERIC(6, 2)`, `1.5` en un entero): no cambia ninguna fila. Antes
+  cambiaba la vecina en PostgreSQL, MySQL, MariaDB y Oracle.
+- **Cargas en PostgreSQL con `maintenance_scope`**: si falla la comprobación de filas huérfanas (por ejemplo, por
+  `statement_timeout`), la carga se guarda y la FK sale como `unverified`, con un WARNING. Antes se perdía sin error.
+- **Volcado de una tabla sobre sí misma** con `mysql` en un lado y `mariadb` en el otro: se rechaza. Antes vaciaba el origen.
+- **Tabla repetida en `tables`**: se carga una vez. Antes, sin PK, sus filas quedaban duplicadas.
+
 ## [10.0.2] - 2026-12-24
 
 PATCH. `doc` y ejemplos. Sin cambios en la API ni en el comportamiento.

@@ -41,7 +41,7 @@ faltar en uno de ellos: compruébala con `exc.params.get(...)`).
 | `BULK_INCOMPLETE_PRIMARY_KEY` | `InvalidArgumentError` | `columns`, `table` | `util_bbdd.bulk._support.validation` |
 | `BULK_ISOLATE_NEEDS_REJECTS_PATH` | `InvalidArgumentError` | — | `util_bbdd.bulk._support.rejects` |
 | `BULK_ISOLATE_NEEDS_TRANSACTION` | `InvalidArgumentError` | — | `util_bbdd.bulk._support.rejects` |
-| `BULK_KEY_NOT_A_NUMBER` | `InvalidArgumentError` | `columns`, `table` | `util_bbdd.bulk.crud` |
+| `BULK_KEY_NOT_A_NUMBER` | `InvalidArgumentError` | `columns`, `table` | `util_bbdd.bulk._support.coerce` |
 | `BULK_NO_INSERT_COLUMNS` | `InvalidArgumentError` | `table` | `util_bbdd.bulk._support.validation` |
 | `BULK_NO_PRIMARY_KEY_COLUMNS` | `InvalidArgumentError` | `table` | `util_bbdd.bulk._support.validation` |
 | `BULK_NO_UPDATE_COLUMNS` | `InvalidArgumentError` | — | `util_bbdd.bulk._support.validation` |
