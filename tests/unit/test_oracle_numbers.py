@@ -151,7 +151,7 @@ def test_sync_executor_prepares_query_cursors(module: str) -> None:
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("module", ["oracledb.connection", "aiomysql.connection"])
+@pytest.mark.parametrize("module", ["oracledb.connection", "aioodbc.connection"])
 async def test_async_executor_prepares_query_cursors(module: str) -> None:
     conn = _Connection(module)
 

@@ -15,6 +15,7 @@ import pytest
 from util_bbdd import AsyncDatabaseManager, SyncDatabaseManager
 from util_bbdd.exceptions import DatabaseOperationError, InvalidArgumentError, QueryTimeoutError
 from util_bbdd.executors._read_only import READ_ONLY_EPILOGUE, READ_ONLY_PRELUDE, require_query
+from util_bbdd.executors.async_query_executor import AsyncQueryExecutor
 from util_bbdd.executors.sync_query_executor import SyncQueryExecutor
 
 pytestmark = pytest.mark.unit
@@ -303,3 +304,52 @@ def test_async_sqlite_restores_the_session_even_if_the_cleanup_times_out(monkeyp
             return await manager.execute_custom_one("PRAGMA query_only")
 
     assert asyncio.run(run()) == (0,)
+
+
+def _aiomysql_connection(fail_at: str = "") -> Any:
+    """Conexión con la forma de la de aiomysql: anota lo que se le envía y falla en la orden ``fail_at``."""
+
+    class Connection(_Connection):
+        closed = False
+
+        async def _execute_command(self, command: int, payload: bytes) -> None:
+            assert command == 0x1B
+            self.log.append(f"varias sentencias: {'no' if payload == bytes([1, 0]) else 'sí'}")
+            if self.log[-1] == fail_at:
+                raise OSError("cortada")
+
+        async def _read_packet(self) -> None:
+            return None
+
+        def close(self) -> None:
+            self.closed = True
+
+    Connection.__module__ = "aiomysql.connection"
+    return Connection()
+
+
+@pytest.mark.parametrize("fail_at", ["", "varias sentencias: no", "varias sentencias: sí"])
+def test_async_mysql_sends_one_statement_only_while_in_read_only(fail_at: str) -> None:
+    """aiomysql admite varias sentencias en un texto, y una de ellas podía quitar la solo lectura."""
+    conn = _aiomysql_connection(fail_at)
+
+    async def provide() -> Any:
+        return conn
+
+    async def release(_conn: Any) -> None:
+        return None
+
+    async def run() -> None:
+        with suppress(DatabaseOperationError):
+            await AsyncQueryExecutor(provide, release).execute_custom_many("SELECT 1", read_only=True, db_type="mysql")
+
+    asyncio.run(run())
+    log = conn.log
+    off = log.index("varias sentencias: no")
+    if fail_at.endswith("no"):
+        assert "SELECT 1" not in log
+        return
+    query = log.index("SELECT 1")
+    assert off < log.index(READ_ONLY_PRELUDE["mysql"][0]) < query < log.index(READ_ONLY_EPILOGUE["mysql"][0])
+    assert log[-1] == "varias sentencias: sí"
+    assert conn.closed is bool(fail_at)  # si no se pudo restaurar, no vuelve al pool
