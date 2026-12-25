@@ -108,14 +108,16 @@ from ._support.sql_helpers import (
 )
 from ._support.validation import (
     UpdatePlan,
-    align_dataframe_columns,
     build_update_plan,
     detect_always_identity_columns,
     generated_column_names,
     get_insert_columns,
     get_pk_columns,
+    is_identity_pk,
+    match_column,
     normalize_dataframe_columns,
     normalize_identifier,
+    reject_repeated_columns,
     validate_engine,
 )
 from .audit import AuditError, AuditManager
@@ -705,6 +707,7 @@ class BulkCrud:
             self._last_maintenance_result = maintenance_result
             for chunk_index, chunk in enumerate(chunks):
                 working_df: pd.DataFrame = chunk.copy(deep=False)
+                self.__reject_repeated(working_df, tabla, "insert", exclude_autoincrement_pk)
                 self.__actualizar_df(working_df, tabla)
                 if working_df.empty:
                     continue
@@ -1255,6 +1258,8 @@ class BulkCrud:
         if not plan.parallel:
             self.logger.debug(f"bulk {operation.upper()} de {len(df)} filas en serie: {'; '.join(plan.reasons)}")
             return False
+        # Antes de repartir: en los hilos saldría como un error de cada partición.
+        self.__reject_repeated(df, self.reflect_table(tabla_destino), operation, exclude_autoincrement_pk)
         partitions = self._parallel.partitions(df, tabla_destino, operation, plan.workers)
         if partitions is None:
             return False
@@ -1327,7 +1332,9 @@ class BulkCrud:
         working_df: pd.DataFrame = df.copy(deep=False)
         try:
             # Dentro del try: un fallo al reflejar la tabla se registra igual que cuando ocurría en prepare().
-            self.__actualizar_df(working_df, self.reflect_table(tabla_destino))
+            tabla = self.reflect_table(tabla_destino)
+            self.__reject_repeated(working_df, tabla, strategy_key, exclude_autoincrement_pk)
+            self.__actualizar_df(working_df, tabla)
             if strategy_key == "insert":
                 operation_name = "INSERT"
                 prepared_operation = self.__prepare_insert_operation(
@@ -1702,6 +1709,19 @@ class BulkCrud:
             continue_cadence=stream is not None and not stream.first,
         )
 
+    def __reject_repeated(
+        self,
+        df: pd.DataFrame,
+        tabla: Table,
+        operation: Literal["insert", "update", "delete"],
+        exclude_autoincrement_pk: bool,
+    ) -> None:
+        """Rechaza varias columnas hacia la misma de las que se envían, como ``preview`` (BK-11)."""
+        sent = {column.name for column in (tabla.primary_key if operation == "delete" else tabla.columns)}
+        if operation == "insert" and exclude_autoincrement_pk:
+            sent -= {column.name for column in tabla.primary_key if is_identity_pk(column)}
+        reject_repeated_columns(list(df.columns), tabla, self.engine.dialect.name, sent)
+
     def __actualizar_df(self, df: pd.DataFrame, tabla: Table) -> None:
         """Normaliza nombres de columnas según el dialecto de BBDD y los alinea con los de la tabla reflejada.
 
@@ -1723,9 +1743,12 @@ class BulkCrud:
         de lower_case_table_names. Normalizar causaría mismatch si las columnas están en minúsculas.
         """
         # Skip normalization for MySQL/MariaDB; SQLAlchemy handles column name matching correctly
-        if self.engine.dialect.name not in MYSQL_FAMILY:
-            normalize_dataframe_columns(df, self.engine.dialect.name, self.logger)
-        align_dataframe_columns(df, tabla)
+        dialect = self.engine.dialect.name
+        original = list(df.columns)
+        if dialect not in MYSQL_FAMILY:
+            normalize_dataframe_columns(df, dialect, self.logger)
+        names = {column.name for column in tabla.columns}
+        df.columns = [match_column(old, names, dialect) or new for old, new in zip(original, df.columns, strict=True)]
 
     def reflect_table(self, tabla_destino: str) -> Table:
         """

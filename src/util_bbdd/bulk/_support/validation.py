@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -17,6 +17,7 @@ from sqlalchemy.dialects.mssql import TIMESTAMP as MSSQL_TIMESTAMP
 from util_bbdd._core.exceptions import InvalidArgumentError
 
 from ..._core.validation import StrPath, validate_path
+from .dialect import MYSQL_FAMILY
 
 
 @dataclass(frozen=True)
@@ -70,29 +71,65 @@ def normalize_dataframe_columns(df: pd.DataFrame, dialect_name: str, logger: log
         logger.warning(f"⚠️ Dialecto no reconocido: {dialect_name}")
 
 
-def align_dataframe_columns(df: pd.DataFrame, table: Table) -> None:
-    """Renombra a su nombre reflejado las columnas del DataFrame que solo coinciden con la tabla sin distinguir mayúsculas.
+def match_column(name: object, table_columns: Collection[str], dialect_name: str) -> str | None:
+    """Columna de la tabla a la que va la columna ``name`` del DataFrame; ``None`` si no hay ninguna o no se sabe cuál.
 
-    PD-01 (performance-audit de dump 2026-09-25): ``normalize_dataframe_columns`` fuerza un case por dialecto (mayúsculas
-    en SQL Server) y la validación compara con los nombres reflejados distinguiendo mayúsculas; con columnas creadas en
-    minúsculas o mixtas no coincidía ninguna. Solo se renombra si no hay coincidencia exacta y la coincidencia sin
-    mayúsculas es única; en otro caso la columna queda como estaba.
+    Primero, la que se llama igual; después, la del nombre con el case del motor; si no, la única que coincide sin
+    distinguir mayúsculas. Lo usan la carga, ``preview`` y el reparto en hilos: antes, con ``Foo`` y ``foo`` en la tabla,
+    los valores de ``Foo`` iban a ``foo`` (BK-11, 10.6.0).
     """
-    table_columns: list[str] = [column.name for column in table.columns]
-    exact: set[str] = set(table_columns)
-    by_lower: dict[str, list[str]] = {}
-    for name in table_columns:
-        by_lower.setdefault(name.lower(), []).append(name)
-    renames: dict[str, str] = {}
-    for column in df.columns:
-        if not isinstance(column, str) or column in exact:
-            continue
-        candidates = by_lower.get(column.lower(), [])
-        if len(candidates) == 1:
-            renames[column] = candidates[0]
-    if renames:
-        # Sin ``rename(inplace=True)``: pandas 3.1 lo da por obsoleto (PDEP-8); mismo efecto sobre ``df``
-        df.columns = [renames.get(column, column) for column in df.columns]
+    if not isinstance(name, str):
+        return None
+    if name in table_columns:
+        return name
+    normalized = name if dialect_name in MYSQL_FAMILY else normalize_identifier(name, dialect_name)
+    if normalized in table_columns:
+        return normalized
+    candidates = [column for column in table_columns if column.lower() == name.lower()]
+    return candidates[0] if len(candidates) == 1 else None
+
+
+def ambiguous_targets(name: object, table_columns: Collection[str]) -> set[str]:
+    """Columnas de la tabla que solo difieren de ``name`` en mayúsculas, si son varias; vacío si no hay duda."""
+    candidates = {column for column in table_columns if column.lower() == str(name).lower()}
+    return candidates if len(candidates) > 1 else set()
+
+
+def reject_repeated_columns(columns: Sequence[object], table: Table, dialect_name: str, sent: Collection[str]) -> None:
+    """Falla si varias columnas del DataFrame van a la misma de ``sent`` o no se sabe a cuál va una (BK-11, 10.6.0).
+
+    Antes se guardaba solo la última, o el valor iba a una de las candidatas, sin avisar.
+
+    Args:
+        columns: Columnas del DataFrame, con sus nombres originales.
+        table: Tabla destino reflejada.
+        dialect_name: Motor del destino.
+        sent: Columnas de la tabla que se envían en la operación.
+
+    Raises:
+        InvalidArgumentError: ``BULK_REPEATED_TARGET`` o ``BULK_AMBIGUOUS_COLUMN``, con las columnas de la tabla.
+    """
+    names = {column.name for column in table.columns}
+    sources: dict[str, list[str]] = {}
+    for column in columns:
+        target = match_column(column, names, dialect_name)
+        if target is None and (candidates := sorted(ambiguous_targets(column, names) & set(sent))):
+            raise InvalidArgumentError(
+                f"❌ No se sabe a qué columna de '{table.name}' va '{column}': {', '.join(candidates)} solo difieren en "
+                "mayúsculas. Ponle el nombre exacto.",
+                code="BULK_AMBIGUOUS_COLUMN",
+                params={"table": table.name, "column": str(column), "candidates": candidates},
+            )
+        if target is not None and target in sent:
+            sources.setdefault(target, []).append(str(column))
+    repeated = {target: found for target, found in sources.items() if len(found) > 1}
+    if repeated:
+        detail = "; ".join(f"{', '.join(found)} → {target}" for target, found in repeated.items())
+        raise InvalidArgumentError(
+            f"❌ Varias columnas del DataFrame van a la misma columna de '{table.name}': {detail}. Deja solo una.",
+            code="BULK_REPEATED_TARGET",
+            params={"table": table.name, "columns": list(repeated)},
+        )
 
 
 def is_identity_pk(column: Column[Any]) -> bool:
@@ -222,7 +259,7 @@ def _pk_param_aliases(pk_cols: Sequence[str], table_columns: set[str]) -> dict[s
 
 __all__: list[str] = [
     "UpdatePlan",
-    "align_dataframe_columns",
+    "ambiguous_targets",
     "build_update_plan",
     "detect_always_identity_columns",
     "generated_column_names",
@@ -230,8 +267,10 @@ __all__: list[str] = [
     "get_pk_columns",
     "is_generated_column",
     "is_identity_pk",
+    "match_column",
     "normalize_dataframe_columns",
     "normalize_identifier",
+    "reject_repeated_columns",
     "resolve_sql_output_path",
     "validate_engine",
 ]
