@@ -551,7 +551,7 @@ class AsyncDatabaseManager(AsyncCatalogFacade, DatabaseManagerSharedMixin):
 
         Raises:
             ValueError: Si ``mode`` no es ``"immediate"`` ni ``"graceful"``.
-            DatabaseOperationError: Si falla el cierre del pool o de la conexión (se intentan los dos).
+            DatabaseOperationError: Si falla el cierre del Engine, del pool o de la conexión (se intentan todos).
         """
         close_mode: AsyncCloseMode = normalize_close_mode(mode)
         async with self._lifecycle_lock():
@@ -560,8 +560,6 @@ class AsyncDatabaseManager(AsyncCatalogFacade, DatabaseManagerSharedMixin):
     async def _close_resources(self, close_mode: AsyncCloseMode) -> None:
         engine: Any = getattr(self, "_sqlalchemy_engine", None)
         self._sqlalchemy_engine = None
-        if engine is not None:
-            await engine.dispose()
         pool_connection = self.pool_connection
         connection = self._connection
         try:
@@ -571,6 +569,7 @@ class AsyncDatabaseManager(AsyncCatalogFacade, DatabaseManagerSharedMixin):
                 close_mode=close_mode,
                 db_type=self.db_type,
                 logger=self.logger,
+                engine=engine,
             )
         finally:
             self.pool_connection = None

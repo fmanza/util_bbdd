@@ -147,6 +147,7 @@ class SyncConnectionLifecycleManager:
         connection: Any,
         timeout_seconds: float | None,
         force: bool,
+        dispose_engine: Callable[[], None] | None = None,
     ) -> None:
         """Cierra recursos sync y agrega errores si aparecen varios fallos.
 
@@ -156,11 +157,19 @@ class SyncConnectionLifecycleManager:
             connection: Conexión a cerrar (si disponible)
             timeout_seconds: Timeout para cierre de conexión
             force: Forzar cierre sin graceful shutdown
+            dispose_engine: Cierra el Engine de SQLAlchemy (si disponible)
 
         Raises:
             DatabaseOperationError: Si hay errores al cerrar recursos
         """
         close_errors: list[Exception] = []
+
+        if dispose_engine is not None:
+            try:
+                dispose_engine()
+            except Exception as error:
+                close_errors.append(error)
+                self.logger.error(f"[{self.db_type}] Error cerrando el Engine: {error}", exc_info=True)
 
         if pool_connection is not None:
             try:
@@ -259,12 +268,13 @@ async def close_async_resources(
     close_mode: AsyncCloseMode,
     db_type: str = "unknown",
     logger: logging.Logger | None = None,
+    engine: Any = None,
 ) -> None:
     """Cierra recursos async compartidos, agregando errores si aparecen varios fallos.
 
     Espejo async de ``SyncConnectionLifecycleManager.close_resources``: un fallo
-    cerrando el pool ya no impide intentar cerrar la conexión directa, y ambos
-    fallos (si ocurren) se agregan en un único ``DatabaseOperationError``.
+    cerrando el Engine o el pool ya no impide intentar cerrar el resto, y los
+    fallos se agregan en un único ``DatabaseOperationError``.
 
     Args:
         pool_connection: Pool a cerrar (si disponible)
@@ -272,12 +282,20 @@ async def close_async_resources(
         close_mode: Política de cierre async
         db_type: Tipo de base de datos, para logging/mensajes de error
         logger: Logger a usar (por defecto, el logger del módulo)
+        engine: ``AsyncEngine`` de SQLAlchemy a cerrar (si disponible)
 
     Raises:
         DatabaseOperationError: Si hay errores al cerrar recursos
     """
     active_logger: logging.Logger = logger or logging.getLogger(__name__)
     close_errors: list[Exception] = []
+
+    if engine is not None:
+        try:
+            await engine.dispose()
+        except Exception as error:
+            close_errors.append(error)
+            active_logger.error(f"[{db_type}] Error cerrando el Engine: {error}", exc_info=True)
 
     if pool_connection is not None:
         try:

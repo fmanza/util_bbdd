@@ -10,6 +10,7 @@ import time
 
 from collections.abc import Callable, Collection
 from contextlib import nullcontext
+from functools import partial
 from pathlib import Path
 from types import TracebackType
 from typing import TYPE_CHECKING, Any, Literal, Self, cast
@@ -332,10 +333,9 @@ class SyncDatabaseManager(SyncCatalogFacade, DatabaseManagerSharedMixin):
         with getattr(self, "_engine_lock", nullcontext()):  # sin __init__ (tests), no hay cerrojo
             engine: Engine | None = getattr(self, "_sqlalchemy_engine", None)
             self._sqlalchemy_engine = None
-        if engine is not None:
-            # En la finalización del intérprete (close() desde __del__) no se cierran las conexiones del driver: no es
-            # fiable (MariaDB: InterfaceError «Invalid connection or not connected») y el proceso las libera al salir.
-            engine.dispose(close=not sys.is_finalizing())
+        # En la finalización del intérprete (close() desde __del__) no se cierran las conexiones del driver: no es
+        # fiable (MariaDB: InterfaceError «Invalid connection or not connected») y el proceso las libera al salir.
+        dispose_engine = None if engine is None else partial(engine.dispose, close=not sys.is_finalizing())
         pool: ConnectionPoolProtocol | None = self.pool_connection
         self.pool_connection = None
         cursor = self.cursor
@@ -352,6 +352,7 @@ class SyncDatabaseManager(SyncCatalogFacade, DatabaseManagerSharedMixin):
                     connection=connection,
                     timeout_seconds=effective_timeout,
                     force=force,
+                    dispose_engine=dispose_engine,
                 )
             else:
                 # Fallback para tests que creen el manager sin pasar __init__
@@ -361,6 +362,7 @@ class SyncDatabaseManager(SyncCatalogFacade, DatabaseManagerSharedMixin):
                     connection=connection,
                     timeout_seconds=effective_timeout,
                     force=force,
+                    dispose_engine=dispose_engine,
                 )
         finally:
             if pool is not None and not getattr(pool, "_closed", True):
