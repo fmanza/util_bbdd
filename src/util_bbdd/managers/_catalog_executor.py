@@ -13,7 +13,7 @@ import sys
 import time
 
 from collections.abc import Awaitable, Callable, Mapping
-from typing import Any
+from typing import Any, cast
 
 from util_bbdd._core.exceptions import InvalidArgumentError
 
@@ -21,7 +21,7 @@ from .._core.exceptions import DatabaseException, MetadataError
 from ..async_utils import maybe_await
 from ..executors._transaction import driver_root as _driver_root, in_transaction as _in_transaction, is_aborted
 from ..metadata._adaptive_executor import AdaptiveCatalogExecutor, inject_convert, select_strategy
-from ..metadata._charset_detection import adiagnose
+from ..metadata._charset_detection import CharsetDiagnosis, adiagnose
 from ..metadata._paramstyle import ParamStyle, to_driver
 from ..metadata.source import DbapiCatalogExecutor
 
@@ -235,18 +235,34 @@ class ManagerCatalogExecutor:
         self._releaser = releaser
         self._max_retries = max_retries
         self._charset_mode = charset_mode
-        self._adaptive: AdaptiveCatalogExecutor | None = None
+        #: Estrategia de charset y su diagnóstico, que valen para todas las conexiones del manager.
+        self._charset: tuple[str, CharsetDiagnosis | None] | None = None
         # connection_params is accepted for backward compatibility but not used (no fallback strategy)
 
     def _resolve_executor(self, connection: Any) -> DbapiCatalogExecutor | AdaptiveCatalogExecutor:
-        """Devuelve AdaptiveCatalogExecutor para MariaDB/MySQL (también con pool), DbapiCatalogExecutor para el resto."""
+        """Devuelve AdaptiveCatalogExecutor para MariaDB/MySQL (también con pool), DbapiCatalogExecutor para el resto.
+
+        Uno por lectura: si dos hilos compartían el adaptativo, uno leía con la conexión del otro (COR-09).
+        """
         if _driver_root(connection) not in _ADAPTIVE_DRIVERS:
             return DbapiCatalogExecutor(connection, driver_paramstyle(connection))
-        if self._adaptive is None:
-            self._adaptive = AdaptiveCatalogExecutor(connection, driver_paramstyle(connection), mode=self._charset_mode)
-        else:
-            self._adaptive.connection = connection
-        return self._adaptive
+        adaptive = AdaptiveCatalogExecutor(connection, driver_paramstyle(connection), mode=self._charset_mode)
+        if self._charset is not None:
+            adaptive.strategy, adaptive.diagnosis = self._charset
+        return adaptive
+
+    def _fetch(self, connection: Any, sql: str, params: Mapping[str, Any]) -> list[tuple[Any, ...]]:
+        """Lee con ``connection`` y conserva lo que se averigüe del charset, también si la lectura falla."""
+        executor = self._resolve_executor(connection)
+        if _driver_root(connection) not in _ADAPTIVE_DRIVERS:
+            return executor.fetch_all(sql, dict(params))
+        adaptive = cast(AdaptiveCatalogExecutor, executor)
+        known = adaptive.strategy
+        try:
+            return adaptive.fetch_all(sql, dict(params))
+        finally:
+            if adaptive.strategy != known:  # diagnosticado ahora, o la lectura nativa ha fallado y pasa a CONVERT
+                self._charset = (adaptive.strategy, adaptive.diagnosis)
 
     def fetch_all(self, sql: str, params: Mapping[str, Any]) -> list[tuple[Any, ...]]:
         """Ejecuta SQL de catálogo con reintento mínimo en caso de SystemError (mariadb driver).
@@ -268,7 +284,7 @@ class ManagerCatalogExecutor:
             idle_before: bool = _in_transaction(connection) is False
             try:
                 logger.debug(f"[Catálogo intento {attempt + 1}/{total_attempts}] Ejecutando SQL: {sql[:80]}...")
-                rows = self._resolve_executor(connection).fetch_all(sql, dict(params))
+                rows = self._fetch(connection, sql, params)
                 result = [tuple(_materialize(v) for v in row) for row in rows]
                 if idle_before:
                     _rollback(connection)
@@ -279,7 +295,7 @@ class ManagerCatalogExecutor:
                 if not _keeps_user_transaction(connection, idle_before):
                     _rollback(connection)
                 is_unicode_error = _has_unicode_error_in_chain(exc)
-                # Se conserva el diagnóstico de charset: el ejecutor adaptativo ya cae a CONVERT si la lectura nativa
+                # Se conserva el diagnóstico de charset (``_fetch``): el ejecutor adaptativo ya cae a CONVERT si la lectura nativa
                 # falla, y repetirlo costaba 8 consultas por reintento.
 
                 if attempt < total_attempts - 1:
