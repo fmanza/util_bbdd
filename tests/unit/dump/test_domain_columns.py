@@ -8,13 +8,19 @@ from __future__ import annotations
 
 import datetime as dt
 
+from pathlib import Path
 from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
 
-from sqlalchemy import Date, String
+from sqlalchemy import Date, String, create_engine
 from sqlalchemy.dialects import postgresql as pg
+from sqlalchemy.types import NullType
 
+from util_bbdd.dump import DumpConfig
+from util_bbdd.dump._planning import PlanBuilder
+from util_bbdd.dump._read_plans import build_read_plans
 from util_bbdd.dump._source_reader import _sqlite_temporal_parsers
 from util_bbdd.dump._value_policies import blocks_server_copy, build_chunk_policy, projection, type_warnings
 
@@ -73,6 +79,20 @@ def test_narrowing_is_reported_through_a_domain() -> None:
     found = type_warnings(_col(String(10)), _col(_domain(String(5))), "postgresql", empty_string_policy="null")
 
     assert [code for code, _key, _params in found] == ["TYPE_NARROWING"]
+
+
+@pytest.mark.parametrize("type_", [NullType(), _domain(NullType())], ids=["directo", "DOMAIN"])
+def test_a_domain_over_an_unknown_type_is_reported_when_it_is_skipped(tmp_path: Path, type_: Any) -> None:
+    engine = create_engine("postgresql+psycopg://u@localhost/x")  # no se conecta
+    config = DumpConfig(
+        source_engine=engine, target_engine=engine, target_schema="b", output_dir=tmp_path, unsupported_columns="skip"
+    )
+    meta = MagicMock()
+    meta.get.return_value = [_col(type_)]
+    builder = PlanBuilder(config, MagicMock(), meta, meta, MagicMock(), MagicMock())
+
+    assert build_read_plans(config, meta, meta, {"t": "t"}, ["t"])["t"].skip == {"c"}
+    assert [w.code for w in builder._type_check_warnings("t", "t", ["c"], {"c": "c"})] == ["TYPE_UNSUPPORTED_SOURCE"]
 
 
 def test_sqlite_dates_are_converted_for_a_domain_target() -> None:

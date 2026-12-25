@@ -253,7 +253,7 @@ class PlanBuilder:
         dst_by_name = {c["name"]: c for c in self._target.get("columns", dst_table)}
         found: list[DumpPlanWarning] = []
         src_dialect = cfg.source_engine.dialect.name
-        unknown = [c for c in src_by_name.values() if isinstance(c.get("type"), sqltypes.NullType)]
+        unknown = [c for c in src_by_name.values() if isinstance(base_type(c.get("type")), sqltypes.NullType)]
         raw_types = source_raw_types(cfg, src_table) if unknown else {}
         for column in unknown:
             name = column["name"]
