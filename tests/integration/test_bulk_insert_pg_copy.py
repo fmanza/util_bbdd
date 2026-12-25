@@ -19,6 +19,7 @@ import pandas as pd
 import pytest
 
 from sqlalchemy import (
+    CHAR,
     BigInteger,
     Boolean,
     Column,
@@ -63,6 +64,7 @@ def _table(name: str, *, with_json: bool) -> Table:
         Column("amount", Numeric(14, 4)),
         Column("ratio", Float),
         Column("name", String(40)),
+        Column("code", CHAR(4)),
         Column("raw", LargeBinary),
         Column("day", Date),
         Column("at", DateTime),
@@ -82,6 +84,7 @@ def _frame(with_json: bool) -> pd.DataFrame:
         "amount": [decimal.Decimal("12.3456"), None, decimal.Decimal("-0.0001")],
         "ratio": [0.1, None, -1e300],
         "name": ["ñandú €", None, ""],
+        "code": ["ñ€", None, "abcd"],
         "raw": [b"\x00\xff", None, b""],
         "day": [dt.date(2026, 1, 2), None, dt.date(1, 1, 1)],
         "at": [dt.datetime(2026, 1, 2, 3, 4, 5, 123456), None, dt.datetime(1999, 12, 31)],

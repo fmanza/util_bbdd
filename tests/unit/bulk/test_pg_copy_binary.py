@@ -27,6 +27,7 @@ OIDS = {
     "f": 701,
     "n": 1700,
     "s": 1043,
+    "c": 1042,  # char(n)
     "b": 17,
     "d": 1082,
     "ts": 1114,
@@ -51,6 +52,7 @@ def test_safe_columns_go_binary_with_their_oids() -> None:
         "f": [1.5, 2],
         "n": [decimal.Decimal("1.10"), None],
         "s": ["ñ", None],
+        "c": ["ab", None],
         "b": [b"\x00", None],
         "d": [dt.date(2026, 1, 1), None],
         "ts": [dt.datetime(2026, 1, 1, 10), None],
@@ -58,7 +60,19 @@ def test_safe_columns_go_binary_with_their_oids() -> None:
         "flag": [True, None],
         "u": [uuid.uuid4(), None],
     }
-    assert _oids(columns) == [OIDS[name] for name in columns]
+    # psycopg no convierte ``bpchar``: se envía como ``text``, que en binario es lo mismo.
+    assert _oids(columns) == [25 if name == "c" else OIDS[name] for name in columns]
+
+
+@pytest.mark.parametrize("oid", sorted(PostgresCopyStrategy._BINARY_SAFE))
+def test_the_driver_can_write_every_binary_type(oid: int) -> None:
+    """Un tipo sin conversor binario en psycopg hacía fallar la carga entera (``CHAR(n)``, hasta 10.0.2)."""
+    psycopg = pytest.importorskip("psycopg")
+    strategy = PostgresCopyStrategy("auto")
+    strategy._oids['"t"'] = {"x": oid}
+    sent = strategy._binary_oids(MagicMock(), '"t"', ["x"], [[None]])
+    assert sent is not None
+    assert psycopg.adapters.get_dumper_by_oid(sent[0], psycopg.pq.Format.BINARY)
 
 
 @pytest.mark.parametrize(
