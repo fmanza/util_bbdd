@@ -253,6 +253,7 @@ class SchemaComparator:
         src, tgt = Side(source, source_schema), Side(target, target_schema)
         if src.engine == tgt.engine == "sqlserver":
             src.write_as = tgt.write_as = tgt.own_schema or ""
+        src.also_own = tgt.own_schema or ""
 
         with SideReader(together=can_read_together(source, target)) as reader:
             if include_tables or include_views or include_routines:

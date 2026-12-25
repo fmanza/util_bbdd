@@ -13,6 +13,8 @@ from ._base import DdlNormalizer
 from ._sql_syntax import SqlSyntax, one_line
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from util_bbdd.comparar.models import RoutineDiff, ViewDiff
 
     from ._sql_source import SourceSchema
@@ -20,7 +22,8 @@ if TYPE_CHECKING:
 
 #: Qué devuelve una función de SQL Server: ``int`` (escalar), ``TABLE`` (en línea) o ``@t TABLE`` (varias sentencias).
 _RETURNS: re.Pattern[str] = re.compile(r"\bRETURNS\s+(@\w+\s+)?(TABLE\b)?", re.IGNORECASE)
-_CREATE: re.Pattern[str] = re.compile(r"\bCREATE\b(?!\s+OR\s+ALTER\b)", re.IGNORECASE)
+#: El primer ``CREATE``: en el cuerpo puede haber más (``CREATE TABLE #t``).
+_CREATE: re.Pattern[str] = re.compile(r"\bCREATE\b(\s+OR\s+ALTER\b)?", re.IGNORECASE)
 
 
 def _function_kind(definition: str) -> tuple[bool, bool, bool]:
@@ -32,7 +35,9 @@ def _function_kind(definition: str) -> tuple[bool, bool, bool]:
 def _or_alter(definition: str) -> str:
     """``CREATE`` → ``CREATE OR ALTER``: si la sentencia falla, el objeto del destino sigue como estaba."""
     match = _CREATE.search(DdlNormalizer.blank(definition, "sqlserver"))
-    return f"{definition[: match.end()]} OR ALTER{definition[match.end() :]}" if match else definition
+    if match is None or match[1]:
+        return definition
+    return f"{definition[: match.end()]} OR ALTER{definition[match.end() :]}"
 
 
 class DefinitionSql:
@@ -59,9 +64,10 @@ class DefinitionSql:
                 SQLite no lo tiene: se elimina antes la vista.
         """
         original: str = self._src.original(raw_ddl).rstrip(";").rstrip()
-        columns, body = DdlNormalizer.split_view(original, self._src.engine)
-        if self._src.same_engine and self._sql.dialect in ("sqlserver", "sqlite") and body != original:
+        whole = self._src.same_engine and self._sql.dialect in ("sqlserver", "sqlite")
+        if whole and DdlNormalizer.is_statement(original, self._src.engine):
             return _or_alter(original) if or_replace and self._sql.dialect == "sqlserver" else original
+        columns, body = DdlNormalizer.split_view(original, self._src.engine)
         replace = {"sqlserver": "CREATE OR ALTER VIEW", "sqlite": "CREATE VIEW"}
         header = replace.get(self._sql.dialect, "CREATE OR REPLACE VIEW") if or_replace else "CREATE VIEW"
         return f"{header} {self._sql.quote(view_name)}{f' {columns}' if columns else ''} AS\n{body}"
@@ -114,6 +120,20 @@ class DefinitionSql:
         for rd in routine_diffs:
             lines.extend(self._usable(rd.routine_name, rd.source_definition, self._render_single_routine_diff(rd)))
         return lines
+
+    @staticmethod
+    def new_functions_used(routine_diffs: Iterable[RoutineDiff], lines: Iterable[str]) -> list[RoutineDiff]:
+        """Funciones nuevas a las que se llama en ``lines``: tienen que existir antes (10.7.0)."""
+        text = "\n".join(lines)
+        return [
+            rd
+            for rd in routine_diffs
+            if rd.status == "added"
+            and rd.routine_type == "FUNCTION"
+            and re.search(
+                rf"""(?<![\w$#]){re.escape(rd.routine_name.partition("(")[0])}["\]`]?\s*\(""", text, re.IGNORECASE
+            )
+        ]
 
     def _render_single_routine_diff(self, rd: RoutineDiff) -> list[str]:
         drop_tpl: str = self._sql.localize_template(

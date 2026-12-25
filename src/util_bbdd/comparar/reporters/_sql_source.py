@@ -79,6 +79,7 @@ class SourceSchema:
         self._write_as = diff.target_schema if self.same_engine and self.engine == "sqlserver" else ""
         if self.source is not None:
             self.source.write_as = self._write_as
+            self.source.also_own = diff.target_schema
         self._review_tables = frozenset(
             n.object_name for n in diff.not_compared if n.code == "EXPRESSIONS_OTHER_VERSION"
         )

@@ -85,12 +85,19 @@ class SchemaRows:
         return rows
 
 
+#: Un ``'`` tras un número par de barras: en una expresión escapada no lo hay.
+_PLAIN_QUOTE = re.compile(r"(?<!\\)(?:\\\\)*'")
+
+
 def unescape_expression(text: str) -> str:
     """Una expresión de ``information_schema`` de MySQL 8 como SQL: ``_utf8mb4\\'a\\'`` → ``_utf8mb4'a'`` (10.7.0).
 
     Vale para ``CHECK_CLAUSE``, ``GENERATION_EXPRESSION``, ``EXPRESSION`` y el ``COLUMN_DEFAULT`` con
-    ``DEFAULT_GENERATED``. ``SHOW CREATE TABLE`` y MariaDB las dan ya sin escapar.
+    ``DEFAULT_GENERATED``. ``SHOW CREATE TABLE``, MariaDB y MySQL 5.7 las dan ya sin escapar: se nota en que algún ``'``
+    no lleva una barra delante, y entonces no se toca.
     """
+    if _PLAIN_QUOTE.search(text):
+        return text
     return re.sub(r"\\(.)", r"\1", text, flags=re.DOTALL)
 
 

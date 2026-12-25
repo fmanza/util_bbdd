@@ -36,8 +36,13 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 - **Script de `comparar` en SQL Server**: una columna calculada, un `DEFAULT` o un `CHECK` que llama a una función, y las vistas y funciones
   con `SCHEMABINDING`, ya se crean. Antes la sentencia fallaba cuando el objeto anterior ya se había eliminado.
 - **Script de `comparar` con MySQL**: las expresiones que llevan un texto ya no dan el error 1064.
-- **Vistas con comentarios antes de `CREATE` o en la cabecera** (SQL Server y SQLite): el script ya las crea. Una vista que termina en
-  un comentario `--` ya no se une a la sentencia siguiente.
+- **Script de `comparar` con una función nueva**: va antes de la tabla o la vista que la usa. Antes iba al final, y el `CHECK` o la columna
+  calculada se quitaba y no se podía volver a crear.
+- **Vistas con comentarios antes de `CREATE` o en la cabecera, o con una cabecera como `v(a)AS`** (SQL Server y SQLite): el script ya las
+  crea; antes las eliminaba y la creación fallaba. Una vista o un índice que termina en un comentario `--` ya no se une a la sentencia
+  siguiente.
+- **Textos `q'[it's]'` de Oracle y comentarios dentro de otros** (SQL Server y PostgreSQL): un apóstrofo dentro ya no impide quitar el
+  schema en el resto de la definición.
 - **Nombres de otra base** (`otra_base.dbo.pedidos`): el script los conserva enteros.
 - **`DEFAULT` con « on update » dentro de un texto**: ya no se corta.
 - **Textos que terminan en una barra invertida** (`'C:\'`): en SQL Server, Oracle, PostgreSQL y SQLite, un cambio de mayúsculas en el texto

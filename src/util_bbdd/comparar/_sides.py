@@ -45,6 +45,9 @@ class Side:
     #: SQL Server: schema con el que se escribe lo que lleva el propio, porque una función exige nombre de dos partes y
     #: ``SCHEMABINDING``, todos; vacío, el propio se quita (10.7.0).
     write_as: str = ""
+    #: Otro schema que cuenta como propio en las claves foráneas: el del destino, en el origen. ``dev.t`` y ``pro.t`` que
+    #: apuntan las dos a ``pro.clientes`` no se diferencian (10.7.0).
+    also_own: str = ""
 
     def __post_init__(self) -> None:
         self.engine = engine_name(self.inspector)
@@ -116,11 +119,11 @@ class Side:
         catalog: dict[str, str] = {}
         if self.details is not None and self.has(Kind.FOREIGN_KEYS):
             catalog = {fk.name.lower(): fk.ref_schema for fk in self.details.foreign_keys(table)}
-        own = (self.own_schema or "").lower()
+        own = {(self.own_schema or "").lower(), self.also_own.lower()}
         result: list[ReflectedForeignKeyConstraint] = []
         for fk in fks:
             referred = catalog.get((fk.get("name") or "").lower()) or fk.get("referred_schema")
-            result.append({**fk, "referred_schema": referred if referred and referred.lower() != own else None})
+            result.append({**fk, "referred_schema": referred if referred and referred.lower() not in own else None})
         return result
 
     def sees_columns(self, table: str) -> bool:

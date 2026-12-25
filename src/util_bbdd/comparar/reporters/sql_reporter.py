@@ -33,7 +33,7 @@ El orden de las secciones garantiza la viabilidad de ejecución secuencial:
 4. Tablas modificadas: DROP de FKs; índices y ``CHECK`` que sobran, columnas, ``CHECK``, índices y comentarios; y ADD de
    FKs al final, cuando existen todas las columnas y claves.
 5. Vistas.
-6. Rutinas.
+6. Rutinas. Una función nueva que usa una tabla o una vista va antes que ella (10.7.0).
 
 El script se ejecuta con el schema destino como schema por defecto. Los nombres van sin schema, salvo los de otro schema y, en
 SQL Server, los que lo llevan en su definición (10.7.0).
@@ -53,6 +53,7 @@ if TYPE_CHECKING:
 
     from util_bbdd.comparar.models import (
         ForeignKeyDiff,
+        RoutineDiff,
         SchemaDiff,
         TableDiff,
     )
@@ -61,7 +62,7 @@ if TYPE_CHECKING:
 from util_bbdd._core.exceptions import SchemaDiffValidationError
 from util_bbdd._core.i18n import Translator
 
-from ._base import not_compared_texts
+from ._base import DdlNormalizer, not_compared_texts
 from ._sql_columns import EXISTS_VALUES, ColumnSql
 from ._sql_definitions import DefinitionSql
 from ._sql_source import SourceSchema
@@ -196,24 +197,37 @@ class SqlDiffReporter:
             lines.extend(self._section(self._sql.t("sql.section.dropped")))
             lines.extend(self._render_dropped_tables(removed, modified))
 
+        tables: list[str] = []
         if added:
-            lines.extend(self._section(self._sql.t("sql.section.added")))
-            lines.extend(self._render_added_tables(added))
+            tables.extend(self._section(self._sql.t("sql.section.added")))
+            tables.extend(self._render_added_tables(added))
 
         if modified:
-            lines.extend(self._section(self._sql.t("sql.section.modified")))
-            lines.extend(self._render_modified_tables(modified))
+            tables.extend(self._section(self._sql.t("sql.section.modified")))
+            tables.extend(self._render_modified_tables(modified))
 
+        views: list[str] = []
         if diff.view_diffs:
-            lines.extend(self._section(self._sql.t("sql.section.views")))
-            lines.extend(self._definition_sql.render_view_diffs(diff.view_diffs))
+            views.extend(self._section(self._sql.t("sql.section.views")))
+            views.extend(self._definition_sql.render_view_diffs(diff.view_diffs))
 
-        if diff.routine_diffs:
-            lines.extend(self._section(self._sql.t("sql.section.routines")))
-            lines.extend(self._definition_sql.render_routine_diffs(diff.routine_diffs))
+        # Una función nueva va justo antes de lo primero que la usa: sin ella, esa sentencia falla
+        routines = list(diff.routine_diffs)
+        for part in (tables, views):
+            first = self._definition_sql.new_functions_used(routines, part)
+            lines.extend(self._routines(first))
+            lines.extend(part)
+            routines = [rd for rd in routines if rd not in first]
+        lines.extend(self._routines(routines))
 
         lines_str: str = "\n".join(lines)
         return f"{lines_str}\n"
+
+    def _routines(self, routines: Sequence[RoutineDiff]) -> list[str]:
+        if not routines:
+            return []
+        title = self._section(self._sql.t("sql.section.routines"))
+        return [*title, *self._definition_sql.render_routine_diffs(tuple(routines))]
 
     # ------------------------------------------------------------------
     # Secciones principales
@@ -387,12 +401,14 @@ class SqlDiffReporter:
         kept_indexes = [i for i in kept_indexes if i not in dependent]
         drop_indexes = [self._sql.drop_index_sql(i, table) for i in kept_indexes if i.status != "added"]
         create_indexes = [
-            f"{self._table_sql.index_statement(i, table)};" for i in kept_indexes if i.status != "removed"
+            DdlNormalizer.terminated(self._table_sql.index_statement(i, table), self._sql.dialect)
+            for i in kept_indexes
+            if i.status != "removed"
         ]
         create_indexes += [line for i in manual_indexes for line in self._table_sql.manual_index(i, table)]
         for i in dependent:
             drop = [self._sql.drop_index_sql(i, table)] if i.status != "added" else []
-            create = f"{self._table_sql.index_statement(i, table)};"
+            create = DdlNormalizer.terminated(self._table_sql.index_statement(i, table), self._sql.dialect)
             create_indexes += self._sql.comment_dependent(table, [*drop, create])
         drop_checks, add_checks = self._table_sql.render_constraint_diffs(td)
         return self._table_block(

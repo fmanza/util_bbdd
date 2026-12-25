@@ -7,6 +7,7 @@ import pytest
 from util_bbdd.metadata._paramstyle import placeholders, to_driver
 from util_bbdd.metadata.catalog_registry import get_catalog_dialect
 from util_bbdd.metadata.contracts import CatalogDialect
+from util_bbdd.metadata.mariadb._show_create import unescape_expression
 from util_bbdd.metadata.mariadb.catalog import MariaDBCatalog, MySQLCatalog, build_create_routine
 from util_bbdd.metadata.model import ALL_KINDS, Kind, RoutineKey, SchemaSnapshot
 
@@ -162,6 +163,15 @@ def test_mysql_literal_defaults_are_values() -> None:
 
     assert [default(v) for v in ("", "NULL", " x ", None)] == ["''", "'NULL'", "' x '", None]
     assert default("uuid()", "DEFAULT_GENERATED") == "uuid()"
+
+
+@pytest.mark.parametrize(
+    "plain", [r"concat(_utf8mb4'it\'s',`a`)", r"concat('C:\\dir',`a`)", "(`a` > 1)", r"concat('x\\')"]
+)
+def test_a_plain_expression_is_not_unescaped(plain: str) -> None:
+    """MySQL 5.7 no las escapa; ``unescape_expression`` deshace justo lo que hace la 8."""
+    assert unescape_expression(plain) == plain
+    assert unescape_expression(plain.replace("\\", "\\\\").replace("'", "\\'")) == plain
 
 
 def test_mysql_expressions_are_read_unescaped() -> None:

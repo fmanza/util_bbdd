@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Literal, cast
 
 from util_bbdd.comparar._columns import is_unread, render_definition
 from util_bbdd.comparar._constraints import column_checks
-from util_bbdd.comparar._ddl import MYSQL_ENGINES
+from util_bbdd.comparar._ddl import MYSQL_ENGINES, DdlNormalizer
 from util_bbdd.comparar._indexes import index_info
 from util_bbdd.comparar.models import IndexDiff
 
@@ -203,7 +203,8 @@ class TableSql:
                 source_engine_specific=info.engine_specific,
             )
             statement = self.index_statement(diff, table_name)
-            lines.extend([f"{statement};"] if statement else self.manual_index(diff, table_name))
+            done = DdlNormalizer.terminated(statement, self._sql.dialect) if statement else ""
+            lines.extend([done] if done else self.manual_index(diff, table_name))
         return lines
 
     def render_added_table_placeholder(self, table_name: str, reason: str = "") -> list[str]:

@@ -12,7 +12,16 @@ import pytest
 from sqlalchemy import create_engine, inspect, types as sqltypes
 from sqlalchemy.engine import Engine
 
-from util_bbdd.comparar import ForeignKeyDiff, RoutineDiff, SchemaComparator, SchemaDiff, TableDiff, ViewDiff
+from util_bbdd.comparar import (
+    ConstraintDiff,
+    ForeignKeyDiff,
+    RoutineDiff,
+    SchemaComparator,
+    SchemaDiff,
+    TableDiff,
+    ViewDiff,
+    comparator,
+)
 from util_bbdd.comparar._columns import default_text, unqualify
 from util_bbdd.comparar._constraints import compare_checks
 from util_bbdd.comparar._ddl import DdlNormalizer
@@ -48,6 +57,17 @@ from util_bbdd.metadata.model import CheckMeta, ColumnMeta, ForeignKeyMeta, Kind
         ("postgresql", "'app.x'::text || 'a' || 'app.t'::regclass", "'app.x'::text || 'a' || 't'::regclass"),
         ("postgresql", "E'it\\'s app.x' || app.f()", "E'it\\'s app.x' || f()"),
         ("postgresql", "'C:\\' || app.f('app.x')", "'C:\\' || f('app.x')"),
+        # Un rango no cuelga el nombre de otro
+        ("postgresql", "FOR i IN 1..app.num() LOOP", "FOR i IN 1..num() LOOP"),
+        ("oracle", "FOR i IN 1 .. APP.num() LOOP", "FOR i IN 1 .. num() LOOP"),
+        (
+            "oracle",
+            "q'[it's app.x]' || app.f(nq'!a'b!') || app.g('app.x')",
+            "q'[it's app.x]' || f(nq'!a'b!') || g('app.x')",
+        ),
+        ("sqlserver", "/* a /* b */ don't app.x */ app.f(1)", "/* a /* b */ don't app.x */ f(1)"),
+        ("postgresql", "/* a /* b */ don't */ app.f('app.x')", "/* a /* b */ don't */ f('app.x')"),
+        ("sqlite", "/* a /* b */ app.f('it''s')", "/* a /* b */ f('it''s')"),
     ],
 )
 def test_unqualify_only_touches_the_code(engine: str, definition: str, expected: str | None) -> None:
@@ -136,10 +156,38 @@ def test_a_default_that_only_differs_in_the_schema_of_its_text_is_a_difference(t
         ("CREATE VIEW v /* total as calculado */ AS SELECT 1 AS x", ""),
         ("CREATE VIEW v (x, -- (a)\n y) AS SELECT 1 AS x", "(x, -- (a)\n y)"),
         ('CREATE VIEW "a as b" AS SELECT 1 AS x', ""),
+        ("CREATE VIEW v(a)AS SELECT 1 AS x", "(a)"),
+        ('CREATE VIEW v ("a (eur)", [b)]]c]) AS SELECT 1 AS x', '("a (eur)", [b)]]c])'),
+        ('CREATE VIEW "v""x".[a]]b]AS SELECT 1 AS x', ""),
+        ("CREATE VIEW 'v' AS SELECT 1 AS x", ""),
+        ("CREATE VIEW v /* a /* as */ c */ WITH SCHEMABINDING, VIEW_METADATA AS SELECT 1 AS x", ""),
     ],
 )
 def test_view_header_may_have_comments(ddl: str, columns: str) -> None:
     assert DdlNormalizer.split_view(ddl, "sqlserver") == (columns, "SELECT 1 AS x")
+
+
+def test_a_header_without_as_is_rejected_at_once() -> None:
+    gap = " " * 5000
+    assert DdlNormalizer.split_view(f"CREATE VIEW v{gap}WITH{gap}(x{gap}", "sqlserver")[0] == ""
+
+
+@pytest.mark.parametrize("header", ["v(a)AS", 'v("a (eur)") AS', "'v' AS", '"v""x" AS', "v /* a /* b */ AS"])
+def test_a_view_is_never_dropped_and_left_uncreated(tmp_path: Path, header: str) -> None:
+    source, target = (f"CREATE VIEW {header} SELECT {n}" for n in (1, 2))
+    before, after = _round_trip(tmp_path, [source], [target])
+    assert [v.status for v in before.view_diffs] == ["modified"]
+    assert not after.has_differences
+
+
+def test_an_index_that_ends_in_a_comment_ends_its_statement(tmp_path: Path) -> None:
+    table = "CREATE TABLE t (a INT, b INT)"
+    indexes = [f"CREATE INDEX ix_{c} ON t ({c}) WHERE {c} > 1 -- nota" for c in "ab"]
+    for name, target in (("modificada", [table]), ("nueva", [])):
+        (tmp_path / name).mkdir()
+        before, after = _round_trip(tmp_path / name, [table, *indexes], target)
+        assert before.has_differences
+        assert not after.has_differences
 
 
 def test_blank_keeps_every_position() -> None:
@@ -230,7 +278,7 @@ _TABLE = "CREATE FUNCTION dbo.f(@a int) RETURNS @t TABLE (x int) AS BEGIN RETURN
         # En un comentario, RETURNS TABLE no dice nada
         (_SCALAR, "/* RETURNS TABLE */ " + _SCALAR, False),
         ("CREATE PROCEDURE dbo.f AS SELECT 1", "CREATE PROCEDURE dbo.f AS SELECT 2", False),
-        ("CREATE OR ALTER PROCEDURE dbo.f AS SELECT 1", "CREATE PROCEDURE dbo.f AS SELECT 2", False),
+        ("CREATE OR ALTER PROCEDURE dbo.f AS CREATE TABLE #t (a int)", "CREATE PROCEDURE dbo.f AS SELECT 2", False),
     ],
 )
 def test_sqlserver_routine_is_only_dropped_if_its_kind_changes(
@@ -241,6 +289,49 @@ def test_sqlserver_routine_is_only_dropped_if_its_kind_changes(
     assert ("DROP " in script) is dropped
     assert script.count("CREATE OR ALTER") == (0 if dropped else 1)
     assert "[ventas].f" in script
+
+
+def test_a_new_function_goes_before_what_uses_it(tmp_path: Path) -> None:
+    check = ConstraintDiff("ck", "t", "CHECK", "added", source_definition="([ventas].[En_Check]([a])=(1))")
+    names = ("suelta", "en_vista", "en_check", "check")
+    script = _sqlserver_script(
+        tmp_path,
+        table_diffs=(TableDiff("t", "modified", constraint_diffs=(check,)),),
+        view_diffs=(ViewDiff("v", "added", "CREATE VIEW dbo.v AS SELECT dbo.en_vista(1) AS x"),),
+        routine_diffs=tuple(RoutineDiff(n, "FUNCTION", "added", _SCALAR.replace("dbo.f", f"dbo.{n}")) for n in names),
+    )
+    order = [
+        "FUNCTION [ventas].en_check",
+        "ADD CONSTRAINT",
+        "FUNCTION [ventas].en_vista",
+        "CREATE VIEW",
+        "FUNCTION [ventas].suelta",
+    ]
+    positions = [script.index(text) for text in order]
+    assert positions == sorted(positions)
+    assert all(script.count(f"FUNCTION [ventas].{n}(") == 1 for n in names)
+
+
+def test_compare_gives_both_sides_the_target_schema(monkeypatch: pytest.MonkeyPatch) -> None:
+    sides: list[Side] = []
+
+    class Spy(Side):
+        def __post_init__(self) -> None:
+            super().__post_init__()
+            self.engine = "sqlserver"
+            sides.append(self)
+
+    monkeypatch.setattr(comparator, "Side", Spy)
+    inspector = inspect(create_engine("sqlite://"))
+    diff = SchemaComparator().compare(
+        inspector, inspector, source_schema="dbo", target_schema="ventas",
+        include_tables=False, include_views=False, include_routines=False,
+    )  # fmt: skip
+    assert [(s.schema, s.write_as, s.also_own) for s in sides] == [
+        ("dbo", "ventas", "ventas"),
+        ("ventas", "ventas", ""),
+    ]
+    assert diff.target_schema == "ventas"
 
 
 def _side(engine: str, schema: str, data: dict[Kind, tuple[Any, ...]], write_as: str = "") -> Side:
@@ -292,6 +383,7 @@ def _fk(schema: str | None, name: str = "fk") -> Any:
 
 def _compare_fks(source: str | None, target: str | None, *, name: str = "fk") -> tuple[ForeignKeyDiff, ...]:
     a, b = _side("oracle", "app", {}), _side("oracle", "ventas", {})
+    a.also_own = "VENTAS"  # como lo deja ``compare``
     return SchemaComparator()._compare_foreign_keys(
         a.with_schema("t", [_fk(source, name)]),
         b.with_schema("t", [_fk(target, name)]),
@@ -307,6 +399,8 @@ def _compare_fks(source: str | None, target: str | None, *, name: str = "fk") ->
         (None, None, None),
         ("APP", "ventas", None),  # cada una, a su propio schema
         ("archivo", "ARCHIVO", None),
+        ("ventas", None, None),  # la misma tabla: la del destino
+        (None, "app", ("clientes", "app.clientes")),  # el destino apunta al origen
         ("archivo", None, ("archivo.clientes", "clientes")),
         (None, "archivo", ("clientes", "archivo.clientes")),
         ("archivo", "historico", ("archivo.clientes", "historico.clientes")),

@@ -92,6 +92,7 @@ def test_index_condition_on_a_boolean_or_long_column() -> None:
         ("(`e` = _utf8mb4'x')", "mysql", "mariadb", "`e` = 'x'"),
         ("(`e` = _utf8mb4'it\\'s')", "mysql", "mariadb", "`e` = 'it''s'"),
         ("(`e` = _utf8mb4'')", "mysql", "mariadb", "`e` = ''"),
+        ("(`e` in (_utf8mb4'x_utf8mb4',_utf8mb4'b'))", "mysql", "mariadb", "`e` IN ('x_utf8mb4', 'b')"),
         # Más estricto en el destino por mayúsculas: rechazaría filas válidas en el origen
         ("(`e` = _utf8mb4\\'x\\')", "mysql", "postgresql", None),
         ("([e]='x')", "sqlserver", "oracle", None),

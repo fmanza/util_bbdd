@@ -108,7 +108,7 @@ flowchart TD
   routine en dos schemas no es una diferencia. Los textos y los comentarios no se tocan (10.7.0): `'app.example.com'` y
   `'example.com'` son distintos.
 - `ForeignKeyDiff.source_referred_schema` / `target_referred_schema` (10.7.0) — schema de la tabla referenciada; vacío si es el
-  comparado en ese lado. `source_reference` y `target_reference` lo incluyen (`archivo.clientes ON DELETE CASCADE`).
+  comparado en ese lado o, en el origen, el del destino. `source_reference` y `target_reference` lo incluyen (`archivo.clientes ON DELETE CASCADE`).
 - `SchemaDiff.target_schema` (10.7.0) — schema del destino. El script de SQL Server lo escribe donde la definición lleva el schema
   origen; si falta, porque el diff se guardó con una versión anterior, el nombre va sin schema.
 - `NUMBER` de Oracle frente a otro motor (10.7.0) — `NUMBER(p,0)` equivale a un entero y a un decimal sin decimales de la misma

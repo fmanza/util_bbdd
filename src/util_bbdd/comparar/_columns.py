@@ -28,6 +28,9 @@ _ENGINE_OF_DIALECT: dict[str, str] = {"mssql": "sqlserver"}
 _ON_UPDATE = re.compile(r"\s+ON\s+UPDATE\s+.*$", re.IGNORECASE | re.DOTALL)
 _SERIAL: dict[str, str] = {"integer": "serial", "bigint": "bigserial", "smallint": "smallserial"}
 
+#: Un punto que cuelga lo siguiente de otro nombre; los dos de un rango (``1..n``), no.
+_AFTER_DOT = re.compile(r"(?<!\.)\.\s*\Z")
+
 #: Tras un literal de PostgreSQL: ``::regclass`` (o ``::text)::regclass``) dice que contiene el nombre de un objeto.
 _NAMES_OBJECT = re.compile(r"(?:::text\))?::reg\w+")
 
@@ -49,7 +52,8 @@ def unqualify(definition: str, schema: str | None, engine: str, to: str = "") ->
     vista o routine en dos schemas distintos salía como modificada (H-30).
 
     Los literales y los comentarios no cambian, salvo el nombre de ``nextval('s.seq'::regclass)`` de PostgreSQL. Tras un
-    punto no es un schema propio (``otra_base.s.t``, ``t.s.campo``) y tampoco se toca (10.7.0).
+    punto no es un schema propio (``otra_base.s.t``, ``t.s.campo``) y tampoco se toca, salvo en un rango: ``1..s.f()``
+    (10.7.0).
 
     Args:
         definition: Definición, expresión o tipo tal como lo da el catálogo.
@@ -66,7 +70,7 @@ def unqualify(definition: str, schema: str | None, engine: str, to: str = "") ->
     written = f"[{to.replace(']', ']]')}]." if to else ""
 
     def strip(code: str) -> str:
-        return prefix.sub(lambda m: m[0] if code[: m.start()].rstrip().endswith(".") else written, code)
+        return prefix.sub(lambda m: m[0] if _AFTER_DOT.search(code[: m.start()]) else written, code)
 
     def strip_object_name(token: re.Match[str]) -> str:
         if token[0].startswith("'") and _NAMES_OBJECT.match(token.string, token.end()):

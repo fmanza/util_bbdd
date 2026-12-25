@@ -94,15 +94,21 @@ class DdlNormalizer:
         r"`[^`]*`|\"[^\"]*\"|--[^\n]*|/\*.*?\*/|'(?:[^'\\]|''|\\.)*'|'(?:[^']|'')*'", re.DOTALL
     )
 
-    #: Lo mismo donde la barra invertida es un carácter más: PostgreSQL (salvo ``E'…'``) y Oracle.
-    _OPAQUE_STANDARD: ClassVar[re.Pattern[str]] = re.compile(
-        r"`[^`]*`|\"[^\"]*\"|--[^\n]*|/\*.*?\*/|\b[eE]'(?:[^'\\]|''|\\.)*'|'(?:[^']|'')*'", re.DOTALL
-    )
-
+    #: Lo mismo donde la barra invertida es un carácter más: todos menos MySQL y MariaDB, salvo ``E'…'`` de PostgreSQL.
+    _STANDARD: ClassVar[str] = r"`[^`]*`|\"[^\"]*\"|--[^\n]*|/\*.*?\*/|\b[eE]'(?:[^'\\]|''|\\.)*'|'(?:[^']|'')*'"
+    #: SQL Server y PostgreSQL admiten un comentario dentro de otro (aquí, un nivel).
+    _NESTED_COMMENT: ClassVar[str] = r"/\*(?:[^*/]|\*(?!/)|/(?!\*)|/\*(?:[^*]|\*(?!/))*+\*/)*+\*/"
     #: SQL Server y SQLite citan también con corchetes: un ``'`` dentro de ``[it's]`` no abre un literal.
-    _OPAQUE_BRACKETS: ClassVar[re.Pattern[str]] = re.compile(
-        rf"\[(?:[^\]]|\]\])*\]|{_OPAQUE_STANDARD.pattern}", re.DOTALL
-    )
+    _BRACKETS: ClassVar[str] = r"\[(?:[^\]]|\]\])*\]"
+    #: ``q'[it's]'`` de Oracle: el delimitador lo elige quien escribe.
+    _ORACLE_QUOTE: ClassVar[str] = r"\b[nN]?[qQ]'(?:\[.*?\]|\{.*?\}|\(.*?\)|<.*?>|(?P<q>[^\s\[{(<]).*?(?P=q))'"
+    _OPAQUE_BY_ENGINE: ClassVar[dict[str, re.Pattern[str]]] = {
+        "oracle": re.compile(f"{_ORACLE_QUOTE}|{_STANDARD}", re.DOTALL),
+        "postgresql": re.compile(f"{_NESTED_COMMENT}|{_STANDARD}", re.DOTALL),
+        "sqlite": re.compile(f"{_BRACKETS}|{_STANDARD}", re.DOTALL),
+        "sqlserver": re.compile(f"{_BRACKETS}|{_NESTED_COMMENT}|{_STANDARD}", re.DOTALL),
+    }
+    _OPAQUE_STANDARD: ClassVar[re.Pattern[str]] = re.compile(_STANDARD, re.DOTALL)
 
     #: Lo mismo en MySQL y MariaDB: ``"…"`` es un literal, ``#`` abre un comentario y ``--`` solo si le sigue un espacio.
     _OPAQUE_MYSQL: ClassVar[re.Pattern[str]] = re.compile(
@@ -117,8 +123,7 @@ class DdlNormalizer:
             return DdlNormalizer._OPAQUE
         if engine in MYSQL_ENGINES:
             return DdlNormalizer._OPAQUE_MYSQL
-        brackets = engine in ("sqlserver", "sqlite")
-        return DdlNormalizer._OPAQUE_BRACKETS if brackets else DdlNormalizer._OPAQUE_STANDARD
+        return DdlNormalizer._OPAQUE_BY_ENGINE.get(engine, DdlNormalizer._OPAQUE_STANDARD)
 
     @staticmethod
     def _is_name(token: str, engine: str) -> bool:
@@ -279,13 +284,23 @@ class DdlNormalizer:
 
         return DdlNormalizer.map_code(raw_ddl, normalize, engine).strip().rstrip("; ")
 
-    #: Cabecera ``CREATE … VIEW nombre [(columnas)] [WITH opción] AS`` con el nombre citado de cualquier forma.
+    #: Nombre citado, con su cierre doblado dentro.
+    _QUOTED_NAME: ClassVar[str] = r"""`(?:[^`]|``)++`|"(?:[^"]|"")++"|\[(?:[^\]]|\]\])++\]"""
+    #: Cabecera ``CREATE … VIEW nombre [(columnas)] [WITH opción] AS`` con el nombre citado de cualquier forma. El nombre
+    #: puede faltar: SQLite admite ``'v'``, que :meth:`blank` deja en blanco.
     _VIEW_HEADER: ClassVar[re.Pattern[str]] = re.compile(
-        r"""^\s*CREATE\b[^()]*?\bVIEW\b\s+
-            (?:`[^`]+`|"[^"]+"|\[[^\]]+\]|[\w$\#]+)(?:\s*\.\s*(?:`[^`]+`|"[^"]+"|\[[^\]]+\]|[\w$\#]+))*
-            \s*(\([^)]*\))?(?:\s+WITH\s+[\w,\s]+?)?\s+AS\b""",
+        rf"""\s*+CREATE\b[^()]*?\bVIEW\b\s*+
+            (?:(?!AS\b)(?:{_QUOTED_NAME}|[\w$\#]++)(?:\s*+\.\s*+(?:{_QUOTED_NAME}|[\w$\#]++))*+)?+
+            \s*+(\((?:{_QUOTED_NAME}|[^()"`\[])*+\))?+
+            \s*+(?:WITH\s++\w++(?:\s*+,\s*+\w++)*+\s++)?+AS\b""",
         re.IGNORECASE | re.VERBOSE,
     )
+    _CREATE: ClassVar[re.Pattern[str]] = re.compile(r"\s*CREATE\b", re.IGNORECASE)
+
+    @staticmethod
+    def is_statement(sql: str, engine: str = "") -> bool:
+        """Si ``sql`` es una sentencia ``CREATE …`` entera, también con comentarios delante (10.7.0)."""
+        return DdlNormalizer._CREATE.match(DdlNormalizer.blank(sql, engine)) is not None
 
     @staticmethod
     def split_view(raw_ddl: str, engine: str = "") -> tuple[str, str]:

@@ -126,9 +126,12 @@ la lista) y con el cliente de cada motor: usa `GO` en SQL Server, `DELIMITER` en
   Donde la definición lleva el schema origen, el script escribe el del destino (`[ventas].fn_iva(total)`), porque SQL Server lo
   exige para llamar a una función y con `SCHEMABINDING`.
 - **Claves foráneas a otro schema** (10.7.0): se escriben con él (`REFERENCES archivo.clientes`). Esa tabla tiene que existir en el
-  destino.
-- **Tabla llamada como su schema**: en PostgreSQL y SQL Server, revisa las vistas que la usan. En `ventas.id` no se puede saber si
-  `ventas` es la tabla o el schema.
+  destino: si no, la clave anterior ya se ha quitado cuando falla la nueva. Pasa, por ejemplo, si cada entorno usa su propio
+  schema (`archivo_dev` y `archivo_pro`): cambia el nombre en el script antes de ejecutarlo. Si las dos claves apuntan a una tabla
+  del schema destino, no hay diferencia.
+- **Tabla o alias con el nombre del schema origen**: en PostgreSQL y SQL Server, revisa las vistas que lo usan. En `ventas.id` no se
+  puede saber si `ventas` es la tabla o el schema.
+- **Funciones nuevas** (10.7.0): van antes de la tabla o la vista que las usa. Las modificadas van al final.
 - **Dependencias**: si una vista, un índice o una columna calculada sin cambios usa una columna que cambia de tipo,
   PostgreSQL y SQL Server rechazan el cambio. Hay que quitarla antes y volver a crearla.
 - **Tablas y columnas eliminadas**: el script las borra con sus datos.
