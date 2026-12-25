@@ -5,7 +5,9 @@ Todos los cambios notables en este proyecto se documentan en este archivo.
 El formato está basado en [Keep a Changelog](https://keepachangelog.com/),
 y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
-## [10.3.0] - Sin publicar
+## [Unreleased]
+
+## [10.3.0] - 2026-12-25
 
 MINOR. Lleva a la librería tres comprobaciones que util_bbdd_web hacía por su cuenta (G106 a G108). Sin cambios en las firmas
 de la API.
@@ -20,8 +22,6 @@ de la API.
 - **`BulkCrud.preview` y `preview_from_chunks`**: dos columnas del `DataFrame` hacia la misma de la tabla (por el mapeo, por un
   nombre repetido o por diferir solo en mayúsculas) son un problema, con el código nuevo `BULK_PREVIEW_REPEATED_TARGET`. Antes
   no se avisaba y la carga se quedaba con la última. Solución: dejar solo una.
-
-## [Unreleased]
 
 ## [10.2.0] - 2026-12-25
 
