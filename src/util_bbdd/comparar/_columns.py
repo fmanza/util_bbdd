@@ -262,7 +262,7 @@ def _string_family(t: Any) -> tuple[str, Any, Any]:
 def _numeric_family(t: Any, engine: str) -> tuple[str, Any, Any]:
     precision, scale = t.precision, t.scale
     if engine == "oracle" and scale == 0:  # NUMBER(p,0) es el entero de Oracle
-        return ("boolean" if precision == 1 else "integer"), None, None
+        return "integer", None, None
     return "decimal", precision, (scale or 0) if precision is not None else None
 
 
@@ -270,12 +270,12 @@ def type_family(t: Any, engine: str) -> tuple[str, Any, Any] | None:
     """Familia, longitud o precisión y escala de un tipo de SQLAlchemy; ``None`` si no se reconoce."""
     if isinstance(t, sqltypes.Boolean):
         return "boolean", None, None
-    if isinstance(t, sqltypes.Integer):
-        return ("integer", None, None) if engine == "oracle" else _integer_family(t)
     if isinstance(t, sqltypes.Float):
         return "float", None, None
-    if isinstance(t, sqltypes.Numeric):
+    if isinstance(t, sqltypes.Numeric):  # antes que Integer: el NUMBER de Oracle es de las dos clases
         return _numeric_family(t, engine)
+    if isinstance(t, sqltypes.Integer):
+        return ("integer", None, None) if engine == "oracle" else _integer_family(t)
     if isinstance(t, sqltypes.String):
         return _string_family(t)
     simple: tuple[tuple[Any, str], ...] = (
@@ -295,6 +295,17 @@ def type_family(t: Any, engine: str) -> tuple[str, Any, Any] | None:
     return None
 
 
+def _same_as_oracle_integer(precision: int | None, other: tuple[str, Any, Any]) -> bool | None:
+    """Si ``NUMBER(precision,0)`` equivale a un decimal o a un booleano de otro motor; ``None`` si no es ninguno.
+
+    Es a la vez el entero de Oracle, un decimal sin decimales y, con un dígito, su booleano.
+    """
+    family, other_precision, scale = other
+    if family == "decimal":
+        return scale in (None, 0) and (None in (precision, other_precision) or precision == other_precision)
+    return precision == 1 if family == "boolean" else None
+
+
 def same_type(source: Any, target: Any, source_engine: str, target_engine: str) -> bool | None:
     """Si dos tipos de motores distintos son equivalentes; ``None`` si alguno no se reconoce.
 
@@ -306,6 +317,11 @@ def same_type(source: Any, target: Any, source_engine: str, target_engine: str) 
     a, b = type_family(source, source_engine), type_family(target, target_engine)
     if a is None or b is None:
         return None
+    for number, family, engine, other in ((source, a[0], source_engine, b), (target, b[0], target_engine, a)):
+        if engine == "oracle" and family == "integer":
+            same = _same_as_oracle_integer(getattr(number, "precision", None), other)
+            if same is not None:
+                return same
     if a[0] != b[0]:
         # La DATE de Oracle lleva hora: equivale a un DATE o a un DATETIME del otro lado
         return "oracle" in (source_engine, target_engine) and {a[0], b[0]} == {"date", "datetime"}
