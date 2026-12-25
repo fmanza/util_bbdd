@@ -170,8 +170,11 @@ Cada columna del `DataFrame` va a la de la tabla que se llama igual. Si no hay n
 sin comillas (`FOO` es `foo` en PostgreSQL) y, si tampoco, a la única que coincide sin distinguir mayúsculas. Las que no
 coinciden con ninguna se ignoran.
 
-Desde 10.6.0, si dos columnas van a la misma (`V` y `v` hacia `v`) o no se sabe a cuál va una, la operación falla antes de escribir,
-también por bloques y en paralelo. Antes se guardaba solo la última, sin avisar.
+Desde 10.6.0, si dos columnas van a la misma (`V` y `v` hacia `v`) o no se sabe a cuál va una, la operación falla antes de escribir.
+Antes se guardaba solo la última, sin avisar. Solo cuentan las columnas que se envían: en un DELETE, las de la clave primaria.
+
+En los `*_from_chunks`, cada bloque se comprueba antes de escribirlo. Si falla uno, los anteriores se deshacen, salvo los ya
+confirmados con `commit_every_n_chunks` o en paralelo; en paralelo el error llega como `ParallelLoadError`.
 
 ### Vista previa sin escribir (7.1.0)
 
@@ -208,6 +211,7 @@ Códigos: `BULK_PREVIEW_UNKNOWN_COLUMNS`, `BULK_PREVIEW_MAPPING_NOT_IN_FRAME`, `
 `BULK_PREVIEW_NOTHING_TO_UPDATE`, `BULK_PREVIEW_IDENTITY_CONFLICT`, `BULK_PREVIEW_IDENTITY_ALWAYS` y, desde 10.3.0,
 `BULK_PREVIEW_REPEATED_TARGET` (`columns`): varias columnas del `DataFrame` van a la misma de la tabla, por el mapeo, por un
 nombre repetido o por diferir solo en mayúsculas. Desde 10.6.0 la carga también lo rechaza (`BULK_REPEATED_TARGET`).
+Una columna que no se sabe a cuál va sale en `BULK_PREVIEW_UNKNOWN_COLUMNS` (en la carga, `BULK_AMBIGUOUS_COLUMN`).
 
 `matches` usa una consulta por bloque de claves (7.2.0): PostgreSQL `= ANY(CAST(:k AS tipo[]))` (con `unnest` si la
 PK es compuesta), SQL Server `OPENJSON` y, con PK compuesta, `(a, b) IN ((…), …)` en MySQL, MariaDB y SQLite (en Oracle, la consulta de 7.1.0: ahí el `IN` de filas es más lento).

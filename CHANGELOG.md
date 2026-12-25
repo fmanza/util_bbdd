@@ -13,8 +13,9 @@ actualizar.** Sin cambios en las firmas de la API; `ParallelLoadResult` tiene un
 ### Cambios de comportamiento
 
 - **`BulkCrud`, columnas repetidas**: si varias columnas del `DataFrame` van a la misma de la tabla (`V` y `v`), la operación falla con
-  `BULK_REPEATED_TARGET` antes de escribir. Antes se guardaba solo la última. Solución: dejar solo una. Si una columna coincide con
-  varias de la tabla que solo difieren en mayúsculas, `BULK_AMBIGUOUS_COLUMN`. Solución: ponerle el nombre exacto.
+  `BULK_REPEATED_TARGET` antes de escribir (en los `*_from_chunks`, antes de escribir ese bloque). Antes se guardaba solo la última.
+  Solución: dejar solo una. Si una columna coincide con varias de la tabla que solo difieren en mayúsculas, `BULK_AMBIGUOUS_COLUMN`.
+  Solución: ponerle el nombre exacto.
 - **`dump`, columnas que solo difieren en mayúsculas**: si no se sabe a cuál va una, `plan()` y `run()` fallan con
   `DUMP_COLUMN_COLLISION` antes de tocar el destino. Solución: poner los mismos nombres en los dos lados.
 - **`BulkCrud.bulk_session()` dentro de otra**: `RuntimeError`. Antes, lo que venía después de la interior se guardaba aunque la
@@ -30,7 +31,7 @@ actualizar.** Sin cambios en las firmas de la API; `ParallelLoadResult` tiene un
 - **`dump` con el mismo `DumpOrchestrator`**: `run()` vuelve a leer el catálogo. Antes, tras un `plan()`, no veía los cambios de las
   tablas: `expected_fingerprint` coincidía y una columna nueva no se copiaba.
 - **DELETE con `UUID` en una clave binaria**: borra las filas pedidas. MySQL y MariaDB borraban 0 sin error, y SQLite fallaba.
-  `preview` también las cuenta.
+  `preview` también las cuenta. Lo mismo con `bytes` o `timedelta` hacia una clave de texto.
 - **Carga paralela sin claves foráneas en PostgreSQL**: avisa de las filas huérfanas en `ParallelLoadResult.constraint_results` y en
   el log. Antes las guardaba sin decirlo.
 
