@@ -31,7 +31,8 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 - **`migrate`, planes guardados con `to_dict()`**: vuelve a planificar. Un plan de una versión anterior con alguna de esas claves ya no se
   carga (`MigrationPlanValidationError`), y uno que sí se carga conserva sus vistas tal como las tradujo aquella versión.
 - **`migrate` desde MySQL o MariaDB**: una clave foránea hacia un índice no único da el aviso `FK_TARGET_NOT_UNIQUE` (`ERROR`), que impide
-  ejecutar el plan, salvo hacia MariaDB. Antes fallaba a medias.
+  ejecutar el plan, salvo hacia MariaDB. MySQL la rechaza desde la 8.4; hacia una versión anterior, que la admitía, hay que añadir la clave
+  única o quitar la FK.
 
 ### Added
 
@@ -71,7 +72,9 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
     - sumas o restas de horas, minutos o segundos hacia Oracle, que se aplicaban como días;
     - `DATEDIFF` de SQL Server con una unidad distinta del día, o restas de fechas de Oracle, que perdían las horas;
     - `ROWNUM` junto a `COUNT`, `SUM`, `GROUP BY` o `DISTINCT`, y `TOP n PERCENT` o `WITH TIES`, que cambiaban el número de filas;
-    - conversiones a decimal sin precisión o a entero, que redondeaban de otra forma;
+    - la fecha de hoy (`CURDATE()`, `CURRENT_DATE`) hacia SQL Server y Oracle, que llevaba la hora;
+    - conversiones a decimal sin precisión, a entero o a `FLOAT` (SQL Server), que redondeaban de otra forma;
+    - números y fechas concatenados con un texto hacia SQL Server, donde `+` los sumaba, o hacia y desde Oracle;
     - `to_char` de PostgreSQL, que podía escribir la máscara en lugar de la fecha;
     - `SELECT *` de SQL Server sobre una tabla con `hierarchyid` o un tipo propio, que perdía esas columnas.
 - **`migrate` no creaba las tablas con una clave foránea hacia una clave `UNIQUE`**, en ningún destino, ni las que nombran las columnas de

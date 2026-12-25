@@ -85,8 +85,13 @@ pasan a ser alias de las columnas del `SELECT`.
 - Sin `ORDER BY`, la vista convertida no conserva el orden en profundidad de Oracle (las filas son las mismas)
 - Se quedan sin reescribir, con el motivo en el aviso (10.7.0): la resta de fechas con hora de PostgreSQL (un intervalo),
   `TIMESTAMP` más o menos un número de Oracle, `ADD_MONTHS`, `MONTHS_BETWEEN`, `TRUNC(fecha)`, `TIMESTAMPDIFF`, las
-  semanas, `CONVERT` con estilo, `TRY_CAST`, los formatos de fecha con nombres de mes o día y los de números. Tampoco se
-  reescribe la aritmética de fechas sobre una columna cuyo tipo no se conoce (por ejemplo, de una tabla fuera del plan)
+  semanas, los trimestres con `EXTRACT`, `DATE_TRUNC` salvo al mes o al año, `DATENAME`, `DATEFROMPARTS`, `NEXT_DAY`,
+  `STR_TO_DATE` hacia motores distintos de MySQL y MariaDB, `AGE`, `CONVERT` con estilo, `TRY_CAST`, `TRY_CONVERT`, los
+  formatos de fecha con nombres de mes o día y los de números. Tampoco se reescribe, desde un origen que no sea MySQL ni
+  MariaDB, una suma o resta sobre una columna cuyo tipo no se conoce (por ejemplo, de una tabla fuera del plan), porque
+  podría ser una fecha
+- Hacia y desde Oracle tampoco se reescribe una fecha o un número con decimales convertido a texto sin formato, también al
+  concatenar: el resultado depende de la configuración de Oracle
 - La semántica de Oracle con cadenas vacías y `NULL` solo se avisa; no se corrige
 - En MySQL, MariaDB y Oracle la validación es solo sintáctica: no detecta funciones o columnas inexistentes
 
