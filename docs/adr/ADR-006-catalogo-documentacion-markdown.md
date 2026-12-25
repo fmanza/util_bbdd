@@ -36,7 +36,8 @@ Cada generación Markdown escribe `docs/catalog.json`. Por defecto está activad
      `generated`), `pk`, `fk_out` (con `ref` como id y las acciones `on_delete`/`on_update`), `fk_in`, `uniques` e
      `indexes`;
    - las vistas añaden `columns` y `definition_hash`;
-   - las rutinas añaden `signatures` y `definition_hash`;
+   - las rutinas añaden `signatures` y `definition_hash`; cada sobrecarga tiene su objeto, con la firma en `name`
+     (`f(a integer)`). Hasta la 10.3.0, esos objetos llevaban los dos campos vacíos;
    - las definiciones completas no se guardan: están en la página del objeto.
 3. **Coherencia con las páginas**: el front matter de cada página publica el mismo `id` y el mismo `hash` que el
    catálogo.
