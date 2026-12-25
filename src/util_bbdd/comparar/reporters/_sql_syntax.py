@@ -13,7 +13,8 @@ from sqlalchemy.dialects import mssql, mysql, oracle, postgresql, sqlite as sqli
 from sqlalchemy.engine.default import DefaultDialect
 
 from util_bbdd._core.i18n import Translator
-from util_bbdd.comparar._columns import MYSQL_ENGINES, is_unread
+from util_bbdd.comparar._columns import is_unread
+from util_bbdd.comparar._ddl import MYSQL_ENGINES
 
 if TYPE_CHECKING:
     from sqlalchemy.sql.compiler import IdentifierPreparer

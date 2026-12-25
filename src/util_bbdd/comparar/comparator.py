@@ -111,7 +111,10 @@ class _TableColumns:
         """Expresiones distintas; entre motores distintos, solo si una de las dos no existe."""
         if not self.same_engine:
             return bool(source) != bool(target)
-        left, right = (DdlNormalizer.normalize_for_comparison(text, same_engine=True) for text in (source, target))
+        left, right = (
+            DdlNormalizer.normalize_for_comparison(text, same_engine=True, engine=self.source.engine)
+            for text in (source, target)
+        )
         return left != right
 
 
@@ -678,12 +681,16 @@ class SchemaComparator:
         t_meta = columns.target_meta.get(t_col["name"].lower())
         both = s_meta is not None and t_meta is not None
         s_schema, t_schema = columns.source.own_schema, columns.target.own_schema
+        s_engine, t_engine = columns.source.engine, columns.target.engine
 
         s_type, t_type = columns.types(s_col, t_col, notes)
-        s_generated, t_generated = generated_text(s_col, s_schema) or "", generated_text(t_col, t_schema) or ""
+        s_generated, t_generated = (
+            generated_text(s_col, s_schema, s_engine) or "",
+            generated_text(t_col, t_schema, t_engine) or "",
+        )
         # El DEFAULT con el que PostgreSQL guarda una secuencia lleva el schema si no está en el search_path
-        s_default = unqualify(default_text(s_col, split_on_update=both), s_schema if both else None)
-        t_default = unqualify(default_text(t_col, split_on_update=both), t_schema if both else None)
+        s_default = unqualify(default_text(s_col, s_engine, split_on_update=both), s_schema if both else None, s_engine)
+        t_default = unqualify(default_text(t_col, t_engine, split_on_update=both), t_schema if both else None, t_engine)
         # Lo que está en los dos lados pero el catálogo no deja leer en alguno: no se sabe si es igual (10.4.0)
         unread_default = bool(s_default and t_default) and (is_unread(s_default) or is_unread(t_default))
         unread_generated = bool(s_generated and t_generated) and (is_unread(s_generated) or is_unread(t_generated))
@@ -1066,8 +1073,10 @@ class SchemaComparator:
         """Si dos definiciones difieren en algo más que el formato y el nombre del propio schema."""
         same_engine = source.engine == target.engine
         s_norm, t_norm = (
-            self._normalize_ddl(DdlNormalizer.map_code(ddl, partial(unqualify, schema=schema)), same_engine=same_engine)
-            for ddl, schema in ((source_ddl, source.own_schema), (target_ddl, target.own_schema))
+            self._normalize_ddl(
+                unqualify(ddl, side.own_schema, side.engine), same_engine=same_engine, engine=side.engine
+            )
+            for ddl, side in ((source_ddl, source), (target_ddl, target))
         )
         return s_norm != t_norm
 
@@ -1190,17 +1199,17 @@ class SchemaComparator:
         return build_short_label(inspector, schema)
 
     @staticmethod
-    def _unqualify(definition: str, schema: str | None) -> str:
+    def _unqualify(definition: str, schema: str | None, engine: str = "") -> str:
         """Quita el prefijo del propio schema (``s.``, ``"s".``, ``[s].``, `` `s`. ``) para comparar definiciones.
 
         ``pg_get_functiondef``, ``OBJECT_DEFINITION`` y otros guardan el nombre calificado del objeto: sin esto, la misma
         vista o routine en dos schemas distintos salía como modificada (H-30). Solo para comparar; el informe muestra
         la definición tal cual.
         """
-        return unqualify(definition, schema)
+        return unqualify(definition, schema, engine)
 
     @staticmethod
-    def _normalize_ddl(definition: str, *, same_engine: bool = False) -> str:
+    def _normalize_ddl(definition: str, *, same_engine: bool = False, engine: str = "") -> str:
         """Normalización universal de DDL delegada a ``DdlNormalizer.normalize_for_comparison``.
 
         Para añadir patrones de normalización::
@@ -1209,7 +1218,7 @@ class SchemaComparator:
             # o bien para patrones de comparación cross-motor:
             DdlNormalizer._COMPARISON_EXTRA_PATTERNS.append((r"MY_PATTERN", ""))
         """
-        return DdlNormalizer.normalize_for_comparison(definition, same_engine=same_engine)
+        return DdlNormalizer.normalize_for_comparison(definition, same_engine=same_engine, engine=engine)
 
     @classmethod
     def _is_generated_index_name(cls, index: IndexInfo, table: str) -> bool:

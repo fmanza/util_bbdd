@@ -14,6 +14,7 @@ from sqlalchemy import types as sqltypes
 from sqlalchemy.dialects import mysql, oracle
 
 from ..metadata.model import UNKNOWN_EXPRESSION
+from ._ddl import MYSQL_ENGINES, DdlNormalizer
 from .models import ColumnDefinition
 
 if TYPE_CHECKING:
@@ -21,13 +22,14 @@ if TYPE_CHECKING:
 
     from ..metadata.model import ColumnMeta
 
-MYSQL_ENGINES: frozenset[str] = frozenset({"mariadb", "mysql"})
-
 #: Nombre del dialect de SQLAlchemy → motor de la librería.
 _ENGINE_OF_DIALECT: dict[str, str] = {"mssql": "sqlserver"}
 
 _ON_UPDATE = re.compile(r"\s+ON\s+UPDATE\s+.*$", re.IGNORECASE | re.DOTALL)
 _SERIAL: dict[str, str] = {"integer": "serial", "bigint": "bigserial", "smallint": "smallserial"}
+
+#: Tras un literal de PostgreSQL: ``::regclass`` (o ``::text)::regclass``) dice que contiene el nombre de un objeto.
+_NAMES_OBJECT = re.compile(r"(?:::text\))?::reg\w+")
 
 
 def engine_name(inspector: object) -> str:
@@ -40,17 +42,31 @@ def engine_name(inspector: object) -> str:
     return _ENGINE_OF_DIALECT.get(name, name)
 
 
-def unqualify(definition: str, schema: str | None) -> str:
+def unqualify(definition: str, schema: str | None, engine: str) -> str:
     """Quita el prefijo del propio schema (``s.``, ``"s".``, ``[s].``, `` `s`. ``).
 
     ``pg_get_functiondef``, ``OBJECT_DEFINITION`` y otros guardan el nombre calificado del objeto: sin esto, la misma
     vista o routine en dos schemas distintos salía como modificada (H-30).
+
+    Los literales y los comentarios no cambian, salvo el nombre de ``nextval('s.seq'::regclass)`` de PostgreSQL. Tras un
+    punto no es un schema propio (``otra_base.s.t``, ``t.s.campo``) y tampoco se toca (10.7.0).
     """
     if not schema or not definition:
         return definition
     name = re.escape(schema)
-    pattern = rf'(?:"{name}"|\[{name}\]|`{name}`|(?<![\w$#"\]`]){name})\s*\.\s*(?=["\[`\w])'
-    return re.sub(pattern, "", definition, flags=re.IGNORECASE)
+    prefix = re.compile(rf'(?<![\w$#"\]`])(?:"{name}"|\[{name}\]|`{name}`|{name})\s*\.\s*(?=["\[`\w])', re.IGNORECASE)
+
+    def strip(code: str) -> str:
+        return prefix.sub(lambda m: m[0] if code[: m.start()].rstrip().endswith(".") else "", code)
+
+    def strip_object_name(token: re.Match[str]) -> str:
+        if token[0].startswith("'") and _NAMES_OBJECT.match(token.string, token.end()):
+            return f"'{strip(token[0][1:])}"
+        return token[0]
+
+    if engine == "postgresql":
+        definition = DdlNormalizer.opaque(engine).sub(strip_object_name, definition)
+    return DdlNormalizer.map_code(definition, strip, engine)
 
 
 #: Literales y nombres entre comillas: estos se reconocen para que un ``'`` en un nombre no pase por el de un literal.
@@ -82,24 +98,27 @@ def type_text(col: Mapping[str, Any], meta: ColumnMeta | None, engine: str, sche
     """
     if meta is None:
         return str(col.get("type", "TEXT"))
-    return unqualify(meta.data_type, schema) + _collation(col, meta, engine)
+    return unqualify(meta.data_type, schema, engine) + _collation(col, meta, engine)
 
 
-def generated_text(col: Mapping[str, Any], schema: str | None = None) -> str | None:
+def generated_text(col: Mapping[str, Any], schema: str | None, engine: str) -> str | None:
     """``(expresión) STORED|VIRTUAL|PERSISTED`` de una columna calculada; ``None`` si no lo es."""
     computed = col.get("computed")
     if not isinstance(computed, dict):
         return None
-    expression = unqualify(str(computed.get("sqltext", "")), schema)
+    expression = unqualify(str(computed.get("sqltext", "")), schema, engine)
     return f"({expression}) {'STORED' if computed.get('persisted') else 'VIRTUAL'}"
 
 
-def default_text(col: Mapping[str, Any], *, split_on_update: bool = False) -> str:
+def default_text(col: Mapping[str, Any], engine: str, *, split_on_update: bool = False) -> str:
     """``DEFAULT`` de la columna; ``""`` si no tiene. SQLAlchemy le añade el ``ON UPDATE`` de MySQL/MariaDB."""
     raw = col.get("default")
     if raw is None:
         return ""
-    text = (_ON_UPDATE.sub("", str(raw)) if split_on_update else str(raw)).strip()
+    text = str(raw)
+    if split_on_update and engine in MYSQL_ENGINES:
+        text = DdlNormalizer.map_code(text, lambda code: _ON_UPDATE.sub("", code), engine)
+    text = text.strip()
     return "" if text.upper() == "NULL" else text  # Oracle: DEFAULT NULL es la forma de quitarlo
 
 
@@ -114,7 +133,7 @@ def column_definition(
     """Definición completa de una columna leída con el ``Inspector`` (``col``) y el catálogo (``meta``)."""
     identity: Any = col.get("identity")
     identity = identity if isinstance(identity, dict) else None
-    default = unqualify(default_text(col, split_on_update=meta is not None), schema).strip()
+    default = unqualify(default_text(col, engine, split_on_update=meta is not None), schema, engine).strip()
     column_type = type_text(col, meta, engine, schema)
     kind = meta.identity if meta else None
     if engine == "postgresql" and default.lower().startswith("nextval(") and column_type in _SERIAL:
@@ -130,7 +149,7 @@ def column_definition(
         identity=kind,
         identity_start=_int(identity, "start"),
         identity_increment=_int(identity, "increment"),
-        generated=generated_text(col, schema),
+        generated=generated_text(col, schema, engine),
         on_update=meta.on_update if meta else None,
         extra=meta.extra if meta else None,
         check=check,

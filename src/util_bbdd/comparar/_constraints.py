@@ -29,6 +29,7 @@ class _Check:
     generated: bool
     #: CHECK de columna de MariaDB: se llama como ella y forma parte de su definición.
     column: str = ""
+    engine: str = ""
 
     @property
     def unread(self) -> bool:
@@ -36,14 +37,14 @@ class _Check:
 
     @property
     def normalized(self) -> str:
-        return DdlNormalizer.normalize_for_comparison(self.definition, same_engine=True)
+        return DdlNormalizer.normalize_for_comparison(self.definition, same_engine=True, engine=self.engine)
 
 
 def _checks(side: Side, table: str, column_names: Sequence[str]) -> list[_Check]:
     columns = {c.lower(): c for c in column_names}
     result: list[_Check] = []
     for check in side.checks(table):
-        text = unqualify(check.expression.strip(), side.own_schema)
+        text = unqualify(check.expression.strip(), side.own_schema, side.engine)
         definition = text[len("CHECK ") :] if side.engine == "postgresql" and text.startswith("CHECK ") else f"({text})"
         column = columns.get(check.name.lower(), "") if side.engine == "mariadb" else ""
         generated = (
@@ -52,7 +53,7 @@ def _checks(side: Side, table: str, column_names: Sequence[str]) -> list[_Check]
             or bool(_GENERATED.match(check.name))
             or (check.name.lower().startswith(table.lower() + "_") and bool(_GENERATED_TAIL.search(check.name)))
         )
-        result.append(_Check(check.name, definition, generated, column))
+        result.append(_Check(check.name, definition, generated, column, side.engine))
     return result
 
 

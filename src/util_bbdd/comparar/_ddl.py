@@ -14,6 +14,9 @@ from typing import TYPE_CHECKING, ClassVar
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+#: Motores en los que la barra invertida escapa dentro de un literal y ``"…"`` es otro literal.
+MYSQL_ENGINES: frozenset[str] = frozenset({"mariadb", "mysql"})
+
 
 class DdlNormalizer:
     """Normaliza DDL de vistas y rutinas eliminando artefactos dialect-específicos.
@@ -91,26 +94,49 @@ class DdlNormalizer:
         r"`[^`]*`|\"[^\"]*\"|--[^\n]*|/\*.*?\*/|'(?:[^'\\]|''|\\.)*'|'(?:[^']|'')*'", re.DOTALL
     )
 
+    #: Lo mismo donde la barra invertida es un carácter más: PostgreSQL (salvo ``E'…'``), SQL Server, Oracle y SQLite.
+    _OPAQUE_STANDARD: ClassVar[re.Pattern[str]] = re.compile(
+        r"`[^`]*`|\"[^\"]*\"|--[^\n]*|/\*.*?\*/|\b[eE]'(?:[^'\\]|''|\\.)*'|'(?:[^']|'')*'", re.DOTALL
+    )
+
+    #: Lo mismo en MySQL y MariaDB: ``"…"`` es un literal, ``#`` abre un comentario y ``--`` solo si le sigue un espacio.
+    _OPAQUE_MYSQL: ClassVar[re.Pattern[str]] = re.compile(
+        r"`[^`]*`|\"(?:[^\"\\]|\"\"|\\.)*\"|--(?=\s|$)[^\n]*|#[^\n]*|/\*.*?\*/|'(?:[^'\\]|''|\\.)*'|'(?:[^']|'')*'",
+        re.DOTALL,
+    )
+
     @staticmethod
-    def map_code(sql: str, transform: Callable[[str], str]) -> str:
+    def opaque(engine: str = "") -> re.Pattern[str]:
+        """Patrón de los literales, comentarios y nombres citados de ``engine``; sin motor, el que vale para varios."""
+        if not engine:
+            return DdlNormalizer._OPAQUE
+        return DdlNormalizer._OPAQUE_MYSQL if engine in MYSQL_ENGINES else DdlNormalizer._OPAQUE_STANDARD
+
+    @staticmethod
+    def _is_name(token: str, engine: str) -> bool:
+        """Si lo reconocido por :meth:`opaque` es un nombre citado: sigue siendo código."""
+        return token[0] == "`" or (token[0] == '"' and engine not in MYSQL_ENGINES)
+
+    @staticmethod
+    def map_code(sql: str, transform: Callable[[str], str], engine: str = "") -> str:
         """Aplica ``transform`` a ``sql`` con los literales y comentarios apartados (9.8.0).
 
         Se sustituyen por marcas ``\\x00N\\x00`` durante la transformación, de modo que los patrones ven el código entero y
-        un literal no cambia de mayúsculas, espacios ni contenido.
+        un literal no cambia de mayúsculas, espacios ni contenido. ``engine`` decide qué es un literal (10.7.0).
         """
         kept: list[str] = []
 
         def hide(match: re.Match[str]) -> str:
-            if match.group(0)[0] in '`"':
+            if DdlNormalizer._is_name(match.group(0), engine):
                 return match.group(0)
             kept.append(match.group(0))
             return f"\x00{len(kept) - 1}\x00"
 
-        result = transform(DdlNormalizer._OPAQUE.sub(hide, sql))
+        result = transform(DdlNormalizer.opaque(engine).sub(hide, sql))
         return re.sub(r"\x00(\d+)\x00", lambda m: kept[int(m.group(1))], result)
 
     @staticmethod
-    def strip_definer(raw_ddl: str) -> str:
+    def strip_definer(raw_ddl: str, engine: str = "") -> str:
         """El DDL sin ``DEFINER=…`` y sin tocar nada más: para el script SQL (9.8.0).
 
         El usuario ``DEFINER`` puede no existir en el destino; ``SQL SECURITY``, los literales y el formato se conservan.
@@ -121,7 +147,7 @@ class DdlNormalizer:
                 code = re.sub(pattern + r"[ \t]*", replacement, code, flags=re.IGNORECASE)
             return code
 
-        return DdlNormalizer.map_code(raw_ddl, strip).strip()
+        return DdlNormalizer.map_code(raw_ddl, strip, engine).strip()
 
     @staticmethod
     def normalize_view_ddl(raw_ddl: str) -> str:
@@ -195,7 +221,7 @@ class DdlNormalizer:
         return result
 
     @staticmethod
-    def normalize_for_comparison(raw_ddl: str, *, same_engine: bool = False) -> str:
+    def normalize_for_comparison(raw_ddl: str, *, same_engine: bool = False, engine: str = "") -> str:
         """Normalización completa para comparación semántica de DDL.
 
         Aplica ``_VIEW_STRIP_PATTERNS`` + ``_COMPARISON_EXTRA_PATTERNS`` y colapsa
@@ -206,6 +232,7 @@ class DdlNormalizer:
             raw_ddl: DDL crudo de vista o rutina, tal como lo retorna el Inspector.
             same_engine: Los dos lados son del mismo motor (9.8.0): se conserva lo que tiene significado en él
                 (``SECURITY``, ``LANGUAGE``, ``STRICT``, ``WITH (…)``…; ver ``_CROSS_ENGINE_ONLY``).
+            engine: Motor de ``raw_ddl``: decide dónde acaba un literal con una barra invertida (10.7.0).
 
         Returns:
             DDL normalizado con espacios colapsados y el código en minúsculas; los literales, tal cual (9.8.0).
@@ -226,7 +253,7 @@ class DdlNormalizer:
                     code = re.sub(pattern, replacement, code, flags=re.IGNORECASE)
             return re.sub(r"\s+", " ", code).lower()
 
-        return DdlNormalizer.map_code(raw_ddl, normalize).strip().rstrip("; ")
+        return DdlNormalizer.map_code(raw_ddl, normalize, engine).strip().rstrip("; ")
 
     #: Cabecera ``CREATE … VIEW nombre [(columnas)] [WITH opción] AS`` con el nombre citado de cualquier forma.
     _VIEW_HEADER: ClassVar[re.Pattern[str]] = re.compile(

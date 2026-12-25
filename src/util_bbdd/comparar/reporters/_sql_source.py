@@ -259,4 +259,4 @@ class SourceSchema:
     def original(self, raw_ddl: str) -> str:
         """Definición del origen para el script: la original, sin ``DEFINER`` ni el nombre del schema origen (C-5)."""
         schema = self.source.own_schema if self.source else self._source_schema
-        return DdlNormalizer.map_code(DdlNormalizer.strip_definer(raw_ddl), lambda code: unqualify(code, schema))
+        return unqualify(DdlNormalizer.strip_definer(raw_ddl, self._source_engine), schema, self._source_engine)

@@ -8,7 +8,8 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import TYPE_CHECKING, ClassVar
 
-from util_bbdd.comparar._columns import MYSQL_ENGINES, render_definition
+from util_bbdd.comparar._columns import render_definition
+from util_bbdd.comparar._ddl import MYSQL_ENGINES
 from util_bbdd.comparar.models import ColumnDefinition
 
 from ._sql_syntax import SqlSyntax, commented, one_line
