@@ -32,6 +32,12 @@ from util_bbdd.metadata.model import CheckMeta, ColumnMeta, ForeignKeyMeta, Kind
         ("sqlserver", "SELECT /* app.t */ 'C:\\' + app.f('app.x')", "SELECT /* app.t */ 'C:\\' + f('app.x')"),
         ("sqlserver", "SELECT 1 FROM otra.app.t JOIN [otra] . [app].[t] ON 1=1", None),
         ("sqlserver", "SELECT 1 FROM [app].[t]", "SELECT 1 FROM [t]"),
+        ("sqlserver", "([it's]=app.f([o'k]) OR [a]]'b]='app.x')", "([it's]=f([o'k]) OR [a]]'b]='app.x')"),
+        (
+            "postgresql",
+            "a = ANY (ARRAY['app.x'::text, 'b']) AND app.f(a)",
+            "a = ANY (ARRAY['app.x'::text, 'b']) AND f(a)",
+        ),
         ("oracle", '"APP"."SEQ".nextval || \'app.x\'', "\"SEQ\".nextval || 'app.x'"),
         ("mysql", "concat(\"app.x\", 'it\\'s app.y', `app`.`f`())", "concat(\"app.x\", 'it\\'s app.y', `f`())"),
         ("mysql", "SELECT 1 # it's app.t\nFROM app.t", "SELECT 1 # it's app.t\nFROM t"),

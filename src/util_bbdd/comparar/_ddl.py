@@ -94,9 +94,14 @@ class DdlNormalizer:
         r"`[^`]*`|\"[^\"]*\"|--[^\n]*|/\*.*?\*/|'(?:[^'\\]|''|\\.)*'|'(?:[^']|'')*'", re.DOTALL
     )
 
-    #: Lo mismo donde la barra invertida es un carácter más: PostgreSQL (salvo ``E'…'``), SQL Server, Oracle y SQLite.
+    #: Lo mismo donde la barra invertida es un carácter más: PostgreSQL (salvo ``E'…'``) y Oracle.
     _OPAQUE_STANDARD: ClassVar[re.Pattern[str]] = re.compile(
         r"`[^`]*`|\"[^\"]*\"|--[^\n]*|/\*.*?\*/|\b[eE]'(?:[^'\\]|''|\\.)*'|'(?:[^']|'')*'", re.DOTALL
+    )
+
+    #: SQL Server y SQLite citan también con corchetes: un ``'`` dentro de ``[it's]`` no abre un literal.
+    _OPAQUE_BRACKETS: ClassVar[re.Pattern[str]] = re.compile(
+        rf"\[(?:[^\]]|\]\])*\]|{_OPAQUE_STANDARD.pattern}", re.DOTALL
     )
 
     #: Lo mismo en MySQL y MariaDB: ``"…"`` es un literal, ``#`` abre un comentario y ``--`` solo si le sigue un espacio.
@@ -110,12 +115,15 @@ class DdlNormalizer:
         """Patrón de los literales, comentarios y nombres citados de ``engine``; sin motor, el que vale para varios."""
         if not engine:
             return DdlNormalizer._OPAQUE
-        return DdlNormalizer._OPAQUE_MYSQL if engine in MYSQL_ENGINES else DdlNormalizer._OPAQUE_STANDARD
+        if engine in MYSQL_ENGINES:
+            return DdlNormalizer._OPAQUE_MYSQL
+        brackets = engine in ("sqlserver", "sqlite")
+        return DdlNormalizer._OPAQUE_BRACKETS if brackets else DdlNormalizer._OPAQUE_STANDARD
 
     @staticmethod
     def _is_name(token: str, engine: str) -> bool:
         """Si lo reconocido por :meth:`opaque` es un nombre citado: sigue siendo código."""
-        return token[0] == "`" or (token[0] == '"' and engine not in MYSQL_ENGINES)
+        return token[0] in "`[" or (token[0] == '"' and engine not in MYSQL_ENGINES)
 
     @staticmethod
     def map_code(sql: str, transform: Callable[[str], str], engine: str = "") -> str:
