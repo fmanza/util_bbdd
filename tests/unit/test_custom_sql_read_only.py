@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
 import time
 
 from collections.abc import Iterator
+from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
@@ -177,6 +179,44 @@ def test_connection_left_in_read_only_does_not_go_back_to_the_pool() -> None:
     conn = _Pooled()
     SyncQueryExecutor(lambda: conn, lambda _conn: None).execute_custom_many("SELECT 1", read_only=True, db_type="mysql")
     assert conn.invalidated
+
+
+@pytest.mark.parametrize("read_only", [False, True])
+@pytest.mark.parametrize("named", [False, True])
+def test_cancelling_at_any_point_returns_the_connection(tmp_path: Path, read_only: bool, named: bool) -> None:
+    """COR-03: cancelar durante la limpieza dejaba el manager sin su conexión."""
+    pytest.importorskip("aiosqlite")
+    if named and read_only:
+        pytest.skip("las consultas con nombre no tienen read_only")
+
+    async def query(manager: AsyncDatabaseManager) -> None:
+        if named:
+            await manager.get_tables()
+        else:
+            await manager.execute_custom_many("SELECT 1", read_only=read_only)
+
+    async def run() -> tuple[int, list[int]]:
+        stuck: list[int] = []
+        for steps in range(400):
+            async with AsyncDatabaseManager("sqlite", {"database": ":memory:"}) as manager:
+                task = asyncio.create_task(query(manager))
+                for _ in range(steps):
+                    await asyncio.sleep(0)
+                if task.done():
+                    await task
+                    return steps, stuck
+                task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await task
+                try:
+                    await asyncio.wait_for(manager.execute_custom_many("CREATE TABLE x (a)"), 1)  # y en escritura
+                except Exception:
+                    stuck.append(steps)
+        raise AssertionError("la consulta no termina")
+
+    points, stuck = asyncio.run(run())
+    assert points > 5
+    assert stuck == []
 
 
 def test_read_only_needs_a_known_engine() -> None:

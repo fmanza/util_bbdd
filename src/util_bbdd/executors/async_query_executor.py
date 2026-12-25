@@ -5,10 +5,11 @@ import logging
 import re
 import time
 
-from collections.abc import AsyncGenerator, Awaitable, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable, Coroutine
 from contextlib import asynccontextmanager
 from typing import Any
 
+from .._core.async_cleanup import CLEANUP_TIMEOUT_SECONDS, run_to_completion
 from .._core.exceptions import (
     DatabaseOperationError,
     QueryNotFoundError,
@@ -260,7 +261,7 @@ class AsyncQueryExecutor(QueryExecutorSharedMixin):
             self.logger.error(msg, exc_info=True)
             raise DatabaseOperationError(msg, "SELECT", db_type=db_type) from err
         finally:
-            await self._cleanup_cursor_and_connection(owns_cursor, cursor, conn)
+            await run_to_completion(self._finish(owns_cursor, cursor, conn))
 
     async def _execute_custom(
         self,
@@ -335,16 +336,31 @@ class AsyncQueryExecutor(QueryExecutorSharedMixin):
             self.logger.error(msg, exc_info=True)
             raise DatabaseOperationError(msg, "CUSTOM", db_type="unknown") from err
         finally:
+            restore = None
             if asyncpg_transaction is not None:
-                await self._quietly(asyncpg_transaction.rollback())
+                restore = self._quietly(asyncpg_transaction.rollback())
             elif read_only and conn is not None:
-                await self._end_read_only(conn, epilogue)
+                restore = self._end_read_only(conn, epilogue)
+            await run_to_completion(self._finish(owns_cursor, cursor, conn, restore))
+
+    async def _finish(
+        self, owns_cursor: bool, cursor: Any, conn: Any, restore: Coroutine[Any, Any, None] | None = None
+    ) -> None:
+        """Cierra la transacción de solo lectura (``restore``) y devuelve la conexión, en un único paso.
+
+        Va en ``run_to_completion``: si la cancelación llegaba durante la limpieza, la conexión no volvía al pool y el
+        manager se quedaba sin ella (10.2.0, COR-03).
+        """
+        try:
+            if restore is not None:
+                await restore
+        finally:
             await self._cleanup_cursor_and_connection(owns_cursor, cursor, conn)
 
     async def _quietly(self, awaitable: Any) -> None:
         """Espera ``awaitable`` y solo registra su fallo (cierre de la transacción de solo lectura)."""
         try:
-            await maybe_await(awaitable)
+            await asyncio.wait_for(maybe_await(awaitable), CLEANUP_TIMEOUT_SECONDS)
         except Exception:
             self.logger.debug("Cierre de la transacción read_only no aplicable", exc_info=True)
 
@@ -368,7 +384,7 @@ class AsyncQueryExecutor(QueryExecutorSharedMixin):
         if hasattr(conn, "rollback"):
             await self._quietly(conn.rollback())
         try:
-            await self._run_statements(conn, epilogue)
+            await asyncio.wait_for(self._run_statements(conn, epilogue), CLEANUP_TIMEOUT_SECONDS)
         except Exception:
             self.logger.warning("No se pudo restaurar la sesión tras una consulta read_only", exc_info=True)
             if type(conn).__module__.startswith("aiomysql"):
