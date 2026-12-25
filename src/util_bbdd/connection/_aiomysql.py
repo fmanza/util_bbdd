@@ -78,6 +78,8 @@ def build_aiomysql_connect_kwargs(
     kwargs: dict[str, Any] = {key: value for key, value in driver_kwargs.items() if key not in exclude}
     if "database" in kwargs:
         kwargs["db"] = kwargs.pop("database")
+    if kwargs.get("connect_timeout") == 0:  # sin límite: aiomysql daría por agotado un plazo de 0 s al instante
+        del kwargs["connect_timeout"]
     supported: set[str] = _supported_params(connect)
     # ``ssl=True`` (MariaDB) activa TLS aunque no haya ficheros; aiomysql solo acepta ``ssl=SSLContext``.
     tls_requested: bool = kwargs.pop("ssl", None) is True
