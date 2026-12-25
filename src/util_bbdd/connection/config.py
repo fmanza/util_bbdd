@@ -17,7 +17,7 @@ from typing import Any, ClassVar
 
 from util_bbdd._core.exceptions import InvalidArgumentError
 
-from ._tls import TlsMode, parse_tls_mode
+from ._tls import TlsMode, parse_tls_mode, warn_tls_files
 from .close import DEFAULT_CLOSE_TIMEOUT_SECONDS, parse_close_timeout
 from .sqlserver._odbc_driver import FALLBACK_ODBC_DRIVER, resolve_odbc_driver
 
@@ -228,6 +228,7 @@ class MariaDBConnectionConfig:
     @classmethod
     def from_params(cls, params: dict[str, Any]) -> MariaDBConnectionConfig:
         db_type: str = "mariadb"
+        warn_tls_files(db_type, params)
         charset = _opt_str(params, "charset") or "utf8mb4"
         # El charset llega al driver y al SET NAMES por defecto: solo nombres de charset (letras, dígitos, _).
         if not re.fullmatch(r"\w+", charset, re.ASCII):  # ASCII: sin él, \w admite letras Unicode
@@ -397,6 +398,7 @@ class MySQLConnectionConfig:
     @classmethod
     def from_params(cls, params: dict[str, Any]) -> MySQLConnectionConfig:
         db_type: str = "mysql"
+        warn_tls_files(db_type, params)
         return cls(
             host=_require_str(params, "host", db_type),
             user=_require_str(params, "user", db_type),
@@ -512,6 +514,7 @@ class PostgreSQLConnectionConfig:
     @classmethod
     def from_params(cls, params: dict[str, Any]) -> PostgreSQLConnectionConfig:
         db_type: str = "postgresql"
+        warn_tls_files(db_type, params)
         schema: str | None = _opt_str(params, "schema") or "public"
         # schema va a ``options=-c search_path=<schema>``, que libpq separa por espacios: un valor con espacios
         # añadiría otros ``-c``. Solo nombres sin comillas (letras, dígitos, _ y $), separados por comas.
@@ -643,6 +646,7 @@ class OracleConnectionConfig:
     @classmethod
     def from_params(cls, params: dict[str, Any]) -> OracleConnectionConfig:
         db_type: str = "oracle"
+        warn_tls_files(db_type, params)
         dsn: str | None = _opt_str(params, "dsn")
         service_name: str | None = _opt_str(params, "service_name")
         sid: str | None = _opt_str(params, "sid")

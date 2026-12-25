@@ -196,10 +196,10 @@ con `CONNECTION_TLS_MODE_UNSUPPORTED`, que lista los admitidos en `supported`.
 
 | Motor (driver) | Por defecto | Modos | Notas |
 |---|---|---|---|
-| PostgreSQL (psycopg, asyncpg) | `prefer` | los cinco | Los modos de libpq |
+| PostgreSQL (psycopg, asyncpg) | `prefer` | los cinco | Los modos de libpq. `require` con `tls_ca` valida la CA, como `verify-ca` (en async, desde 10.2.0) |
 | MySQL (PyMySQL, aiomysql) | `prefer` | los cinco | `verify-full` exige `tls_ca`. `prefer` es lo que hacía PyMySQL 2.x sin opciones: cifra si el servidor lo ofrece, sin validar; `disable` lo apaga |
 | MariaDB sync (Connector/Python) | `disable` | `disable`, `require`, `verify-ca` | `verify-ca` comprueba también el host (salvo conectando como `localhost`): el conector no tiene `ssl_verify_identity` |
-| MariaDB async (aiomysql) | `disable` | `disable`, `require`, `verify-ca`, `verify-full` | — |
+| MariaDB async (aiomysql) | `disable` | `disable`, `require`, `verify-ca`, `verify-full` | `verify-full` comprueba siempre el nombre del host; sin `tls_ca`, valida con las CA del sistema (10.2.0) |
 | SQL Server (pyodbc, aioodbc, mssql_python) | `prefer` | `disable`, `prefer`, `require`, `verify-full` | `require` → `Encrypt=yes;TrustServerCertificate=yes`; `verify-full` → `Encrypt=yes;TrustServerCertificate=no` |
 | SQL Server (pymssql) | `prefer` | `disable`, `prefer`, `require` | La validación del certificado la decide FreeTDS (`freetds.conf`); con `require` la librería comprueba que la sesión va cifrada (requiere `VIEW SERVER STATE`; sin él solo avisa) |
 | Oracle (python-oracledb) | `disable` | `disable`, `verify-ca` (solo thin), `verify-full` | TCPS. Con `dsn`, todas sus direcciones tienen que usar TCPS y, con `verify-full`, sin `SSL_SERVER_DN_MATCH=OFF`; si no, o si es un alias de `tnsnames.ora` que no se puede comprobar, `CONNECTION_TLS_MODE_UNSUPPORTED` (10.2.0). `tls_ca` (8.1.0) solo en thin; en thick, error: la CA va en el wallet de `sqlnet.ora`. `verify-full` compara el host con el CN y los SAN de tipo DNS del certificado, no con los de IP: conectar por nombre |
@@ -214,6 +214,16 @@ oracle = {"host": "ora.example", "port": 2484, "service_name": "VENTAS", "user":
 ```
 
 Las rutas de `tls_ca`, `tls_cert` y `tls_key` pueden ser relativas al directorio de trabajo.
+
+**Indicar `tls_ca` no basta para validar el servidor**: hace falta un `tls_mode` que la use. Si no, desde 10.2.0 hay un
+aviso en el log y en el [asesor de motor](performance_readiness_guide.md) (comprobación `tls_files`); en la próxima
+versión MAJOR será un error. Avisa de tres casos:
+
+| Caso | Qué pasa |
+|---|---|
+| Certificados con `disable`, que es el valor por defecto en MariaDB y Oracle, o con `prefer` en MySQL | No se usan. La conexión puede ir sin cifrar |
+| `tls_ca` con `require` en MySQL y MariaDB, o con `prefer` en PostgreSQL | El servidor puede no ser el que dice ser. En PostgreSQL sync, si la validación falla, la conexión sigue **sin cifrar** |
+| `tls_key` sin `tls_cert` | La clave no se usa |
 
 ### MySQL y MariaDB: `query_timeout` y `lock_timeout`
 

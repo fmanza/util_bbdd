@@ -105,5 +105,16 @@ def test_async_verify_full_checks_the_host() -> None:
     assert (ctx.verify_mode, ctx.check_hostname) == (ssl.CERT_REQUIRED, True)
 
 
+def test_async_verify_full_without_ca_checks_the_host_name() -> None:
+    """CON-3: valida con las CA del sistema, y antes no comprobaba el nombre."""
+    ctx = build_aiomysql_connect_kwargs(_kwargs(tls_mode="verify-full"), _connect)["ssl"]
+    assert (ctx.verify_mode, ctx.check_hostname) == (ssl.CERT_REQUIRED, True)
+
+
+def test_async_verify_ca_without_ca_only_checks_the_certificate() -> None:
+    ctx = build_aiomysql_connect_kwargs(_kwargs(tls_mode="verify-ca"), _connect)["ssl"]
+    assert (ctx.verify_mode, ctx.check_hostname) == (ssl.CERT_REQUIRED, False)
+
+
 def test_async_without_tls_has_no_ssl() -> None:
     assert "ssl" not in build_aiomysql_connect_kwargs(_kwargs(), _connect)

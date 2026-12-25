@@ -50,6 +50,20 @@ def test_asyncpg_with_a_ca_receives_an_ssl_context(tls_mode: str, check_hostname
     assert (ctx.verify_mode, ctx.check_hostname) == (ssl.CERT_REQUIRED, check_hostname)
 
 
+@pytest.mark.parametrize(("with_ca", "expected"), [(True, True), (False, False)])
+def test_asyncpg_require_validates_the_ca_like_libpq(with_ca: bool, expected: bool) -> None:
+    """CON-15: con ``require`` y CA, psycopg valida y asyncpg cifraba sin validar."""
+    import ssl
+
+    import certifi
+
+    received = _async_kwargs(tls_mode="require", **({"tls_ca": certifi.where()} if with_ca else {}))["ssl"]
+    if not expected:
+        assert received == "require"
+        return
+    assert (received.verify_mode, received.check_hostname) == (ssl.CERT_REQUIRED, False)
+
+
 def test_asyncpg_receives_query_and_lock_timeouts_as_server_settings() -> None:
     settings = _async_kwargs(query_timeout=30, lock_timeout=5)["server_settings"]
     assert (settings["statement_timeout"], settings["lock_timeout"]) == ("30000", "5000")

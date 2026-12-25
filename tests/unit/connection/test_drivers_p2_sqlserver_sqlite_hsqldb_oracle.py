@@ -26,6 +26,7 @@ import pytest
 
 from util_bbdd import AsyncDatabaseManager, SyncDatabaseManager
 from util_bbdd._core.exceptions import ConnectionError, InvalidArgumentError, PoolTimeoutError, ValidationError
+from util_bbdd.connection._advisory import reset_warned
 from util_bbdd.connection.config import OracleConnectionConfig
 from util_bbdd.connection.hsqldb.connection_hsqldb import HSQLDBConnection
 from util_bbdd.connection.oracle import _dsn, connection_oracle
@@ -276,7 +277,8 @@ def test_oracle_tls_ca_builds_an_ssl_context(monkeypatch: pytest.MonkeyPatch, mo
     assert received.get("ssl_server_dn_match", True) is (mode == "verify-full")
 
 
-def test_oracle_tls_ca_is_ignored_without_tls() -> None:
+def test_oracle_tls_ca_is_ignored_without_tls_and_warned(caplog: pytest.LogCaptureFixture) -> None:
+    reset_warned()
     config = OracleConnectionConfig.from_params(
         {"user": "u", "password": "p", "service_name": "ORCL", "tls_ca": "/certs/ca.pem"}
     )
@@ -284,6 +286,7 @@ def test_oracle_tls_ca_is_ignored_without_tls() -> None:
     assert config.tls_ca == "/certs/ca.pem"
     assert "tls_ca" not in config.to_driver_kwargs()
     assert "ssl_context" not in _dsn.oracle_session_kwargs(config.to_driver_kwargs())
+    assert "tls_mode='disable' no se usa: tls_ca" in caplog.text
 
 
 def test_oracle_tls_ca_is_rejected_in_thick_mode() -> None:
