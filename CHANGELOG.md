@@ -7,6 +7,22 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [10.3.0] - 2026-12-25
+
+MINOR. Lleva a la librería tres comprobaciones que util_bbdd_web hacía por su cuenta (G106 a G108). Sin cambios en las firmas
+de la API.
+
+### Cambios de comportamiento
+
+- **`validate_read_only`, PostgreSQL**: rechaza las funciones que una transacción de solo lectura no frena (`dblink`,
+  `pg_read_file`, `pg_terminate_backend`, `set_config`…) y las que ejecutan SQL escrito en un texto (`query_to_xml`,
+  `crosstab`, `connectby`…). La lista no es completa: sigue haciendo falta un usuario sin permisos de escritura.
+- **`validate_read_only`, SQL Server**: rechaza `OPENROWSET`, `OPENQUERY` y `OPENDATASOURCE`, y una segunda sentencia pegada a un
+  número (`SELECT 0x1DELETE FROM t`).
+- **`BulkCrud.preview` y `preview_from_chunks`**: dos columnas del `DataFrame` hacia la misma de la tabla (por el mapeo, por un
+  nombre repetido o por diferir solo en mayúsculas) son un problema, con el código nuevo `BULK_PREVIEW_REPEATED_TARGET`. Antes
+  no se avisaba y la carga se quedaba con la última. Solución: dejar solo una.
+
 ## [10.2.0] - 2026-12-25
 
 Conexión, consultas y salidas: correcciones de seguridad y de casos en los que se perdían conexiones o cambios sin avisar. Sin

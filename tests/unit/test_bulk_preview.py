@@ -8,7 +8,7 @@ import pytest
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine
 
-from util_bbdd.bulk import BulkCrud, BulkPreview
+from util_bbdd.bulk import BulkCrud, BulkPreview, ExecutionOptions
 
 
 @pytest.fixture
@@ -103,6 +103,50 @@ def test_issues(
 
     assert _codes(preview) == codes
     assert preview.matches is None
+
+
+@pytest.mark.parametrize(
+    ("columns", "mapping"),
+    [
+        (["id", "nombre", "nombre2"], {"id": "id", "nombre": "nombre", "nombre2": "Nombre"}),
+        (["id", "nombre", "NOMBRE"], None),
+        (["id", "nombre", "nombre"], None),
+    ],
+    ids=["mapeo", "caja", "nombre_repetido"],
+)
+@pytest.mark.parametrize("operation", ["insert", "update"])
+@pytest.mark.parametrize("coerce", [True, False])
+def test_two_columns_to_the_same_target_are_an_issue(
+    engine: Engine, columns: list[str], mapping: dict[str, str] | None, operation: str, coerce: bool
+) -> None:
+    """util_bbdd_web G108: la carga se quedaba con la última sin avisar."""
+    crud = BulkCrud(engine, execution=ExecutionOptions(coerce_to_table=coerce))
+    df = pd.DataFrame([[1, "a", "b"]], columns=columns)
+
+    preview = crud.preview(df, "clientes", operation=operation, mapping=mapping)  # type: ignore[arg-type]
+
+    assert _codes(preview) == ["BULK_PREVIEW_REPEATED_TARGET"]
+    assert preview.issues[0].params == {"columns": ["nombre"]}
+    assert preview.matches is None
+
+
+def test_repeated_target_that_is_not_sent_is_not_an_issue(engine: Engine) -> None:
+    """Un borrado solo envía la clave primaria."""
+    repeated_name = pd.DataFrame([[1, "a", "b"]], columns=["id", "nombre", "NOMBRE"])
+    repeated_key = pd.DataFrame([[1, 2]], columns=["id", "ID"])
+
+    assert BulkCrud(engine).preview(repeated_name, "clientes", operation="delete").matches == 1
+    assert _codes(BulkCrud(engine).preview(repeated_key, "clientes", operation="delete")) == [
+        "BULK_PREVIEW_REPEATED_TARGET"
+    ]
+
+
+def test_repeated_target_is_reported_once_from_chunks(engine: Engine) -> None:
+    chunk = pd.DataFrame([[1, "a", "b"]], columns=["id", "nombre", "NOMBRE"])
+
+    preview = BulkCrud(engine).preview_from_chunks([chunk, chunk], "clientes", operation="insert")
+
+    assert _codes(preview) == ["BULK_PREVIEW_REPEATED_TARGET"]
 
 
 def test_identity_conflict(engine: Engine) -> None:

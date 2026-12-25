@@ -134,6 +134,91 @@ def test_valid_queries_that_look_like_evasions(engine: str, sql: str) -> None:
     validate_read_only(sql, engine)
 
 
+@pytest.mark.parametrize(
+    ("sql", "node"),
+    [
+        ("SELECT * FROM OPENROWSET('SQLNCLI', 's', 'SELECT 1')", "OPENROWSET"),
+        ("SELECT * FROM openquery(s, 'SELECT 1')", "OPENQUERY"),
+        ("SELECT * FROM OPENDATASOURCE('SQLNCLI', 's').d.dbo.t", "OPENDATASOURCE"),
+        ("WITH c AS (SELECT * FROM OPENQUERY(s, 'SELECT 1')) SELECT * FROM c", "OPENQUERY"),
+    ],
+)
+def test_sqlserver_external_sources_are_rejected(sql: str, node: str) -> None:
+    """util_bbdd_web G106: leen de otro servidor o de un fichero, y pueden ejecutar escrituras allí."""
+    with pytest.raises(InvalidArgumentError) as raised:
+        validate_read_only(sql, "sqlserver")
+    assert raised.value.params == {"node": node}
+
+
+@pytest.mark.parametrize("number", ["1", "0x1", "0xFF", "1.5", ".5", "1e1", "$1", "€1", "€", "£2.5"])
+def test_sqlserver_statement_glued_to_a_number_is_rejected(number: str) -> None:
+    """SQL Server lee ``0x1SELECT 2`` como dos sentencias; sqlglot, como un nombre."""
+    with pytest.raises(InvalidArgumentError):
+        validate_read_only(f"SELECT {number}SHUTDOWN", "sqlserver")
+    validate_read_only(f"SELECT {number} AS a", "sqlserver")
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        "dblink('c', 'SELECT 1')",
+        "public.dblink_exec('c', 'x')",
+        "\"dblink\"('c', 'x')",
+        "U&\"dblin\\006b\"('c', 'x')",
+        "PG_READ_FILE('PG_VERSION')",
+        "pg_ls_waldir()",
+        "pg_catalog.pg_terminate_backend(1)",
+        "set_config('statement_timeout', '0', false)",
+        "pg_try_advisory_xact_lock(1)",
+        "pg_stat_reset()",
+        "pg_backup_start('x')",
+        "pg_logical_slot_get_changes('s', NULL, NULL)",
+        "query_to_xml('SELECT 1', true, true, '')",
+        "lo_export(1, '/tmp/x')",
+    ],
+)
+@pytest.mark.parametrize("sql", ["SELECT {}", "SELECT 1 FROM t WHERE EXISTS (SELECT {})", "SELECT * FROM {} AS f"])
+def test_postgresql_functions_outside_the_transaction_are_rejected(sql: str, call: str) -> None:
+    """util_bbdd_web G107: una transacción de solo lectura no las frena."""
+    with pytest.raises(InvalidArgumentError) as raised:
+        validate_read_only(sql.format(call), "postgresql")
+    assert raised.value.code == "SQL_READ_ONLY_FORBIDDEN_NODE"
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT * FROM crosstab('SELECT a, b, c FROM t') AS x(a text, b text)",
+        "SELECT * FROM connectby('t', 'id', 'padre', '1', 0) AS x(id text, padre text, nivel int)",
+    ],
+)
+def test_postgresql_functions_that_run_sql_from_a_text_are_rejected(sql: str) -> None:
+    with pytest.raises(InvalidArgumentError):
+        validate_read_only(sql, "postgresql")
+
+
+@pytest.mark.parametrize(
+    ("engine", "sql"),
+    [
+        ("postgresql", "SELECT dblink, set_config FROM pg_read_file"),
+        ("postgresql", "SELECT 'pg_read_file(1)' AS a -- dblink('x')"),
+        ("postgresql", "SELECT pg_size_pretty(pg_database_size('d')), pg_stat_get_db_temp_files(1), pg_backend_pid()"),
+        ("postgresql", "SELECT * FROM pg_get_replication_slots()"),
+        ("postgresql", "SELECT mi_dblink(1)"),
+        ("mysql", "SELECT set_config(1)"),
+        ("sqlserver", "SELECT [OPENQUERY] FROM [OPENROWSET]"),
+        ("sqlserver", "SELECT 'OPENQUERY(s, 1)' AS a FROM t WITH (NOLOCK)"),
+        ("sqlserver", "SELECT TOP 5 0xFF, 1e3, $1, .5, N'ñ' FROM #tmp t WHERE x IN (1.5, 2)"),
+        ("sqlserver", "SELECT @@VERSION, @x, dbo.f(1), t1.c1 FROM a INNER MERGE JOIN t1 ON 1 = 1"),
+        ("sqlserver", "SELECT 1 AS dump, 2 AS load"),
+        ("sqlserver", "SELECT N'ñ😀' AS [0x1PRINT], \"1a\" AS [], [a]]b] FROM [$1c]"),
+        ("sqlserver", "SELECT $IDENTITY, $ROWGUID, 0x, $1.5 FROM t"),
+    ],
+)
+def test_names_that_look_like_forbidden_functions_are_allowed(engine: str, sql: str) -> None:
+    validate_read_only(sql, engine)
+
+
 @pytest.mark.parametrize("sql", ["SELECT 'abc", 'SELECT "abc', "SELECT 1 /* sin cerrar"])
 def test_unterminated_text_is_a_parse_error(sql: str) -> None:
     """Antes salía el ``TokenError`` de sqlglot."""
