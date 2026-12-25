@@ -624,7 +624,7 @@ Cada aviso (`MigrationWarning`) indica **qué** es con `category` y, cuando trat
 | `VIEW_HIERARCHY` | `VIEW` | `CONNECT BY` convertido en CTE recursiva |
 | `VIEW_EXTERNAL_REFERENCE` | `VIEW` | La vista usa objetos fuera del schema migrado |
 | `VIEW_HEADER_COLUMNS` | `VIEW` | Vista de SQL Server con columnas en la cabecera |
-| `VIEW_DEFINITION_UNAVAILABLE` | `VIEW` | Definición no disponible (`WITH ENCRYPTION` o sin permiso) |
+| `VIEW_DEFINITION_UNAVAILABLE` | `VIEW` | Definición no disponible (`WITH ENCRYPTION` o sin permiso). Sin `VIEW DEFINITION` en un origen SQL Server, los `DEFAULT`, columnas calculadas, `CHECK` y condiciones de índice tampoco se leen: sus avisos muestran `<expresión>` (10.4.0) |
 | `VIEW_MANUAL_REVIEW` | `VIEW` | Construcción de Oracle que la reescritura léxica no traduce |
 | `VIEW_LEXICAL_REWRITE` | `VIEW` | Sustitución léxica de una función de Oracle |
 | `VIEW_USER_PSEUDOCOLUMN` | `VIEW` | Pseudocolumna `USER` sustituida |

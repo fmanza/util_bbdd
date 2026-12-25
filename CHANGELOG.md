@@ -7,8 +7,30 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Cambios de comportamiento
+
+- **`geography` y `geometry` de SQL Server en `migrate`**: se crean como `GEOMETRY` en PostgreSQL, MySQL y MariaDB, y como `CLOB` en
+  Oracle, con su aviso. Antes eran texto. En PostgreSQL hace falta PostGIS: sin la extensión, la tabla no se crea. Solución:
+  `CREATE EXTENSION postgis`, u otro tipo con `column_overrides`.
+- **SQL Server sin permiso `VIEW DEFINITION`**: los `DEFAULT`, columnas calculadas, `CHECK` y condiciones de índice que no se pueden
+  leer salen como `<expresión>` en los metadatos, el DDL y la documentación. Antes se perdían sin avisar, y la columna calculada
+  pasaba por normal. Solución: conceder el permiso. Un `DEFAULT` enlazado con `sp_bindefault` sale así con cualquier usuario.
+- **LOB que no se puede leer** (p. ej. un `BFILE` de Oracle sin fichero): la consulta lanza `DatabaseOperationError`. Antes la
+  celda llegaba como `""`, igual que un documento vacío.
+- **`fichero_salida` con un punto**: `informe v1.2` escribe en `informe v1.2/`; antes, en `informe v1/`. Solo se quitan las extensiones
+  `.docx`, `.xlsx`, `.html` y `.md`.
+
 ### Fixed
 
+- **Consultas con nombre en MariaDB**: el `%` literal llega como está escrito. `DATE_FORMAT(d, '%Y-%m')` devolvía `%Y-%m`, y
+  `7 % 4` fallaba. En async, tampoco funcionaban las consultas con parámetros `%(nombre)s`. En MySQL (sync y async) y
+  en MariaDB async, `'%H:%i:%s'` ya no falla cuando la consulta tiene parámetros.
+- **Oracle async**: `get_table_ddl()` y el resto del catálogo leen los textos largos; antes devolvían el objeto sin leer.
+- **Documentación de bases con un punto en el nombre**: `ventas.2023` y `ventas.2024` ya no comparten carpeta.
+- **Documentación Markdown con rutinas sobrecargadas**: `catalog.json` guarda cada una con su firma, y un cambio en ella sale en
+  `changes.md`. En la primera comparación con un catálogo anterior, un aviso dice cuáles no se pueden comparar.
+- **`comparar` con SQL Server**: lo que está en los dos lados pero no se puede leer en alguno sale en `not_compared` y no como diferencia.
+  El script comenta las sentencias que lo necesitan, en vez de quitar un `DEFAULT`, un `CHECK` o un índice que no puede volver a crear.
 - **MySQL (sync y async) y MariaDB async con `connect_timeout=0`**: conectan sin límite de tiempo, como los demás. Antes no
   conectaban nunca. En MySQL sync, también `read_timeout=0` y `write_timeout=0`.
 - **Oracle sync**: si `close()` falla porque hay conexiones prestadas, se puede repetir, con `force=True` o después de
