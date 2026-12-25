@@ -27,8 +27,9 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
   `VIEW_NOT_REWRITTEN` y el motivo. Antes se entregaba como reescrita aunque diera otros datos. Pasa con `ROWNUM` junto a agregados,
   `TOP n PERCENT`, `WITH TIES`, `CONVERT` con estilo, `TRY_CAST` y las funciones y formatos de fecha que enumera la documentación de
   vistas. La vista copiada puede fallar al crearse: revisa esos avisos antes de ejecutar el plan.
-- **`migrate`, claves**: la clave `UNIQUE` a la que apunta una clave foránea se crea dentro de su `CREATE TABLE`, no como índice. Un plan
-  guardado con una versión anterior se carga, pero sus sentencias cambian si tiene alguna de esas claves.
+- **`migrate`, claves**: la clave `UNIQUE` a la que apunta una clave foránea se crea dentro de su `CREATE TABLE`, no como índice.
+- **`migrate`, planes guardados con `to_dict()`**: vuelve a planificar. Un plan de una versión anterior con alguna de esas claves ya no se
+  carga (`MigrationPlanValidationError`), y uno que sí se carga conserva sus vistas tal como las tradujo aquella versión.
 - **`migrate` desde MySQL o MariaDB**: una clave foránea hacia un índice no único da el aviso `FK_TARGET_NOT_UNIQUE` (`ERROR`), que impide
   ejecutar el plan, salvo hacia MariaDB. Antes fallaba a medias.
 

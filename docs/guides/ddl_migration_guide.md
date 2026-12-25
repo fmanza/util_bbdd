@@ -336,6 +336,8 @@ pierde en silencio:
 |---|---|---|
 | Índice parcial (`WHERE`) | Entre PostgreSQL y SQL Server, con comparaciones, `IS [NOT] NULL`, `IN` y `AND` | Único: no se crea y queda comentado en el script. No único: se crea sobre toda la tabla |
 | Orden `DESC` | Todos | — |
+| Clave `UNIQUE` a la que apunta una FK del plan (10.7.0) | Todos: dentro del `CREATE TABLE`, sin `DESC`. En SQL Server, si tiene columnas `INCLUDE`, además se crea su índice | — |
+| Índice que empieza por la columna `AUTO_INCREMENT` (10.7.0) | MySQL y MariaDB: dentro del `CREATE TABLE`, que no se crea sin él | Se añade una clave sobre esa columna |
 | Columnas `INCLUDE` | PostgreSQL y SQL Server | Se quitan |
 | Índice `FULLTEXT`, `GIN`, `BITMAP`… o con prefijo (`c(10)`) | — | Índice normal sobre la columna entera |
 | Inicio e incremento del autoincremental | Todos; MySQL y MariaDB, solo el inicio | Incremento 1 |
