@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import sqlite3
 import traceback
 import zipfile
 
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -16,8 +18,14 @@ from sqlalchemy import Column, Identity, Integer, MetaData, Table, create_engine
 from sqlalchemy.exc import OperationalError
 
 from util_bbdd import DatabaseDocumentation, SyncDatabaseManager
+from util_bbdd._core.sanitize import mask_credentials
 from util_bbdd.bulk._support.pk_sync import PKSequenceSyncer
+from util_bbdd.connection.config import OraclePoolConfig
 from util_bbdd.connection.hsqldb.connection_hsqldb import HSQLDBConnection
+from util_bbdd.connection.oracle.async_connection_oracle import AsyncOracleConnection
+from util_bbdd.connection.oracle.async_pool_connection_oracle import AsyncOraclePool
+from util_bbdd.connection.oracle.connection_oracle import OracleConnection
+from util_bbdd.connection.oracle.pool_connection_oracle import PoolConnection
 from util_bbdd.connection.params import ConnectionParamsManager
 from util_bbdd.dump._audit_events import DumpAuditEvents
 from util_bbdd.exceptions import ConnectionError
@@ -130,3 +138,45 @@ def test_sqlite_documentation_shows_only_the_file_name(tmp_path: Path) -> None:
             found.append(path.name)
     assert named
     assert found == []
+
+
+ORACLE: dict[str, Any] = {"user": "u", "password": "x", "dsn": "scott/tigreSecreto@127.0.0.1:1/ventas"}
+
+
+def _open_sync() -> None:
+    OracleConnection.connect(ORACLE)
+
+
+def _open_sync_pool() -> None:
+    PoolConnection(ORACLE)
+
+
+def _open_async() -> None:
+    asyncio.run(AsyncOracleConnection.connect(ORACLE))
+
+
+def _open_async_pool() -> None:
+    asyncio.run(AsyncOraclePool.create(ORACLE))
+
+
+@pytest.mark.parametrize("open_connection", [_open_sync, _open_sync_pool, _open_async, _open_async_pool])
+def test_oracle_error_does_not_show_the_dsn_password(
+    caplog: pytest.LogCaptureFixture, open_connection: Callable[[], None]
+) -> None:
+    """python-oracledb copia el dsn en su error (DPY-4018)."""
+    with caplog.at_level(logging.DEBUG), pytest.raises(ConnectionError) as raised:
+        open_connection()
+    shown = "".join(traceback.format_exception(raised.value)) + caplog.text + str(raised.value.details)
+    assert "tigreSecreto" not in shown
+    assert "scott/***@127.0.0.1:1/ventas" in shown
+
+
+@pytest.mark.parametrize("pool", [False, True])
+def test_oracle_config_repr_does_not_show_the_dsn(pool: bool) -> None:
+    config = ConnectionParamsManager.get_connection_config("oracle", ORACLE)
+    assert "tigreSecreto" not in repr(OraclePoolConfig.from_params(ORACLE) if pool else config)
+
+
+@pytest.mark.parametrize("user", ["usr[app]", '"Usr"[app]', "usr"])
+def test_proxy_login_is_masked(user: str) -> None:
+    assert mask_credentials(f"{user}/clave@h:1/s") == f"{user}/***@h:1/s"

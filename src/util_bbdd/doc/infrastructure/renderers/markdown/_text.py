@@ -25,7 +25,7 @@ _MD_PUNCTUATION: re.Pattern[str] = re.compile(r"([\\`*~\[\]|#]|(?<!\w)_|_(?!\w))
 def md_text(value: Any) -> str:
     """Texto del catálogo en línea (párrafo, título, celda): sin HTML, sin formato Markdown y en una sola línea.
 
-    ``&``, ``<``, ``>``, ``{`` y ``}`` pasan a entidades HTML (primero ``&``, para no recodificar las demás); la puntuación de Markdown
+    ``&``, ``<``, ``>``, ``{`` y ``}`` pasan a entidades HTML; la puntuación de Markdown
     (`` \\ ` * ~ [ ] | # `` y ``_`` en un extremo de palabra) se escapa con barra invertida; los saltos de línea pasan a
     espacio.
 
@@ -35,9 +35,10 @@ def md_text(value: Any) -> str:
     """
     text = "" if value is None else str(value)
     text = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-    # ``{: onclick=… }`` (extensión attr_list de Zensical y MkDocs) añade atributos al elemento (10.2.0, DC-4).
-    text = text.replace("{", "&#123;").replace("}", "&#125;")
     text = _MD_PUNCTUATION.sub(r"\\\1", text)
+    # ``{: onclick=… }`` (extensión attr_list de Zensical y MkDocs) añade atributos al elemento (10.2.0, DC-4). Al final:
+    # la puntuación escaparía el ``#`` de la entidad.
+    text = text.replace("{", "&#123;").replace("}", "&#125;")
     return _LINE_BREAKS.sub(" ", text).strip()
 
 

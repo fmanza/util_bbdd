@@ -634,7 +634,8 @@ class PostgreSQLPoolConfig:
 class OracleConnectionConfig:
     user: str
     password: str = field(repr=False)  # fuera de repr: tracebacks, depuradores, Sentry
-    dsn: str | None = None
+    #: Puede llevar ``usuario/clave@``: fuera del ``repr`` (10.2.0, CON-5).
+    dsn: str | None = field(default=None, repr=False)
     host: str = "localhost"
     port: int = 1521
     service_name: str | None = None

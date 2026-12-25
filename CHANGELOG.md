@@ -28,8 +28,8 @@ Operaciones que antes funcionaban y ahora fallan o se comportan de otra forma:
   manager sync, o quitar el parámetro.
 - **Pool async de PostgreSQL y de SQL Server**: conecta con `connect_timeout` (10 y 20 s por defecto). Antes usaba
   `pool_timeout` (30 s). Solución si el servidor tarda más en aceptar: subir `connect_timeout`.
-- **`read_only=True`**: PostgreSQL sync admite una sola sentencia por llamada; MySQL y MariaDB rechazan también el DDL; Oracle
-  rechaza lo que no sea `SELECT` o `WITH`, con `code="READ_ONLY_NOT_A_QUERY"`. Antes esas sentencias podían escribir.
+- **`read_only=True`**: PostgreSQL sync y MySQL y MariaDB async admiten una sola sentencia por llamada (los demás drivers de
+  estos motores ya lo hacían); MySQL y MariaDB rechazan también el DDL; Oracle rechaza lo que no sea `SELECT` o `WITH`, con `code="READ_ONLY_NOT_A_QUERY"`. Antes esas sentencias podían escribir.
 - **`validate_read_only`**: rechaza los comentarios ejecutables de MySQL y MariaDB (`/*!…*/`, `/*M!…*/`) y, en SQL Server, una
   segunda sentencia sin `;`. Un texto mal formado da `SQL_READ_ONLY_PARSE_ERROR` en vez del error de sqlglot.
 - **Contraseña con espacios al principio o al final**: se envía tal cual; solo se quitan los saltos de línea finales. Antes se
@@ -56,7 +56,8 @@ Operaciones que antes funcionaban y ahora fallan o se comportan de otra forma:
   aplica también en los pools nativos.
 - **Consulta async cancelada mientras cerraba su transacción**: la conexión vuelve al pool. Antes se perdía y `close()` podía
   quedarse esperándola.
-- **SQLite async**: al cerrar el pool, quien esperaba la conexión recibe un error. Antes esperaba para siempre.
+- **SQLite async**: al cerrar el pool, quien esperaba la conexión recibe un error. Antes esperaba para siempre. Una consulta con
+  `read_only=True` que supera su plazo se interrumpe; antes seguía ejecutándose y bloqueaba la conexión hasta terminar.
 - **Oracle**: `close(force=True)` cierra el pool aunque haya conexiones prestadas. Antes fallaba con `DPY-1005`.
 - **Pool síncrono de PostgreSQL**: admite varios hosts (`"h1,h2"`) y la ruta de un socket, como la conexión directa.
 - **`connect_timeout=0` en PostgreSQL async**: sin límite, como en sync. Antes fallaba al instante.

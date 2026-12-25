@@ -7,6 +7,7 @@ import logging
 from typing import Any
 
 from util_bbdd._core.exceptions import ConnectionError, ValidationError
+from util_bbdd._core.sanitize import mask_connection_error
 
 from ..params import ConnectionParamsManager
 from . import _thick_mode
@@ -79,9 +80,8 @@ class AsyncOracleConnection:
         except ValidationError:
             raise  # un parámetro que no vale llega con su código, no como fallo de conexión
         except Exception as err:
-            AsyncOracleConnection.logger.exception(f"❌ Error conectando a Oracle async: {err}")
-            raise ConnectionError(
-                f"Error conectando a Oracle async: {str(err)}",
-                db_type="oracle",
-                details=str(err),
-            ) from err
+            safe, leaks = mask_connection_error(err, conn_params.get("dsn"))  # DPY-4018 copia el dsn
+            AsyncOracleConnection.logger.error(f"❌ Error conectando a Oracle async: {safe}", exc_info=not leaks)
+            raise ConnectionError(f"Error conectando a Oracle async: {safe}", db_type="oracle", details=safe) from (
+                None if leaks else err
+            )

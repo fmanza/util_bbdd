@@ -240,6 +240,10 @@ class PoolConnection(SyncPoolCloseMixin):
                     self._total_connections -= 1
             if item is not _EMPTY_SLOT:
                 self._discard(item)
+        if self._closed:
+            # close() vació la cola mientras esta conexión hacía su rollback(): nadie más la cerraría
+            for connection in self._collect_available_connections():
+                self._discard(connection)
 
     def _collect_available_connections(self) -> list[Any]:
         available_connections: list[Any] = []

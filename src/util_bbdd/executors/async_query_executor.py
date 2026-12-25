@@ -27,6 +27,7 @@ from ._read_only import (
     require_query,
     server_timeout_restore,
     server_timeout_statements,
+    set_multi_statements,
     validate_max_rows,
 )
 from ._shared import QueryExecutorSharedMixin
@@ -291,6 +292,7 @@ class AsyncQueryExecutor(QueryExecutorSharedMixin):
         if read_only and server_timeout:
             epilogue += server_timeout_restore(db_type, deadline_seconds)
         asyncpg_transaction: Any = None
+        finished = False
         result: RowOrNone | Rows
 
         try:
@@ -323,6 +325,7 @@ class AsyncQueryExecutor(QueryExecutorSharedMixin):
                     else:
                         result, result_rows = await self._fetch_and_normalize(cursor, expect_one, max_rows)
 
+            finished = True
             elapsed_ms: float = (time.perf_counter() - start_time) * 1000
             self.logger.debug(f"✅ Custom query executed: elapsed_ms={elapsed_ms:.2f}, result_rows={result_rows}")
             return result
@@ -340,7 +343,7 @@ class AsyncQueryExecutor(QueryExecutorSharedMixin):
             if asyncpg_transaction is not None:
                 restore = self._quietly(asyncpg_transaction.rollback())
             elif read_only and conn is not None:
-                restore = self._end_read_only(conn, epilogue)
+                restore = self._end_read_only(conn, epilogue, None if finished else cursor)
             await run_to_completion(self._finish(owns_cursor, cursor, conn, restore))
 
     async def _finish(
@@ -377,18 +380,36 @@ class AsyncQueryExecutor(QueryExecutorSharedMixin):
         """Como ``SyncQueryExecutor._start_read_only`` (G19)."""
         if hasattr(conn, "rollback"):
             await self._quietly(conn.rollback())
+        await set_multi_statements(conn, enabled=False)
         await self._run_statements(conn, prelude)
 
-    async def _end_read_only(self, conn: Any, epilogue: tuple[str, ...]) -> None:
-        """Como ``SyncQueryExecutor._end_read_only`` (G19)."""
+    async def _end_read_only(self, conn: Any, epilogue: tuple[str, ...], unfinished: Any = None) -> None:
+        """Como ``SyncQueryExecutor._end_read_only`` (G19).
+
+        ``unfinished``: cursor de una consulta que no terminó. Cancelar la tarea no la para en el hilo de aiosqlite, y
+        la limpieza agotaba su plazo esperándola y dejaba la única conexión en solo lectura.
+        """
+        if unfinished is not None and type(conn).__module__.startswith("aiosqlite"):
+            await self._quietly(conn.interrupt())
+            # SQLite interrumpe también las sentencias nuevas mientras quede alguna a medias: la cierra el cursor.
+            await self._quietly(unfinished.close())
         if hasattr(conn, "rollback"):
             await self._quietly(conn.rollback())
         try:
-            await asyncio.wait_for(self._run_statements(conn, epilogue), CLEANUP_TIMEOUT_SECONDS)
+            await asyncio.wait_for(self._restore_session(conn, epilogue), CLEANUP_TIMEOUT_SECONDS)
         except Exception:
             self.logger.warning("No se pudo restaurar la sesión tras una consulta read_only", exc_info=True)
             if type(conn).__module__.startswith("aiomysql"):
                 conn.close()  # al devolverla cerrada, el pool abre otra: no vuelve en solo lectura
+
+    async def _restore_session(self, conn: Any, epilogue: tuple[str, ...]) -> None:
+        if type(conn).__module__.startswith("aiosqlite"):
+            # Cada orden entra en la cola del hilo en cuanto se pide: se ejecuta aunque venza el plazo, y antes que
+            # cualquier uso posterior de la conexión.
+            await asyncio.gather(*(conn.execute_fetchall(statement) for statement in epilogue))
+            return
+        await self._run_statements(conn, epilogue)
+        await set_multi_statements(conn, enabled=True)
 
     async def execute_query_many(
         self,

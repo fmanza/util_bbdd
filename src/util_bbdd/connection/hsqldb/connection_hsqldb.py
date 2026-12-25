@@ -5,7 +5,7 @@ import logging
 from typing import Any
 
 from util_bbdd._core.exceptions import ConnectionError, ValidationError
-from util_bbdd._core.sanitize import mask_credentials
+from util_bbdd._core.sanitize import mask_connection_error, mask_credentials
 
 from ..params import ConnectionParamsManager
 
@@ -70,11 +70,8 @@ class HSQLDBConnection:
             HSQLDBConnection.logger.error("❌ Error: módulo jaydebeapi no disponible")
             raise ConnectionError("Módulo jaydebeapi no disponible", db_type="hsqldb", details=str(e)) from e
         except Exception as e:
-            text = str(e)
-            url = str(conn_params.get("jdbc_url") or "").strip()
-            safe = mask_credentials(text.replace(url, mask_credentials(url)) if url else text)
-            # El error de Java copia la jdbc_url. Si lleva contraseña, ni la traza ni ``__cause__`` pueden enseñarlo.
-            leaks = safe != text
+            # El error de Java copia la jdbc_url
+            safe, leaks = mask_connection_error(e, conn_params.get("jdbc_url"))
             HSQLDBConnection.logger.error(f"❌ Error conectando a HSQLDB: {safe}", exc_info=not leaks)
             raise ConnectionError(f"Error conectando a HSQLDB: {safe}", db_type="hsqldb", details=safe) from (
                 None if leaks else e

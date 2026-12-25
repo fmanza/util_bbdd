@@ -28,8 +28,11 @@ from ..models import ResolvedQuery
 from ..validators import get_type_validator
 from .registry import QueryRegistry
 
-#: ``-`` justo antes de un ``{param}``.
-_MINUS_BEFORE_PARAM: re.Pattern[str] = re.compile(r"-(?=\{(\w+))")
+#: ``-`` justo antes de un ``{param}``. Los literales, los identificadores entre comillas y los comentarios se reconocen
+#: antes para dejarlos como están: dentro de ellos ``--`` no abre un comentario y un espacio cambiaría el valor.
+_MINUS_BEFORE_PARAM: re.Pattern[str] = re.compile(
+    r"""'(?:[^']|'')*'|"(?:[^"]|"")*"|`[^`]*`|--[^\n]*|/\*.*?\*/|-(?=\{(?P<param>\w+))""", re.DOTALL
+)
 
 
 class QueryResolver:
@@ -207,7 +210,10 @@ class QueryResolver:
         """
         try:
             safe_template: str = _MINUS_BEFORE_PARAM.sub(
-                lambda match: "- " if str(params.get(match[1], "")).startswith("-") else "-", template
+                lambda match: (
+                    "- " if match["param"] and str(params.get(match["param"], "")).startswith("-") else match[0]
+                ),
+                template,
             )
             return safe_template.format(**params)
 

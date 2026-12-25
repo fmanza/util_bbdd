@@ -275,3 +275,13 @@ def test_async_pool_receives_pool_recycle(monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setitem(sys.modules, "aioodbc", SimpleNamespace(create_pool=create_pool))
     asyncio.run(AsyncSQLServerPool.create({**NET, "pool_recycle": 120}))
     assert captured["pool_recycle"] == 120
+
+
+def test_connection_returned_while_the_pool_closes_is_closed(monkeypatch: pytest.MonkeyPatch) -> None:
+    """``close()`` no la ve en la cola ni entre las prestadas mientras hace su ``rollback()``."""
+    pool = _pool()
+    connection = pool.get_connection()
+    monkeypatch.setattr(connection, "rollback", pool.close)
+    pool.close_connection(connection)
+    assert connection.closed
+    assert pool._available.empty()

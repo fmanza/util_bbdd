@@ -79,3 +79,13 @@ def test_a_negative_number_after_a_minus_is_not_a_comment(tmp_path: Path, value:
 def test_only_the_negative_number_is_separated(resolver: QueryResolver, value: object, expected: str) -> None:
     assert resolver._interpolate_sql("10-{n}", {"n": value}) == expected
     assert resolver._interpolate_sql("a-{{n}} - {n}", {"n": value}) == f"a-{{n}} - {value}"
+
+
+@pytest.mark.parametrize(
+    "template",
+    ["SELECT 'REF-{n}' AS v", "SELECT 'it''s-{n}'", 'SELECT 1 AS "c-{n}"', "SELECT `c-{n}`", "SELECT 1 /* a-{n} */"],
+)
+def test_quoted_text_and_comments_are_left_as_they_are(resolver: QueryResolver, template: str) -> None:
+    """Dentro de comillas ``--`` no abre un comentario: el espacio cambiaba el valor."""
+    assert resolver._interpolate_sql(template, {"n": -5}) == template.replace("{n}", "-5")
+    assert resolver._interpolate_sql(f"{template}, x-{{n}}", {"n": -5}).endswith(", x- -5")

@@ -50,8 +50,9 @@ _SECRET_PAIR = re.compile(
 )
 #: Propiedad de una URL JDBC: su valor llega hasta el ``;`` y puede tener espacios.
 _JDBC_SECRET = re.compile(rf"({_SECRET_NAME}\s*=)[^;]*", re.IGNORECASE)
-#: ``usuario/clave@servidor`` (Oracle). La clave puede ir entre comillas y contener ``/`` o ``@``.
-_ORACLE_LOGIN = re.compile(r'(?<![\w/\\.:-])("[^"]+"|\w[\w$#.]*)/(?:"[^"]*"|\S+)@')
+#: ``usuario/clave@servidor`` (Oracle), también con proxy (``usuario[otro]/…``). La clave puede ir entre comillas y
+#: contener ``/`` o ``@``.
+_ORACLE_LOGIN = re.compile(r'(?<![\w/\\.:-])((?:"[^"]+"|\w[\w$#.]*)(?:\[[^\]]*\])?)/(?:"[^"]*"|\S+)@')
 _MASK = "***"
 
 
@@ -72,6 +73,18 @@ def mask_credentials(text: str) -> str:
     if text.lstrip().lower().startswith("jdbc:"):
         return _JDBC_SECRET.sub(rf"\1{_MASK}", text)
     return _ORACLE_LOGIN.sub(rf"\1/{_MASK}@", _SECRET_PAIR.sub(rf"\1{_MASK}", text))
+
+
+def mask_connection_error(error: BaseException, connection_string: object) -> tuple[str, bool]:
+    """Mensaje de un fallo de conexión sin contraseñas, y si las llevaba.
+
+    El driver puede copiar en su error la cadena de conexión. Si la llevaba, quien lo relanza no debe encadenarlo
+    (``from None``) ni registrar la traza: las dos enseñarían el mensaje original.
+    """
+    text = str(error)
+    given = str(connection_string or "").strip()
+    safe = mask_credentials(text.replace(given, mask_credentials(given)) if given else text)
+    return safe, safe != text
 
 
 def sanitize_error_message(error: BaseException | str) -> str:
@@ -104,4 +117,4 @@ def sanitize_error_message(error: BaseException | str) -> str:
     return line
 
 
-__all__: list[str] = ["is_secret_name", "mask_credentials", "sanitize_error_message"]
+__all__: list[str] = ["is_secret_name", "mask_connection_error", "mask_credentials", "sanitize_error_message"]

@@ -7,6 +7,7 @@ import logging
 from typing import Any
 
 from util_bbdd._core.exceptions import ConnectionError, PoolTimeoutError, ValidationError
+from util_bbdd._core.sanitize import mask_connection_error
 
 from ...async_utils import maybe_await
 from ..close import (
@@ -115,12 +116,11 @@ class AsyncOraclePool:
         except ValidationError:
             raise  # un parámetro que no vale llega con su código, no como fallo de conexión
         except Exception as err:
-            cls.logger.error(f"❌ Error creando pool Oracle async: {err}")
-            raise ConnectionError(
-                f"Error creando pool Oracle async: {str(err)}",
-                db_type="oracle",
-                details=str(err),
-            ) from err
+            safe, leaks = mask_connection_error(err, conn_params.get("dsn"))  # DPY-4018 copia el dsn
+            cls.logger.error(f"❌ Error creando pool Oracle async: {safe}")
+            raise ConnectionError(f"Error creando pool Oracle async: {safe}", db_type="oracle", details=safe) from (
+                None if leaks else err
+            )
 
     async def acquire(self) -> Any:
         """Obtiene conexión del pool."""

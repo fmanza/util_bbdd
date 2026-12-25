@@ -43,13 +43,19 @@ ESCAPES = [
     ("mysql", "DROP TABLE {t}"),
     ("mysql", "CREATE TABLE {n} (a INT)"),
     ("mysql", "TRUNCATE TABLE {t}"),
+    ("mysql", "COMMIT; SET SESSION TRANSACTION READ WRITE; DELETE FROM {t}; COMMIT"),
+    ("mysql", "SELECT 1; COMMIT; SET SESSION TRANSACTION READ WRITE; DELETE FROM {t}; COMMIT"),
     ("mariadb", "DELETE FROM {t}"),
     ("mariadb", "DROP TABLE {t}"),
     ("mariadb", "CREATE TABLE {n} (a INT)"),
     ("mariadb", "TRUNCATE TABLE {t}"),
+    ("mariadb", "COMMIT; SET SESSION TRANSACTION READ WRITE; DELETE FROM {t}; COMMIT"),
+    ("mariadb", "SELECT 1; COMMIT; SET SESSION TRANSACTION READ WRITE; DELETE FROM {t}; COMMIT"),
     ("oracle", "DROP TABLE {t} PURGE"),
     ("oracle", "CREATE TABLE {n} (a NUMBER)"),
     ("oracle", "BEGIN COMMIT; DELETE FROM {t}; COMMIT; END;"),
+    ("oracle", "/* a */ CREATE TABLE {n} AS /* b */ SELECT * FROM {t}"),
+    ("oracle", "/**/ BEGIN DELETE FROM {t}; COMMIT; /**/ SELECT 1 INTO x FROM dual; END;"),
 ]
 
 
@@ -135,6 +141,30 @@ def test_async_read_only_does_not_write(make_table: Any, engine: str, escape: st
     rows, exists = asyncio.run(run())
     assert [tuple(row) for row in rows] == [(1,)]
     assert not exists
+
+
+@pytest.mark.parametrize("engine", ["mysql", "mariadb"])
+def test_async_connection_admits_several_statements_afterwards(make_table: Any, engine: str) -> None:
+    """Solo se impiden durante la consulta de solo lectura; después la conexión queda como estaba."""
+    table, _free = make_table(engine)
+
+    async def run() -> Any:
+        async with AsyncDatabaseManager(engine, {**_params(engine), "max_overflow": 0}) as manager:
+            for sql in ("SELECT 1", "SELECT nada"):
+                with suppress(DatabaseException):
+                    await manager.execute_custom_many(sql, read_only=True)
+                connection = await manager.get_connection()
+                try:
+                    async with connection.cursor() as cursor:
+                        await cursor.execute(f"INSERT INTO {table} VALUES (2); INSERT INTO {table} VALUES (3)")
+                        while await cursor.nextset():
+                            pass
+                    await connection.commit()
+                finally:
+                    await manager.release_connection(connection)
+            return await manager.execute_custom_one(f"SELECT COUNT(*) FROM {table}")
+
+    assert asyncio.run(run()) == (5,)
 
 
 @pytest.mark.parametrize("engine", ["mysql", "mariadb"])

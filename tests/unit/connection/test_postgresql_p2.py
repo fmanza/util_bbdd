@@ -102,14 +102,17 @@ def _capture_pool(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     return captured
 
 
-@pytest.mark.parametrize("host", ["::1", "[::1]"])
-def test_pool_ipv6_host(monkeypatch: pytest.MonkeyPatch, host: str) -> None:
+@pytest.mark.parametrize(
+    ("host", "expected"),
+    [("::1", "::1"), ("[::1]", "::1"), ("[::1],[::2]", "::1,::2"), ("db1, [::2]", "db1,::2")],
+)
+def test_pool_ipv6_host(monkeypatch: pytest.MonkeyPatch, host: str, expected: str) -> None:
     captured = _capture_pool(monkeypatch)
 
     pool_connection_postgresql.PoolConnection({**BASE, "host": host})._closed = True
 
     params = conninfo_to_dict(captured["conninfo"])
-    assert (params["host"], params["port"]) == ("::1", "5432")
+    assert (params["host"], params["port"]) == (expected, "5432")
 
 
 def test_pool_timeout_is_translated_to_pool_timeout_error(monkeypatch: pytest.MonkeyPatch) -> None:

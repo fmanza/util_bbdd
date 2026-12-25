@@ -8,7 +8,8 @@ Una sentencia que confirma por su cuenta se salía de la transacción (10.2.0, C
 
 * PostgreSQL (psycopg): protocolo extendido, que solo admite una sentencia por envío (:func:`single_statement`).
 * MySQL y MariaDB: además de la transacción, la **sesión** en solo lectura. El DDL confirma la transacción, pero la
-  siguiente, en la que se ejecuta, también es de solo lectura.
+  siguiente, en la que se ejecuta, también es de solo lectura. aiomysql acepta varias sentencias en un texto, que
+  podrían quitarla: se desactiva mientras dura la consulta (:func:`set_multi_statements`).
 * Oracle: solo se envía ``SELECT`` o ``WITH`` (:func:`require_query`): ni DDL ni bloques PL/SQL.
 
 SQL Server no tiene transacciones de solo lectura: el prólogo abre una transacción explícita y el ``rollback()`` final
@@ -42,6 +43,9 @@ _MYSQL_EPILOGUE: Final[tuple[str, ...]] = (
     f"SET {_MYSQL_READ_ONLY_VARIABLE} = COALESCE({_SAVED_READ_ONLY}, {_MYSQL_READ_ONLY_VARIABLE}), "
     f"{_SAVED_READ_ONLY} = NULL",
 )
+
+#: Orden ``COM_SET_OPTION`` del protocolo de MySQL.
+_COM_SET_OPTION: Final[int] = 0x1B
 
 #: Sentencias antes de la consulta. MySQL/MariaDB y Oracle necesitan empezar una transacción nueva: ``SET``/``START
 #: TRANSACTION`` solo valen como primera sentencia (el ``rollback()`` previo cierra la que hubiera abierta).
@@ -80,13 +84,14 @@ def read_only_statements(db_type: str | None) -> tuple[tuple[str, ...], tuple[st
     return READ_ONLY_PRELUDE[key], READ_ONLY_EPILOGUE.get(key, ())
 
 
-#: Espacios, comentarios y paréntesis que pueden preceder a una consulta.
-_SKIP: Final[str] = r"(?:\s|--[^\n]*(?:\n|\Z)|/\*.*?\*/)"
+#: Espacios, comentarios y paréntesis que pueden preceder a una consulta. Cada comentario acaba en su primer cierre: con
+#: ``.*?`` la expresión lo alargaba hasta otro posterior y tomaba por comentario la sentencia de en medio.
+_SKIP: Final[str] = r"(?:\s|--[^\r\n]*(?:\r?\n|\Z)|/\*(?:[^*]|\*(?!/))*\*/)"
 #: ``SELECT`` o ``WITH``, pero no ``WITH FUNCTION f…``/``WITH PROCEDURE p…``: es PL/SQL, que puede confirmar en una
 #: transacción autónoma. Una CTE que se llame ``function`` sí vale (le sigue ``AS`` o la lista de columnas).
 _ORACLE_QUERY: Final[re.Pattern[str]] = re.compile(
     rf"(?:{_SKIP}|\()*(?:SELECT\b|WITH\b(?!{_SKIP}+(?:FUNCTION|PROCEDURE)\b{_SKIP}+(?!AS\b)[\w\"]))",
-    re.IGNORECASE | re.DOTALL,
+    re.IGNORECASE,
 )
 
 
@@ -126,6 +131,18 @@ def single_statement(connection: Any) -> Iterator[None]:
         return
     with pipeline():
         yield
+
+
+async def set_multi_statements(connection: Any, enabled: bool) -> None:
+    """Activa o desactiva en una conexión de aiomysql las consultas con varias sentencias; en las demás no hace nada.
+
+    aiomysql las activa siempre al conectar, sin opción para evitarlo. ``COM_SET_OPTION`` es la orden del protocolo para
+    cambiarlo después: el servidor rechaza entonces el texto entero, sin ejecutar la primera.
+    """
+    if not type(connection).__module__.startswith("aiomysql"):
+        return
+    await connection._execute_command(_COM_SET_OPTION, (0 if enabled else 1).to_bytes(2, "little"))
+    await connection._read_packet()
 
 
 def validate_max_rows(max_rows: int | None) -> None:
@@ -224,6 +241,7 @@ __all__: list[str] = [
     "require_query",
     "server_timeout_restore",
     "server_timeout_statements",
+    "set_multi_statements",
     "single_statement",
     "validate_max_rows",
 ]

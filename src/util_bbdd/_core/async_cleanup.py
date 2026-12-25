@@ -12,7 +12,7 @@ from collections.abc import Coroutine
 from typing import Any, Final
 
 #: Segundos máximos de cada paso de limpieza que habla con el servidor. Sin límite, una red caída dejaría la tarea
-#: cancelada esperando para siempre; al agotarse, la conexión se cierra en lugar de volver al pool.
+#: cancelada esperando para siempre. Quien la usa decide qué hacer con la conexión si se agota.
 CLEANUP_TIMEOUT_SECONDS: Final[float] = 10.0
 
 

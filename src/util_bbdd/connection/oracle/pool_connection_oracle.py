@@ -8,6 +8,7 @@ import sys
 from typing import TYPE_CHECKING, Any
 
 from util_bbdd._core.exceptions import InvalidArgumentError
+from util_bbdd._core.sanitize import mask_connection_error
 
 try:
     import oracledb
@@ -152,7 +153,12 @@ class PoolConnection(SyncPoolCloseMixin):
 
             self.logger.info(f"✅ Pool Oracle creado: hasta {max_sessions} conexiones")
         except Exception as e:
-            self.logger.error(f"❌ Error creando pool Oracle: {e}", exc_info=True)
+            safe, leaks = mask_connection_error(e, self.conn_params.get("dsn"))  # DPY-4018 copia el dsn
+            self.logger.error(f"❌ Error creando pool Oracle: {safe}", exc_info=not leaks)
+            if leaks:
+                raise PoolConnectionError(
+                    f"Error creando pool Oracle: {safe}", db_type="oracle", details=safe
+                ) from None
             raise
 
     def get_connection(self) -> Any:

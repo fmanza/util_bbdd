@@ -13,7 +13,7 @@ from typing import Any
 import pytest
 
 from util_bbdd import AsyncDatabaseManager, SyncDatabaseManager
-from util_bbdd.exceptions import DatabaseOperationError, InvalidArgumentError
+from util_bbdd.exceptions import DatabaseOperationError, InvalidArgumentError, QueryTimeoutError
 from util_bbdd.executors._read_only import READ_ONLY_EPILOGUE, READ_ONLY_PRELUDE, require_query
 from util_bbdd.executors.sync_query_executor import SyncQueryExecutor
 
@@ -121,6 +121,11 @@ def test_each_engine_wraps_the_query(db_type: str) -> None:
         "WITH FUNCTION f RETURN NUMBER IS BEGIN RETURN 1; END; SELECT f FROM dual",
         "with /* x */ procedure p IS BEGIN NULL; END; SELECT 1 FROM dual",
         "",
+        "/* a */ CREATE TABLE z AS /* b */ SELECT * FROM t",
+        "/**/ BEGIN DELETE FROM t; COMMIT; /**/ SELECT 1 INTO x FROM dual; END;",
+        "/* a **/ DROP TABLE t /* b */ SELECT",
+        "-- a\rDROP TABLE t -- b\nSELECT 1 FROM dual",
+        "WITH /* a */ FUNCTION /* b */ f RETURN NUMBER IS BEGIN RETURN 1; END; SELECT f FROM dual",
     ],
 )
 def test_oracle_only_sends_queries(sql: str) -> None:
@@ -141,6 +146,8 @@ def test_oracle_only_sends_queries(sql: str) -> None:
         "WITH function AS (SELECT 1 a FROM dual) SELECT a FROM function",
         "WITH function_x (a) AS (SELECT 1 FROM dual) SELECT a FROM function_x",
         "SELECT/**/1 FROM dual",
+        "/***/ /* a * b ** / c **/ SELECT 1 /* d */ FROM dual",
+        "-- nota\r\nSELECT 1 FROM dual",
     ],
 )
 def test_oracle_queries_are_sent(sql: str) -> None:
@@ -153,8 +160,9 @@ def test_other_engines_do_not_check_the_statement() -> None:
 
 def test_oracle_check_is_linear() -> None:
     started = time.perf_counter()
-    with pytest.raises(InvalidArgumentError):
-        require_query("oracle", "/*" * 20_000 + "-- \n" * 20_000 + "(" * 20_000 + "x")
+    for sql in ("/*" * 20_000 + "-- \n" * 20_000 + "(" * 20_000 + "x", "/**/" * 20_000 + "x", "/*" + "*" * 40_000):
+        with pytest.raises(InvalidArgumentError):
+            require_query("oracle", sql)
     assert time.perf_counter() - started < 2
 
 
@@ -229,3 +237,44 @@ def test_without_options_nothing_changes() -> None:
     conn = _Connection()
     SyncQueryExecutor(lambda: conn, lambda _conn: None).execute_custom_many("SELECT 1")
     assert conn.log == ["SELECT 1"]
+
+
+def _slow_query(steps: int) -> str:
+    return f"WITH RECURSIVE c(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM c WHERE i < {steps}) SELECT COUNT(*) FROM c"
+
+
+def test_async_sqlite_timeout_does_not_leave_the_session_in_read_only(tmp_path: Path) -> None:
+    """La consulta seguía en el hilo de aiosqlite, la limpieza agotaba su plazo y ``query_only`` no se quitaba."""
+    pytest.importorskip("aiosqlite")
+
+    async def run() -> float:
+        async with AsyncDatabaseManager("sqlite", {"database": str(tmp_path / "t.db")}) as manager:
+            started = time.perf_counter()
+            with pytest.raises(QueryTimeoutError):
+                await manager.execute_custom_result(_slow_query(2_000_000_000), read_only=True, timeout=0.3)
+            elapsed = time.perf_counter() - started
+            await manager.execute_custom_many("CREATE TABLE z (a INT)")
+            assert await manager.execute_custom_one("PRAGMA query_only") == (0,)
+            return elapsed
+
+    assert asyncio.run(run()) < 5
+
+
+def test_async_sqlite_restores_the_session_even_if_the_cleanup_times_out(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Las órdenes que quitan la solo lectura quedan en la cola del hilo aunque se agote el plazo."""
+    aiosqlite = pytest.importorskip("aiosqlite")
+    monkeypatch.setattr("util_bbdd.executors.async_query_executor.CLEANUP_TIMEOUT_SECONDS", 0.05)
+
+    async def no_interrupt(_self: Any) -> None:
+        return None
+
+    monkeypatch.setattr(aiosqlite.Connection, "interrupt", no_interrupt)
+
+    async def run() -> Any:
+        async with AsyncDatabaseManager("sqlite", {"database": ":memory:"}) as manager:
+            with pytest.raises(QueryTimeoutError):
+                await manager.execute_custom_result(_slow_query(3_000_000), read_only=True, timeout=0.05)
+            await manager.execute_custom_many("CREATE TABLE z (a INT)")
+            return await manager.execute_custom_one("PRAGMA query_only")
+
+    assert asyncio.run(run()) == (0,)
