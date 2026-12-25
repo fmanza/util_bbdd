@@ -172,6 +172,8 @@ Detalles comunes (10.2.0):
   de secretos.
 - `connect_timeout` limita la conexión con el servidor y `pool_timeout`, la espera de una conexión libre del pool. En
   PostgreSQL, `connect_timeout=0` es «sin límite».
+- En MySQL y MariaDB async, `connect_timeout` cubre la conexión completa, incluida la autenticación; en un pool, el plazo es por conexión.
+  En Oracle async solo cubre la conexión de red con cada dirección: si el servidor la acepta y no contesta, la espera no tiene límite.
 - En PostgreSQL sync, con pool o sin él, `host` admite varios servidores separados por comas (`"h1,h2"`, con el mismo
   `port`) y la ruta de un socket.
 

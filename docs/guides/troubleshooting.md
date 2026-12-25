@@ -88,6 +88,7 @@ with SyncDatabaseManager('sqlite', {'database': ':memory:'}) as m:
 | SQL Server con `use_pool=True`: desde 10.2.0, lo escrito sin `commit()` no se guarda | El pool hace `rollback()` al devolver la conexión; antes lo confirmaba el siguiente `commit()` de otro uso | Llamar a `commit()` en la misma conexión antes de devolverla |
 | `Oracle async no admite oracle_client_mode='thick'` (10.2.0) | python-oracledb solo es asíncrono en modo thin; antes se usaba thin sin avisar | El manager sync, o quitar el parámetro con Oracle 12.1 o posterior |
 | PostgreSQL o SQL Server async: la conexión falla a los 10 o 20 s (10.2.0) | El pool conecta con `connect_timeout`; antes, con `pool_timeout` (30 s) | Subir `connect_timeout` |
+| MySQL o MariaDB async: `El servidor no ha completado la conexión en N s (connect_timeout)` | El servidor, o un proxy, acepta la conexión y no contesta a tiempo; antes la espera no tenía límite | Comprobar el servidor o el proxy; si solo es lento, subir `connect_timeout` |
 | Contraseña incorrecta desde 10.2.0 | Se guardó con espacios al principio o al final, que ya no se quitan | Corregir la contraseña guardada |
 | Aviso de `tls_ca`, `tls_cert` o `tls_key` en el log (10.2.0) | El `tls_mode` no usa ese fichero o no valida el servidor | Indicar `verify-ca` o `verify-full` (ver [Guía: Conexión § TLS](connection_guide.md#tls-tls_mode)) |
 | `CONNECTION_PARAM_RENAMED` / `CONNECTION_PARAM_REMOVED` | `conn_params` con nombres de 7.x | `migrate_conn_params` (ver [Migración a la API 8.0](api_8_0_migration.md)) |
