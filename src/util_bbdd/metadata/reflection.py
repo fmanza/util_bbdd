@@ -38,7 +38,7 @@ from typing import TYPE_CHECKING, Any, Literal, overload
 
 import sqlalchemy
 
-from sqlalchemy import Table, inspect, text, types as sqltypes
+from sqlalchemy import Table, event, inspect, text, types as sqltypes
 from sqlalchemy.engine import Engine
 from sqlalchemy.engine.reflection import ReflectionDefaults
 from sqlalchemy.exc import SQLAlchemyError
@@ -55,9 +55,9 @@ from util_bbdd.metadata.mariadb._show_create import (
     build_show_create,
     statistics_sql,
 )
-from util_bbdd.metadata.model import CheckMeta, IndexMeta, Kind, RoutineMeta, SchemaSnapshot
+from util_bbdd.metadata.model import UNKNOWN_EXPRESSION, CheckMeta, IndexMeta, Kind, RoutineMeta, SchemaSnapshot
 from util_bbdd.metadata.source import CatalogSource, SqlAlchemyCatalogExecutor
-from util_bbdd.metadata.sqlserver._definitions import COMPUTED_OR_NULL, DEFAULT_OR_NULL
+from util_bbdd.metadata.sqlserver._definitions import COMPUTED_OR_NULL, DEFAULT_OR_NULL, UNREAD_COLUMNS_SQL
 from util_bbdd.metadata.sqlserver.constraints import fetch_schema_fk_details_sql
 from util_bbdd.metadata.sqlserver.tables import (
     fetch_index_columns_for_schema_sql,
@@ -752,6 +752,12 @@ def _no_foreign_keys(*_args: Any, **_kwargs: Any) -> dict[Any, list[Any]]:
     return {}
 
 
+def _mssql_unread_columns(conn: Any, table: Table) -> dict[str, Any]:
+    """``{columna: None si tiene DEFAULT, is_persisted si es calculada}`` de las que SQL Server no deja leer."""
+    rows = conn.execute(text(UNREAD_COLUMNS_SQL), {"schema": table.schema, "table": table.name}).all()
+    return {str(name): persisted for name, persisted in rows}
+
+
 def reflect_table(engine: Engine, table: Table, *, foreign_keys: bool = True) -> None:
     """Rellena ``table`` (``Table`` sin columnas) desde la BD, como ``Table(..., autoload_with=engine, resolve_fks=False)``.
 
@@ -759,11 +765,27 @@ def reflect_table(engine: Engine, table: Table, *, foreign_keys: bool = True) ->
     reflexión, ≈ 17 de 32 ms por tabla, y ``BulkCrud`` no las usa). ``Inspector.reflect_table`` pide las FK a
     ``get_multi_foreign_keys`` de la misma instancia; si una versión de SQLAlchemy dejara de hacerlo, se volverían a
     reflejar (más lento, mismo resultado para ``bulk``).
+
+    En SQL Server, un DEFAULT o una columna calculada cuyo texto no se puede leer (sin ``VIEW DEFINITION``, o un DEFAULT
+    enlazado con ``sp_bindefault``) se refleja como ``UNKNOWN_EXPRESSION`` (10.5.0): SQLAlchemy los da por inexistentes.
     """
     with engine.connect() as conn:
         insp = inspect(conn)
         if not foreign_keys:
             insp.get_multi_foreign_keys = _no_foreign_keys  # type: ignore[method-assign]
+        unread = _mssql_unread_columns(conn, table) if conn.dialect.name == "mssql" else {}
+        if unread:
+
+            def mark(_inspector: Any, _table: Any, column: Any) -> None:
+                if column["name"] not in unread:
+                    return
+                persisted = unread[column["name"]]
+                if persisted is None:
+                    column["default"] = UNKNOWN_EXPRESSION
+                else:
+                    column["computed"] = {"sqltext": UNKNOWN_EXPRESSION, "persisted": bool(persisted)}
+
+            event.listen(table, "column_reflect", mark)
         insp.reflect_table(table, None, resolve_fks=False)
 
 
