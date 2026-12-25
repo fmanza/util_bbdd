@@ -57,8 +57,8 @@ Con `SyncDatabaseManager` es igual (sin `await`): thin es el modo por defecto ta
 1. **Oracle Instant Client** compatible con la versión de la base de datos (para 11g, un cliente que conecte con 11.2;
    consultar la matriz de interoperabilidad cliente/servidor de Oracle)
 2. **python-oracledb** (extra `oracle`)
-3. **Solo código sincrónico**: con thick mode inicializado en el proceso, las conexiones async de Oracle fallan con
-   `ConnectionError`
+3. **Solo código sincrónico**: las conexiones async de Oracle fallan con `ConnectionError` si piden
+   `oracle_client_mode="thick"` (desde 10.2.0; antes conectaban en thin sin avisar) o si el proceso ya inicializó thick mode
 
 #### Instalación
 

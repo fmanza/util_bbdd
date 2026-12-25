@@ -165,6 +165,16 @@ un diccionario de 7.x, `migrate_conn_params` ([Migración a la API 8.0](api_8_0_
 | `sqlite` | `database` (ruta al fichero) | `lock_timeout`=5, `isolation_level` (`""`/`DEFERRED`/`IMMEDIATE`/`EXCLUSIVE`) |
 | `hsqldb` | `user`, `jdbc_url`, `jdbc_jar` | `password`, `jdbc_driver`, `connection_properties` (propiedades JDBC). Sin Engine de SQLAlchemy ni pool: conexión nativa única |
 
+Detalles comunes (10.2.0):
+
+- Un parámetro opcional con `None` o texto en blanco toma su valor por defecto.
+- La contraseña se envía tal cual, con sus espacios. Solo se quitan los saltos de línea finales, habituales en los ficheros
+  de secretos.
+- `connect_timeout` limita la conexión con el servidor y `pool_timeout`, la espera de una conexión libre del pool. En
+  PostgreSQL, `connect_timeout=0` es «sin límite».
+- En PostgreSQL sync, con pool o sin él, `host` admite varios servidores separados por comas (`"h1,h2"`, con el mismo
+  `port`) y la ruta de un socket.
+
 ### Problemas frecuentes
 
 | Escenario / Error | Causa probable | Solución |

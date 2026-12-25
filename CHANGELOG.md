@@ -7,6 +7,68 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+Conexión, consultas y salidas: correcciones de seguridad y de casos en los que se perdían conexiones o cambios sin avisar. Sin
+cambios en las firmas de la API. **Se recomienda actualizar.**
+
+### Cambios de comportamiento
+
+Operaciones que antes funcionaban y ahora fallan o se comportan de otra forma:
+
+- **Pool de SQL Server** (sync y async): hace `rollback()` al devolver la conexión, como los demás motores. Lo que no se haya
+  confirmado se pierde; antes seguía abierto, con sus bloqueos, y lo confirmaba el `commit()` de otro. Solución: `commit()`
+  en la misma conexión antes de devolverla.
+- **Oracle con `dsn` y `tls_mode="verify-ca"` o `"verify-full"`**: si el `dsn` no usa TCPS, desactiva la comprobación del
+  nombre o es un alias que no se puede comprobar, `InvalidArgumentError` con `code="CONNECTION_TLS_MODE_UNSUPPORTED"`. Antes
+  conectaba, incluso sin cifrar. Solución: un `dsn` con `tcps://` o un descriptor completo.
+- **MariaDB async con `tls_mode="verify-full"` y sin `tls_ca`**: comprueba también el nombre del host. Un certificado de otro
+  host ya no vale. Solución: conectar con el nombre del certificado o usar `verify-ca`.
+- **PostgreSQL async con `tls_mode="require"` y `tls_ca`**: valida la CA, como ya hacía sync. Antes solo cifraba. Solución:
+  la CA correcta, o quitar `tls_ca`.
+- **Oracle async con `oracle_client_mode="thick"`**: `ConnectionError`. Antes conectaba en modo thin sin avisar. Solución: el
+  manager sync, o quitar el parámetro.
+- **Pool async de PostgreSQL y de SQL Server**: conecta con `connect_timeout` (10 y 20 s por defecto). Antes usaba
+  `pool_timeout` (30 s). Solución si el servidor tarda más en aceptar: subir `connect_timeout`.
+- **`read_only=True`**: PostgreSQL sync admite una sola sentencia por llamada; MySQL y MariaDB rechazan también el DDL; Oracle
+  rechaza lo que no sea `SELECT` o `WITH`, con `code="READ_ONLY_NOT_A_QUERY"`. Antes esas sentencias podían escribir.
+- **`validate_read_only`**: rechaza los comentarios ejecutables de MySQL y MariaDB (`/*!…*/`, `/*M!…*/`) y, en SQL Server, una
+  segunda sentencia sin `;`. Un texto mal formado da `SQL_READ_ONLY_PARSE_ERROR` en vez del error de sqlglot.
+- **Contraseña con espacios al principio o al final**: se envía tal cual; solo se quitan los saltos de línea finales. Antes se
+  recortaba. Solución si estaba guardada con espacios de más: corregirla.
+- **Parámetro incorrecto en `SyncDatabaseManager` con `use_pool=False`** y en la conexión directa de Oracle: llega el error de
+  validación con su código, como con pool. Antes, `ConnectionError`.
+- **Documentación de SQLite**: muestra el nombre del fichero y no su ruta completa.
+
+### Security
+
+- **Contraseñas**: ya no salen en los mensajes de error, el log, `get_database_info()`, `redact_secrets()` ni el `repr` de la
+  configuración cuando van dentro de la `jdbc_url` de HSQLDB o del `dsn` de Oracle.
+- **Valores de filas en los errores**: se ocultan en cinco mensajes de motor que aún los mostraban, en la auditoría del volcado y
+  en la sincronización de claves.
+- **Nombres del catálogo en las salidas**: una tabla con un nombre preparado ya no puede añadir enlaces, atributos o nodos a la
+  documentación HTML y Markdown, fórmulas a los CSV que se descargan de ella, ni sentencias al script SQL o bloques al informe
+  Markdown de `comparar`. Con nombres normales las salidas no cambian.
+- **`tls_ca`, `tls_cert` o `tls_key` que no se usan o no bastan para validar el servidor**: aviso en el log y en el asesor de
+  motor (`tls_files`). En la próxima versión MAJOR será un error.
+
+### Fixed
+
+- **Pool de SQL Server**: una conexión que cortó el servidor se sustituye. Antes se prestaba una y otra vez. `pool_recycle` se
+  aplica también en los pools nativos.
+- **Consulta async cancelada mientras cerraba su transacción**: la conexión vuelve al pool. Antes se perdía y `close()` podía
+  quedarse esperándola.
+- **SQLite async**: al cerrar el pool, quien esperaba la conexión recibe un error. Antes esperaba para siempre.
+- **Oracle**: `close(force=True)` cierra el pool aunque haya conexiones prestadas. Antes fallaba con `DPY-1005`.
+- **Pool síncrono de PostgreSQL**: admite varios hosts (`"h1,h2"`) y la ruta de un socket, como la conexión directa.
+- **`connect_timeout=0` en PostgreSQL async**: sin límite, como en sync. Antes fallaba al instante.
+- **Parámetros opcionales con `None` o texto en blanco**: toman su valor por defecto. Antes algunos daban error y en Oracle
+  `host=None` buscaba un servidor llamado `None`.
+- **Pools async**: un modo de cierre incorrecto ya no deja el pool marcado como cerrado con las conexiones abiertas.
+- **Consultas con nombre**: `x-{n}` con un valor negativo se escribe `x- -5`. Antes salía `x--5`, que comentaba el resto de la
+  línea, `WHERE` incluido.
+- **Excel de `doc` y `comparar`**: un carácter de control en el nombre de una columna ya no impide generar el fichero.
+- **Asesor de motor**: lee los valores en `TB` y `B` de PostgreSQL, y no opina de `use_mars` con pymssql ni de un `lock_timeout`
+  de SQLite que no se ha indicado.
+
 ## [10.1.0] - 2026-12-25
 
 MINOR. `bulk`, `dump` y conexión: correcciones de casos en los que se cambiaban, borraban o perdían datos sin avisar. Sin
