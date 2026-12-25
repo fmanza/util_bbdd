@@ -7,6 +7,33 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+Prevista como 10.6.0. Corrige siete casos en los que `dump` y `bulk` perdían o cambiaban datos sin avisar. **Se recomienda
+actualizar.** Sin cambios en las firmas de la API; `ParallelLoadResult` tiene un campo nuevo.
+
+### Cambios de comportamiento
+
+- **`BulkCrud`, columnas repetidas**: si varias columnas del `DataFrame` van a la misma de la tabla (`V` y `v`), la operación falla con
+  `BULK_REPEATED_TARGET` antes de escribir. Antes se guardaba solo la última. Solución: dejar solo una. Si una columna coincide con
+  varias de la tabla que solo difieren en mayúsculas, `BULK_AMBIGUOUS_COLUMN`. Solución: ponerle el nombre exacto.
+- **`dump`, columnas que solo difieren en mayúsculas**: si no se sabe a cuál va una, `plan()` y `run()` fallan con
+  `DUMP_COLUMN_COLLISION` antes de tocar el destino. Solución: poner los mismos nombres en los dos lados.
+- **`BulkCrud.bulk_session()` dentro de otra**: `RuntimeError`. Antes, lo que venía después de la interior se guardaba aunque la
+  exterior fallara. Solución: una sola sesión.
+- **Carga paralela con `disable_constraints=True` en PostgreSQL**: hace una consulta más por clave foránea al terminar.
+
+### Fixed
+
+- **`dump` y `bulk` con `"Nombre"` y `nombre` en la misma tabla**: cada valor va a su columna. Antes uno se perdía y el otro podía
+  acabar en la columna equivocada, con `success`.
+- **`dump` de columnas `DOMAIN` de PostgreSQL**: se leen como su tipo base. Un `DOMAIN` sobre `interval` guardaba `32 days` por
+  `1 mon 2 days`, y uno sobre JSON podía perder dígitos.
+- **`dump` con el mismo `DumpOrchestrator`**: `run()` vuelve a leer el catálogo. Antes, tras un `plan()`, no veía los cambios de las
+  tablas: `expected_fingerprint` coincidía y una columna nueva no se copiaba.
+- **DELETE con `UUID` en una clave binaria**: borra las filas pedidas. MySQL y MariaDB borraban 0 sin error, y SQLite fallaba.
+  `preview` también las cuenta.
+- **Carga paralela sin claves foráneas en PostgreSQL**: avisa de las filas huérfanas en `ParallelLoadResult.constraint_results` y en
+  el log. Antes las guardaba sin decirlo.
+
 ## [10.5.0] - 2026-12-25
 
 MINOR. `comparar` ya no da por eliminado lo que el usuario no tiene permiso para ver. Sin cambios en las firmas de la API.

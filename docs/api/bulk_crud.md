@@ -164,10 +164,19 @@ crud.bulk_insert_from_chunks(iter_tabular("clientes.csv", delimiter=";"), "clien
 
 No validan el fichero (tamaño, codificación, separador): si viene de un tercero, compruébalo antes.
 
+### Emparejado de columnas
+
+Cada columna del `DataFrame` va a la de la tabla que se llama igual. Si no hay ninguna, a la del nombre como lo guarda el motor
+sin comillas (`FOO` es `foo` en PostgreSQL) y, si tampoco, a la única que coincide sin distinguir mayúsculas. Las que no
+coinciden con ninguna se ignoran.
+
+Desde 10.6.0, si dos columnas van a la misma (`V` y `v` hacia `v`) o no se sabe a cuál va una, la operación falla antes de escribir,
+también por bloques y en paralelo. Antes se guardaba solo la última, sin avisar.
+
 ### Vista previa sin escribir (7.1.0)
 
 `crud.preview(df, tabla, operation=..., mapping=None, count_matches=True)` devuelve un `BulkPreview` sin tocar los datos: el mapeo de
-columnas (`mapping`, explícito o por nombre sin distinguir mayúsculas), las columnas ignoradas y enviadas, los
+columnas (`mapping`, explícito o [por nombre](#emparejado-de-columnas)), las columnas ignoradas y enviadas, los
 problemas que impiden la carga (`issues`, cada uno con un código `BULK_PREVIEW_*` y `params`), las filas y, en
 UPDATE/DELETE (o INSERT con la PK), las filas distintas del destino con esas claves (`matches`; `None` con
 `count_matches=False`). `preview.ok` dice si
@@ -198,7 +207,7 @@ Códigos: `BULK_PREVIEW_UNKNOWN_COLUMNS`, `BULK_PREVIEW_MAPPING_NOT_IN_FRAME`, `
 `BULK_PREVIEW_MISSING_REQUIRED`, `BULK_PREVIEW_NO_PRIMARY_KEY`, `BULK_PREVIEW_MISSING_PRIMARY_KEY`,
 `BULK_PREVIEW_NOTHING_TO_UPDATE`, `BULK_PREVIEW_IDENTITY_CONFLICT`, `BULK_PREVIEW_IDENTITY_ALWAYS` y, desde 10.3.0,
 `BULK_PREVIEW_REPEATED_TARGET` (`columns`): varias columnas del `DataFrame` van a la misma de la tabla, por el mapeo, por un
-nombre repetido o por diferir solo en mayúsculas. La carga no lo comprueba: se queda con la última.
+nombre repetido o por diferir solo en mayúsculas. Desde 10.6.0 la carga también lo rechaza (`BULK_REPEATED_TARGET`).
 
 `matches` usa una consulta por bloque de claves (7.2.0): PostgreSQL `= ANY(CAST(:k AS tipo[]))` (con `unnest` si la
 PK es compuesta), SQL Server `OPENJSON` y, con PK compuesta, `(a, b) IN ((…), …)` en MySQL, MariaDB y SQLite (en Oracle, la consulta de 7.1.0: ahí el `IN` de filas es más lento).
@@ -287,11 +296,16 @@ crud.bulk_insert_from_df(df, "ventas", generar_sql=False, on_progress=print, can
 | `ValueError` | `engine=None`, DataFrame vacío, `generar_sql=True` sin `path_sql`, no hay PKs para UPDATE/DELETE |
 | `InvalidArgumentError` (`BULK_INCOMPLETE_PRIMARY_KEY`) | Desde 10.1.0: a un UPDATE o DELETE le falta alguna columna de la clave primaria (`params["columns"]`) |
 | `InvalidArgumentError` (`BULK_KEY_NOT_A_NUMBER`) | Desde 10.1.0, en el DELETE de MySQL y MariaDB: hay claves que no son un número y la columna de la PK es numérica. MariaDB leería `"abc"` como `0` y borraría esa fila |
+| `InvalidArgumentError` (`BULK_REPEATED_TARGET`) | Desde 10.6.0: varias columnas del `DataFrame` van a la misma de la tabla (`params["columns"]`). Deja solo una |
+| `InvalidArgumentError` (`BULK_AMBIGUOUS_COLUMN`) | Desde 10.6.0: una columna del `DataFrame` coincide con varias de la tabla que solo difieren en mayúsculas (`params["candidates"]`). Ponle el nombre exacto |
 | `SQLAlchemyError` | Error al reflejar la tabla, timeout de BD, violación de constraint |
 | `AuditError` / `OSError` | Solo con `audit.strict=True`: no se pudo escribir el CSV de auditoría. Con el valor por defecto (`False`) no se lanza |
 | `ParallelLoadError` | Con `parallel`: falló alguna partición de una carga paralela; las demás quedan confirmadas. `exc.result` es el `ParallelLoadResult` |
 | `OperationCancelledError` | Desde 4.5.0: se canceló `cancel_token` antes de empezar o entre lotes (`phase="rows"`). Qué queda en la BD: [Progreso y cancelación](#progreso-y-cancelacion-v450). En una carga paralela tiene prioridad sobre `ParallelLoadError` y el resultado sigue en `last_parallel_result` |
-| `RuntimeError` | `bulk_insert_from_chunks`, `bulk_update_from_chunks` o `bulk_delete_from_chunks` dentro de un `bulk_session` abierto: gestionan su propia transacción (dentro de la sesión, usar `*_from_df` por chunk) |
+| `RuntimeError` | `bulk_insert_from_chunks`, `bulk_update_from_chunks` o `bulk_delete_from_chunks` dentro de un `bulk_session` abierto: gestionan su propia transacción (dentro de la sesión, usar `*_from_df` por chunk). Desde 10.6.0, también una `bulk_session()` dentro de otra: antes, lo que venía después de la interior se guardaba aunque la exterior fallara |
+
+**Claves del DELETE (10.6.0).** Se convierten como las del INSERT: un `UUID`, o su texto, encuentra la fila guardada en
+`BINARY(16)`, `RAW(16)` o texto. Antes, MySQL y MariaDB borraban 0 filas sin error.
 
 **Aislamiento de filas (`on_error="isolate"`), límites:**
 
