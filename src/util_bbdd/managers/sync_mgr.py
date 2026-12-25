@@ -317,7 +317,8 @@ class SyncDatabaseManager(SyncCatalogFacade, DatabaseManagerSharedMixin):
             force: Cierra el pool sin esperar a que se devuelvan las conexiones prestadas.
 
         Raises:
-            DatabaseOperationError: Si falla el cierre de algún recurso (se informan todos los fallos).
+            DatabaseOperationError: Si falla el cierre de algún recurso (se informan todos los fallos). Si el pool sigue
+                abierto (Oracle con conexiones prestadas y sin ``force``), se puede volver a llamar.
         """
         effective_timeout: float | None = (
             self._default_close_timeout_seconds if timeout_seconds is None else timeout_seconds
@@ -335,24 +336,28 @@ class SyncDatabaseManager(SyncCatalogFacade, DatabaseManagerSharedMixin):
         connection = self._connection
         self._connection = None
 
-        # Usar lifecycle_manager si existe, sino usar la función directamente (para compatibilidad con tests)
-        if hasattr(self, "lifecycle_manager"):
-            self.lifecycle_manager.close_resources(
-                pool_connection=pool,
-                cursor=cursor,
-                connection=connection,
-                timeout_seconds=effective_timeout,
-                force=force,
-            )
-        else:
-            # Fallback para tests que creen el manager sin pasar __init__
-            SyncConnectionLifecycleManager(self.db_type, self.logger).close_resources(
-                pool_connection=pool,
-                cursor=cursor,
-                connection=connection,
-                timeout_seconds=effective_timeout,
-                force=force,
-            )
+        try:
+            # Usar lifecycle_manager si existe, sino usar la función directamente (para compatibilidad con tests)
+            if hasattr(self, "lifecycle_manager"):
+                self.lifecycle_manager.close_resources(
+                    pool_connection=pool,
+                    cursor=cursor,
+                    connection=connection,
+                    timeout_seconds=effective_timeout,
+                    force=force,
+                )
+            else:
+                # Fallback para tests que creen el manager sin pasar __init__
+                SyncConnectionLifecycleManager(self.db_type, self.logger).close_resources(
+                    pool_connection=pool,
+                    cursor=cursor,
+                    connection=connection,
+                    timeout_seconds=effective_timeout,
+                    force=force,
+                )
+        finally:
+            if pool is not None and not getattr(pool, "_closed", True):
+                self.pool_connection = pool  # el cierre falló y se puede repetir
 
     def _get_sync_query_executor(self) -> SyncQueryExecutor:
         """Obtiene el ejecutor sync garantizando inicialización."""

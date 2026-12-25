@@ -49,4 +49,7 @@ def test_without_force_a_borrowed_connection_is_an_error(params: dict[str, Any])
     with pytest.raises(PoolConnectionError, match="DPY-1005"):
         pool.close()
     borrowed.ping()
-    native.close(force=True)
+    pool.close_connection(borrowed)
+    pool.close()  # devuelta la conexión, se puede repetir
+    with pytest.raises(Exception, match="DPY-1002"):
+        native.acquire()

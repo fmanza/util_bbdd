@@ -28,6 +28,15 @@ if TYPE_CHECKING:
     import oracledb
 
 
+def _close_if_open(pool: Any, force: bool) -> None:
+    """Cierra ``pool``; si un cierre anterior que agotó su tiempo ya terminó de cerrarlo, no es un error."""
+    try:
+        pool.close(force=force)
+    except Exception as err:
+        if "DPY-1002" not in str(err):  # el pool no está abierto
+            raise
+
+
 class PoolConnection(SyncPoolCloseMixin):
     """Pool de conexiones nativo para Oracle (oracledb).
 
@@ -196,6 +205,9 @@ class PoolConnection(SyncPoolCloseMixin):
         """Cierra todas las conexiones del pool con timeout/forzado explícitos.
 
         Durante shutdown, timeout es None para evitar crear threads (prohibido).
+
+        Si falla sin ``force`` (el driver no cierra un pool con conexiones prestadas), el pool sigue abierto y se puede
+        repetir: con ``force=True`` o después de devolverlas.
         """
         if self._closed:
             return
@@ -204,17 +216,28 @@ class PoolConnection(SyncPoolCloseMixin):
             return
 
         effective_timeout: float | None = self._close_timeout_seconds if timeout_seconds is None else timeout_seconds
-        pool_ref: oracledb.ConnectionPool = self.pool
+        try:
+            self._close_native(self.pool, effective_timeout, force)
+        except Exception:
+            if force:
+                self.pool = None
+            else:
+                self._closed = False
+            raise
+        self.pool = None
+
+    def _close_native(self, pool: oracledb.ConnectionPool, timeout_seconds: float | None, force: bool) -> None:
+        """Cierra ``pool``; con ``force``, si se agota el tiempo lo repite forzado."""
         try:
             # Si estamos en shutdown, usar timeout=None para evitar threading
             if sys.is_finalizing():
                 self.logger.debug("Cierre durante shutdown (sin timeout)")
-                pool_ref.close(force=force)
+                pool.close(force=force)
             else:
-                self.logger.info(f"Cerrando pool Oracle (timeout={effective_timeout}s)")
+                self.logger.info(f"Cerrando pool Oracle (timeout={timeout_seconds}s)")
                 run_close_operation_sync(
-                    action=lambda: pool_ref.close(force=force),
-                    timeout_seconds=effective_timeout,
+                    action=lambda: _close_if_open(pool, force),
+                    timeout_seconds=timeout_seconds,
                     action_name="cierre pool Oracle",
                     db_type="oracle",
                 )
@@ -226,9 +249,9 @@ class PoolConnection(SyncPoolCloseMixin):
 
             def _force_close() -> None:
                 try:
-                    pool_ref.close(force=True)
+                    pool.close(force=True)
                 except TypeError:
-                    pool_ref.close()
+                    pool.close()
 
             run_close_operation_sync(
                 action=_force_close,
@@ -243,5 +266,3 @@ class PoolConnection(SyncPoolCloseMixin):
                 db_type="oracle",
                 details=str(err),
             ) from err
-        finally:
-            self.pool = None

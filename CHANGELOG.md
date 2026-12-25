@@ -7,6 +7,13 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **MySQL (sync y async) y MariaDB async con `connect_timeout=0`**: conectan sin límite de tiempo, como los demás. Antes no
+  conectaban nunca. En MySQL sync, también `read_timeout=0` y `write_timeout=0`.
+- **Oracle sync**: si `close()` falla porque hay conexiones prestadas, se puede repetir, con `force=True` o después de
+  devolverlas. Antes la segunda llamada no hacía nada y las sesiones seguían abiertas en el servidor.
+
 ## [10.3.0] - 2026-12-25
 
 MINOR. Lleva a la librería tres comprobaciones que util_bbdd_web hacía por su cuenta (G106 a G108). Sin cambios en las firmas
