@@ -29,9 +29,9 @@ from ._read_only import (
 )
 from ._shared import QueryExecutorSharedMixin
 
-# ``%`` literales en SQL para drivers pyformat (PyMySQL/aiomysql): todo ``%`` que no sea marcador (``%s``,
-# ``%(nombre)s``) ni esté ya escapado (``%%``) se duplica.
-_PYFORMAT_LITERAL_PERCENT: re.Pattern[str] = re.compile(r"%%|%(?!\([A-Za-z_]\w*\)s|s)")
+# ``%`` literales en SQL para drivers pyformat (PyMySQL/aiomysql): todo ``%`` que no sea marcador (``%(nombre)s``) ni esté
+# ya escapado (``%%``) se duplica. ``%s`` no es marcador: los parámetros van por nombre (``DATE_FORMAT(d, '%H:%i:%s')``).
+_PYFORMAT_LITERAL_PERCENT: re.Pattern[str] = re.compile(r"%%|%(?!\([A-Za-z_]\w*\)s)")
 
 
 class SyncQueryExecutor(QueryExecutorSharedMixin):
@@ -105,7 +105,8 @@ class SyncQueryExecutor(QueryExecutorSharedMixin):
         """Materializa LOB/CLOB/BLOB mientras la conexión sigue abierta.
 
         Mismo recorrido que ``AsyncQueryExecutor._materialize_lob_value`` (``QueryExecutorSharedMixin``): un resultado
-        sin LOB se devuelve tal cual, sin copiar sus filas.
+        sin LOB se devuelve tal cual, sin copiar sus filas. Si un LOB no se puede leer, el error sigue: devolver ``""``
+        lo haría pasar por vacío.
         """
         lobs: list[Any] = []
         self._collect_lobs(value, lobs)
@@ -115,11 +116,7 @@ class SyncQueryExecutor(QueryExecutorSharedMixin):
         for lob in lobs:
             if id(lob) in contents:
                 continue
-            try:
-                contents[id(lob)] = lob.read()
-            except Exception:
-                self.logger.debug("No se pudo materializar LOB en sync", exc_info=True)
-                contents[id(lob)] = ""
+            contents[id(lob)] = lob.read()
         return self._replace_lobs(value, contents)
 
     @staticmethod
@@ -264,16 +261,12 @@ class SyncQueryExecutor(QueryExecutorSharedMixin):
 
     @staticmethod
     def _normalize_sql_for_db(sql: str, db_type: str, params: dict[str, Any] | None = None) -> str:
-        """Escapa ``%`` literales en SQL final para MariaDB (paramstyle pyformat).
-
-        SVC-03 (AUDIT_CODE 2026-09-22): esta normalización ya existía en
-        ``AsyncQueryExecutor`` pero faltaba aquí (asimetría sync/async).
+        """Escapa los ``%`` literales del SQL final cuando el driver va a formatearlo con ``%``.
 
         MySQL (PyMySQL) solo formatea con ``%`` cuando recibe parámetros: sin ellos el SQL llega tal cual y escapar
-        rompería los ``%`` literales (``LIKE 'a%'``); con ellos se escapan los ``%`` que no son marcadores.
+        rompería los ``%`` literales (``LIKE 'a%'``); con ellos se escapan los ``%`` que no son marcadores. El driver
+        ``mariadb`` reconoce sus marcadores sin formatear: el SQL va siempre tal cual (en async, MariaDB usa aiomysql).
         """
-        if db_type == "mariadb":
-            return sql.replace("%", "%%")
         if db_type == "mysql" and params and SyncQueryExecutor._sql_uses_bind_params(sql, params):
             return _PYFORMAT_LITERAL_PERCENT.sub("%%", sql)
         return sql

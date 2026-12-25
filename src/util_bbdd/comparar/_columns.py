@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any
 from sqlalchemy import types as sqltypes
 from sqlalchemy.dialects import mysql, oracle
 
+from ..metadata.model import UNKNOWN_EXPRESSION
 from .models import ColumnDefinition
 
 if TYPE_CHECKING:
@@ -50,6 +51,19 @@ def unqualify(definition: str, schema: str | None) -> str:
     name = re.escape(schema)
     pattern = rf'(?:"{name}"|\[{name}\]|`{name}`|(?<![\w$#"\]`]){name})\s*\.\s*(?=["\[`\w])'
     return re.sub(pattern, "", definition, flags=re.IGNORECASE)
+
+
+#: Literales y nombres entre comillas: estos se reconocen para que un ``'`` en un nombre no pase por el de un literal.
+#: ``['`` empieza una lista de PostgreSQL (``ARRAY['a']``), no un nombre de SQL Server.
+_QUOTED: re.Pattern[str] = re.compile(r"""\[(?!')[^\]]*\]|"[^"]*"|`[^`]*`|'(?:[^']|'')*'""")
+
+
+def is_unread(text: str) -> bool:
+    """Si ``text`` lleva la marca de una expresión que existe pero que el catálogo no deja leer (10.4.0).
+
+    SQL Server la oculta sin permiso ``VIEW DEFINITION``. Dentro de un literal (``'sin <expresión>'``) es texto del usuario.
+    """
+    return UNKNOWN_EXPRESSION in _QUOTED.sub(lambda m: "" if m[0].startswith("'") else m[0], text)
 
 
 def _collation(col: Mapping[str, Any], meta: ColumnMeta | None, engine: str) -> str:

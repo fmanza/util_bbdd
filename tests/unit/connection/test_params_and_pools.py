@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import socket
 import sys
 
 from types import SimpleNamespace
@@ -14,7 +15,9 @@ import pytest
 from util_bbdd._core.exceptions import ConnectionError, InvalidArgumentError
 from util_bbdd.connection.config import (
     HSQLDBConnectionConfig,
+    MariaDBConnectionConfig,
     MariaDBPoolConfig,
+    MySQLConnectionConfig,
     MySQLPoolConfig,
     OraclePoolConfig,
     PostgreSQLPoolConfig,
@@ -177,3 +180,33 @@ def test_postgresql_memory_units(text: str, expected: int) -> None:
 def test_the_advisor_only_judges_what_it_knows(engine: str, params: dict[str, Any], param: str, present: bool) -> None:
     """CON-14."""
     assert (param in {finding.param for finding in EngineReadinessAdvisor().check(engine, params)}) is present
+
+
+@pytest.mark.parametrize("db_type", ["mysql", "mariadb"])
+def test_zero_timeouts_mean_no_limit_in_aiomysql(db_type: str) -> None:
+    """``connect_timeout=0`` llegaba a aiomysql como un plazo de 0 s y nunca conectaba."""
+    aiomysql = pytest.importorskip("aiomysql")
+    from util_bbdd.connection._aiomysql import build_aiomysql_connect_kwargs
+
+    params = {"host": "h", "user": "u", "password": "p", "database": "d"}
+    config = {"mysql": MySQLConnectionConfig, "mariadb": MariaDBConnectionConfig}[db_type]
+    zero = config.from_params({**params, "connect_timeout": 0}).to_driver_kwargs()
+    assert "connect_timeout" not in build_aiomysql_connect_kwargs(zero, aiomysql.connect)
+    default = config.from_params(params).to_driver_kwargs()
+    assert build_aiomysql_connect_kwargs(default, aiomysql.connect)["connect_timeout"] == 10
+
+
+def test_zero_timeouts_mean_no_limit_in_pymysql() -> None:
+    """PyMySQL rechaza el 0; en lectura y escritura «sin límite» es ``None`` y al conectar, su máximo."""
+    pymysql = pytest.importorskip("pymysql")
+    from util_bbdd.connection.mysql.connection_mysql import build_pymysql_connect_kwargs
+
+    params = {"host": "h", "user": "u", "password": "p", "database": "d"}
+    zeros = {"connect_timeout": 0, "read_timeout": 0, "write_timeout": 0}
+    kwargs = build_pymysql_connect_kwargs(MySQLConnectionConfig.from_params({**params, **zeros}).to_driver_kwargs())
+    assert (kwargs["read_timeout"], kwargs["write_timeout"]) == (None, None)
+    pymysql.connect(**kwargs, defer_connect=True)  # valida los tiempos sin conectar
+    with socket.socket() as sock:
+        sock.settimeout(kwargs["connect_timeout"])  # cabe en el del sistema
+    kwargs = build_pymysql_connect_kwargs(MySQLConnectionConfig.from_params(params).to_driver_kwargs())
+    assert (kwargs["connect_timeout"], kwargs["read_timeout"], kwargs["write_timeout"]) == (10, 30, 60)

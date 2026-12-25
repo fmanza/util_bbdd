@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
+import sqlite3
 
 from datetime import datetime
 from pathlib import Path
@@ -16,6 +18,7 @@ from util_bbdd.doc.application.use_cases.documentation_orchestrator import (
     DocumentationOutputPlanner,
     DocumentationSession,
 )
+from util_bbdd.doc.database_documentation import DatabaseDocumentation
 from util_bbdd.doc.domain.models import DocumentationBootstrapState, DocumentationSettings
 from util_bbdd.doc.infrastructure.renderers.registry import build_default_renderer_registry
 from util_bbdd.doc.infrastructure.renderers.shared.print_config_manager import PrintConfigManager
@@ -24,6 +27,7 @@ from util_bbdd.doc.infrastructure.runtime.metadata_runtime import DocumentationM
 from util_bbdd.doc.infrastructure.runtime.output_runtime import DocumentationOutputRuntime
 from util_bbdd.doc.infrastructure.storage.runtime import StorageInventoryReportService, StorageInventoryRuntime
 from util_bbdd.exceptions import DatabaseOperationError, QueryNotFoundError
+from util_bbdd.managers import SyncDatabaseManager
 from util_bbdd.metadata.model import ColumnMeta, Kind, PrimaryKeyMeta, RoutineMeta, SchemaSnapshot, TableMeta, ViewMeta
 
 
@@ -292,6 +296,48 @@ def test_resolve_document_output_filename_uses_manager_context_when_missing(tmp_
     )
 
     assert resolved.name.startswith("xe-")
+
+
+@pytest.mark.parametrize(
+    ("given", "expected"),
+    [
+        ("informe v1.2", "informe v1.2"),  # DC-1: lo que va detrás del punto es parte del nombre
+        ("ventas.2023-20261225_163807", "ventas.2023-20261225_163807"),  # nombre automático de la base «ventas.2023»
+        ("informe.txt", "informe.txt"),
+        ("informe v1.2.docx", "informe v1.2"),
+        ("carpeta/informe.docx", "informe"),
+        ("informe.XLSX", "informe"),
+        ("informe.HTML", "informe"),
+        ("informe.md", "informe"),
+        ("informe", "informe"),
+        ("informe.", "informe"),
+        ("..", "documentacion"),
+        (" ", "documentacion"),
+    ],
+)
+def test_output_name_only_loses_the_extension_of_a_format(given: str, expected: str) -> None:
+    output_runtime = DocumentationOutputRuntime()
+
+    assert output_runtime.get_execution_root_name(Path(given)) == expected
+    assert output_runtime.get_output_base_filename(Path(given)) == expected
+
+
+def test_databases_whose_names_differ_after_a_dot_do_not_share_the_output(tmp_path: Path) -> None:
+    """DC-1: ``ventas.2023`` y ``ventas.2024`` escribían en ``ventas/`` y la segunda pisaba a la primera."""
+    outputs: list[Path] = []
+    for year in (2023, 2024):
+        db = tmp_path / f"ventas.{year}.db"
+        with contextlib.closing(sqlite3.connect(db)) as connection:
+            connection.execute("CREATE TABLE t (id INTEGER PRIMARY KEY)")
+        with SyncDatabaseManager("sqlite", {"database": str(db)}, use_pool=False) as manager:
+            result = DatabaseDocumentation(manager, tmp_path / "out", formatos=["excel"]).generate()
+        outputs.append(result.outputs["excel"])
+
+    assert outputs[0].parent.parent != outputs[1].parent.parent
+    for year, output in zip((2023, 2024), outputs, strict=True):
+        assert output.is_file()
+        assert output.name.startswith(f"ventas.{year}-")
+        assert output.suffix == ".xlsx"
 
 
 def test_documentation_output_planner_builds_ordered_paths(tmp_path: Path) -> None:

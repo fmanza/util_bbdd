@@ -170,3 +170,17 @@ def test_async_timeouts(db_type: str) -> None:
             assert float(row[0]) == one_second * 100
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize("use_pool", [False, True])
+def test_zero_timeouts_mean_no_limit(db_type: str, use_pool: bool) -> None:
+    """Con 0, PyMySQL daba error y aiomysql nunca conectaba."""
+    params = _conn_params(db_type, connect_timeout=0, read_timeout=0, write_timeout=0)
+    with SyncDatabaseManager(db_type, params, use_pool=use_pool) as mgr:
+        assert mgr.execute_custom_result("SELECT 1").rows == [(1,)]
+
+    async def run() -> None:
+        async with AsyncDatabaseManager(db_type, params, use_pool=use_pool) as mgr:
+            assert (await mgr.execute_custom_result("SELECT 1")).rows == [(1,)]
+
+    asyncio.run(run())

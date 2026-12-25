@@ -3,7 +3,8 @@
 Ninguno de los dos motores da la sentencia original: se reconstruye desde el catálogo. La consulta devuelve una fila por
 pieza (cabecera, columna, columna de una restricción…) y :func:`assemble` las une; así el SQL no agrega textos, que en
 SQL Server exige ``FOR XML``. Los nombres salen ya citados (``quote_ident``, ``QUOTENAME``) y, donde el motor da el
-texto exacto (``pg_get_constraintdef``, ``pg_get_indexdef``), se usa ese.
+texto exacto (``pg_get_constraintdef``, ``pg_get_indexdef``), se usa ese. Lo que SQL Server no deja leer sin permiso
+``VIEW DEFINITION`` sale como ``UNKNOWN_EXPRESSION``: esa sentencia no se puede ejecutar sin completarla.
 
 Forma de cada fila: ``(tabla, sección, nombre, orden, cabeza, pieza, medio, pieza2, cola)`` →
 ``cabeza (piezas) medio (piezas2) cola``. No incluye comentarios, permisos ni triggers.
@@ -16,6 +17,7 @@ from collections.abc import Sequence
 from typing import Any
 
 from .model import TableDdlMeta
+from .sqlserver._definitions import CHECK_TEXT, COMPUTED_TEXT, DEFAULT_TEXT, HAS_DEFAULT, IS_COMPUTED, filter_or_null
 
 # Secciones de una tabla, en el orden de la sentencia
 _BEFORE, _HEADER, _COLUMN, _PK, _UNIQUE, _CHECK, _FK, _SUFFIX, _AFTER = range(9)
@@ -118,15 +120,16 @@ _MS_TYPE = (
     "WHEN ty.name IN ('datetime2', 'time', 'datetimeoffset') THEN '(' + CAST(c.scale AS VARCHAR(10)) + ')' ELSE '' END"
 )
 _MS_COLUMN = (
-    "QUOTENAME(c.name) + CASE WHEN cc.definition IS NOT NULL THEN ' AS ' + cc.definition "
+    f"QUOTENAME(c.name) + CASE WHEN {IS_COMPUTED} THEN ' AS ' + {COMPUTED_TEXT} "
     "+ CASE WHEN cc.is_persisted = 1 THEN ' PERSISTED' + CASE WHEN c.is_nullable = 0 THEN ' NOT NULL' ELSE '' END "
     f"ELSE '' END ELSE ' ' + {_MS_TYPE} "
     "+ CASE WHEN c.collation_name <> CAST(DATABASEPROPERTYEX(DB_NAME(), 'Collation') AS sysname) "
     "AND ty.is_user_defined = 0 THEN ' COLLATE ' + c.collation_name ELSE '' END "
     "+ CASE WHEN ic.object_id IS NOT NULL THEN ' IDENTITY(' + CAST(CAST(ic.seed_value AS DECIMAL(38, 0)) "
     "AS VARCHAR(40)) + ',' + CAST(CAST(ic.increment_value AS DECIMAL(38, 0)) AS VARCHAR(40)) + ')' ELSE '' END "
-    "+ CASE WHEN dc.definition IS NULL THEN '' ELSE CASE WHEN dc.is_system_named = 1 THEN '' "
-    "ELSE ' CONSTRAINT ' + QUOTENAME(dc.name) END + ' DEFAULT ' + dc.definition END "
+    # Un DEFAULT enlazado (sp_bindefault) no tiene fila en dc: sale sin nombre
+    f"+ CASE WHEN {HAS_DEFAULT} THEN CASE WHEN dc.is_system_named = 0 THEN ' CONSTRAINT ' + QUOTENAME(dc.name) "
+    f"ELSE '' END + ' DEFAULT ' + {DEFAULT_TEXT} ELSE '' END "
     "+ CASE WHEN c.is_nullable = 1 THEN ' NULL' ELSE ' NOT NULL' END END"
 )
 _MS_RULE = (
@@ -167,7 +170,7 @@ SQLSERVER_SQL = (
     "JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id "
     + _MS_WHERE
     + "UNION ALL "
-    + _ms_row(_CHECK, "ck.name", "0", "'CONSTRAINT ' + QUOTENAME(ck.name) + ' CHECK ' + ck.definition")
+    + _ms_row(_CHECK, "ck.name", "0", f"'CONSTRAINT ' + QUOTENAME(ck.name) + ' CHECK ' + {CHECK_TEXT}")
     + _MS_FROM
     + "JOIN sys.check_constraints ck ON ck.parent_object_id = t.object_id "
     + _MS_WHERE
@@ -199,7 +202,7 @@ SQLSERVER_SQL = (
         f"CASE WHEN ic.is_included_column = 0 THEN {_MS_KEY} END",
         "' INCLUDE'",
         "CASE WHEN ic.is_included_column = 1 THEN QUOTENAME(c.name) END",
-        "CASE WHEN i.filter_definition IS NOT NULL THEN ' WHERE ' + i.filter_definition ELSE '' END + ';'",
+        f"ISNULL(' WHERE ' + {filter_or_null('i')}, '') + ';'",
     )
     + _MS_FROM
     + "JOIN sys.indexes i ON i.object_id = t.object_id AND i.type IN (1, 2) AND i.is_hypothetical = 0 "

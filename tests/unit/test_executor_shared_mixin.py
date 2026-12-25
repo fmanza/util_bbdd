@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from util_bbdd import AsyncDatabaseManager, SyncDatabaseManager
+from util_bbdd.exceptions import DatabaseOperationError
 from util_bbdd.executors._shared import QueryExecutorSharedMixin
 from util_bbdd.executors.async_query_executor import AsyncQueryExecutor
 from util_bbdd.executors.sync_query_executor import SyncQueryExecutor
@@ -81,13 +82,23 @@ def test_sync_materialize_without_lobs_returns_the_same_object() -> None:
     assert _sync_executor()._materialize_lob_value(rows) is rows
 
 
-def test_sync_materialize_reads_each_lob_once_and_keeps_failures_as_empty_string() -> None:
-    shared, broken = _Lob("texto"), _Lob("x", fails=True)
+def test_sync_materialize_reads_each_lob_once() -> None:
+    shared = _Lob("texto")
 
-    result = _sync_executor()._materialize_lob_value([(shared, broken), (shared, 3)])
+    result = _sync_executor()._materialize_lob_value([(shared, 2), (shared, 3)])
 
-    assert result == [("texto", ""), ("texto", 3)]
+    assert result == [("texto", 2), ("texto", 3)]
     assert shared.reads == 1
+
+
+def test_sync_lob_read_failure_is_an_error() -> None:
+    """COR-06: antes la celda llegaba como ``""``, igual que un documento vacío."""
+    cursor = MagicMock(description=[("doc",)])
+    cursor.fetchall.return_value = [(_Lob("x", fails=True),)]
+    executor = SyncQueryExecutor(MagicMock(return_value=MagicMock(**{"cursor.return_value": cursor})), MagicMock())
+
+    with pytest.raises(DatabaseOperationError):
+        executor.execute_custom_many("SELECT doc FROM t")
 
 
 def test_sync_materialize_single_value() -> None:

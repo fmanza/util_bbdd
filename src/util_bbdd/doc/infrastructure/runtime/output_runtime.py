@@ -29,6 +29,8 @@ _DEFAULT_FORMAT_FOLDER_MAP: dict[str, str] = {
 }
 #: Alias aceptados en ``formatos`` (5.3.0): ``"md"`` → ``"markdown"``
 _FORMAT_ALIASES: dict[str, str] = {"md": "markdown"}
+#: Extensiones que se quitan de ``fichero_salida``. Otro punto es parte del nombre: ``informe v1.2``, ``ventas.2023``.
+_OUTPUT_EXTENSIONS: frozenset[str] = frozenset({".docx", ".xlsx", ".html", ".md"})
 
 
 class DocumentationOutputRuntime(OutputPolicyPort):
@@ -210,15 +212,18 @@ class DocumentationOutputRuntime(OutputPolicyPort):
 
     def get_execution_root_name(self, fichero_salida: Path) -> str:
         """Obtiene el nombre de la carpeta raiz por ejecucion."""
-        candidate: str = fichero_salida.stem if fichero_salida.suffix else str(fichero_salida)
-        safe_name: str = Path(candidate).name.strip()
-        return safe_name or "documentacion"
+        return self._name_without_extension(fichero_salida)
 
     def get_output_base_filename(self, fichero_salida: Path) -> str:
         """Obtiene el nombre base de archivo para salidas de documento."""
-        base_name: str = Path(fichero_salida).stem if fichero_salida.suffix else Path(str(fichero_salida)).name
-        normalized: str = str(base_name or "").strip()
-        return normalized or "documentacion"
+        return self._name_without_extension(fichero_salida)
+
+    @staticmethod
+    def _name_without_extension(fichero_salida: Path) -> str:
+        """Nombre sin carpetas ni la extensión de un formato; sin puntos ni espacios al final (Windows los quita)."""
+        known: bool = fichero_salida.suffix.lower() in _OUTPUT_EXTENSIONS
+        name: str = fichero_salida.stem if known else fichero_salida.name
+        return name.strip().rstrip(". ") or "documentacion"
 
     def ensure_execution_root(self, directorio_salida: Path, fichero_salida: Path) -> Path:
         """Crea si no existe la carpeta raiz por ejecucion."""

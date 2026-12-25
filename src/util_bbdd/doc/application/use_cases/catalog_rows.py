@@ -22,7 +22,7 @@ no por tabla) y presenta lo mismo en todos los motores. Formas (texto, ``""`` si
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from typing import Any
 
 from ...._core.exceptions import DatabaseException
@@ -78,6 +78,20 @@ def _index_detail(index: IndexMeta, position: int, translator: Translator) -> st
     return " · ".join(part for part in parts if part)
 
 
+def routines_by_shown_name(routines: Iterable[RoutineMeta]) -> dict[tuple[str, str], list[RoutineMeta]]:
+    """``{(nombre mostrado, tipo): [routine]}`` de funciones y procedures; las sobrecargas se nombran con su firma.
+
+    Lo usan las páginas y ``catalog.json``: con el mismo nombre se refieren a la misma routine.
+    """
+    documented = [r for r in routines if r.routine_type in ("FUNCTION", "PROCEDURE")]
+    overloads = Counter((r.name, r.routine_type) for r in documented)
+    shown: dict[tuple[str, str], list[RoutineMeta]] = {}
+    for r in documented:
+        name = f"{r.name}({r.signature})" if overloads[(r.name, r.routine_type)] > 1 else r.name
+        shown.setdefault((name, r.routine_type), []).append(r)
+    return shown
+
+
 class CatalogRows:
     """Filas neutras de la documentación sobre un lector de snapshots por tipo de objeto.
 
@@ -116,16 +130,9 @@ class CatalogRows:
         return [(fk.table, fk.ref_table) for fk in self._snapshot(Kind.FOREIGN_KEYS).all_foreign_keys()]
 
     def _routines(self) -> dict[tuple[str, str], list[RoutineMeta]]:
-        """``{(nombre mostrado, tipo): [routine]}``; las sobrecargas se nombran con su firma."""
+        """:func:`routines_by_shown_name` del schema, una vez."""
         if self._routine_names is None:
-            routines = [
-                r for r in self._snapshot(Kind.ROUTINES).routines() if r.routine_type in ("FUNCTION", "PROCEDURE")
-            ]
-            overloads = Counter((r.name, r.routine_type) for r in routines)
-            self._routine_names = {}
-            for r in routines:
-                shown = f"{r.name}({r.signature})" if overloads[(r.name, r.routine_type)] > 1 else r.name
-                self._routine_names.setdefault((shown, r.routine_type), []).append(r)
+            self._routine_names = routines_by_shown_name(self._snapshot(Kind.ROUTINES).routines())
         return self._routine_names
 
     def _routine(self, name: str, routine_type: str) -> RoutineMeta | None:

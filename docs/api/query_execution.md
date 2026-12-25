@@ -96,6 +96,7 @@ ejecutores; normalmente se usan a través de `execute_query_*` / `execute_custom
 | `QueryValidationError` / `QueryParameterError` | Parámetros que no pasan la validación o placeholders sin valor (desde `QueryResolver`) |
 | `QueryTimeoutError` | Se supera el timeout o `deadline_seconds` configurado |
 | `DatabaseOperationError` | Cualquier otro error de ejecución (conexión caída, SQL inválido), con el original en `__cause__` |
+| `DatabaseOperationError` | También si no se puede leer un LOB del resultado (10.4.0); antes la celda llegaba como `""` |
 
 ### Consultas de solo lectura (`read_only`)
 

@@ -6,6 +6,7 @@ import tempfile
 
 from collections.abc import Generator
 from pathlib import Path
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -104,14 +105,26 @@ class TestNormalizeSqlForDbParity:
     ejecutaba el SQL sin escapar, arriesgando que un LIKE con wildcard `%` fuera
     malinterpretado por el driver DBAPI como un placeholder de formato."""
 
-    def test_mariadb_doubles_literal_percent(self) -> None:
-        sql = "SELECT * FROM users WHERE name LIKE '%test%'"
-        assert (
-            SyncQueryExecutor._normalize_sql_for_db(sql, "mariadb") == "SELECT * FROM users WHERE name LIKE '%%test%%'"
-        )
-        assert (
-            AsyncQueryExecutor._normalize_sql_for_db(sql, "mariadb") == "SELECT * FROM users WHERE name LIKE '%%test%%'"
-        )
+    @pytest.mark.parametrize("db_type", ["mariadb", "mysql"])
+    @pytest.mark.parametrize("executor", [SyncQueryExecutor, AsyncQueryExecutor])
+    def test_without_params_the_sql_is_sent_as_is(self, executor: Any, db_type: str) -> None:
+        """COR-02: sin parámetros ningún driver formatea; duplicar cambiaba ``DATE_FORMAT(d, '%Y-%m')`` por ``%Y-%m``."""
+        for sql in ("SELECT DATE_FORMAT(d, '%Y-%m') FROM t", "SELECT 7 % 4", "SELECT * FROM t WHERE a LIKE '%x%'"):
+            assert executor._normalize_sql_for_db(sql, db_type) == sql
+            assert executor._normalize_sql_for_db(sql, db_type, {"unused": 1}) == sql
+
+    @pytest.mark.parametrize(
+        ("executor", "db_type"),
+        [(SyncQueryExecutor, "mysql"), (AsyncQueryExecutor, "mysql"), (AsyncQueryExecutor, "mariadb")],
+    )
+    def test_with_params_only_literal_percents_are_escaped(self, executor: Any, db_type: str) -> None:
+        sql = "SELECT DATE_FORMAT(d, '%H:%i:%s'), 7 % 4 FROM t WHERE a LIKE 'x%%' AND id = %(id)s"
+        sent = executor._normalize_sql_for_db(sql, db_type, {"id": 3})
+        assert sent % {"id": 3} == "SELECT DATE_FORMAT(d, '%H:%i:%s'), 7 % 4 FROM t WHERE a LIKE 'x%' AND id = 3"
+
+    def test_mariadb_sync_driver_does_not_format(self) -> None:
+        sql = "SELECT DATE_FORMAT(d, '%H:%i:%s') FROM t WHERE id = %(id)s"
+        assert SyncQueryExecutor._normalize_sql_for_db(sql, "mariadb", {"id": 3}) == sql
 
     def test_non_mariadb_leaves_sql_unchanged(self) -> None:
         sql = "SELECT * FROM users WHERE name LIKE '%test%'"
@@ -150,6 +163,6 @@ class TestNormalizeSqlForDbParity:
             executor.execute_query_many("buscar", "mariadb", {})
 
             executed_sql = mock_cursor.execute.call_args[0][0]
-            assert "%%test%%" in executed_sql
+            assert "'%test%'" in executed_sql
         finally:
             registry_path.unlink()

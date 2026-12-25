@@ -144,6 +144,7 @@ class SqlDiffReporter:
         self._column_sql = ColumnSql(self._sql, self._src)
         self._definition_sql = DefinitionSql(self._sql, self._src)
         self._dropped_fks: set[tuple[str, str]] = set()
+        self._column_lines: dict[str, list[str]] = {}
 
     # ------------------------------------------------------------------
     # Contrato público
@@ -186,6 +187,9 @@ class SqlDiffReporter:
 
         if self._src.source_inspector is not None:
             self._src.prefetch_source([td.table_name for td in diff.table_diffs if self._needs_source(td)])
+
+        # Antes que el resto: lo que dependa de una columna que queda comentada tampoco se ejecuta
+        self._column_lines = {td.table_name: self._column_sql.render_column_diffs(td) for td in modified}
 
         if removed:
             lines.extend(self._section(self._sql.t("sql.section.dropped")))
@@ -335,20 +339,33 @@ class SqlDiffReporter:
             drops = [
                 self._drop_fk_sql(td.table_name, fk)
                 for fk in td.fk_diffs
-                if fk.status != "added" and (td.table_name.lower(), fk.fk_name.lower()) not in self._dropped_fks
+                if self._has_fk_to_drop(td.table_name, fk) and not self._fk_uses_unread(td.table_name, fk)
             ]
             lines.extend(self._table_block(td, [("section.foreign_keys", drops)]))
         for td in tables:
             lines.extend(self._render_modified_table(td))
         for td in tables:
             adds = [
-                line
-                for fk in td.fk_diffs
-                if fk.status != "removed"
-                for line in self._table_sql.add_fk_sql(td.table_name, fk)
+                line for fk in td.fk_diffs if fk.status != "removed" for line in self._add_fk_lines(td.table_name, fk)
             ]
             lines.extend(self._table_block(td, [("section.foreign_keys", adds)]))
         return lines
+
+    def _has_fk_to_drop(self, table: str, fk: ForeignKeyDiff) -> bool:
+        return fk.status != "added" and (table.lower(), fk.fk_name.lower()) not in self._dropped_fks
+
+    def _fk_uses_unread(self, table: str, fk: ForeignKeyDiff) -> bool:
+        return fk.status != "removed" and self._sql.fk_uses_unread(
+            table, fk.source_columns, fk.source_referred_table, fk.source_referred_columns
+        )
+
+    def _add_fk_lines(self, table: str, fk: ForeignKeyDiff) -> list[str]:
+        """``ADD`` de la clave; si usa algo que ha quedado comentado, también comentada y con su ``DROP`` si no se hizo."""
+        add = self._table_sql.add_fk_sql(table, fk)
+        if not self._fk_uses_unread(table, fk):
+            return add
+        drop = [self._sql.alter_table_sql(table, self._sql.drop_fk_clause(fk.fk_name))]
+        return self._sql.comment_dependent(table, [*(drop if self._has_fk_to_drop(table, fk) else []), *add])
 
     def _table_block(self, td: TableDiff, sections: list[tuple[str, list[str]]]) -> list[str]:
         """``-- Tabla: x`` y sus apartados con contenido; nada si no hay ninguno."""
@@ -362,18 +379,24 @@ class SqlDiffReporter:
         table = td.table_name
         kept_indexes = [i for i in td.index_diffs if i.status == "removed" or self._table_sql.index_statement(i, table)]
         manual_indexes = [i for i in td.index_diffs if i not in kept_indexes]
+        dependent = [i for i in kept_indexes if i.status != "removed" and self._table_sql.index_uses_unread(i, table)]
+        kept_indexes = [i for i in kept_indexes if i not in dependent]
         drop_indexes = [self._sql.drop_index_sql(i, table) for i in kept_indexes if i.status != "added"]
         create_indexes = [
             f"{self._table_sql.index_statement(i, table)};" for i in kept_indexes if i.status != "removed"
         ]
         create_indexes += [line for i in manual_indexes for line in self._table_sql.manual_index(i, table)]
+        for i in dependent:
+            drop = [self._sql.drop_index_sql(i, table)] if i.status != "added" else []
+            create = f"{self._table_sql.index_statement(i, table)};"
+            create_indexes += self._sql.comment_dependent(table, [*drop, create])
         drop_checks, add_checks = self._table_sql.render_constraint_diffs(td)
         return self._table_block(
             td,
             [
                 ("section.indexes", drop_indexes),
                 ("section.constraints", drop_checks),
-                ("section.columns", self._column_sql.render_column_diffs(td)),
+                ("section.columns", self._column_lines[table]),
                 ("section.constraints", add_checks),
                 ("section.indexes", create_indexes),
                 ("section.comments", self._table_sql.render_comment_diffs(td)),

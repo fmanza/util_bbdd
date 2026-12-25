@@ -16,9 +16,14 @@ from typing import Any
 import pytest
 
 from util_bbdd.comparar.models import SchemaDiff
+from util_bbdd.doc.application.use_cases.catalog_rows import CatalogRows
 from util_bbdd.doc.database_documentation import DatabaseDocumentation
+from util_bbdd.doc.infrastructure.renderers.markdown._catalog import CatalogEntry
+from util_bbdd.doc.infrastructure.renderers.markdown._changes import Changes, PreviousCatalog, build_changes
+from util_bbdd.doc.infrastructure.renderers.markdown._front_matter import ObjectRecords, sha256_text
 from util_bbdd.exceptions import DocumentationConfigError
 from util_bbdd.managers import SyncDatabaseManager
+from util_bbdd.metadata.model import UNKNOWN_EXPRESSION, Kind, RoutineMeta, SchemaSnapshot
 
 pytestmark = pytest.mark.unit
 
@@ -188,6 +193,145 @@ def test_invalid_previous_fails_when_building(
             formatos=["markdown"],
         )
     assert not (tmp_path / "out").exists()
+
+
+def _routine_records(*routines: tuple[str, str, str]) -> list[dict[str, Any]]:
+    """Registros de ``catalog.json`` de unas funciones ``(nombre, firma, definición)`` de PostgreSQL."""
+    metas = tuple(RoutineMeta(name, "FUNCTION", signature, definition=text) for name, signature, text in routines)
+    snapshot = SchemaSnapshot("postgresql", "public", {Kind.ROUTINES: metas, Kind.FOREIGN_KEYS: (), Kind.VIEWS: ()})
+    records = ObjectRecords(snapshot)
+    return [records.routine(*row) for row in CatalogRows(lambda kinds: snapshot).routines()]
+
+
+def _routine_changes(before: list[dict[str, Any]], after: list[dict[str, Any]]) -> Changes:
+    selection = {"functions": True}
+    catalog = {"engine": "postgresql", "schema": "public", "selection": selection, "objects": before}
+    return build_changes(
+        PreviousCatalog(catalog, "sha256:0"),
+        [CatalogEntry(record, "routines/f.md") for record in after],
+        engine="postgresql",
+        schema="public",
+        database="db",
+        selection=selection,
+    )
+
+
+OVERLOADS = (("f", "a integer", "SELECT 1"), ("f", "a text", "SELECT 2"))
+
+
+def test_each_overload_has_its_own_record() -> None:
+    """DC-2: la página se llama ``f(a integer)``, pero el registro se buscaba por ``f`` y salía vacío."""
+    records = _routine_records(*OVERLOADS, ("sola", "a integer", "SELECT 3"))
+
+    assert [(r["name"], r["signatures"]) for r in records] == [
+        ("f(a integer)", ["a integer"]),
+        ("f(a text)", ["a text"]),
+        ("sola", ["a integer"]),
+    ]
+    assert all(r["definition_hash"] for r in records)
+
+
+def test_a_changed_overload_is_the_only_one_reported() -> None:
+    changes = _routine_changes(
+        _routine_records(*OVERLOADS), _routine_records(("f", "a integer", "SELECT 9"), OVERLOADS[1])
+    )
+
+    assert [(r.routine_name, r.status) for r in changes.diff.routine_diffs] == [("f(a integer)", "modified")]
+    assert changes.notices == []
+
+
+def test_routines_that_differ_in_case_are_not_mixed() -> None:
+    """``"F"`` y ``f`` son funciones distintas en PostgreSQL: el cambio de una no es de la otra."""
+    before = _routine_records(("F", "a integer", "SELECT 1"), ("f", "a integer", "SELECT 2"))
+    after = _routine_records(("F", "a integer", "SELECT 1"), ("f", "a integer", "SELECT 9"))
+
+    assert [r["signatures"] for r in before] == [["a integer"], ["a integer"]]
+    assert [r.routine_name for r in _routine_changes(before, after).diff.routine_diffs] == ["f"]
+
+
+@pytest.mark.parametrize("signatures", [[], ["a integer", "a text"]], ids=["sobrecarga", "mayúsculas"])
+def test_routines_of_an_old_catalog_without_their_own_data_are_not_compared(signatures: list[str]) -> None:
+    """Hasta la 10.3.0, esos registros iban vacíos o mezclados: su hash distinto no significa que hayan cambiado."""
+    after = _routine_records(*OVERLOADS)
+    old = {**after[0], "signatures": signatures, "definition_hash": None, "hash": "sha256:viejo"}
+
+    changes = _routine_changes([old, {**after[1], "hash": "sha256:otro"}], after)
+
+    assert [r.routine_name for r in changes.diff.routine_diffs] == ["f(a text)"]
+    assert [(n.code, n.object_name) for n in changes.diff.not_compared] == [("DEFINITION_UNAVAILABLE", "f(a integer)")]
+    assert len(changes.notices) == 1
+    assert "f(a integer)" in changes.notices[0]
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "changed", "unread"),
+    [
+        (None, UNKNOWN_EXPRESSION, [], ["t.c"]),  # hasta la 10.3.0, sin permiso se guardaba como si no hubiera
+        ("((1))", UNKNOWN_EXPRESSION, [], ["t.c"]),
+        (UNKNOWN_EXPRESSION, "((1))", [], ["t.c"]),
+        (UNKNOWN_EXPRESSION, UNKNOWN_EXPRESSION, [], []),
+        (None, "((1))", ["default"], []),
+    ],
+)
+def test_defaults_that_could_not_be_read_are_not_changes(
+    before: str | None, after: str, changed: list[str], unread: list[str]
+) -> None:
+    """META-1: SQL Server sin ``VIEW DEFINITION`` en una de las dos generaciones."""
+
+    def record(default: str | None) -> dict[str, Any]:
+        column = {"name": "c", "ordinal": 1, "type": "int", "nullable": True, "default": default}
+        return {"kind": "table", "name": "t", "columns": [column], "hash": f"sha256:{default}"}
+
+    selection = {"tables": True}
+    old = {"engine": "sqlserver", "schema": "dbo", "selection": selection, "objects": [record(before)]}
+    changes = build_changes(
+        PreviousCatalog(old, "sha256:x"),
+        [CatalogEntry(record(after), "tables/t.md")],
+        engine="sqlserver",
+        schema="dbo",
+        database="db",
+        selection=selection,
+    )
+
+    assert [c.attribute for table in changes.diff.table_diffs for c in table.column_diffs] == changed
+    assert [n.object_name for n in changes.diff.not_compared] == unread
+    assert len(changes.notices) == len(unread)
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "column", "modified"),
+    [(None, "h", "c", False), ("h", None, "c", False), ("h", "g", "c", True), (None, "h", "d", True)],
+)
+def test_definitions_that_could_not_be_read_are_not_changes(
+    before: str | None, after: str | None, column: str, modified: bool
+) -> None:
+    """Conceder ``VIEW DEFINITION`` entre dos generaciones no modifica las vistas ni las rutinas."""
+
+    def records(definition: str | None, column: str) -> list[dict[str, Any]]:
+        fields = {"columns": [{"name": column}], "definition_hash": definition, "hash": f"{definition}{column}"}
+        # La rutina sin definición guarda el hash de un texto vacío
+        routine = {**fields, "definition_hash": definition or sha256_text(""), "signatures": ["()"]}
+        return [
+            {"kind": "view", "name": "v", **fields},
+            {"kind": "procedure", "name": "p", **routine},
+            {"kind": "package", "name": "k", **routine},
+        ]
+
+    selection = {"views": True, "procedures": True}
+    old = {"engine": "sqlserver", "schema": "dbo", "selection": selection, "objects": records(before, "c")}
+    changes = build_changes(
+        PreviousCatalog(old, "sha256:x"),
+        [CatalogEntry(record, "x.md") for record in records(after, column)],
+        engine="sqlserver",
+        schema="dbo",
+        database="db",
+        selection=selection,
+    )
+
+    found = [d.view_name for d in changes.diff.view_diffs] + [d.routine_name for d in changes.diff.routine_diffs]
+    assert found + [name for name, *_ in changes.other_routines] == (["v", "p", "k"] if modified else [])
+    assert sorted(n.object_name for n in changes.diff.not_compared) == ([] if modified else ["k", "p", "v"])
+    assert len(changes.notices) == (0 if modified else 1)
 
 
 def test_without_previous_there_are_no_changes_files(sqlite_db: Path, tmp_path: Path) -> None:

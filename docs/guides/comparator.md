@@ -68,8 +68,12 @@ for nota in diff.not_compared:
 | `EXPRESSIONS_OTHER_ENGINE` | Motores distintos: de los `CHECK`, columnas calculadas e índices con expresiones solo se mira si existen |
 | `EXPRESSIONS_OTHER_VERSION` | Versiones distintas del mismo motor: la diferencia puede ser solo de escritura; el script no la aplica |
 | `DETAILS_UNAVAILABLE` | No se ha podido leer parte del catálogo en algún lado (permisos): se compara lo que da la lectura básica |
-| `DEFINITION_UNAVAILABLE` | Ningún lado da la definición de una vista, rutina o columna calculada |
+| `DEFINITION_UNAVAILABLE` | Está en los dos lados, pero en al menos uno no se puede leer su definición: vista, rutina, columna calculada y, desde 10.4.0, `DEFAULT`, `CHECK` y condición de un índice de SQL Server. Pasa sin permiso `VIEW DEFINITION`: concédelo en los dos lados para comparar todo |
 | `ROUTINES_UNAVAILABLE` | El motor no lista rutinas o no se han podido leer |
+
+Lo que no se ha podido leer sale en el script como `<expresión>`, en sentencias comentadas que hay que completar a mano. Con
+ellas se comentan las que las necesitan (un índice, un `CHECK`, una clave foránea, otra columna calculada, una vista o una rutina): el script no los quita si no
+puede volver a crearlos. Lo que solo está en el destino sí se quita, como siempre.
 
 ### Paso 4 — Generar reportes
 

@@ -51,7 +51,7 @@ flowchart TD
 | `queries_file` | `Path \| None` | Ruta al JSON de queries (`{"<db_type>": {"<nombre>": "<SQL>"}}`) | `None` usa `data/sql_queries.json` del paquete, que no trae consultas: sin `queries_file`, toda query por nombre da `QueryNotFoundError` |
 | `db_type` | `str` | Motor para resolver queries | Se normaliza a minúsculas |
 | `query_name` | `str` | Nombre de la query en el JSON | Snake_case; sensible al casing del JSON |
-| `params` | `dict[str, Any] \| None` | Parámetros del template: los campos `{nombre}` se interpolan; los `:nombre` (o `%(nombre)s`) van por *bind* al ejecutar | `None` equivale a `{}`. Desde 4.6.0 todo valor interpolado con `{nombre}` debe ser un identificador (letras, dígitos, `_`, `$`, `#`, `@`) o un número; si no, `QueryValidationError`. Los valores de datos (texto, fechas, rutas) van como `:nombre` |
+| `params` | `dict[str, Any] \| None` | Parámetros del template: los campos `{nombre}` se interpolan; los `:nombre` (o `%(nombre)s`) van por *bind* al ejecutar | `None` equivale a `{}`. Desde 4.6.0 todo valor interpolado con `{nombre}` debe ser un identificador (letras, dígitos, `_`, `$`, `#`, `@`) o un número; si no, `QueryValidationError`. Los valores de datos (texto, fechas, rutas) van como `:nombre`. Un `%` literal se escribe tal cual, también en MySQL y MariaDB: `DATE_FORMAT(d, '%Y-%m')` (hasta la 10.3.0, MariaDB devolvía `%Y-%m`) |
 
 ### Contrato de salida
 

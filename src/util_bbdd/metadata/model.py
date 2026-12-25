@@ -71,7 +71,8 @@ class KindNotLoadedError(MetadataError):
     """Se pidió al snapshot un tipo de objeto que no se cargó (``snapshot(kinds=...)``)."""
 
 
-#: Lo que devuelve un catálogo que sabe que hay una expresión pero no su texto (SQLite: índices parciales y calculadas).
+#: Lo que devuelve un catálogo que sabe que hay una expresión pero no su texto. SQLite: índices parciales y calculadas.
+#: SQL Server sin permiso ``VIEW DEFINITION``: DEFAULT, calculadas, CHECK e índices filtrados.
 UNKNOWN_EXPRESSION: str = "<expresión>"
 
 

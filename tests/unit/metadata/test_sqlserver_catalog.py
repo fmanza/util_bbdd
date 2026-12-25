@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import re
+
 import pytest
 
 from util_bbdd.metadata._paramstyle import placeholders, to_driver
 from util_bbdd.metadata.catalog_registry import get_catalog_dialect
 from util_bbdd.metadata.contracts import CatalogDialect
 from util_bbdd.metadata.model import ALL_KINDS, Kind, RoutineKey
+from util_bbdd.metadata.reflection import _mssql_columns_sql
 from util_bbdd.metadata.sqlserver.catalog import SQLServerCatalog
+from util_bbdd.metadata.sqlserver.tables import fetch_index_details_for_schema_sql
 
 SS = SQLServerCatalog()
 
@@ -106,3 +110,27 @@ def test_alias_type_is_sized_by_its_system_type() -> None:
     row = ("t", "c", 1, "code", "varchar", 10, 0, 0, False, None, None, None, False, None)
     col = SS.parse(Kind.COLUMNS, [row], "dbo")[0]
     assert (col.data_type, col.base_type, col.length) == ("code", "varchar", 10)
+
+
+@pytest.mark.parametrize("type_name", ["geography", "geometry", "hierarchyid"])
+def test_clr_types_have_their_own_name_as_base_type(type_name: str) -> None:
+    """META-10: no tienen tipo de sistema (``TYPE_NAME`` da ``NULL``) y salían con ``base_type="None"``."""
+    row = ("t", "c", 1, type_name, None, -1, 0, 0, True, None, None, None, False, None)
+    col = SS.parse(Kind.COLUMNS, [row], "dbo")[0]
+    assert (col.data_type, col.base_type, col.length) == (type_name, type_name, None)
+
+
+def test_no_query_reads_a_definition_that_may_be_null() -> None:
+    """META-1: sin ``VIEW DEFINITION``, ``definition`` es ``NULL`` aunque el objeto exista: siempre con la marca."""
+    queries = {
+        kind: SS.query(kind, filtered=False) for kind in (Kind.COLUMNS, Kind.CHECKS, Kind.INDEXES, Kind.TABLE_DDL)
+    }
+    sources = [query.sql for query in queries.values() if query] + [
+        _mssql_columns_sql(),
+        fetch_index_details_for_schema_sql(),
+    ]
+    assert len(sources) == 6
+    for sql in sources:
+        reads = re.findall(r"(\w+\()?\b\w+\.(?:filter_)?definition\b(, N'<expresión>')?", sql)
+        assert reads
+        assert set(reads) == {("ISNULL(", ", N'<expresión>'")}, sql

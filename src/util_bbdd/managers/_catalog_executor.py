@@ -133,6 +133,13 @@ def _materialize(value: Any) -> Any:
     return value
 
 
+async def _amaterialize(value: Any) -> Any:
+    """Como :func:`_materialize`; en modo async, ``read()`` del LOB devuelve una corrutina."""
+    if _is_oracle_lob(value):
+        return await maybe_await(value.read())
+    return value
+
+
 logger: logging.Logger = logging.getLogger(__name__)
 
 
@@ -404,9 +411,9 @@ class AsyncManagerCatalogExecutor:
                 try:
                     await _cursor_execute(cursor, driver_sql, args)
                     rows = await maybe_await(cursor.fetchall())
+                    result = [tuple([await _amaterialize(v) for v in row]) for row in rows]
                 finally:
                     await maybe_await(cursor.close())
-                result = [tuple(_materialize(v) for v in row) for row in rows]
                 if idle_before:  # H1, ver ManagerCatalogExecutor.fetch_all
                     await _arollback(connection)
                 return result

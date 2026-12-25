@@ -81,6 +81,8 @@ por su nombre:
 |---|---|
 | Tabla, vista o routine inexistente | Lista vacía, `None` o `""` según el método (no lanza) |
 | Fallo de conexión o de permisos al leer el catálogo | Desde un manager: `MetadataError` (tras los reintentos), con el error del driver en `__cause__`. Desde `CatalogSource.from_engine`: el error de SQLAlchemy |
+| SQL Server sin permiso `VIEW DEFINITION` (p. ej. un usuario `db_datareader`) | Los DEFAULT, las columnas calculadas, los CHECK y la condición de los índices filtrados salen como `<expresión>` (`util_bbdd.metadata.model.UNKNOWN_EXPRESSION`): existen, pero no se puede leer su texto. También salen en `get_ddl()`, y esa sentencia no se puede ejecutar sin completarla. Las vistas, y las rutinas que el usuario puede ver, salen sin definición. Solución: `GRANT VIEW DEFINITION ON SCHEMA::dbo TO usuario` |
+| DEFAULT enlazado con `sp_bindefault` en SQL Server | Sale como `<expresión>` con cualquier usuario |
 | Snapshot sin un `Kind` pedido | `KindNotLoadedError` (solo si se usa `SchemaSnapshot` a mano con `kinds=` parciales) |
 
 ### Lectura por lotes fuera de un manager: `CatalogSource`
