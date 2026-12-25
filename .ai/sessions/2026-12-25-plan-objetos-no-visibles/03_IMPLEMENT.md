@@ -1,6 +1,6 @@
 # IMPLEMENT
 
-Rama `claude/gifted-mcnulty-4eadfd` sobre `develop` 7243cee2 (10.4.0). El usuario aprobó el plan con las cuatro decisiones recomendadas.
+Rama `fix/objetos-no-visibles-10-5-0` sobre `develop` 7243cee2 (10.4.0). El usuario aprobó el plan con las cuatro decisiones recomendadas.
 
 | Parte | Contenido |
 |---|---|

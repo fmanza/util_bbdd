@@ -1,9 +1,9 @@
 # TRAZABILIDAD
 
 - id: 2026-12-25-plan-objetos-no-visibles
-- rama: `claude/gifted-mcnulty-4eadfd`, desde 7243cee2 (10.4.0)
+- rama: `fix/objetos-no-visibles-10-5-0`, desde `7243cee2` (10.4.0; PR #73)
 - skill: hotfix
-- fase: AUDIT_CODE. Falta publicar la 10.5.0
+- fase: VERSION (10.5.0)
 
 ## Resumen de lo ejecutado
 
@@ -38,4 +38,4 @@
 
 ## Veredicto
 
-GO. Pendiente: que el usuario autorice publicar.
+GO. El usuario autorizó publicar el 2026-12-25.
