@@ -31,11 +31,12 @@ def _folded(columns: Iterable[str]) -> frozenset[str]:
 
 
 def _internal_fks(tables: Sequence[CanonicalTable]) -> Iterator[tuple[CanonicalFK, CanonicalTable]]:
-    """Cada FK hacia una tabla del plan, con esa tabla."""
+    """Cada FK hacia una tabla del plan, con esa tabla: la del nombre exacto si hay otra que solo difiere en mayúsculas."""
+    exact = {table.name: table for table in tables}
     by_name = {table.name.upper(): table for table in tables}
     for table in tables:
         for fk in table.foreign_keys:
-            target = None if fk.is_external else by_name.get(fk.ref_table.upper())
+            target = None if fk.is_external else exact.get(fk.ref_table) or by_name.get(fk.ref_table.upper())
             if target is not None:
                 yield fk, target
 

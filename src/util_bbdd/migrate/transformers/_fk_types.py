@@ -156,11 +156,12 @@ def check_fk_targets(tables: list[CanonicalTable], source_engine: str, target_en
     if source_engine not in ("mysql", "mariadb") or target_engine == "mariadb":
         return
     index = _index(tables)
+    exact = {table.name: table for table in tables}  # en el origen puede haber dos que solo difieran en mayúsculas
     for table in tables:
         for fk in table.foreign_keys:
             if fk.is_external or fk.ref_table.lower() not in index:
                 continue
-            target = index[fk.ref_table.lower()][0]
+            target = exact.get(fk.ref_table) or index[fk.ref_table.lower()][0]
             if fk_target_is_unique(fk, target):
                 continue
             table.warnings.append(

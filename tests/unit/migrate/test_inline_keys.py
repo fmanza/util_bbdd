@@ -154,6 +154,15 @@ def test_composite_fk_follows_the_key_order_where_the_target_needs_it(emitter: A
     assert (fk.columns, fk.ref_columns) == (["y", "x"], ["b", "a"])  # el plan no cambia
 
 
+def test_tables_that_only_differ_in_case() -> None:
+    parents = [_table(name, "id cod", indexes=[_index(f"uq_{name}", "cod")]) for name in ("p", "P")]
+    child = _table("h", "id cod", fks=[_fk("fk_h", "cod", "p", "cod")])
+    [create] = [
+        s for s in PostgreSQLDDLEmitter().emit_statements([*parents, child]) if s.startswith('CREATE TABLE "p"')
+    ]
+    assert 'CONSTRAINT "uq_p" UNIQUE' in create
+
+
 def test_partial_and_skipped_indexes_are_not_keys() -> None:
     parent = _table(
         "p", "id cod", indexes=[_index("u1", "cod", predicate="cod > 0"), _index("u2", "cod", skipped=True)]
