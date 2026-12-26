@@ -136,6 +136,11 @@ def _register_view(tree: Any, view: CanonicalView, schema: MappingSchema, dialec
     schema.add_table(table, columns, normalize=False)
 
 
+def _is_local(table: Any, source_schema: str) -> bool:
+    """Sin schema o con el que se migra. ``bd..tabla`` de SQL Server es de otra base."""
+    return table.db.lower() == source_schema if table.db else not table.catalog
+
+
 def _external_tables(tree: exp.Expr, ctx: ViewTranspileContext) -> list[str]:
     """Tablas referenciadas de otro schema o que no están en el plan (se dejan como están)."""
     external: list[str] = []
@@ -145,8 +150,7 @@ def _external_tables(tree: exp.Expr, ctx: ViewTranspileContext) -> list[str]:
         name = table.name.lower()
         if name in ctes or name == "dual":
             continue
-        db = table.args.get("db")
-        if (db is not None and db.name.lower() != source_schema) or name not in ctx.object_names:
+        if not _is_local(table, source_schema) or name not in ctx.object_names:
             external.append(table.sql())
     return external
 
@@ -175,8 +179,7 @@ def _apply_table_names(tree: exp.Expr, ctx: ViewTranspileContext, source_schema:
     table_idents: set[int] = set()
     cte_references = {id(table) for table in tree.find_all(exp.Table) if cte_of(table) is not None}
     for table in tree.find_all(exp.Table):
-        db = table.args.get("db")
-        if db is None or db.name.lower() == source_schema:
+        if _is_local(table, source_schema):
             table.set("db", None)
             table.set("catalog", None)
         ident = table.this

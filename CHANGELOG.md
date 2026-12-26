@@ -82,8 +82,9 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
   `CYCLE`, quedan sin reescribir.
 - **`migrate`, vistas con una CTE que se llama igual que una tabla**: en PostgreSQL podían leer la tabla en lugar de la CTE. Hacia SQL
   Server y Oracle quedan sin reescribir.
-- **`migrate`, vistas con `AT TIME ZONE` sobre la fecha actual, entre SQL Server y otro motor**: daban la hora local del servidor como si
-  fuera de la zona pedida. Quedan sin reescribir.
+- **`migrate`, vistas con `AT TIME ZONE`**: con la fecha actual, entre SQL Server y otro motor, y con una fecha sin zona en algunos casos,
+  daban otra hora. Quedan sin reescribir.
+- **`migrate` desde SQL Server**: una vista que lee `base..tabla` detenía `plan()`.
 - **`migrate`, vistas de SQL Server hacia PostgreSQL**: un `BIT` convertido a texto daba `true` o `t` en lugar de `1`.
 - **`migrate` no creaba las tablas con una clave foránea hacia una clave `UNIQUE`**, en ningún destino, ni las que nombran las columnas de
   una clave compuesta en otro orden (MySQL, MariaDB y SQL Server).

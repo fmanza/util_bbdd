@@ -151,18 +151,24 @@ def whole_floors(tree: Any) -> None:
 
 
 def time_zones(tree: Any, source: str, target: str) -> None:
-    """``AT TIME ZONE`` entre SQL Server y los demás: ``GETDATE()`` no lleva zona y la fecha actual de PostgreSQL, sí.
+    """``AT TIME ZONE`` con otra hora en el destino.
 
-    Tampoco coincide quitarle la zona al resultado: SQL Server conserva la hora; PostgreSQL la pasa a la de la sesión.
+    ``GETDATE()`` no lleva zona, y la fecha actual de PostgreSQL y Oracle, sí. Oracle pone a una fecha sin zona la de la
+    sesión, no la que se pide. Si a la fecha con su zona recién puesta se le aplica una conversión o una función,
+    PostgreSQL usa la zona de la sesión y SQL Server la pedida.
     """
-    if (source == "sqlserver") == (target == "sqlserver"):
-        return
+    engines = {source, target}
     for node in tree.find_all(exp.AtTimeZone):
-        parent = node.parent
+        moment, parent = unwrap(node.this), node.parent
         while isinstance(parent, exp.Paren):
             parent = parent.parent
-        if isinstance(unwrap(node.this), exp.CurrentTimestamp) or (
-            source == "sqlserver" and isinstance(parent, exp.Cast)
+        current = moment.find(exp.CurrentTimestamp) is not None
+        naive = is_temporal(moment) and not current and not isinstance(moment, exp.AtTimeZone)
+        zoned_cast = isinstance(parent, exp.Cast) and parent.to.this in (_Type.TIMESTAMPTZ, _Type.TIMESTAMPLTZ)
+        if (
+            (current and "sqlserver" in engines)
+            or (naive and ("oracle" in engines or isinstance(parent, exp.Func)))
+            or (zoned_cast and "postgresql" in engines)
         ):
             raise NotTranslatable("la zona horaria de AT TIME ZONE")
 
