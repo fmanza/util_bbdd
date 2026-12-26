@@ -27,6 +27,9 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
   `VIEW_NOT_REWRITTEN` y el motivo. Antes se entregaba como reescrita aunque diera otros datos. Pasa con `ROWNUM` junto a agregados,
   `TOP n PERCENT`, `WITH TIES`, `CONVERT` con estilo, `TRY_CAST`, algunos decimales convertidos a texto y las demás funciones, conversiones y
   formatos de fecha que enumera la documentación de vistas. La vista copiada puede fallar al crearse: revisa esos avisos antes de ejecutar el plan.
+- **`migrate`, funciones de las vistas**: tampoco se reescribe una vista con `ROUND` de un `FLOAT`, `SUBSTR` o `INSTR` con la posición en una
+  columna, la longitud en bytes con SQL Server, una zona horaria que no sea UTC con SQL Server o una función que no existe en
+  el destino (`LPAD` en SQL Server, `REGEXP_COUNT` en MySQL). El aviso dice cuál es. Antes la vista fallaba al crearse o daba otros datos.
 - **`migrate`, claves**: la clave `UNIQUE` a la que apunta una clave foránea se crea dentro de su `CREATE TABLE`, no como índice.
 - **`migrate`, planes guardados con `to_dict()`**: vuelve a planificar. Un plan de una versión anterior con alguna de esas claves ya no se
   carga (`MigrationPlanValidationError`), y uno que sí se carga conserva sus vistas tal como las tradujo aquella versión.
@@ -77,7 +80,17 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
     - números y fechas concatenados con un texto hacia SQL Server, donde `+` los sumaba, o hacia y desde Oracle;
     - `to_char` de PostgreSQL, que podía escribir la máscara en lugar de la fecha;
     - `SELECT *` de SQL Server sobre una tabla con `hierarchyid` o un tipo propio, que perdía esas columnas;
-    - `NOT ILIKE` de PostgreSQL hacia SQL Server, que perdía el `NOT` y daba las filas contrarias.
+    - `NOT ILIKE` de PostgreSQL hacia SQL Server, que perdía el `NOT` y daba las filas contrarias;
+    - `AVG` de un entero, desde o hacia SQL Server, que ganaba o perdía los decimales;
+    - `GREATEST` y `LEAST` con algún `NULL`, y las concatenaciones con `NULL` desde o hacia Oracle;
+    - `LENGTH` de MySQL con acentos, `LEN` de SQL Server con espacios al final, y `ROUND(x, n, 1)` de SQL Server, que redondeaba en vez de
+      truncar;
+    - `LIKE 'a\_%'` de PostgreSQL y MySQL en SQL Server y Oracle, y `LIKE '%[_]%'` de SQL Server en los demás;
+    - `CAST(x AS CHAR)` de MySQL en PostgreSQL, que dejaba un solo carácter, y las longitudes y concatenaciones con un `CHAR(n)`;
+    - los textos con caracteres de otros alfabetos en SQL Server, y `STDDEV` de Oracle con una sola fila, que da 0;
+    - `SUBSTR`, `LEFT` y `RIGHT` con una posición o una longitud 0 o negativa, e `INSTR` de Oracle con cuatro argumentos.
+- **`migrate`, vistas con `BIT` o booleanos**: `flag = 1` e `ISNULL(flag, 0)` de SQL Server fallaban al crearse en PostgreSQL. También
+  `WHERE flag` y `bool_or` de PostgreSQL en SQL Server, y `SUM(a > 0)` y las columnas `BIT(1)` de MySQL en los demás.
 - **`migrate`, vistas con una CTE recursiva**: las de SQL Server y Oracle fallaban al crearse en PostgreSQL, MySQL y MariaDB, que piden
   `RECURSIVE`, y todas en Oracle, que pide la lista de columnas. Con `UNION` sin `ALL` hacia Oracle o SQL Server, o con `SEARCH` o
   `CYCLE`, quedan sin reescribir.
