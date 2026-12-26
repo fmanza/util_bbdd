@@ -668,7 +668,7 @@ VALUE_VIEWS = {  # las que tienen equivalente en los cuatro destinos
         "SELECT id, r FROM c",
     },
 }
-# Sin equivalente comprobado en ningún destino de otra familia: se copian con su aviso.
+# Sin equivalente comprobado en los destinos de otra familia (salvo la de PostgreSQL en Oracle): se copian con su aviso.
 VALUE_NOT_REWRITTEN = {
     "postgresql": "SELECT id, fin - ini AS r FROM {t}",
     "sqlserver": "SELECT TOP 40 PERCENT id, sal AS r FROM {t} ORDER BY id",
@@ -726,19 +726,26 @@ def test_dates_limits_and_casts_keep_their_value(source: str, target: str) -> No
         copied = views.pop("zzvw_copiada", None)
         plan.views = list(views.values())
         assert (copied is not None) == (source in VALUE_NOT_REWRITTEN)
+        if copied is not None and (source, target) == ("postgresql", "oracle"):  # allí también da un intervalo
+            views["zzvw_copiada"], copied = copied, None
+            plan.views = list(views.values())
         if copied is not None:
             assert "VIEW_NOT_REWRITTEN" in {w.code for w in copied.warnings}, copied.query
         for view in plan.views:
             assert "VIEW_REWRITTEN" in {w.code for w in view.warnings}, view.warnings[0].message
 
         plan.execute(dst_engine)
-        assert [fk["name"].lower() for fk in inspect(dst_engine).get_foreign_keys(
-            "zzvw_h", schema=DST if target == "postgresql" else None)] == ["zzvw_fk"]  # fmt: skip
+        names = {t.original_name.lower(): t.name.lower() if target == "oracle" else t.name for t in plan.tables}
+        foreign_keys = inspect(dst_engine).get_foreign_keys(
+            names["zzvw_h"], schema=DST if target == "postgresql" else None
+        )
+        assert [fk["name"].lower() for fk in foreign_keys] == ["zzvw_fk"]
 
         src_table = Table(VALUES, MetaData(), autoload_with=src_engine)
-        dst_table = Table(VALUES, MetaData(), autoload_with=dst_engine)
+        dst_table = Table(names[VALUES], MetaData(), autoload_with=dst_engine)
+        columns = [column.name for column in dst_table.columns]
         with src_engine.connect() as conn:
-            rows = [dict(row._mapping) for row in conn.execute(select(src_table))]
+            rows = [dict(zip(columns, row, strict=True)) for row in conn.execute(select(src_table))]
         with dst_engine.begin() as conn:
             conn.execute(dst_table.insert(), rows)
 
