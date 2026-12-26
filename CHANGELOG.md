@@ -77,6 +77,8 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
     - números y fechas concatenados con un texto hacia SQL Server, donde `+` los sumaba, o hacia y desde Oracle;
     - `to_char` de PostgreSQL, que podía escribir la máscara en lugar de la fecha;
     - `SELECT *` de SQL Server sobre una tabla con `hierarchyid` o un tipo propio, que perdía esas columnas.
+- **`migrate`, vistas con una CTE recursiva**: las de SQL Server y Oracle fallaban al crearse en PostgreSQL, MySQL y MariaDB, que piden
+  `RECURSIVE`, y todas en Oracle, que pide la lista de columnas.
 - **`migrate` no creaba las tablas con una clave foránea hacia una clave `UNIQUE`**, en ningún destino, ni las que nombran las columnas de
   una clave compuesta en otro orden (MySQL, MariaDB y SQL Server).
 - **`migrate` hacia MySQL y MariaDB**: una tabla cuyo `AUTO_INCREMENT` no es la primera columna de la clave primaria daba el error 1075.

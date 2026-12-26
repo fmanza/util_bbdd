@@ -387,6 +387,9 @@ def _source_rewrites(tree: Any, source: str, target: str) -> Any:
         return tree
     if source == "sqlserver":
         _fidelity.tsql_string_plus(tree)
+    _fidelity.recursive_ctes(tree, target)
+    if target == "postgresql":
+        _fidelity.whole_floors(tree)
     _fidelity.current_dates(tree, target)
     _fidelity.row_limits(tree, source, target)
     _fidelity.aggregates(tree, target)

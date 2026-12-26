@@ -91,6 +91,31 @@ def plain_converts(tree: Any) -> None:
             node.to.replace(exp.DataType.build("TEXT"))
 
 
+def recursive_ctes(tree: Any, target: str) -> None:
+    """Una CTE que se nombra a sí misma: PostgreSQL y MySQL piden ``RECURSIVE``; Oracle, la lista de columnas."""
+    for clause in tree.find_all(exp.With):
+        recursive = False
+        for cte in clause.expressions:
+            if all(table.name.lower() != cte.alias.lower() or table.db for table in cte.this.find_all(exp.Table)):
+                continue
+            recursive = True
+            if target == "oracle" and not cte.alias_column_names:
+                anchor = cte.this
+                while isinstance(anchor, (exp.SetOperation, exp.Subquery)):
+                    anchor = anchor.this
+                names = [item.args.get("alias") or item.this for item in anchor.selects]
+                if all(isinstance(name, exp.Identifier) for name in names):
+                    cte.args["alias"].set("columns", [name.copy() for name in names])
+        clause.set("recursive", recursive and target not in ("oracle", "sqlserver"))
+
+
+def whole_floors(tree: Any) -> None:
+    """``FLOOR(entero)`` es el propio entero; en PostgreSQL daría un ``double`` y cambiaría una división entera."""
+    for node in reversed(list(tree.find_all(exp.Ceil, exp.Floor))):
+        if type_of(node) in exp.DataType.INTEGER_TYPES and node.args.get("decimals") is None:
+            node.replace(node.this.copy() if isinstance(node.this, exp.Column) else exp.paren(node.this.copy()))
+
+
 def current_dates(tree: Any, target: str) -> None:
     """La fecha de hoy sin hora: sqlglot da ``GETDATE()`` en SQL Server y ``CURRENT_DATE`` en Oracle, que la llevan."""
     template = {"sqlserver": "CAST(GETDATE() AS DATE)", "oracle": "TRUNC(CURRENT_DATE)"}.get(target)

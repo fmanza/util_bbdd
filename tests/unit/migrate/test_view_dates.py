@@ -118,7 +118,7 @@ def test_operand_of_unknown_type_is_not_taken_as_a_number() -> None:
     ):
         view = transpile_view(_view(sql), _ctx(source, "mysql"))
         assert "una suma o resta sobre un tipo desconocido" in view.warnings[0].message
-    assert _expression("sqlserver", "postgresql", "FLOOR(id) + CEILING(id)") == "floor(id) + ceil(id)"
+    assert _expression("sqlserver", "mysql", "FLOOR(id) + CEILING(id)") == "floor(id) + ceil(id)"
 
 
 @pytest.mark.parametrize(
@@ -145,7 +145,18 @@ def test_recursive_cte_with_unqualified_columns(source: str) -> None:
     )
     view = transpile_view(_view(sql), _ctx(source, "postgresql"))
     assert view.warnings[0].code == "VIEW_REWRITTEN"
+    assert view.query.startswith("WITH RECURSIVE")
     assert "nivel + 1" in view.query.lower()
+
+
+def test_recursive_keyword_and_column_list_by_target() -> None:
+    sql = "WITH {}t AS (SELECT id, 0 AS n FROM e UNION ALL SELECT id, n + 1 FROM t WHERE n < 3) SELECT id, n FROM t"
+    assert transpile_view(_view(sql.format("")), _ctx("sqlserver", "mysql")).query.startswith("WITH RECURSIVE t AS (")
+    oracle = transpile_view(_view(sql.format("RECURSIVE ")), _ctx("postgresql", "oracle")).query
+    assert oracle.upper().startswith("WITH T(ID, N) AS (")
+    assert transpile_view(_view(sql.format("RECURSIVE ")), _ctx("mysql", "sqlserver")).query.startswith("WITH t AS (")
+    plain = "WITH t AS (SELECT id FROM e) SELECT id FROM t"
+    assert transpile_view(_view(plain), _ctx("sqlserver", "mysql")).query.startswith("WITH t AS (")
 
 
 @pytest.mark.parametrize(
@@ -155,6 +166,8 @@ def test_recursive_cte_with_unqualified_columns(source: str) -> None:
         ("oracle", "postgresql", "REGEXP_COUNT(nombre, 'a') / 2", "cast(regexp_count("),  # si no, división entera
         ("oracle", "sqlserver", "LENGTHB(nombre) / 2", "cast(lengthb("),
         ("postgresql", "mysql", "floor(id) / 2", "floor(id) / 2"),
+        ("sqlserver", "postgresql", "FLOOR(id) / 2", "id / 2"),  # allí floor(integer) es double
+        ("oracle", "postgresql", "FLOOR(id) / 2", "cast(id as double precision) / 2"),
         ("sqlserver", "oracle", "FLOOR(id) / 2", "trunc(floor(id) / 2)"),
     ],
 )
