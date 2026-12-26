@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 
+from collections.abc import Callable
 from typing import Any
 
 from .._core.exceptions import ValidationError, carried
@@ -75,6 +76,7 @@ class SyncLifecycleManager:
         connection: Any,
         timeout_seconds: float | None = None,
         force: bool = False,
+        dispose_engine: Callable[[], None] | None = None,
     ) -> None:
         """
         Cierra todos los recursos sync.
@@ -85,6 +87,7 @@ class SyncLifecycleManager:
             connection: Conexión a cerrar (opcional).
             timeout_seconds: Timeout para cierre.
             force: Fuerza cierre inmediato.
+            dispose_engine: Cierra el Engine de SQLAlchemy (opcional).
         """
         SyncConnectionLifecycleManager(self.db_type, self.logger).close_resources(
             pool_connection=pool_connection,
@@ -92,6 +95,7 @@ class SyncLifecycleManager:
             connection=connection,
             timeout_seconds=timeout_seconds,
             force=force,
+            dispose_engine=dispose_engine,
         )
         self.logger.info("✅ Recursos sync cerrados")
 

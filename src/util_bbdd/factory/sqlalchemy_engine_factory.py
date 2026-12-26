@@ -9,7 +9,7 @@ if TYPE_CHECKING:
     from sqlalchemy.engine.base import Engine
 
 from .._core.exceptions import ConnectionError, ValidationError
-from ._pool_policy import engine_pool_kwargs
+from ._pool_policy import engine_pool_kwargs, sqlite_connect_args
 from ._url import get_test_query, render_url, sanitize_conn_str, server_url, sqlite_url
 
 
@@ -20,7 +20,8 @@ class SQLAlchemyEngineFactory:
 
     #: Motores cuyo Engine abre conexiones con :class:`~util_bbdd.connection.factory.ConnectionFactory` (``creator``):
     #: la URL solo elige el dialecto y TLS, charset, ``init_command``, ``dsn``/``sid``… se aplican igual que en los
-    #: managers. SQLite y HSQLDB no tienen nada de eso que aplicar y siguen conectando por URL.
+    #: managers. SQLite y HSQLDB no tienen nada de eso que aplicar y siguen conectando por URL (SQLite, con
+    #: ``sqlite_connect_args``).
     _NATIVE_CREATOR_TYPES: ClassVar[frozenset[str]] = frozenset(
         {"mariadb", "mysql", "oracle", "postgresql", "sqlserver"}
     )
@@ -109,6 +110,8 @@ class SQLAlchemyEngineFactory:
             creator = SQLAlchemyEngineFactory._native_creator(db_type, conn_params, database, sql_server_driver)
             if creator is not None:
                 pool_kwargs["creator"] = creator
+            if db_type == "sqlite":
+                pool_kwargs["connect_args"] = sqlite_connect_args(conn_params)
             engine: Engine = create_engine(conn_str, **pool_kwargs)
 
             # Verificar que la conexión funciona con query apropiada por motor

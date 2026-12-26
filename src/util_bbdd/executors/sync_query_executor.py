@@ -28,6 +28,7 @@ from ._read_only import (
     validate_max_rows,
 )
 from ._shared import QueryExecutorSharedMixin
+from ._transaction import PENDING_CHANGES_CODE, reject_pending_changes
 
 # ``%`` literales en SQL para drivers pyformat (PyMySQL/aiomysql): todo ``%`` que no sea marcador (``%(nombre)s``) ni esté
 # ya escapado (``%%``) se duplica. ``%s`` no es marcador: los parámetros van por nombre (``DATE_FORMAT(d, '%H:%i:%s')``).
@@ -389,6 +390,7 @@ class SyncQueryExecutor(QueryExecutorSharedMixin):
         if read_only and server_timeout:
             prelude += server_timeout_statements(db_type, timeout)
             epilogue += server_timeout_restore(db_type, timeout)
+        started = False
 
         try:
             self._raise_if_timed_out(deadline, timeout_msg)
@@ -396,6 +398,8 @@ class SyncQueryExecutor(QueryExecutorSharedMixin):
             self._raise_if_timed_out(deadline, timeout_msg)
 
             if read_only:
+                reject_pending_changes(conn)
+                started = True
                 self._start_read_only(conn, prelude)
             cursor = conn.cursor()
             prepare_query_cursor(conn, cursor)
@@ -431,13 +435,15 @@ class SyncQueryExecutor(QueryExecutorSharedMixin):
         except QueryTimeoutError:
             raise
         except Exception as err:
+            if getattr(err, "code", None) == PENDING_CHANGES_CODE:
+                raise
             if server_timeout and is_server_timeout(err):
                 raise QueryTimeoutError(timeout_msg) from err
             msg = f"Error executing custom query: {str(err)}"
             self.logger.error(msg, exc_info=True)
             raise DatabaseOperationError(msg, "CUSTOM", db_type="unknown") from err
         finally:
-            if read_only and conn is not None:
+            if started:  # si no llegó a empezar, un rollback se llevaría los cambios del usuario
                 self._end_read_only(conn, epilogue)
             self._cleanup_cursor_and_connection(cursor, conn)
 

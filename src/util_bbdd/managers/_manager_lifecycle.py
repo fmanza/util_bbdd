@@ -4,12 +4,62 @@ from __future__ import annotations
 
 import logging
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterator
+from contextlib import contextmanager
 from typing import Any
 
 from .._core.exceptions import DatabaseOperationError
 from ..async_utils import maybe_await
 from ..connection.close import AsyncCloseMode, run_close_operation_sync
+
+
+class OpenAttempt[LockT]:
+    """Intento de abrir un recurso (pool, conexión o Engine): el turno para abrirlo y su error, si falló o se descartó."""
+
+    __slots__ = ("error", "lock")
+
+    def __init__(self, lock: LockT) -> None:
+        self.lock = lock
+        self.error: Exception | None = None
+
+
+class SharedOpening[LockT]:
+    """Reparte el fallo de una apertura entre quienes la esperaban, para que no la repitan uno detrás de otro.
+
+    Quien va a abrir pide :meth:`join`, espera su turno (``attempt.lock``) y abre dentro de :meth:`run`. Con el servidor
+    caído, los que esperaban reciben el error de ese intento; una llamada posterior lo intenta de nuevo.
+    """
+
+    def __init__(self, new_lock: Callable[[], LockT]) -> None:
+        self._new_lock = new_lock
+        self._current: OpenAttempt[LockT] = OpenAttempt(new_lock())
+
+    def join(self) -> OpenAttempt[LockT]:
+        """Intento en curso, o el siguiente si no hay ninguno."""
+        return self._current
+
+    def discard(self, error: Exception) -> OpenAttempt[LockT]:
+        """``close()`` no espera más: devuelve un intento nuevo, con el turno libre.
+
+        Quien esperaba el intento descartado recibe ``error``; quien lo está abriendo tiene que cerrar lo que obtenga y
+        lanzarlo. El turno es otro para que una apertura colgada no bloquee las siguientes.
+        """
+        self._current.error = error
+        self._current = OpenAttempt(self._new_lock())
+        return self._current
+
+    @contextmanager
+    def run(self, attempt: OpenAttempt[LockT]) -> Iterator[None]:
+        """Ejecuta la apertura con el turno ya cogido; si ``attempt`` falló mientras se esperaba, lanza su error."""
+        if attempt.error is not None:
+            raise attempt.error
+        try:
+            yield
+        except Exception as error:
+            attempt.error = error
+            if self._current is attempt:  # si se descartó, el actual es de otro
+                self._current = OpenAttempt(attempt.lock)
+            raise
 
 
 class SyncConnectionLifecycleManager:
@@ -110,6 +160,7 @@ class SyncConnectionLifecycleManager:
         connection: Any,
         timeout_seconds: float | None,
         force: bool,
+        dispose_engine: Callable[[], None] | None = None,
     ) -> None:
         """Cierra recursos sync y agrega errores si aparecen varios fallos.
 
@@ -119,11 +170,19 @@ class SyncConnectionLifecycleManager:
             connection: Conexión a cerrar (si disponible)
             timeout_seconds: Timeout para cierre de conexión
             force: Forzar cierre sin graceful shutdown
+            dispose_engine: Cierra el Engine de SQLAlchemy (si disponible)
 
         Raises:
             DatabaseOperationError: Si hay errores al cerrar recursos
         """
         close_errors: list[Exception] = []
+
+        if dispose_engine is not None:
+            try:
+                dispose_engine()
+            except Exception as error:
+                close_errors.append(error)
+                self.logger.error(f"[{self.db_type}] Error cerrando el Engine: {error}", exc_info=True)
 
         if pool_connection is not None:
             try:
@@ -222,12 +281,13 @@ async def close_async_resources(
     close_mode: AsyncCloseMode,
     db_type: str = "unknown",
     logger: logging.Logger | None = None,
+    dispose_engine: Callable[[], Awaitable[None]] | None = None,
 ) -> None:
     """Cierra recursos async compartidos, agregando errores si aparecen varios fallos.
 
     Espejo async de ``SyncConnectionLifecycleManager.close_resources``: un fallo
-    cerrando el pool ya no impide intentar cerrar la conexión directa, y ambos
-    fallos (si ocurren) se agregan en un único ``DatabaseOperationError``.
+    cerrando el Engine o el pool ya no impide intentar cerrar el resto, y los
+    fallos se agregan en un único ``DatabaseOperationError``.
 
     Args:
         pool_connection: Pool a cerrar (si disponible)
@@ -235,6 +295,7 @@ async def close_async_resources(
         close_mode: Política de cierre async
         db_type: Tipo de base de datos, para logging/mensajes de error
         logger: Logger a usar (por defecto, el logger del módulo)
+        dispose_engine: Cierra el ``AsyncEngine`` de SQLAlchemy (si disponible)
 
     Raises:
         DatabaseOperationError: Si hay errores al cerrar recursos
@@ -255,6 +316,14 @@ async def close_async_resources(
         except Exception as error:
             close_errors.append(error)
             active_logger.error(f"[{db_type}] Error cerrando conexión: {error}", exc_info=True)
+
+    # El último: si se cancela aquí, el pool y la conexión ya están cerrados, y ``dispose()`` se puede repetir.
+    if dispose_engine is not None:
+        try:
+            await dispose_engine()
+        except Exception as error:
+            close_errors.append(error)
+            active_logger.error(f"[{db_type}] Error cerrando el Engine: {error}", exc_info=True)
 
     if close_errors:
         error_details: str = " | ".join(str(error) for error in close_errors)

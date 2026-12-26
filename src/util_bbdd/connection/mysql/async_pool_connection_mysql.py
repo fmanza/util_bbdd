@@ -10,6 +10,7 @@ from typing import Any, ClassVar
 
 from util_bbdd._core.exceptions import ConnectionError
 
+from .._aiomysql import open_within_connect_timeout
 from ..mariadb.async_pool_connection_mariadb import AsyncMariaDBPool
 from ..params import ConnectionParamsManager
 from .async_connection_mysql import build_aiomysql_connect_kwargs
@@ -34,11 +35,15 @@ class AsyncMySQLPool(AsyncMariaDBPool):
             close_timeout_seconds: float | None = pool_config.close_timeout
 
             cls.logger.debug(f"🔗 Creando pool MySQL async (min=max={pool_config.pool_size})")
-            pool: Any = await aiomysql.create_pool(
-                minsize=pool_config.pool_size,
-                maxsize=pool_config.pool_size,
-                pool_recycle=pool_config.pool_recycle,
-                **conn_kwargs,
+            pool: Any = await open_within_connect_timeout(
+                aiomysql.create_pool(
+                    minsize=pool_config.pool_size,
+                    maxsize=pool_config.pool_size,
+                    pool_recycle=pool_config.pool_recycle,
+                    **conn_kwargs,
+                ),
+                conn_kwargs,
+                connections=pool_config.pool_size,
             )
             cls.logger.info("✅ Pool MySQL async creado")
             return cls(

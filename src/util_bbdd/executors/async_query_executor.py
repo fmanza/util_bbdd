@@ -31,6 +31,7 @@ from ._read_only import (
     validate_max_rows,
 )
 from ._shared import QueryExecutorSharedMixin
+from ._transaction import PENDING_CHANGES_CODE, reject_pending_changes
 
 # ``%`` literales en SQL para drivers pyformat (PyMySQL/aiomysql): todo ``%`` que no sea marcador (``%(nombre)s``) ni esté
 # ya escapado (``%%``) se duplica. ``%s`` no es marcador: los parámetros van por nombre (``DATE_FORMAT(d, '%H:%i:%s')``).
@@ -290,6 +291,7 @@ class AsyncQueryExecutor(QueryExecutorSharedMixin):
         if read_only and server_timeout:
             epilogue += server_timeout_restore(db_type, deadline_seconds)
         asyncpg_transaction: Any = None
+        started = False
         finished = False
         result: RowOrNone | Rows
 
@@ -299,6 +301,9 @@ class AsyncQueryExecutor(QueryExecutorSharedMixin):
                 deadline_seconds=deadline_seconds,
             ):
                 conn = await self.connection_provider()
+                if read_only:
+                    reject_pending_changes(conn)
+                    started = True
                 if self._is_asyncpg(conn):
                     if read_only:
                         asyncpg_transaction = conn.transaction(readonly=True)
@@ -331,6 +336,8 @@ class AsyncQueryExecutor(QueryExecutorSharedMixin):
         except QueryTimeoutError:
             raise
         except Exception as err:
+            if getattr(err, "code", None) == PENDING_CHANGES_CODE:
+                raise
             if server_timeout and is_server_timeout(err):
                 raise QueryTimeoutError("Custom query execution exceeded timeout") from err
             msg = f"Error executing custom query: {str(err)}"
@@ -340,7 +347,7 @@ class AsyncQueryExecutor(QueryExecutorSharedMixin):
             restore = None
             if asyncpg_transaction is not None:
                 restore = self._quietly(asyncpg_transaction.rollback())
-            elif read_only and conn is not None:
+            elif started:  # si no llegó a empezar, un rollback se llevaría los cambios del usuario
                 restore = self._end_read_only(conn, epilogue, None if finished else cursor)
             await run_to_completion(self._finish(owns_cursor, cursor, conn, restore))
 

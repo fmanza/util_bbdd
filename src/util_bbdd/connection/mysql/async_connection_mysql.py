@@ -8,7 +8,7 @@ from typing import Any
 
 from util_bbdd._core.exceptions import ConnectionError
 
-from .._aiomysql import build_aiomysql_connect_kwargs
+from .._aiomysql import build_aiomysql_connect_kwargs, open_within_connect_timeout
 from ..params import ConnectionParamsManager
 
 logger: logging.Logger = logging.getLogger(__name__)
@@ -43,7 +43,7 @@ class AsyncMySQLConnection:
             AsyncMySQLConnection.logger.debug(
                 f"🔗 Conectando a MySQL async con parámetros: {list(connect_kwargs.keys())}"
             )
-            conn: Any = await aiomysql.connect(**connect_kwargs)
+            conn: Any = await open_within_connect_timeout(aiomysql.connect(**connect_kwargs), connect_kwargs)
             AsyncMySQLConnection.logger.info("✅ Conexión MySQL async establecida")
             return conn
         except ImportError as err:
