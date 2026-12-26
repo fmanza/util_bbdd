@@ -345,6 +345,19 @@ def test_a_new_function_goes_after_the_new_ones_it_calls(tmp_path: Path) -> None
     assert _pg_routines(tmp_path, bodies, table_diffs=(table,)) == ["base", "otra", "valida", "ck", "suelta"]
 
 
+@pytest.mark.parametrize("names", [("f(integer)", "f(text)"), ("f(text)", "f(integer)")])
+def test_an_overload_goes_after_the_one_it_calls(tmp_path: Path, names: tuple[str, str]) -> None:
+    bodies = {"f(integer)": "SELECT g()", "f(text)": "SELECT 1", "g": "SELECT f('a')"}
+    routines = tuple(
+        RoutineDiff(n, "FUNCTION", "added", f"CREATE FUNCTION {n} RETURNS int LANGUAGE sql AS $$ {bodies[n]} $$")
+        for n in (*names, "g")
+    )
+    diff = SchemaDiff("a", "b", source_engine="postgresql", target_engine="postgresql", routine_diffs=routines,
+                      view_diffs=(ViewDiff("v", "added", 'SELECT "a", f(1) AS "(total)" FROM t'),))  # fmt: skip
+    script = SqlDiffReporter("postgresql").render(diff, tmp_path / "diff.sql").read_text(encoding="utf-8")
+    assert re.findall(r"^CREATE (?:FUNCTION|VIEW) (\S+)", script, re.MULTILINE) == ["f(text)", "g", "f(integer)", "v"]
+
+
 def test_many_new_functions_are_ordered_at_once(tmp_path: Path) -> None:
     """Como al comparar con un destino vacío; en cadena, además, no se agota la recursión."""
     count = 1500
@@ -373,14 +386,14 @@ def test_a_name_that_is_not_a_call_does_not_move_a_function(tmp_path: Path) -> N
     ("columns", "new_type", "expected"),
     [
         (
-            (ColumnDefinition("G", "VARCHAR2(200 CHAR)"),),
+            (ColumnDefinition("G", "VARCHAR2(200 CHAR)", generated="(a || 'y') VIRTUAL"),),
             "",
             "MODIFY (g VARCHAR2(200 CHAR) GENERATED ALWAYS AS (a || 'x') VIRTUAL);",
         ),
         (
-            (ColumnDefinition("G", "VARCHAR2(200 CHAR)"),),
-            "CLOB",
-            "MODIFY (g CLOB GENERATED ALWAYS AS (a || 'x') VIRTUAL);",
+            (ColumnDefinition("G", "VARCHAR2(200 CHAR)", generated="(a || 'y') VIRTUAL"),),
+            "VARCHAR2(300 CHAR)",
+            "MODIFY (g VARCHAR2(300 CHAR) GENERATED ALWAYS AS (a || 'x') VIRTUAL);",
         ),
         ((), "", "MODIFY (g GENERATED ALWAYS AS (a || 'x') VIRTUAL);"),  # diff de una versión anterior a la 9.8.0
     ],
@@ -393,7 +406,24 @@ def test_oracle_generated_column_keeps_its_type(
         diffs.insert(0, ColumnDiff("g", "type", new_type, "VARCHAR2(200 CHAR)"))
     table = TableDiff("t", "modified", tuple(diffs), target_columns=columns)
     diff = SchemaDiff("a", "b", (table,), source_engine="oracle", target_engine="oracle")
-    assert expected in SqlDiffReporter("oracle").render(diff, tmp_path / "diff.sql").read_text(encoding="utf-8")
+    script = SqlDiffReporter("oracle").render(diff, tmp_path / "diff.sql").read_text(encoding="utf-8")
+    assert expected in script
+    assert script.count("MODIFY") == 1
+
+
+def test_oracle_changes_the_type_of_a_generated_column_with_its_expression(tmp_path: Path) -> None:
+    """Sola da ORA-54027. Una columna normal cambia como siempre."""
+    diffs = tuple(ColumnDiff(c, "type", "VARCHAR2(300)", "VARCHAR2(200)") for c in "gn")
+    current = (
+        ColumnDefinition("G", "VARCHAR2(200)", generated="(a || 'x') VIRTUAL"),
+        ColumnDefinition("N", "VARCHAR2(200)"),
+    )
+    table = TableDiff("t", "modified", diffs, target_columns=current)
+    diff = SchemaDiff("a", "b", (table,), source_engine="oracle", target_engine="oracle")
+    script = SqlDiffReporter("oracle").render(diff, tmp_path / "diff.sql").read_text(encoding="utf-8")
+    assert "MODIFY (g VARCHAR2(300) GENERATED ALWAYS AS (a || 'x') VIRTUAL);" in script
+    assert "MODIFY (n VARCHAR2(300));" in script
+    assert script.count("MODIFY") == 2
 
 
 def test_unqualify_is_linear() -> None:

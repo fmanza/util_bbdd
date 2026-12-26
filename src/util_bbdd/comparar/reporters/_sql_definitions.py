@@ -41,7 +41,8 @@ def _or_alter(definition: str) -> str:
 
 
 _NAME = r"""(?:"[^"]*"|\[[^\]]*\]|`[^`]*`|[\w$#]++)"""
-_CALL: re.Pattern[str] = re.compile(rf"({_NAME})\s*\(")
+#: También los nombres sin paréntesis detrás: si no, las comillas de cierre de uno abrirían el siguiente.
+_CALL: re.Pattern[str] = re.compile(rf"({_NAME})\s*(\()?")
 #: Lo que se crea o se referencia: ``CREATE TABLE pedidos (`` no llama a una función ``pedidos``. ``ON``, solo el de un índice.
 _NOT_A_CALL: re.Pattern[str] = re.compile(
     rf"\b(?:TABLE|EXISTS|REFERENCES|VIEW|FUNCTION|PROCEDURE|INDEX\s+{_NAME}\s+ON)\s+{_NAME}(?:\s*\.\s*{_NAME})*",
@@ -52,7 +53,7 @@ _NOT_A_CALL: re.Pattern[str] = re.compile(
 def _calls(sql: str, engine: str) -> set[str]:
     """Nombres, en minúsculas, a los que se llama en ``sql``: sin contar literales, comentarios ni lo que crea o referencia."""
     code = _NOT_A_CALL.sub(" ", DdlNormalizer.blank(sql, engine))
-    return {name.strip('"`[]').lower() for name in _CALL.findall(code)}
+    return {name.strip('"`[]').lower() for name, paren in _CALL.findall(code) if paren}
 
 
 class DefinitionSql:
@@ -138,32 +139,28 @@ class DefinitionSql:
 
     def new_functions_used(self, routine_diffs: Iterable[RoutineDiff], lines: Iterable[str]) -> list[RoutineDiff]:
         """Funciones nuevas a las que se llama en ``lines`` y las que ellas usan, cada una detrás de las suyas (10.7.0)."""
-        new: dict[str, list[RoutineDiff]] = {}
-        for rd in routine_diffs:
-            if (
-                rd.status == "added" and rd.routine_type == "FUNCTION"
-            ):  # en PostgreSQL, ``f(integer)`` si hay sobrecargas
-                new.setdefault(rd.routine_name.partition("(")[0].lower(), []).append(rd)
+        new = [rd for rd in routine_diffs if rd.status == "added" and rd.routine_type == "FUNCTION"]
         if not new:
             return []
+        # En PostgreSQL, ``f(integer)`` si hay sobrecargas: una llamada a ``f`` puede ser a cualquiera de ellas
+        names = [rd.routine_name.partition("(")[0].lower() for rd in new]
 
-        def used(sql: str, engine: str) -> Iterator[str]:
+        def used(sql: str, engine: str) -> Iterator[int]:
             calls = _calls(sql, engine)
-            return iter([name for name in new if name in calls])
+            return iter([i for i, name in enumerate(names) if name in calls])
 
         found: list[RoutineDiff] = []
-        visited: set[str] = set()
-        pending: list[tuple[str, Iterator[str]]] = [("", used("\n".join(lines), self._sql.dialect))]
+        visited: set[int] = set()
+        pending: list[tuple[list[RoutineDiff], Iterator[int]]] = [([], used("\n".join(lines), self._sql.dialect))]
         while pending:
-            name, calls = pending[-1]
-            called = next((c for c in calls if c not in visited), None)
+            caller, calls = pending[-1]
+            called = next((i for i in calls if i not in visited), None)
             if called is None:
                 pending.pop()
-                found.extend(new.get(name, ()))
+                found.extend(caller)
             else:
                 visited.add(called)
-                source = "\n".join(rd.source_definition for rd in new[called])
-                pending.append((called, used(source, self._src.engine)))
+                pending.append(([new[called]], used(new[called].source_definition, self._src.engine)))
         return found
 
     def _render_single_routine_diff(self, rd: RoutineDiff) -> list[str]:

@@ -79,9 +79,10 @@ class ColumnSql:
         together = self._sql.dialect in MYSQL_ENGINES or self._sql.dialect == "sqlserver"
         for cd in td.column_diffs:
             if not together or cd.attribute not in ("type", "nullable", "default", "generated", "on_update"):
-                changes.append(
-                    ([cd], self._render_single_column_diff(td.table_name, cd, self._new_type(td, cd.column_name)))
-                )
+                lines = self._oracle_virtual_type(td, cd)
+                if lines is None:
+                    lines = self._render_single_column_diff(td.table_name, cd, self._new_type(td, cd.column_name))
+                changes.append(([cd], lines))
             else:
                 grouped.setdefault(cd.column_name, []).append(cd)
         if self._sql.dialect in MYSQL_ENGINES:
@@ -124,6 +125,19 @@ class ColumnSql:
     def _target_definition(self, td: TableDiff, column: str) -> ColumnDefinition | None:
         """Definición de la columna en el destino, si el diff la trae."""
         return next((d for d in td.target_columns if d.column_name.lower() == column.lower()), None)
+
+    def _oracle_virtual_type(self, td: TableDiff, cd: ColumnDiff) -> list[str] | None:
+        """Cambio de tipo de una columna calculada de Oracle; ``None`` si no lo es.
+
+        Va con su expresión, porque sola da ORA-54027. Si la expresión también cambia, el tipo ya va en esa sentencia.
+        """
+        current = self._target_definition(td, cd.column_name)
+        if self._sql.dialect != "oracle" or cd.attribute != "type" or current is None or not current.generated:
+            return None
+        if any(d.attribute == "generated" and d.column_name == cd.column_name for d in td.column_diffs):
+            return []
+        same = replace(cd, attribute="generated", source_value=current.generated, target_value=current.generated)
+        return self._render_generated_diff(td.table_name, same, cd.source_value)
 
     def _new_type(self, td: TableDiff, column: str) -> str:
         """Tipo con el que queda la columna: el del origen si cambia; si no, el del destino. ``""`` si el diff no lo trae."""
