@@ -98,6 +98,12 @@ pasan a ser alias de las columnas del `SELECT`.
   `+` sumaría en vez de concatenar
 - `CAST(x AS BIT)` de SQL Server solo se reescribe si `x` es 0, 1, una columna `BIT` o un `CASE`, `IIF` o `ISNULL` con esos
   valores; con cualquier otro número, el destino daría un resultado distinto. `CAST(x AS SMALLDATETIME)` no se reescribe
+- Una columna `BIT` de SQL Server es `BOOLEAN` en PostgreSQL, que no la compara con un número: una vista con `activo = 1` se
+  reescribe, pero falla al crearse. Hay que cambiarlo a mano por `activo` o `activo = TRUE`
+- Una CTE recursiva con `UNION` sin `ALL` no se reescribe hacia Oracle ni SQL Server, que no la admiten. Con `SEARCH` o
+  `CYCLE`, hacia ningún motor
+- Una función que no existe en el destino, como `LPAD` en SQL Server o `REGEXP_COUNT` fuera de Oracle y PostgreSQL, se copia
+  con su nombre: la vista falla al crearse
 - La semántica de Oracle con cadenas vacías y `NULL` solo se avisa; no se corrige
 - En MySQL, MariaDB y Oracle la validación es solo sintáctica: no detecta funciones o columnas inexistentes
 

@@ -6,6 +6,8 @@ se queda sin reescribir.
 
 from __future__ import annotations
 
+import dataclasses
+
 import pytest
 
 pytest.importorskip("sqlglot")
@@ -173,6 +175,35 @@ def test_recursive_keyword_and_column_list_by_target() -> None:
 )
 def test_division_of_numeric_functions(source: str, target: str, expression: str, expected: str) -> None:
     assert expected in _expression(source, target, expression)
+
+
+def test_cte_named_like_a_table() -> None:
+    """Dentro de la CTE, ``e`` es la tabla; fuera, la CTE. Con comillas, PostgreSQL leería la tabla en los dos."""
+    sql = "WITH e AS (SELECT id FROM e GROUP BY id HAVING SUM(id) - 1 > 1) SELECT id FROM e"
+    context = dataclasses.replace(_ctx("oracle", "postgresql"), object_names={"e": "E"})
+    query = transpile_view(_view(sql), context).query
+    assert query.startswith("WITH E AS (SELECT")
+    assert query.count('FROM "E" AS E') == 1 and query.endswith("FROM E AS E")
+
+
+@pytest.mark.parametrize(
+    ("source", "sql", "reason"),
+    [
+        (
+            "postgresql",
+            "WITH RECURSIVE t AS (SELECT 1 AS n UNION SELECT n + 1 FROM t WHERE n < 3) SELECT n FROM t",
+            "una CTE recursiva con UNION sin ALL",
+        ),
+        (
+            "oracle",
+            "WITH t(n) AS (SELECT 1 FROM DUAL UNION ALL SELECT n + 1 FROM t WHERE n < 5) "
+            "SEARCH DEPTH FIRST BY n SET o SELECT n FROM t",
+            "SEARCH o CYCLE en una CTE recursiva",
+        ),
+    ],
+)
+def test_recursive_ctes_without_equivalent(source: str, sql: str, reason: str) -> None:
+    assert reason in transpile_view(_view(sql), _ctx(source, "sqlserver")).warnings[0].message
 
 
 def test_having_over_a_cte() -> None:

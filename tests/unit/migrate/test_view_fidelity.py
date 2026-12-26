@@ -110,6 +110,18 @@ def test_row_limits() -> None:
         ("mysql", "postgresql", "CAST(ini AS DATETIME)", "CAST(e.ini AS TIMESTAMP(0))"),
         ("mysql", "sqlserver", "CAST(ini AS DATETIME)", "CAST(e.ini AS DATETIME2(0))"),
         ("sqlserver", "postgresql", "CAST(CASE WHEN id = 1 THEN 1 ELSE 0 END AS BIT)", "THEN TRUE ELSE FALSE END"),
+        (
+            "sqlserver",
+            "postgresql",
+            "CAST(CASE WHEN CAST(sal AS INT) = 0 THEN 1 ELSE 0 END AS BIT)",  # la conversión de dentro también cuenta
+            "WHEN CAST(TRUNC(e.sal) AS INT) = 0 THEN TRUE",
+        ),
+        ("mysql", "oracle", "CAST(CAST(ini AS DATETIME) AS DATE)", "TRUNC(CAST(e.ini AS TIMESTAMP(0)))"),
+        ("sqlserver", "mysql", "CAST(ini AS DATETIME)", "CAST(e.ini AS DATETIME(3))"),
+        ("sqlserver", "mysql", "CAST(ini AS DATETIME2(7))", "CAST(e.ini AS DATETIME(6))"),
+        ("postgresql", "mysql", "ini::timestamp without time zone", "CAST(e.ini AS DATETIME(6))"),
+        ("mysql", "sqlserver", "CAST(ini AS DATETIME(3))", "CAST(e.ini AS DATETIME2(3))"),
+        ("sqlserver", "postgresql", "CAST(FLOOR(id / 365.25) AS VARCHAR(3))", "CAST(FLOOR(e.id / 365.25) AS"),
         ("sqlserver", "oracle", "CAST(IIF(id = 1, 1, 0) AS BIT)", "THEN 1 ELSE 0 END AS"),
         ("sqlserver", "mysql", "CONVERT(NVARCHAR(50), id)", "CAST(e.id AS CHAR(50))"),
         ("postgresql", "sqlserver", "(EXTRACT(year FROM ini))::text || '-'::text", "AS VARCHAR(MAX)) + '-'"),
@@ -176,6 +188,7 @@ def test_decimal_cast_of_a_column_with_scale_is_removed() -> None:
         ("mysql", "postgresql", "CONCAT(sal / 3, '%')", "un número con decimales convertido a texto"),
         ("postgresql", "sqlserver", "'x' || f(id)", "una concatenación con un tipo desconocido"),
         ("sqlserver", "postgresql", "CONVERT(BIT, id)", "una conversión a BIT"),
+        ("sqlserver", "postgresql", "ISNULL(CAST(1 AS BIT), 0)", "una conversión a BIT"),  # booleano y número
         ("sqlserver", "postgresql", "CAST(ini AS SMALLDATETIME)", "una conversión a SMALLDATETIME"),
         ("sqlserver", "postgresql", "CAST(FLOOR(CAST(id AS FLOAT)) AS VARCHAR(20))", "convertido a texto"),
         ("postgresql", "mysql", "(EXTRACT(second FROM ini))::text", "un número con decimales convertido a texto"),

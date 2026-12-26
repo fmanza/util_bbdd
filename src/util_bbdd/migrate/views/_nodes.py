@@ -313,17 +313,44 @@ def _qualify_aggregates(tree: Any, schema: MappingSchema | None) -> None:
                 column.set("table", exp.to_identifier(owners[0]))
 
 
+def names_itself(cte: Any) -> bool:
+    """La CTE es una unión que lee de su propio nombre: una CTE recursiva."""
+    name = cte.alias.lower()
+    return isinstance(cte.this, exp.SetOperation) and any(
+        table.name.lower() == name and not table.db for table in cte.this.find_all(exp.Table)
+    )
+
+
+def cte_of(table: Any) -> Any:
+    """CTE a la que se refiere ``table``; ``None`` si es una tabla o una vista.
+
+    Dentro de una CTE se ven las anteriores, y ella misma solo si es recursiva: en ``WITH e AS (SELECT … FROM e)``, la
+    ``e`` de dentro es la tabla.
+    """
+    if table.db:
+        return None
+    name, node = table.name.lower(), table
+    while node.parent is not None:
+        inside, node = node, node.parent
+        if isinstance(node, exp.With):  # ``inside`` es la CTE que contiene a la tabla
+            for cte in node.expressions:
+                if cte is inside:
+                    if cte.alias.lower() == name and node.args.get("recursive") and names_itself(cte):
+                        return cte
+                    break
+                if cte.alias.lower() == name:
+                    return cte
+        elif isinstance(node, exp.Query) and not isinstance(inside, exp.With):
+            for cte in node.ctes:
+                if cte.alias.lower() == name:
+                    return cte
+    return None
+
+
 def _cte_columns(table: Any) -> list[str]:
     """Columnas de la CTE a la que nombra ``table``; vacía si es una tabla o una vista."""
-    if table.db:
-        return []
-    scope = table.parent
-    while scope is not None:
-        for cte in scope.ctes if isinstance(scope, exp.Query) else []:
-            if cte.alias.lower() == table.name.lower():
-                return cte.alias_column_names or cte.this.named_selects
-        scope = scope.parent
-    return []
+    cte = cte_of(table)
+    return [] if cte is None else cte.alias_column_names or cte.this.named_selects
 
 
 def _type_recursive_columns(tree: Any) -> bool:
@@ -433,6 +460,7 @@ __all__: list[str] = [
     "NotTranslatable",
     "annotate",
     "column_type",
+    "cte_of",
     "has_decimal_scale",
     "is_date",
     "is_datetime",
@@ -445,6 +473,7 @@ __all__: list[str] = [
     "is_text",
     "is_untyped",
     "is_zoned",
+    "names_itself",
     "render_target_sql",
     "target_sql",
     "type_of",

@@ -30,7 +30,7 @@ from . import _connect_by, _fidelity, _rewrites
 from ._connect_by import ConnectByOutcome
 from ._dates import date_arithmetic
 from ._dialects import SQLGLOT_DIALECT
-from ._nodes import NotTranslatable, annotate, column_type, render_target_sql
+from ._nodes import NotTranslatable, annotate, column_type, cte_of, render_target_sql
 
 #: Identificador válido sin comillas en los 5 motores (Oracle no admite empezar por dígito ni por ``_``).
 _SIMPLE_IDENTIFIER: re.Pattern[str] = re.compile(r"^[A-Za-z]\w*$", re.ASCII)  # ASCII: sin él, \w admite letras Unicode
@@ -173,6 +173,7 @@ def _apply_table_names(tree: exp.Expr, ctx: ViewTranspileContext, source_schema:
     """Tablas: sin el schema origen; las del plan con su nombre entrecomillado. Devuelve los ``id`` de sus
     identificadores, para que :func:`_apply_column_names` no los trate como columnas."""
     table_idents: set[int] = set()
+    cte_references = {id(table) for table in tree.find_all(exp.Table) if cte_of(table) is not None}
     for table in tree.find_all(exp.Table):
         db = table.args.get("db")
         if db is None or db.name.lower() == source_schema:
@@ -182,6 +183,9 @@ def _apply_table_names(tree: exp.Expr, ctx: ViewTranspileContext, source_schema:
         if not isinstance(ident, exp.Identifier):
             continue
         table_idents.add(id(ident))
+        if id(table) in cte_references:  # con comillas sería la tabla del plan que se llama igual
+            ident.set("quoted", not _SIMPLE_IDENTIFIER.match(ident.name))
+            continue
         target = ctx.object_names.get(ident.name.lower())
         if target is not None:
             ident.set("this", target.upper() if upper else target)
@@ -195,10 +199,9 @@ def _apply_column_names(tree: exp.Expr, ctx: ViewTranspileContext, table_idents:
         if id(ident) in table_idents:
             continue
         target = ctx.column_names.get(ident.name.lower())
-        if (
-            target is not None
-            and isinstance(ident.parent, (exp.Column, exp.Alias))
-            and ident.arg_key in ("this", "alias")
+        is_column = isinstance(ident.parent, (exp.Column, exp.Alias)) and ident.arg_key in ("this", "alias")
+        if target is not None and (
+            is_column or (isinstance(ident.parent, exp.TableAlias) and ident.arg_key == "columns")
         ):
             ident.set("this", target.upper() if upper else target)
             ident.set("quoted", True)
@@ -292,6 +295,8 @@ def _transpile_view(view: CanonicalView, ctx: ViewTranspileContext, tree: Any, s
 
     elif ctx.source_engine == "sqlserver":
         _fidelity.plain_converts(tree)
+    if ctx.source_engine in ("sqlserver", "oracle"):
+        _fidelity.mark_recursive(tree)
 
     tree = _resolve_types(tree, source_dialect, schema)
     _register_view(tree, view, schema, source_dialect)
@@ -406,6 +411,8 @@ def _source_rewrites(tree: Any, source: str, target: str) -> Any:
 def _target_rewrites(tree: Any, target_engine: str) -> Any:
     """Ajustes del destino: tipos (Oracle), agregados de texto (PostgreSQL) e ILIKE (SQL Server)."""
     if target_engine == "oracle":
+        for clause in tree.find_all(exp.With):  # no tiene la palabra RECURSIVE
+            clause.set("recursive", False)
         tree = _rewrites.oracle_target_types(tree)
         tree = _rewrites.oracle_target_wrappers(tree)
     elif target_engine == "postgresql":
