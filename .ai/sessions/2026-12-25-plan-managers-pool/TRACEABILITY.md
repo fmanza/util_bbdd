@@ -26,7 +26,7 @@ Ver `00_REQUEST.md`. El usuario aprobó el plan con «Apruebo el plan».
 | PLAN | `01_PLAN.md` | aprobado |
 | AUDIT_PLAN | `02_AUDIT_PLAN.md` | aprobado |
 | IMPLEMENT | `03_IMPLEMENT.md` | completado |
-| AUDIT_CODE | `04_AUDIT_CODE.md` | GO_CONDICIONAL |
+| AUDIT_CODE | `04_AUDIT_CODE.md` | GO |
 
 ## Directrices para Futuras IAs
 - **[managers]**: `SharedOpening` (`managers/_manager_lifecycle.py`) es el punto único de la apertura compartida. El turno va dentro de cada `OpenAttempt`: `discard()` crea otro intento con otro turno, para que una apertura colgada no bloquee las siguientes.
@@ -40,8 +40,4 @@ Ver `00_REQUEST.md`. El usuario aprobó el plan con «Apruebo el plan».
 - **[pruebas]**: un servidor que acepta y calla (`tests/unit/test_aiomysql_connect_timeout.py`) descubre esperas sin límite que los dobles no muestran.
 
 ## Veredicto final
-Veredicto: GO_CONDICIONAL
-Pendientes al cierre:
-- Subir la rama y abrir la PR a `develop`.
-- Poner el número 10.6.0 a las entradas de `[Unreleased]` del CHANGELOG al cambiar `pyproject.toml`: `test_docs_version.py` exige que coincidan.
-- Versión, PR a `main`, tag y release de la 10.6.0: los hace la sesión del bloque 6.
+Veredicto: GO. PR #76, publicada en la 10.6.0.

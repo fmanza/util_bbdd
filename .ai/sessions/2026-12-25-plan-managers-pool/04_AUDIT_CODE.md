@@ -1,6 +1,6 @@
 # Managers y pool: AUDIT_CODE
 
-**Veredicto: GO_CONDICIONAL.** El código está listo, sobre la 10.5.0. Falta la PR a `develop` con el CI en verde.
+**Veredicto: GO.** El código está en la PR #76, con el CI en verde, sobre la 10.5.0.
 
 ## Revisión independiente
 

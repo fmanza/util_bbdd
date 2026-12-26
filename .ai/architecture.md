@@ -63,6 +63,7 @@
 │
 │    executors/                      ⚡ Ejecución de queries
 │    ├── base.py
+│    ├── _transaction.py             # Si la conexión tiene cambios sin confirmar (10.6.0)
 │    ├── sync_query_executor.py
 │    └── async_query_executor.py
 │
@@ -152,6 +153,7 @@
 │    ├── _source_reader.py           # Lectura del origen: cursor por driver, prefetch (Q3), reagrupado de lotes (Q5)
 │    ├── _fk_graph.py                # Grafo FK, orden topológico, niveles y ciclos
 │    ├── _catalog.py                 # Metadatos de los dos lados y columnas comunes
+│    ├── _column_match.py            # Qué columna del destino corresponde a cada una del origen (10.6.0)
 │    ├── _planning.py                # Plan, colisiones de destino y avisos de tipos
 │    ├── _read_plans.py              # Proyecciones y políticas de lectura del origen
 │    ├── _cleanup.py                 # Vaciado del destino

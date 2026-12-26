@@ -3,7 +3,7 @@
 - id: 2026-12-25-plan-hallazgos-medios
 - rama: `claude/hallazgos-medios-7d7a24`, desde `a5272580` (10.5.0)
 - skill: hotfix
-- fase: AUDIT_CODE. La versión (prevista 10.6.0) se cierra aparte
+- fase: VERSION (10.6.0). PR #75; la versión incluye también la PR #76
 
 ## Artefactos
 

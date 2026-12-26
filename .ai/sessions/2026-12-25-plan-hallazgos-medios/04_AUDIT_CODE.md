@@ -29,7 +29,9 @@ se convertía.
 | MySQL 8.4, `bulk` y `dump` | 184 pasan |
 | MariaDB 11.4, `bulk` y `dump` | 256 pasan |
 
-Los motores reales se probaron con las correcciones de la revisión, antes de poner la rama sobre la 10.5.0. Esa versión cambia
-`comparar` y `metadata`.
+Los motores reales se probaron con las correcciones de la revisión, antes de poner la rama sobre la 10.5.0.
+
+Al cerrar la 10.6.0, junto con managers y pool (PR #76), se ha repetido todo: 11.100 pruebas de la suite pasan, 0 fallan y 5 se omiten;
+en los motores reales, con las pruebas de `read_only`, pasan 242 en PostgreSQL 17, 187 en MySQL 8.4 y 258 en MariaDB 11.4.
 
 No comprobado: Oracle, SQL Server y HSQLDB reales, y el tiempo de la consulta de filas huérfanas en tablas grandes.

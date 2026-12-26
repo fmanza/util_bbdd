@@ -7,8 +7,11 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-Prevista como 10.6.0. Corrige siete casos en los que `dump` y `bulk` perdían o cambiaban datos sin avisar. **Se recomienda
-actualizar.** Sin cambios en las firmas de la API; `ParallelLoadResult` tiene un campo nuevo.
+## [10.6.0] - 2026-12-26
+
+MINOR. Corrige siete casos en los que `dump` y `bulk` perdían o cambiaban datos sin avisar. En los managers, `read_only=True` ya no
+deshace cambios sin confirmar, y abrir y cerrar a la vez no deja pools abiertos. **Se recomienda actualizar.** Sin cambios en las firmas
+de la API; `ParallelLoadResult` tiene un campo nuevo.
 
 ### Cambios de comportamiento
 
