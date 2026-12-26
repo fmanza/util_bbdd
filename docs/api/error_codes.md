@@ -29,6 +29,7 @@ faltar en uno de ellos: compruébala con `exc.params.get(...)`).
 | `AUDIT_EVENT_NEGATIVE` | `InvalidArgumentError` | `field`, `value` | `util_bbdd.audit.events` |
 | `AUDIT_EVENT_TIMESTAMP_NAIVE` | `InvalidArgumentError` | `value` | `util_bbdd.audit.events` |
 | `AUDIT_SINK_CLOSED` | `InvalidArgumentError` | `sink` | `util_bbdd.audit.sinks` |
+| `BULK_AMBIGUOUS_COLUMN` | `InvalidArgumentError` | `candidates`, `column`, `table` | `util_bbdd.bulk._support.validation` |
 | `BULK_AUTO_INCREMENT_NEEDS_ENGINE` | `InvalidArgumentTypeError` | — | `util_bbdd.bulk._support.auto_increment` |
 | `BULK_CHUNKS_DISABLE_INDEXES_ALL` | `InvalidArgumentError` | — | `util_bbdd.bulk.crud` |
 | `BULK_CONSTRAINTS_JOURNAL_PENDING` | `InvalidArgumentError` | `journal` | `util_bbdd.bulk._execution.parallel_loader` |
@@ -53,6 +54,7 @@ faltar en uno de ellos: compruébala con `exc.params.get(...)`).
 | `BULK_PATH_SQL_REQUIRED` | `InvalidArgumentError` | — | `util_bbdd.bulk._support.validation` |
 | `BULK_PG_COPY_FORMAT_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.bulk._execution.insert_strategies` |
 | `BULK_REJECTS_OPTIONS_WITHOUT_ISOLATE` | `InvalidArgumentError` | — | `util_bbdd.bulk._support.rejects` |
+| `BULK_REPEATED_TARGET` | `InvalidArgumentError` | `columns`, `table` | `util_bbdd.bulk._support.validation` |
 | `BULK_REQUIRE_ATOMIC_NOT_SUPPORTED` | `InvalidArgumentError` | — | `util_bbdd.bulk._execution.parallel_loader` |
 | `BULK_REQUIRE_ATOMIC_WITH_PERIODIC_COMMIT` | `InvalidArgumentError` | — | `util_bbdd.bulk.options` |
 | `BULK_RETRY_BACKOFF_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.bulk.options` |
@@ -112,6 +114,7 @@ faltar en uno de ellos: compruébala con `exc.params.get(...)`).
 | `DRIVER_CONFIG_FILE_INVALID` | `InvalidArgumentError` | `error` | `util_bbdd._drivers._config_loader` |
 | `DUMP_BFILE_MODE_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.dump._models` |
 | `DUMP_BFILE_READ_FAILED` | `DumpError` | `column`, `table` | `util_bbdd.dump._value_policies` |
+| `DUMP_COLUMN_COLLISION` | `DumpError` | `source_columns`, `table`, `target_columns` | `util_bbdd.dump._column_match` |
 | `DUMP_CONSISTENT_READ_LOST` | `DumpError` | — | `util_bbdd.dump._source_snapshot` |
 | `DUMP_CONSISTENT_READ_UNAVAILABLE` | `DumpError` | `engine`, `reason` | `util_bbdd.dump._source_snapshot` |
 | `DUMP_EMPTY_STRING_POLICY_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.dump._models` |
@@ -201,6 +204,7 @@ faltar en uno de ellos: compruébala con `exc.params.get(...)`).
 | `READINESS_PURPOSE_INVALID` | `InvalidArgumentError` | `purpose`, `supported` | `util_bbdd.connection.performance_advisor` |
 | `READ_ONLY_DB_TYPE_REQUIRED` | `InvalidArgumentError` | `supported` | `util_bbdd.executors._read_only` |
 | `READ_ONLY_NOT_A_QUERY` | `InvalidArgumentError` | `db_type` | `util_bbdd.executors._read_only` |
+| `READ_ONLY_PENDING_CHANGES` | `DatabaseOperationError` | — | `util_bbdd.executors._transaction` |
 | `SQL_READ_ONLY_ENGINE_UNSUPPORTED` | `InvalidArgumentError` | `engine` | `util_bbdd.validators.read_only` |
 | `SQL_READ_ONLY_NOT_A_QUERY` | `InvalidArgumentError` | `node` | `util_bbdd.validators.read_only` |
 | `SQL_READ_ONLY_PARSE_ERROR` | `InvalidArgumentError` | — | `util_bbdd.validators.read_only` |

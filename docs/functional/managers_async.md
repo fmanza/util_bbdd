@@ -19,6 +19,7 @@ Es el punto de entrada recomendado para servicios web de alta concurrencia y pip
 | Regla | Descripción | Impacto si se viola |
 |---|---|---|
 | Inicialización perezosa | El constructor no conecta; si no se llama a `init()`, la primera operación inicializa el gestor | Sin `init()` explícito, un error de conexión aparece en la primera operación en lugar de al arrancar |
+| Una sola apertura | Si varias tareas usan el gestor por primera vez a la vez, se abre un único pool y todas lo comparten | Si la apertura falla, todas reciben el mismo error; la siguiente operación lo vuelve a intentar |
 | Caché de metadatos por sesión | Los metadatos de esquema se cachean en memoria desde la primera consulta | Cambios de esquema durante la sesión no se reflejan hasta invalidar la caché (`clear_cache()`) |
 | Cierre explícito recomendado | Usar cierre explícito o context manager async garantiza liberación de recursos del pool | Sin cierre, el pool puede quedarse abierto hasta que el recolector de basura lo recoja |
 | Validación de `conn_params` en el constructor | Desde v0.37.0, igual que el gestor sync: rechaza claves que el motor no admite, exige los parámetros requeridos de cada motor (p. ej. `host`, `user`, `password` y `database` en MariaDB, MySQL, PostgreSQL y SQL Server) y valida los valores (`schema`, `charset`, `tls_mode`…) | `InvalidArgumentError` al construir el gestor (desde 8.0.0 también con los nombres de 7.x: `CONNECTION_PARAM_RENAMED`); antes de v0.37.0 las claves desconocidas se descartaban sin aviso |

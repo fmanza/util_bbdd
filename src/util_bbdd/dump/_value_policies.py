@@ -32,6 +32,7 @@ import pandas as pd
 from sqlalchemy.sql import sqltypes
 
 from .._core.exceptions import DumpError
+from ..bulk._support.key_values import base_type
 from ..bulk.normalize import VALUE_ADAPTERS
 from ._models import DumpWarningCode
 
@@ -50,18 +51,26 @@ _BIT_STRING = re.compile(r"[01]+")
 _ORACLE_TS_TEXT = "'YYYY-MM-DD\"T\"HH24:MI:SS.FF6TZH:TZM'"
 
 
+def _type(column: Mapping[str, Any]) -> Any:
+    """Tipo de la columna; el de un ``DOMAIN`` de PostgreSQL es su tipo base (DP-10, 10.6.0).
+
+    Sin esto, un ``DOMAIN`` sobre JSON, ``interval`` o ``money`` se leía sin su proyección y el valor cambiaba.
+    """
+    return base_type(column.get("type"))
+
+
 def _type_name(column: Mapping[str, Any]) -> str:
-    return type(column.get("type")).__name__.upper()
+    return type(_type(column)).__name__.upper()
 
 
 def _has_timezone(column: Mapping[str, Any]) -> bool:
-    column_type = column.get("type")
+    column_type = _type(column)
     return bool(getattr(column_type, "timezone", False)) or _type_name(column) == "DATETIMEOFFSET"
 
 
 def effective_timezone_policy(policy: str, source: Mapping[str, Any], target: Mapping[str, Any] | None) -> str:
     """``timezone_policy`` de una pareja de columnas: hacia texto, ``"naive"`` conserva el desplazamiento (D-17, 9.6.0)."""
-    if policy == "naive" and _has_timezone(source) and target and isinstance(target.get("type"), sqltypes.String):
+    if policy == "naive" and _has_timezone(source) and target and isinstance(_type(target), sqltypes.String):
         return "offset_text"
     return policy
 
@@ -69,7 +78,7 @@ def effective_timezone_policy(policy: str, source: Mapping[str, Any], target: Ma
 def _reads_interval_as_text(target: Mapping[str, Any] | None, target_dialect: str) -> bool:
     if target is None:
         return False
-    if isinstance(target.get("type"), sqltypes.String):
+    if isinstance(_type(target), sqltypes.String):
         return True
     return target_dialect == "postgresql" and _type_name(target) == "INTERVAL"
 
@@ -162,14 +171,14 @@ def projection(
     if dialect in ("mysql", "mariadb") and name == "BIT":
         # La cadena de bits como texto, también BIT(1) (D-5, 9.3.0: antes llegaba como bytes b'\x01', que ningún
         # destino distinto de BIT aceptaba). El paso de bits de ChunkPolicy la adapta a un destino booleano o numérico.
-        length = getattr(column.get("type"), "length", None) or 1
+        length = getattr(_type(column), "length", None) or 1
         return f"LPAD(BIN({quoted}), {int(length)}, '0')"
     if dialect == "oracle" and raw.startswith("INTERVAL YEAR"):
         return (
             f"CASE WHEN {quoted} IS NULL THEN NULL ELSE EXTRACT(YEAR FROM {quoted}) || ' years ' || "
             f"EXTRACT(MONTH FROM {quoted}) || ' months' END"
         )
-    if dialect == "oracle" and getattr(column.get("type"), "timezone", False):
+    if dialect == "oracle" and getattr(_type(column), "timezone", False):
         if timezone_policy == "utc":
             return f"SYS_EXTRACT_UTC({quoted})"
         if timezone_policy == "offset_text":
@@ -197,7 +206,7 @@ def only_for_python(source: Mapping[str, Any], target: Mapping[str, Any]) -> boo
 
 def is_unsupported(dialect: str, column: Mapping[str, Any], raw_type: str | None) -> bool:
     """La columna es de un tipo que SQLAlchemy no reconoce y que :func:`projection` no sabe leer."""
-    if not isinstance(column.get("type"), sqltypes.NullType):
+    if not isinstance(_type(column), sqltypes.NullType):
         return False
     return projection(dialect, "c", column, raw_type, "naive") is None
 
@@ -254,32 +263,28 @@ def build_chunk_policy(
         steps: list[Callable[[list[Any]], list[Any]]] = []
         if source_dialect in _BIT_STRING_SOURCES and _type_name(src) == "BIT" and (bits := _bits_step(dst)):
             steps.append(bits)
-        if source_dialect == "postgresql" and isinstance(dst.get("type"), sqltypes.String):
+        if source_dialect == "postgresql" and isinstance(_type(dst), sqltypes.String):
             if _type_name(src) in ("INET", "CIDR"):
                 steps.append(_ip_step)
         if source_dialect == "postgresql" and _type_name(src) == "INTERVAL":
             if _reads_interval_as_text(dst, target_dialect):
                 steps.append(_interval_step)
         if source_dialect in _MYSQL_FAMILY and target_dialect not in _MYSQL_FAMILY:
-            if isinstance(src.get("type"), sqltypes.Time) and isinstance(dst.get("type"), sqltypes.Time):
+            if isinstance(_type(src), sqltypes.Time) and isinstance(_type(dst), sqltypes.Time):
                 steps.append(_time_step(table, name, isolate))
         zone = effective_timezone_policy(timezone_policy, src, dst)
         if zone != "naive" and _has_timezone(src):
             steps.append(_timezone_step(zone, source_dialect, src, dst))
-        if (
-            target_dialect == "oracle"
-            and empty_string_policy != "null"
-            and isinstance(dst.get("type"), sqltypes.String)
-        ):
+        if target_dialect == "oracle" and empty_string_policy != "null" and isinstance(_type(dst), sqltypes.String):
             steps.append(_empty_string_step(empty_string_policy, table, name))
-        if nan_policy == "error" and isinstance(src.get("type"), (sqltypes.Float, sqltypes.Numeric)):
+        if nan_policy == "error" and isinstance(_type(src), (sqltypes.Float, sqltypes.Numeric)):
             steps.append(_nan_error_step(table, name))
         if nan_policy != "keep" and _may_need_finite(source_dialect, target_dialect, src, dst):
             steps.append(_infinity_step(nan_policy, table, name))
         if (
             source_dialect in ("mysql", "mariadb")
             and zero_date_policy == "null"
-            and isinstance(src.get("type"), (sqltypes.Date, sqltypes.DateTime))
+            and isinstance(_type(src), (sqltypes.Date, sqltypes.DateTime))
         ):
             steps.append(_zero_date_step)
         if source_dialect == "oracle" and _type_name(src) == "BFILE" and bfile_mode != "skip":
@@ -301,7 +306,7 @@ def _chain(steps: list[Callable[[list[Any]], list[Any]]]) -> Callable[[list[Any]
 def _timezone_step(
     policy: str, source_dialect: str, src: Mapping[str, Any], dst: Mapping[str, Any]
 ) -> Callable[[list[Any]], list[Any]]:
-    oracle_tz = source_dialect == "oracle" and bool(getattr(src.get("type"), "timezone", False))
+    oracle_tz = source_dialect == "oracle" and bool(getattr(_type(src), "timezone", False))
     target_keeps_zone = _has_timezone(dst)
 
     def utc(values: list[Any]) -> list[Any]:
@@ -357,8 +362,8 @@ def _may_need_finite(source_dialect: str, target_dialect: str, src: Mapping[str,
     return (
         source_dialect in _INFINITY_SOURCES
         and target_dialect in _NO_INFINITY_TARGETS
-        and isinstance(src.get("type"), numeric)
-        and isinstance(dst.get("type"), numeric)
+        and isinstance(_type(src), numeric)
+        and isinstance(_type(dst), numeric)
     )
 
 
@@ -476,7 +481,7 @@ def _bits_step(dst: Mapping[str, Any]) -> Callable[[list[Any]], list[Any]] | Non
     Un valor que no se puede convertir sin perder bits (``'0101'`` hacia un booleano) se deja como está: el driver lo
     rechaza y el informe del volcado lo muestra, en lugar de perder bits sin avisar.
     """
-    target = dst.get("type")
+    target = _type(dst)
     if isinstance(target, sqltypes.Boolean):
         return _bits_to_bool
     if isinstance(target, (sqltypes.Integer, sqltypes.Numeric)):
@@ -514,7 +519,7 @@ def type_warnings(
     para ``TIMESTAMP WITH TIME ZONE``).
     """
     found: list[tuple[DumpWarningCode, str, dict[str, object]]] = []
-    st, tt = src.get("type"), dst.get("type")
+    st, tt = _type(src), _type(dst)
     name = src["name"]
     src_len, dst_len = getattr(st, "length", None), getattr(tt, "length", None)
     if isinstance(st, sqltypes.String) and isinstance(tt, sqltypes.String) and src_len and dst_len:

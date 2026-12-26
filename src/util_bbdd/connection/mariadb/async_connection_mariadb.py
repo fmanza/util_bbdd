@@ -8,7 +8,7 @@ from typing import Any
 
 from util_bbdd._core.exceptions import ConnectionError
 
-from .._aiomysql import build_aiomysql_connect_kwargs
+from .._aiomysql import build_aiomysql_connect_kwargs, open_within_connect_timeout
 from ..config import MariaDBConnectionConfig
 from ..params import ConnectionParamsManager
 
@@ -70,7 +70,7 @@ class AsyncMariaDBConnection:
             AsyncMariaDBConnection.logger.debug(
                 f"🔗 Conectando a MariaDB async con parámetros: {list(connect_kwargs.keys())}"
             )
-            conn: Any = await aiomysql.connect(**connect_kwargs)
+            conn: Any = await open_within_connect_timeout(aiomysql.connect(**connect_kwargs), connect_kwargs)
             AsyncMariaDBConnection.logger.info("✅ Conexión MariaDB async establecida")
             return conn
         except ImportError as err:

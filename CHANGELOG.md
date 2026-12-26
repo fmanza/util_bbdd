@@ -7,6 +7,60 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [10.6.0] - 2026-12-26
+
+MINOR. Corrige siete casos en los que `dump` y `bulk` perdían o cambiaban datos sin avisar. En los managers, `read_only=True` ya no
+deshace cambios sin confirmar, y abrir y cerrar a la vez no deja pools abiertos. **Se recomienda actualizar.** Sin cambios en las firmas
+de la API; `ParallelLoadResult` tiene un campo nuevo.
+
+### Cambios de comportamiento
+
+- **`BulkCrud`, columnas repetidas**: si varias columnas del `DataFrame` van a la misma de la tabla (`V` y `v`), la operación falla con
+  `BULK_REPEATED_TARGET` antes de escribir (en los `*_from_chunks`, antes de escribir ese bloque). Antes se guardaba solo la última.
+  Solución: dejar solo una. Si una columna coincide con varias de la tabla que solo difieren en mayúsculas, `BULK_AMBIGUOUS_COLUMN`.
+  Solución: ponerle el nombre exacto.
+- **`dump`, columnas que solo difieren en mayúsculas**: si no se sabe a cuál va una, `plan()` y `run()` fallan con
+  `DUMP_COLUMN_COLLISION` antes de tocar el destino. Solución: poner los mismos nombres en los dos lados.
+- **`BulkCrud.bulk_session()` dentro de otra**: `RuntimeError`. Antes, lo que venía después de la interior se guardaba aunque la
+  exterior fallara. Solución: una sola sesión.
+- **Carga paralela con `disable_constraints=True` en PostgreSQL**: hace una consulta más por clave foránea al terminar.
+- **`read_only=True` con cambios sin confirmar en la misma conexión** (con `use_pool=False` o en SQLite): lanza `DatabaseOperationError`
+  con el código `READ_ONLY_PENDING_CHANGES`. Antes los deshacía sin avisar. Solución: `commit()` o `rollback()` antes, o consultar con
+  otro manager. En SQLite, MySQL, MariaDB async y asyncpg también salta con una transacción abierta a mano en la que no se ha escrito
+  nada. En SQL Server, en MariaDB síncrono y en otros casos concretos no se puede detectar y se siguen deshaciendo: la lista está en
+  `docs/api/query_execution.md`.
+- **`close()` si falla el cierre del Engine**: lanza `DatabaseOperationError`, con el error original en `__cause__`. Antes salía el
+  error original.
+- **`close()` durante una apertura**: `AsyncDatabaseManager.close()` espera a que termine y después cierra; el manager síncrono hace lo
+  mismo con el Engine. La espera dura como mucho `close_timeout` (10 segundos si no tiene límite). Pasado ese plazo, `close()` vuelve y
+  quien estaba abriendo recibe `DatabaseOperationError`.
+- **`connect_timeout` en MySQL y MariaDB async**: cubre la conexión completa, incluida la autenticación. Antes, si el servidor aceptaba
+  la conexión y no contestaba, la espera no tenía límite. Al crear un pool, el límite es `connect_timeout` × `pool_size`.
+  Con un servidor lento, sube `connect_timeout`; con 0 no hay límite.
+
+### Fixed
+
+- **`dump` y `bulk` con `"Nombre"` y `nombre` en la misma tabla**: cada valor va a su columna. Antes uno se perdía y el otro podía
+  acabar en la columna equivocada, con `success`.
+- **`dump` de columnas `DOMAIN` de PostgreSQL**: se leen como su tipo base. Un `DOMAIN` sobre `interval` guardaba `32 days` por
+  `1 mon 2 days`, y uno sobre JSON podía perder dígitos.
+- **`dump` con el mismo `DumpOrchestrator`**: `run()` vuelve a leer el catálogo. Antes, tras un `plan()`, no veía los cambios de las
+  tablas: `expected_fingerprint` coincidía y una columna nueva no se copiaba.
+- **DELETE con `UUID` en una clave binaria**: borra las filas pedidas. MySQL y MariaDB borraban 0 sin error, y SQLite fallaba.
+  `preview` también las cuenta. Lo mismo con `bytes` o `timedelta` hacia una clave de texto.
+- **Carga paralela sin claves foráneas en PostgreSQL**: avisa de las filas huérfanas en `ParallelLoadResult.constraint_results` y en
+  el log. Antes las guardaba sin decirlo.
+- **Varias consultas a la vez en un `AsyncDatabaseManager` recién creado**: abren un solo pool. Antes abrían uno cada una y `close()`
+  solo cerraba el último. Si el servidor no responde, todas reciben el error del mismo intento.
+- **`get_sqlalchemy_engine()` desde varios hilos o tareas**: crea un solo Engine.
+- **`close()`**: cierra el pool aunque falle el cierre del Engine. Antes quedaba abierto.
+- **Metadatos de MariaDB y MySQL desde varios hilos**: cada hilo lee con su conexión. Antes uno podía usar la de otro.
+- **asyncpg**: dentro de una transacción del usuario, `read_only=True` aceptaba escrituras.
+- **Lectura de metadatos que falla**: ya no deshace los cambios sin confirmar del usuario, salvo en PostgreSQL, donde el error anula la
+  transacción, y en SQL Server.
+- **Engine de SQLite**: respeta `lock_timeout`; antes esperaba siempre 5 segundos.
+- **`get_database_info()["connection_status"]`** del manager síncrono: `"connected"` también con pool.
+
 ## [10.5.0] - 2026-12-25
 
 MINOR. `comparar` ya no da por eliminado lo que el usuario no tiene permiso para ver. Sin cambios en las firmas de la API.

@@ -12,6 +12,8 @@ import asyncio
 
 from typing import Any
 
+import pytest
+
 from util_bbdd.managers._catalog_executor import AsyncManagerCatalogExecutor, ManagerCatalogExecutor
 from util_bbdd.metadata._adaptive_executor import AdaptiveCatalogExecutor
 
@@ -122,21 +124,49 @@ def test_async_charset_diagnosis_runs_once() -> None:
     assert conn.executed.count("SELECT @@character_set_server") == 1
 
 
-def test_charset_is_not_rediagnosed_after_a_system_error() -> None:
+def test_charset_is_not_rediagnosed_after_a_system_error(monkeypatch: pytest.MonkeyPatch) -> None:
     """M5: tras un SystemError el ejecutor sync no repite el diagnóstico (8 consultas) en cada reintento."""
-    executor = ManagerCatalogExecutor(provider=lambda: None, releaser=lambda _conn: None, max_retries=2)
-    adaptive = executor._resolve_executor(PyMySQLConnection())
-    adaptive.diagnosis = object()  # type: ignore[assignment]  # diagnóstico ya hecho
-    calls = {"n": 0}
+    calls = {"detect": 0, "convert": 0}
 
-    def _fetch_all(_sql: str, _params: Any) -> list[tuple[Any, ...]]:
-        calls["n"] += 1
-        if calls["n"] == 1:
+    def _detect(adaptive: AdaptiveCatalogExecutor) -> None:
+        calls["detect"] += 1
+        adaptive.strategy = "convert"
+
+    def _convert(_adaptive: AdaptiveCatalogExecutor, _sql: str, _params: Any) -> list[tuple[Any, ...]]:
+        calls["convert"] += 1
+        if calls["convert"] == 1:
             raise SystemError("cursor corrupto")
         return [("ok",)]
 
-    adaptive.fetch_all = _fetch_all  # type: ignore[method-assign]
-    executor._provider = PyMySQLConnection
+    monkeypatch.setattr(AdaptiveCatalogExecutor, "_detect_charset_state", _detect)
+    monkeypatch.setattr(AdaptiveCatalogExecutor, "_fetch_with_convert", _convert)
+    executor = ManagerCatalogExecutor(provider=PyMySQLConnection, releaser=lambda _conn: None, max_retries=2)
 
     assert executor.fetch_all("SELECT 1", {}) == [("ok",)]
-    assert executor._adaptive is adaptive  # mismo ejecutor: el diagnóstico se conserva
+    assert calls == {"detect": 1, "convert": 2}
+
+
+def test_falling_back_to_convert_is_remembered(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Si la lectura nativa falla y pasa a CONVERT, las siguientes van directas a CONVERT."""
+    seen: list[str] = []
+
+    def _detect(adaptive: AdaptiveCatalogExecutor) -> None:
+        adaptive.strategy = "native"
+
+    def _native(adaptive: AdaptiveCatalogExecutor, _sql: str, _params: Any) -> list[tuple[Any, ...]]:
+        seen.append("native")
+        adaptive.strategy = "convert"
+        return [("ok",)]
+
+    def _convert(_adaptive: AdaptiveCatalogExecutor, _sql: str, _params: Any) -> list[tuple[Any, ...]]:
+        seen.append("convert")
+        return [("ok",)]
+
+    monkeypatch.setattr(AdaptiveCatalogExecutor, "_detect_charset_state", _detect)
+    monkeypatch.setattr(AdaptiveCatalogExecutor, "_fetch_native", _native)
+    monkeypatch.setattr(AdaptiveCatalogExecutor, "_fetch_with_convert", _convert)
+    executor = ManagerCatalogExecutor(provider=PyMySQLConnection, releaser=lambda _conn: None)
+
+    for _ in range(3):
+        executor.fetch_all("SELECT 1", {})
+    assert seen == ["native", "convert", "convert"]

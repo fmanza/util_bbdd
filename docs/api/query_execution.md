@@ -97,6 +97,7 @@ ejecutores; normalmente se usan a través de `execute_query_*` / `execute_custom
 | `QueryTimeoutError` | Se supera el timeout o `deadline_seconds` configurado |
 | `DatabaseOperationError` | Cualquier otro error de ejecución (conexión caída, SQL inválido), con el original en `__cause__` |
 | `DatabaseOperationError` | También si no se puede leer un LOB del resultado (10.4.0); antes la celda llegaba como `""` |
+| `DatabaseOperationError` (`READ_ONLY_PENDING_CHANGES`) | `read_only=True` con cambios sin confirmar en la misma conexión (ver [más abajo](#cambios-sin-confirmar-en-la-misma-conexion)) |
 
 ### Consultas de solo lectura (`read_only`)
 
@@ -110,6 +111,28 @@ ejecutores; normalmente se usan a través de `execute_query_*` / `execute_custom
 | SQLite | `PRAGMA query_only` |
 | HSQLDB | Sesión de solo lectura |
 | SQL Server | **No tiene solo lectura.** Los cambios se deshacen al terminar, pero un texto con `COMMIT` puede confirmarlos |
+
+#### Cambios sin confirmar en la misma conexión
+
+Una consulta con `read_only=True` empieza y termina con un `rollback`. Si la conexión tiene cambios tuyos sin confirmar, no se ejecuta:
+lanza `DatabaseOperationError` con el código `READ_ONLY_PENDING_CHANGES` y no toca nada. Haz antes `commit()` o `rollback()`, o lanza la
+consulta con otro manager. Haber hecho solo un `SELECT` no cuenta como cambio.
+
+| Motor | Qué se detecta |
+|---|---|
+| PostgreSQL | Que se haya escrito algo o bloqueado filas (`SELECT … FOR UPDATE`). En async, cualquier `conn.transaction()` abierta |
+| Oracle | Que se haya escrito algo |
+| SQLite | Una transacción abierta con `BEGIN`, aunque no se haya escrito nada |
+| MySQL, y MariaDB en async | Una escritura, o una transacción abierta a mano. También un `SELECT` seguido de un `SET`. **No** se detecta una escritura que devuelve filas, como `INSERT … RETURNING` |
+| MariaDB en sync, SQL Server | **Nada**: su driver no lo dice |
+| HSQLDB | No aplica: confirma cada sentencia |
+
+**Lo que no se detecta se sigue deshaciendo sin aviso.** También en el manager síncrono con PostgreSQL 9.6, y con PostgreSQL si un error ya ha anulado la
+transacción, aunque se pudiera volver a un `SAVEPOINT`.
+
+Afecta sobre todo a quien conserva la conexión entre una escritura y la consulta: con `use_pool=False` o en SQLite.
+
+#### SQL escrito por otras personas
 
 `read_only=True` protege de un error, no de quien quiera saltárselo. Para ejecutar SQL escrito por otras personas:
 

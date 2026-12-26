@@ -91,9 +91,17 @@ flowchart TD
 | `QueryNotFoundError` | `execute_query_*` con un nombre que el motor no tiene registrado |
 | `QueryValidationError` | `execute_query_*` con parámetros que no superan la validación del motor |
 | `DatabaseOperationError` | Error al ejecutar `execute_custom_*` o `execute_query_*` (SQL inválido, conexión caída…), con el error del driver en `__cause__` |
+| `DatabaseOperationError` (`READ_ONLY_PENDING_CHANGES`) | `read_only=True` con [cambios sin confirmar](query_execution.md#cambios-sin-confirmar-en-la-misma-conexion) en la misma conexión |
+| `DatabaseOperationError` en `close()` | Falla el cierre del Engine, el pool, el cursor o la conexión. Se intentan todos y el mensaje los reúne |
 | `QueryTimeoutError` | Se supera `timeout` |
 
 Todas heredan de `DatabaseException` y se importan desde `util_bbdd.exceptions`.
+
+### Uso desde varios hilos
+
+Con pool, cada llamada usa su propia conexión, y todos los hilos comparten el mismo Engine de `get_sqlalchemy_engine()`. Con
+`use_pool=False`, y siempre en SQLite, hay **una sola conexión**: una transacción o un `read_only=True` de un hilo afecta a los demás. Ahí,
+usa un manager por hilo.
 
 ## 3. Componentes y Clases
 

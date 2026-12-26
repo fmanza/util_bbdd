@@ -172,6 +172,9 @@ Detalles comunes (10.2.0):
   de secretos.
 - `connect_timeout` limita la conexión con el servidor y `pool_timeout`, la espera de una conexión libre del pool. En
   PostgreSQL, `connect_timeout=0` es «sin límite».
+- En MySQL y MariaDB async, `connect_timeout` cubre la conexión completa, incluida la autenticación. Al crear
+  un pool, que abre sus conexiones una detrás de otra, el límite es `connect_timeout` × `pool_size`.
+  En Oracle async solo cubre la conexión de red con cada dirección: si el servidor la acepta y no contesta, la espera no tiene límite.
 - En PostgreSQL sync, con pool o sin él, `host` admite varios servidores separados por comas (`"h1,h2"`, con el mismo
   `port`) y la ruta de un socket.
 
@@ -425,6 +428,32 @@ Desde v0.36.0 los Engine sync y async siguen la misma política, tomada de `conn
 
 SQLite no usa estos parámetros (SQLAlchemy le asigna su propio pool). Con `use_pool=False`, el AsyncEngine no usa pool
 (`NullPool`); el Engine sync sigue usando el suyo.
+
+#### SQLite: el Engine no comprueba las claves foráneas
+
+El Engine respeta `lock_timeout` como el manager, pero hay una diferencia entre los dos:
+
+| | Manager | Engine (`BulkCrud`, volcado) |
+|---|---|---|
+| Claves foráneas | Se comprueban | **No se comprueban**: admite filas huérfanas |
+
+Para comprobarlas también en el Engine, actívalas en cada conexión nueva antes de usarlo:
+
+```python
+from sqlalchemy import event
+
+engine = manager.get_sqlalchemy_engine()
+
+
+@event.listens_for(engine, "connect")
+def enable_foreign_keys(connection, _record):
+    connection.execute("PRAGMA foreign_keys = ON")
+
+
+engine.dispose()  # las conexiones ya abiertas no las tienen activadas
+```
+
+Al activarlas, borrar un padre con `ON DELETE CASCADE` borra también sus hijas, y volcar una tabla que se referencia a sí misma puede fallar.
 
 Para el detalle de drivers PostgreSQL (psycopg 3 y asyncpg, pooling), ver la
 [guía de drivers PostgreSQL](postgresql_driver_guide.md). Para el contrato completo de los managers,

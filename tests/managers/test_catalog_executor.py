@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import threading
+
 from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
@@ -11,6 +13,7 @@ from util_bbdd.managers._catalog_executor import (
     AsyncManagerCatalogExecutor,
     ManagerCatalogExecutor,
 )
+from util_bbdd.metadata._adaptive_executor import AdaptiveCatalogExecutor
 
 
 class TestManagerCatalogExecutorRetry:
@@ -205,19 +208,70 @@ class TestManagerCatalogExecutorAdaptive:
         assert result == [(5, 6)]
         cls.assert_called_once()
 
-    def test_adaptive_executor_cached_across_calls(self) -> None:
-        """AdaptiveCatalogExecutor se crea una sola vez; las llamadas posteriores reusan la instancia."""
-        conn = self._mariadb_conn()
-        executor = ManagerCatalogExecutor(Mock(return_value=conn), Mock())
+    def test_charset_diagnosis_is_reused_with_one_executor_per_read(self) -> None:
+        """El diagnóstico (8 consultas) se hace una vez, aunque cada lectura tenga su ejecutor y su conexión."""
+        connections = [self._mariadb_conn(), self._mariadb_conn()]
+        executor = ManagerCatalogExecutor(Mock(side_effect=connections), Mock())
+        used: list[object] = []
 
-        with patch("util_bbdd.managers._catalog_executor.driver_paramstyle", return_value="qmark"):
-            with patch("util_bbdd.managers._catalog_executor.AdaptiveCatalogExecutor") as cls:
-                instance = Mock()
-                instance.fetch_all.return_value = [(1,)]
-                cls.return_value = instance
+        def _detect(adaptive: AdaptiveCatalogExecutor) -> None:
+            adaptive.strategy = "native"
 
-                executor.fetch_all("SELECT 1", {})
-                executor.fetch_all("SELECT 2", {})
+        def _fetch(adaptive: AdaptiveCatalogExecutor, _sql: str, _params: object) -> list[tuple[int]]:
+            used.append(adaptive.connection)
+            return [(1,)]
 
-        cls.assert_called_once()  # instanciado solo una vez
-        assert instance.fetch_all.call_count == 2  # dos consultas ejecutadas
+        with (
+            patch("util_bbdd.managers._catalog_executor.driver_paramstyle", return_value="qmark"),
+            patch.object(
+                AdaptiveCatalogExecutor, "_detect_charset_state", autospec=True, side_effect=_detect
+            ) as detect,
+            patch.object(AdaptiveCatalogExecutor, "_fetch_native", autospec=True, side_effect=_fetch),
+        ):
+            executor.fetch_all("SELECT 1", {})
+            executor.fetch_all("SELECT 2", {})
+
+        assert detect.call_count == 1
+        assert used == connections
+
+    def test_threads_read_with_their_own_connection(self) -> None:
+        """COR-09: el hilo A se para tras elegir ejecutor; mientras, B lee. Antes A seguía con la conexión de B."""
+        b_done = threading.Event()
+        a_waiting = threading.Event()
+        local = threading.local()
+
+        def _provider() -> object:
+            local.connection = self._mariadb_conn()
+            local.connection.owner = threading.current_thread().name  # type: ignore[attr-defined]
+            return local.connection
+
+        def _detect(adaptive: AdaptiveCatalogExecutor) -> None:
+            if threading.current_thread().name == "A":
+                a_waiting.set()
+                assert b_done.wait(20)
+            adaptive.strategy = "native"
+
+        def _fetch(adaptive: AdaptiveCatalogExecutor, _sql: str, _params: object) -> list[tuple[str]]:
+            return [(adaptive.connection.owner,)]
+
+        executor = ManagerCatalogExecutor(_provider, Mock())
+        rows: dict[str, object] = {}
+
+        def _read() -> None:
+            rows[threading.current_thread().name] = executor.fetch_all("SELECT 1", {})
+
+        with (
+            patch("util_bbdd.managers._catalog_executor.driver_paramstyle", return_value="qmark"),
+            patch.object(AdaptiveCatalogExecutor, "_detect_charset_state", autospec=True, side_effect=_detect),
+            patch.object(AdaptiveCatalogExecutor, "_fetch_native", autospec=True, side_effect=_fetch),
+        ):
+            first = threading.Thread(target=_read, name="A", daemon=True)
+            first.start()
+            assert a_waiting.wait(20)
+            second = threading.Thread(target=_read, name="B", daemon=True)
+            second.start()
+            second.join(20)
+            b_done.set()
+            first.join(20)
+
+        assert rows == {"A": [("A",)], "B": [("B",)]}

@@ -129,7 +129,12 @@ from util_bbdd.bulk import ParallelBulkLoader, ParallelOptions
 
 loader = ParallelBulkLoader(engine, parallel=ParallelOptions(max_workers=4, disable_constraints=True))
 result = loader.load("pedidos", readers)
+huerfanas = [r.constraint_name for r in result.constraint_results if r.status == "failed"]  # PostgreSQL (10.6.0)
 ```
+
+PostgreSQL no valida lo cargado al reactivar las claves foráneas. Desde 10.6.0, la carga paralela lo comprueba, como
+`maintenance_scope`: una consulta por clave foránea, el resultado en `constraint_results` y un aviso en el log. Las filas ya están
+guardadas, así que no se borran ni se lanza un error.
 
 Con una sola `BulkCrud`, el mismo efecto se obtiene con `bulk_session()` + `maintenance_scope("pedidos")`.
 
