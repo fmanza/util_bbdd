@@ -103,7 +103,7 @@ def mark_recursive(tree: Any, source: str) -> None:
             clause.set("recursive", True)
 
 
-def cte_names(tree: Any, target: str) -> None:
+def cte_names(tree: Any, target: str, source_schema: str) -> None:
     """Una CTE y una tabla con el mismo nombre que el destino confundiría.
 
     Al quitar el schema de la tabla puede pasar a ser la CTE. SQL Server, además, toma siempre por recursiva la CTE que
@@ -112,6 +112,8 @@ def cte_names(tree: Any, target: str) -> None:
     names = [cte.alias.lower() for cte in tree.find_all(exp.CTE)]
     repeated = target == "sqlserver" and len(names) != len(set(names))
     for table in tree.find_all(exp.Table):
+        if table.db and table.db.lower() != source_schema.lower():
+            continue  # conserva su schema: nadie la toma por una CTE
         if cte_of(table) is None and table.name.lower() in names:
             repeated = repeated or target == "sqlserver" or cte_of(table, ignore_schema=True) is not None
     if repeated:
@@ -142,6 +144,23 @@ def whole_floors(tree: Any) -> None:
     for node in reversed(list(tree.find_all(exp.Ceil, exp.Floor))):
         if type_of(node) in exp.DataType.INTEGER_TYPES and node.args.get("decimals") is None:
             node.replace(node.this.copy() if isinstance(node.this, exp.Column) else exp.paren(node.this.copy()))
+
+
+def time_zones(tree: Any, source: str, target: str) -> None:
+    """``AT TIME ZONE`` entre SQL Server y los demás: ``GETDATE()`` no lleva zona y la fecha actual de PostgreSQL, sí.
+
+    Tampoco coincide quitarle la zona al resultado: SQL Server conserva la hora; PostgreSQL la pasa a la de la sesión.
+    """
+    if (source == "sqlserver") == (target == "sqlserver"):
+        return
+    for node in tree.find_all(exp.AtTimeZone):
+        parent = node.parent
+        while isinstance(parent, exp.Paren):
+            parent = parent.parent
+        if isinstance(unwrap(node.this), exp.CurrentTimestamp) or (
+            source == "sqlserver" and isinstance(parent, exp.Cast)
+        ):
+            raise NotTranslatable("la zona horaria de AT TIME ZONE")
 
 
 def current_dates(tree: Any, target: str) -> None:
@@ -204,7 +223,8 @@ def _datetime_cast(node: Any, source: str, target: str) -> None:
     value = unwrap(node.this)
     known = is_temporal(value) or is_zoned(value) or isinstance(value, (exp.Null, exp.TimestampTrunc))
     if isinstance(value, exp.AtTimeZone):
-        known = is_zoned(unwrap(value.this))
+        moment = unwrap(value.this)
+        known = is_zoned(moment) or (source == "postgresql" and isinstance(moment, exp.CurrentTimestamp))
     if target == "oracle" and not known:
         raise NotTranslatable("una conversión de texto a fecha y hora")
     params = node.to.expressions
@@ -268,7 +288,10 @@ def _check_boolean_use(node: exp.Expr) -> None:
         condition = isinstance(parent, exp.If) and parent.this is child
         if condition and isinstance(parent.parent, exp.Case):  # WHEN …
             child, parent = parent, parent.parent
-        if isinstance(parent, exp.Case) and (condition or parent.this is child):
+        compared = (
+            condition or isinstance(parent, comparisons) or (isinstance(parent, exp.Case) and parent.this is child)
+        )
+        if isinstance(parent, exp.Case) and compared:
             operands = [parent.this, *(item.this for item in parent.args["ifs"])] if parent.this else []
         elif isinstance(parent, (exp.Coalesce, *comparisons)):
             operands = [parent.this, *(parent.args.get(name) for name in ("expression", "low", "high"))]
@@ -280,9 +303,9 @@ def _check_boolean_use(node: exp.Expr) -> None:
         if any(
             item is not None and not isinstance(item, exp.Null) and type_of(unparen(item)) != _Type.BIT
             for item in operands
-        ) and not _inside_bit_cast(parent):
+        ) and (compared or not _inside_bit_cast(parent)):
             raise NotTranslatable("una conversión a BIT")
-        if condition or isinstance(parent, comparisons):
+        if compared:
             return
         child, parent = parent, parent.parent
 

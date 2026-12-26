@@ -98,10 +98,15 @@ pasan a ser alias de las columnas del `SELECT`.
   `+` sumaría en vez de concatenar
 - `CAST(x AS BIT)` de SQL Server solo se reescribe si `x` es 0, 1, una columna `BIT` o un `CASE`, `IIF` o `ISNULL` con esos
   valores; con cualquier otro número, el destino daría un resultado distinto. `CAST(x AS SMALLDATETIME)` no se reescribe
-- Una columna `BIT` de SQL Server es `BOOLEAN` en PostgreSQL, que no la compara con un número: una vista con `activo = 1` se
-  reescribe, pero falla al crearse. Hay que cambiarlo a mano por `activo` o `activo = TRUE`. Un `CAST(x AS BIT)` comparado o
-  mezclado con un número no se reescribe hacia PostgreSQL. Un booleano de otro motor convertido a texto, hacia ninguno
-- Una CTE con el mismo nombre que una tabla de la vista no se reescribe hacia SQL Server, que la tomaría por recursiva
+- Una columna `BIT` de SQL Server es `BOOLEAN` en PostgreSQL, que no la compara con un número: una vista con `activo = 1` o
+  `ISNULL(activo, 0)` se reescribe, pero falla al crearse. Hay que cambiarlo a mano por `activo` o `activo = TRUE`. Un
+  `CAST(x AS BIT)` comparado o mezclado con un número en la misma expresión no se reescribe hacia PostgreSQL
+- Un booleano de otro motor convertido a texto no se reescribe hacia ninguno
+- Una CTE con el mismo nombre que una tabla de la vista no se reescribe hacia SQL Server, que la tomaría por recursiva, ni dos CTE
+  con el mismo nombre en subconsultas distintas. Hacia los demás motores, solo si la vista lee la tabla donde ya vale la CTE
+  (`WITH e AS (…) SELECT … FROM s.e`)
+- `AT TIME ZONE` entre SQL Server y otro motor no se reescribe sobre la fecha actual, ni desde SQL Server si se convierte a otro
+  tipo: la hora cambiaría con la zona del servidor o de la sesión
 - Una CTE recursiva con `UNION` sin `ALL` no se reescribe hacia Oracle ni SQL Server, que no la admiten. Con `SEARCH` o
   `CYCLE`, hacia ningún motor
 - Una función que no existe en el destino, como `LPAD` en SQL Server o `REGEXP_COUNT` fuera de Oracle y PostgreSQL, se copia

@@ -193,6 +193,14 @@ def test_oracle_union_that_reads_the_table_of_its_own_name() -> None:
     assert transpile_view(_view(sql), _ctx("oracle", "mysql")).query.startswith("WITH E AS (")
 
 
+@pytest.mark.parametrize("target", ["sqlserver", "mysql", "oracle"])
+def test_cte_named_like_a_table_of_another_schema(target: str) -> None:
+    """La tabla conserva su schema: no se confunde con la CTE."""
+    sql = "WITH c AS (SELECT x.id FROM otro.c x) SELECT c.id FROM c JOIN otro.c y ON y.id = c.id"
+    result = transpile_view(_view(sql), _ctx("postgresql", target))
+    assert "VIEW_REWRITTEN" in {w.code for w in result.warnings}
+
+
 @pytest.mark.parametrize(
     ("source", "target", "sql"),
     [

@@ -122,6 +122,7 @@ def test_row_limits() -> None:
         ("postgresql", "oracle", "NULL::timestamp without time zone", "CAST(NULL AS TIMESTAMP)"),
         ("postgresql", "oracle", "NULL::date", "CAST(NULL AS DATE)"),
         ("postgresql", "oracle", "date_trunc('month', ini)::timestamp", "CAST(TRUNC(e.ini, 'MM') AS TIMESTAMP)"),
+        ("postgresql", "oracle", "(now() AT TIME ZONE 'UTC')::timestamp(0)", "AS TIMESTAMP(0))"),
         ("mysql", "oracle", "CAST(CAST(ini AS DATETIME) AS DATE)", "TRUNC(CAST(e.ini AS TIMESTAMP(0)))"),
         ("sqlserver", "mysql", "CAST(ini AS DATETIME)", "CAST(e.ini AS DATETIME(3))"),
         ("sqlserver", "mysql", "CAST(ini AS DATETIME2(7))", "CAST(e.ini AS DATETIME(6))"),
@@ -196,6 +197,14 @@ def test_decimal_cast_of_a_column_with_scale_is_removed() -> None:
         ("sqlserver", "postgresql", "CONVERT(BIT, id)", "una conversión a BIT"),
         ("sqlserver", "postgresql", "ISNULL(CAST(1 AS BIT), 0)", "una conversión a BIT"),  # booleano y número
         ("sqlserver", "postgresql", "NULLIF(CAST(1 AS BIT), 0)", "una conversión a BIT"),
+        (
+            "sqlserver",
+            "postgresql",
+            "CAST(CASE CAST(1 AS BIT) WHEN 1 THEN 0 ELSE 1 END AS BIT)",
+            "una conversión a BIT",
+        ),
+        ("postgresql", "sqlserver", "now() AT TIME ZONE 'UTC'", "la zona horaria de AT TIME ZONE"),
+        ("sqlserver", "postgresql", "CAST(ini AT TIME ZONE 'UTC' AS DATETIME2)", "la zona horaria de AT TIME ZONE"),
         ("sqlserver", "postgresql", "CAST(FLOOR(PI() * id) AS VARCHAR(20))", "convertido a texto"),
         ("postgresql", "mysql", "(id = 1)::text", "un valor booleano convertido a texto"),
         ("sqlserver", "postgresql", "CAST(ini AS SMALLDATETIME)", "una conversión a SMALLDATETIME"),

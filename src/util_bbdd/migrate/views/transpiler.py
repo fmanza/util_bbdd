@@ -306,7 +306,7 @@ def _transpile_view(view: CanonicalView, ctx: ViewTranspileContext, tree: Any, s
         header_columns_applied = _apply_header_columns(tree, view)
 
     try:
-        tree = _source_rewrites(tree, ctx.source_engine, ctx.target_engine)
+        tree = _source_rewrites(tree, ctx)
     except NotTranslatable as err:
         return _passthrough(view, _unsupported_text(str(err)))
     _apply_names(tree, ctx)
@@ -380,19 +380,21 @@ def _resolve_types(tree: Any, source_dialect: str, schema: MappingSchema) -> Any
     return tree
 
 
-def _source_rewrites(tree: Any, source: str, target: str) -> Any:
+def _source_rewrites(tree: Any, ctx: ViewTranspileContext) -> Any:
     """Deja en ``tree`` lo que da el mismo resultado en el destino.
 
     Raises:
         NotTranslatable: Si algo no tiene un equivalente comprobado.
     """
+    source, target = ctx.source_engine, ctx.target_engine
     if source == "postgresql":
         tree = _rewrites.postgres_redundant_text_casts(tree)
     if SQLGLOT_DIALECT[source] == SQLGLOT_DIALECT[target]:  # MySQL y MariaDB entre sí
         return tree
     if source == "sqlserver":
         _fidelity.tsql_string_plus(tree)
-    _fidelity.cte_names(tree, target)
+    _fidelity.cte_names(tree, target, ctx.source_schema)
+    _fidelity.time_zones(tree, source, target)
     _fidelity.recursive_ctes(tree, target)
     if target == "postgresql":
         _fidelity.whole_floors(tree)
