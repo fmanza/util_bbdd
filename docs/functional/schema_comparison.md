@@ -81,7 +81,7 @@ sequenceDiagram
 | Clave primaria | Columnas y su orden | Nombre |
 | `CHECK` | Condición | Si está activo o validado, salvo `NOT VALID` en PostgreSQL |
 | Índices | Columnas, unicidad, `DESC`, expresiones, condición, `INCLUDE`, prefijos y método | `NULLS FIRST/LAST` y opciones fuera de PostgreSQL, visibilidad, tablespace |
-| Claves foráneas | Columnas, tabla referenciada, `ON DELETE`, `ON UPDATE` | `DEFERRABLE`, si está activa, `MATCH` |
+| Claves foráneas | Columnas, tabla referenciada y su schema si es otro (10.7.0), `ON DELETE`, `ON UPDATE` | `DEFERRABLE`, si está activa, `MATCH` |
 | Vistas | Definición y, en Oracle y MySQL, nombres de columna | Opciones de PostgreSQL (`security_barrier`…), vistas materializadas |
 | Rutinas | Definición | Permisos; paquetes de Oracle |
 | Otros | — | Triggers, secuencias, tipos propios, sinónimos, permisos |

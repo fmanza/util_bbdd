@@ -14,6 +14,9 @@ from typing import TYPE_CHECKING, ClassVar
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+#: Motores en los que la barra invertida escapa dentro de un literal y ``"…"`` es otro literal.
+MYSQL_ENGINES: frozenset[str] = frozenset({"mariadb", "mysql"})
+
 
 class DdlNormalizer:
     """Normaliza DDL de vistas y rutinas eliminando artefactos dialect-específicos.
@@ -91,26 +94,78 @@ class DdlNormalizer:
         r"`[^`]*`|\"[^\"]*\"|--[^\n]*|/\*.*?\*/|'(?:[^'\\]|''|\\.)*'|'(?:[^']|'')*'", re.DOTALL
     )
 
+    #: Lo mismo donde la barra invertida es un carácter más: todos menos MySQL y MariaDB, salvo ``E'…'`` de PostgreSQL.
+    _STANDARD: ClassVar[str] = r"`[^`]*`|\"[^\"]*\"|--[^\n]*|/\*.*?\*/|\b[eE]'(?:[^'\\]|''|\\.)*'|'(?:[^']|'')*'"
+    #: SQL Server y PostgreSQL admiten un comentario dentro de otro (aquí, un nivel).
+    _NESTED_COMMENT: ClassVar[str] = r"/\*(?:[^*/]|\*(?!/)|/(?!\*)|/\*(?:[^*]|\*(?!/))*+\*/)*+\*/"
+    #: SQL Server y SQLite citan también con corchetes: un ``'`` dentro de ``[it's]`` no abre un literal.
+    _BRACKETS: ClassVar[str] = r"\[(?:[^\]]|\]\])*\]"
+    #: ``q'[it's]'`` de Oracle: el delimitador lo elige quien escribe.
+    _ORACLE_QUOTE: ClassVar[str] = r"\b[nN]?[qQ]'(?:\[.*?\]|\{.*?\}|\(.*?\)|<.*?>|(?P<q>[^\s\[{(<]).*?(?P=q))'"
+    _OPAQUE_BY_ENGINE: ClassVar[dict[str, re.Pattern[str]]] = {
+        "oracle": re.compile(f"{_ORACLE_QUOTE}|{_STANDARD}", re.DOTALL),
+        "postgresql": re.compile(f"{_NESTED_COMMENT}|{_STANDARD}", re.DOTALL),
+        "sqlite": re.compile(f"{_BRACKETS}|{_STANDARD}", re.DOTALL),
+        "sqlserver": re.compile(f"{_BRACKETS}|{_NESTED_COMMENT}|{_STANDARD}", re.DOTALL),
+    }
+    _OPAQUE_STANDARD: ClassVar[re.Pattern[str]] = re.compile(_STANDARD, re.DOTALL)
+
+    #: Lo mismo en MySQL y MariaDB: ``"…"`` es un literal, ``#`` abre un comentario y ``--`` solo si le sigue un espacio.
+    _OPAQUE_MYSQL: ClassVar[re.Pattern[str]] = re.compile(
+        r"`[^`]*`|\"(?:[^\"\\]|\"\"|\\.)*\"|--(?=\s|$)[^\n]*|#[^\n]*|/\*.*?\*/|'(?:[^'\\]|''|\\.)*'|'(?:[^']|'')*'",
+        re.DOTALL,
+    )
+
     @staticmethod
-    def map_code(sql: str, transform: Callable[[str], str]) -> str:
+    def opaque(engine: str = "") -> re.Pattern[str]:
+        """Patrón de los literales, comentarios y nombres citados de ``engine``; sin motor, el que vale para varios."""
+        if not engine:
+            return DdlNormalizer._OPAQUE
+        if engine in MYSQL_ENGINES:
+            return DdlNormalizer._OPAQUE_MYSQL
+        return DdlNormalizer._OPAQUE_BY_ENGINE.get(engine, DdlNormalizer._OPAQUE_STANDARD)
+
+    @staticmethod
+    def _is_name(token: str, engine: str) -> bool:
+        """Si lo reconocido por :meth:`opaque` es un nombre citado: sigue siendo código."""
+        return token[0] in "`[" or (token[0] == '"' and engine not in MYSQL_ENGINES)
+
+    @staticmethod
+    def map_code(sql: str, transform: Callable[[str], str], engine: str = "") -> str:
         """Aplica ``transform`` a ``sql`` con los literales y comentarios apartados (9.8.0).
 
         Se sustituyen por marcas ``\\x00N\\x00`` durante la transformación, de modo que los patrones ven el código entero y
-        un literal no cambia de mayúsculas, espacios ni contenido.
+        un literal no cambia de mayúsculas, espacios ni contenido. ``engine`` decide qué es un literal (10.7.0).
         """
         kept: list[str] = []
 
         def hide(match: re.Match[str]) -> str:
-            if match.group(0)[0] in '`"':
+            if DdlNormalizer._is_name(match.group(0), engine):
                 return match.group(0)
             kept.append(match.group(0))
             return f"\x00{len(kept) - 1}\x00"
 
-        result = transform(DdlNormalizer._OPAQUE.sub(hide, sql))
+        result = transform(DdlNormalizer.opaque(engine).sub(hide, sql))
         return re.sub(r"\x00(\d+)\x00", lambda m: kept[int(m.group(1))], result)
 
     @staticmethod
-    def strip_definer(raw_ddl: str) -> str:
+    def blank(sql: str, engine: str = "") -> str:
+        """``sql`` con los literales y comentarios en blanco y cada carácter en su sitio (10.7.0).
+
+        Lo encontrado aquí vale como posición en ``sql``: sirve para buscar una palabra clave que un comentario puede repetir.
+        """
+        return DdlNormalizer.opaque(engine).sub(
+            lambda m: m[0] if DdlNormalizer._is_name(m[0], engine) else re.sub(r"[^\n]", " ", m[0]), sql
+        )
+
+    @staticmethod
+    def terminated(sql: str, engine: str = "") -> str:
+        """``sql`` con su ``;`` final, en otra línea si acaba en un comentario ``--``: dentro de él no se vería (10.7.0)."""
+        comments = (m for m in DdlNormalizer.opaque(engine).finditer(sql) if m[0].startswith(("--", "#")))
+        return f"{sql}\n;" if any(m.end() == len(sql) for m in comments) else f"{sql};"
+
+    @staticmethod
+    def strip_definer(raw_ddl: str, engine: str = "") -> str:
         """El DDL sin ``DEFINER=…`` y sin tocar nada más: para el script SQL (9.8.0).
 
         El usuario ``DEFINER`` puede no existir en el destino; ``SQL SECURITY``, los literales y el formato se conservan.
@@ -121,7 +176,7 @@ class DdlNormalizer:
                 code = re.sub(pattern + r"[ \t]*", replacement, code, flags=re.IGNORECASE)
             return code
 
-        return DdlNormalizer.map_code(raw_ddl, strip).strip()
+        return DdlNormalizer.map_code(raw_ddl, strip, engine).strip()
 
     @staticmethod
     def normalize_view_ddl(raw_ddl: str) -> str:
@@ -195,7 +250,7 @@ class DdlNormalizer:
         return result
 
     @staticmethod
-    def normalize_for_comparison(raw_ddl: str, *, same_engine: bool = False) -> str:
+    def normalize_for_comparison(raw_ddl: str, *, same_engine: bool = False, engine: str = "") -> str:
         """Normalización completa para comparación semántica de DDL.
 
         Aplica ``_VIEW_STRIP_PATTERNS`` + ``_COMPARISON_EXTRA_PATTERNS`` y colapsa
@@ -206,6 +261,7 @@ class DdlNormalizer:
             raw_ddl: DDL crudo de vista o rutina, tal como lo retorna el Inspector.
             same_engine: Los dos lados son del mismo motor (9.8.0): se conserva lo que tiene significado en él
                 (``SECURITY``, ``LANGUAGE``, ``STRICT``, ``WITH (…)``…; ver ``_CROSS_ENGINE_ONLY``).
+            engine: Motor de ``raw_ddl``: decide dónde acaba un literal con una barra invertida (10.7.0).
 
         Returns:
             DDL normalizado con espacios colapsados y el código en minúsculas; los literales, tal cual (9.8.0).
@@ -226,26 +282,38 @@ class DdlNormalizer:
                     code = re.sub(pattern, replacement, code, flags=re.IGNORECASE)
             return re.sub(r"\s+", " ", code).lower()
 
-        return DdlNormalizer.map_code(raw_ddl, normalize).strip().rstrip("; ")
+        return DdlNormalizer.map_code(raw_ddl, normalize, engine).strip().rstrip("; ")
 
-    #: Cabecera ``CREATE … VIEW nombre [(columnas)] [WITH opción] AS`` con el nombre citado de cualquier forma.
+    #: Nombre citado, con su cierre doblado dentro.
+    _QUOTED_NAME: ClassVar[str] = r"""`(?:[^`]|``)++`|"(?:[^"]|"")++"|\[(?:[^\]]|\]\])++\]"""
+    #: Cabecera ``CREATE … VIEW nombre [(columnas)] [WITH opción] AS`` con el nombre citado de cualquier forma. El nombre
+    #: puede faltar: SQLite admite ``'v'``, que :meth:`blank` deja en blanco.
     _VIEW_HEADER: ClassVar[re.Pattern[str]] = re.compile(
-        r"""^\s*CREATE\b[^()]*?\bVIEW\b\s+
-            (?:`[^`]+`|"[^"]+"|\[[^\]]+\]|[\w$\#]+)(?:\s*\.\s*(?:`[^`]+`|"[^"]+"|\[[^\]]+\]|[\w$\#]+))*
-            \s*(\([^)]*\))?(?:\s+WITH\s+[\w,\s]+?)?\s+AS\b""",
+        rf"""\s*+CREATE\b[^()]*?\bVIEW\b\s*+
+            (?:(?!AS\b)(?:{_QUOTED_NAME}|[\w$\#]++)(?:\s*+\.\s*+(?:{_QUOTED_NAME}|[\w$\#]++))*+)?+
+            \s*+(\((?:{_QUOTED_NAME}|[^()"`\[])*+\))?+
+            \s*+(?:WITH\s++\w++(?:\s*+,\s*+\w++)*+\s++)?+AS\b""",
         re.IGNORECASE | re.VERBOSE,
     )
+    _CREATE: ClassVar[re.Pattern[str]] = re.compile(r"\s*CREATE\b", re.IGNORECASE)
 
     @staticmethod
-    def split_view(raw_ddl: str) -> tuple[str, str]:
+    def is_statement(sql: str, engine: str = "") -> bool:
+        """Si ``sql`` es una sentencia ``CREATE …`` entera, también con comentarios delante (10.7.0)."""
+        return DdlNormalizer._CREATE.match(DdlNormalizer.blank(sql, engine)) is not None
+
+    @staticmethod
+    def split_view(raw_ddl: str, engine: str = "") -> tuple[str, str]:
         """``(lista de columnas de la cabecera, cuerpo)`` de una vista, sin cambiar el cuerpo (9.8.0).
 
-        La lista va con sus paréntesis o vacía. Sin cabecera ``CREATE … VIEW``, todo es cuerpo.
+        La lista va con sus paréntesis o vacía. Sin cabecera ``CREATE … VIEW``, todo es cuerpo. La cabecera puede llevar
+        comentarios, también antes de ``CREATE`` (10.7.0).
         """
-        match = DdlNormalizer._VIEW_HEADER.match(raw_ddl)
+        match = DdlNormalizer._VIEW_HEADER.match(DdlNormalizer.blank(raw_ddl, engine))
         if match is None:
             return "", raw_ddl.strip().rstrip(";").rstrip()
-        return match.group(1) or "", raw_ddl[match.end() :].strip().rstrip(";").rstrip()
+        columns = raw_ddl[match.start(1) : match.end(1)] if match.group(1) else ""
+        return columns, raw_ddl[match.end() :].strip().rstrip(";").rstrip()
 
     @staticmethod
     def extract_view_body(raw_ddl: str) -> str:

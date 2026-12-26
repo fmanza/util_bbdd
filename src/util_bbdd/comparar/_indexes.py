@@ -11,8 +11,8 @@ import re
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
-from ._columns import MYSQL_ENGINES, is_unread, unqualify
-from ._ddl import DdlNormalizer
+from ._columns import is_unread, unqualify
+from ._ddl import MYSQL_ENGINES, DdlNormalizer
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Mapping
@@ -45,6 +45,7 @@ class IndexInfo:
         constraint: Lo mantiene una restricción ``UNIQUE``.
         predicate: Condición con la que termina ``definition`` (``WHERE``); vacía en PostgreSQL y SQLite, que dan la
             sentencia entera.
+        engine: Motor de ``definition``.
     """
 
     name: str
@@ -56,6 +57,7 @@ class IndexInfo:
     features: frozenset[str] = frozenset()
     constraint: bool = False
     predicate: str = ""
+    engine: str = ""
 
     def same_engine_key(self, *, with_predicate: bool = True) -> tuple[Any, ...]:
         """Lo que tiene que coincidir en el mismo motor (la definición, sin el nombre del índice)."""
@@ -67,7 +69,7 @@ class IndexInfo:
             self.unique,
             self.descending.lower(),
             self.engine_specific,
-            DdlNormalizer.normalize_for_comparison(body, same_engine=True),
+            DdlNormalizer.normalize_for_comparison(body, same_engine=True, engine=self.engine),
             self.definition.partition(" INDEX ")[0],
             sorted(self.features),
         )
@@ -102,7 +104,7 @@ def index_info(
         return IndexInfo(name, unique, _join(raw), engine_specific=bool(features), features=features,
                          constraint=constraint)  # fmt: skip
     if not meta.columns:  # SQLite: solo la sentencia original
-        return _from_statement(name, unique, raw, index, unqualify(meta.definition or "", schema))
+        return _from_statement(name, unique, raw, index, unqualify(meta.definition or "", schema, engine))
 
     by_fold = {c.casefold(): c for c in columns}
     keys = [by_fold.get(_bare(part).casefold()) for part in meta.columns]
@@ -120,8 +122,8 @@ def index_info(
     if not features:
         return info
     definition = _definition(info, meta, keys, table=table, engine=engine, schema=schema, quote=quote)
-    predicate = unqualify(meta.predicate or "", schema) if engine != "postgresql" else ""
-    return replace(info, definition=definition, predicate=predicate)
+    predicate = unqualify(meta.predicate or "", schema, engine) if engine != "postgresql" else ""
+    return replace(info, definition=definition, predicate=predicate, engine=engine)
 
 
 def _join(names: list[str | None]) -> str:
@@ -169,7 +171,15 @@ def _from_statement(
     if not features:
         descending = [c for c in raw if c and re.search(rf'\b{re.escape(c)}\b["`\]]?\s+DESC\b', statement, re.I)]
         return IndexInfo(name, unique, _join(raw), ",".join(descending))
-    return IndexInfo(name, unique, _join(raw), definition=statement, engine_specific=True, features=frozenset(features))
+    return IndexInfo(
+        name,
+        unique,
+        _join(raw),
+        definition=statement,
+        engine_specific=True,
+        features=frozenset(features),
+        engine="sqlite",
+    )
 
 
 def _definition(
@@ -188,7 +198,7 @@ def _definition(
         body = (meta.definition or "").partition(f" USING {meta.method} ")[2]
         if not body:
             return ""
-        tail = unqualify(body, schema)
+        tail = unqualify(body, schema, engine)
         return f"CREATE {unique}INDEX {quote(info.name)} ON {quote(table)} USING {meta.method} {tail}"
     method = _method(meta)
     if method not in _PLAIN_METHODS and method not in _METHOD_KEYWORD:
@@ -201,12 +211,12 @@ def _definition(
         text = quote(key) if key else _expression(part, engine, schema)
         parts.append(f"{text}{f'({prefix})' if prefix else ''}{' DESC' if desc else ''}")
     include = f" INCLUDE ({', '.join(quote(c) for c in meta.include)})" if meta.include else ""
-    where = f" WHERE {unqualify(meta.predicate, schema)}" if meta.predicate else ""
+    where = f" WHERE {unqualify(meta.predicate, schema, engine)}" if meta.predicate else ""
     return f"CREATE {unique}{keyword}INDEX {quote(info.name)} ON {quote(table)} ({', '.join(parts)}){include}{where}"
 
 
 def _expression(part: str, engine: str, schema: str | None) -> str:
-    text = unqualify(part, schema)
+    text = unqualify(part, schema, engine)
     return f"({text})" if engine in MYSQL_ENGINES else text
 
 

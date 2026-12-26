@@ -42,13 +42,13 @@ flowchart TD
 
 | Modelo | Campos principales |
 |---|---|
-| `SchemaDiff` | `source_label`, `target_label`, `table_diffs`, `view_diffs`, `routine_diffs`, `summary`, `source_engine`, `target_engine`, `not_compared` (9.8.0); propiedades `has_differences`, `total_differences`, `total_leaf_differences`; `to_dict()` / `from_dict(data)` (4.2.0) |
+| `SchemaDiff` | `source_label`, `target_label`, `table_diffs`, `view_diffs`, `routine_diffs`, `summary`, `source_engine`, `target_engine`, `not_compared` (9.8.0), `target_schema` (10.7.0); propiedades `has_differences`, `total_differences`, `total_leaf_differences`; `to_dict()` / `from_dict(data)` (4.2.0) |
 | `TableDiff` | `table_name`, `status`, `column_diffs`, `index_diffs`, `fk_diffs`, `comment_diffs`, `constraint_diffs`, `target_columns` (9.8.0) |
 | `ColumnDiff` | `column_name`, `attribute`, `source_value`, `target_value` |
 | `IndexDiff` | `index_name`, `table_name`, `status`, `source_columns`, `target_columns`, `source_unique`, `target_unique`; desde 9.8.0, `*_descending`, `*_definition`, `*_engine_specific` y las propiedades `source_text` / `target_text` |
 | `ViewDiff` | `view_name`, `status`, `source_definition`, `target_definition` |
 | `RoutineDiff` | `routine_name`, `routine_type`, `status`, `source_definition`, `target_definition` |
-| `ForeignKeyDiff` / `CommentDiff` | Diferencias de FK (con `*_on_delete` y `*_on_update` desde 9.8.0) y de comentarios dentro de `TableDiff` |
+| `ForeignKeyDiff` / `CommentDiff` | Diferencias de FK (con `*_on_delete` y `*_on_update` desde 9.8.0, y `*_referred_schema` desde 10.7.0) y de comentarios dentro de `TableDiff` |
 | `ConstraintDiff` (9.8.0) | `constraint_name`, `constraint_type` (`"CHECK"` o `"PRIMARY KEY"`), `status`, `source_definition`, `target_definition`, `column_name` |
 | `ColumnDefinition` (9.8.0) | Definición completa de una columna en el destino; `TableDiff.target_columns` lleva las de las columnas con diferencias |
 | `NotCompared` (9.8.0) | `code`, `object_name`, `detail`: ver los códigos en la [guía](../guides/comparator.md) |
@@ -105,7 +105,15 @@ flowchart TD
   (`metadata.reflection.view_definitions` / `schema_routines`, ADR-003). En MySQL/MariaDB son el `SELECT` de la vista
   (`VIEW_DEFINITION`) y el `CREATE` reconstruido de la routine, sin `DEFINER`; en SQL Server y SQLite, la sentencia
   `CREATE VIEW` completa. Al comparar se ignora el prefijo del propio schema (`app.v`, `[app].[v]`): la misma vista o
-  routine en dos schemas no es una diferencia.
+  routine en dos schemas no es una diferencia. Los textos y los comentarios no se tocan (10.7.0): `'app.example.com'` y
+  `'example.com'` son distintos.
+- `ForeignKeyDiff.source_referred_schema` / `target_referred_schema` (10.7.0) — schema de la tabla referenciada; vacío si es el
+  comparado en ese lado o, en el origen, el del destino. `source_reference` y `target_reference` lo incluyen (`archivo.clientes ON DELETE CASCADE`).
+- `SchemaDiff.target_schema` (10.7.0) — schema del destino. El script de SQL Server lo escribe donde la definición lleva el schema
+  origen; si falta, porque el diff se guardó con una versión anterior, el nombre va sin schema.
+- `NUMBER` de Oracle frente a otro motor (10.7.0) — `NUMBER(p,0)` equivale a un entero y a un decimal sin decimales de la misma
+  precisión; `NUMBER(1)`, también a un booleano. Con decimales se comparan precisión y escala. `NUMBER` a secas equivale a cualquier
+  decimal, pero no a un entero.
 
 ### Errores y casos especiales
 

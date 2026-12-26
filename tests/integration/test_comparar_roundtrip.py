@@ -106,9 +106,11 @@ class Bench:
                 except Exception as exc:
                     raise AssertionError(f"{exc}\n--- sentencia ---\n{sql}") from exc
 
-    def compare(self) -> SchemaDiff:
+    def compare(self, *, routines: bool = False) -> SchemaDiff:
         schemas: dict[str, Any] = {"source_schema": A, "target_schema": B} if self.engine == "postgresql" else {}
-        return SchemaComparator().compare(inspect(self.sides[A]), inspect(self.sides[B]), **schemas)
+        return SchemaComparator().compare(
+            inspect(self.sides[A]), inspect(self.sides[B]), include_routines=routines, **schemas
+        )
 
     def script(self, diff: SchemaDiff, path: Path) -> str:
         reporter = SqlDiffReporter(
@@ -366,3 +368,106 @@ def test_difference_is_detected(bench: Bench, case: str) -> None:
         bench.run(space, [sql.replace("{x}", value) for sql in ddl])
     diff = bench.compare()
     assert diff.total_leaf_differences == 1, _summary(diff)
+
+
+# ─── Textos, nombres con schema y claves a otro schema (10.7.0) ──────────────
+
+EXTERNAL = "zz_util_bbdd_rt_c"
+CONCAT = {
+    "mysql": "concat(h, {t})",
+    "mariadb": "concat(h, {t})",
+    "postgresql": "h || {t}",
+    "sqlserver": "h + {t}",
+    "oracle": "h || {t}",
+}
+
+
+@pytest.fixture
+def external(bench: Bench) -> Iterator[str]:
+    """Otro schema con una tabla ``clientes``, a la que pueden apuntar los dos lados."""
+    table = "CREATE TABLE {}.clientes (id INT PRIMARY KEY)"
+    if bench.engine == "sqlserver":  # una clave no puede ir a otra base: un schema en cada una
+        for space in (A, B):
+            bench.run(space, [f"CREATE SCHEMA {EXTERNAL}", table.format(EXTERNAL)])
+        yield EXTERNAL
+        return
+    ddl = [*_create(bench.engine, EXTERNAL, bench.url.password or ""), table.format(EXTERNAL)]
+    if bench.engine == "oracle":
+        ddl.append(f"GRANT REFERENCES ON {EXTERNAL}.clientes TO {A}, {B}")
+    with bench.admin.connect() as conn:
+        for sql in (_drop(bench.engine, EXTERNAL), *ddl):
+            conn.exec_driver_sql(sql)
+    try:
+        yield EXTERNAL
+    finally:
+        bench.close()
+        with bench.admin.connect() as conn:
+            if bench.engine != "postgresql":  # sus claves impiden eliminar la base a la que apuntan
+                for space in (A, B):
+                    conn.exec_driver_sql(_drop(bench.engine, space))
+            conn.exec_driver_sql(_drop(bench.engine, EXTERNAL))
+
+
+def _texts(engine: str, space: str, *, source: bool, clientes: str) -> list[str]:
+    """DDL con el nombre del schema dentro de los textos, una función propia y una vista con comentarios."""
+    own = "dbo" if engine == "sqlserver" else space
+    prefix = f"{own}." if source else ""
+    size = TEXT.get(engine, "VARCHAR({n})").format(n=80)
+    integer = "NUMBER(10)" if engine == "oracle" else "INT"
+    wide = size.replace("80", "200")
+    kind = GENERATED[engine].replace("NUMBER", wide).replace("INT ", f"{wide} ")
+    end = "\\\\" if engine in MY else "\\"
+    texts = [f"'{prefix}it''s C:{end}'", f"'{'Activo' if source else 'ACTIVO'}'"]
+    table = (
+        f"CREATE TABLE {{name}} (id {integer} NOT NULL, h {size} DEFAULT '{prefix}example.com', "
+        f"o {size} DEFAULT 'aviso on update {prefix}A', "
+        f"g {kind.format(e=CONCAT[engine].format(t=texts[0]))}, "
+        f"CONSTRAINT ck_{{name}} CHECK (h <> {texts[0]} AND h <> {texts[1]}), "
+        f"CONSTRAINT fk_{{name}} FOREIGN KEY (id) REFERENCES {{ref}}clientes (id))"
+    )
+    view = f"CREATE VIEW v /* total as calculado */ AS SELECT id, {texts[1]} AS e FROM t"
+    ddl = [
+        f"CREATE TABLE clientes (id {integer} NOT NULL PRIMARY KEY)",
+        _routine(engine, "1").replace("RETURNS INT AS BEGIN", "RETURNS INT WITH SCHEMABINDING AS BEGIN"),
+        table.format(name="t", ref=f"{clientes}." if source else ""),
+        view,
+    ]
+    if engine in ("mysql", "postgresql"):
+        text = CONCAT[engine].format(t=texts[1])
+        ddl.append(f"CREATE INDEX ix_texto ON t (({text}))")
+    if engine in ("postgresql", "sqlserver"):  # el CHECK usa una función que el destino no tiene
+        dbo = "dbo." if engine == "sqlserver" else ""
+        if source:
+            ddl.append(_routine(engine, "1").replace("f_suma", "f_nueva"))
+        ddl.append(
+            f"CREATE TABLE con_nueva (id INT, CONSTRAINT ck_n CHECK ({f'{dbo}f_nueva(id)' if source else 'id'} > 0))"
+        )
+    if engine == "sqlserver":
+        call = f"dbo.f_suma({'id' if source else 'id + 1'})"
+        ddl += [
+            f"CREATE TABLE usa (id INT, d INT DEFAULT ({call.replace('id', '1')}), g AS ({call}), "
+            f"CONSTRAINT ck_usa CHECK ({call} > 0))",
+            f"CREATE VIEW dbo.w WITH SCHEMABINDING /* no se pierde */ AS SELECT {call} AS s FROM dbo.usa",
+        ]
+    if source:
+        ddl.append(table.format(name="nueva_t", ref=f"{clientes}."))
+    return ddl
+
+
+def test_texts_and_schemas_survive_the_script(bench: Bench, external: str, tmp_path: Path) -> None:
+    for space in (A, B):
+        bench.run(space, _texts(bench.engine, space, source=space == A, clientes=external))
+    diff = bench.compare(routines=True)
+    changed = next(t for t in diff.table_diffs if t.table_name.lower() == "t")
+    assert {c.column_name.lower() for c in changed.column_diffs} == {"h", "o", "g"}, _summary(diff)
+    assert [f.source_reference.lower() for f in changed.fk_diffs] == [f"{external}.clientes"]
+    assert [f.target_reference.lower() for f in changed.fk_diffs] == ["clientes"]
+
+    script = bench.script(diff, tmp_path / "diff.sql")
+    try:
+        bench.run(B, split_script(bench.engine, script))
+    except AssertionError as exc:
+        pytest.fail(f"{exc}\n=== script ===\n{script}")
+
+    after = bench.compare(routines=True)
+    assert not after.has_differences, f"{_summary(after)}\n=== script ===\n{script}"

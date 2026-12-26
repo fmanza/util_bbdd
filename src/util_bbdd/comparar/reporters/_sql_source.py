@@ -61,7 +61,10 @@ class SourceSchema:
         self._source_tables: TableMetadata | None = None
         #: Origen con los detalles del catálogo (tipos nativos, CHECK, expresiones de índice) de las tablas que crear.
         self.source: Side | None = None
-        self._source_engine: str = ""
+        #: Motor del origen; vacío si no se sabe.
+        self.engine: str = ""
+        #: SQL Server: schema del destino, que sustituye al del origen; vacío, el del origen se quita.
+        self._write_as: str = ""
         #: Tablas cuyas expresiones pueden diferir solo por la versión del motor: sus cambios van comentados.
         self._review_tables: frozenset[str] = frozenset()
 
@@ -72,7 +75,11 @@ class SourceSchema:
         self._idx_cache = {}
         self.col_error_cache = {}
         self.source = Side(self.source_inspector, self._source_schema) if self.source_inspector else None
-        self._source_engine = diff.source_engine or (self.source.engine if self.source else "")
+        self.engine = diff.source_engine or (self.source.engine if self.source else "")
+        self._write_as = diff.target_schema if self.same_engine and self.engine == "sqlserver" else ""
+        if self.source is not None:
+            self.source.write_as = self._write_as
+            self.source.also_own = diff.target_schema
         self._review_tables = frozenset(
             n.object_name for n in diff.not_compared if n.code == "EXPRESSIONS_OTHER_VERSION"
         )
@@ -80,13 +87,7 @@ class SourceSchema:
     @property
     def same_engine(self) -> bool:
         """Si el script se ejecuta en el mismo motor que el origen: sus expresiones y tipos valen tal cual."""
-        return self._source_engine == self._sql.dialect
-
-    def same_source_schema(self, referred_schema: str | None) -> bool:
-        """Si una FK con ``referred_schema`` apunta al schema origen comparado (``None``: el mismo)."""
-        if referred_schema is None:
-            return True
-        return self._source_schema is not None and referred_schema.lower() == self._source_schema.lower()
+        return self.engine == self._sql.dialect
 
     # ------------------------------------------------------------------
     # Acceso al Inspector origen
@@ -102,9 +103,8 @@ class SourceSchema:
         """Precarga lo que hay que leer del origen con una consulta por tipo (no una por tabla)."""
         if not names or self.source is None:
             return
-        self.source.details = schema_details(
-            self.source.inspector, self._source_schema, names, kinds=(Kind.COLUMNS, Kind.INDEXES, Kind.CHECKS)
-        )
+        kinds = self.source.detail_kinds((Kind.COLUMNS, Kind.INDEXES, Kind.CHECKS), foreign_keys=True)
+        self.source.details = schema_details(self.source.inspector, self._source_schema, names, kinds=kinds)
         try:
             self._source_tables = prefetch_table_metadata(
                 cast("Inspector", self.source_inspector),
@@ -155,6 +155,8 @@ class SourceSchema:
     def fetch_source_foreign_keys(self, table_name: str) -> list[ReflectedForeignKeyConstraint]:
         """Obtiene la lista de foreign keys SA del esquema origen para *table_name*.
 
+        ``referred_schema`` solo está si la tabla referenciada es de otro schema (:meth:`Side.with_schema`).
+
         Usa caché interna ``_fk_cache`` para evitar consultas repetidas al Inspector
         durante un mismo ``render()``.  Devuelve lista vacía si el Inspector no está
         disponible o lanza excepción.
@@ -163,8 +165,8 @@ class SourceSchema:
             return []
         if table_name not in self._fk_cache:
             try:
-                self._fk_cache[table_name] = list(
-                    self.source_meta().get("fks", table_name),
+                self._fk_cache[table_name] = cast("Side", self.source).with_schema(
+                    table_name, self.source_meta().get("fks", table_name)
                 )
             except OperationalError, DatabaseError, NotImplementedError:
                 self.logger.warning(
@@ -221,6 +223,7 @@ class SourceSchema:
             source.engine,
             schema=source.own_schema,
             check=column_checks(source, table, names).get(col["name"].lower()),
+            to=source.write_as,
         )
         if self.same_engine:
             return definition, []
@@ -257,6 +260,9 @@ class SourceSchema:
         return self.same_engine and table not in self._review_tables
 
     def original(self, raw_ddl: str) -> str:
-        """Definición del origen para el script: la original, sin ``DEFINER`` ni el nombre del schema origen (C-5)."""
+        """Definición del origen para el script: la original, sin ``DEFINER`` ni el nombre del schema origen (C-5).
+
+        En SQL Server, el schema origen se cambia por el del destino.
+        """
         schema = self.source.own_schema if self.source else self._source_schema
-        return DdlNormalizer.map_code(DdlNormalizer.strip_definer(raw_ddl), lambda code: unqualify(code, schema))
+        return unqualify(DdlNormalizer.strip_definer(raw_ddl, self.engine), schema, self.engine, self._write_as)

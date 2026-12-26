@@ -13,7 +13,8 @@ from sqlalchemy.dialects import mssql, mysql, oracle, postgresql, sqlite as sqli
 from sqlalchemy.engine.default import DefaultDialect
 
 from util_bbdd._core.i18n import Translator
-from util_bbdd.comparar._columns import MYSQL_ENGINES, is_unread
+from util_bbdd.comparar._columns import is_unread
+from util_bbdd.comparar._ddl import MYSQL_ENGINES
 
 if TYPE_CHECKING:
     from sqlalchemy.sql.compiler import IdentifierPreparer
@@ -387,6 +388,10 @@ class SqlSyntax:
         sensibles, etc.), dejando los nombres simples sin decorar.
         """
         return str(self._identifier_preparer.quote(identifier))
+
+    def quote_table(self, table: str, schema: str | None = "") -> str:
+        """Tabla citada, con su schema si es otro."""
+        return ".".join(self.quote(name) for name in (schema, table) if name)
 
     def quote_columns(self, joined: str) -> str:
         """Cita cada columna de una lista de nombres separados por comas.
