@@ -365,6 +365,21 @@ def test_a_call_inside_an_array_counts(tmp_path: Path) -> None:
     assert order == ["h", "f", "g", "ck"]
 
 
+@pytest.mark.parametrize(
+    ("dialect", "engine"), [("generic", "sqlserver"), ("sqlserver", ""), ("sqlserver", "sqlserver")]
+)
+def test_bracketed_calls_count_without_knowing_the_engine(tmp_path: Path, dialect: str, engine: str) -> None:
+    bodies = {"f": "RETURN [dbo].[g]()", "g": "RETURN 1"}
+    routines = tuple(
+        RoutineDiff(n, "FUNCTION", "added", f"CREATE FUNCTION [dbo].[{n}]() RETURNS int AS BEGIN {q} END")
+        for n, q in bodies.items()
+    )
+    view = ViewDiff("v", "added", "CREATE VIEW [dbo].[v] AS SELECT [dbo].[f]([x]) AS y FROM [t]")
+    diff = SchemaDiff("a", "b", source_engine=engine, target_engine=engine, routine_diffs=routines, view_diffs=(view,))
+    script = SqlDiffReporter(dialect).render(diff, tmp_path / "diff.sql").read_text(encoding="utf-8")
+    assert re.findall(r"^CREATE (?:FUNCTION|VIEW) (?:\[dbo\]\.\[)?(\w)\b", script, re.MULTILINE) == ["g", "f", "v"]
+
+
 def test_many_new_functions_are_ordered_at_once(tmp_path: Path) -> None:
     """Como al comparar con un destino vacío; en cadena, además, no se agota la recursión."""
     count = 1500

@@ -55,8 +55,10 @@ _NOT_A_CALL: re.Pattern[str] = re.compile(
 def _calls(sql: str, engine: str) -> set[str]:
     """Nombres, en minúsculas, a los que se llama en ``sql``: sin contar literales, comentarios ni lo que crea o referencia."""
     code = _NOT_A_CALL.sub(" ", DdlNormalizer.blank(sql, engine))
-    call = _CALL if engine in ("sqlserver", "sqlite") else _CALL_NO_BRACKETS
-    return {name.strip('"`[]').lower() for name, paren in call.findall(code) if paren}
+    found = _CALL.findall(code)
+    if engine not in ("sqlserver", "sqlite"):  # también los dos si no se sabe el motor (``generic`` o un diff guardado)
+        found += _CALL_NO_BRACKETS.findall(code)
+    return {name.strip('"`[]').lower() for name, paren in found if paren}
 
 
 class DefinitionSql:
