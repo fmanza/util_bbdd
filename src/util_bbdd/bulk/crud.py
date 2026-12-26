@@ -95,6 +95,7 @@ from ._support.secondary_indexes import IndexMode, resolve_index_mode
 from ._support.sql_helpers import (
     SqlColumns,
     build_override_identity_text_stmt,
+    case_repeated_params,
     column_targets,
     exact_numeric_binds,
     generate_delete_sql,
@@ -102,9 +103,9 @@ from ._support.sql_helpers import (
     generate_insert_sql_override_identity,
     generate_update_sql,
     iter_identity_insert_sql,
-    json_passthrough_binds,
     restore_binary_values,
     should_wrap_identity_insert,
+    value_binds,
 )
 from ._support.validation import (
     ColumnMatcher,
@@ -1576,14 +1577,16 @@ class BulkCrud:
     ) -> None:
         """Ejecuta el UPDATE bloque a bloque en una sola transacción (P-07), por staging si está activo (P-04)."""
         dialect_name: str = self.engine.dialect.name
+        params = [*update_plan.update_cols, *update_plan.pk_param_map.values()]
+        repeated = case_repeated_params(params, dialect_name)  # Oracle: :Foo y :foo son el mismo (10.7.0)
         where_clause: ColumnElement[bool] = and_(  # PK de fecha en SQL Server: CAST (mssql_datetime, 9.3.0)
             *(
-                tabla.c[col] == pk_bind(tabla.c[col], update_plan.pk_param_map[col], dialect_name)
-                for col in update_plan.pk_cols
+                tabla.c[col] == pk_bind(tabla.c[col], alias, dialect_name, quote=True if alias in repeated else None)
+                for col, alias in update_plan.pk_param_map.items()
             )
         )
-        json_binds = json_passthrough_binds(tabla, update_plan.update_cols)  # P-19: sin doble serialización
-        set_values = {col: json_binds.get(col, bindparam(col)) for col in update_plan.update_cols}
+        binds = value_binds(tabla, update_plan.update_cols, repeated)  # P-19: JSON sin doble serialización
+        set_values = {col: binds.get(col, bindparam(col)) for col in update_plan.update_cols}
         stmt: Update = update(tabla).where(where_clause)
         if needs_lob_reorder(update_plan.update_cols, tabla, dialect_name):  # ORA-24816 en Oracle 11 (9.3.0)
             stmt = stmt.ordered_values(
@@ -1650,11 +1653,13 @@ class BulkCrud:
     def __insert_stmt(self, tabla: Table, insert_cols: list[str]) -> Insert:
         """``insert(tabla)`` con las columnas JSON enlazadas sin volver a serializar (P-19).
 
-        En Oracle, con las columnas LOB al final (ORA-24816 en Oracle 11: :mod:`._support.oracle_lob_order`, 9.3.0).
+        En Oracle, con las columnas LOB al final (ORA-24816 en Oracle 11: :mod:`._support.oracle_lob_order`, 9.3.0) y los
+        parámetros que solo difieren en mayúsculas entre comillas (10.7.0).
         """
-        stmt: Insert = insert(lob_insert_table(tabla, self.engine.dialect.name))
-        json_binds = json_passthrough_binds(tabla, insert_cols)
-        return stmt.values(json_binds) if json_binds else stmt
+        dialect_name: str = self.engine.dialect.name
+        stmt: Insert = insert(lob_insert_table(tabla, dialect_name))
+        binds = value_binds(tabla, insert_cols, case_repeated_params(insert_cols, dialect_name))
+        return stmt.values(binds) if binds else stmt
 
     def __ejecutar_batch_stmt(
         self, records: Sequence[Mapping[str, Any]], stmt: Any, numero_registros: int, first_row: int = 0

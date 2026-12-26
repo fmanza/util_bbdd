@@ -106,12 +106,15 @@ def _precise_text(value: datetime.datetime) -> Any:
     return value if value.tzinfo is not None else value.isoformat(sep="T", timespec="microseconds")
 
 
-def pk_bind(column: Any, name: str, dialect_name: str) -> Any:
-    """Parámetro de la PK ``column`` en un WHERE: ``CAST(:name AS tipo)`` en una fecha heredada de SQL Server."""
+def pk_bind(column: Any, name: str, dialect_name: str, *, quote: bool | None = None) -> Any:
+    """Parámetro de la PK ``column`` en un WHERE: ``CAST(:name AS tipo)`` en una fecha heredada de SQL Server.
+
+    ``quote=True`` pone el nombre entre comillas (Oracle: :func:`~util_bbdd.bulk._support.sql_helpers.case_repeated_params`).
+    """
     if dialect_name == "mssql" and is_legacy_datetime(column.type):
         cast_bind: ColumnElement[Any] = cast(bindparam(name, type_=_MillisecondDateTime()), column.type)
         return cast_bind
-    return bindparam(name)
+    return bindparam(name, quote=quote)
 
 
 def pk_placeholder(column: Any, name: str, dialect: Any) -> str:

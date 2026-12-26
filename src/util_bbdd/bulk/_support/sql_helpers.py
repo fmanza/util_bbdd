@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 
-from collections.abc import Callable, Iterable, Iterator, KeysView, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, KeysView, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, time
 from decimal import Decimal, InvalidOperation
@@ -182,6 +182,31 @@ def _restore_binary_columns(block: SqlColumns, binary_cols: Sequence[str]) -> No
         column = block.column(name)
         if column is not None:
             column[:] = [value.encode("utf-8") if isinstance(value, str) else value for value in column]
+
+
+def case_repeated_params(names: Iterable[str], dialect_name: str) -> frozenset[str]:
+    """Parámetros de ``names`` que en Oracle son el mismo que otro: sin comillas, no distingue mayúsculas (10.7.0).
+
+    Se enlazan con ``bindparam(..., quote=True)`` (``:"Foo"``). Vacío en los demás motores.
+    """
+    if dialect_name != "oracle":
+        return frozenset()
+    groups: dict[str, set[str]] = {}
+    for name in names:
+        groups.setdefault(name.upper(), set()).add(name)
+    return frozenset(name for group in groups.values() if len(group) > 1 for name in group)
+
+
+def value_binds(table: Table, columns: Sequence[str], repeated: Collection[str]) -> dict[str, BindParameter[Any]]:
+    """:func:`json_passthrough_binds` más las columnas de ``repeated`` (:func:`case_repeated_params`), entre comillas."""
+    binds = {
+        name: bindparam(name, type_=table.c[name].type, quote=True)
+        for name in columns
+        if name in repeated and name in table.c
+    }
+    for name, bind in json_passthrough_binds(table, columns).items():
+        binds[name] = bindparam(name, type_=bind.type, quote=True) if name in repeated else bind
+    return binds
 
 
 def json_passthrough_binds(table: Table, columns: Sequence[str]) -> dict[str, BindParameter[Any]]:
@@ -798,6 +823,7 @@ __all__: list[str] = [
     "SqlColumns",
     "SqlRecord",
     "build_override_identity_text_stmt",
+    "case_repeated_params",
     "column_targets",
     "compile_stmt_with_binary_support",
     "format_sql_param_value",
@@ -811,5 +837,6 @@ __all__: list[str] = [
     "json_passthrough_binds",
     "restore_binary_values",
     "should_wrap_identity_insert",
+    "value_binds",
     "wrap_identity_insert_sql",
 ]
