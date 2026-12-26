@@ -410,7 +410,7 @@ def _source_rewrites(tree: Any, ctx: ViewTranspileContext) -> Any:
     _fidelity.date_formats(tree, source, target)
     _fidelity.date_functions(tree, source, target)
     if target == "oracle":
-        _fidelity.oracle_target_text(tree)
+        _fidelity.oracle_target_text(tree, source)
     return tree
 
 

@@ -808,9 +808,13 @@ def tsql_string_plus(tree: Any) -> None:
         node.replace(joined)
 
 
-def oracle_target_text(tree: Any) -> None:
-    """``LEFT`` y ``RIGHT`` no existen en Oracle."""
+def oracle_target_text(tree: Any, source: str) -> None:
+    """``LEFT`` y ``RIGHT`` no existen en Oracle. ``LEFT(x, -2)`` de PostgreSQL quita los dos últimos caracteres."""
     for node in list(tree.find_all(exp.Left)):
+        length = unparen(node.expression)
+        if source == "postgresql" and not (isinstance(length, exp.Literal) and length.is_int):
+            raise NotTranslatable("LEFT con una longitud que puede ser negativa")
+        _check_text_value(unwrap(node.this), source, "oracle")
         node.replace(target_sql("SUBSTR({0}, 1, {1})", node.this, node.expression, like=node))
     if any(tree.find_all(exp.Right)):
         raise NotTranslatable("RIGHT, que no existe en Oracle")

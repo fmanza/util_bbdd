@@ -432,6 +432,7 @@
   "fragment.view_date_function": "la función de fecha {name} sin equivalente comprobado",
   "fragment.view_text_plus_number": "una suma de texto y número",
   "fragment.view_oracle_right": "RIGHT, que no existe en Oracle",
+  "fragment.view_left_length": "LEFT con una longitud que puede ser negativa",
   "fragment.level_condition": "condición CONNECT BY distinta de LEVEL <= n con n literal",
   "fragment.generator_start": "START WITH en un generador de filas",
   "fragment.generator_star": "SELECT * en un generador de filas (Oracle devuelve la columna DUMMY de dual)",

@@ -432,6 +432,7 @@
   "fragment.view_date_function": "date function {name} with no verified equivalent",
   "fragment.view_text_plus_number": "a sum of text and a number",
   "fragment.view_oracle_right": "RIGHT, which does not exist in Oracle",
+  "fragment.view_left_length": "LEFT with a length that may be negative",
   "fragment.level_condition": "CONNECT BY condition other than LEVEL <= n with a literal n",
   "fragment.generator_start": "START WITH in a row generator",
   "fragment.generator_star": "SELECT * in a row generator (Oracle returns the DUMMY column of dual)",

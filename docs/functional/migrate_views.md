@@ -94,6 +94,7 @@ pasan a ser alias de las columnas del `SELECT`.
   concatenar: el resultado depende de la configuración de Oracle. Entre los demás motores no se reescribe si el número de
   decimales puede cambiar: divisiones, `FLOAT`, funciones cuyo número de decimales no se puede asegurar (`ABS`, `IFNULL`,
   `AVG`) y, con SQL Server, `ROUND` y el `FLOOR` de un `FLOAT` o de una columna calculada
+- Hacia Oracle no se reescribe `RIGHT`, ni `LEFT` de PostgreSQL si la longitud no es un número escrito en la vista: allí puede ser negativa
 - Hacia SQL Server no se reescribe una concatenación con un valor de tipo desconocido, como una función propia: con un número,
   `+` sumaría en vez de concatenar
 - `CAST(x AS BIT)` de SQL Server solo se reescribe si `x` es 0, 1, una columna `BIT` o un `CASE`, `IIF` o `ISNULL` con esos
