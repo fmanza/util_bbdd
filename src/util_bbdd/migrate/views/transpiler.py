@@ -148,7 +148,7 @@ def _external_tables(tree: exp.Expr, ctx: ViewTranspileContext) -> list[str]:
     ctes = {cte.alias_or_name.lower() for cte in tree.find_all(exp.CTE)}
     for table in tree.find_all(exp.Table):
         name = table.name.lower()
-        if name in ctes or name == "dual":
+        if (name in ctes and _is_local(table, source_schema)) or name == "dual":
             continue
         if not _is_local(table, source_schema) or name not in ctx.object_names:
             external.append(table.sql())

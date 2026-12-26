@@ -193,8 +193,9 @@ def test_oracle_union_that_reads_the_table_of_its_own_name() -> None:
     assert transpile_view(_view(sql), _ctx("oracle", "mysql")).query.startswith("WITH E AS (")
 
 
-def test_table_of_the_default_schema_of_another_database() -> None:
-    result = transpile_view(_view("SELECT x.id FROM bd..e x"), _ctx("sqlserver", "postgresql"))
+@pytest.mark.parametrize("sql", ["SELECT x.id FROM bd..e x", "WITH c AS (SELECT id FROM e) SELECT x.id FROM bd..c x"])
+def test_table_of_the_default_schema_of_another_database(sql: str) -> None:
+    result = transpile_view(_view(sql), _ctx("sqlserver", "postgresql"))
     assert "VIEW_EXTERNAL_REFERENCE" in {w.code for w in result.warnings}
 
 

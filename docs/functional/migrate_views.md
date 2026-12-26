@@ -107,7 +107,7 @@ pasan a ser alias de las columnas del `SELECT`.
   reescriben los demás casos de una CTE y una tabla, o dos CTE, con el mismo nombre. Una tabla de otro schema no cuenta: lo
   conserva
 - `AT TIME ZONE` no se reescribe donde la hora cambiaría con la zona del servidor o de la sesión: con la fecha actual, entre SQL
-  Server y otro motor; con una fecha sin zona, hacia y desde Oracle, o si al resultado se le aplica una conversión o una función
+  Server y otro motor; con una fecha sin zona, hacia y desde Oracle, o si al resultado se le quita la zona o se le extrae una parte
 - Una CTE recursiva con `UNION` sin `ALL` no se reescribe hacia Oracle ni SQL Server, que no la admiten. Con `SEARCH` o
   `CYCLE`, hacia ningún motor
 - Una función que no existe en el destino, como `LPAD` en SQL Server o `REGEXP_COUNT` fuera de Oracle y PostgreSQL, se copia

@@ -123,6 +123,8 @@ def test_row_limits() -> None:
         ("postgresql", "oracle", "NULL::date", "CAST(NULL AS DATE)"),
         ("postgresql", "oracle", "date_trunc('month', ini)::timestamp", "CAST(TRUNC(e.ini, 'MM') AS TIMESTAMP)"),
         ("postgresql", "oracle", "(now() AT TIME ZONE 'UTC')::timestamp(0)", "AS TIMESTAMP(0))"),
+        ("postgresql", "sqlserver", "MAX(ini AT TIME ZONE 'UTC')", "MAX(e.ini AT TIME ZONE 'UTC')"),
+        ("sqlserver", "postgresql", "CAST(ini AT TIME ZONE 'UTC' AS DATETIMEOFFSET)", "AS TIMESTAMPTZ)"),
         (
             "sqlserver",
             "postgresql",
@@ -212,6 +214,7 @@ def test_decimal_cast_of_a_column_with_scale_is_removed() -> None:
         ("postgresql", "sqlserver", "now() AT TIME ZONE 'UTC'", "la zona horaria de AT TIME ZONE"),
         ("postgresql", "sqlserver", "(now() - '7 days'::interval) AT TIME ZONE 'UTC'", "la zona horaria de AT TIME"),
         ("postgresql", "oracle", "ini AT TIME ZONE 'UTC'", "la zona horaria de AT TIME ZONE"),
+        ("sqlserver", "postgresql", "YEAR(MAX(ini AT TIME ZONE 'UTC'))", "la zona horaria de AT TIME ZONE"),
         ("postgresql", "sqlserver", "(ini AT TIME ZONE 'UTC')::date", "la zona horaria de AT TIME ZONE"),
         ("sqlserver", "postgresql", "CAST(ini AT TIME ZONE 'UTC' AS DATETIME2)", "la zona horaria de AT TIME ZONE"),
         ("sqlserver", "postgresql", "CAST(FLOOR(PI() * id) AS VARCHAR(20))", "convertido a texto"),

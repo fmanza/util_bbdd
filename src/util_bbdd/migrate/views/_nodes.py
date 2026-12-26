@@ -327,7 +327,7 @@ def cte_of(table: Any, *, ignore_schema: bool = False) -> Any:
     Dentro de una CTE se ven las anteriores, y ella misma solo si es recursiva: en ``WITH e AS (SELECT … FROM e)``, la
     ``e`` de dentro es la tabla. ``ignore_schema``: la que sería si ``table`` no llevara el schema.
     """
-    if table.db and not ignore_schema:
+    if (table.db or table.catalog) and not ignore_schema:
         return None
     name, node = table.name.lower(), table
     while node.parent is not None:

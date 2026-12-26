@@ -112,7 +112,7 @@ def cte_names(tree: Any, target: str, source_schema: str) -> None:
     names = [cte.alias.lower() for cte in tree.find_all(exp.CTE)]
     repeated = target == "sqlserver" and len(names) != len(set(names))
     for table in tree.find_all(exp.Table):
-        if table.db and table.db.lower() != source_schema.lower():
+        if table.db.lower() != source_schema.lower() if table.db else table.catalog:
             continue  # conserva su schema: nadie la toma por una CTE
         if cte_of(table) is None and table.name.lower() in names:
             repeated = repeated or target == "sqlserver" or cte_of(table, ignore_schema=True) is not None
@@ -150,25 +150,32 @@ def whole_floors(tree: Any) -> None:
             node.replace(node.this.copy() if isinstance(node.this, exp.Column) else exp.paren(node.this.copy()))
 
 
+#: Eligen un instante sin mirar su zona.
+_KEEP_INSTANT = (
+    *(exp.Paren, exp.Case, exp.If, exp.Coalesce, exp.Max, exp.Min, exp.Greatest, exp.Least),
+    *(exp.Lag, exp.Lead, exp.Window, exp.Count),
+)
+
+
 def time_zones(tree: Any, source: str, target: str) -> None:
     """``AT TIME ZONE`` con otra hora en el destino.
 
     ``GETDATE()`` no lleva zona, y la fecha actual de PostgreSQL y Oracle, sí. Oracle pone a una fecha sin zona la de la
-    sesión, no la que se pide. Si a la fecha con su zona recién puesta se le aplica una conversión o una función,
-    PostgreSQL usa la zona de la sesión y SQL Server la pedida.
+    sesión, no la que se pide. Si a la fecha con su zona recién puesta se le quita la zona o se le extrae una
+    parte, PostgreSQL usa la zona de la sesión y SQL Server la pedida.
     """
     engines = {source, target}
     for node in tree.find_all(exp.AtTimeZone):
         moment, parent = unwrap(node.this), node.parent
-        while isinstance(parent, exp.Paren):
+        while isinstance(parent, _KEEP_INSTANT):
             parent = parent.parent
         current = moment.find(exp.CurrentTimestamp) is not None
         naive = is_temporal(moment) and not current and not isinstance(moment, exp.AtTimeZone)
         zoned_cast = isinstance(parent, exp.Cast) and parent.to.this in (_Type.TIMESTAMPTZ, _Type.TIMESTAMPLTZ)
         if (
             (current and "sqlserver" in engines)
-            or (naive and ("oracle" in engines or isinstance(parent, exp.Func)))
-            or (zoned_cast and "postgresql" in engines)
+            or (naive and ("oracle" in engines or (isinstance(parent, exp.Func) and not zoned_cast)))
+            or (zoned_cast and not naive and "postgresql" in engines)
         ):
             raise NotTranslatable("la zona horaria de AT TIME ZONE")
 

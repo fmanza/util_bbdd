@@ -81,7 +81,7 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
   `RECURSIVE`, y todas en Oracle, que pide la lista de columnas. Con `UNION` sin `ALL` hacia Oracle o SQL Server, o con `SEARCH` o
   `CYCLE`, quedan sin reescribir.
 - **`migrate`, vistas con una CTE que se llama igual que una tabla**: en PostgreSQL podían leer la tabla en lugar de la CTE. Hacia SQL
-  Server y Oracle quedan sin reescribir.
+  Server y Oracle, que toman por recursiva la CTE que lee esa tabla, quedan sin reescribir.
 - **`migrate`, vistas con `AT TIME ZONE`**: con la fecha actual, entre SQL Server y otro motor, y con una fecha sin zona en algunos casos,
   daban otra hora. Quedan sin reescribir.
 - **`migrate` desde SQL Server**: una vista que lee `base..tabla` detenía `plan()`.
