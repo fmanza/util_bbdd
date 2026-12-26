@@ -36,10 +36,11 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 - **Script de `comparar` en SQL Server**: una columna calculada, un `DEFAULT` o un `CHECK` que llama a una función, y las vistas y funciones
   con `SCHEMABINDING`, ya se crean. Antes la sentencia fallaba cuando el objeto anterior ya se había eliminado.
 - **Script de `comparar` en Oracle**: al cambiar la expresión de una columna calculada, la columna conserva su tipo. Antes Oracle lo
-  volvía a calcular (`VARCHAR2(200)` podía pasar a `VARCHAR2(106)`). Al cambiar el tipo, la sentencia ya no da ORA-54027.
+  volvía a calcular (`VARCHAR2(200)` podía pasar a `VARCHAR2(106)`). Un cambio de tipo ya se
+  aplica; antes daba ORA-54027.
 - **Script de `comparar` con MySQL**: las expresiones que llevan un texto ya no dan el error 1064.
-- **Script de `comparar` con una función nueva**: va antes de la tabla o la vista que la usa, con las otras funciones nuevas a las que llama. Antes iba al final, y el `CHECK` o la columna
-  calculada se quitaba y no se podía volver a crear.
+- **Script de `comparar` con una función nueva**: va antes de la tabla o la vista que la usa, con las otras funciones nuevas a las que
+  llama. Antes iba al final, y el `CHECK` o la columna calculada se quitaba y no se podía volver a crear.
 - **Vistas con comentarios antes de `CREATE` o en la cabecera, o con una cabecera como `v(a)AS`** (SQL Server y SQLite): el script ya las
   crea; antes las eliminaba y la creación fallaba. Una vista o un índice que termina en un comentario `--` ya no se une a la sentencia
   siguiente.

@@ -127,17 +127,27 @@ class ColumnSql:
         return next((d for d in td.target_columns if d.column_name.lower() == column.lower()), None)
 
     def _oracle_virtual_type(self, td: TableDiff, cd: ColumnDiff) -> list[str] | None:
-        """Cambio de tipo de una columna calculada de Oracle; ``None`` si no lo es.
+        """Cambio de tipo de una columna que en el destino de Oracle es calculada; ``None`` si no lo es.
 
-        Va con su expresión, porque sola da ORA-54027. Si la expresión también cambia, el tipo ya va en esa sentencia.
+        Va con su expresión, porque sola da ORA-54027. Si la expresión también cambia, el tipo ya va en esa sentencia; si
+        esa sentencia no se puede escribir, el tipo queda en un comentario.
         """
-        current = self._target_definition(td, cd.column_name)
-        if self._sql.dialect != "oracle" or cd.attribute != "type" or current is None or not current.generated:
+        if self._sql.dialect != "oracle" or cd.attribute != "type":
             return None
-        if any(d.attribute == "generated" and d.column_name == cd.column_name for d in td.column_diffs):
-            return []
-        same = replace(cd, attribute="generated", source_value=current.generated, target_value=current.generated)
-        return self._render_generated_diff(td.table_name, same, cd.source_value)
+        generated = (d for d in td.column_diffs if d.attribute == "generated" and d.column_name == cd.column_name)
+        change = next(generated, None)
+        if change is not None and change.target_value:
+            can_change = self._can_change_generated(td.table_name, change)
+            return [] if can_change else self._manual_attribute(td.table_name, cd)
+        current = self._target_definition(td, cd.column_name)
+        if change is not None or current is None or not current.generated:
+            return None
+        return self._oracle_generated(td.table_name, cd.column_name, cd.source_value, current.generated)
+
+    def _oracle_generated(self, table: str, column: str, column_type: str, generated: str) -> list[str]:
+        typed = f"{self._sql.quote(column)} {column_type}".rstrip()
+        expression = generated.rpartition(" ")[0]
+        return [f"ALTER TABLE {self._sql.quote(table)} MODIFY ({typed} GENERATED ALWAYS AS {expression} VIRTUAL);"]
 
     def _new_type(self, td: TableDiff, column: str) -> str:
         """Tipo con el que queda la columna: el del origen si cambia; si no, el del destino. ``""`` si el diff no lo trae."""
@@ -305,8 +315,7 @@ class ColumnSql:
                 f"ALTER TABLE {table_q} ALTER COLUMN {col_q} SET EXPRESSION AS {expression};",
             ]
         if self._sql.dialect == "oracle":
-            typed = f"{col_q} {column_type}".rstrip()
-            return [f"ALTER TABLE {table_q} MODIFY ({typed} GENERATED ALWAYS AS {expression} VIRTUAL);"]
+            return self._oracle_generated(table, cd.column_name, column_type, cd.source_value)
         if (
             self._sql.dialect == "sqlserver"
         ):  # no hay ALTER: se recrea, y falla sin cambiar nada si algo depende de ella

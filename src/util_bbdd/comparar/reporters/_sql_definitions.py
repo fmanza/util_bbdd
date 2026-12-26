@@ -43,6 +43,8 @@ def _or_alter(definition: str) -> str:
 _NAME = r"""(?:"[^"]*"|\[[^\]]*\]|`[^`]*`|[\w$#]++)"""
 #: También los nombres sin paréntesis detrás: si no, las comillas de cierre de uno abrirían el siguiente.
 _CALL: re.Pattern[str] = re.compile(rf"({_NAME})\s*(\()?")
+#: Fuera de SQL Server y SQLite, los corchetes no citan nombres: ``ARRAY[f(x)]`` de PostgreSQL llama a ``f``.
+_CALL_NO_BRACKETS: re.Pattern[str] = re.compile(r"""("[^"]*"|`[^`]*`|[\w$#]++)\s*(\()?""")
 #: Lo que se crea o se referencia: ``CREATE TABLE pedidos (`` no llama a una función ``pedidos``. ``ON``, solo el de un índice.
 _NOT_A_CALL: re.Pattern[str] = re.compile(
     rf"\b(?:TABLE|EXISTS|REFERENCES|VIEW|FUNCTION|PROCEDURE|INDEX\s+{_NAME}\s+ON)\s+{_NAME}(?:\s*\.\s*{_NAME})*",
@@ -53,7 +55,8 @@ _NOT_A_CALL: re.Pattern[str] = re.compile(
 def _calls(sql: str, engine: str) -> set[str]:
     """Nombres, en minúsculas, a los que se llama en ``sql``: sin contar literales, comentarios ni lo que crea o referencia."""
     code = _NOT_A_CALL.sub(" ", DdlNormalizer.blank(sql, engine))
-    return {name.strip('"`[]').lower() for name, paren in _CALL.findall(code) if paren}
+    call = _CALL if engine in ("sqlserver", "sqlite") else _CALL_NO_BRACKETS
+    return {name.strip('"`[]').lower() for name, paren in call.findall(code) if paren}
 
 
 class DefinitionSql:

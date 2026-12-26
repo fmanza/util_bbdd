@@ -358,6 +358,13 @@ def test_an_overload_goes_after_the_one_it_calls(tmp_path: Path, names: tuple[st
     assert re.findall(r"^CREATE (?:FUNCTION|VIEW) (\S+)", script, re.MULTILINE) == ["f(text)", "g", "f(integer)", "v"]
 
 
+def test_a_call_inside_an_array_counts(tmp_path: Path) -> None:
+    check = ConstraintDiff("ck", "t", "CHECK", "added", source_definition="a = ANY (ARRAY[f(b), g(c)])")
+    bodies = {"f": "SELECT (ARRAY[h(1)])[1]", "g": "SELECT 1", "h": "SELECT 1"}
+    order = _pg_routines(tmp_path, bodies, table_diffs=(TableDiff("t", "modified", constraint_diffs=(check,)),))
+    assert order == ["h", "f", "g", "ck"]
+
+
 def test_many_new_functions_are_ordered_at_once(tmp_path: Path) -> None:
     """Como al comparar con un destino vacío; en cadena, además, no se agota la recursión."""
     count = 1500
@@ -396,6 +403,7 @@ def test_a_name_that_is_not_a_call_does_not_move_a_function(tmp_path: Path) -> N
             "MODIFY (g VARCHAR2(300 CHAR) GENERATED ALWAYS AS (a || 'x') VIRTUAL);",
         ),
         ((), "", "MODIFY (g GENERATED ALWAYS AS (a || 'x') VIRTUAL);"),  # diff de una versión anterior a la 9.8.0
+        ((), "VARCHAR2(300)", "MODIFY (g VARCHAR2(300) GENERATED ALWAYS AS (a || 'x') VIRTUAL);"),
     ],
 )
 def test_oracle_generated_column_keeps_its_type(
@@ -409,6 +417,20 @@ def test_oracle_generated_column_keeps_its_type(
     script = SqlDiffReporter("oracle").render(diff, tmp_path / "diff.sql").read_text(encoding="utf-8")
     assert expected in script
     assert script.count("MODIFY") == 1
+
+
+@pytest.mark.parametrize("columns", [(), (ColumnDefinition("G", "VARCHAR2(200)", generated="(a || 'y') VIRTUAL"),)])
+def test_oracle_does_not_hide_a_type_it_cannot_change(tmp_path: Path, columns: tuple[ColumnDefinition, ...]) -> None:
+    """Calculada en el destino y normal en el origen: los dos cambios quedan en comentarios."""
+    diffs = (
+        ColumnDiff("g", "type", "VARCHAR2(300)", "VARCHAR2(200)"),
+        ColumnDiff("g", "generated", "", "(a || 'y') VIRTUAL"),
+    )
+    table = TableDiff("t", "modified", diffs, target_columns=columns)
+    diff = SchemaDiff("a", "b", (table,), source_engine="oracle", target_engine="oracle")
+    script = SqlDiffReporter("oracle").render(diff, tmp_path / "diff.sql").read_text(encoding="utf-8")
+    assert "MODIFY" not in script
+    assert "VARCHAR2(300)" in script
 
 
 def test_oracle_changes_the_type_of_a_generated_column_with_its_expression(tmp_path: Path) -> None:
