@@ -25,7 +25,7 @@
 - **[PostgreSQL]**: el `Inspector` de SQLAlchemy da `referred_schema=None` si la tabla está en el `search_path`; el catálogo, no.
 - **[MySQL]**: `information_schema` de la 8 escapa las expresiones (`_utf8mb4\'a\'`); la 5.7, MariaDB y `SHOW CREATE TABLE`, no.
 - **[SQLAlchemy]**: el `NUMBER` de Oracle es `Integer` y `Numeric` a la vez: hay que mirar `Numeric` antes.
-- **[Oracle]**: `MODIFY (c GENERATED ALWAYS AS …)` sin tipo lo deduce de la expresión.
+- **[Oracle]**: `MODIFY (c GENERATED ALWAYS AS …)` sin tipo lo deduce de la expresión; `MODIFY (c <tipo>)` sin la expresión da ORA-54027. Van siempre juntos.
 - **[comparar]**: una función nueva va antes de lo que la usa (`DefinitionSql.new_functions_used`); se busca en el texto ya generado.
 - **[tests]**: `SchemaComparator.compare` no compara rutinas por defecto (`include_routines=False`).
 - **[tests]**: `tests/conftest.py` antepone el `src/` de su propio árbol: para probar una copia, las pruebas van dentro de ella.

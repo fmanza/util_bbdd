@@ -13,6 +13,9 @@ recomendada; D-5 (incluir META-6), confirmada aparte por el usuario.
 | `fix(comparar): tener en cuenta el schema de la tabla referenciada` | CMP-05 | `comparar/_sides.py` (`with_schema`), `_matching.py` |
 | `fix(comparar): ordenar las funciones nuevas por sus llamadas` | segunda pasada de la revisión | `reporters/_sql_definitions.py` (`new_functions_used`) |
 | `fix(comparar): conservar el tipo de las columnas calculadas en Oracle` | nuevo, encontrado al probar en Oracle 23 | `reporters/_sql_columns.py` (`_new_type`) |
+| `fix(comparar): ordenar las sobrecargas y cambiar el tipo de las calculadas en Oracle` | cuarta pasada de la revisión | `reporters/_sql_definitions.py`, `reporters/_sql_columns.py` (`_oracle_virtual_type`) |
+| `fix(comparar): reconocer las llamadas dentro de ARRAY y no ocultar cambios de tipo` | quinta pasada de la revisión | los mismos |
+| `fix(comparar): reconocer las llamadas entre corchetes sin saber el motor` | quinta pasada de la revisión | `reporters/_sql_definitions.py` |
 | `docs: script y comparación corregidos en la 10.7.0` | — | `CHANGELOG.md`, `docs/`, i18n |
 | `fix(comparar): reconocer los nombres entre corchetes con un apóstrofo` | nuevo | `comparar/_ddl.py` (`_OPAQUE_BY_ENGINE`) |
 | `fix(comparar): corregir lo encontrado en la revisión del script` | ver [04_AUDIT_CODE.md](04_AUDIT_CODE.md) | `comparar/_ddl.py`, `reporters/sql_reporter.py` |

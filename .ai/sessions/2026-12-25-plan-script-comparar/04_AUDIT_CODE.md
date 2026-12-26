@@ -5,7 +5,7 @@ publique, con el bloque 5 dentro.
 
 ## Revisión independiente
 
-Un segundo agente, solo lectura, en tres pasadas.
+Un segundo agente, solo lectura, en varias pasadas.
 
 | # | Gravedad | Hallazgo | Corrección |
 |---|---|---|---|
@@ -24,13 +24,17 @@ SQL Server tomado por un rango. La tercera pasada los da por cerrados y aprueba.
 el script con cientos de funciones nuevas, también está corregido: 1.500 funciones en cadena, 1,4 s.
 
 Al probar en Oracle 23 salió otro fallo, anterior a este cambio: al cambiar la expresión de una columna calculada, se perdía su tipo.
-Corregido.
+Corregido. Al revisar esos dos últimos arreglos salieron otros tres fallos, también corregidos:
+
+- Las sobrecargas de PostgreSQL se escribían juntas, aunque una llamara a otra.
+- Un cambio de tipo de una columna calculada de Oracle daba ORA-54027 (anterior a este cambio).
+- Una llamada dentro de `ARRAY[f(x)]`, o entre corchetes sin saber el motor, dejó de reconocerse al corregir los alias entre comillas.
 
 ## Comprobaciones
 
 | Comprobación | Resultado |
 |---|---|
-| Suite completa sobre `develop` (`5ce0631f`) | 11.304 correctas, 0 fallidas |
+| Suite completa sobre la 10.6.0 | 11.314 correctas, 0 fallidas |
 | `ruff check`, `ruff format`, `mypy`, `gen_arquitectura_capas.py`, `zensical build --strict` | Limpios |
 | Aplicar el script y volver a comparar (`test_comparar_roundtrip.py`) | Correcto en PostgreSQL 17, MySQL 8.4, MariaDB 11.4, SQL Server 2022 y Oracle 23 |
 | Casos del plan, en los mismos motores | Correctos, salvo los límites que describe la guía |
