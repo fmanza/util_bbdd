@@ -646,6 +646,8 @@ VALUE_VIEWS = {  # las que tienen equivalente en los cuatro destinos
         "resta": "SELECT id, fin::date - ini::date AS r FROM {t}",
         "decimal": "SELECT id, sal::numeric AS r FROM {t}",
         "mascara": "SELECT id, to_char(ini, 'YYYY-MM') AS r FROM {t}",
+        "nulo": "SELECT id, ini AS r FROM {t} UNION ALL SELECT id + 100, NULL::timestamp FROM {t}",
+        "mes": "SELECT id, date_trunc('month', ini)::timestamp AS r FROM {t}",
     },
     "sqlserver": {
         "horas": "SELECT id, DATEDIFF(HOUR, ini, fin) AS r FROM {t}",
@@ -654,11 +656,16 @@ VALUE_VIEWS = {  # las que tienen equivalente en los cuatro destinos
         "entero": "SELECT id, CAST(sal AS INT) AS r FROM {t}",
         "decimal": "SELECT id, CAST(sal AS DECIMAL) AS r FROM {t}",
         "todas": "SELECT TOP 100 PERCENT id, sal AS r FROM {t} ORDER BY id",
+        "bit": "SELECT id, CAST(CAST(CASE WHEN sal > 0 THEN 1 ELSE 0 END AS BIT) AS VARCHAR(5)) AS r FROM {t}",
+        "recursiva": "WITH c AS (SELECT id, 0 AS r FROM {t} UNION ALL SELECT id, r + 1 FROM c WHERE r < 2) "
+        "SELECT id, r FROM c",
     },
     "oracle": {
         "hora": "SELECT id, ini + 1/24 AS r FROM {t}",
         "resta": "SELECT id, (fin - ini) * 24 AS r FROM {t}",
         "mascara": "SELECT id, TO_CHAR(ini, 'YYYY-MM-DD HH24:MI') AS r FROM {t}",
+        "recursiva": "WITH c(id, r) AS (SELECT id, 0 FROM {t} UNION ALL SELECT id, r + 1 FROM c WHERE r < 2) "
+        "SELECT id, r FROM c",
     },
 }
 # Sin equivalente comprobado en ningún destino de otra familia: se copian con su aviso.
