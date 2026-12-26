@@ -24,15 +24,16 @@ El banco añadió uno: Oracle también toma por recursiva una CTE que lee la tab
 
 | Qué | Resultado |
 |---|---|
-| Suite sin motores | 11.509 pasan, 0 fallan y 1.869 se omiten, casi todas por necesitar un motor real |
+| Suite sin motores, sobre `develop` con la PR 79 | 11.670 pasan, 0 fallan y 1.890 se omiten, casi todas por necesitar un motor real |
 | `mypy` (483 ficheros), `ruff check`, `ruff format --check`, `zensical build --strict` | Sin errores |
-| Banco: 1.364 vistas entre los cinco motores, comparando las filas | Ninguna vista reescrita da otros datos: 1.146 dan lo mismo y 214 quedan sin reescribir. 4 no se crean: usan `REGEXP_COUNT` o `LPAD`, que no existen en el destino |
+| Banco: 1.364 vistas de fechas, límites, conversiones y CTE entre los cinco motores, comparando las filas | Ninguna vista reescrita del banco da otros datos: 1.146 dan lo mismo y 214 quedan sin reescribir. 4 no se crean: usan `REGEXP_COUNT` o `LPAD`, que no existen en el destino |
 | Vistas sin reescribir que el destino acepta con otro resultado | 4 (`fin - ini` y la semana del año, de PostgreSQL a MySQL y MariaDB), con su aviso |
 | `test_migrate_views_e2e.py` en los 20 pares | Pasa |
 | Resto de la integración de `migrate`, cada motor con Oracle | Sin fallos atribuibles a esta rama |
 
 Motores: MySQL 8.4, MariaDB 11.4, PostgreSQL 17, SQL Server 2022 y Oracle 23, en contenedores propios ya borrados. El banco se ejecutó antes de
 las últimas correcciones. Con el código final se generó otra vez el SQL: solo cambian tres vistas hacia Oracle, que fallaban al crearse
-(ORA-32039) y ahora quedan sin reescribir.
+(ORA-32039) y ahora quedan sin reescribir. Después, `LEFT` de PostgreSQL con longitud negativa y `LEFT` de una fecha dejaron de reescribirse
+hacia Oracle.
 
 No comprobado: Oracle 11g, otras versiones de los motores, vistas de esquemas reales y la web con esta versión.
