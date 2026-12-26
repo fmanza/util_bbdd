@@ -76,7 +76,8 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
     - conversiones a decimal sin precisión, a entero o a `FLOAT` (SQL Server), que redondeaban de otra forma;
     - números y fechas concatenados con un texto hacia SQL Server, donde `+` los sumaba, o hacia y desde Oracle;
     - `to_char` de PostgreSQL, que podía escribir la máscara en lugar de la fecha;
-    - `SELECT *` de SQL Server sobre una tabla con `hierarchyid` o un tipo propio, que perdía esas columnas.
+    - `SELECT *` de SQL Server sobre una tabla con `hierarchyid` o un tipo propio, que perdía esas columnas;
+    - `NOT ILIKE` de PostgreSQL hacia SQL Server, que perdía el `NOT` y daba las filas contrarias.
 - **`migrate`, vistas con una CTE recursiva**: las de SQL Server y Oracle fallaban al crearse en PostgreSQL, MySQL y MariaDB, que piden
   `RECURSIVE`, y todas en Oracle, que pide la lista de columnas. Con `UNION` sin `ALL` hacia Oracle o SQL Server, o con `SEARCH` o
   `CYCLE`, quedan sin reescribir.

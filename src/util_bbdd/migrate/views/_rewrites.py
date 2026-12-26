@@ -225,7 +225,10 @@ def _ordered_derived_table(select: exp.Select) -> exp.Select | None:
 def tsql_target_ilike(tree: exp.Expr) -> exp.Expr:
     """``a ILIKE b`` (PostgreSQL) → ``LOWER(a) LIKE LOWER(b)``: SQL Server no tiene ``ILIKE``."""
     for node in reversed(_nodes(tree, exp.ILike)):
-        node.replace(exp.Like(this=exp.Lower(this=node.this.copy()), expression=exp.Lower(this=node.expression.copy())))
+        like = exp.Like(this=exp.Lower(this=node.this.copy()), expression=exp.Lower(this=node.expression.copy()))
+        if node.args.get("negate"):  # sqlglot guarda ``NOT ILIKE`` en el propio nodo
+            like.set("negate", True)
+        node.replace(like)
     return tree
 
 
