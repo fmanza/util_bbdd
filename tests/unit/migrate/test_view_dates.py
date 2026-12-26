@@ -148,6 +148,28 @@ def test_recursive_cte_with_unqualified_columns(source: str) -> None:
     assert "nivel + 1" in view.query.lower()
 
 
+@pytest.mark.parametrize(
+    ("source", "target", "expression", "expected"),
+    [
+        ("mysql", "postgresql", "round(ceil(id / 3) / 2, 2)", " as decimal), 2)"),  # allí no hay round(double, n)
+        ("oracle", "postgresql", "REGEXP_COUNT(nombre, 'a') / 2", "cast(regexp_count("),  # si no, división entera
+        ("oracle", "sqlserver", "LENGTHB(nombre) / 2", "cast(lengthb("),
+        ("postgresql", "mysql", "floor(id) / 2", "floor(id) / 2"),
+        ("sqlserver", "oracle", "FLOOR(id) / 2", "trunc(floor(id) / 2)"),
+    ],
+)
+def test_division_of_numeric_functions(source: str, target: str, expression: str, expected: str) -> None:
+    assert expected in _expression(source, target, expression)
+
+
+def test_having_over_a_cte() -> None:
+    sql = "WITH t AS (SELECT id, ini FROM e) SELECT id FROM t GROUP BY id HAVING {}"
+    context = _ctx("oracle", "mysql")
+    assert transpile_view(_view(sql.format("SUM(id) - 1 > 1")), context).warnings[0].code == "VIEW_REWRITTEN"
+    dates = transpile_view(_view(sql.format("MAX(ini) >= '01-JAN-24'")), context)
+    assert "una fecha comparada con un texto" in dates.warnings[0].message
+
+
 def test_having_columns_have_a_type() -> None:
     context = _ctx("oracle", "mysql")
     numbers = transpile_view(_view("SELECT id FROM e GROUP BY id HAVING SUM(id) - MAX(id) > 0"), context)

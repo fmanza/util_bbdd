@@ -110,7 +110,9 @@ def conversions(tree: Any, source: str, target: str) -> None:
             raise NotTranslatable("una conversión que no falla con valores no válidos")
         kind = node.to.this
         if kind == _Type.BIT and source == "sqlserver":
-            _bit_cast(node, target)
+            node.replace(_bit_value(node.this, target))
+        elif kind == _Type.SMALLDATETIME:
+            raise NotTranslatable("una conversión a SMALLDATETIME")
         elif kind in (_Type.DECIMAL, _Type.BIGDECIMAL):
             _decimal_cast(node, source, target)
         elif kind in exp.DataType.INTEGER_TYPES:
@@ -119,6 +121,10 @@ def conversions(tree: Any, source: str, target: str) -> None:
             _date_cast(node, source, target)
         elif kind in TEXT_TYPES:
             _check_text_value(unwrap(node.this), source, target)
+            if target == "sqlserver" and _is_whole_float(unwrap(node.this)):
+                node.set("this", target_sql(_WHOLE_FLOAT, node.this, like=node.this))
+            if target in _MYSQL and kind == _Type.NVARCHAR:  # allí solo se convierte a CHAR; sqlglot cambia VARCHAR
+                node.to.set("this", _Type.VARCHAR)
         elif kind == _Type.FLOAT and source in ("sqlserver", "oracle") and not _is_single_float(node.to):
             node.to.replace(exp.DataType.build("DOUBLE"))
         elif target == "oracle" and is_datetime(node) and _is_date_text(node.this):
@@ -126,23 +132,56 @@ def conversions(tree: Any, source: str, target: str) -> None:
         elif target == "oracle" and kind in _DATETIME_CASTS:
             if not (is_temporal(unwrap(node.this)) or is_zoned(unwrap(node.this))):
                 raise NotTranslatable("una conversión de texto a fecha y hora")
-            node.to.replace(exp.DataType.build("TIMESTAMP"))
+            digits = [param.name for param in node.to.expressions] or [_DATETIME_DIGITS.get((source, kind), "6")]
+            node.to.replace(exp.DataType.build(f"TIMESTAMP({digits[0]})"))
+        elif source in _MYSQL and target not in _MYSQL and kind == _Type.DATETIME and not node.to.expressions:
+            node.to.replace(
+                exp.DataType.build(*(("DATETIME2(0)", "tsql") if target == "sqlserver" else ("TIMESTAMP(0)",)))
+            )
     if target == "oracle":  # DATE(x) de MySQL
         for node in list(tree.find_all(exp.TsOrDsToDate, exp.Date)):
             if is_datetime(unwrap(node.this)):
                 node.replace(target_sql("TRUNC({0})", unwrap(node.this), like=node))
 
 
-_DATETIME_CASTS = (_Type.DATETIME, _Type.DATETIME2, _Type.SMALLDATETIME)
+_DATETIME_CASTS = (_Type.DATETIME, _Type.DATETIME2)
+#: Decimales de los segundos si el tipo no los dice; MySQL redondea.
+_DATETIME_DIGITS = {
+    ("sqlserver", _Type.DATETIME): "3",
+    ("sqlserver", _Type.DATETIME2): "7",
+    ("mysql", _Type.DATETIME): "0",
+    ("mariadb", _Type.DATETIME): "0",
+}
+#: SQL Server escribe un ``FLOAT`` de un millón como ``1e+006``.
+_WHOLE_FLOAT = "CAST({0} AS DECIMAL(38, 0))"
 
 
-def _bit_cast(node: Any, target: str) -> None:
-    """``CAST(0 | 1 AS BIT)``: el valor que da el destino a una columna ``BIT`` migrada; con lo demás, renuncia."""
-    value = unparen(node.this)
-    if not (isinstance(value, exp.Literal) and value.name in ("0", "1")):
-        raise NotTranslatable("una conversión a BIT")
-    boolean = {"0": "FALSE", "1": "TRUE"}[value.name]
-    node.replace(target_sql(boolean if target == "postgresql" else value.name, like=node))
+def _is_whole_float(node: exp.Expr) -> bool:
+    return isinstance(node, (exp.Ceil, exp.Floor)) and type_of(node) in (_Type.DOUBLE, _Type.FLOAT)
+
+
+def _bit_value(node: Any, target: str) -> exp.Expr:
+    """``CAST(x AS BIT)`` con el tipo que da el destino a una columna ``BIT`` migrada: booleano en PostgreSQL.
+
+    Solo si ``x`` es 0, 1, ``NULL``, una columna ``BIT`` o un ``CASE``, ``IIF`` o ``ISNULL`` con esos valores.
+    """
+    value = unparen(node).copy()
+    if isinstance(value, exp.Literal) and value.name in ("0", "1"):
+        return target_sql({"0": "FALSE", "1": "TRUE"}[value.name] if target == "postgresql" else value.name, like=node)
+    if isinstance(value, exp.Null) or (isinstance(value, exp.Column) and type_of(value) == _Type.BIT):
+        return value
+    if isinstance(value, exp.Coalesce):
+        value.set("this", _bit_value(value.this, target))
+        value.set("expressions", [_bit_value(item, target) for item in value.expressions])
+        return value
+    if isinstance(value, (exp.Case, exp.If)):
+        for branch in value.args["ifs"] if isinstance(value, exp.Case) else [value]:
+            branch.set("true", _bit_value(branch.args["true"], target))
+        otherwise = "default" if isinstance(value, exp.Case) else "false"
+        if value.args.get(otherwise) is not None:
+            value.set(otherwise, _bit_value(value.args[otherwise], target))
+        return value
+    raise NotTranslatable("una conversión a BIT")
 
 
 def _decimal_cast(node: Any, source: str, target: str) -> None:
@@ -203,6 +242,8 @@ def _check_text_value(value: exp.Expr, source: str, target: str) -> None:
         engines = {source, target}
         if "oracle" not in engines and _same_scale(value, rounds="sqlserver" not in engines):
             return
+        raise NotTranslatable("un número con decimales convertido a texto")
+    elif source == "sqlserver" and _is_whole_float(value):  # 1.23457e+006 en el origen
         raise NotTranslatable("un número con decimales convertido a texto")
 
 
@@ -266,7 +307,8 @@ def _tsql_text_operand(operand: Any) -> None:
     if is_untyped(value):
         raise NotTranslatable("una concatenación con un tipo desconocido")
     if is_numeric(value) or is_temporal(value):
-        text = target_sql("CAST({0} AS VARCHAR(50))", value)
+        whole = f"CAST({_WHOLE_FLOAT} AS VARCHAR(50))" if _is_whole_float(value) else "CAST({0} AS VARCHAR(50))"
+        text = target_sql(whole, value)
         text.type = exp.DataType.build("VARCHAR")
         operand.replace(text)
 

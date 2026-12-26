@@ -396,6 +396,7 @@
   "fragment.rownum": "ROWNUM fuera de un límite de filas sin ORDER BY",
   "fragment.view_concat_unknown": "una concatenación con un tipo desconocido",
   "fragment.view_text_to_datetime": "una conversión de texto a fecha y hora",
+  "fragment.view_smalldatetime_cast": "una conversión a SMALLDATETIME",
   "fragment.view_bit_cast": "una conversión a BIT",
   "fragment.view_unknown_operand": "una suma o resta sobre un tipo desconocido",
   "fragment.view_decimal_to_text": "un número con decimales convertido a texto",

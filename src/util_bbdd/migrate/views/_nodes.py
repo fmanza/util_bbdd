@@ -123,19 +123,22 @@ _NUMBERS = (
     exp.RegexpCount,
     exp.RegexpInstr,
 )
-_NUMBER_FUNCTIONS: frozenset[str] = frozenset(
-    {
-        "BITAND",
-        "RATIO_TO_REPORT",
-        "CHECKSUM",
-        "DATALENGTH",
-        "ISNUMERIC",
-        "LENGTHB",
-        "OCTET_LENGTH",
-        "PATINDEX",
-        "REGEXP_INSTR",
-        "REMAINDER",
-    }
+#: Las que sqlglot no interpreta, con su tipo.
+_NUMBER_FUNCTIONS: dict[str, str] = {
+    "BITAND": "INT",
+    "CHECKSUM": "INT",
+    "DATALENGTH": "INT",
+    "ISNUMERIC": "INT",
+    "LENGTHB": "INT",
+    "OCTET_LENGTH": "INT",
+    "PATINDEX": "INT",
+    "REGEXP_INSTR": "INT",
+    "RATIO_TO_REPORT": "DECIMAL",
+    "REMAINDER": "DECIMAL",
+}
+#: Partes de ``EXTRACT`` que son un número entero; ``SECOND`` y ``EPOCH`` llevan decimales en PostgreSQL y Oracle.
+_WHOLE_PARTS: frozenset[str] = frozenset(
+    {"YEAR", "QUARTER", "MONTH", "WEEK", "DAY", "HOUR", "MINUTE", "DOW", "DOY", "ISODOW", "ISOYEAR"}
 )
 
 
@@ -157,6 +160,8 @@ def is_integer(node: exp.Expr) -> bool:
     if isinstance(node, exp.Literal):
         return not node.is_string and node.name.isdigit()
     if isinstance(node, (exp.Ceil, exp.Floor)) and node.args.get("decimals") is None:
+        return True
+    if isinstance(node, exp.Extract) and node.name.upper() in _WHOLE_PARTS:
         return True
     data_type: Any = node.type
     if not isinstance(data_type, exp.DataType):
@@ -252,7 +257,7 @@ def annotate(tree: Any, schema: MappingSchema | None, dialect: str) -> Any:
     metadata: dict[Any, Any] = dict(Dialect.get_or_raise(dialect).EXPRESSION_METADATA)
     for cls in (exp.Add, exp.Sub):
         metadata[cls] = {"annotator": _arithmetic_annotator(metadata[cls]["annotator"], dialect)}
-    metadata |= {cls: {"annotator": _number_annotator} for cls in _NUMBERS}
+    metadata |= {cls: {"annotator": _number_annotator(dialect)} for cls in _NUMBERS}
     metadata[exp.Anonymous] = {"annotator": _function_annotator(metadata[exp.Anonymous]["annotator"], dialect)}
     if dialect == "oracle":
         metadata |= {cls: {"returns": _Type.VARCHAR} for cls in (exp.Replace, exp.Pad, exp.RegexpReplace)}
@@ -295,7 +300,8 @@ def _qualify_aggregates(tree: Any, schema: MappingSchema | None) -> None:
         for item in (select.args.get("from_") or select.args.get("from"), *(select.args.get("joins") or [])):
             source = item.this if item is not None else None
             if isinstance(source, exp.Table):
-                sources.append((source.alias_or_name, {name.lower() for name in schema.column_names(source)}))
+                names = _cte_columns(source) or schema.column_names(source)
+                sources.append((source.alias_or_name, {name.lower() for name in names}))
             elif isinstance(source, exp.Subquery):
                 sources.append((source.alias_or_name, {name.lower() for name in source.named_selects}))
         for column in clause.find_all(exp.Column):
@@ -305,6 +311,19 @@ def _qualify_aggregates(tree: Any, schema: MappingSchema | None) -> None:
             inside = column.find_ancestor(exp.AggFunc) is not None
             if len(owners) == 1 and (inside or column.name.lower() not in aliases):
                 column.set("table", exp.to_identifier(owners[0]))
+
+
+def _cte_columns(table: Any) -> list[str]:
+    """Columnas de la CTE a la que nombra ``table``; vacía si es una tabla o una vista."""
+    if table.db:
+        return []
+    scope = table.parent
+    while scope is not None:
+        for cte in scope.ctes if isinstance(scope, exp.Query) else []:
+            if cte.alias.lower() == table.name.lower():
+                return cte.alias_column_names or cte.this.named_selects
+        scope = scope.parent
+    return []
 
 
 def _type_recursive_columns(tree: Any) -> bool:
@@ -364,12 +383,31 @@ def _decode_results(node: Any) -> list[Any]:
     return [items[i] for i in range(2, len(items), 2)] + ([items[-1]] if len(items) % 2 == 0 else [])
 
 
-def _number_annotator(annotate_with: Any, node: Any) -> Any:
-    """Entero si el argumento lo es; si no, un decimal sin precisión, que no se toma por entero."""
-    value = node.this
-    whole = isinstance(node, (exp.Ceil, exp.Floor, exp.Trunc)) and type_of(value) in exp.DataType.INTEGER_TYPES
-    node.type = value.type.copy() if whole else exp.DataType.build("DECIMAL")
-    return node
+def _number_annotator(dialect: str) -> Any:
+    """Tipo de las funciones de :data:`_NUMBERS`. Importa si es entero (división) y si es ``DOUBLE``.
+
+    PostgreSQL no tiene ``round(double, n)``: sqlglot añade el ``CAST`` que falta si conoce el tipo.
+    """
+
+    def annotator(annotate_with: Any, node: Any) -> Any:
+        value = type_of(node.this)
+        whole = isinstance(node, (exp.Ceil, exp.Floor, exp.Trunc)) and value in exp.DataType.INTEGER_TYPES
+        if isinstance(node, (exp.RegexpCount, exp.RegexpInstr)):
+            name = "INT"
+        elif whole and dialect != "postgres":  # allí floor(integer) es double
+            name = "BIGINT"
+        elif isinstance(node, exp.ToNumber) or (value == _Type.DECIMAL and not _is_float_variance(node, dialect)):
+            name = "DECIMAL"
+        else:
+            name = "DOUBLE"
+        node.type = exp.DataType.build(name)
+        return node
+
+    return annotator
+
+
+def _is_float_variance(node: Any, dialect: str) -> bool:
+    return isinstance(node, (exp.Variance, exp.VariancePop)) and dialect in ("mysql", "tsql")
 
 
 def _function_annotator(default: Any, dialect: str) -> Any:
@@ -378,7 +416,7 @@ def _function_annotator(default: Any, dialect: str) -> Any:
     def annotator(annotate_with: Any, node: Any) -> Any:
         result = default(annotate_with, node)
         if node.name.upper() in _NUMBER_FUNCTIONS:
-            node.type = exp.DataType.build("DECIMAL")
+            node.type = exp.DataType.build(_NUMBER_FUNCTIONS[node.name.upper()])
         elif dialect == "oracle" and is_numeric_trunc(node):
             node.type = node.expressions[0].type.copy()
         return result

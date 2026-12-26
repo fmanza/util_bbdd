@@ -25,8 +25,8 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
   cambiar el nombre de una de las dos o excluir la tabla.
 - **`migrate`, vistas**: una vista con una construcción sin equivalente comprobado en el destino se copia sin reescribir, con el aviso
   `VIEW_NOT_REWRITTEN` y el motivo. Antes se entregaba como reescrita aunque diera otros datos. Pasa con `ROWNUM` junto a agregados,
-  `TOP n PERCENT`, `WITH TIES`, `CONVERT` con estilo, `TRY_CAST` y las funciones y formatos de fecha que enumera la documentación de
-  vistas. La vista copiada puede fallar al crearse: revisa esos avisos antes de ejecutar el plan.
+  `TOP n PERCENT`, `WITH TIES`, `CONVERT` con estilo, `TRY_CAST`, algunos decimales convertidos a texto y las demás funciones, conversiones y
+  formatos de fecha que enumera la documentación de vistas. La vista copiada puede fallar al crearse: revisa esos avisos antes de ejecutar el plan.
 - **`migrate`, claves**: la clave `UNIQUE` a la que apunta una clave foránea se crea dentro de su `CREATE TABLE`, no como índice.
 - **`migrate`, planes guardados con `to_dict()`**: vuelve a planificar. Un plan de una versión anterior con alguna de esas claves ya no se
   carga (`MigrationPlanValidationError`), y uno que sí se carga conserva sus vistas tal como las tradujo aquella versión.
