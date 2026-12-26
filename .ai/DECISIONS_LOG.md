@@ -305,3 +305,21 @@ bloques autodoc, Mermaid, código, avisos y enlaces de `nav`, comparados por pá
 **Impacto actual**: `pyproject.toml` sin entry point `mkdocs.plugins` ni excepciones de mypy para MkDocs;
 `tests/unit/test_docs_links.py` lee el `nav` de `zensical.toml`; `ZENSICAL.md` reescrito (antes `ZENICAL.md`, con datos
 de la 0.0.44); prompt `zensical_nav_update.prompt.md` (antes `mkdocs_nav_update`). Sesión `2026-11-13-zensical-only`.
+
+---
+
+## 2026-12-25 — Claves foráneas en el Engine de SQLite: se activan en la próxima MAJOR
+
+**Decisión**: el Engine de SQLite (`SQLAlchemyEngineFactory` y `AsyncSQLAlchemyEngineFactory`) seguirá sin activar
+`PRAGMA foreign_keys` hasta la próxima MAJOR, con `dump` adaptado. Mientras tanto, la diferencia con el manager y la forma
+de activarlas están en `docs/guides/connection_guide.md`.
+
+**Alternativas descartadas**:
+- **Activarlas en una MINOR**: un DELETE de `BulkCrud` sobre una tabla con `ON DELETE CASCADE` pasaría a borrar también las
+  filas hijas, y volcar a SQLite una tabla que se referencia a sí misma fallaría.
+- **Un parámetro para elegir**: quedaría obsoleto al activarlas por defecto.
+- **Usar `SQLiteConnection.connect` como `creator`**: abre en autocommit y `engine.begin()` no podría deshacer.
+
+**Razón**: cambia qué filas se borran y se rechazan sin que cambie ninguna firma: exige una versión MAJOR y guía de migración.
+**Impacto actual**: pendiente. Al preparar la MAJOR: activarlas en las dos factorías, adaptar `dump`, revisar `util_bbdd_web`
+(crea sus Engine con la factoría) y documentarlo en la guía de migración. Sesión `2026-12-25-plan-managers-pool` (D-3).
