@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Iterable
 
 from .._core.exceptions import DumpError
@@ -22,10 +23,13 @@ def match_columns(source: Iterable[str], target: Iterable[str], table: str) -> d
         Las columnas del origen con pareja, en su orden.
 
     Raises:
-        DumpError: ``DUMP_COLUMN_COLLISION`` si no se sabe a qué columna va alguna.
+        DumpError: ``DUMP_COLUMN_COLLISION`` si no se sabe a qué columna va alguna o si un lado da el mismo nombre a
+            varias.
     """
     names = list(source)
-    exact = set(target)
+    targets = list(target)
+    _reject_same_name(names, targets, table)
+    exact = set(targets)
     taken = exact & set(names)
     free: dict[str, list[str]] = {}
     for name in sorted(exact - taken):
@@ -46,6 +50,29 @@ def match_columns(source: Iterable[str], target: Iterable[str], table: str) -> d
             )
     found = {name: name if name in taken else next(iter(free.get(name.lower(), [])), None) for name in names}
     return {name: column for name, column in found.items() if column is not None}
+
+
+def _reject_same_name(source: list[str], target: list[str], table: str) -> None:
+    """Falla si un lado da el mismo nombre a dos columnas y el otro tiene pareja para ellas (10.7.0).
+
+    En Oracle, SQLAlchemy llama ``nombre`` tanto a ``NOMBRE`` como a ``"nombre"``, y no se pueden distinguir. Antes fallaba
+    la carga, con el destino ya vaciado.
+    """
+    shared = {name.lower() for name in source} & {name.lower() for name in target}
+    for side, names in (("origen", source), ("destino", target)):
+        repeated = sorted(name for name, times in Counter(names).items() if times > 1 and name.lower() in shared)
+        if repeated:
+            raise DumpError(
+                f"{table}: en el {side} hay columnas que solo difieren en mayúsculas y no se pueden distinguir "
+                f'({", ".join(repeated)}; en Oracle, por ejemplo, "nombre" y NOMBRE). Cambia el nombre de una o excluye '
+                "la tabla del volcado. No se ha tocado el destino.",
+                code="DUMP_COLUMN_COLLISION",
+                params={
+                    "table": table,
+                    "source_columns": [name for name in source if name.lower() in map(str.lower, repeated)],
+                    "target_columns": [name for name in target if name.lower() in map(str.lower, repeated)],
+                },
+            )
 
 
 __all__: list[str] = ["match_columns"]
