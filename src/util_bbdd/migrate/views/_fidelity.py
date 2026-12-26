@@ -6,6 +6,7 @@ lo demás, para que la vista se emita sin reescribir. Requieren los tipos de :fu
 
 from __future__ import annotations
 
+import datetime as dt
 import re
 
 from typing import Any
@@ -19,10 +20,12 @@ from ._nodes import (
     is_date,
     is_datetime,
     is_integer,
+    is_interval,
     is_numeric,
     is_numeric_trunc,
     is_temporal,
     is_text,
+    is_untyped,
     is_zoned,
     target_sql,
     type_of,
@@ -71,10 +74,21 @@ def aggregates(tree: Any, target: str) -> None:
 
 
 def plain_converts(tree: Any) -> None:
-    """``CONVERT(tipo, x)`` de SQL Server sin estilo es un ``CAST``. Se cambia antes de resolver los tipos."""
+    """``CONVERT(tipo, x)`` de SQL Server sin estilo es un ``CAST``. Se cambia antes de resolver los tipos.
+
+    También se escriben los tipos de texto como los entiende el destino: sin longitud son 30 caracteres, y ``MAX`` es un
+    texto sin límite.
+    """
     for node in reversed(list(tree.find_all(exp.Convert))):
         if not node.args.get("style") and not node.args.get("safe"):
             node.replace(exp.Cast(this=node.expression.copy(), to=node.this.copy()))
+    for node in tree.find_all(exp.Cast):
+        if node.to.this not in TEXT_TYPES or node.to.this == _Type.TEXT:
+            continue
+        if not node.to.expressions:
+            node.to.set("expressions", [exp.DataTypeParam(this=exp.Literal.number(30))])
+        elif node.to.expressions[0].name.upper() == "MAX":
+            node.to.replace(exp.DataType.build("TEXT"))
 
 
 def current_dates(tree: Any, target: str) -> None:
@@ -95,7 +109,9 @@ def conversions(tree: Any, source: str, target: str) -> None:
         if node.args.get("default") is not None or (isinstance(node, exp.TryCast) and source == "sqlserver"):
             raise NotTranslatable("una conversión que no falla con valores no válidos")
         kind = node.to.this
-        if kind in (_Type.DECIMAL, _Type.BIGDECIMAL):
+        if kind == _Type.BIT and source == "sqlserver":
+            _bit_cast(node, target)
+        elif kind in (_Type.DECIMAL, _Type.BIGDECIMAL):
             _decimal_cast(node, source, target)
         elif kind in exp.DataType.INTEGER_TYPES:
             _integer_cast(node, source, target)
@@ -107,10 +123,26 @@ def conversions(tree: Any, source: str, target: str) -> None:
             node.to.replace(exp.DataType.build("DOUBLE"))
         elif target == "oracle" and is_datetime(node) and _is_date_text(node.this):
             node.replace(_oracle_timestamp(node.this.name, like=node))
+        elif target == "oracle" and kind in _DATETIME_CASTS:
+            if not (is_temporal(unwrap(node.this)) or is_zoned(unwrap(node.this))):
+                raise NotTranslatable("una conversión de texto a fecha y hora")
+            node.to.replace(exp.DataType.build("TIMESTAMP"))
     if target == "oracle":  # DATE(x) de MySQL
         for node in list(tree.find_all(exp.TsOrDsToDate, exp.Date)):
             if is_datetime(unwrap(node.this)):
                 node.replace(target_sql("TRUNC({0})", unwrap(node.this), like=node))
+
+
+_DATETIME_CASTS = (_Type.DATETIME, _Type.DATETIME2, _Type.SMALLDATETIME)
+
+
+def _bit_cast(node: Any, target: str) -> None:
+    """``CAST(0 | 1 AS BIT)``: el valor que da el destino a una columna ``BIT`` migrada; con lo demás, renuncia."""
+    value = unparen(node.this)
+    if not (isinstance(value, exp.Literal) and value.name in ("0", "1")):
+        raise NotTranslatable("una conversión a BIT")
+    boolean = {"0": "FALSE", "1": "TRUE"}[value.name]
+    node.replace(target_sql(boolean if target == "postgresql" else value.name, like=node))
 
 
 def _decimal_cast(node: Any, source: str, target: str) -> None:
@@ -161,13 +193,57 @@ def _date_cast(node: Any, source: str, target: str) -> None:
 def _check_text_value(value: exp.Expr, source: str, target: str) -> None:
     """Fecha o número a texto sin formato: cada motor usa el suyo.
 
-    Solo coinciden, fuera de Oracle, el de las fechas sin hora y el de los decimales (Oracle quita los ceros finales).
+    Solo coinciden, fuera de Oracle, el de las fechas sin hora y el de los decimales con los mismos decimales en los dos
+    motores (:func:`_same_scale`). Oracle quita los ceros finales.
     """
     if is_temporal(value) or is_zoned(value):
         if "oracle" in (source, target) or not is_date(value):
             raise NotTranslatable("una fecha convertida a texto sin formato")
-    elif "oracle" in (source, target) and is_numeric(value) and not (is_integer(value) or value.is_number):
+    elif is_numeric(value) and not (is_integer(value) or value.is_number):
+        engines = {source, target}
+        if "oracle" not in engines and _same_scale(value, rounds="sqlserver" not in engines):
+            return
         raise NotTranslatable("un número con decimales convertido a texto")
+
+
+def _same_scale(node: exp.Expr, *, rounds: bool) -> bool:
+    """Decimal con el mismo número de decimales en MySQL, PostgreSQL y SQL Server.
+
+    No lo es una división, ni un ``FLOAT``. ``ROUND(x, n)`` solo si ``rounds``: SQL Server conserva los decimales de
+    ``x``, y MySQL no añade ceros si ``x`` tiene menos de ``n``.
+    """
+    node = unparen(node)
+    if isinstance(node, exp.Round) and rounds:
+        decimals = node.args.get("decimals")
+        wanted = int(decimals.name) if isinstance(decimals, exp.Literal) and decimals.name.isdigit() else -1
+        return 0 <= wanted <= _min_scale(node.this)
+    if isinstance(node, (exp.Add, exp.Sub, exp.Mul)):
+        return _same_scale(node.this, rounds=rounds) and _same_scale(node.expression, rounds=rounds)
+    if isinstance(node, (exp.Sum, exp.Max, exp.Min, exp.Neg)):
+        return _same_scale(node.this, rounds=rounds)
+    if is_integer(node) or (isinstance(node, exp.Literal) and not node.is_string):
+        return True
+    return isinstance(node, (exp.Column, exp.Cast)) and has_decimal_scale(node)
+
+
+def _min_scale(node: exp.Expr) -> int:
+    """Decimales que tiene al menos el valor en MySQL y PostgreSQL; ``-1`` si no se sabe o es un ``FLOAT``."""
+    node = unparen(node)
+    if isinstance(node, exp.Div):  # MySQL añade 4 a los del dividendo
+        scale = _min_scale(node.this)
+        return scale + 4 if scale > 0 and _min_scale(node.expression) >= 0 else -1
+    if isinstance(node, (exp.Add, exp.Sub, exp.Mul)):
+        scales = (_min_scale(node.this), _min_scale(node.expression))
+        return max(scales) if min(scales) >= 0 else -1
+    if isinstance(node, (exp.Sum, exp.Max, exp.Min, exp.Neg)):
+        return _min_scale(node.this)
+    if is_integer(node):
+        return 0
+    data_type = node.type
+    if data_type is None or not isinstance(node, (exp.Column, exp.Cast)) or not has_decimal_scale(node):
+        return -1
+    params = data_type.expressions
+    return int(params[1].name) if len(params) == 2 and params[1].name.isdigit() else -1
 
 
 def _is_single_float(data_type: Any) -> bool:
@@ -187,14 +263,16 @@ _COMPARISONS = (exp.EQ, exp.NEQ, exp.GT, exp.GTE, exp.LT, exp.LTE, exp.NullSafeE
 def _tsql_text_operand(operand: Any) -> None:
     """SQL Server suma en ``'10' + id``: los números y las fechas de una concatenación necesitan su ``CAST``."""
     value = unwrap(operand)
-    if (is_numeric(value) or is_temporal(value)) and not isinstance(operand, exp.Cast):
+    if is_untyped(value):
+        raise NotTranslatable("una concatenación con un tipo desconocido")
+    if is_numeric(value) or is_temporal(value):
         text = target_sql("CAST({0} AS VARCHAR(50))", value)
         text.type = exp.DataType.build("VARCHAR")
         operand.replace(text)
 
 
 def implicit_conversions(tree: Any, source: str, target: str) -> None:
-    """Fechas y números que el motor convierte sin ``CAST``: al concatenar y al comparar una fecha con un texto."""
+    """Fechas y números que el motor convierte sin ``CAST``: al concatenar y al mezclar una fecha con un texto."""
     for node in tree.find_all(exp.Concat, exp.DPipe, exp.GroupConcat):
         for operand in [node.this, node.expression] if isinstance(node, exp.DPipe) else node.expressions or [node.this]:
             value = unwrap(operand)
@@ -205,8 +283,12 @@ def implicit_conversions(tree: Any, source: str, target: str) -> None:
                 _tsql_text_operand(operand)
     if "oracle" not in (source, target):
         return
-    for node in list(tree.find_all(*_COMPARISONS, exp.Between, exp.In)):
+    for node in list(
+        tree.find_all(*_COMPARISONS, exp.Between, exp.In, exp.Coalesce, exp.Greatest, exp.Least, exp.Case)
+    ):
         operands = [node.this, node.expression, node.args.get("low"), node.args.get("high"), *node.expressions]
+        if isinstance(node, exp.Case):
+            operands = [node.this, *(item.this for item in node.args["ifs"])] if node.this else []
         operands = [operand for operand in operands if isinstance(operand, exp.Expr)]
         if not any(is_temporal(unwrap(operand)) or is_zoned(unwrap(operand)) for operand in operands):
             continue
@@ -223,6 +305,10 @@ def _oracle_date_text(literal: Any, source: str) -> exp.Expr:
         text = f"{text[:4]}-{text[4:6]}-{text[6:]}"
     if source == "oracle" or not _is_date_text(exp.Literal.string(text)):
         raise NotTranslatable("una fecha comparada con un texto")
+    try:
+        dt.date.fromisoformat(text[:10])
+    except ValueError:  # '0000-00-00' de MySQL
+        raise NotTranslatable("una fecha comparada con un texto") from None
     if len(text) > 10:
         return _oracle_timestamp(text, like=literal)
     return exp.DateStrToDate(this=exp.Literal.string(text))
@@ -421,7 +507,7 @@ def _extract(part: str, value: exp.Expr, source: str, target: str, *, like: exp.
             return target_sql((_SECOND_WITH_FRACTION if fraction else _WHOLE_SECOND)[target], value, like=like)
     if target == "sqlserver":
         return target_sql(f"DATEPART({part}, {{0}})", value, like=like)
-    if target == "oracle" and part in ("HOUR", "MINUTE", "SECOND"):
+    if target == "oracle" and part in ("HOUR", "MINUTE", "SECOND") and not is_interval(value):
         value = exp.Cast(this=value.copy(), to=exp.DataType.build("TIMESTAMP"))
     return exp.Extract(this=exp.var(part), expression=value.copy())
 

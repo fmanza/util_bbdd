@@ -111,12 +111,8 @@ def is_interval(node: exp.Expr) -> bool:
     return isinstance(node, exp.Interval) or type_of(node) == _Type.INTERVAL
 
 
-#: Dan siempre un número, aunque sqlglot no les ponga tipo. No se les asigna uno: si es entero o no depende del motor.
+#: Dan siempre un número, aunque sqlglot no les ponga tipo (:func:`_number_annotator`).
 _NUMBERS = (
-    exp.Mul,
-    exp.Div,
-    exp.IntDiv,
-    exp.Mod,
     exp.Ceil,
     exp.Floor,
     exp.Trunc,
@@ -128,7 +124,18 @@ _NUMBERS = (
     exp.RegexpInstr,
 )
 _NUMBER_FUNCTIONS: frozenset[str] = frozenset(
-    {"CHECKSUM", "DATALENGTH", "ISNUMERIC", "LENGTHB", "OCTET_LENGTH", "PATINDEX", "REGEXP_INSTR", "REMAINDER"}
+    {
+        "BITAND",
+        "RATIO_TO_REPORT",
+        "CHECKSUM",
+        "DATALENGTH",
+        "ISNUMERIC",
+        "LENGTHB",
+        "OCTET_LENGTH",
+        "PATINDEX",
+        "REGEXP_INSTR",
+        "REMAINDER",
+    }
 )
 
 
@@ -137,9 +144,7 @@ def is_untyped(node: exp.Expr) -> bool:
     node = unparen(node)
     if isinstance(node, exp.Neg):
         return is_untyped(node.this)
-    if isinstance(node, (exp.Literal, exp.Null, *_NUMBERS)):
-        return False
-    if isinstance(node, exp.Anonymous) and node.name.upper() in _NUMBER_FUNCTIONS:
+    if isinstance(node, (exp.Literal, exp.Null, exp.Mul, exp.Div, exp.IntDiv, exp.Mod)):
         return False
     return type_of(node) in (None, _Type.UNKNOWN)
 
@@ -151,6 +156,8 @@ def is_integer(node: exp.Expr) -> bool:
         return is_integer(node.this)
     if isinstance(node, exp.Literal):
         return not node.is_string and node.name.isdigit()
+    if isinstance(node, (exp.Ceil, exp.Floor)) and node.args.get("decimals") is None:
+        return True
     data_type: Any = node.type
     if not isinstance(data_type, exp.DataType):
         return False
@@ -189,6 +196,8 @@ def column_type(type_name: str, dialect: str, *, integer: bool = False) -> exp.D
             return exp.DataType.build("BIGINT")
         if data_type.this == _Type.DATE:
             return exp.DataType.build("DATETIME")
+    elif dialect == "mysql" and data_type.this == _Type.YEAR:
+        return exp.DataType.build("SMALLINT")
     elif dialect == "mysql" and data_type.this == _Type.TIMESTAMPTZ:  # TIMESTAMP: se lee en la hora de la sesión
         return exp.DataType(this=_Type.DATETIME, expressions=[param.copy() for param in data_type.expressions])
     return data_type
@@ -243,12 +252,15 @@ def annotate(tree: Any, schema: MappingSchema | None, dialect: str) -> Any:
     metadata: dict[Any, Any] = dict(Dialect.get_or_raise(dialect).EXPRESSION_METADATA)
     for cls in (exp.Add, exp.Sub):
         metadata[cls] = {"annotator": _arithmetic_annotator(metadata[cls]["annotator"], dialect)}
+    metadata |= {cls: {"annotator": _number_annotator} for cls in _NUMBERS}
+    metadata[exp.Anonymous] = {"annotator": _function_annotator(metadata[exp.Anonymous]["annotator"], dialect)}
     if dialect == "oracle":
+        metadata |= {cls: {"returns": _Type.VARCHAR} for cls in (exp.Replace, exp.Pad, exp.RegexpReplace)}
         metadata[exp.Nvl2] = {
             "annotator": lambda self, node: _set_common_type(node, [node.args["true"], node.args.get("false")])
         }
         metadata[exp.DecodeCase] = {"annotator": lambda self, node: _set_common_type(node, _decode_results(node))}
-        metadata[exp.Anonymous] = {"annotator": _trunc_annotator(metadata[exp.Anonymous]["annotator"])}
+    _qualify_aggregates(tree, schema)
     tree = annotate_types(tree, schema=schema, dialect=dialect, expression_metadata=metadata)
     if _type_recursive_columns(tree):
         tree = annotate_types(tree, schema=schema, dialect=dialect, expression_metadata=metadata)
@@ -270,6 +282,31 @@ def _typed(node: exp.Expr, data_type: exp.DataType) -> exp.Expr:
     return cast
 
 
+def _qualify_aggregates(tree: Any, schema: MappingSchema | None) -> None:
+    """Pone su tabla a las columnas de ``HAVING`` y ``ORDER BY`` que ``qualify`` deja sin ella, para que tengan tipo."""
+    if schema is None:
+        return
+    for clause in tree.find_all(exp.Having, exp.Order):
+        select = clause.parent
+        if not isinstance(select, exp.Select):
+            continue
+        aliases = {item.alias.lower() for item in select.selects if item.alias}
+        sources: list[tuple[str, set[str]]] = []
+        for item in (select.args.get("from_") or select.args.get("from"), *(select.args.get("joins") or [])):
+            source = item.this if item is not None else None
+            if isinstance(source, exp.Table):
+                sources.append((source.alias_or_name, {name.lower() for name in schema.column_names(source)}))
+            elif isinstance(source, exp.Subquery):
+                sources.append((source.alias_or_name, {name.lower() for name in source.named_selects}))
+        for column in clause.find_all(exp.Column):
+            if column.table or column.parent_select is not select:
+                continue
+            owners = [name for name, columns in sources if column.name.lower() in columns]
+            inside = column.find_ancestor(exp.AggFunc) is not None
+            if len(owners) == 1 and (inside or column.name.lower() not in aliases):
+                column.set("table", exp.to_identifier(owners[0]))
+
+
 def _type_recursive_columns(tree: Any) -> bool:
     """Da a las columnas de una CTE recursiva, dentro de ella, el tipo de su primera consulta; sqlglot no lo hace."""
     changed = False
@@ -286,7 +323,10 @@ def _type_recursive_columns(tree: Any) -> bool:
                 continue
             for column in list(table.parent_select.find_all(exp.Column)):
                 source = types.get(column.name.lower())
-                if column.table.lower() != table.alias_or_name.lower() or source is None or not is_untyped(column):
+                # Sin tabla si sqlglot no la ha podido asignar: ninguna otra del SELECT tiene esa columna.
+                if column.table.lower() not in ("", table.alias_or_name.lower()):
+                    continue
+                if source is None or not is_untyped(column):
                     continue
                 if isinstance(source.type, exp.DataType):
                     column.replace(_typed(column, source.type))
@@ -324,12 +364,22 @@ def _decode_results(node: Any) -> list[Any]:
     return [items[i] for i in range(2, len(items), 2)] + ([items[-1]] if len(items) % 2 == 0 else [])
 
 
-def _trunc_annotator(default: Any) -> Any:
-    """``TRUNC(número)`` de Oracle, que sqlglot no interpreta porque también puede ser ``TRUNC(fecha)``."""
+def _number_annotator(annotate_with: Any, node: Any) -> Any:
+    """Entero si el argumento lo es; si no, un decimal sin precisión, que no se toma por entero."""
+    value = node.this
+    whole = isinstance(node, (exp.Ceil, exp.Floor, exp.Trunc)) and type_of(value) in exp.DataType.INTEGER_TYPES
+    node.type = value.type.copy() if whole else exp.DataType.build("DECIMAL")
+    return node
+
+
+def _function_annotator(default: Any, dialect: str) -> Any:
+    """Funciones que sqlglot no interpreta: las numéricas y ``TRUNC(número)`` de Oracle, que también admite fechas."""
 
     def annotator(annotate_with: Any, node: Any) -> Any:
         result = default(annotate_with, node)
-        if is_numeric_trunc(node):
+        if node.name.upper() in _NUMBER_FUNCTIONS:
+            node.type = exp.DataType.build("DECIMAL")
+        elif dialect == "oracle" and is_numeric_trunc(node):
             node.type = node.expressions[0].type.copy()
         return result
 

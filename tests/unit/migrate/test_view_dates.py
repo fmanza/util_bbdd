@@ -121,6 +121,41 @@ def test_operand_of_unknown_type_is_not_taken_as_a_number() -> None:
     assert _expression("sqlserver", "postgresql", "FLOOR(id) + CEILING(id)") == "floor(id) + ceil(id)"
 
 
+@pytest.mark.parametrize(
+    ("source", "expression"),
+    [
+        ("sqlserver", "ISNULL(CEILING(id), 0) - 1"),
+        ("sqlserver", "SUM(FLOOR(id)) + 1"),
+        ("sqlserver", "ABS(FLOOR(id)) + 1"),
+        ("sqlserver", "CASE WHEN id = 1 THEN FLOOR(id) END - 1"),
+        ("oracle", "NVL(TRUNC(id, 1), 0) + 1"),
+        ("oracle", "BITAND(id, 1) + 1"),
+    ],
+)
+def test_numeric_functions_inside_others_keep_their_type(source: str, expression: str) -> None:
+    view = transpile_view(_view(f"SELECT {expression} AS r FROM e"), _ctx(source, "postgresql"))
+    assert view.warnings[0].code == "VIEW_REWRITTEN"
+
+
+@pytest.mark.parametrize("source", ["sqlserver", "oracle"])
+def test_recursive_cte_with_unqualified_columns(source: str) -> None:
+    sql = (
+        "WITH t AS (SELECT id, 0 AS nivel FROM e WHERE id = 1 "
+        "UNION ALL SELECT h.id, nivel + 1 FROM e h JOIN t p ON h.id = p.id) SELECT id, nivel FROM t"
+    )
+    view = transpile_view(_view(sql), _ctx(source, "postgresql"))
+    assert view.warnings[0].code == "VIEW_REWRITTEN"
+    assert "nivel + 1" in view.query.lower()
+
+
+def test_having_columns_have_a_type() -> None:
+    context = _ctx("oracle", "mysql")
+    numbers = transpile_view(_view("SELECT id FROM e GROUP BY id HAVING SUM(id) - MAX(id) > 0"), context)
+    assert numbers.warnings[0].code == "VIEW_REWRITTEN"
+    dates = transpile_view(_view("SELECT id FROM e GROUP BY id HAVING MAX(ini) >= '01-JAN-24'"), context)
+    assert "una fecha comparada con un texto" in dates.warnings[0].message
+
+
 def test_recursive_cte_columns_have_the_type_of_the_first_query() -> None:
     sql = (
         "WITH c AS (SELECT id, 1 AS n, ini AS f FROM e "
