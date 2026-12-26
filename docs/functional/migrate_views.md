@@ -102,9 +102,9 @@ pasan a ser alias de las columnas del `SELECT`.
   `ISNULL(activo, 0)` se reescribe, pero falla al crearse. Hay que cambiarlo a mano por `activo` o `activo = TRUE`. Un
   `CAST(x AS BIT)` comparado o mezclado con un número en la misma expresión no se reescribe hacia PostgreSQL
 - Un booleano de otro motor convertido a texto no se reescribe hacia ninguno
-- Una CTE con el mismo nombre que una tabla de la vista no se reescribe hacia SQL Server, que la tomaría por recursiva, ni dos CTE
-  con el mismo nombre en subconsultas distintas. Hacia los demás motores, solo si la vista lee la tabla donde ya vale la CTE
-  (`WITH e AS (…) SELECT … FROM s.e`)
+- Una CTE que lee la tabla de su mismo nombre no se reescribe hacia SQL Server ni Oracle, que la toman por recursiva. Hacia ningún
+  motor, si la vista lee la tabla donde ya vale la CTE (`WITH e AS (…) SELECT … FROM s.e`). Hacia SQL Server tampoco se
+  reescriben los demás casos de una CTE y una tabla, o dos CTE, con el mismo nombre
 - `AT TIME ZONE` entre SQL Server y otro motor no se reescribe sobre la fecha actual, ni desde SQL Server si se convierte a otro
   tipo: la hora cambiaría con la zona del servidor o de la sesión
 - Una CTE recursiva con `UNION` sin `ALL` no se reescribe hacia Oracle ni SQL Server, que no la admiten. Con `SEARCH` o

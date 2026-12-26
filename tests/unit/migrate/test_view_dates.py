@@ -205,6 +205,7 @@ def test_cte_named_like_a_table_of_another_schema(target: str) -> None:
     ("source", "target", "sql"),
     [
         ("oracle", "sqlserver", "WITH e AS (SELECT id FROM e) SELECT id FROM e"),  # allí sería recursiva
+        ("mysql", "oracle", "WITH e AS (SELECT id FROM e) SELECT id FROM e"),  # también (ORA-32039)
         ("oracle", "sqlserver", "SELECT id FROM e WHERE id IN (WITH e AS (SELECT 1 AS id FROM dual) SELECT id FROM e)"),
         ("mysql", "postgresql", "WITH e AS (SELECT 1 AS id) SELECT x.id FROM s.e x"),  # sin el schema sería la CTE
     ],

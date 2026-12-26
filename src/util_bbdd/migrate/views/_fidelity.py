@@ -106,8 +106,8 @@ def mark_recursive(tree: Any, source: str) -> None:
 def cte_names(tree: Any, target: str, source_schema: str) -> None:
     """Una CTE y una tabla con el mismo nombre que el destino confundiría.
 
-    Al quitar el schema de la tabla puede pasar a ser la CTE. SQL Server, además, toma siempre por recursiva la CTE que
-    lee de su propio nombre, y sqlglot lleva allí las CTE de las subconsultas al principio de la consulta.
+    Al quitar el schema de la tabla puede pasar a ser la CTE. SQL Server y Oracle, además, toman siempre por recursiva la
+    CTE que lee de su propio nombre, y sqlglot lleva en SQL Server las CTE de las subconsultas al principio.
     """
     names = [cte.alias.lower() for cte in tree.find_all(exp.CTE)]
     repeated = target == "sqlserver" and len(names) != len(set(names))
@@ -116,6 +116,10 @@ def cte_names(tree: Any, target: str, source_schema: str) -> None:
             continue  # conserva su schema: nadie la toma por una CTE
         if cte_of(table) is None and table.name.lower() in names:
             repeated = repeated or target == "sqlserver" or cte_of(table, ignore_schema=True) is not None
+            outer = table.find_ancestor(exp.CTE)
+            while outer is not None and target == "oracle":  # ORA-32039
+                repeated = repeated or outer.alias.lower() == table.name.lower()
+                outer = outer.find_ancestor(exp.CTE)
     if repeated:
         raise NotTranslatable("una CTE con el nombre de una tabla")
 
