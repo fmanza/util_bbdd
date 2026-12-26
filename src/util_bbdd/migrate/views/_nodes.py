@@ -321,13 +321,13 @@ def names_itself(cte: Any) -> bool:
     )
 
 
-def cte_of(table: Any) -> Any:
+def cte_of(table: Any, *, ignore_schema: bool = False) -> Any:
     """CTE a la que se refiere ``table``; ``None`` si es una tabla o una vista.
 
     Dentro de una CTE se ven las anteriores, y ella misma solo si es recursiva: en ``WITH e AS (SELECT … FROM e)``, la
-    ``e`` de dentro es la tabla.
+    ``e`` de dentro es la tabla. ``ignore_schema``: la que sería si ``table`` no llevara el schema.
     """
-    if table.db:
+    if table.db and not ignore_schema:
         return None
     name, node = table.name.lower(), table
     while node.parent is not None:

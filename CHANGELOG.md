@@ -80,7 +80,9 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 - **`migrate`, vistas con una CTE recursiva**: las de SQL Server y Oracle fallaban al crearse en PostgreSQL, MySQL y MariaDB, que piden
   `RECURSIVE`, y todas en Oracle, que pide la lista de columnas. Con `UNION` sin `ALL` hacia Oracle o SQL Server, o con `SEARCH` o
   `CYCLE`, quedan sin reescribir.
-- **`migrate`, vistas con una CTE que se llama igual que una tabla**: en PostgreSQL podían leer la tabla en lugar de la CTE.
+- **`migrate`, vistas con una CTE que se llama igual que una tabla**: en PostgreSQL podían leer la tabla en lugar de la CTE. Hacia SQL
+  Server quedan sin reescribir.
+- **`migrate`, vistas de SQL Server hacia PostgreSQL**: un `BIT` convertido a texto daba `true` o `t` en lugar de `1`.
 - **`migrate` no creaba las tablas con una clave foránea hacia una clave `UNIQUE`**, en ningún destino, ni las que nombran las columnas de
   una clave compuesta en otro orden (MySQL, MariaDB y SQL Server).
 - **`migrate` hacia MySQL y MariaDB**: una tabla cuyo `AUTO_INCREMENT` no es la primera columna de la clave primaria daba el error 1075.

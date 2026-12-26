@@ -93,13 +93,15 @@ pasan a ser alias de las columnas del `SELECT`.
 - Hacia y desde Oracle tampoco se reescribe una fecha o un número con decimales convertido a texto sin formato, también al
   concatenar: el resultado depende de la configuración de Oracle. Entre los demás motores no se reescribe si el número de
   decimales puede cambiar: divisiones, `FLOAT`, funciones cuyo número de decimales no se puede asegurar (`ABS`, `IFNULL`,
-  `AVG`) y, con SQL Server, `ROUND`
+  `AVG`) y, con SQL Server, `ROUND` y el `FLOOR` de un `FLOAT` o de una columna calculada
 - Hacia SQL Server no se reescribe una concatenación con un valor de tipo desconocido, como una función propia: con un número,
   `+` sumaría en vez de concatenar
 - `CAST(x AS BIT)` de SQL Server solo se reescribe si `x` es 0, 1, una columna `BIT` o un `CASE`, `IIF` o `ISNULL` con esos
   valores; con cualquier otro número, el destino daría un resultado distinto. `CAST(x AS SMALLDATETIME)` no se reescribe
 - Una columna `BIT` de SQL Server es `BOOLEAN` en PostgreSQL, que no la compara con un número: una vista con `activo = 1` se
-  reescribe, pero falla al crearse. Hay que cambiarlo a mano por `activo` o `activo = TRUE`
+  reescribe, pero falla al crearse. Hay que cambiarlo a mano por `activo` o `activo = TRUE`. Un `CAST(x AS BIT)` comparado o
+  mezclado con un número no se reescribe hacia PostgreSQL. Un booleano de otro motor convertido a texto, hacia ninguno
+- Una CTE con el mismo nombre que una tabla de la vista no se reescribe hacia SQL Server, que la tomaría por recursiva
 - Una CTE recursiva con `UNION` sin `ALL` no se reescribe hacia Oracle ni SQL Server, que no la admiten. Con `SEARCH` o
   `CYCLE`, hacia ningún motor
 - Una función que no existe en el destino, como `LPAD` en SQL Server o `REGEXP_COUNT` fuera de Oracle y PostgreSQL, se copia

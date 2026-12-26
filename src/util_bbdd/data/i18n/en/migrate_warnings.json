@@ -399,6 +399,8 @@
   "fragment.view_smalldatetime_cast": "a conversion to SMALLDATETIME",
   "fragment.view_recursive_search": "SEARCH or CYCLE in a recursive CTE",
   "fragment.view_recursive_union": "a recursive CTE with UNION without ALL",
+  "fragment.view_cte_table_name": "a CTE with the name of a table",
+  "fragment.view_boolean_to_text": "a boolean value converted to text",
   "fragment.view_bit_cast": "a conversion to BIT",
   "fragment.view_unknown_operand": "an addition or subtraction on an unknown type",
   "fragment.view_decimal_to_text": "a decimal number converted to text",

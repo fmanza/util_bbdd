@@ -141,8 +141,9 @@ def test_numeric_functions_inside_others_keep_their_type(source: str, expression
 
 @pytest.mark.parametrize("source", ["sqlserver", "oracle"])
 def test_recursive_cte_with_unqualified_columns(source: str) -> None:
+    columns = "(id, nivel)" if source == "oracle" else ""  # Oracle la exige en una CTE recursiva
     sql = (
-        "WITH t AS (SELECT id, 0 AS nivel FROM e WHERE id = 1 "
+        f"WITH t{columns} AS (SELECT id, 0 AS nivel FROM e WHERE id = 1 "
         "UNION ALL SELECT h.id, nivel + 1 FROM e h JOIN t p ON h.id = p.id) SELECT id, nivel FROM t"
     )
     view = transpile_view(_view(sql), _ctx(source, "postgresql"))
@@ -184,6 +185,24 @@ def test_cte_named_like_a_table() -> None:
     query = transpile_view(_view(sql), context).query
     assert query.startswith("WITH E AS (SELECT")
     assert query.count('FROM "E" AS E') == 1 and query.endswith("FROM E AS E")
+
+
+def test_oracle_union_that_reads_the_table_of_its_own_name() -> None:
+    """Sin lista de columnas no es recursiva: Oracle la exige (ORA-32039)."""
+    sql = "WITH e AS (SELECT id FROM e UNION ALL SELECT id + 10 FROM e) SELECT id FROM e"
+    assert transpile_view(_view(sql), _ctx("oracle", "mysql")).query.startswith("WITH E AS (")
+
+
+@pytest.mark.parametrize(
+    ("source", "target", "sql"),
+    [
+        ("oracle", "sqlserver", "WITH e AS (SELECT id FROM e) SELECT id FROM e"),  # allí sería recursiva
+        ("oracle", "sqlserver", "SELECT id FROM e WHERE id IN (WITH e AS (SELECT 1 AS id FROM dual) SELECT id FROM e)"),
+        ("mysql", "postgresql", "WITH e AS (SELECT 1 AS id) SELECT x.id FROM s.e x"),  # sin el schema sería la CTE
+    ],
+)
+def test_cte_and_table_that_the_target_would_confuse(source: str, target: str, sql: str) -> None:
+    assert "una CTE con el nombre de una tabla" in transpile_view(_view(sql), _ctx(source, target)).warnings[0].message
 
 
 @pytest.mark.parametrize(

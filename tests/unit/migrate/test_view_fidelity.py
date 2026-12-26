@@ -116,6 +116,12 @@ def test_row_limits() -> None:
             "CAST(CASE WHEN CAST(sal AS INT) = 0 THEN 1 ELSE 0 END AS BIT)",  # la conversión de dentro también cuenta
             "WHEN CAST(TRUNC(e.sal) AS INT) = 0 THEN TRUE",
         ),
+        ("sqlserver", "postgresql", "CAST(CAST(1 AS BIT) AS VARCHAR(5))", "CAST(CAST(TRUE AS INT) AS VARCHAR(5))"),
+        ("sqlserver", "postgresql", "CONCAT('x', CAST(1 AS BIT))", "CONCAT('x', CAST(TRUE AS INT))"),
+        ("sqlserver", "postgresql", "CASE CAST(1 AS BIT) WHEN CAST(0 AS BIT) THEN 'a' END", "CASE TRUE WHEN FALSE"),
+        ("postgresql", "oracle", "NULL::timestamp without time zone", "CAST(NULL AS TIMESTAMP)"),
+        ("postgresql", "oracle", "NULL::date", "CAST(NULL AS DATE)"),
+        ("postgresql", "oracle", "date_trunc('month', ini)::timestamp", "CAST(TRUNC(e.ini, 'MM') AS TIMESTAMP)"),
         ("mysql", "oracle", "CAST(CAST(ini AS DATETIME) AS DATE)", "TRUNC(CAST(e.ini AS TIMESTAMP(0)))"),
         ("sqlserver", "mysql", "CAST(ini AS DATETIME)", "CAST(e.ini AS DATETIME(3))"),
         ("sqlserver", "mysql", "CAST(ini AS DATETIME2(7))", "CAST(e.ini AS DATETIME(6))"),
@@ -189,6 +195,9 @@ def test_decimal_cast_of_a_column_with_scale_is_removed() -> None:
         ("postgresql", "sqlserver", "'x' || f(id)", "una concatenación con un tipo desconocido"),
         ("sqlserver", "postgresql", "CONVERT(BIT, id)", "una conversión a BIT"),
         ("sqlserver", "postgresql", "ISNULL(CAST(1 AS BIT), 0)", "una conversión a BIT"),  # booleano y número
+        ("sqlserver", "postgresql", "NULLIF(CAST(1 AS BIT), 0)", "una conversión a BIT"),
+        ("sqlserver", "postgresql", "CAST(FLOOR(PI() * id) AS VARCHAR(20))", "convertido a texto"),
+        ("postgresql", "mysql", "(id = 1)::text", "un valor booleano convertido a texto"),
         ("sqlserver", "postgresql", "CAST(ini AS SMALLDATETIME)", "una conversión a SMALLDATETIME"),
         ("sqlserver", "postgresql", "CAST(FLOOR(CAST(id AS FLOAT)) AS VARCHAR(20))", "convertido a texto"),
         ("postgresql", "mysql", "(EXTRACT(second FROM ini))::text", "un número con decimales convertido a texto"),

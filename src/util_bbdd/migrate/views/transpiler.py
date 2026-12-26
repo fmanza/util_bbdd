@@ -296,7 +296,7 @@ def _transpile_view(view: CanonicalView, ctx: ViewTranspileContext, tree: Any, s
     elif ctx.source_engine == "sqlserver":
         _fidelity.plain_converts(tree)
     if ctx.source_engine in ("sqlserver", "oracle"):
-        _fidelity.mark_recursive(tree)
+        _fidelity.mark_recursive(tree, ctx.source_engine)
 
     tree = _resolve_types(tree, source_dialect, schema)
     _register_view(tree, view, schema, source_dialect)
@@ -392,6 +392,7 @@ def _source_rewrites(tree: Any, source: str, target: str) -> Any:
         return tree
     if source == "sqlserver":
         _fidelity.tsql_string_plus(tree)
+    _fidelity.cte_names(tree, target)
     _fidelity.recursive_ctes(tree, target)
     if target == "postgresql":
         _fidelity.whole_floors(tree)
