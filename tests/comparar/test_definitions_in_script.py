@@ -16,6 +16,8 @@ from sqlalchemy import create_engine, inspect, types as sqltypes
 from sqlalchemy.engine import Engine
 
 from util_bbdd.comparar import (
+    ColumnDefinition,
+    ColumnDiff,
     ConstraintDiff,
     ForeignKeyDiff,
     IndexDiff,
@@ -343,6 +345,18 @@ def test_a_new_function_goes_after_the_new_ones_it_calls(tmp_path: Path) -> None
     assert _pg_routines(tmp_path, bodies, table_diffs=(table,)) == ["base", "otra", "valida", "ck", "suelta"]
 
 
+def test_many_new_functions_are_ordered_at_once(tmp_path: Path) -> None:
+    """Como al comparar con un destino vacío; en cadena, además, no se agota la recursión."""
+    count = 1500
+    filler = "SELECT 1 + " * 150
+    bodies = {f"f{i}": f"{filler} f{i + 1}()" for i in range(count)}
+    check = ConstraintDiff("ck", "t", "CHECK", "added", source_definition='("f0"() > 0)')
+    start = time.perf_counter()
+    order = _pg_routines(tmp_path, bodies, table_diffs=(TableDiff("t", "modified", constraint_diffs=(check,)),))
+    assert order == [*(f"f{i}" for i in reversed(range(count))), "ck"]
+    assert time.perf_counter() - start < 20  # comparando cada una con todas serían minutos
+
+
 def test_a_name_that_is_not_a_call_does_not_move_a_function(tmp_path: Path) -> None:
     """Moverla la pondría delante de la tabla o la vista que ella lee."""
     index = IndexDiff("ix", "pedidos", "added", source_columns="id", source_definition="")
@@ -353,6 +367,33 @@ def test_a_name_that_is_not_a_call_does_not_move_a_function(tmp_path: Path) -> N
     names = ("pedidos", "clientes", "total", "resumen", "en_vista")
     order = _pg_routines(tmp_path, dict.fromkeys(names, "SELECT 1"), table_diffs=(table,), view_diffs=(view,))
     assert order == ["ck", "ix", "fk", "en_vista", "resumen", "pedidos", "clientes", "total", "resumen"]
+
+
+@pytest.mark.parametrize(
+    ("columns", "new_type", "expected"),
+    [
+        (
+            (ColumnDefinition("G", "VARCHAR2(200 CHAR)"),),
+            "",
+            "MODIFY (g VARCHAR2(200 CHAR) GENERATED ALWAYS AS (a || 'x') VIRTUAL);",
+        ),
+        (
+            (ColumnDefinition("G", "VARCHAR2(200 CHAR)"),),
+            "CLOB",
+            "MODIFY (g CLOB GENERATED ALWAYS AS (a || 'x') VIRTUAL);",
+        ),
+        ((), "", "MODIFY (g GENERATED ALWAYS AS (a || 'x') VIRTUAL);"),  # diff de una versión anterior a la 9.8.0
+    ],
+)
+def test_oracle_generated_column_keeps_its_type(
+    tmp_path: Path, columns: tuple[ColumnDefinition, ...], new_type: str, expected: str
+) -> None:
+    diffs = [ColumnDiff("g", "generated", "(a || 'x') VIRTUAL", "(a || 'y') VIRTUAL")]
+    if new_type:
+        diffs.insert(0, ColumnDiff("g", "type", new_type, "VARCHAR2(200 CHAR)"))
+    table = TableDiff("t", "modified", tuple(diffs), target_columns=columns)
+    diff = SchemaDiff("a", "b", (table,), source_engine="oracle", target_engine="oracle")
+    assert expected in SqlDiffReporter("oracle").render(diff, tmp_path / "diff.sql").read_text(encoding="utf-8")
 
 
 def test_unqualify_is_linear() -> None:

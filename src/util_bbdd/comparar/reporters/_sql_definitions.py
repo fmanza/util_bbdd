@@ -13,7 +13,7 @@ from ._base import DdlNormalizer
 from ._sql_syntax import SqlSyntax, one_line
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Iterable, Iterator
 
     from util_bbdd.comparar.models import RoutineDiff, ViewDiff
 
@@ -40,7 +40,8 @@ def _or_alter(definition: str) -> str:
     return f"{definition[: match.end()]} OR ALTER{definition[match.end() :]}"
 
 
-_NAME = r"""(?:"[^"]*"|\[[^\]]*\]|`[^`]*`|[\w$#]+)"""
+_NAME = r"""(?:"[^"]*"|\[[^\]]*\]|`[^`]*`|[\w$#]++)"""
+_CALL: re.Pattern[str] = re.compile(rf"({_NAME})\s*\(")
 #: Lo que se crea o se referencia: ``CREATE TABLE pedidos (`` no llama a una función ``pedidos``. ``ON``, solo el de un índice.
 _NOT_A_CALL: re.Pattern[str] = re.compile(
     rf"\b(?:TABLE|EXISTS|REFERENCES|VIEW|FUNCTION|PROCEDURE|INDEX\s+{_NAME}\s+ON)\s+{_NAME}(?:\s*\.\s*{_NAME})*",
@@ -48,15 +49,10 @@ _NOT_A_CALL: re.Pattern[str] = re.compile(
 )
 
 
-def _code(sql: str, engine: str) -> str:
-    """``sql`` sin literales, comentarios ni los nombres de lo que crea o referencia."""
-    return _NOT_A_CALL.sub(" ", DdlNormalizer.blank(sql, engine))
-
-
-def _calls(code: str, routine: str) -> bool:
-    """Si ``code`` llama a ``routine``, que en PostgreSQL puede llevar los tipos de sus argumentos."""
-    name = re.escape(routine.partition("(")[0])
-    return re.search(rf"""(?<![\w$#]){name}["\]`]?\s*\(""", code, re.IGNORECASE) is not None
+def _calls(sql: str, engine: str) -> set[str]:
+    """Nombres, en minúsculas, a los que se llama en ``sql``: sin contar literales, comentarios ni lo que crea o referencia."""
+    code = _NOT_A_CALL.sub(" ", DdlNormalizer.blank(sql, engine))
+    return {name.strip('"`[]').lower() for name in _CALL.findall(code)}
 
 
 class DefinitionSql:
@@ -142,19 +138,32 @@ class DefinitionSql:
 
     def new_functions_used(self, routine_diffs: Iterable[RoutineDiff], lines: Iterable[str]) -> list[RoutineDiff]:
         """Funciones nuevas a las que se llama en ``lines`` y las que ellas usan, cada una detrás de las suyas (10.7.0)."""
-        new = [rd for rd in routine_diffs if rd.status == "added" and rd.routine_type == "FUNCTION"]
+        new: dict[str, list[RoutineDiff]] = {}
+        for rd in routine_diffs:
+            if (
+                rd.status == "added" and rd.routine_type == "FUNCTION"
+            ):  # en PostgreSQL, ``f(integer)`` si hay sobrecargas
+                new.setdefault(rd.routine_name.partition("(")[0].lower(), []).append(rd)
+        if not new:
+            return []
+
+        def used(sql: str, engine: str) -> Iterator[str]:
+            calls = _calls(sql, engine)
+            return iter([name for name in new if name in calls])
+
         found: list[RoutineDiff] = []
-        visited: list[RoutineDiff] = []
-
-        def visit(text: str) -> None:
-            for rd in new:
-                if rd not in visited and _calls(text, rd.routine_name):
-                    visited.append(rd)
-                    visit(_code(rd.source_definition, self._src.engine))
-                    found.append(rd)
-
-        if new:
-            visit(_code("\n".join(lines), self._sql.dialect))
+        visited: set[str] = set()
+        pending: list[tuple[str, Iterator[str]]] = [("", used("\n".join(lines), self._sql.dialect))]
+        while pending:
+            name, calls = pending[-1]
+            called = next((c for c in calls if c not in visited), None)
+            if called is None:
+                pending.pop()
+                found.extend(new.get(name, ()))
+            else:
+                visited.add(called)
+                source = "\n".join(rd.source_definition for rd in new[called])
+                pending.append((called, used(source, self._src.engine)))
         return found
 
     def _render_single_routine_diff(self, rd: RoutineDiff) -> list[str]:
