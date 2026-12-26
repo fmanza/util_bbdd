@@ -20,6 +20,9 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 - **Metadatos de MySQL**: los `CHECK`, columnas calculadas, `DEFAULT` con expresión e índices funcionales que llevan un texto se leen
   como SQL (`_utf8mb4'a'`). Antes llegaban escapados (`_utf8mb4\'a\'`), también en la documentación: en la
   primera que se genere tras actualizar, `changes.md` puede marcar esos `DEFAULT` como modificados.
+- **`dump` con `"nombre"` y `NOMBRE` en la misma tabla de Oracle**: no se pueden distinguir, así que `plan()` y `run()` fallan con
+  `DUMP_COLUMN_COLLISION` antes de tocar el destino. En la 10.6.0, la tabla quedaba en `error` con el destino ya vaciado. Solución:
+  cambiar el nombre de una de las dos o excluir la tabla.
 
 ### Added
 
@@ -50,6 +53,10 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 - **`DEFAULT` con « on update » dentro de un texto**: ya no se corta.
 - **Textos que terminan en una barra invertida** (`'C:\'`): en SQL Server, Oracle, PostgreSQL y SQLite, un cambio de mayúsculas en el texto
   siguiente ya se detecta.
+- **`BulkCrud` en Oracle con columnas que solo difieren en mayúsculas** (`"Foo"` y `FOO`): cada valor va a su columna. En la 10.6.0, el
+  UPDATE guardaba en las dos el valor de una, sin error; el INSERT también, en tablas con columnas LOB. Si las que difieren son de la
+  clave primaria, el DELETE podía borrar otra fila y `preview` contaba mal.
+  **Si has cargado, actualizado o borrado en una tabla así con la 10.6.0, revisa sus datos.**
 
 ## [10.6.0] - 2026-12-26
 
