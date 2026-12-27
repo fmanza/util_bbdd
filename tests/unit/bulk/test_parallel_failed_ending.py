@@ -70,7 +70,9 @@ def test_source_error_keeps_the_count_of_what_was_saved(engine: Engine) -> None:
     assert crud.rows_committed == crud.last_operation_rows_committed == 20
     assert crud.last_parallel_result is not None
     assert crud.last_parallel_result.total_rows == 20
-    assert [(event.kind, event.rows) for event in sink.events][-1] == ("run", 20)
+    run = sink.events[-1]
+    assert (run.kind, run.rows, run.status) == ("run", 20, "failed")
+    assert "origen caído" in (run.message or "")
 
 
 def test_source_error_wins_over_partition_errors_which_stay_in_the_result(engine: Engine) -> None:

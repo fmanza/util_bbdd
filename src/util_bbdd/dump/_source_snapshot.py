@@ -211,7 +211,7 @@ def check_available(cfg: DumpConfig) -> None:
     elif dialect == "postgresql":
         capacity = pool_capacity(engine)
         needed = (
-            3 if engine is cfg.target_engine else 2
+            3 if engine.pool is cfg.target_engine.pool else 2
         )  # la que guarda la foto, la que lee y, si es el mismo, la que escribe
         if capacity is not None and capacity < needed:
             _fail(

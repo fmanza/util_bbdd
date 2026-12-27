@@ -638,7 +638,8 @@ class DumpPlan:
         si el origen gana una columna que el destino ya tenía, la huella es la misma. Sirve para comprobar, antes de escribir, que el
         catálogo no cambió desde la vista previa: compara la huella de un ``plan()`` nuevo con la guardada.
 
-        Estable entre versiones menores: solo puede cambiar en una versión mayor.
+        La fórmula es estable entre versiones menores. La huella solo cambia en una de ellas si se corrige algo del propio
+        plan, y el CHANGELOG lo dice: en 10.8.0, las claves foráneas a otro schema y las columnas ``INVISIBLE`` de Oracle.
 
         Example:
             >>> plan = orchestrator.plan()  # doctest: +SKIP

@@ -156,7 +156,9 @@ def _limits(size: int, *, shared: bool = True, **options: Any) -> LoadLimits:
         for _ in range(2)
     )
     cfg: Any = SimpleNamespace(
-        source_engine=source, target_engine=source if shared else target, **{"server_side_copy": "off", **options}
+        source_engine=source,
+        target_engine=source if shared else target,
+        **{"server_side_copy": "off", "read_consistency": "off", **options},
     )
     return LoadLimits(cfg, orchestrator.pool_capacity)
 
@@ -165,6 +167,12 @@ def test_shared_pool_halves_the_loads(caplog: pytest.LogCaptureFixture) -> None:
     assert (_limits(4).max_workers(4), _limits(4, shared=False).max_workers(4)) == (2, 4)
     assert (_limits(8).range_count(4, 2), _limits(8, shared=False).range_count(4, 2)) == (2, 4)
     assert "origen y destino lo comparten" in caplog.text
+
+
+def test_the_snapshot_connection_is_not_for_the_loads() -> None:
+    """Con 10 conexiones y una guardando la foto, 5 cargas de dos conexiones agotaban el pool."""
+    assert _limits(10, read_consistency="snapshot")._known_pool_capacity() == 4
+    assert _limits(10, shared=False, read_consistency="snapshot")._known_pool_capacity() == 9
 
 
 def test_one_shared_connection_fails_before_touching_the_target() -> None:
