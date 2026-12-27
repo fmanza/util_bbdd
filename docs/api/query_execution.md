@@ -95,9 +95,59 @@ ejecutores; normalmente se usan a través de `execute_query_*` / `execute_custom
 | `QueryNotFoundError` | Query no registrada en `QueryRegistry` |
 | `QueryValidationError` / `QueryParameterError` | Parámetros que no pasan la validación o placeholders sin valor (desde `QueryResolver`) |
 | `QueryTimeoutError` | Se supera el timeout o `deadline_seconds` configurado |
-| `DatabaseOperationError` | Cualquier otro error de ejecución (conexión caída, SQL inválido), con el original en `__cause__` |
+| `DatabaseOperationError` | Cualquier otro error de ejecución (conexión caída, SQL inválido, confirmación fallida), con el original en `__cause__` |
 | `DatabaseOperationError` | También si no se puede leer un LOB del resultado (10.4.0); antes la celda llegaba como `""` |
 | `DatabaseOperationError` (`READ_ONLY_PENDING_CHANGES`) | `read_only=True` con cambios sin confirmar en la misma conexión (ver [más abajo](#cambios-sin-confirmar-en-la-misma-conexion)) |
+
+### Transacciones y confirmación
+
+Desde 11.0.0, `execute_query_*` y `execute_custom_*` cierran la transacción que abren: confirman si la sentencia va bien y deshacen si
+falla, si se agota el plazo o si se cancela. Lo que ya estuviera abierto en la conexión es de quien lo abrió y no se toca.
+
+| Situación | Qué hace la llamada |
+|---|---|
+| No había transacción abierta | `commit()` al terminar; `rollback()` si hay un error |
+| Había una transacción abierta (tuya) | Nada: la cierras tú con `commit()` o `rollback()` |
+| La sentencia es `BEGIN`, `START TRANSACTION`, `SAVEPOINT`… | Nada: la transacción queda abierta para las llamadas siguientes |
+| `read_only=True` | `rollback()`, como antes |
+| La conexión está en `autocommit`, y siempre en HSQLDB | Nada: ya confirma cada sentencia |
+| SQL Server con `use_pool=False` | **No confirma** y avisa en el log: su driver no dice si había una transacción tuya |
+
+Una sentencia que no devuelve filas da `[]` (`_many`), `None` (`_one`) o un resultado sin columnas (`_result`). Con `read_only=True`,
+`_many` y `_one` siguen dando error en ese caso.
+
+Para agrupar varias escrituras hace falta la misma conexión, así que usa `use_pool=False` y abre tú la transacción:
+
+```python
+with SyncDatabaseManager("postgresql", conn_params, use_pool=False) as manager:
+    manager.execute_custom_many("BEGIN")
+    try:
+        manager.execute_custom_many("INSERT INTO pedidos (id) VALUES (1)")
+        manager.execute_custom_many("INSERT INTO lineas (pedido) VALUES (1)")
+        manager.execute_custom_many("COMMIT")
+    except Exception:
+        manager.execute_custom_many("ROLLBACK")
+        raise
+```
+
+`BEGIN` abre una transacción en PostgreSQL, MySQL, MariaDB y SQLite. En Oracle, `BEGIN … END` es un bloque PL/SQL: empieza con
+`SET TRANSACTION READ WRITE`. En SQL Server sin pool, termina con `manager.get_connection().commit()`: el driver abre su propia transacción
+y un `COMMIT` escrito en SQL no la cierra.
+
+Casos que conviene conocer:
+
+- **Si falla la confirmación**, por ejemplo por una clave foránea aplazada, se lanza `DatabaseOperationError` con «no se pudo confirmar la
+  transacción», y los cambios no se guardan. Si lo que falla es la conexión, no se puede saber si el servidor llegó a confirmar.
+- **Una lectura tuya con el cursor nativo también abre transacción** en PostgreSQL y en MariaDB síncrono. Con `use_pool=False`, lo que escribas
+  después con `execute_custom_*` queda pendiente hasta tu `commit()`.
+- **El plazo no cuenta durante la confirmación.** Si se cancela una llamada async mientras confirma, se espera a que termine (10 segundos como
+  máximo): los cambios pueden quedar guardados.
+- **`SELECT … FOR UPDATE` y `SET LOCAL`** solo duran lo que dura la llamada, salvo dentro de una transacción tuya.
+- **MySQL, y MariaDB en async**: el driver no ve como pendiente una escritura tuya que devuelve filas (`INSERT … RETURNING`) hecha con el
+  cursor nativo. La llamada siguiente en esa conexión la confirma o la deshace. Abre la transacción con `BEGIN`.
+- **SQLite** confirma cada sentencia por su cuenta: en async, cancelar una escritura no garantiza que no se guarde.
+- **`BEGIN` tras un comentario anidado** (`/* a /* b */ c */ BEGIN`) no se reconoce como tuyo: escribe `BEGIN` solo.
+- **Una conexión sin pool no sirve para escribir desde varios hilos o tareas a la vez**: comparten la transacción.
 
 ### Consultas de solo lectura (`read_only`)
 
@@ -130,7 +180,8 @@ consulta con otro manager. Haber hecho solo un `SELECT` no cuenta como cambio.
 **Lo que no se detecta se sigue deshaciendo sin aviso.** También en el manager síncrono con PostgreSQL 9.6, y con PostgreSQL si un error ya ha anulado la
 transacción, aunque se pudiera volver a un `SAVEPOINT`.
 
-Afecta sobre todo a quien conserva la conexión entre una escritura y la consulta: con `use_pool=False` o en SQLite.
+Afecta a quien escribe con el cursor nativo o dentro de una transacción propia y lanza la consulta en la misma conexión: con
+`use_pool=False` o en SQLite. Lo escrito con `execute_custom_*` fuera de una transacción ya está confirmado, salvo en SQL Server sin pool.
 
 #### SQL escrito por otras personas
 

@@ -480,6 +480,9 @@ class SyncDatabaseManager(SyncCatalogFacade, DatabaseManagerSharedMixin):
     def execute_query_many(self, query_name: str, timeout: float | None = None, **kwargs: Any) -> Rows:
         """Ejecuta una consulta registrada y retorna múltiples filas.
 
+        Confirma lo que escribe, salvo dentro de una transacción abierta por el usuario (11.0.0). Ver «Transacciones y
+        confirmación» en ``docs/api/query_execution.md``.
+
         Args:
             query_name: Nombre de la consulta en el registro del motor (``get_available_queries()``).
             timeout: Timeout en segundos (opcional).
@@ -544,6 +547,9 @@ class SyncDatabaseManager(SyncCatalogFacade, DatabaseManagerSharedMixin):
     ) -> Rows:
         """
         Ejecuta una consulta SQL personalizada y retorna múltiples filas.
+
+        Confirma lo que escribe, salvo dentro de una transacción abierta por el usuario (11.0.0). Ver «Transacciones y
+        confirmación» en ``docs/api/query_execution.md``.
 
         Args:
             sql: Consulta SQL a ejecutar.

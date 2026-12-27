@@ -13,9 +13,15 @@ from __future__ import annotations
 
 import re
 
-from typing import Any
+from typing import Any, Final
 
 from ..query.resolver import QueryResolver
+from ._transaction import CallTransaction
+
+UNCONFIRMED_WARNING: Final[str] = (
+    "La sentencia puede haber escrito y no se ha confirmado: con este driver y sin pool no se sabe si la conexión tiene "
+    "otros cambios pendientes. Llama a commit() en get_connection(), o usa el manager con pool"
+)
 
 
 class QueryExecutorSharedMixin:
@@ -33,6 +39,15 @@ class QueryExecutorSharedMixin:
             bound_resolver = self.resolver.bind(normalized_db_type)
             self._bound_resolvers[normalized_db_type] = bound_resolver
         return bound_resolver
+
+    @staticmethod
+    def _describe(call: CallTransaction, err: Exception) -> str:
+        """Mensaje de ``err``; si ha fallado el ``commit()``, dice que la sentencia no se ha guardado."""
+        return (
+            f"no se pudo confirmar la transacción, los cambios no se han guardado: {err}"
+            if call.committing
+            else str(err)
+        )
 
     @staticmethod
     def _sql_uses_bind_params(sql: str, params: dict[str, Any]) -> bool:

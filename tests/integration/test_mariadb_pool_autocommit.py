@@ -6,7 +6,6 @@ import os
 import uuid
 
 from collections.abc import Iterator
-from contextlib import suppress
 from typing import Any
 
 import pytest
@@ -15,7 +14,6 @@ from sqlalchemy.engine import make_url
 
 from util_bbdd import SyncDatabaseManager
 from util_bbdd.connection.mariadb.pool_connection_mariadb import PoolConnection
-from util_bbdd.exceptions import DatabaseOperationError
 
 pytestmark = [pytest.mark.integration]
 
@@ -73,7 +71,10 @@ def test_every_checkout_keeps_the_setting(params: dict[str, Any], table: str, au
 @pytest.mark.parametrize("autocommit", [False, True])
 def test_manager_writes_follow_the_setting(params: dict[str, Any], table: str, autocommit: bool) -> None:
     with SyncDatabaseManager(db_type="mariadb", conn_params={**params, "autocommit": autocommit}) as manager:
-        with suppress(DatabaseOperationError):  # el driver no devuelve filas de un INSERT; la sentencia sí se ejecuta
-            manager.execute_custom_many(f"INSERT INTO {table} VALUES (7)")
+        connection = manager.get_connection()
+        cursor = connection.cursor()
+        cursor.execute(f"INSERT INTO {table} VALUES (7)")  # ``execute_custom_*`` lo confirmaría siempre (11.0.0)
+        cursor.close()
+        manager.release_connection(connection)
         rows = manager.execute_custom_many(f"SELECT id FROM {table}")
     assert len(rows) == int(autocommit)

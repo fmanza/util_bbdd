@@ -19,6 +19,7 @@ import pytest
 from sqlalchemy.engine import make_url
 
 from util_bbdd import AsyncDatabaseManager, SyncDatabaseManager
+from util_bbdd.async_utils import maybe_await
 from util_bbdd.exceptions import DatabaseOperationError, MetadataError
 from util_bbdd.managers._catalog_executor import ManagerCatalogExecutor
 
@@ -104,7 +105,9 @@ def test_async_rejects_only_with_pending_changes(engine: str, make_table: Callab
             await manager.execute_custom_many(count)
             assert await manager.execute_custom_one(read, read_only=True) == (7,)
 
-            await manager.execute_custom_result(insert)
+            cursor = await maybe_await(connection.cursor())
+            await cursor.execute(insert)  # como el usuario: ``execute_custom_*`` ya lo confirmaría (11.0.0)
+            await maybe_await(cursor.close())
             with pytest.raises(DatabaseOperationError) as raised:
                 await manager.execute_custom_one(read, read_only=True)
             assert raised.value.code == "READ_ONLY_PENDING_CHANGES"

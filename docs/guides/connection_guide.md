@@ -314,7 +314,8 @@ v0.40.2, con el servidor en `latin1`, la segunda lectura del catálogo por la mi
 
 Desde 10.1.0 fija también `autocommit` en cada `get_connection()`. Ese reinicio lo devolvía al valor del servidor (`1`): desde
 el segundo uso de una conexión, lo escrito se guardaba sin `commit()` y `rollback()` no deshacía nada. El valor por defecto es
-`False`, como en los demás motores: para guardar sin `commit()`, `autocommit=True` en `conn_params`.
+`False`, como en los demás motores: para guardar sin `commit()` lo escrito con la conexión nativa, `autocommit=True` en
+`conn_params`. `execute_custom_*` y `execute_query_*` confirman solos (11.0.0).
 
 Replica el comportamiento de PyMySQL/SQLAlchemy:
 
@@ -403,8 +404,8 @@ Cada motor envuelve un pool nativo distinto, así que `pool_size` no se comporta
 Desde 10.2.0, el pool de SQL Server (sync y async) hace `rollback()` al devolver la conexión, como los demás motores:
 
 - **Lo que no se haya confirmado se deshace.** Antes la transacción seguía abierta, con sus bloqueos, y la confirmaba el
-  `commit()` de quien recibiera después esa conexión. Para guardar un cambio hay que llamar a `commit()` en la misma
-  conexión, antes de devolverla.
+  `commit()` de quien recibiera después esa conexión. Con una conexión de `get_connection()`, para guardar un cambio hay que
+  llamar a `commit()` antes de devolverla; `execute_custom_*` y `execute_query_*` confirman solos (11.0.0).
 - **Una conexión rota se sustituye.** En sync se detecta al devolverla y, si lleva 5 segundos o más sin usarse, también
   antes de prestarla. Si el servidor cortó una conexión usada hace menos, falla esa consulta y la siguiente va bien.
 - **La sesión no se limpia**: las opciones `SET` y las tablas temporales siguen en la conexión.

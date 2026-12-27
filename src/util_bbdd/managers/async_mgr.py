@@ -208,6 +208,7 @@ class AsyncDatabaseManager(AsyncCatalogFacade, DatabaseManagerSharedMixin):
             connection_releaser=self.release_connection,
             registry=self._query_catalog.registry,
             resolver=self._query_catalog.resolver,
+            pooled=self.pool_connection is not None,
         )
         self._initialized = True
         self.logger.info("✅ AsyncDatabaseManager inicializado")
@@ -332,6 +333,9 @@ class AsyncDatabaseManager(AsyncCatalogFacade, DatabaseManagerSharedMixin):
     ) -> Rows:
         """
         Ejecuta SQL custom y retorna múltiples filas.
+
+        Confirma lo que escribe, salvo dentro de una transacción abierta por el usuario (11.0.0). Ver «Transacciones y
+        confirmación» en ``docs/api/query_execution.md``.
 
         Args:
             sql: Consulta SQL a ejecutar.
@@ -498,6 +502,9 @@ class AsyncDatabaseManager(AsyncCatalogFacade, DatabaseManagerSharedMixin):
         **params: Any,
     ) -> Rows:
         """Ejecuta query registrada por nombre y retorna múltiples filas.
+
+        Confirma lo que escribe, salvo dentro de una transacción abierta por el usuario (11.0.0). Ver «Transacciones y
+        confirmación» en ``docs/api/query_execution.md``.
 
         Args:
             query_name: Nombre de la query registrada

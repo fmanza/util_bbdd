@@ -1,0 +1,533 @@
+"""``execute_custom_*`` y ``execute_query_*`` cierran la transacción que abren (11.0.0), con drivers simulados y SQLite.
+
+En motores reales: ``tests/integration/test_execute_transactions_engines.py``.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import sqlite3
+import time
+
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from util_bbdd import AsyncDatabaseManager, SyncDatabaseManager
+from util_bbdd.exceptions import DatabaseOperationError, QueryTimeoutError
+from util_bbdd.executors import async_query_executor
+from util_bbdd.executors._transaction import CallTransaction, opens_transaction
+from util_bbdd.executors.async_query_executor import AsyncQueryExecutor
+from util_bbdd.executors.sync_query_executor import SyncQueryExecutor
+from util_bbdd.query.registry import QueryRegistry
+
+pytestmark = pytest.mark.unit
+
+INSERT = "INSERT INTO t VALUES (1)"
+SELECT = "SELECT a FROM t"
+
+
+class FakeCursor:
+    def __init__(self, connection: FakeConnection) -> None:
+        self.connection = connection
+        self.description: Any = None
+
+    def execute(self, sql: str, *_: Any) -> None:
+        self.connection.calls.append(sql)
+        if sql.startswith("BAD"):
+            raise RuntimeError("sentencia incorrecta")
+        self.description = [("a",)] if sql.startswith("SELECT") or "RETURNING" in sql else None
+        if hasattr(self.connection, "in_transaction"):
+            self.connection.in_transaction = True
+
+    def fetchone(self) -> Any:
+        return self.connection.fetch()[0]
+
+    def fetchall(self) -> Any:
+        return self.connection.fetch()
+
+    def nextset(self) -> bool:
+        self.connection.calls.append("nextset")
+        if self.connection.late_error:
+            raise RuntimeError("error de la segunda sentencia")
+        return False
+
+    def close(self) -> None:
+        return None
+
+
+class FakeConnection:
+    late_error = False
+    commit_error: Exception | None = None
+
+    def __init__(self) -> None:
+        self.calls: list[str] = []
+
+    def cursor(self) -> FakeCursor:
+        return FakeCursor(self)
+
+    def fetch(self) -> list[tuple[int]]:
+        return [(1,)]
+
+    def commit(self) -> None:
+        self.calls.append("commit")
+        if self.commit_error is not None:
+            raise self.commit_error
+        self._end()
+
+    def rollback(self) -> None:
+        self.calls.append("rollback")
+        self._end()
+
+    def _end(self) -> None:
+        if hasattr(self, "in_transaction"):
+            self.in_transaction = False
+
+
+def connection(driver: str, *, status: bool | None = False, **state: Any) -> Any:
+    """Conexión simulada de ``driver``; ``status=None``: el driver no dice si hay transacción."""
+    cls = type("Connection", (FakeConnection,), {"__module__": driver, **state})
+    item = cls()
+    if status is not None:
+        item.in_transaction = status  # type: ignore[attr-defined]
+    return item
+
+
+def run(conn: Any, mode: str, sql: str, *, pooled: bool = False, **options: Any) -> Any:
+    if mode == "sync":
+        return SyncQueryExecutor(lambda: conn, lambda _c: None, pooled=pooled).execute_custom_many(sql, **options)
+
+    async def _provide() -> Any:
+        return conn
+
+    async def _release(_c: Any) -> None:
+        return None
+
+    return asyncio.run(AsyncQueryExecutor(_provide, _release, pooled=pooled).execute_custom_many(sql, **options))
+
+
+both = pytest.mark.parametrize("mode", ["sync", "async"])
+
+
+# --- qué sentencias abren una transacción ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("driver", "sql", "opens"),
+    [
+        ("psycopg", "BEGIN", True),
+        ("psycopg", "  -- nota\n/* x */; begin isolation level serializable", True),
+        ("asyncpg", "START  TRANSACTION", True),
+        ("psycopg", "SAVEPOINT a", True),
+        ("psycopg", "SET TRANSACTION READ ONLY", True),
+        ("psycopg", "SET search_path = x", False),
+        ("psycopg", "SELECT 'BEGIN'", False),
+        ("psycopg", "beginning", False),
+        ("sqlite3", "BEGIN IMMEDIATE", True),
+        ("pymysql", "BEGIN WORK", True),
+        ("mariadb", "BEGIN NOT ATOMIC INSERT INTO t VALUES (1); END", False),
+        ("mariadb", "XA START 'x'", True),
+        ("oracledb", "BEGIN INSERT INTO t VALUES (1); END;", False),
+        ("oracledb", "BEGIN transaction_pkg.run; END;", False),
+        ("oracledb", "SET TRANSACTION READ WRITE", True),
+        ("pyodbc", "BEGIN INSERT INTO t VALUES (1) END", False),
+        ("pymssql", "BEGIN TRY SELECT 1 END TRY BEGIN CATCH END CATCH", False),
+        ("pymssql", "BEGIN TRAN", True),
+        ("aioodbc", "begin distributed transaction x", True),
+        ("mssql_python", "SAVE TRAN x", True),
+        ("psycopg", "-- begin de la carga\nINSERT INTO t VALUES (1)", False),
+        ("mariadb", "--START TRANSACTION no\nINSERT INTO t VALUES (1)", False),
+        ("oracledb", "-- savepoint x", False),
+        ("pyodbc", "-- begin tran\nDELETE FROM t", False),
+        ("psycopg", "/* a */ INSERT INTO t VALUES (1); /* b */ BEGIN", False),
+        ("psycopg", "/* ** begin **/ -- x\nBEGIN", True),
+        ("pymysql", "# begin\nBEGIN", True),
+    ],
+)
+def test_opens_transaction(driver: str, sql: str, opens: bool) -> None:
+    assert opens_transaction(driver, sql) is opens
+
+
+def test_a_long_comment_is_read_in_linear_time() -> None:
+    start = time.perf_counter()
+    opens_transaction("psycopg", "/* " * 20_000)
+    opens_transaction("psycopg", "-" * 100_000 + "\nSELECT 1")
+    opens_transaction("psycopg", "/**/" * 50_000 + "SELECT 1")
+    opens_transaction("psycopg", " \n;" * 50_000 + "x")
+    assert time.perf_counter() - start < 2
+
+
+# --- la regla -------------------------------------------------------------------------------------------------------
+
+
+@both
+def test_a_call_without_a_transaction_commits(mode: str) -> None:
+    conn = connection("pymysql.connections")
+    assert run(conn, mode, INSERT) == []
+    assert run(conn, mode, SELECT) == [(1,)]  # también tras leer: si no, la siguiente parecería del usuario
+    assert conn.calls == [INSERT, "nextset", "commit", SELECT, "commit"]
+
+
+@both
+def test_an_open_transaction_is_not_touched(mode: str) -> None:
+    conn = connection("pymysql.connections", status=True)
+    run(conn, mode, INSERT)
+    with pytest.raises(DatabaseOperationError):
+        run(conn, mode, "BAD")
+    run(connection("pymysql.connections"), mode, "BEGIN")
+    assert conn.calls == [INSERT, "BAD"]
+
+
+@both
+def test_opening_a_transaction_does_not_commit_it(mode: str) -> None:
+    conn = connection("pymysql.connections")
+    run(conn, mode, "BEGIN")
+    assert conn.calls == ["BEGIN"]
+
+
+@both
+def test_a_failure_rolls_back(mode: str) -> None:
+    conn = connection("pymysql.connections")
+    with pytest.raises(DatabaseOperationError, match="sentencia incorrecta"):
+        run(conn, mode, "BAD")
+    assert conn.calls == ["BAD", "rollback"]
+
+
+@both
+def test_an_exact_driver_saves_the_commit_when_nothing_is_pending(mode: str) -> None:
+    class _Idle(FakeConnection):
+        in_transaction = property(lambda _self: False, lambda _self, _value: None)
+
+    _Idle.__module__ = "oracledb.connection"
+    conn = _Idle()
+    run(conn, mode, SELECT)
+    assert conn.calls == [SELECT]
+
+
+@both
+@pytest.mark.parametrize("driver", ["pymssql", "mssql_python.connection"])
+def test_an_unknown_state_commits_only_with_a_pool(driver: str, mode: str, caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level(logging.WARNING, logger="util_bbdd.executors"):
+        pooled = connection(driver, status=None)
+        run(pooled, mode, INSERT, pooled=True)
+        assert pooled.calls == [INSERT, "nextset", "commit"]
+        single = connection(driver, status=None)
+        run(single, mode, SELECT)
+        assert caplog.records == []
+
+        run(single, mode, INSERT)
+        assert single.calls == [SELECT, INSERT]
+    assert [("commit()" in r.getMessage(), INSERT in r.getMessage()) for r in caplog.records] == [(True, False)]
+
+
+@both
+@pytest.mark.parametrize("state", [{"autocommit": True}, {"autocommit_state": True}])
+def test_autocommit_needs_nothing(state: dict[str, bool], mode: str, caplog: pytest.LogCaptureFixture) -> None:
+    conn = connection("pyodbc", status=None, **state)
+    run(conn, mode, INSERT, pooled=True)
+    run(conn, mode, INSERT)
+    assert conn.calls == [INSERT, INSERT]
+    assert not [r for r in caplog.records if r.levelno >= logging.WARNING]
+
+
+@pytest.mark.parametrize("autocommit", [True, False])
+def test_hsqldb_without_autocommit_warns(autocommit: bool, caplog: pytest.LogCaptureFixture) -> None:
+    jconn = type("J", (), {"getAutoCommit": lambda _self: autocommit})()
+    conn = connection("jaydebeapi", status=None, jconn=jconn)
+    run(conn, "sync", INSERT)
+    assert conn.calls == [INSERT]
+    assert len([r for r in caplog.records if r.levelno == logging.WARNING]) == int(not autocommit)
+
+
+@both
+def test_a_late_error_undoes_everything(mode: str) -> None:
+    conn = connection("pyodbc" if mode == "sync" else "aiomysql.connection", status=None, late_error=True)
+    with pytest.raises(DatabaseOperationError, match="segunda sentencia"):
+        run(conn, mode, INSERT, pooled=True)
+    assert "commit" not in conn.calls
+    assert conn.calls[-1] == "rollback"
+
+
+@pytest.mark.parametrize(("mode", "driver"), [("sync", "pymssql"), ("sync", "pymysql.connections"), ("async", "")])
+def test_the_time_limit_covers_the_rest_of_the_text(mode: str, driver: str) -> None:
+    """En SQL Server y MySQL, las demás sentencias se esperan en ``nextset()``: antes de confirmar."""
+
+    class _SlowSync(FakeCursor):
+        def nextset(self) -> bool:
+            super().nextset()
+            time.sleep(0.1)
+            return False
+
+    class _SlowAsync(FakeCursor):
+        async def nextset(self) -> bool:  # type: ignore[override]
+            super().nextset()
+            await asyncio.sleep(0.5)
+            return False
+
+    conn = connection(driver if mode == "sync" else "aiomysql.connection", status=None)
+    conn.cursor = lambda: (_SlowSync if mode == "sync" else _SlowAsync)(conn)
+    options = {"timeout": 0.05} if mode == "sync" else {"deadline_seconds": 0.05}
+    with pytest.raises(QueryTimeoutError):
+        run(conn, mode, INSERT, pooled=True, **options)
+    assert conn.calls == [INSERT, "nextset", "rollback"]
+
+
+@pytest.mark.parametrize(
+    ("sql", "writes"),
+    [
+        ("dbo.guardar 5", True),
+        ("-- select\n[dbo].[guardar] 5", True),
+        ("EXEC guardar", True),
+        ("#guardar 5", True),
+        ("SELECT 1", False),
+        ("SET NOCOUNT ON", False),
+        ("(SELECT 1)", False),
+        ("COMMIT", False),
+        ("", False),
+    ],
+)
+def test_sqlserver_procedures_without_exec_may_write(sql: str, writes: bool) -> None:
+    assert CallTransaction.start(connection("pyodbc", status=None), sql, pooled=False).unconfirmed is writes
+    assert CallTransaction.start(connection("pymysql"), "guardar 5", pooled=False).may_write is False
+
+
+@both
+def test_a_failed_commit_is_an_error_and_rolls_back(mode: str) -> None:
+    error = RuntimeError("clave foránea")
+    conn = connection("pymysql.connections", commit_error=error)
+    with pytest.raises(DatabaseOperationError, match="no se pudo confirmar.*clave foránea") as raised:
+        run(conn, mode, INSERT)
+    assert raised.value.__cause__ is error
+    assert conn.calls == [INSERT, "nextset", "commit", "rollback"]
+
+
+@both
+def test_read_only_does_not_commit(mode: str) -> None:
+    conn = connection("pymysql.connections")
+    run(conn, mode, SELECT, read_only=True, db_type="oracle")
+    assert "commit" not in conn.calls
+    assert conn.calls[-1] == "rollback"
+
+
+def test_a_statement_is_not_saved_twice_when_mariadb_repeats_it() -> None:
+    """Si las filas no se pueden decodificar, la consulta se repite con otro cursor: antes hay que deshacer la primera."""
+
+    class _Undecodable(FakeConnection):
+        in_transaction = False
+        reads = 0
+
+        def fetch(self) -> list[Any]:
+            self.reads += 1
+            if self.reads == 1:
+                raise UnicodeDecodeError("utf-8", b"\xf1", 0, 1, "x")
+            return [(b"1",)] if self.reads == 2 else [None]
+
+    _Undecodable.__module__ = "mariadb.connections"
+    conn = _Undecodable()
+    sql = f"{INSERT} RETURNING a"
+    assert run(conn, "sync", sql) == [("1",)]
+    relevant = [c for c in conn.calls if c in (sql, "commit", "rollback")]
+    assert relevant == [sql, "rollback", sql, "commit"]
+
+
+def test_a_pool_of_an_unknown_driver_without_commit_still_works() -> None:
+    class _Other:
+        pass
+
+    assert CallTransaction.start(_Other(), INSERT, pooled=True).owned is False
+
+
+def test_a_sync_timeout_rolls_back() -> None:
+    conn = connection("pymysql.connections")
+
+    class _Slow(FakeCursor):
+        def execute(self, sql: str, *args: Any) -> None:
+            super().execute(sql, *args)
+            time.sleep(0.05)
+
+    conn.cursor = lambda: _Slow(conn)
+    with pytest.raises(QueryTimeoutError):
+        run(conn, "sync", INSERT, timeout=0.02)
+    assert conn.calls == [INSERT, "rollback"]
+
+
+# --- cancelación y plazo en async -----------------------------------------------------------------------------------
+
+
+class _AsyncConnection(FakeConnection):
+    """``execute`` o ``commit`` tardan; ``step`` avisa de que han empezado."""
+
+    def __init__(self, slow: str, seconds: float = 0.2) -> None:
+        super().__init__()
+        self.in_transaction = False
+        self.slow, self.seconds = slow, seconds
+        self.step = asyncio.Event()
+
+    def cursor(self) -> Any:
+        conn = self
+
+        class _Cursor(FakeCursor):
+            async def execute(self, sql: str, *args: Any) -> None:  # type: ignore[override]
+                super().execute(sql, *args)
+                await conn.wait("execute")
+
+        return _Cursor(self)
+
+    async def wait(self, name: str) -> None:
+        if self.slow == name:
+            self.step.set()
+            await asyncio.sleep(self.seconds)
+
+    async def commit(self) -> None:  # type: ignore[override]
+        self.calls.append("commit")
+        await self.wait("commit")
+        self.calls.append("committed")
+        self._end()
+
+
+_AsyncConnection.__module__ = "aiomysql.connection"
+
+
+async def _start(slow: str, **options: Any) -> tuple[_AsyncConnection, asyncio.Task[Any], list[Any]]:
+    conn = _AsyncConnection(slow)
+    released: list[Any] = []
+
+    async def _provide() -> Any:
+        return conn
+
+    async def _release(item: Any) -> None:
+        released.append(item)
+
+    call = AsyncQueryExecutor(_provide, _release).execute_custom_result(INSERT, **options)
+    task = asyncio.create_task(call)
+    await asyncio.wait_for(conn.step.wait(), 5)
+    return conn, task, released
+
+
+@pytest.mark.asyncio
+async def test_cancelling_the_statement_rolls_back() -> None:
+    conn, task, released = await _start("execute")
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert conn.calls == [INSERT, "rollback"]
+    assert released == [conn]
+
+
+@pytest.mark.asyncio
+async def test_a_timeout_rolls_back() -> None:
+    conn, task, released = await _start("execute", deadline_seconds=0.05)
+    with pytest.raises(QueryTimeoutError):
+        await task
+    assert conn.calls == [INSERT, "rollback"]
+    assert released == [conn]
+
+
+@pytest.mark.asyncio
+async def test_the_commit_ends_even_if_cancelled_or_out_of_time() -> None:
+    conn, task, released = await _start("commit", deadline_seconds=0.05)
+    assert (await task).rows == []
+    assert conn.calls == [INSERT, "nextset", "commit", "committed"]
+
+    conn, task, released = await _start("commit")
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert conn.calls == [INSERT, "nextset", "commit", "committed"]  # guardado, y sin un rollback después
+    assert released == [conn]
+
+
+@pytest.mark.asyncio
+async def test_a_cancelled_commit_that_never_ends_is_abandoned(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(async_query_executor, "CLEANUP_TIMEOUT_SECONDS", 0.05)
+    conn, task, released = await _start("commit")
+    conn.seconds = 60
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await asyncio.wait_for(task, 5)
+    assert "committed" not in conn.calls
+    assert released == [conn]
+
+
+# --- SQLite real y consultas con nombre -----------------------------------------------------------------------------
+
+
+def _saved(path: Path) -> int:
+    with sqlite3.connect(path) as conn:
+        return int(conn.execute("SELECT COUNT(*) FROM t").fetchone()[0])
+
+
+@pytest.fixture
+def database(tmp_path: Path) -> Path:
+    path = tmp_path / "a.db"
+    conn = sqlite3.connect(path)
+    conn.execute("CREATE TABLE t (a INTEGER)")
+    conn.commit()
+    conn.close()
+    (tmp_path / "q.json").write_text(json.dumps({"sqlite": {"add": INSERT, "all": SELECT}}), encoding="utf-8")
+    return path
+
+
+@pytest.mark.parametrize("isolation_level", ["", "DEFERRED"])
+@pytest.mark.parametrize("use_pool", [True, False])
+def test_sqlite_sync_saves_every_kind_of_call(database: Path, isolation_level: str, use_pool: bool) -> None:
+    params = {"database": str(database), "isolation_level": isolation_level}
+    with SyncDatabaseManager("sqlite", params, queries_file=database.parent / "q.json", use_pool=use_pool) as manager:
+        assert manager.execute_custom_many(INSERT) == []
+        assert manager.execute_custom_one(INSERT) is None
+        assert manager.execute_custom_result(INSERT).rows == []
+        assert manager.execute_query_many("add") == []
+        assert manager.execute_query_one("add") is None
+        assert _saved(database) == 5
+
+
+@pytest.mark.parametrize("isolation_level", ["", "DEFERRED"])
+@pytest.mark.parametrize("use_pool", [True, False])
+@pytest.mark.asyncio
+async def test_sqlite_async_saves_every_kind_of_call(database: Path, isolation_level: str, use_pool: bool) -> None:
+    params = {"database": str(database), "isolation_level": isolation_level}
+    queries = database.parent / "q.json"
+    async with AsyncDatabaseManager("sqlite", params, queries_file=queries, use_pool=use_pool) as manager:
+        assert await manager.execute_custom_many(INSERT) == []
+        assert await manager.execute_custom_one(INSERT) is None
+        assert (await manager.execute_custom_result(INSERT)).rows == []
+        assert await manager.execute_query_many("add") == []
+        assert await manager.execute_query_one("add") is None
+        assert _saved(database) == 5
+
+
+@pytest.mark.asyncio
+async def test_a_read_does_not_close_the_transaction_of_another_task(database: Path) -> None:
+    """SQLite confirma cada sentencia: con la conexión compartida, una lectura no puede cerrar el ``BEGIN`` de otra."""
+    async with AsyncDatabaseManager("sqlite", {"database": str(database)}, use_pool=False) as manager:
+        reads = asyncio.gather(*(manager.execute_custom_many(SELECT) for _ in range(20)))
+        await manager.execute_custom_many("BEGIN")
+        await manager.execute_custom_many(INSERT)
+        await reads
+        await manager.execute_custom_many("ROLLBACK")
+    assert _saved(database) == 0
+
+
+@both
+def test_a_named_query_that_fails_rolls_back(mode: str, tmp_path: Path) -> None:
+    path = tmp_path / "q.json"
+    path.write_text(json.dumps({"mysql": {"bad": "BAD"}}), encoding="utf-8")
+    conn = connection("pymysql.connections")
+    registry = QueryRegistry(path)
+    if mode == "sync":
+        with pytest.raises(DatabaseOperationError):
+            SyncQueryExecutor(lambda: conn, lambda _c: None, registry).execute_query_many("bad", "mysql", {})
+    else:
+
+        async def _provide() -> Any:
+            return conn
+
+        async def _release(_c: Any) -> None:
+            return None
+
+        with pytest.raises(DatabaseOperationError):
+            asyncio.run(AsyncQueryExecutor(_provide, _release, registry).execute_query_many("bad", "mysql", {}))
+    assert conn.calls == ["BAD", "rollback"]

@@ -80,6 +80,7 @@ class SyncSessionManager:
             connection_releaser=connection_releaser,
             registry=registry,
             resolver=resolver,
+            pooled=self.pool_connection is not None,
         )
         self.logger.debug("✅ Query executor sync inicializado")
         return executor
