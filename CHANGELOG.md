@@ -5,7 +5,7 @@ Todos los cambios notables en este proyecto se documentan en este archivo.
 El formato está basado en [Keep a Changelog](https://keepachangelog.com/),
 y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
-## 11.0.0 (borrador, sin publicar)
+## [11.0.0] - 2026-12-27
 
 MAJOR. `execute_custom_*` y `execute_query_*` guardan lo que escriben, los Engine de SQLite comprueban las claves foráneas,
 los certificados TLS que no se usarían dan error, la huella de `dump` cubre las columnas que se copian y no poder conectar es siempre
