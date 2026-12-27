@@ -26,7 +26,7 @@ from sqlglot.optimizer.qualify import qualify
 from sqlglot.schema import MappingSchema
 
 from ..ir.models import CanonicalView, MigrationWarning, WarningCode
-from . import _connect_by, _fidelity, _rewrites
+from . import _booleans, _connect_by, _fidelity, _fixed_chars, _functions, _missing, _patterns, _rewrites, _zones
 from ._connect_by import ConnectByOutcome
 from ._dates import date_arithmetic
 from ._dialects import SQLGLOT_DIALECT
@@ -298,10 +298,19 @@ def _transpile_view(view: CanonicalView, ctx: ViewTranspileContext, tree: Any, s
 
     elif ctx.source_engine == "sqlserver":
         _fidelity.plain_converts(tree)
+    elif ctx.source_engine == "postgresql" and source_dialect != target_dialect:
+        tree = _rewrites.postgres_any_array(_rewrites.postgres_like_escape(tree))
     if ctx.source_engine in ("sqlserver", "oracle"):
         _fidelity.mark_recursive(tree, ctx.source_engine)
 
     tree = _resolve_types(tree, source_dialect, schema)
+    try:
+        tree = _booleans.same_kinds(
+            tree, ctx.source_engine, ctx.target_engine, lambda changed: _annotated(changed, source_dialect, schema)
+        )
+    except NotTranslatable as err:
+        _register_view(tree, view, schema, source_dialect)
+        return _passthrough(view, _unsupported_text(str(err)))
     _register_view(tree, view, schema, source_dialect)
 
     header_columns_applied = False
@@ -319,6 +328,11 @@ def _transpile_view(view: CanonicalView, ctx: ViewTranspileContext, tree: Any, s
         query = render_target_sql(tree, target_dialect).sql(dialect=target_dialect, unsupported_level=ErrorLevel.RAISE)
     except Exception as err:  # noqa: BLE001 - UnsupportedError u otro fallo de generación
         return _passthrough(view, f"sqlglot no lo traduce: {str(err).splitlines()[0][:120]}")
+    if ctx.source_engine != ctx.target_engine:
+        try:
+            _missing.missing_functions(query, ctx.target_engine, target_dialect)
+        except NotTranslatable as err:
+            return _passthrough(view, _unsupported_text(str(err)))
 
     result = deepcopy(view)
     result.query = query
@@ -376,11 +390,14 @@ def _resolve_types(tree: Any, source_dialect: str, schema: MappingSchema) -> Any
             )
     except Exception:  # noqa: BLE001 - p. ej. referencias externas no resolubles
         pass
+    return _annotated(tree, source_dialect, schema)
+
+
+def _annotated(tree: Any, source_dialect: str, schema: MappingSchema) -> Any:
     try:
-        tree = annotate(tree, schema, source_dialect)
+        return annotate(tree, schema, source_dialect)
     except Exception:  # noqa: BLE001
-        pass
-    return tree
+        return tree
 
 
 def _source_rewrites(tree: Any, ctx: ViewTranspileContext) -> Any:
@@ -392,12 +409,31 @@ def _source_rewrites(tree: Any, ctx: ViewTranspileContext) -> Any:
     source, target = ctx.source_engine, ctx.target_engine
     if source == "postgresql":
         tree = _rewrites.postgres_redundant_text_casts(tree)
+        if target != "postgresql" and _rewrites.leftover_arrays(tree):
+            raise NotTranslatable("una comparación con una matriz")
+    if target == "mariadb":
+        _missing.mariadb_operators(tree, source)
     if SQLGLOT_DIALECT[source] == SQLGLOT_DIALECT[target]:  # MySQL y MariaDB entre sí
         return tree
     if source == "sqlserver":
         _fidelity.tsql_string_plus(tree)
     _fidelity.cte_names(tree, target, ctx.source_schema)
-    _fidelity.time_zones(tree, source, target)
+    _zones.time_zones(tree, source, target)
+    _patterns.like_patterns(tree, source, target)
+    _booleans.booleans(tree, source, target)
+    _missing.bitwise(tree, source, target)
+    _fixed_chars.fixed_chars(tree, source, target)
+    _functions.averages(tree, source, target)
+    _functions.rounding(tree, source, target)
+    _functions.statistics(tree, source, target)
+    _functions.sums(tree, source, target)
+    _functions.lengths(tree, source, target)
+    _functions.positions(tree, source, target)
+    _functions.substrings(tree, source, target)
+    _functions.edges(tree, source, target)
+    _functions.extremes(tree, source, target)
+    _functions.concatenations(tree, source, target)
+    _functions.national_texts(tree, source, target)
     _fidelity.recursive_ctes(tree, target)
     if target == "postgresql":
         _fidelity.whole_floors(tree)
@@ -410,7 +446,8 @@ def _source_rewrites(tree: Any, ctx: ViewTranspileContext) -> Any:
     _fidelity.date_formats(tree, source, target)
     _fidelity.date_functions(tree, source, target)
     if target == "oracle":
-        _fidelity.oracle_target_text(tree, source)
+        _fidelity.oracle_target_text(tree)
+    _zones.naive_results(tree, source, target)
     return tree
 
 
@@ -424,7 +461,7 @@ def _target_rewrites(tree: Any, target_engine: str) -> Any:
     elif target_engine == "postgresql":
         tree = _rewrites.postgres_target_text_aggregate(tree)
     elif target_engine == "sqlserver":
-        tree = _rewrites.tsql_target_ilike(tree)
+        tree = _rewrites.tsql_target_ilike(_rewrites.tsql_target_unicode(tree))
     return tree
 
 
