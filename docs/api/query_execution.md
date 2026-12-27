@@ -75,7 +75,7 @@ ejecutores; normalmente se usan a través de `execute_query_*` / `execute_custom
 |---|---|---|---|
 | `query_name` | `str` | Nombre de la query registrada | Debe existir en `QueryRegistry` |
 | `db_type` | `str` | Motor cuya sección del JSON de queries se usa | — |
-| `params` | `dict[str, Any]` | Parámetros nombrados | Claves deben coincidir con `:param` en el SQL |
+| `params` | `dict[str, Any]` | Parámetros nombrados | Claves deben coincidir con `:param` en el SQL (ver [Parámetros con nombre](#parametros-con-nombre)) |
 | `timeout` / `deadline_seconds` | `float \| None` | Máximo en segundos | `None` = sin límite |
 | `sql` | `str` | SQL libre | No vacío |
 
@@ -83,6 +83,8 @@ ejecutores; normalmente se usan a través de `execute_query_*` / `execute_custom
 
 - `execute_*_many`: siempre `list[tuple]`, nunca `None`; lista vacía si no hay filas.
 - `execute_*_one`: `tuple` con valores de la primera fila, o `None` si no hay resultado.
+- Una sentencia que no devuelve filas, como un `INSERT`, da `[]` o `None`. Los cambios quedan guardados: ver
+  [Transacciones y confirmación](#transacciones-y-confirmacion).
 - Los valores de columna son tipos nativos del driver, sin conversión adicional, salvo en Oracle (desde 5.1.0): un
   `NUMBER` con escala da `Decimal`, y uno sin restricción da `int` si es entero y `Decimal` si no, en lugar de
   `float`. `FLOAT` y `BINARY_*` siguen como `float`. El conversor va en el cursor de la consulta (síncrono y
@@ -113,8 +115,7 @@ falla, si se agota el plazo o si se cancela. Lo que ya estuviera abierto en la c
 | La conexión está en `autocommit`, y siempre en HSQLDB | Nada: ya confirma cada sentencia |
 | SQL Server con `use_pool=False` | **No confirma** y avisa en el log: su driver no dice si había una transacción tuya |
 
-Una sentencia que no devuelve filas da `[]` (`_many`), `None` (`_one`) o un resultado sin columnas (`_result`). Con `read_only=True`,
-`_many` y `_one` siguen dando error en ese caso.
+Una sentencia que no devuelve filas da `[]` (`_many`), `None` (`_one`) o un resultado sin columnas (`_result`).
 
 Para agrupar varias escrituras hace falta la misma conexión, así que usa `use_pool=False` y abre tú la transacción:
 
@@ -147,7 +148,25 @@ Casos que conviene conocer:
   cursor nativo. La llamada siguiente en esa conexión la confirma o la deshace. Abre la transacción con `BEGIN`.
 - **SQLite** confirma cada sentencia por su cuenta: en async, cancelar una escritura no garantiza que no se guarde.
 - **`BEGIN` tras un comentario anidado** (`/* a /* b */ c */ BEGIN`) no se reconoce como tuyo: escribe `BEGIN` solo.
-- **Una conexión sin pool no sirve para escribir desde varios hilos o tareas a la vez**: comparten la transacción.
+- **Varios hilos con una sola conexión** (`use_pool=False`): las llamadas van de una en una y cada una confirma lo suyo. Si un hilo abre una
+  transacción con `BEGIN`, lo que escriban los demás entra en ella.
+- **Varias tareas async con una sola conexión**: comparten la transacción, y una escritura puede quedar pendiente o deshacerse con el error de
+  otra. Escribe de una en una, o usa el pool.
+
+### Parámetros con nombre
+
+Desde 10.8.0, `:nombre` funciona igual en sync y en async con PostgreSQL, MySQL y MariaDB. En sync daba error de sintaxis.
+
+| Motor | Estilos que admite |
+|---|---|
+| PostgreSQL, MySQL, MariaDB | `:nombre` y `%(nombre)s` |
+| Oracle, SQLite | `:nombre` |
+| SQL Server | El del driver: `%(nombre)s` con `pymssql` y `mssql_python` |
+
+- Un `:nombre` dentro de un texto, un nombre entre comillas o un comentario no es un parámetro: `TO_CHAR(d, 'HH24:MI')`.
+- Con `:nombre`, un `%` literal se escribe tal cual: `LIKE 'a%'`. Si el texto usa `%(nombre)s` en `execute_custom_*`, con PostgreSQL y MySQL hay
+  que duplicarlo.
+- Las consultas con nombre (`execute_query_*`) solo envían los parámetros que el SQL usa. Con `%s` o `?`, los envían todos.
 
 ### Consultas de solo lectura (`read_only`)
 

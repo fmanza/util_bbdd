@@ -56,6 +56,8 @@ class MySQLDDLEmitter(MariaDBDDLEmitter):
             return default_val
         if _LONG_TYPE.match(column_type.strip()) or default_val.upper() in ("CURRENT_DATE", "CURRENT_DATE()"):
             return f"({default_val})"
+        if column_type.strip().upper() == "DATE" and default_val.upper().startswith("CURRENT_TIMESTAMP"):
+            return "(CURRENT_DATE)"  # MySQL rechaza la hora actual en una columna DATE (10.8.0)
         return default_val
 
     def _emit_column(self, col: CanonicalColumn, table_name: str) -> str:

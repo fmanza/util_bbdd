@@ -140,7 +140,7 @@ def _indexes(source: tuple[str, str | None], target: tuple[str, str | None]) -> 
 
     notes: list[NotCompared] = []
     diffs = SchemaComparator()._compare_indices(
-        [info(*source)], [info(*target)], "t", "t", same_engine=True, notes=notes
+        [info(*source)], [info(*target)], "t", "t", same_engine=True, notes=notes, renamed=[]
     )
     return [d.status for d in diffs], [n.object_name for n in notes]
 

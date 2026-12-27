@@ -57,7 +57,8 @@ with SyncDatabaseManager("postgresql", conn_params, use_pool=False) as manager:
 - Una transacción que hayas abierto tú, con SQL o con el cursor nativo, no se confirma ni se deshace.
 - En PostgreSQL y MariaDB basta un `SELECT` con el cursor nativo para abrirla. Ciérrala con `commit()` o `rollback()` antes de escribir con
   `execute_custom_*` en la misma conexión.
-- Con `use_pool=False`, no escribas desde varios hilos o tareas a la vez: comparten la transacción, y una escritura puede quedar pendiente.
+- Con `use_pool=False`, no escribas desde varias tareas async a la vez: comparten la transacción, y una escritura puede quedar pendiente. En sync,
+  los hilos van de uno en uno, pero lo que escriban entra en la transacción que otro haya abierto con `BEGIN`.
 - Si llamabas a `manager.get_connection().commit()` después de escribir, puedes dejarlo: no hace nada.
 - **SQL Server con `use_pool=False` es la excepción**: su driver no dice si hay una transacción abierta. La llamada no confirma, avisa en el
   log y hay que terminar con `manager.get_connection().commit()`.

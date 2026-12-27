@@ -87,7 +87,8 @@ flowchart TD
 | `ValidationError` | Faltan parámetros obligatorios del motor en `conn_params` |
 | `DriverError` | El driver Python del motor no está instalado |
 | `ConnectionError` | Falla la conexión única (sin pool o HSQLDB) |
-| `DatabaseConfigurationError` | Cualquier otro fallo al construir el manager, incluido el de crear el pool (p. ej. servidor inalcanzable con `use_pool=True`) |
+| `PoolOpeningError` (10.8.0) | No se puede abrir el pool: servidor inalcanzable, credenciales incorrectas… Es también `ConnectionError`, como sin pool, y `DatabaseConfigurationError`, la clase que se lanzaba antes. Conserva el código `DATABASE_CONFIGURATION_ERROR`. En SQL Server se lanzaba `ConnectionError`, y el código es `CONNECTION_ERROR` |
+| `DatabaseConfigurationError` | Cualquier otro fallo al construir el manager |
 | `QueryNotFoundError` | `execute_query_*` con un nombre que el motor no tiene registrado |
 | `QueryValidationError` | `execute_query_*` con parámetros que no superan la validación del motor |
 | `DatabaseOperationError` | Error al ejecutar `execute_custom_*` o `execute_query_*` (SQL inválido, conexión caída…), con el error del driver en `__cause__` |
@@ -100,8 +101,12 @@ Todas heredan de `DatabaseException` y se importan desde `util_bbdd.exceptions`.
 ### Uso desde varios hilos
 
 Con pool, cada llamada usa su propia conexión, y todos los hilos comparten el mismo Engine de `get_sqlalchemy_engine()`. Con
-`use_pool=False`, y siempre en SQLite, hay **una sola conexión**: una transacción o un `read_only=True` de un hilo afecta a los demás. Ahí,
-usa un manager por hilo.
+`use_pool=False` hay **una sola conexión**, con una sola transacción para todos los hilos. Ahí, usa un manager por hilo.
+
+Desde 10.8.0, con una sola conexión las llamadas van de una en una: `execute_custom_*`, `execute_query_*` y la lectura de metadatos esperan
+a que termine la de otro hilo, y esa espera cuenta en `timeout`. Así, un `read_only=True` ya no hace fallar las escrituras de otro hilo ni las
+deshace. No protege lo que hagas tú con `get_connection()`. Si un hilo abre una transacción con `BEGIN`, lo que
+escriban los demás entra en ella.
 
 ## 3. Componentes y Clases
 

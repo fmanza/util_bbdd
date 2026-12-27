@@ -65,9 +65,18 @@ class BulkAuditEvents:
         )
 
     @staticmethod
-    def load(result: ParallelLoadResult, *, table: str, operation: str, engine: str, run_id: str | None) -> AuditEvent:
-        """Evento ``run`` de cierre de una carga paralela: ``failed`` si alguna partición falló."""
-        status: AuditStatus = "ok" if not result.partition_errors else "failed"
+    def load(
+        result: ParallelLoadResult,
+        *,
+        table: str,
+        operation: str,
+        engine: str,
+        run_id: str | None,
+        error: str | None = None,
+    ) -> AuditEvent:
+        """Evento ``run`` de cierre de una carga paralela: ``failed`` si alguna partición falló o la carga lanza ``error``."""
+        status: AuditStatus = "ok" if not result.partition_errors and error is None else "failed"
+        failed = f"{len(result.partition_errors)} particiones fallidas" if result.partition_errors else None
         return AuditEvent.now(
             source="bulk",
             kind="run",
@@ -77,7 +86,7 @@ class BulkAuditEvents:
             operation=operation.upper(),
             rows=result.total_rows,
             elapsed_s=result.elapsed_seconds,
-            message=None if not result.partition_errors else f"{len(result.partition_errors)} particiones fallidas",
+            message="; ".join(text for text in (failed, error) if text) or None,
             run_id=run_id,
             attributes={
                 "partitions": len(result.partition_results),

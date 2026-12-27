@@ -11,6 +11,8 @@ import re
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
+from util_bbdd._core.names import by_any_case, named
+
 from ._columns import is_unread, unqualify
 from ._ddl import MYSQL_ENGINES, DdlNormalizer
 
@@ -106,8 +108,8 @@ def index_info(
     if not meta.columns:  # SQLite: solo la sentencia original
         return _from_statement(name, unique, raw, index, unqualify(meta.definition or "", schema, engine))
 
-    by_fold = {c.casefold(): c for c in columns}
-    keys = [by_fold.get(_bare(part).casefold()) for part in meta.columns]
+    by_name = by_any_case(columns, str)
+    keys = [named(by_name, _bare(part)) for part in meta.columns]
     flags = meta.descending or (False,) * len(keys)
     features = _features(meta, keys)
     info = IndexInfo(

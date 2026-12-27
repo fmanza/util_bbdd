@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import re
 
+from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import dataclass, field
 from graphlib import CycleError, TopologicalSorter
@@ -20,13 +21,17 @@ from typing import Any
 
 import sqlglot
 
+from sqlalchemy.dialects.mssql.base import RESERVED_WORDS as _SQLSERVER_WORDS
+from sqlalchemy.dialects.mysql.reserved_words import RESERVED_WORDS_MARIADB, RESERVED_WORDS_MYSQL
+from sqlalchemy.dialects.oracle.base import RESERVED_WORDS as _ORACLE_WORDS
+from sqlalchemy.dialects.postgresql.base import RESERVED_WORDS as _POSTGRESQL_WORDS
 from sqlglot import exp
 from sqlglot.errors import ErrorLevel
 from sqlglot.optimizer.qualify import qualify
 from sqlglot.schema import MappingSchema
 
 from ..ir.models import CanonicalView, MigrationWarning, WarningCode
-from . import _connect_by, _fidelity, _rewrites
+from . import _booleans, _connect_by, _fidelity, _fixed_chars, _functions, _missing, _patterns, _rewrites, _zones
 from ._connect_by import ConnectByOutcome
 from ._dates import date_arithmetic
 from ._dialects import SQLGLOT_DIALECT
@@ -34,6 +39,28 @@ from ._nodes import NotTranslatable, annotate, column_type, cte_of, render_targe
 
 #: Identificador válido sin comillas en los 5 motores (Oracle no admite empezar por dígito ni por ``_``).
 _SIMPLE_IDENTIFIER: re.Pattern[str] = re.compile(r"^[A-Za-z]\w*$", re.ASCII)  # ASCII: sin él, \w admite letras Unicode
+
+#: Cómo guarda cada destino un nombre sin comillas; el resto, tal como se escribe.
+_FOLD: dict[str, Callable[[str], str]] = {"oracle": str.upper, "postgresql": str.lower}
+#: Las que faltan en la lista de SQLAlchemy: Oracle 23 las rechaza como alias o como ``t.nombre``.
+_MORE_ORACLE_WORDS: frozenset[str] = frozenset(
+    "access add audit column except file immediate increment initial maxextents mlslabel modify noaudit offline online row "
+    "rowid rownum rows session successful sysdate validate whenever".split()
+)
+#: Idem en PostgreSQL 17.
+_MORE_POSTGRESQL_WORDS: frozenset[str] = frozenset(
+    {"collation", "concurrently", "lateral", "system_user", "tablesample"}
+)
+#: Palabras reservadas de cada motor, en minúsculas: las que SQLAlchemy toma de su documentación, y las que le faltan.
+_RESERVED_WORDS: dict[str, frozenset[str]] = {
+    "mariadb": frozenset(RESERVED_WORDS_MARIADB),
+    "mysql": frozenset(RESERVED_WORDS_MYSQL),
+    "oracle": frozenset(word.lower() for word in _ORACLE_WORDS) | _MORE_ORACLE_WORDS,
+    "postgresql": frozenset(_POSTGRESQL_WORDS) | _MORE_POSTGRESQL_WORDS,
+    "sqlserver": frozenset(_SQLSERVER_WORDS),
+}
+#: Orígenes en los que dos columnas pueden diferenciarse solo en las mayúsculas y la definición las conserva.
+_CASE_SENSITIVE_COLUMNS: frozenset[str] = frozenset({"postgresql"})
 
 _ENGINE_LABEL: dict[str, str] = {
     "mysql": "MySQL",
@@ -187,7 +214,10 @@ def _apply_table_names(tree: exp.Expr, ctx: ViewTranspileContext, source_schema:
             continue
         table_idents.add(id(ident))
         if id(table) in cte_references:  # con comillas sería la tabla del plan que se llama igual
-            ident.set("quoted", not _SIMPLE_IDENTIFIER.match(ident.name))
+            reserved = ident.name.lower() in _RESERVED_WORDS[ctx.target_engine]
+            if reserved:  # como la escribe _apply_column_names al definirla
+                ident.set("this", _FOLD.get(ctx.target_engine, str)(ident.name))
+            ident.set("quoted", reserved or not _SIMPLE_IDENTIFIER.match(ident.name))
             continue
         target = ctx.object_names.get(ident.name.lower())
         if target is not None:
@@ -196,8 +226,24 @@ def _apply_table_names(tree: exp.Expr, ctx: ViewTranspileContext, source_schema:
     return table_idents
 
 
+def _reserved_names(tree: exp.Expr, target_engine: str) -> set[str]:
+    """Nombres de la vista (alias, o identificadores con comillas) que son palabras reservadas del destino, en minúsculas.
+
+    Un nombre sin comillas que no es un alias puede ser una función sin paréntesis (``USER``): se deja como está.
+    """
+    words = _RESERVED_WORDS[target_engine]
+    return {
+        ident.name.lower()
+        for ident in tree.find_all(exp.Identifier)
+        if ident.name.lower() in words
+        and (ident.args.get("quoted") or isinstance(ident.parent, (exp.Alias, exp.TableAlias)))
+    }
+
+
 def _apply_column_names(tree: exp.Expr, ctx: ViewTranspileContext, table_idents: set[int], upper: bool) -> None:
     """Columnas del plan (referencia o alias) con su nombre entrecomillado; el resto, sin comillas si se puede."""
+    fold = _FOLD.get(ctx.target_engine, str)
+    reserved = _reserved_names(tree, ctx.target_engine)
     for ident in tree.find_all(exp.Identifier):
         if id(ident) in table_idents:
             continue
@@ -210,27 +256,52 @@ def _apply_column_names(tree: exp.Expr, ctx: ViewTranspileContext, table_idents:
             ident.set("quoted", True)
         else:
             # Alias generados (``SELECT 1 AS 1``, ``_col_0``) solo son válidos entrecomillados en algunos motores.
-            ident.set("quoted", not _SIMPLE_IDENTIFIER.match(ident.name))
+            quoted = not _SIMPLE_IDENTIFIER.match(ident.name)
+            if ident.name.lower() in reserved:  # sin comillas no vale; con ellas, como lo guardaría el destino
+                quoted = True
+                ident.set("this", fold(ident.name))
+            ident.set("quoted", quoted)
 
 
 _HEADER_COLUMNS_CODE: WarningCode = "VIEW_HEADER_COLUMNS"
 
 
-def _apply_header_columns(tree: exp.Expr, view: CanonicalView) -> bool:
-    """Nombres declarados en la cabecera de la vista (``CREATE VIEW v (a, b) AS ...``, SQL Server) como alias.
+def _apply_header_columns(tree: exp.Expr, view: CanonicalView, source_engine: str) -> bool:
+    """Los nombres de columna de la vista que su consulta no da, como alias (``CREATE VIEW v (a, b) AS ...``).
 
-    ``view.columns`` trae esos nombres (``INFORMATION_SCHEMA.COLUMNS`` de la vista). Solo se aplican si la consulta
-    tiene exactamente tantas columnas como nombres; en una unión, en la primera rama (la que da nombre a la vista).
+    ``view.columns`` trae los del catálogo; desde 10.8.0, en todos los orígenes (Oracle no guarda la cabecera con la
+    consulta). Solo se aplican si la consulta tiene exactamente tantas columnas como nombres; en una unión, en la primera
+    rama (la que da nombre a la vista). El ``ORDER BY`` que usaba el alias anterior pasa al nuevo; dentro de una
+    expresión, donde PostgreSQL y SQL Server no admiten un alias, a lo que el alias nombra.
     """
     select: Any = tree
-    while isinstance(select, exp.SetOperation):
+    while isinstance(select, (exp.SetOperation, exp.Subquery)):
         select = select.this
     if not isinstance(select, exp.Select) or len(select.expressions) != len(view.columns):
         return False
+    if any(projection.is_star for projection in select.expressions):
+        return False
+    fold = str if source_engine in _CASE_SENSITIVE_COLUMNS else str.lower
+    renamed: dict[str, tuple[str, Any]] = {}
     for projection, name in zip(list(select.expressions), view.columns, strict=True):
-        if projection.alias_or_name != name:
+        previous = projection.alias_or_name
+        if fold(previous) != fold(name):
             base = projection.this if isinstance(projection, exp.Alias) else projection
-            projection.replace(exp.alias_(base.copy(), name))
+            projection.replace(exp.alias_(base.copy(), name, quoted=True))
+            if isinstance(projection, exp.Alias) or select is not tree:
+                renamed[fold(previous)] = (name, base.copy())
+    order = tree.args.get("order") if renamed else None
+    for column in list(order.find_all(exp.Column)) if order is not None else ():
+        if column.table or fold(column.name) not in renamed:
+            continue
+        name, base = renamed[fold(column.name)]
+        if isinstance(column.parent, exp.Ordered) or select is not tree:
+            column.set("this", exp.to_identifier(name, quoted=True))
+        elif source_engine in ("postgresql", "sqlserver"):  # en ellos es la columna de la tabla, no el alias
+            same = (c for c in base.find_all(exp.Column) if fold(c.name) == fold(column.name))
+            column.replace(next(same, column).copy())
+        else:
+            column.replace(exp.paren(base.copy()) if isinstance(base, (exp.Binary, exp.Unary)) else base.copy())
     return True
 
 
@@ -298,15 +369,24 @@ def _transpile_view(view: CanonicalView, ctx: ViewTranspileContext, tree: Any, s
 
     elif ctx.source_engine == "sqlserver":
         _fidelity.plain_converts(tree)
+    elif ctx.source_engine == "postgresql" and source_dialect != target_dialect:
+        tree = _rewrites.postgres_any_array(_rewrites.postgres_like_escape(tree))
     if ctx.source_engine in ("sqlserver", "oracle"):
         _fidelity.mark_recursive(tree, ctx.source_engine)
 
     tree = _resolve_types(tree, source_dialect, schema)
+    try:
+        tree = _booleans.same_kinds(
+            tree, ctx.source_engine, ctx.target_engine, lambda changed: _annotated(changed, source_dialect, schema)
+        )
+    except NotTranslatable as err:
+        _register_view(tree, view, schema, source_dialect)
+        return _passthrough(view, _unsupported_text(str(err)))
     _register_view(tree, view, schema, source_dialect)
 
     header_columns_applied = False
-    if view.columns and any(w.code == _HEADER_COLUMNS_CODE for w in view.warnings):
-        header_columns_applied = _apply_header_columns(tree, view)
+    if view.columns:
+        header_columns_applied = _apply_header_columns(tree, view, ctx.source_engine)
 
     try:
         tree = _source_rewrites(tree, ctx)
@@ -319,6 +399,11 @@ def _transpile_view(view: CanonicalView, ctx: ViewTranspileContext, tree: Any, s
         query = render_target_sql(tree, target_dialect).sql(dialect=target_dialect, unsupported_level=ErrorLevel.RAISE)
     except Exception as err:  # noqa: BLE001 - UnsupportedError u otro fallo de generación
         return _passthrough(view, f"sqlglot no lo traduce: {str(err).splitlines()[0][:120]}")
+    if ctx.source_engine != ctx.target_engine:
+        try:
+            _missing.missing_functions(query, ctx.target_engine, target_dialect)
+        except NotTranslatable as err:
+            return _passthrough(view, _unsupported_text(str(err)))
 
     result = deepcopy(view)
     result.query = query
@@ -376,11 +461,14 @@ def _resolve_types(tree: Any, source_dialect: str, schema: MappingSchema) -> Any
             )
     except Exception:  # noqa: BLE001 - p. ej. referencias externas no resolubles
         pass
+    return _annotated(tree, source_dialect, schema)
+
+
+def _annotated(tree: Any, source_dialect: str, schema: MappingSchema) -> Any:
     try:
-        tree = annotate(tree, schema, source_dialect)
+        return annotate(tree, schema, source_dialect)
     except Exception:  # noqa: BLE001
-        pass
-    return tree
+        return tree
 
 
 def _source_rewrites(tree: Any, ctx: ViewTranspileContext) -> Any:
@@ -392,12 +480,31 @@ def _source_rewrites(tree: Any, ctx: ViewTranspileContext) -> Any:
     source, target = ctx.source_engine, ctx.target_engine
     if source == "postgresql":
         tree = _rewrites.postgres_redundant_text_casts(tree)
+        if target != "postgresql" and _rewrites.leftover_arrays(tree):
+            raise NotTranslatable("una comparación con una matriz")
+    if target == "mariadb":
+        _missing.mariadb_operators(tree, source)
     if SQLGLOT_DIALECT[source] == SQLGLOT_DIALECT[target]:  # MySQL y MariaDB entre sí
         return tree
     if source == "sqlserver":
         _fidelity.tsql_string_plus(tree)
     _fidelity.cte_names(tree, target, ctx.source_schema)
-    _fidelity.time_zones(tree, source, target)
+    _zones.time_zones(tree, source, target)
+    _patterns.like_patterns(tree, source, target)
+    _booleans.booleans(tree, source, target)
+    _missing.bitwise(tree, source, target)
+    _fixed_chars.fixed_chars(tree, source, target)
+    _functions.averages(tree, source, target)
+    _functions.rounding(tree, source, target)
+    _functions.statistics(tree, source, target)
+    _functions.sums(tree, source, target)
+    _functions.lengths(tree, source, target)
+    _functions.positions(tree, source, target)
+    _functions.substrings(tree, source, target)
+    _functions.edges(tree, source, target)
+    _functions.extremes(tree, source, target)
+    _functions.concatenations(tree, source, target)
+    _functions.national_texts(tree, source, target)
     _fidelity.recursive_ctes(tree, target)
     if target == "postgresql":
         _fidelity.whole_floors(tree)
@@ -410,7 +517,8 @@ def _source_rewrites(tree: Any, ctx: ViewTranspileContext) -> Any:
     _fidelity.date_formats(tree, source, target)
     _fidelity.date_functions(tree, source, target)
     if target == "oracle":
-        _fidelity.oracle_target_text(tree, source)
+        _fidelity.oracle_target_text(tree)
+    _zones.naive_results(tree, source, target)
     return tree
 
 
@@ -424,7 +532,7 @@ def _target_rewrites(tree: Any, target_engine: str) -> Any:
     elif target_engine == "postgresql":
         tree = _rewrites.postgres_target_text_aggregate(tree)
     elif target_engine == "sqlserver":
-        tree = _rewrites.tsql_target_ilike(tree)
+        tree = _rewrites.tsql_target_ilike(_rewrites.tsql_target_unicode(tree))
     return tree
 
 

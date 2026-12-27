@@ -90,6 +90,13 @@ por manager.
 **`close()` durante una apertura:** espera a que termine y después cierra. No espera más de `close_timeout` (10 segundos si no tiene
 límite); pasado ese plazo vuelve, y lo que se estaba abriendo se cierra en cuanto se abra. Quien lo pidió recibe `DatabaseOperationError`.
 
+**Cancelar `close()`:** el pool y la conexión terminan de cerrarse antes de que salga la cancelación (10.8.0). Con `"graceful"` puede tardar
+hasta `close_timeout`. El AsyncEngine no se espera: si queda a medias, lo cierra el siguiente `close()`.
+
+**Usar el manager después de `close()`:** se vuelve a abrir solo con la primera operación, con los mismos parámetros. Es así a propósito, y
+sirve para reutilizarlo en otro `asyncio.run()`. Si no quieres conexiones abiertas, no lo uses más o vuelve a llamar a `close()`. En
+`SyncDatabaseManager`, en cambio, las consultas fallan tras `close()`, aunque `get_sqlalchemy_engine()` crea un Engine nuevo.
+
 ## 3. Componentes y Clases
 
 *No aplica para este módulo.* `AsyncDatabaseManager` es la única clase pública de este módulo; su descomposición interna está documentada en `managers_lifecycle`.

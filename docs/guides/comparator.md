@@ -64,11 +64,11 @@ for nota in diff.not_compared:
 | Código | Qué significa |
 |---|---|
 | `TYPE_NOT_COMPARABLE` | Un tipo no tiene equivalencia conocida en el otro motor |
-| `NAME_CASE_COLLISION` | Varias tablas solo difieren en mayúsculas y no se sabe cuál corresponde a cuál |
+| `NAME_CASE_COLLISION` | Varias tablas, columnas, índices, claves, vistas o rutinas solo difieren en mayúsculas y no se sabe cuál corresponde a cuál |
 | `EXPRESSIONS_OTHER_ENGINE` | Motores distintos: de los `CHECK`, columnas calculadas e índices con expresiones solo se mira si existen |
 | `EXPRESSIONS_OTHER_VERSION` | Versiones distintas del mismo motor: la diferencia puede ser solo de escritura; el script no la aplica |
 | `DETAILS_UNAVAILABLE` | No se ha podido leer parte del catálogo en algún lado (permisos): se compara lo que da la lectura básica |
-| `DEFINITION_UNAVAILABLE` | Está en los dos lados, pero en al menos uno no se puede leer su definición: vista, rutina, columna calculada y, desde 10.4.0, `DEFAULT`, `CHECK` y condición de un índice de SQL Server. Pasa sin permiso `VIEW DEFINITION`: concédelo en los dos lados para comparar todo. Desde 10.5.0, también una clave foránea hacia una tabla que el usuario no ve (SQL Server y Oracle) o cuyas acciones no puede leer (MariaDB con solo `SELECT`), y una tabla de la que no ve todas las columnas (MySQL y MariaDB), que no se compara |
+| `DEFINITION_UNAVAILABLE` | Está en los dos lados, pero en al menos uno no se puede leer su definición: vista, rutina, columna calculada y, desde 10.4.0, `DEFAULT`, `CHECK` y condición de un índice de SQL Server. Pasa sin permiso `VIEW DEFINITION`: concédelo en los dos lados para comparar todo. Desde 10.5.0, también una clave foránea hacia una tabla que el usuario no ve (SQL Server y Oracle) o cuyas acciones no puede leer (MariaDB con `SELECT` solo de algunas columnas), y una tabla de la que no ve todas las columnas (MySQL y MariaDB), que no se compara |
 | `ROUTINES_UNAVAILABLE` | El motor no lista rutinas o no se han podido leer |
 | `OBJECTS_NOT_VISIBLE` | El usuario de uno de los lados no tiene permisos para ver todas las tablas (`TABLES`), vistas (`VIEWS`) o rutinas (`ROUTINES`). `object_name` lleva las que solo salen en un lado: no se sabe si faltan o si no las ve. Vacío si no hay ninguna (10.5.0) |
 
@@ -80,7 +80,7 @@ diferencia únicamente si el usuario del otro lado puede verlo todo. Hasta 10.4.
 | Motor | Tablas y vistas | Rutinas |
 |---|---|---|
 | SQL Server | `GRANT SELECT ON SCHEMA::dbo TO usuario` | `GRANT VIEW DEFINITION ON SCHEMA::dbo TO usuario`: `db_datareader` no basta |
-| MySQL, MariaDB | `GRANT SELECT ON base.* TO usuario`. En MariaDB, también `REFERENCES`: sin él no se leen las acciones de las claves foráneas | `GRANT EXECUTE ON base.* TO usuario`. Para leer también su código: `SHOW_ROUTINE` en MySQL, `SHOW CREATE ROUTINE` en MariaDB 11.3 o posterior |
+| MySQL, MariaDB | `GRANT SELECT ON base.* TO usuario`. Hasta la 10.7.0, en MariaDB también `REFERENCES`, para leer las acciones de las claves foráneas | `GRANT EXECUTE ON base.* TO usuario`. Para leer también su código: `SHOW_ROUTINE` en MySQL, `SHOW CREATE ROUTINE` en MariaDB 11.3 o posterior |
 | Oracle | Ser el dueño del schema o tener `SELECT ANY TABLE`; desde la 23 basta `SELECT ANY TABLE ON SCHEMA …` | Ser el dueño o tener `EXECUTE ANY PROCEDURE`; desde la 23, también `ON SCHEMA …` |
 | PostgreSQL, SQLite | Ninguno | Ninguno |
 
@@ -134,6 +134,11 @@ la lista) y con el cliente de cada motor: usa `GO` en SQL Server, `DELIMITER` en
 - **Funciones nuevas** (10.7.0): van antes de la tabla o la vista que las usa. Las modificadas van al final. Solo están en el script
   si has comparado con `include_routines=True`; si no, créalas antes en el destino. En Oracle, una llamada sin paréntesis (`SELECT f
   FROM dual`) no se reconoce: mueve esa función a mano.
+- **Otras mayúsculas en el destino** (10.8.0): las sentencias usan los nombres del destino (`"Clientes"`, no `clientes`), también en
+  los `CHECK`, los índices y las claves foráneas. Dentro de las vistas y las rutinas no se cambian: revísalas si el destino
+  distingue mayúsculas.
+- **Vistas eliminadas** (10.8.0): se borran antes que las tablas y columnas que usan. Excepción: si la usa una vista
+  modificada, se borra después de ella, al final; si además se elimina una tabla que usa, mueve su `DROP VIEW` a mano. Las nuevas van después de las vistas que necesitan.
 - **Dependencias**: si una vista, un índice o una columna calculada sin cambios usa una columna que cambia de tipo,
   PostgreSQL y SQL Server rechazan el cambio. Hay que quitarla antes y volver a crearla.
 - **Tablas y columnas eliminadas**: el script las borra con sus datos.

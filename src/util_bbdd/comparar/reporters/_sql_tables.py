@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Literal, cast
 
+from util_bbdd._core.names import named
 from util_bbdd.comparar._columns import is_unread, render_definition
 from util_bbdd.comparar._constraints import column_checks
 from util_bbdd.comparar._ddl import MYSQL_ENGINES, DdlNormalizer
@@ -185,7 +186,7 @@ class TableSql:
                 continue
             info = index_info(
                 idx,
-                metas.get(str(idx["name"]).lower()),
+                named(metas, str(idx["name"])),
                 table=table_name,
                 columns=columns,
                 engine=source.engine,
@@ -345,14 +346,10 @@ class TableSql:
         Los de columna de MariaDB/MySQL van en su ``MODIFY COLUMN``. Los de una columna que se elimina no se escriben.
         """
         dropped = {
-            c.column_name.lower()
-            for c in td.column_diffs
-            if c.attribute == "existence" and c.source_value in ABSENT_VALUES
+            c.column_name for c in td.column_diffs if c.attribute == "existence" and c.source_value in ABSENT_VALUES
         }
         lines: list[str] = []
         for cd in td.comment_diffs:
-            if cd.column_name is None or (
-                self._sql.dialect not in MYSQL_ENGINES and cd.column_name.lower() not in dropped
-            ):
+            if cd.column_name is None or (self._sql.dialect not in MYSQL_ENGINES and cd.column_name not in dropped):
                 lines.extend(self._sql.comment_sql(td.table_name, cd.column_name, cd.source_comment))
         return lines

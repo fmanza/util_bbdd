@@ -3,7 +3,7 @@
 - id: 2026-12-25-plan-script-comparar
 - rama: claude/script-comparar-bff26a, desde `c30835eb`
 - skill: hotfix
-- fase: AUDIT_CODE
+- fase: VERSION (10.7.0)
 
 ## Artefactos
 

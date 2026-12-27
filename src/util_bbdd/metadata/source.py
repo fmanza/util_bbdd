@@ -175,6 +175,16 @@ class _SourceBase:
             items = tuple(item for item in items if _table_of(item) in tables)
         return items
 
+    def _completion(self, kind: Kind, items: tuple[Any, ...], results: list[Any], schema: str) -> Mapping[str, str]:
+        """Consultas de :class:`~util_bbdd.metadata.contracts.CompletingCatalogDialect`; vacío si no hacen falta."""
+        build = getattr(self.dialect, "completion", None)
+        return build(kind, items, results, schema) if build is not None else {}
+
+    def _complete(
+        self, kind: Kind, items: tuple[Any, ...], answers: Mapping[str, list[tuple[Any, ...]]], schema: str
+    ) -> tuple[Any, ...]:
+        return tuple(self.dialect.complete(kind, items, answers, schema))  # type: ignore[attr-defined]
+
     def invalidate(self, schema: str | None = None, *, kinds: Collection[Kind] | None = None) -> None:
         """Descarta lo leído (tras DDL propio: ``migrate``, ``dump``, ``bulk.maintenance_scope``)."""
         self.cache.invalidate(self.source_id, self.dialect.normalize_name(schema) if schema else None, kinds)
@@ -264,14 +274,16 @@ class CatalogSource(_SourceBase):
         """
         if self._version_resolved:
             return
-        self._version_resolved = True
-
         # Verificar si el dialecto implementa VersionedCatalogDialect (protocolo opcional)
         if not hasattr(self.dialect, "server_version_sql") or not hasattr(self.dialect, "for_server_version"):
+            self._version_resolved = True
             return  # Dialecto no versioned; usar tal cual
 
         version_sql = self.dialect.server_version_sql()
         rows = self.executor.fetch_all(version_sql, {})
+        # Después de leerla (10.8.0): si la consulta falla, la siguiente lectura lo intenta otra vez. Dos a la vez la
+        # leen las dos, con el mismo resultado
+        self._version_resolved = True
         if not rows or not rows[0] or not rows[0][0]:
             return  # No se pudo leer versión; usar variante por defecto (12c+)
 
@@ -346,7 +358,18 @@ class CatalogSource(_SourceBase):
         if request is None:
             return ()
         sqls, params = request
-        return self._finish(kind, [self.executor.fetch_all(sql, params) for sql in sqls], schema, tables)
+        results = [self.executor.fetch_all(sql, params) for sql in sqls]
+        items = self._finish(kind, results, schema, tables)
+        queries = self._completion(kind, items, results, schema)
+        if not queries:
+            return items
+        answers: dict[str, list[tuple[Any, ...]]] = {}
+        for key, sql in queries.items():
+            try:
+                answers[key] = self.executor.fetch_all(sql, {})
+            except Exception as exc:  # cada driver lanza la suya; el dialecto decide qué hacer sin la respuesta
+                logger.warning("Lectura adicional de %s (%s) fallida: %s.", kind.name, key, type(exc).__name__)
+        return self._complete(kind, items, answers, schema)
 
     def snapshot(
         self,
@@ -445,14 +468,16 @@ class AsyncCatalogSource(_SourceBase):
         """
         if self._version_resolved:
             return
-        self._version_resolved = True
-
         # Verificar si el dialecto implementa VersionedCatalogDialect (protocolo opcional)
         if not hasattr(self.dialect, "server_version_sql") or not hasattr(self.dialect, "for_server_version"):
+            self._version_resolved = True
             return  # Dialecto no versioned; usar tal cual
 
         version_sql = self.dialect.server_version_sql()
         rows = await self.executor.fetch_all(version_sql, {})
+        # Después de leerla (10.8.0): si la consulta falla, la siguiente lectura lo intenta otra vez. Dos a la vez la
+        # leen las dos, con el mismo resultado
+        self._version_resolved = True
         if not rows or not rows[0] or not rows[0][0]:
             return  # No se pudo leer versión; usar variante por defecto (12c+)
 
@@ -473,7 +498,18 @@ class AsyncCatalogSource(_SourceBase):
         if request is None:
             return ()
         sqls, params = request
-        return self._finish(kind, [await self.executor.fetch_all(sql, params) for sql in sqls], schema, tables)
+        results = [await self.executor.fetch_all(sql, params) for sql in sqls]
+        items = self._finish(kind, results, schema, tables)
+        queries = self._completion(kind, items, results, schema)
+        if not queries:
+            return items
+        answers: dict[str, list[tuple[Any, ...]]] = {}
+        for key, sql in queries.items():
+            try:
+                answers[key] = await self.executor.fetch_all(sql, {})
+            except Exception as exc:  # cada driver lanza la suya; el dialecto decide qué hacer sin la respuesta
+                logger.warning("Lectura adicional de %s (%s) fallida: %s.", kind.name, key, type(exc).__name__)
+        return self._complete(kind, items, answers, schema)
 
     async def snapshot(
         self,

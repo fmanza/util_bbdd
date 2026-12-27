@@ -10,6 +10,7 @@ import logging
 
 from collections import deque
 from collections.abc import Callable, Iterable, Sequence
+from typing import Any
 
 from sqlalchemy import Inspector
 from sqlalchemy.exc import SQLAlchemyError
@@ -46,6 +47,8 @@ def build_fk_graph(
 def referred_tables(tables: list[str], inspector: Inspector, schema: str | None) -> dict[str, list[str]]:
     """Tabla → tablas referidas por sus FK (una por FK). Las tablas cuya introspección falla no aparecen.
 
+    Una tabla de otro schema va como ``schema.tabla`` (10.8.0): sin él se confundía con la del mismo nombre en este.
+
     Las FK se leen por lotes con ``metadata.reflection`` (ADR-003, D2): una consulta por schema en PostgreSQL, Oracle,
     SQL Server y MySQL/MariaDB (Q9 de la performance-audit de dump 2026-09-26: en SQL Server ``get_foreign_keys`` era
     el 61 % de un volcado de 200 tablas pequeñas). Lo que no se precargue (p. ej. un nombre dado con otro case) se lee
@@ -58,8 +61,21 @@ def referred_tables(tables: list[str], inspector: Inspector, schema: str | None)
             fks = meta.get("fks", table)
         except SQLAlchemyError:
             continue
-        referred[table] = [fk.get("referred_table") or "" for fk in fks]
+        referred[table] = [_referred_name(fk, inspector, schema) for fk in fks]
     return referred
+
+
+def _referred_name(fk: Any, inspector: Inspector, schema: str | None) -> str:
+    """Tabla a la que apunta ``fk``; con su schema si no es el que se lee."""
+    name: str = fk.get("referred_table") or ""
+    default = inspector.default_schema_name
+    here = schema or default
+    there = fk.get("referred_schema")
+    if there is None and inspector.dialect.name == "postgresql":
+        there = default  # sin schema: el de la ruta de búsqueda, que puede no ser el que se lee
+    if not name or not isinstance(there, str) or not isinstance(here, str) or there.lower() == here.lower():
+        return name
+    return f"{there}.{name}"
 
 
 def topological_levels(

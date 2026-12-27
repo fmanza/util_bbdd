@@ -15,7 +15,9 @@ from typing import Any
 from util_bbdd._core.exceptions import InvalidArgumentError
 
 from .._core.exceptions import DatabaseException
+from .._core.filenames import safe_file_stem, unique_file_stems
 from .._core.i18n import Translator
+from .._core.names import by_any_case
 from ..metadata.model import ForeignKeyMeta, Kind, SchemaSnapshot
 from ..metadata.table_filter import TableFilter
 from ..progress import ProgressReporter
@@ -163,6 +165,9 @@ class DatabaseRelationshipGraphBase:
         self._parent_relations_index_by_context: dict[str, dict[str, list[TableRelation]]] = {}
         self._graph_document_cache_by_context: dict[tuple[str, str, int, str], GraphDocument] = {}
         self._table_visual_type_cache_by_context: dict[tuple[str, str], TableVisualType] = {}
+        self._fk_table_names_by_context: dict[str, dict[str, str]] = {}
+        self._neighbours_by_context: dict[tuple[str, LevelDirection, str], tuple[str, ...]] = {}
+        self._file_stems_by_context: dict[str, dict[str, str]] = {}
 
     def _t(self, key: str, /, **params: object) -> str:
         """Texto ``analysis.<key>`` en el idioma de salida."""
@@ -180,6 +185,9 @@ class DatabaseRelationshipGraphBase:
         self._parent_relations_index_by_context.clear()
         self._graph_document_cache_by_context.clear()
         self._table_visual_type_cache_by_context.clear()
+        self._fk_table_names_by_context.clear()
+        self._neighbours_by_context.clear()
+        self._file_stems_by_context.clear()
 
     def analyze_table_relations(self, table_name: str) -> list[TableRelation]:
         """Devuelve relaciones visibles del primer nivel.
@@ -199,7 +207,8 @@ class DatabaseRelationshipGraphBase:
         """Construye un documento de grafo multinivel agnóstico al formato.
 
         Args:
-            table_name: Tabla central del grafo.
+            table_name: Tabla central del grafo. Si no hay ninguna con ese nombre exacto, vale la que solo se diferencia en
+                las mayúsculas (10.8.0); ``root_table`` lleva el nombre real.
             max_depth: Niveles a incluir en cada sentido (mínimo 1); los que quedan fuera se cuentan como ocultos.
             direction: ``outgoing`` (tablas hijas), ``incoming`` (tablas padre) o ``both``.
 
@@ -212,6 +221,7 @@ class DatabaseRelationshipGraphBase:
         normalized_depth = max(1, int(max_depth))
         normalized_direction = self._normalize_direction(direction)
         context = self._get_relationship_context()
+        table_name = self._catalog_name(table_name)
         cache_key = (context, table_name, normalized_depth, normalized_direction.value)
         cached = self._graph_document_cache_by_context.get(cache_key)
         if cached is not None:
@@ -304,6 +314,25 @@ class DatabaseRelationshipGraphBase:
             normalized_depth,
         )
         return document
+
+    def _catalog_name(self, table_name: str) -> str:
+        """``table_name`` como está en el catálogo: con otras mayúsculas se perdían las relaciones entrantes (10.8.0).
+
+        Los nombres salen de las FKs, ya leídas; la lista de tablas solo hace falta si el exacto no está en ellas.
+        """
+        context = self._get_relationship_context()
+        names = self._fk_table_names_by_context.get(context)
+        if names is None:
+            snapshot = self._snapshot({Kind.FOREIGN_KEYS})
+            found = {name for fk in snapshot.all_foreign_keys() for name in (fk.table, snapshot.referred_table(fk))}
+            names = self._fk_table_names_by_context[context] = by_any_case(sorted(found), str)
+        if table_name in names and names[table_name] == table_name:
+            return table_name
+        tables = self._get_all_table_names()
+        if table_name in tables:
+            return table_name
+        same = {name for name in (*names.values(), *tables) if name.lower() == table_name.lower()}
+        return same.pop() if len(same) == 1 else table_name
 
     def _traverse_levels(
         self,
@@ -408,7 +437,7 @@ class DatabaseRelationshipGraphBase:
 
         snapshot = self._snapshot({Kind.COLUMNS, Kind.PRIMARY_KEYS, Kind.FOREIGN_KEYS})
         foreign_keys = snapshot.foreign_keys(table_name)
-        if any(fk.ref_table.casefold() == table_name.casefold() for fk in foreign_keys):
+        if any(snapshot.referred_table(fk).casefold() == table_name.casefold() for fk in foreign_keys):
             self._table_visual_type_cache_by_context[cache_key] = TableVisualType.HIERARCHY
             return TableVisualType.HIERARCHY
 
@@ -428,53 +457,33 @@ class DatabaseRelationshipGraphBase:
         return TableVisualType.ENTITY
 
     def _compute_total_levels(self, table_name: str, direction: LevelDirection) -> int:
-        """Calcula los niveles totales alcanzables en una dirección."""
+        """Calcula los niveles totales alcanzables en una dirección.
+
+        Recorre solo nombres, con las vecinas de cada tabla ya calculadas: antes rehacía todas las relaciones del schema en
+        cada tabla (10.8.0).
+        """
+        context = self._get_relationship_context()
         frontier: set[str] = {table_name}
-        visited_tables: set[str] = {table_name}
-        seen_relations: set[tuple[str, str, str, str, str]] = set()
+        visited: set[str] = {table_name}
         total_levels = 0
-
         while frontier:
-            next_frontier, level_has_edges = self._collect_next_level_tables(
-                frontier=frontier,
-                visited_tables=visited_tables,
-                seen_relations=seen_relations,
-                direction=direction,
-            )
-
-            if not level_has_edges:
+            found = [near for table in frontier for near in self._neighbours(context, table, direction)]
+            if not found:
                 break
-
             total_levels += 1
-            frontier = next_frontier
-
+            frontier = set(found) - visited
+            visited |= frontier
         return total_levels
 
-    def _collect_next_level_tables(
-        self,
-        frontier: set[str],
-        visited_tables: set[str],
-        seen_relations: set[tuple[str, str, str, str, str]],
-        direction: LevelDirection,
-    ) -> tuple[set[str], bool]:
-        """Recorre el frontier actual y devuelve la siguiente frontera alcanzable."""
-        next_frontier: set[str] = set()
-        level_has_edges = False
-
-        for current_table in sorted(frontier):  # orden estable, como en _build_level_data (5.3.0)
-            for relation in self._get_direct_relations(current_table, direction):
-                relation_key: tuple[str, str, str, str, str] = self._build_relation_key(relation)
-                if relation_key in seen_relations:
-                    continue
-
-                seen_relations.add(relation_key)
-                level_has_edges = True
-                next_table: str = self._get_next_table_for_direction(relation, direction)
-                if next_table not in visited_tables:
-                    visited_tables.add(next_table)
-                    next_frontier.add(next_table)
-
-        return next_frontier, level_has_edges
+    def _neighbours(self, context: str, table_name: str, direction: LevelDirection) -> tuple[str, ...]:
+        """Tablas a un paso de ``table_name`` en ``direction``."""
+        key = (context, direction, table_name)
+        near = self._neighbours_by_context.get(key)
+        if near is None:
+            relations = self._get_direct_relations(table_name, direction)
+            near = tuple(dict.fromkeys(self._get_next_table_for_direction(r, direction) for r in relations))
+            self._neighbours_by_context[key] = near
+        return near
 
     def _get_next_table_for_direction(self, relation: TableRelation, direction: LevelDirection) -> str:
         """Devuelve la tabla vecina a explorar según la dirección del recorrido."""
@@ -492,7 +501,8 @@ class DatabaseRelationshipGraphBase:
 
     def _outgoing_relations(self, table_name: str) -> list[TableRelation]:
         """FK salientes de ``table_name``: relaciones hacia sus tablas padre (FK del schema leídas por lotes, ADR-003)."""
-        return self._relations_from_fks(self._snapshot({Kind.FOREIGN_KEYS}).foreign_keys(table_name))
+        snapshot = self._snapshot({Kind.FOREIGN_KEYS})
+        return self._relations_from_fks(snapshot, snapshot.foreign_keys(table_name))
 
     def _incoming_relations(self, table_name: str) -> list[TableRelation]:
         """FK entrantes de ``table_name``: relaciones desde sus tablas hijas (la tabla es el target).
@@ -588,9 +598,10 @@ class DatabaseRelationshipGraphBase:
         Si no se encuentra (p. ej. la relación no viene del catálogo), solo ``source_col``.
         """
         column = source_col.lower()
-        for fk in self._snapshot({Kind.FOREIGN_KEYS}).foreign_keys(source_table):
+        snapshot = self._snapshot({Kind.FOREIGN_KEYS})
+        for fk in snapshot.foreign_keys(source_table):
             columns = frozenset(c.lower() for c in fk.columns)
-            if fk.ref_table.lower() == target_table.lower() and column in columns:
+            if snapshot.referred_table(fk).lower() == target_table.lower() and column in columns:
                 return columns
         return frozenset({column})
 
@@ -604,12 +615,15 @@ class DatabaseRelationshipGraphBase:
         return CardinalityEndMarker(source_marker=source_marker, target_marker=target_marker, label=cardinality)
 
     @staticmethod
-    def _relations_from_fks(foreign_keys: Iterable[ForeignKeyMeta]) -> list[TableRelation]:
-        """Una ``TableRelation`` por par de columnas de cada FK, emparejadas por posición."""
+    def _relations_from_fks(snapshot: SchemaSnapshot, foreign_keys: Iterable[ForeignKeyMeta]) -> list[TableRelation]:
+        """Una ``TableRelation`` por par de columnas de cada FK, emparejadas por posición.
+
+        La tabla de otro schema lleva el suyo (``archivo.clientes``): no es la local del mismo nombre (10.8.0).
+        """
         return [
             TableRelation(
                 source_table=fk.table,
-                target_table=fk.ref_table,
+                target_table=snapshot.referred_table(fk),
                 constraint_name=fk.name,
                 source_column=source_column,
                 target_column=target_column,
@@ -624,7 +638,8 @@ class DatabaseRelationshipGraphBase:
         self.logger.info(f"🧭 Construyendo índice de relaciones entrantes para contexto: {context}")
         parent_relations_by_target: dict[str, list[TableRelation]] = {}
         # ADR-003: las FK de todo el schema en una consulta, no una por tabla
-        for relation in self._relations_from_fks(self._snapshot({Kind.FOREIGN_KEYS}).data[Kind.FOREIGN_KEYS]):
+        snapshot = self._snapshot({Kind.FOREIGN_KEYS})
+        for relation in self._relations_from_fks(snapshot, snapshot.all_foreign_keys()):
             parent_relations_by_target.setdefault(relation.target_table, []).append(relation)
         self.logger.debug(
             f"🧭 Índice de relaciones entrantes construido para {context}: "
@@ -740,6 +755,14 @@ class DatabaseRelationshipGraphBase:
     def _get_all_table_names(self) -> list[str]:
         """Obtiene la lista de nombres de tabla del schema."""
         return [table.name for table in self._snapshot({Kind.TABLES}).tables()]
+
+    def _file_stem(self, table_name: str) -> str:
+        """Nombre de fichero de la tabla; con un sufijo si otra del schema daría el mismo (``users`` y ``_users``) (10.8.0)."""
+        context = self._get_relationship_context()
+        stems = self._file_stems_by_context.get(context)
+        if stems is None:
+            stems = self._file_stems_by_context[context] = unique_file_stems(self._get_all_table_names())
+        return stems.get(table_name) or safe_file_stem(table_name)
 
     def _select_tables_to_process(
         self,
@@ -934,6 +957,7 @@ class DatabaseRelationshipGraphBase:
         self.logger.info(f"Generando reporte de relaciones para tabla: {table_name}")
         document = self.build_graph_document(table_name=table_name, max_depth=1, direction=LevelDirection.BOTH)
         relations: list[TableRelation] = list(document.relations)
+        table_name = document.root_table
 
         outgoing_relations: list[TableRelation] = [r for r in relations if r.source_table == table_name]
         incoming_relations: list[TableRelation] = [r for r in relations if r.target_table == table_name]

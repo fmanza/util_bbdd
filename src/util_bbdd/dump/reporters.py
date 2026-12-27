@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import logging
 
-from collections.abc import Sequence
+from collections.abc import Collection, Mapping, Sequence
 from datetime import datetime
 from pathlib import Path
 from typing import ClassVar
@@ -183,6 +183,7 @@ class DumpReporter:
         constraint_reactivation_error: str | None = None,
         engine_readiness: Sequence[ReadinessBlock] | None = None,
         consistent_read: ConsistentReadMode | None = None,
+        omitted_columns: Mapping[str, Collection[str]] | None = None,
     ) -> Path:
         """Genera el fichero Excel y retorna su ruta.
 
@@ -206,6 +207,8 @@ class DumpReporter:
                 motor", la última. ``None`` (default): no se añade.
             consistent_read: Cómo se leyó el origen con ``read_consistency="snapshot"`` (``DumpResult.consistent_read``):
                 una línea bajo las tablas de la primera hoja. ``None`` (default): no se añade.
+            omitted_columns: Por tabla, las de ``skipped_columns`` que omite una opción (``unsupported_columns``,
+                ``bfile_mode``) aunque existan en el destino: la hoja "Columnas Inexistentes" lo dice (10.8.0).
 
         Raises:
             DumpReportError: Ante cualquier fallo al generar el informe: directorio de salida, escritura del fichero
@@ -223,7 +226,7 @@ class DumpReporter:
 
             self._sheet_audit(wb, table_results, constraint_results, cycles, consistent_read)
             self._sheet_missing_tables(wb, missing_tables)
-            self._sheet_missing_columns(wb, table_results)
+            self._sheet_missing_columns(wb, table_results, omitted_columns or {})
             if index_results is not None:
                 self._sheet_indexes(wb, index_results)
             if audit_summary is not None:
@@ -466,8 +469,9 @@ class DumpReporter:
         self,
         wb: openpyxl.Workbook,
         table_results: list[TableDumpResult],
+        omitted_columns: Mapping[str, Collection[str]],
     ) -> None:
-        """Hoja "Columnas Inexistentes": columnas presentes en origen y ausentes en destino.
+        """Hoja "Columnas Inexistentes": columnas presentes en origen y ausentes en destino, y las omitidas por opción.
 
         Se deriva de ``TableDumpResult.skipped_columns`` (calculado durante la carga en
         ``DumpOrchestrator._common_columns``), evitando una comparación de esquemas
@@ -494,8 +498,9 @@ class DumpReporter:
                 self._cell(ws, row, 1, table_name)
                 self._cell(ws, row, 2, col_name, bg=self._COL_YELLOW)
                 self._cell(ws, row, 3, "exists")
-                self._cell(ws, row, 4, self._t("missing_columns.status"))
-                self._cell(ws, row, 5, self._t("missing_columns.action"))
+                omitted = ".omitted" if col_name in omitted_columns.get(table_name, ()) else ""
+                self._cell(ws, row, 4, self._t(f"missing_columns.status{omitted}"))
+                self._cell(ws, row, 5, self._t(f"missing_columns.action{omitted}"))
 
         self._autowidth(ws)
         add_autofilter(ws, columns=len(headers), last_row=len(missing_col_pairs) + 1)

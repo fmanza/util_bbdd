@@ -730,7 +730,7 @@ class TestMaintenanceScopePostgreSQLOrphanCheck:
         crud, conn = self._make_pg_crud_with_fk()
 
         def execute(statement: Any, *args: Any, **kwargs: Any) -> Any:
-            if "NOT EXISTS" in str(statement):
+            if "NOT EXISTS" in str(statement) and "pg_trigger" not in str(statement):
                 raise OperationalError("SELECT", {}, Exception("statement timeout"))
             return MagicMock(**{"scalar.return_value": True})
 

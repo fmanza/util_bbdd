@@ -125,8 +125,12 @@ class SQLAlchemyEngineFactory:
 
             # Verificar que la conexión funciona con query apropiada por motor
             test_query: str = SQLAlchemyEngineFactory._get_test_query(db_type)
-            with engine.connect() as conn:
-                conn.execute(text(test_query))
+            try:
+                with engine.connect() as conn:
+                    conn.execute(text(test_query))
+            except BaseException:
+                engine.dispose()  # la conexión ya está en su pool y nadie más tiene el Engine
+                raise
 
             SQLAlchemyEngineFactory.logger.info(f"✅ Engine de SQLAlchemy creado exitosamente para {db_type}")
             return engine

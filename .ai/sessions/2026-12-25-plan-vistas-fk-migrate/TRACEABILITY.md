@@ -3,7 +3,7 @@
 - id: 2026-12-25-plan-vistas-fk-migrate
 - rama: `claude/vistas-fk-migrate-dc3192`, desde `8711c24d` (v10.6.0)
 - skill: hotfix
-- fase: AUDIT_CODE; sale en la 10.7.0
+- fase: VERSION (10.7.0)
 
 ## Artefactos
 

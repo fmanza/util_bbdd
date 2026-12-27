@@ -7,6 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from util_bbdd._core.filenames import safe_file_stem
 from util_bbdd.analysis.base import (
     ColumnVisualizationMode,
     GraphDocument,
@@ -30,6 +31,7 @@ def _build_graph_instance() -> GraphvizRelationshipGraphExt:
     graph.orthogonal_nodesep = 0.75
     graph.orthogonal_ranksep = 0.9
     graph.render_dpi = 300
+    graph._file_stem = safe_file_stem  # type: ignore[method-assign]
     return graph
 
 

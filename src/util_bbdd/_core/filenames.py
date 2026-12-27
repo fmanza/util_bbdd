@@ -2,6 +2,11 @@
 
 from __future__ import annotations
 
+import hashlib
+
+from collections import Counter
+from collections.abc import Iterable
+
 
 def safe_file_stem(raw_name: str) -> str:
     """Convierte un nombre del catálogo en un componente de ruta seguro: minúsculas, alfanuméricos y guiones.
@@ -27,4 +32,22 @@ def safe_file_stem(raw_name: str) -> str:
     return normalized or "item"
 
 
-__all__: list[str] = ["safe_file_stem"]
+def hash_suffix(raw: str) -> str:
+    """Sufijo estable de un nombre: no depende de cuáles son los demás ni de su orden."""
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:8]
+
+
+def unique_file_stems(raw_names: Iterable[str]) -> dict[str, str]:
+    """:func:`safe_file_stem` de cada nombre; los que coinciden llevan todos un sufijo con el hash del nombre (10.8.0).
+
+    Examples:
+        >>> stems = unique_file_stems(["users", "_users", "pedidos"])
+        >>> stems["pedidos"], stems["users"] == stems["_users"]
+        ('pedidos', False)
+    """
+    stems = {name: safe_file_stem(name) for name in raw_names}
+    counts = Counter(stems.values())
+    return {name: f"{stem}-{hash_suffix(name)}" if counts[stem] > 1 else stem for name, stem in stems.items()}
+
+
+__all__: list[str] = ["hash_suffix", "safe_file_stem", "unique_file_stems"]

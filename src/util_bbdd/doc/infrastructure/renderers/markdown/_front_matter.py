@@ -14,6 +14,7 @@ import json
 from collections.abc import Collection
 from typing import Any, Protocol
 
+from ....._core.names import by_any_case, named
 from .....metadata.model import ColumnMeta, IndexMeta, Kind, RoutineMeta, SchemaSnapshot, ViewMeta
 from ....application.use_cases.catalog_rows import routines_by_shown_name
 
@@ -77,22 +78,28 @@ class ObjectRecords:
         self._checks = checks
         self.engine: str = snapshot.engine
         self.schema: str = snapshot.schema
-        # FK entrantes por tabla referenciada (en minúsculas): ids de las tablas hijas, ordenados
+        self._names: dict[str, str] = by_any_case({c.table: None for c in snapshot.data.get(Kind.COLUMNS, ())}, str)
+        # FK entrantes por tabla referenciada: ids de las tablas hijas, ordenados
         incoming: dict[str, set[str]] = {}
         children: dict[str, set[str]] = {}
         for fk in snapshot.all_foreign_keys():
-            incoming.setdefault(fk.ref_table.lower(), set()).add(self.object_id("table", fk.table))
-            children.setdefault(fk.ref_table.lower(), set()).add(fk.table)
+            referred = self._table_name(snapshot.referred_table(fk))
+            incoming.setdefault(referred, set()).add(self.object_id("table", fk.table))
+            children.setdefault(referred, set()).add(fk.table)
         self._incoming: dict[str, list[str]] = {table: sorted(ids) for table, ids in incoming.items()}
         self._children: dict[str, list[str]] = {
             table: sorted(names, key=str.casefold) for table, names in children.items()
         }
-        self._views: dict[str, ViewMeta] = {view.name.lower(): view for view in snapshot.views()}
+        self._views: dict[str, ViewMeta] = by_any_case(snapshot.views(), lambda view: view.name)
         self._routines: dict[tuple[str, str], list[RoutineMeta]] = routines_by_shown_name(snapshot.routines())
 
     def referencing_tables(self, name: str) -> list[str]:
         """Tablas con alguna FK que apunta a ``name`` (sección «Referenciada por», 5.5.0), por nombre."""
-        return list(self._children.get(name.lower(), []))
+        return list(self._children.get(self._table_name(name), []))
+
+    def _table_name(self, name: str) -> str:
+        """``name`` como está en el catálogo: exacto o, si no está, con otras mayúsculas."""
+        return named(self._names, name) or name
 
     def object_id(self, kind: str, name: str, schema: str | None = None) -> str:
         """Id estable ``<kind>:<schema>.<nombre>``."""
@@ -141,7 +148,7 @@ class ObjectRecords:
                 }
                 for fk in sorted(snapshot.foreign_keys(name), key=lambda fk: (fk.name, fk.columns))
             ],
-            "fk_in": self._incoming.get(name.lower(), []),
+            "fk_in": self._incoming.get(self._table_name(name), []),
             "uniques": [
                 {"name": u.name, "columns": list(u.columns)}
                 for u in sorted(snapshot.uniques(name), key=lambda u: (u.name, u.columns))
@@ -179,14 +186,19 @@ class ObjectRecords:
         return {**record, **details}
 
     def view(self, name: str, comment: str) -> dict[str, Any]:
-        """Registro de una vista: columnas y hash de su definición."""
-        view = self._views.get(name.lower())
-        record = self._base("view", name, comment)
+        """Registro de una vista: columnas, hash de su definición y, si lo es, ``materialized`` (10.8.0).
+
+        ``comment`` es el que se muestra; el registro lleva el del catálogo, sin la marca traducida de las materializadas:
+        con ella, cambiar de idioma las daba por modificadas.
+        """
+        view = named(self._views, name)
+        record = self._base("view", name, (view.comment or "") if view else comment)
         record |= {
             "columns": [self._column(c) for c in sorted(self._snapshot.columns(name), key=lambda c: c.ordinal)],
             "definition_hash": sha256_text(view.definition if view else None),
         }
-        return _with_hash(record)
+        # Fuera de ``hash``, como los ``checks`` de una tabla
+        return _with_hash(record) | ({"materialized": True} if view and view.materialized else {})
 
     def routine(self, name: str, routine_type: str, comment: str) -> dict[str, Any]:
         """Registro de una rutina (``kind`` = tipo en minúsculas): firma y hash de su definición.

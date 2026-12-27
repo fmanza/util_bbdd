@@ -17,6 +17,7 @@ from ...ir.models import CanonicalColumn, MigrationWarning
 from ..canonical import CanonicalType, TypeKind
 from ..capabilities import TypeCapabilities
 from ._common import (
+    fit_decimal,
     numeric_without_precision,
     omitted,
     source_base,
@@ -116,7 +117,7 @@ def write(
     if canonical.kind is TypeKind.ROWID:
         return omitted(message, column, table)
     if family == "oracle" and base == "NUMBER":
-        return _oracle_number(canonical, column, options, table)
+        return _oracle_number(canonical, column, caps, options, table)
     if canonical.kind is TypeKind.BITS and canonical.fixed and (canonical.length or 1) == 1:
         return ColumnType(target_type="BIT")  # BIT(1) es exacto en SQL Server: sin aviso (D-5, 9.3.0)
     named = _BY_NAME.get((family, base))
@@ -157,7 +158,7 @@ def _by_kind(
     if kind is TypeKind.INTEGER:
         return _Decision(_INTEGER[canonical.byte_size or 4])
     if kind is TypeKind.DECIMAL:
-        return _decimal(canonical, column, options, family, base, table)
+        return _decimal(canonical, column, caps, options, family, base, table)
     if kind is TypeKind.FLOAT:
         return _Decision("REAL" if canonical.byte_size == 4 else "FLOAT(53)")
     if kind is TypeKind.TEXT:
@@ -212,6 +213,8 @@ def _bits(canonical: CanonicalType, caps: TypeCapabilities, table: str, name: st
 
     SQL Server no tiene cadenas de bits; ``BIT(1)`` ya salió en :func:`write`. Por encima de 8000, ``VARCHAR(MAX)``.
     """
+    if canonical.unlimited:
+        return _Decision("VARCHAR(MAX)")
     limit = caps.char_max if canonical.fixed else caps.varchar_max
     assert limit is not None
     bits = canonical.length or 1
@@ -223,6 +226,7 @@ def _bits(canonical: CanonicalType, caps: TypeCapabilities, table: str, name: st
 def _decimal(
     canonical: CanonicalType,
     column: CanonicalColumn,
+    caps: TypeCapabilities,
     options: WriterOptions,
     family: str,
     base: str,
@@ -236,10 +240,11 @@ def _decimal(
             target = options.numeric_fallback or f"NUMERIC(38,{10 if column.scale is None else column.scale})"
             warning = numeric_without_precision(table, column, target)
             return _Decision(target, warnings=[warning] if warning else [])
-        return _Decision(f"NUMERIC({precision},{10 if scale is None else scale})")
+        scale = 10 if scale is None else scale
     # Desde Oracle y MariaDB, DECIMAL y NUMERIC conservan su nombre (equivalentes en SQL Server).
     keyword = "DECIMAL" if base == "DECIMAL" else "NUMERIC"
-    return _Decision(f"{keyword}({precision or 18},{scale or 0})")
+    target, over = fit_decimal(keyword, precision or 18, scale or 0, caps, table, column)
+    return _Decision(target, warnings=[over] if over else [])
 
 
 def _datetime(canonical: CanonicalType, caps: TypeCapabilities, family: str) -> str:
@@ -254,7 +259,9 @@ def _datetime(canonical: CanonicalType, caps: TypeCapabilities, family: str) -> 
     return f"DATETIME2({caps.max_fsp if canonical.fsp is None else min(canonical.fsp, caps.max_fsp)})"
 
 
-def _oracle_number(canonical: CanonicalType, column: CanonicalColumn, options: WriterOptions, table: str) -> ColumnType:
+def _oracle_number(
+    canonical: CanonicalType, column: CanonicalColumn, caps: TypeCapabilities, options: WriterOptions, table: str
+) -> ColumnType:
     """``NUMBER`` de Oracle: entero por precisión, decimal o ``number_fallback`` sin precisión.
 
     ``NUMBER(1..4,0)`` va a ``SMALLINT``: el ``TINYINT`` de SQL Server no tiene signo (C-5 de R-0, 9.3.0).
@@ -262,16 +269,20 @@ def _oracle_number(canonical: CanonicalType, column: CanonicalColumn, options: W
     """
     precision, scale, fallback = canonical.precision, canonical.scale, options.number_fallback
     comment: str | None = None
+    warnings: list[MigrationWarning] = []
     if precision is None and scale == 0:
         target = "NUMERIC(38,0)"
     elif precision is None:
         target, comment = fallback, f"-- AVISO: NUMBER sin precisión → {fallback} (pérdida de exactitud posible)"
     elif scale is not None and scale > 0:
-        target = f"NUMERIC({precision},{scale})"
+        target, warning = fit_decimal("NUMERIC", precision, scale, caps, table, column)
+        warnings += [warning] if warning else []
     else:
-        target = next((t for limit, t in ((4, "SMALLINT"), (9, "INT"), (18, "BIGINT")) if precision <= limit), "")
-        target = target or f"NUMERIC({precision},0)"
-    warnings: list[MigrationWarning] = []
+        digits = precision - (scale or 0)  # NUMBER(4,-2) llega a 999900
+        target = next((t for limit, t in ((4, "SMALLINT"), (9, "INT"), (18, "BIGINT")) if digits <= limit), "")
+        if not target:
+            target, warning = fit_decimal("NUMERIC", precision, scale or 0, caps, table, column)
+            warnings += [warning] if warning else []
     if column.is_primary_key and precision is None:
         target, comment = "BIGINT", None
         warnings.append(

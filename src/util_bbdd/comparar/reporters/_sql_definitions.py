@@ -7,13 +7,14 @@ from __future__ import annotations
 
 import re
 
+from graphlib import CycleError, TopologicalSorter
 from typing import TYPE_CHECKING, Literal
 
 from ._base import DdlNormalizer
 from ._sql_syntax import SqlSyntax, one_line
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Iterator
+    from collections.abc import Callable, Iterable, Iterator, Sequence
 
     from util_bbdd.comparar.models import RoutineDiff, ViewDiff
 
@@ -41,6 +42,9 @@ def _or_alter(definition: str) -> str:
 
 
 _NAME = r"""(?:"[^"]*"|\[[^\]]*\]|`[^`]*`|[\w$#]++)"""
+_ANY_NAME: re.Pattern[str] = re.compile(_NAME)
+#: Lo que se lee tras ``FROM`` o ``JOIN``: seguro que es una tabla o una vista, no una columna o un alias.
+_READ: re.Pattern[str] = re.compile(rf"\b(?:FROM|JOIN)[\s(]+(?:ONLY\s+)?((?:{_NAME}\s*\.\s*)*{_NAME})", re.IGNORECASE)
 #: También los nombres sin paréntesis detrás: si no, las comillas de cierre de uno abrirían el siguiente.
 _CALL: re.Pattern[str] = re.compile(rf"({_NAME})\s*(\()?")
 #: Fuera de SQL Server y SQLite, los corchetes no citan nombres: ``ARRAY[f(x)]`` de PostgreSQL llama a ``f``.
@@ -59,6 +63,18 @@ def _calls(sql: str, engine: str) -> set[str]:
     if engine not in ("sqlserver", "sqlite"):  # también los dos si no se sabe el motor (``generic`` o un diff guardado)
         found += _CALL_NO_BRACKETS.findall(code)
     return {name.strip('"`[]').lower() for name, paren in found if paren}
+
+
+def _in_cycles(uses: dict[int, set[int]]) -> set[int]:
+    """Los nodos que se usan a sí mismos a través de otros."""
+    cyclic: set[int] = set()
+    while True:
+        try:
+            TopologicalSorter({i: used - cyclic for i, used in uses.items() if i not in cyclic}).prepare()
+        except CycleError as error:
+            cyclic.update(error.args[1])
+        else:
+            return cyclic
 
 
 class DefinitionSql:
@@ -93,7 +109,59 @@ class DefinitionSql:
         header = replace.get(self._sql.dialect, "CREATE OR REPLACE VIEW") if or_replace else "CREATE VIEW"
         return f"{header} {self._sql.quote(view_name)}{f' {columns}' if columns else ''} AS\n{body}"
 
-    def render_view_diffs(self, view_diffs: tuple[ViewDiff, ...]) -> list[str]:
+    def split_views(self, view_diffs: Sequence[ViewDiff]) -> tuple[list[ViewDiff], list[ViewDiff]]:
+        """``(las que se eliminan antes que las tablas, el resto)``, cada grupo en orden de dependencia (10.8.0).
+
+        Se elimina antes la que usa a otra y se crea antes la que otra usa. Una vista eliminada que usa la versión actual de
+        otra modificada espera a que esa cambie.
+        """
+        removed = [vd for vd in view_diffs if vd.status == "removed"]
+        kept = [vd for vd in view_diffs if vd.status != "removed"]
+        target_uses = self._uses(view_diffs, lambda vd: vd.target_definition)
+        waiting = {i for vd in kept for i in target_uses[id(vd)]}
+        for vd in self._dependent_first(removed, target_uses):
+            if id(vd) in waiting:
+                waiting |= target_uses[id(vd)]
+        ordered = self._dependent_first(removed, target_uses)
+        source_uses = self._uses(kept, lambda vd: vd.source_definition)
+        first = [vd for vd in ordered if id(vd) not in waiting]
+        return first, [
+            *reversed(self._dependent_first(kept[::-1], source_uses)),
+            *(vd for vd in ordered if id(vd) in waiting),
+        ]
+
+    def _uses(self, views: Sequence[ViewDiff], text: Callable[[ViewDiff], str]) -> dict[int, set[int]]:
+        """Por vista (``id``), las otras de ``views`` que nombra su definición, sin contar literales ni comentarios."""
+        names = {vd.view_name.lower(): id(vd) for vd in views}
+
+        def uses(pick: Callable[[str], list[str]]) -> dict[int, set[int]]:
+            result: dict[int, set[int]] = {}
+            for vd in views:
+                code = DdlNormalizer.blank(text(vd), self._src.engine)
+                found = {name.strip('"`[]').lower() for name in pick(code)}
+                result[id(vd)] = {names[name] for name in found & names.keys()} - {id(vd)}
+            return result
+
+        named = uses(_ANY_NAME.findall)
+        # Entre vistas no hay ciclos: una columna o un alias se llama como otra vista. En las del ciclo cuenta solo lo que
+        # se lee seguro
+        cyclic = _in_cycles(named)
+        read = uses(lambda code: [_ANY_NAME.findall(r)[-1] for r in _READ.findall(code)]) if cyclic else {}
+        return {i: (used - cyclic) | read[i] if i in cyclic else used for i, used in named.items()}
+
+    @staticmethod
+    def _dependent_first(views: Sequence[ViewDiff], uses: dict[int, set[int]]) -> list[ViewDiff]:
+        """Cada vista antes que las que usa."""
+        pending = list(views)
+        ordered: list[ViewDiff] = []
+        while pending:
+            used = {i for vd in pending for i in uses[id(vd)]}
+            ready = [vd for vd in pending if id(vd) not in used] or pending  # un ciclo solo puede ser un falso uso
+            ordered += ready
+            pending = [vd for vd in pending if vd not in ready]
+        return ordered
+
+    def render_view_diffs(self, view_diffs: Sequence[ViewDiff]) -> list[str]:
         lines: list[str] = []
         for vd in view_diffs:
             lines.extend(self._usable(vd.view_name, vd.source_definition, self._render_single_view_diff(vd)))

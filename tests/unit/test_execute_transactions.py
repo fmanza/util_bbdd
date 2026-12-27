@@ -11,6 +11,7 @@ import logging
 import sqlite3
 import time
 
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -312,6 +313,18 @@ def test_read_only_does_not_commit(mode: str) -> None:
     assert conn.calls[-1] == "rollback"
 
 
+@both
+def test_read_only_without_a_result_set_reads_no_rows(mode: str) -> None:
+    class _NoRows(FakeConnection):
+        in_transaction = False
+
+        def fetch(self) -> list[Any]:
+            raise RuntimeError("the last operation didn't produce records")
+
+    _NoRows.__module__ = "psycopg"
+    assert run(_NoRows(), mode, "SET x = 1", read_only=True, db_type="postgresql") == []
+
+
 def test_a_statement_is_not_saved_twice_when_mariadb_repeats_it() -> None:
     """Si las filas no se pueden decodificar, la consulta se repite con otro cursor: antes hay que deshacer la primera."""
 
@@ -509,6 +522,23 @@ async def test_a_read_does_not_close_the_transaction_of_another_task(database: P
         await reads
         await manager.execute_custom_many("ROLLBACK")
     assert _saved(database) == 0
+
+
+def test_threads_sharing_a_connection_save_one_at_a_time(tmp_path: Path) -> None:
+    """Sin pool, cada llamada confirma lo suyo antes de ceder el turno: el error de un hilo no deshace lo de otro."""
+    path = tmp_path / "a.db"
+    with SyncDatabaseManager("sqlite", {"database": str(path), "isolation_level": ""}, use_pool=False) as manager:
+        manager.execute_custom_many("CREATE TABLE t (a INTEGER UNIQUE)")
+        manager.execute_custom_many("INSERT INTO t VALUES (-1)")
+
+        def work(number: int) -> None:
+            manager.execute_custom_many(f"INSERT INTO t VALUES ({number})")
+            with pytest.raises(DatabaseOperationError):
+                manager.execute_custom_many("INSERT INTO t VALUES (-1)")
+
+        with ThreadPoolExecutor(8) as threads:
+            list(threads.map(work, range(80)))
+        assert _saved(path) == 81
 
 
 @both

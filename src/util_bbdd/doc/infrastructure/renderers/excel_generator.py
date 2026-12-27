@@ -34,6 +34,9 @@ from .shared.generator_shared import (
 from .shared.print_config_manager import PrintConfigManager
 from .shared.table_progress import TableProgress
 
+#: Caracteres que admite una celda de Excel.
+_MAX_CELL_CHARS: int = 32_767
+
 
 class ExcelGenerator:
     """Clase para generar documentación en formato Excel"""
@@ -474,7 +477,13 @@ class ExcelGenerator:
             data_provider=data_provider,
         )
 
-        return [routine_name, routine_type.title(), routine_comment, routine_ddl, parameters_text]
+        return [
+            routine_name,
+            routine_type.title(),
+            routine_comment,
+            self._cell_ddl(routine_name, routine_ddl),
+            parameters_text,
+        ]
 
     def _get_routine_parameters_text(
         self, routine_name: str, routine_type: str, data_provider: DocumentationManagerPort
@@ -627,7 +636,7 @@ class ExcelGenerator:
             ws[f"A{fila}"] = "DDL"
             ws[f"A{fila}"].font = Font(bold=True)
             fila += 1
-            ws[f"A{fila}"] = text_ddl
+            ws[f"A{fila}"] = self._cell_ddl(routine_name, text_ddl)
             fila += 2
         except DatabaseException:
             ws[f"A{fila}"] = f"⚠️ {self._tr.t('doc.error.routine_ddl')}"
@@ -757,8 +766,18 @@ class ExcelGenerator:
                 text_ddl = data_provider.get_ddl(tabla) or ""
             except DatabaseException as error:  # el documento sigue y dice qué falta (DOC-7)
                 text_ddl = f"⚠️ {self._tr.t('doc.error.table_ddl', error=sanitize_error_message(error))}"
-        ws[f"A{fila}"] = text_ddl
+        ws[f"A{fila}"] = self._cell_ddl(tabla, text_ddl)
         return fila + 2
+
+    def _cell_ddl(self, name: str, ddl: str) -> str:
+        """``ddl``, con un aviso delante si no cabe en una celda: ``openpyxl`` lo corta sin decirlo (10.8.0)."""
+        if len(ddl) <= _MAX_CELL_CHARS:
+            return ddl
+        self.logger.warning(
+            "El DDL de %s tiene %s caracteres y Excel admite %s por celda", name, len(ddl), _MAX_CELL_CHARS
+        )
+        notice = self._tr.t("doc.excel.ddl_truncated", total=len(ddl), limit=_MAX_CELL_CHARS)
+        return f"⚠️ {notice}\n{ddl}"[:_MAX_CELL_CHARS]
 
     def _add_columns_section(
         self,
@@ -947,7 +966,7 @@ class ExcelGenerator:
             row = self._add_engine_conditions_block(ws, row, section.title, list(section.headers), rows, prefix) + 1
         for title, code in section.code:
             ws.cell(row=row, column=1, value=title).font = Font(bold=True)
-            ws.cell(row=row + 1, column=1, value=code)
+            ws.cell(row=row + 1, column=1, value=self._cell_ddl(title, code))
             row += 3
 
     def _add_engine_conditions_block(

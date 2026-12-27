@@ -172,9 +172,12 @@ Lo que `analysis/` exige de `db_manager`; se importa de `util_bbdd.analysis`. `a
 
 - Métodos `generate_*` → `Path` o `list[Path]` de archivos creados en disco (`pipe_*` + escritura). Los nombres
   `graphviz_ext_<tabla>…` usan el nombre de tabla saneado (minúsculas, alfanuméricos y guiones): un nombre con `/` o
-  `..` no escribe fuera de `output_dir`.
+  `..` no escribe fuera de `output_dir`. Si dos tablas dan el mismo nombre (`users` y `_users`), las dos llevan un sufijo fijo
+  (`graphviz_ext_users-7dfb4cf6.svg`; 10.8.0). Igual con `matplotlib_<tabla>…`.
 - Métodos `pipe_*` → `bytes` del formato solicitado, sin escribir en disco.
-- `build_graph_document` → `GraphDocument` agnóstico al renderer (modelo intermedio reutilizable).
+- `build_graph_document` → `GraphDocument` agnóstico al renderer (modelo intermedio reutilizable). Desde 10.8.0:
+    - una tabla de otro schema se llama `archivo.clientes`, también en `TableRelation`;
+    - la tabla central se puede pedir con otras mayúsculas; `root_table` lleva el nombre real.
 - `render_er` → `MermaidErResult`: texto `erDiagram` por bloque, sin escribir en disco; sin relaciones, `blocks=()`.
 - `analyze_table_relations` → `list[TableRelation]` (dataclasses frozen).
 

@@ -259,9 +259,22 @@ planner = MigrationPlanner("mariadb", "oracle", column_overrides={"PEDIDOS.BAJA"
   | `BIT(n > 1)` de PostgreSQL | `CHAR(n)`; por encima de 8000, `VARCHAR(MAX)` | `CHAR(n)`; por encima de 2000, `VARCHAR2`/`CLOB` | `BIT(n)` hasta 64; por encima, `CHAR(n)`/`VARCHAR(n)` | — |
   | `BIT VARYING(n)` de PostgreSQL | `VARCHAR(n)`; por encima de 8000, `VARCHAR(MAX)` | `VARCHAR2(n)`; por encima del límite, `CLOB` | `VARCHAR(n)`; si no cabe con el `charset`, `LONGTEXT` | — |
 
+  `BIT VARYING` sin longitud pasa a texto sin límite: `VARCHAR(MAX)`, `CLOB` o `LONGTEXT` (10.8.0; antes, `VARCHAR(1)`).
   Hasta 9.2.x, `BIT(n > 1)` iba a SQL Server como `BIT` y perdía los bits. `BIT(n > 1)` de MariaDB iba a Oracle como
   `RAW`, y `BIT VARYING` iba a `VARBINARY` en SQL Server y MariaDB. El volcado de esos casos fallaba.
   Hacia Oracle, `BIT(1)` admite otro tipo con `type_overrides` o `column_overrides` (elecciones de tipo, 9.3.0).
+- **Decimales por encima del máximo del destino (10.8.0)**: se ajustan con un aviso `WARNING`, conservando primero las cifras
+  enteras. `DECIMAL(65,30)` de MySQL pasa a `NUMBER(38,3)` en Oracle. Para repartir las cifras de otra forma, cambia el tipo en
+  el script.
+
+  | Destino | Cifras en total | Decimales |
+  |---|---|---|
+  | Oracle, SQL Server | 38 | 38 en SQL Server |
+  | MariaDB | 65 | 38 |
+  | MySQL | 65 | 30 |
+
+  Un `NUMBER(5,10)` o un `NUMBER(4,-2)` de Oracle, con más decimales que cifras o con decimales negativos, toma el tipo que guarda
+  todos sus valores: `NUMERIC(10,10)` e `INT` en SQL Server.
 - **Otros cambios de tipo por defecto en 9.3.0**:
 
   | Par | Origen | Hasta 9.2.x | Desde 9.3.0 | Motivo |
@@ -328,6 +341,8 @@ plan.frontier   # tablas de fuera unidas por FK a las del plan: ['AUX_PAIS', ...
   tabla no existe. Lo detecta el modo seco (`plan.validate_views(target)` o `plan.check_target(target, validate_views=True)`).
 - Si no casa ninguna tabla ni vista, `plan()` lanza `ValueError`.
 - `to_dict()`/`from_dict()` conservan el filtro (`plan.table_filter`) y la frontera (`plan.frontier`).
+- Los nombres solo se hacen únicos dentro de cada plan. Si divides el schema en varios y dos tablas de planes distintos tienen una FK con
+  el mismo nombre, fuera de PostgreSQL la segunda falla al crearse: ponlas en el mismo plan.
 
 **Qué se adapta además de los tipos (9.7.0).** Lo que el destino admite se traduce; lo demás se avisa (§4), nunca se
 pierde en silencio:
@@ -338,6 +353,8 @@ pierde en silencio:
 | Orden `DESC` | Todos | — |
 | Clave `UNIQUE` a la que apunta una FK del plan (10.7.0) | Todos: dentro del `CREATE TABLE`, sin `DESC`. En SQL Server, si tiene columnas `INCLUDE`, además se crea su índice | — |
 | Índice que empieza por la columna `AUTO_INCREMENT` (10.7.0) | MySQL y MariaDB: dentro del `CREATE TABLE`, que no se crea sin él | Se añade una clave sobre esa columna |
+| Nombre de FK repetido en dos tablas (10.8.0) | PostgreSQL | En los demás, la segunda pasa a llamarse `<tabla>_<nombre>`, con el aviso `FK_RENAMED` |
+| `DEFAULT` con la fecha y hora actuales en una columna `DATE` (10.8.0) | Oracle: `TRUNC(SYSDATE)`, para no guardar la hora. MySQL: `(CURRENT_DATE)` | — |
 | Columnas `INCLUDE` | PostgreSQL y SQL Server | Se quitan |
 | Índice `FULLTEXT`, `GIN`, `BITMAP`… o con prefijo (`c(10)`) | — | Índice normal sobre la columna entera |
 | Inicio e incremento del autoincremental | Todos; MySQL y MariaDB, solo el inicio | Incremento 1 |
@@ -451,6 +468,9 @@ if resultado.failures:
     hecho = plan.undo(target, resultado.applied_positions)
 ```
 
+Si cancelas `undo` a medias, vuelve a poner las claves que había quitado a las tablas que siguen (10.8.0). El resultado, en
+`error.result`, lleva `interrupted=True` y `complete=False`; la clave que no se pudo reponer sale en `kept`, con el motivo.
+
 Una tabla que se queda conserva sus claves. Solo pierde una si la tabla a la que apuntaba ya se ha borrado, y `detail` lo dice.
 
 Límites:
@@ -535,11 +555,13 @@ Al reescribir, cada vista:
   `LIMIT`/`TOP`/`FETCH FIRST` (en el top-N con subconsulta ordenada, el límite va dentro de la subconsulta); `ILIKE`
   en `LOWER(...) LIKE LOWER(...)` hacia SQL Server; los agregados de texto (`GROUP_CONCAT`, `LISTAGG`) en
   `STRING_AGG` con el valor convertido a texto hacia PostgreSQL; los nombres de columna declarados en la cabecera de
-  una vista de SQL Server (`CREATE VIEW v (a, b) AS ...`) en alias; las jerarquías simples de Oracle (`START WITH` +
+  la vista (`CREATE VIEW v (a, b) AS ...`) en alias, venga del motor que venga (10.8.0; antes, solo de SQL Server); las jerarquías simples de Oracle (`START WITH` +
   `CONNECT BY PRIOR a = b`, con `AND LEVEL <= n` opcional, `LEVEL`, `SYS_CONNECT_BY_PATH`, `CONNECT_BY_ROOT` y
   `CONNECT_BY_ISLEAF`; `NOCYCLE` y `CONNECT_BY_ISCYCLE` hacia los cuatro destinos; `ORDER SIBLINGS BY` por columnas
   de la tabla, sin el orden en SQL Server) y el generador `FROM dual CONNECT BY LEVEL <= n` en una CTE
   recursiva, con un aviso `WARNING` «VIEW (jerarquía)» sobre el límite de recursión del destino y los ciclos;
+- pone entre comillas los nombres que son palabras reservadas del destino, como `"Order"` (10.8.0). En Oracle quedan en
+  mayúsculas y en PostgreSQL en minúsculas, como los demás;
 - lleva un aviso `INFO` de revisión y, si el origen o el destino es Oracle, un `WARNING` de semántica: en Oracle la
   cadena vacía es `NULL` y `||` ignora los `NULL`.
 
@@ -616,6 +638,7 @@ Cada aviso (`MigrationWarning`) indica **qué** es con `category` y, cuando trat
 | `AUTO_INCREMENT_NO_SEQUENCE` | `AUTO_INCREMENT` | Oracle destino sin `SEQUENCE`/`TRIGGER` para el autoincremental |
 | `FK_DEFERRED` | `FOREIGN_KEY` | FK de un ciclo, añadida con `ALTER TABLE` al final |
 | `FK_OUTSIDE_FILTER` | `FOREIGN_KEY` | FK hacia una tabla que `table_filter` deja fuera del plan, añadida con `ALTER TABLE` al final; la tabla debe existir en el destino (`target_type` = esa tabla, 5.9.0) |
+| `FK_RENAMED` | `FOREIGN_KEY` | FK con otro nombre, porque en el destino ya lo usa otra restricción (`WARNING`, 10.8.0). `target_type` es el nombre nuevo |
 | `FK_ON_UPDATE_IGNORED` | `FOREIGN_KEY` | `ON UPDATE` sin equivalente en Oracle |
 | `FK_TYPE_ALIGNED` | `FOREIGN_KEY` | La columna FK toma el tipo destino de la columna que referencia (`INFO`, 4.3.0) |
 | `FK_TYPE_UNRESOLVED` | `FOREIGN_KEY` | La columna FK no puede tomar ese tipo: referenciada inexistente u omitida, o dos FK hacia tipos distintos (`ERROR`, 4.3.0) |

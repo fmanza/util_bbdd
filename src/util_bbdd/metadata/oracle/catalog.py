@@ -16,6 +16,7 @@ identity (se usaban secuencia + trigger): :class:`Oracle11Catalog` lee las colum
 
 from __future__ import annotations
 
+import logging
 import re
 
 from collections.abc import Sequence
@@ -39,6 +40,8 @@ from ..model import (
     UniqueMeta,
     ViewMeta,
 )
+
+logger: logging.Logger = logging.getLogger(__name__)
 
 _NO_ACTION = "NO ACTION"
 # Columna de filtro por tabla de las consultas sobre all_constraints (alias con).
@@ -67,14 +70,16 @@ _SQL: dict[Kind, tuple[str, str | None]] = {
     Kind.COLUMNS: (
         "SELECT c.table_name, c.column_name, c.column_id, c.data_type, c.data_length, c.char_length, c.char_used, "
         "c.data_precision, c.data_scale, c.nullable, c.data_default, cc.comments, c.virtual_column, "
-        "ic.generation_type "
+        "ic.generation_type, c.hidden_column "
         "FROM all_tab_cols c "
         "LEFT JOIN all_col_comments cc "
         "ON cc.owner = c.owner AND cc.table_name = c.table_name AND cc.column_name = c.column_name "
         "LEFT JOIN all_tab_identity_cols ic "
         "ON ic.owner = c.owner AND ic.table_name = c.table_name AND ic.column_name = c.column_name "
-        "WHERE c.owner = :schema AND c.hidden_column = 'NO' AND c.table_name NOT LIKE 'BIN$%'{filter} "
-        "ORDER BY c.table_name, c.column_id",
+        # Las INVISIBLE son ocultas creadas por el usuario; las demás ocultas son internas. No tienen column_id (10.8.0)
+        "WHERE c.owner = :schema AND (c.hidden_column = 'NO' OR c.user_generated = 'YES') "
+        "AND c.table_name NOT LIKE 'BIN$%'{filter} "
+        "ORDER BY c.table_name, c.column_id NULLS LAST, c.internal_column_id",
         "c.table_name",
     ),
     Kind.PRIMARY_KEYS: (
@@ -104,8 +109,9 @@ _SQL: dict[Kind, tuple[str, str | None]] = {
         "con.delete_rule, cc.position "
         "FROM all_constraints con "
         "JOIN all_cons_columns cc ON cc.owner = con.owner AND cc.constraint_name = con.constraint_name "
-        "JOIN all_constraints rcon ON rcon.owner = con.r_owner AND rcon.constraint_name = con.r_constraint_name "
-        "JOIN all_cons_columns rcc ON rcc.owner = rcon.owner AND rcc.constraint_name = rcon.constraint_name "
+        # LEFT: una FK hacia una tabla que el usuario no ve también sale, para poder avisar (10.8.0)
+        "LEFT JOIN all_constraints rcon ON rcon.owner = con.r_owner AND rcon.constraint_name = con.r_constraint_name "
+        "LEFT JOIN all_cons_columns rcc ON rcc.owner = rcon.owner AND rcc.constraint_name = rcon.constraint_name "
         "AND rcc.position = cc.position "
         "WHERE con.owner = :schema AND con.constraint_type = 'R' AND con.table_name NOT LIKE 'BIN$%'{filter} "
         "ORDER BY con.table_name, con.constraint_name, cc.position",
@@ -240,6 +246,11 @@ def _grouped(rows: Sequence[Sequence[Any]]) -> dict[tuple[str, str], list[Sequen
     return groups
 
 
+def _next_ordinal(columns: Sequence[ColumnMeta], table: str) -> int:
+    """Posición de una columna ``INVISIBLE``, que Oracle no numera: tras las anteriores de su tabla."""
+    return columns[-1].ordinal + 1 if columns and columns[-1].table == table else 1
+
+
 class OracleCatalog(SchemaObjectsParser):
     """:class:`~util_bbdd.metadata.contracts.VersionedCatalogDialect` de Oracle (12c+; 11g con :class:`Oracle11Catalog`)."""
 
@@ -302,8 +313,9 @@ class OracleCatalog(SchemaObjectsParser):
 
     @staticmethod
     def _parse_columns(rows: Sequence[Sequence[Any]], schema: str) -> list[ColumnMeta]:
-        out = []
+        out: list[ColumnMeta] = []
         for r in rows:
+            invisible = len(r) > 14 and str(r[14]) == "YES"
             data_type = str(r[3])
             precision, scale = _int(r[7]), _int(r[8])
             virtual = str(r[12] or "") == "YES"
@@ -312,7 +324,7 @@ class OracleCatalog(SchemaObjectsParser):
                 ColumnMeta(
                     table=str(r[0]),
                     name=str(r[1]),
-                    ordinal=int(r[2]),
+                    ordinal=int(r[2]) if r[2] is not None else _next_ordinal(out, str(r[0])),
                     data_type=_data_type(data_type, _int(r[4]), _int(r[5]), _text(r[6]), precision, scale),
                     base_type=_MODIFIERS.sub("", data_type),
                     nullable=str(r[9]) == "Y",
@@ -323,6 +335,7 @@ class OracleCatalog(SchemaObjectsParser):
                     comment=_text(r[11]),
                     identity=_IDENTITY.get(str(r[13] or "").replace(" ON NULL", "")),
                     generated=default if virtual else None,
+                    extra="INVISIBLE" if invisible else None,
                 )
             )
         return out
@@ -346,6 +359,15 @@ class OracleCatalog(SchemaObjectsParser):
 
     @staticmethod
     def _parse_foreign_keys(rows: Sequence[Sequence[Any]], schema: str) -> list[ForeignKeyMeta]:
+        groups = _grouped(rows)
+        hidden = [f"{t}.{n}" for (t, n), g in groups.items() if g[0][4] is None]
+        if hidden:
+            logger.warning(
+                "%d claves foráneas de %s apuntan a tablas que el usuario no puede ver y no se leen: %s",
+                len(hidden),
+                schema,
+                ", ".join(hidden[:10]) + ("…" if len(hidden) > 10 else ""),
+            )
         return [
             ForeignKeyMeta(
                 table=t,
@@ -357,7 +379,8 @@ class OracleCatalog(SchemaObjectsParser):
                 on_delete=str(g[0][6]) if g[0][6] else _NO_ACTION,
                 on_update=_NO_ACTION,  # Oracle no tiene ON UPDATE
             )
-            for (t, n), g in _grouped(rows).items()
+            for (t, n), g in groups.items()
+            if g[0][4] is not None
         ]
 
     @staticmethod

@@ -10,9 +10,11 @@ from __future__ import annotations
 import asyncio
 import logging
 import sys
+import threading
 import time
 
 from collections.abc import Awaitable, Callable, Mapping
+from contextlib import nullcontext
 from typing import Any, cast
 
 from util_bbdd._core.exceptions import InvalidArgumentError
@@ -227,6 +229,7 @@ class ManagerCatalogExecutor:
         releaser: La devuelve al pool (o no hace nada con la conexión única).
         max_retries: Número máximo de reintentos en caso de SystemError. Default: 2 (sin fallback).
         charset_mode: ``catalog_charset_mode`` de MariaDB/MySQL (``auto`` | ``native`` | ``convert``); el resto lo ignora.
+        connection_turn: Cerrojo de la conexión única del manager, el mismo que usan sus consultas (10.8.0).
     """
 
     def __init__(
@@ -237,11 +240,13 @@ class ManagerCatalogExecutor:
         connection_params: dict[str, Any] | None = None,
         *,
         charset_mode: str = "auto",
+        connection_turn: threading.RLock | None = None,
     ) -> None:
         self._provider = provider
         self._releaser = releaser
         self._max_retries = max_retries
         self._charset_mode = charset_mode
+        self._connection_turn = connection_turn
         #: Estrategia de charset y su diagnóstico, que valen para todas las conexiones del manager.
         self._charset: tuple[str, CharsetDiagnosis | None] | None = None
         # connection_params is accepted for backward compatibility but not used (no fallback strategy)
@@ -280,6 +285,10 @@ class ManagerCatalogExecutor:
         Raises:
             MetadataError: Si falla tras agotar reintentos o si ocurre otro error.
         """
+        with self._connection_turn or nullcontext():
+            return self._fetch_with_retries(sql, params)
+
+    def _fetch_with_retries(self, sql: str, params: Mapping[str, Any]) -> list[tuple[Any, ...]]:
         total_attempts = self._max_retries + 1  # 1 initial attempt + max_retries retries
         for attempt in range(total_attempts):
             connection = self._provider()

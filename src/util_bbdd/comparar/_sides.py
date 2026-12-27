@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any, Self
 from sqlalchemy.engine import Engine
 from sqlalchemy.pool import QueuePool
 
+from .._core.names import by_any_case
 from ..metadata.model import Kind
 from ..metadata.visibility import COMPLETE, SchemaVisibility
 from ._columns import engine_name, unqualify
@@ -79,26 +80,27 @@ class Side:
         return self.details is not None and kind in self.details.loaded
 
     def columns(self, table: str) -> dict[str, ColumnMeta]:
-        """Columnas del catálogo de ``table`` por nombre en minúsculas."""
+        """Columnas del catálogo de ``table``; se buscan con ``named``."""
         if self.details is None or not self.has(Kind.COLUMNS):
             return {}
-        return {c.name.lower(): c for c in self.details.columns(table)}
+        return by_any_case(self.details.columns(table), lambda c: c.name)
 
     def indexes(self, table: str) -> dict[str, IndexMeta]:
-        """Índices del catálogo de ``table`` por nombre en minúsculas."""
+        """Índices del catálogo de ``table``; se buscan con ``named``."""
         if self.details is None or not self.has(Kind.INDEXES):
             return {}
-        return {i.name.lower(): i for i in self.details.indexes(table)}
+        return by_any_case(self.details.indexes(table), lambda i: i.name)
 
     def all_indexes(self, table: str, reflected: Iterable[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
         """Los índices del ``Inspector`` más los que omite: SQLAlchemy se salta los de expresión de SQLite."""
         found = list(reflected)
         names = {str(i.get("name") or "").lower() for i in found}
-        found += [
-            {"name": meta.name, "unique": meta.unique, "column_names": [None]}
-            for name, meta in self.indexes(table).items()
-            if self.engine == "sqlite" and name not in names
-        ]
+        if self.engine == "sqlite" and self.details is not None and self.has(Kind.INDEXES):
+            found += [
+                {"name": meta.name, "unique": meta.unique, "column_names": [None]}
+                for meta in self.details.indexes(table)
+                if meta.name.lower() not in names
+            ]
         return found
 
     def checks(self, table: str) -> tuple[CheckMeta, ...]:

@@ -39,6 +39,7 @@ from .charset import (
     validate_text_name,
     validate_text_options,
 )
+from .emitters._index_names import unique_foreign_key_names
 from .emitters.mariadb import MariaDBDDLEmitter
 from .emitters.mysql import MySQLDDLEmitter
 from .emitters.oracle import _VALID_ORACLE_IDENTITY_MODES, OracleDDLEmitter, OracleIdentityMode
@@ -606,6 +607,7 @@ class MigrationPlanner:
         if self._view_strategy == "passthrough" or not raw_views:
             return list(transformer.transform_views([v for v, keep in zip(raw_views, kept, strict=True) if keep]))
 
+        from .views._nodes import source_column_type
         from .views.transpiler import ViewTranspileContext, transpile_views
 
         max_length: int = getattr(transformer, "MAX_IDENTIFIER_LENGTH", 128)  # sin int(): conserva ByteLimit (A6)
@@ -644,7 +646,11 @@ class MigrationPlanner:
         column_types: dict[str, dict[str, str]] = {}
         integer_columns: dict[str, frozenset[str]] = {}
         for raw_table, new_table in zip(raw_tables, transformed, strict=True):
-            column_types[raw_table.name] = {col.name: col.source_type for col in raw_table.columns if col.source_type}
+            column_types[raw_table.name] = {
+                col.name: source_column_type(col.source_type, col.char_length, col.precision)
+                for col in raw_table.columns
+                if col.source_type
+            }
             integer_columns[raw_table.name] = frozenset(col.name for col in raw_table.columns if col.scale == 0)
             for raw_col, new_col in zip(raw_table.columns, new_table.columns, strict=True):
                 key = raw_col.name.lower()
@@ -695,6 +701,8 @@ class MigrationPlanner:
         # reescriben con los nombres y tipos de todo el schema, como sin filtro. De las vistas que quedan fuera solo se
         # usa el nombre (M-1, 9.7.0).
         transformed = transformer.transform(raw_tables)
+        planned = selection.tables(raw_tables, transformed) if selection is not None else transformed
+        unique_foreign_key_names(planned, self._target_engine, getattr(transformer, "MAX_IDENTIFIER_LENGTH", 128))
         self._apply_type_overrides(raw_tables, transformed, schema)
         # G28 (util_bbdd_web): la FK con el tipo destino de la columna referenciada, o ERROR si no se puede.
         align_fk_types(transformed)

@@ -8,6 +8,7 @@ from collections.abc import Awaitable, Callable, Iterator
 from contextlib import contextmanager
 from typing import Any
 
+from .._core.async_cleanup import run_to_completion
 from .._core.exceptions import DatabaseOperationError
 from ..async_utils import maybe_await
 from ..connection.close import AsyncCloseMode, run_close_operation_sync
@@ -274,6 +275,10 @@ async def release_async_connection(*, pool_connection: Any, connection: Any) -> 
     await maybe_await(pool_connection.release(connection))
 
 
+async def _close(action: Callable[[], Any]) -> None:
+    await maybe_await(action())
+
+
 async def close_async_resources(
     *,
     pool_connection: Any,
@@ -305,14 +310,15 @@ async def close_async_resources(
 
     if pool_connection is not None:
         try:
-            await maybe_await(pool_connection.close(mode=close_mode))
+            # Hasta el final aunque se cancele: el pool ya consta como cerrado y un segundo close() no haría nada
+            await run_to_completion(_close(lambda: pool_connection.close(mode=close_mode)))
         except Exception as error:
             close_errors.append(error)
             active_logger.error(f"[{db_type}] Error cerrando pool: {error}", exc_info=True)
 
     if connection is not None and hasattr(connection, "close"):
         try:
-            await maybe_await(connection.close())
+            await run_to_completion(_close(connection.close))
         except Exception as error:
             close_errors.append(error)
             active_logger.error(f"[{db_type}] Error cerrando conexión: {error}", exc_info=True)

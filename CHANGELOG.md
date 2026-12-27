@@ -35,7 +35,130 @@ certificados TLS que no se usarían dan error.
 - Si falla la confirmación, por ejemplo por una clave foránea aplazada, se lanza `DatabaseOperationError`.
 - Los Engine de SQLite, sync y async, activan `PRAGMA foreign_keys`, como los managers. `dump` las apaga para cargar y las enciende al terminar.
 
-## [Unreleased]
+## [10.8.0] - 2026-12-27
+
+MINOR. Corrige fallos en la lectura del catálogo, las consultas con parámetros, `bulk`, `dump`, `comparar`, la
+documentación, los grafos y `migrate`. **Si has migrado vistas con una versión anterior, compáralas con el origen**: algunas funciones, textos
+y booleanos daban otros datos sin avisar. Sin cambios incompatibles en la API.
+
+### Cambios de comportamiento
+
+- **Columnas `INVISIBLE` de Oracle 12c o posterior**: ya se leen. Aparecen en `snapshot.columns()` (con `extra="INVISIBLE"` y después de las
+  visibles), en la documentación, en `comparar` y en `migrate`, que las crea visibles. `dump` las copia si el destino las tiene, y
+  `BulkCrud` las admite en el `DataFrame`, sin exigirlas.
+- **Huellas guardadas**: la fórmula no cambia, pero una huella hecha con una versión anterior puede dejar de coincidir si la tabla tiene columnas
+  `INVISIBLE` en Oracle. `BulkPreview.fingerprint()` cambia siempre en esas tablas; `DumpPlan.fingerprint()`, solo si la columna está en
+  un único lado. Solución: repite la vista previa.
+- **Claves foráneas de PostgreSQL hacia una tabla particionada**: se lee una, no una más por partición. Las huellas de `migrate` y los
+  informes de esas tablas cambian.
+- **Recuento de triggers y eventos en MySQL y MariaDB**: `object_counts()` da `None`, y la documentación «desconocido», si el usuario no
+  tiene el privilegio `TRIGGER` o `EVENT` en toda la base. Antes daba `0` o una parte.
+- **`execute_custom_*` y `execute_query_*` con un `INSERT` en PostgreSQL y MariaDB (sync)**: ya no dan error; devuelven `[]` o `None`, como en los
+  demás motores. **El cambio sigue sin guardarse si no haces `commit()`**. Un aviso nuevo en el log lo dice, en todos los motores donde se pierde.
+  Ver [Transacciones y confirmación](docs/api/query_execution.md#transacciones-y-confirmacion).
+- **`SyncDatabaseManager` sin poder abrir el pool**: lanza `PoolOpeningError`, que es a la vez `ConnectionError` y `DatabaseConfigurationError`. El
+  código que captura cualquiera de las dos sigue funcionando, y el código del error no cambia.
+- **Varios hilos con una sola conexión** (`use_pool=False` o SQLite, sync): las consultas y las lecturas de metadatos van de una en una. La espera
+  cuenta en `timeout`.
+- **`dump` con un error no previsto en una tabla** (un número que el driver no admite, por ejemplo): esa tabla queda en `error` y el volcado sigue.
+  Antes se detenía sin resultado y con el destino ya vaciado. La cancelación y la falta de memoria lo siguen deteniendo.
+- **`dump` con el mismo pool en origen y destino**: cada tabla usa dos conexiones, así que se cargan a la vez la mitad. Antes se agotaba el pool y
+  las tablas quedaban en `error`. Con una sola conexión falla con `DUMP_POOL_TOO_SMALL` antes de tocar el destino.
+- **`dump`, claves foráneas a otro schema**: ya no se confunden con la tabla del mismo nombre del schema que se vuelca. Pueden cambiar el orden de
+  carga, los ciclos y, con ellos, `DumpPlan.fingerprint()`; `outside_references` lleva el schema (`archivo.clientes`).
+- **`TableDumpResult.skipped_columns`** incluye las columnas que omiten `unsupported_columns="skip"` y `bfile_mode="skip"`, y el informe Excel lo dice.
+- **Carga paralela con `disable_constraints`**: si alguna constraint no se puede reactivar, se lanza `ParallelLoadError`, con el resultado en
+  `result` y el error del motor en `__cause__`. Antes salía el error del motor, sin el resultado ni la auditoría.
+- **`comparar`, nombres que solo cambian en mayúsculas**: cada objeto se compara con el de su mismo nombre exacto, y solo si no lo hay, con el
+  que cambia en mayúsculas. Si no se sabe cuál es, no se compara y sale una nota `NAME_CASE_COLLISION`, también en columnas, índices,
+  claves, vistas y rutinas. Antes se perdía uno sin decirlo.
+- **Grafos, claves foráneas a otro schema**: la tabla referenciada se llama `archivo.clientes`, también en `TableRelation`, en los diagramas
+  Mermaid y en la documentación. Antes se dibujaba hacia la tabla local del mismo nombre.
+- **Documentación Markdown con un `catalog.json` anterior**: la primera comparación puede marcar como modificadas, **una sola vez**, las tablas
+  del mismo nombre que otra de otro schema y las vistas materializadas.
+- **Ficheros de los grafos**: si dos tablas dan el mismo nombre de fichero (`users` y `_users`), los dos llevan un sufijo. Los demás no cambian.
+- **`migrate`, funciones de las vistas**: más vistas se copian sin reescribir, con el aviso `VIEW_NOT_REWRITTEN`, que dice qué función es.
+  Pasa con `ROUND` de un `FLOAT`, `SUBSTR` o `INSTR` con la posición en una columna, la longitud en bytes con SQL Server, una zona horaria
+  que no sea UTC con SQL Server, un `LIKE` de SQL Server con un conjunto (`'[0-9]%'`), las matrices de PostgreSQL y las funciones que no
+  existen en el destino (`LPAD` en SQL Server, `REGEXP_COUNT` en MySQL). Antes la vista fallaba al crearse o daba otros datos.
+- **`migrate`, decimales por encima del máximo del destino**: se ajustan, conservando primero las cifras enteras, con un aviso. `DECIMAL(65,30)`
+  de MySQL pasa a `NUMBER(38,3)` en Oracle. Antes la tabla fallaba al crearse. Para otro reparto, cambia el tipo en el script.
+- **`migrate`, claves foráneas con el mismo nombre en dos tablas**: fuera de PostgreSQL, la segunda pasa a llamarse `<tabla>_<nombre>`, con el
+  aviso `FK_RENAMED`. Antes fallaba al crearse.
+- **`migrate`, `DEFAULT` con la hora actual en una columna `DATE`**: `TRUNC(SYSDATE)` en Oracle, que guardaba también la hora, y `(CURRENT_DATE)`
+  en MySQL, que rechazaba la tabla.
+- **`migrate`, `NUMBER(5,10)` y `NUMBER(4,-2)` de Oracle**: toman un tipo que guarda todos sus valores, `NUMERIC(10,10)` e `INT` en SQL Server.
+- **`migrate`, planes guardados con `to_dict()`**: conservan sus vistas tal como las tradujo la versión que los creó. Vuelve a planificar.
+
+### Added
+
+- **`SchemaDiff.target_names`** y **`TargetName`** en `util_bbdd.comparar`: los nombres del destino que solo cambian en mayúsculas.
+- **`UndoResult.interrupted`**: `True` si `undo` no llegó al final.
+- **`:nombre` en sync con PostgreSQL, MySQL y MariaDB**, y en async con MySQL y MariaDB. Está en la documentación, pero daba error de sintaxis.
+- **`PoolOpeningError`** en `util_bbdd.exceptions`.
+- **`DumpPlanTable.columns`**: las columnas que se copian, como parejas `(origen, destino)`. No entran en la huella, que no las cubría aunque la
+  documentación decía que sí.
+
+### Fixed
+
+- **Parámetros de las consultas con nombre**: un `:MI` dentro de un texto (`'HH24:MI'`) o un parámetro que el SQL no usa ya no se envía. Oracle
+  rechazaba la consulta.
+- **`read_only=True` con varios hilos y una sola conexión**: ya no hace fallar las escrituras de otro hilo ni las deshace.
+- **Engine que no pasa su consulta de prueba**: se cierra. Antes quedaba su conexión abierta.
+- **`AsyncDatabaseManager.close()` cancelado**: el pool y la conexión terminan de cerrarse, y un `AsyncEngine` a medias lo cierra el siguiente
+  `close()`. Antes podían quedar abiertos.
+- **SQL Server, reactivar constraints tras una carga paralela**: una sola con filas que la incumplen las dejaba todas desactivadas. Ahora solo esa.
+- **`bulk_*_from_chunks(parallel=)` si falla la lectura del origen**: `rows_committed`, `last_parallel_result` y la auditoría cuentan lo ya guardado.
+- **PostgreSQL, desactivar constraints sin ser superusuario**: en una tabla propia con claves foráneas daba error. Ahora avisa y carga con ellas activas.
+- **`constraints_journal`**: se borra si no se llegó a desactivar nada. Antes impedía la carga siguiente.
+- **`dump`, conexión perdida al reconstruir índices**: `index_results` dice cuáles faltan y su DDL. Antes quedaba vacío.
+- **`BulkCrud.preview` con columnas de nombre entero**: daba `KeyError`.
+- **Acciones de las claves foráneas en MariaDB**: con solo `SELECT`, `ON DELETE` y `ON UPDATE` se leían como `NO ACTION`, sin aviso, y `migrate`
+  perdía `CASCADE` o `SET NULL`. Ahora se leen de `SHOW CREATE TABLE`; si tampoco se puede, un aviso en el log lo dice. `comparar` ya las
+  compara sin el permiso `REFERENCES`.
+- **Oracle, clave foránea hacia una tabla que el usuario no ve**: se omitía sin decirlo. Ahora hay un aviso en el log con su nombre.
+- **SQL Server, tablas particionadas**: la columna de partición que añade el motor ya no sale como parte de la clave del índice.
+- **PostgreSQL 18**: una columna calculada `VIRTUAL` se lee como calculada, no como un `DEFAULT`.
+- **Oracle 11**: si fallaba la primera lectura de la versión, el manager no podía leer columnas hasta crear otro. Ahora se vuelve a
+  leer.
+- **Script de `comparar` con otras mayúsculas en el destino**: usa los nombres del destino. Antes las sentencias fallaban o creaban una tabla
+  repetida.
+- **Script de `comparar`, vistas eliminadas**: se borran antes que las tablas que usan, salvo si las usa una vista modificada, y las nuevas van en el orden que necesitan entre ellas.
+- **Grafo de una tabla pedida con otras mayúsculas**: tiene también las relaciones entrantes.
+- **Grafos de un schema grande**: el número de niveles se calcula sin repetir las relaciones de todo el schema en cada tabla.
+- **Matplotlib, varias claves foráneas entre dos tablas**: salen todas las etiquetas. Antes solo la última.
+- **«Referenciada por» y `fk_in`**: ya no incluyen las claves que apuntan a la tabla del mismo nombre de otro schema.
+- **Vistas que solo cambian en mayúsculas**: cada página muestra su definición. Antes las dos llevaban la misma.
+- **Vistas materializadas en Markdown**: cambiar el idioma de la documentación ya no las da por modificadas.
+- **Excel, DDL de más de 32 767 caracteres**: se cortaba sin decirlo. Ahora hay un aviso en la celda y en el log.
+- **Excel y HTML, columna en varias claves foráneas**: salen todas. Antes solo la última.
+- **Tablas que solo cambian en mayúsculas** (`Ventas` y `ventas`): la que no tiene índices, claves o restricciones ya no recibe los de la otra.
+- **`MigrationPlan.undo()` cancelado a medias**: vuelve a poner las claves foráneas que había quitado, y el resultado ya no dice `complete=True`.
+- **`migrate`, vistas con los nombres de columna en la cabecera** (`CREATE VIEW v (a, b)`): los conservan desde cualquier motor. Antes, solo desde
+  SQL Server.
+- **`migrate`, columnas de una vista con un nombre reservado** (`"Order"`): llevan comillas en el destino. Antes la vista fallaba al crearse.
+- **`migrate`, `BIT VARYING` sin longitud de PostgreSQL**: pasa a texto sin límite. Antes, a `VARCHAR(1)`.
+- **`migrate`, `type_overrides` con parámetros**: `NUMBER(3,0)` ya no se convierte en `NUMBER(1,0)`.
+- **`migrate`, `emit_statements()` con muchos avisos**: ya no tarda cada vez más con el número de tablas.
+- **`migrate`, funciones de las vistas**: varias daban otros datos en el destino sin avisar. Ahora dan lo mismo que en el origen:
+    - `AVG` de un entero, desde o hacia SQL Server, que ganaba o perdía los decimales;
+    - `GREATEST` y `LEAST` con algún `NULL`, y las concatenaciones con `NULL` desde o hacia Oracle;
+    - `LENGTH` de MySQL con acentos, `LEN` de SQL Server con espacios al final, y `ROUND(x, n, 1)` de SQL Server, que redondeaba en vez de
+      truncar;
+    - `LIKE 'a\_%'` de PostgreSQL y MySQL en SQL Server y Oracle, y `LIKE '%[_]%'` de SQL Server en los demás;
+    - `CAST(x AS CHAR)` de MySQL en PostgreSQL, que dejaba un solo carácter;
+    - los textos `CHAR(n)`, con sus espacios finales o sin ellos según el origen, en concatenaciones, longitudes, `LIKE` y funciones, y al
+      compararlos en Oracle con un `VARCHAR`, donde se perdían filas;
+    - los textos con caracteres de otros alfabetos en SQL Server, y `STDDEV` de Oracle con una sola fila, que da 0;
+    - `SUBSTR`, `LEFT` y `RIGHT` con una posición o una longitud 0 o negativa, e `INSTR` de Oracle con cuatro argumentos.
+- **`migrate`, vistas con `BIT` o booleanos**: `flag = 1` e `ISNULL(flag, 0)` de SQL Server fallaban al crearse en PostgreSQL. También
+  `WHERE flag` y `bool_or` de PostgreSQL en SQL Server, y `SUM(a > 0)` y las columnas `BIT(1)` de MySQL en los demás.
+
+## [10.7.0] - 2026-12-27
+
+MINOR. Corrige el script y la comparación de `comparar`, las vistas y claves de `migrate`, y `bulk` y `dump` en Oracle. **Se recomienda
+actualizar, sobre todo si usas Oracle con tablas cuyas columnas solo difieren en mayúsculas**: la 10.6.0 podía guardar valores equivocados
+o borrar otra fila. Sin cambios en las firmas de la API.
 
 ### Cambios de comportamiento
 
@@ -72,6 +195,10 @@ certificados TLS que no se usarían dan error.
 
 ### Fixed
 
+- **`BulkCrud` en Oracle con columnas que solo difieren en mayúsculas** (`"Foo"` y `FOO`): cada valor va a su columna. En la 10.6.0, el
+  UPDATE guardaba en las dos el valor de una, sin error; el INSERT también, en tablas con columnas LOB. Si las que difieren son de la
+  clave primaria, el DELETE podía borrar otra fila y `preview` contaba mal.
+  **Si has cargado, actualizado o borrado en una tabla así con la 10.6.0, revisa sus datos.**
 - **`comparar` cambiaba los textos que contienen el nombre del schema**: `DEFAULT 'dbo.example.com'` salía igual a `'example.com'`, y el
   script escribía `'example.com'`. Pasaba en los `DEFAULT`, `CHECK`, columnas calculadas e índices de todos los motores. En MySQL y MariaDB, el
   script podía cambiar el valor al modificar solo el comentario de la columna. **Si has aplicado un script a columnas con textos así,
@@ -79,8 +206,8 @@ certificados TLS que no se usarían dan error.
 - **Script de `comparar` en SQL Server**: una columna calculada, un `DEFAULT` o un `CHECK` que llama a una función, y las vistas y funciones
   con `SCHEMABINDING`, ya se crean. Antes la sentencia fallaba cuando el objeto anterior ya se había eliminado.
 - **Script de `comparar` en Oracle**: al cambiar la expresión de una columna calculada, la columna conserva su tipo. Antes Oracle lo
-  volvía a calcular (`VARCHAR2(200)` podía pasar a `VARCHAR2(106)`). Un cambio de tipo ya se
-  aplica, si la expresión se puede escribir; antes daba ORA-54027.
+  volvía a calcular (`VARCHAR2(200)` podía pasar a `VARCHAR2(106)`). Un cambio de tipo ya se aplica, si la expresión se puede escribir;
+  antes daba ORA-54027.
 - **Script de `comparar` con MySQL**: las expresiones que llevan un texto ya no dan el error 1064.
 - **Script de `comparar` con una función nueva**: va antes de la tabla o la vista que la usa, con las otras funciones nuevas a las que
   llama. Antes iba al final, y el `CHECK` o la columna calculada se quitaba y no se podía volver a crear.
@@ -93,10 +220,6 @@ certificados TLS que no se usarían dan error.
 - **`DEFAULT` con « on update » dentro de un texto**: ya no se corta.
 - **Textos que terminan en una barra invertida** (`'C:\'`): en SQL Server, Oracle, PostgreSQL y SQLite, un cambio de mayúsculas en el texto
   siguiente ya se detecta.
-- **`BulkCrud` en Oracle con columnas que solo difieren en mayúsculas** (`"Foo"` y `FOO`): cada valor va a su columna. En la 10.6.0, el
-  UPDATE guardaba en las dos el valor de una, sin error; el INSERT también, en tablas con columnas LOB. Si las que difieren son de la
-  clave primaria, el DELETE podía borrar otra fila y `preview` contaba mal.
-  **Si has cargado, actualizado o borrado en una tabla así con la 10.6.0, revisa sus datos.**
 - **`migrate` creaba vistas que devolvían otros datos sin avisar.** Si has migrado vistas con una versión anterior, compáralas con el
   origen, sobre todo si tienen:
     - sumas o restas de horas, minutos o segundos hacia Oracle, que se aplicaban como días;

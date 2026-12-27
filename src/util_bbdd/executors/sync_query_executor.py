@@ -1,7 +1,7 @@
 """Ejecutor de queries sync."""
 
 import logging
-import re
+import threading
 import time
 
 from collections.abc import Callable
@@ -18,6 +18,7 @@ from ..query.registry import QueryRegistry
 from ..query.resolver import QueryResolver
 from ..results import CustomQueryResult, ResultNormalizer, RowOrNone, Rows
 from ._oracle_numbers import prepare_query_cursor
+from ._placeholders import PYFORMAT_LITERAL_PERCENT, to_pyformat
 from ._read_only import (
     is_server_timeout,
     read_only_statements,
@@ -30,13 +31,13 @@ from ._read_only import (
 from ._shared import UNCONFIRMED_WARNING, QueryExecutorSharedMixin
 from ._transaction import PENDING_CHANGES_CODE, CallTransaction, reject_pending_changes
 
-# ``%`` literales en SQL para drivers pyformat (PyMySQL/aiomysql): todo ``%`` que no sea marcador (``%(nombre)s``) ni esté
-# ya escapado (``%%``) se duplica. ``%s`` no es marcador: los parámetros van por nombre (``DATE_FORMAT(d, '%H:%i:%s')``).
-_PYFORMAT_LITERAL_PERCENT: re.Pattern[str] = re.compile(r"%%|%(?!\([A-Za-z_]\w*\)s)")
-
 
 class SyncQueryExecutor(QueryExecutorSharedMixin):
-    """Ejecuta queries SQL de forma sincrónica."""
+    """Ejecuta queries SQL de forma sincrónica.
+
+    ``connection_turn`` (10.8.0): cerrojo reentrante de una conexión que comparten todas las llamadas (``use_pool=False``).
+    Cada llamada lo tiene hasta terminar, y la espera cuenta en su ``timeout``. ``None``: cada llamada tiene su conexión.
+    """
 
     def __init__(
         self,
@@ -46,6 +47,7 @@ class SyncQueryExecutor(QueryExecutorSharedMixin):
         resolver: QueryResolver | None = None,
         *,
         pooled: bool = False,
+        connection_turn: threading.RLock | None = None,
     ) -> None:
         """``pooled``: cada llamada recibe una conexión solo para ella (11.0.0, :class:`CallTransaction`)."""
         self.pooled: bool = pooled
@@ -56,6 +58,15 @@ class SyncQueryExecutor(QueryExecutorSharedMixin):
         self.resolver: QueryResolver = resolver or QueryResolver(self.registry)
         self._bound_resolvers: dict[str, QueryResolver] = {}
         self.result_normalizer = ResultNormalizer()
+        self._connection_turn = connection_turn
+
+    def _take_turn(self, deadline: float | None, message: str) -> None:
+        """Espera a que otro hilo termine con la conexión única, como mucho hasta ``deadline``."""
+        if self._connection_turn is None:
+            return
+        limit = -1.0 if deadline is None else min(max(deadline - time.monotonic(), 0.0), threading.TIMEOUT_MAX)
+        if not self._connection_turn.acquire(timeout=limit):
+            raise QueryTimeoutError(message)
 
     @staticmethod
     def _build_deadline(timeout: float | None) -> float | None:
@@ -275,15 +286,9 @@ class SyncQueryExecutor(QueryExecutorSharedMixin):
         rompería los ``%`` literales (``LIKE 'a%'``); con ellos se escapan los ``%`` que no son marcadores. El driver
         ``mariadb`` reconoce sus marcadores sin formatear: el SQL va siempre tal cual (en async, MariaDB usa aiomysql).
         """
-        if db_type == "mysql" and params and SyncQueryExecutor._sql_uses_bind_params(sql, params):
-            return _PYFORMAT_LITERAL_PERCENT.sub("%%", sql)
+        if db_type == "mysql" and params and SyncQueryExecutor._sql_uses_bind_params(sql, params, db_type):
+            return PYFORMAT_LITERAL_PERCENT.sub("%%", sql)
         return sql
-
-    @staticmethod
-    def _resolve_execute_params(sql: str, params: dict[str, Any]) -> dict[str, Any] | None:
-        if SyncQueryExecutor._sql_uses_bind_params(sql, params):
-            return params
-        return None
 
     @staticmethod
     def _execute_sql_with_optional_params(cursor: Any, sql: str, params: dict[str, Any] | None) -> None:
@@ -299,13 +304,18 @@ class SyncQueryExecutor(QueryExecutorSharedMixin):
         return len(cast(Rows, result))
 
     def _cleanup_cursor_and_connection(self, cursor: Any, conn: Any) -> None:
-        if cursor and hasattr(cursor, "close"):
-            try:
-                cursor.close()
-            except Exception:
-                self.logger.debug("No se pudo cerrar cursor sync", exc_info=True)
-        if conn:
-            self.connection_releaser(conn)
+        """Cierra el cursor, devuelve la conexión y deja el turno a otro hilo."""
+        try:
+            if cursor and hasattr(cursor, "close"):
+                try:
+                    cursor.close()
+                except Exception:
+                    self.logger.debug("No se pudo cerrar cursor sync", exc_info=True)
+            if conn:
+                self.connection_releaser(conn)
+        finally:
+            if self._connection_turn is not None:
+                self._connection_turn.release()
 
     def _execute_resolved(
         self,
@@ -321,32 +331,35 @@ class SyncQueryExecutor(QueryExecutorSharedMixin):
         start_time: float = time.perf_counter()  # monotónico (T1)
         timeout_msg: str = f"Query execution exceeded timeout: {query_name}"
         deadline = self._build_deadline(timeout)
+        self._take_turn(deadline, timeout_msg)
 
         try:
             self._raise_if_timed_out(deadline, timeout_msg)
             resolved = self._get_bound_resolver(db_type).resolve(query_name=query_name, params=params)
-            final_sql: str = self._normalize_sql_for_db(resolved.final_sql, db_type, params)
             self._raise_if_timed_out(deadline, timeout_msg)
 
             conn = self.connection_provider()
             self._raise_if_timed_out(deadline, timeout_msg)
 
+            execute_params = self._resolve_execute_params(resolved.final_sql, params, db_type)
+            final_sql: str = to_pyformat(conn, resolved.final_sql, execute_params)
+            if final_sql == resolved.final_sql:  # si no, ya lleva escapados los ``%`` literales
+                final_sql = self._normalize_sql_for_db(final_sql, db_type, execute_params)
             call = CallTransaction.start(conn, final_sql, pooled=self.pooled)
             cursor = conn.cursor()
             prepare_query_cursor(conn, cursor)
-            execute_params = self._resolve_execute_params(final_sql, params)
             self._execute_sql_with_optional_params(cursor, final_sql, execute_params)
             self._raise_if_timed_out(deadline, timeout_msg)
 
             result: RowOrNone | Rows
-            if getattr(cursor, "description", ()) is None:  # sin conjunto de resultados (p. ej. un DML)
+            if self._returned_no_rows(cursor):
                 result = None if expect_one else []
             else:
                 result = self._fetch_with_decode_fallback(
                     cursor=cursor,
                     conn=conn,
                     sql=final_sql,
-                    params=params,
+                    params=execute_params or {},
                     expect_one=expect_one,
                     db_type=db_type,
                     deadline=deadline,
@@ -412,6 +425,7 @@ class SyncQueryExecutor(QueryExecutorSharedMixin):
             epilogue += server_timeout_restore(db_type, timeout)
         started = False
         call = CallTransaction()
+        self._take_turn(deadline, timeout_msg)
 
         try:
             self._raise_if_timed_out(deadline, timeout_msg)
@@ -424,25 +438,24 @@ class SyncQueryExecutor(QueryExecutorSharedMixin):
                 self._start_read_only(conn, prelude)
             else:
                 call = CallTransaction.start(conn, sql, pooled=self.pooled)
+            driver_sql = to_pyformat(conn, sql, params)
             cursor = conn.cursor()
             prepare_query_cursor(conn, cursor)
             with single_statement(conn) if read_only else nullcontext():
-                self._execute_sql_with_optional_params(cursor, sql, params)
+                self._execute_sql_with_optional_params(cursor, driver_sql, params)
             self._raise_if_timed_out(deadline, timeout_msg)
             if columns is not None:
                 columns.extend(str(item[0]) for item in cursor.description or ())
 
             result: RowOrNone | Rows
-            # Sin conjunto de resultados (p. ej. un DML) no hay filas que leer. Con ``read_only``, ``execute_custom_many``
-            # y ``one`` las piden igual: el error avisa de que la escritura no se ha guardado.
-            if getattr(cursor, "description", ()) is None and (columns is not None or not read_only):
+            if self._returned_no_rows(cursor):
                 result = None if expect_one else []
             else:
                 db_type_hint: str = "mariadb" if self._is_mariadb_connection(conn) else "unknown"
                 result = self._fetch_with_decode_fallback(
                     cursor=cursor,
                     conn=conn,
-                    sql=sql,
+                    sql=driver_sql,
                     params=params or {},
                     expect_one=expect_one,
                     db_type=db_type_hint,
