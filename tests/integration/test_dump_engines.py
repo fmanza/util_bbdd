@@ -434,13 +434,20 @@ def test_mssql_fk_references_by_schema_match_the_inspector(key: str) -> None:
         for schema in (None, default, other):
             insp = inspect(engine)
             tables = [t for t in insp.get_table_names(schema=schema) if t.startswith(prefix)]
+            # Desde 10.8.0, la tabla de otro esquema lleva el suyo
             expected = {
-                t: sorted(fk["referred_table"] for fk in insp.get_foreign_keys(t, schema=schema)) for t in tables
+                t: sorted(
+                    fk["referred_table"]
+                    if (fk["referred_schema"] or default) == (schema or default)
+                    else f"{fk['referred_schema'] or default}.{fk['referred_table']}"
+                    for fk in insp.get_foreign_keys(t, schema=schema)
+                )
+                for t in tables
             }
             with patch.object(Inspector, "get_foreign_keys", side_effect=AssertionError("vía tabla a tabla")):
                 got = DumpOrchestrator._referred_tables(tables, inspect(engine), schema)
             assert {t: sorted(refs) for t, refs in got.items()} == expected
-        assert expected == {cross.name: [parent.name]}
+        assert expected == {cross.name: [f"{default}.{parent.name}"]}
 
         upper = [parent.name.upper(), child.name.upper()]
         got_upper = DumpOrchestrator._referred_tables(upper, inspect(engine), default)
