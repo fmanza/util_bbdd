@@ -64,6 +64,8 @@
 │    executors/                      ⚡ Ejecución de queries
 │    ├── base.py
 │    ├── _transaction.py             # Si la conexión tiene cambios sin confirmar (10.6.0)
+│    ├── _placeholders.py            # Parámetros con nombre: cuáles usa el SQL y cómo los recibe cada driver (10.8.0)
+│    ├── _unsaved_changes.py         # Aviso de los cambios que se perderían sin commit() (10.8.0)
 │    ├── sync_query_executor.py
 │    └── async_query_executor.py
 │
@@ -146,7 +148,7 @@
 │    ├── contracts.py
 │    ├── models.py                   # SchemaDiff
 │    └── reporters/                  # HTML (Jinja2+Mermaid), Excel, Word, Markdown, SQL, Text
-│                                    # SQL: sql_reporter (script) + _sql_syntax, _sql_source, _sql_tables, _sql_columns, _sql_definitions
+│                                    # SQL: sql_reporter (script) + _sql_syntax, _sql_source, _sql_tables, _sql_columns, _sql_definitions, _sql_names (nombres del destino, 10.8.0)
 │
 │    dump/                           📤 Volcado entre motores (v0.8.0+)
 │    ├── orchestrator.py             # DumpOrchestrator (sin SchemaComparator en hot-path)
@@ -178,7 +180,13 @@
 │    ├── views/                      # Traducción de vistas con sqlglot
 │    │   ├── _nodes.py               # Tipos de los nodos y NotTranslatable: la vista queda sin reescribir (10.7.0)
 │    │   ├── _dates.py               # Aritmética de fechas con el resultado del motor origen (10.7.0)
-│    │   └── _fidelity.py            # Lo que sqlglot genera sin error y da otro resultado (10.7.0)
+│    │   ├── _fidelity.py            # Lo que sqlglot genera sin error y da otro resultado (10.7.0)
+│    │   ├── _functions.py           # Funciones con el mismo nombre y otro resultado (10.8.0)
+│    │   ├── _fixed_chars.py         # Espacios finales de los textos CHAR(n) (10.8.0)
+│    │   ├── _booleans.py            # BIT, BOOLEAN y comparaciones usadas como valor (10.8.0)
+│    │   ├── _patterns.py            # Patrones de LIKE (10.8.0)
+│    │   ├── _zones.py               # AT TIME ZONE y fechas con zona (10.8.0)
+│    │   └── _missing.py             # Funciones que no existen en cada destino (10.8.0)
 │    ├── _compat/                    # identifier_rules, type_choices… (los 12 type_map_*.py de v1 se retiraron en R-5, 9.4.0)
 │    ├── charset.py                  # DEFAULT_COLLATION = utf8mb4_uca1400_ai_ci (MariaDB ≥10.10)
 │    └── reporters/                  # format_plan_markdown, format_plan_text (con rutinas y body), write_plan_excel
