@@ -64,6 +64,27 @@ def test_match_columns_ambiguous(source: list[str], target: list[str]) -> None:
     assert sorted(info.value.params["target_columns"]) == sorted(target)
 
 
+@pytest.mark.parametrize(
+    ("source", "target", "side"),
+    [
+        (["id", "nombre", "nombre"], ["id", "nombre", "nombre"], "origen"),
+        (["id", "nombre", "nombre"], ["id", "Nombre"], "origen"),
+        (["id", "Nombre"], ["id", "nombre", "nombre"], "destino"),
+    ],
+)
+def test_match_columns_with_the_same_name_twice(source: list[str], target: list[str], side: str) -> None:
+    """10.7.0: SQLAlchemy llama ``nombre`` a ``NOMBRE`` y a ``"nombre"`` de Oracle; no se sabe cuál es cuál."""
+    with pytest.raises(DumpError, match=f"en el {side} hay columnas") as info:
+        match_columns(source, target, "t")
+
+    assert info.value.code == "DUMP_COLUMN_COLLISION"
+    assert info.value.params == {"table": "t", "source_columns": source[1:], "target_columns": target[1:]}
+
+
+def test_the_same_name_twice_without_a_pair_is_only_skipped() -> None:
+    assert match_columns(["id", "extra", "extra"], ["id"], "t") == {"id": "id"}
+
+
 def test_common_and_generated_columns_use_the_exact_name() -> None:
     target = [*_cols("id", "total"), *_cols("Total", computed={"sqltext": "1"})]
     source, meta = _Meta(t=_cols("id", "total", "Total")), _Meta(t=target)
@@ -104,14 +125,20 @@ def test_read_plan_projects_by_the_exact_target(tmp_path: Path, monkeypatch: pyt
 
 
 @pytest.mark.parametrize("call", ["run", "plan"])
-def test_collision_stops_before_emptying_the_target(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, call: str) -> None:
+@pytest.mark.parametrize(
+    ("source", "target"),
+    [(("id", "vA"), ("id", "VA", "va")), (("id", "v", "v"), ("id", "v", "v"))],  # la segunda, 10.7.0
+)
+def test_collision_stops_before_emptying_the_target(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, call: str, source: tuple[str, ...], target: tuple[str, ...]
+) -> None:
     ddl = "CREATE TABLE t (id INTEGER, v INTEGER)"
     config = _config(tmp_path, ddl, ddl, truncate_target=True)
     orchestrator = DumpOrchestrator(config)
     monkeypatch.setattr(
         orchestrator,
         "_side_meta",
-        lambda side: _Meta(t=_cols("id", "vA") if side == "src" else _cols("id", "VA", "va")),
+        lambda side: _Meta(t=_cols(*(source if side == "src" else target))),
     )
 
     with pytest.raises(DumpError) as info:

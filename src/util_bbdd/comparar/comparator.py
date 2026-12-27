@@ -111,7 +111,11 @@ class _TableColumns:
         """Expresiones distintas; entre motores distintos, solo si una de las dos no existe."""
         if not self.same_engine:
             return bool(source) != bool(target)
-        left, right = (DdlNormalizer.normalize_for_comparison(text, same_engine=True) for text in (source, target))
+        source, target = self.source.bare(source), self.target.bare(target)
+        left, right = (
+            DdlNormalizer.normalize_for_comparison(text, same_engine=True, engine=self.source.engine)
+            for text in (source, target)
+        )
         return left != right
 
 
@@ -247,6 +251,9 @@ class SchemaComparator:
         routine_diffs: tuple[RoutineDiff, ...] = ()
         notes: list[NotCompared] = []
         src, tgt = Side(source, source_schema), Side(target, target_schema)
+        if src.engine == tgt.engine == "sqlserver":
+            src.write_as = tgt.write_as = tgt.own_schema or ""
+        src.also_own = tgt.own_schema or ""
 
         with SideReader(together=can_read_together(source, target)) as reader:
             if include_tables or include_views or include_routines:
@@ -293,6 +300,7 @@ class SchemaComparator:
             source_engine=src.engine,
             target_engine=tgt.engine,
             not_compared=tuple(notes),
+            target_schema=tgt.own_schema or "",
         )
 
     # ------------------------------------------------------------------
@@ -364,7 +372,8 @@ class SchemaComparator:
         """Metadatos de las tablas ``names`` de un lado: los del ``Inspector`` y los del catálogo."""
         side.tables = prefetch_table_metadata(side.inspector, side.schema, names, kinds=kinds)
         if names:
-            side.details = schema_details(side.inspector, side.schema, names, kinds=details)
+            kept = side.detail_kinds(details, foreign_keys="fks" in kinds)
+            side.details = schema_details(side.inspector, side.schema, names, kinds=kept)
 
     def _compare_tables(
         self,
@@ -415,7 +424,7 @@ class SchemaComparator:
                 for fk in source.hidden_fks(table).values()
             )
         if pairs:
-            self._note_unread_details(source, target, details, notes)
+            self._note_unread_details(source, target, details, notes, foreign_keys=include_foreign_keys)
 
         diffs: list[TableDiff] = [TableDiff(table_name=name, status="added") for name in only_source]
         diffs.extend(self._removed_table(target, name, with_fks=include_foreign_keys) for name in only_target)
@@ -443,9 +452,13 @@ class SchemaComparator:
         return tuple(diffs)
 
     @staticmethod
-    def _note_unread_details(source: Side, target: Side, details: list[Kind], notes: list[NotCompared]) -> None:
+    def _note_unread_details(
+        source: Side, target: Side, details: list[Kind], notes: list[NotCompared], *, foreign_keys: bool
+    ) -> None:
         """Anota los tipos de objeto del catálogo que no se han podido leer en alguno de los lados."""
-        missing = [DETAIL_KINDS[k] for k in details if not (source.has(k) and target.has(k))]
+        wanted = [(side, side.detail_kinds(details, foreign_keys=foreign_keys)) for side in (source, target)]
+        unread = {kind for side, kinds in wanted for kind in kinds if not side.has(kind)}
+        missing = [name for kind, name in DETAIL_KINDS.items() if kind in unread]
         if missing and source.engine and target.engine:
             notes.append(NotCompared("DETAILS_UNAVAILABLE", detail=", ".join(missing)))
 
@@ -453,7 +466,7 @@ class SchemaComparator:
         """Tabla que solo está en el destino, con las FKs que hay que quitar antes de eliminarla."""
         fks: Iterable[ReflectedForeignKeyConstraint] = ()
         if with_fks and target.tables is not None:
-            fks = target.tables.get("fks", name)
+            fks = target.with_schema(name, target.tables.get("fks", name))
         return TableDiff(table_name=name, status="removed", fk_diffs=tuple(self._removed_fk(fk, name) for fk in fks))
 
     def _compare_table(
@@ -500,8 +513,8 @@ class SchemaComparator:
             )
         if include_foreign_keys:
             fk_diffs = self._compare_foreign_keys(
-                src_meta.get("fks", src_table),
-                tgt_meta.get("fks", tgt_table),
+                source.with_schema(src_table, src_meta.get("fks", src_table)),
+                target.with_schema(tgt_table, tgt_meta.get("fks", tgt_table)),
                 src_table,
                 tgt_table,
                 engines=(source.engine, target.engine),
@@ -582,6 +595,7 @@ class SchemaComparator:
                 columns.target.engine,
                 schema=columns.target.own_schema,
                 check=checks.get(col["name"].lower()),
+                to=columns.target.write_as,
             )
             for col in target_cols
             if col["name"].lower() in changed and (meta := columns.target_meta.get(col["name"].lower())) is not None
@@ -677,13 +691,19 @@ class SchemaComparator:
         s_meta = columns.source_meta.get(name.lower())
         t_meta = columns.target_meta.get(t_col["name"].lower())
         both = s_meta is not None and t_meta is not None
-        s_schema, t_schema = columns.source.own_schema, columns.target.own_schema
-
         s_type, t_type = columns.types(s_col, t_col, notes)
-        s_generated, t_generated = generated_text(s_col, s_schema) or "", generated_text(t_col, t_schema) or ""
-        # El DEFAULT con el que PostgreSQL guarda una secuencia lleva el schema si no está en el search_path
-        s_default = unqualify(default_text(s_col, split_on_update=both), s_schema if both else None)
-        t_default = unqualify(default_text(t_col, split_on_update=both), t_schema if both else None)
+        s_generated, t_generated = (
+            generated_text(col, side.own_schema, side.engine, side.write_as) or ""
+            for col, side in ((s_col, columns.source), (t_col, columns.target))
+        )
+        s_default, t_default = (default_text(s_col, columns.source.engine), default_text(t_col, columns.target.engine))
+        if both:
+            # El DEFAULT con el que PostgreSQL guarda una secuencia lleva el schema si no está en el search_path
+            s_default, t_default = (
+                side.written(default_text(col, side.engine, split_on_update=True))
+                for col, side in ((s_col, columns.source), (t_col, columns.target))
+            )
+        default_differs = columns.source.bare(s_default) != columns.target.bare(t_default)
         # Lo que está en los dos lados pero el catálogo no deja leer en alguno: no se sabe si es igual (10.4.0)
         unread_default = bool(s_default and t_default) and (is_unread(s_default) or is_unread(t_default))
         unread_generated = bool(s_generated and t_generated) and (is_unread(s_generated) or is_unread(t_generated))
@@ -695,7 +715,7 @@ class SchemaComparator:
         values: list[tuple[str, str, str, bool]] = [
             ("type", s_type, t_type, s_type != t_type),
             ("nullable", str(s_col.get("nullable", True)), str(t_col.get("nullable", True)), False),
-            ("default", s_default, t_default, not unread_default and s_default != t_default),
+            ("default", s_default, t_default, not unread_default and default_differs),
             ("generated", s_generated, t_generated, generated_differs),
         ]
         values[1] = (*values[1][:3], values[1][1] != values[1][2])
@@ -827,6 +847,7 @@ class SchemaComparator:
             target_referred_columns=join_columns(fk.get("referred_columns")),
             target_on_delete=fk_action(fk, "ondelete"),
             target_on_update=fk_action(fk, "onupdate"),
+            target_referred_schema=fk.get("referred_schema") or "",
         )
 
     def _without_hidden_fks(
@@ -913,6 +934,7 @@ class SchemaComparator:
                     source_referred_columns=join_columns(fk.get("referred_columns")),
                     source_on_delete=fk_action(fk, "ondelete"),
                     source_on_update=fk_action(fk, "onupdate"),
+                    source_referred_schema=fk.get("referred_schema") or "",
                 ),
             )
 
@@ -938,6 +960,8 @@ class SchemaComparator:
                         target_on_delete=fk_action(t_fk, "ondelete"),
                         source_on_update=fk_action(s_fk, "onupdate"),
                         target_on_update=fk_action(t_fk, "onupdate"),
+                        source_referred_schema=s_fk.get("referred_schema") or "",
+                        target_referred_schema=t_fk.get("referred_schema") or "",
                     ),
                 )
 
@@ -1066,8 +1090,10 @@ class SchemaComparator:
         """Si dos definiciones difieren en algo más que el formato y el nombre del propio schema."""
         same_engine = source.engine == target.engine
         s_norm, t_norm = (
-            self._normalize_ddl(DdlNormalizer.map_code(ddl, partial(unqualify, schema=schema)), same_engine=same_engine)
-            for ddl, schema in ((source_ddl, source.own_schema), (target_ddl, target.own_schema))
+            self._normalize_ddl(
+                unqualify(ddl, side.own_schema, side.engine), same_engine=same_engine, engine=side.engine
+            )
+            for ddl, side in ((source_ddl, source), (target_ddl, target))
         )
         return s_norm != t_norm
 
@@ -1190,17 +1216,17 @@ class SchemaComparator:
         return build_short_label(inspector, schema)
 
     @staticmethod
-    def _unqualify(definition: str, schema: str | None) -> str:
+    def _unqualify(definition: str, schema: str | None, engine: str = "") -> str:
         """Quita el prefijo del propio schema (``s.``, ``"s".``, ``[s].``, `` `s`. ``) para comparar definiciones.
 
         ``pg_get_functiondef``, ``OBJECT_DEFINITION`` y otros guardan el nombre calificado del objeto: sin esto, la misma
         vista o routine en dos schemas distintos salía como modificada (H-30). Solo para comparar; el informe muestra
         la definición tal cual.
         """
-        return unqualify(definition, schema)
+        return unqualify(definition, schema, engine)
 
     @staticmethod
-    def _normalize_ddl(definition: str, *, same_engine: bool = False) -> str:
+    def _normalize_ddl(definition: str, *, same_engine: bool = False, engine: str = "") -> str:
         """Normalización universal de DDL delegada a ``DdlNormalizer.normalize_for_comparison``.
 
         Para añadir patrones de normalización::
@@ -1209,7 +1235,7 @@ class SchemaComparator:
             # o bien para patrones de comparación cross-motor:
             DdlNormalizer._COMPARISON_EXTRA_PATTERNS.append((r"MY_PATTERN", ""))
         """
-        return DdlNormalizer.normalize_for_comparison(definition, same_engine=same_engine)
+        return DdlNormalizer.normalize_for_comparison(definition, same_engine=same_engine, engine=engine)
 
     @classmethod
     def _is_generated_index_name(cls, index: IndexInfo, table: str) -> bool:

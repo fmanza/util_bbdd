@@ -11,13 +11,14 @@ from sqlalchemy.pool import QueuePool
 
 from ..metadata.model import Kind
 from ..metadata.visibility import COMPLETE, SchemaVisibility
-from ._columns import engine_name
+from ._columns import engine_name, unqualify
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping
     from types import TracebackType
 
     from sqlalchemy.engine import Inspector
+    from sqlalchemy.engine.interfaces import ReflectedForeignKeyConstraint
 
     from ..metadata.model import CheckMeta, ColumnMeta, IndexMeta, SchemaSnapshot
     from ..metadata.reflection import TableMetadata
@@ -27,6 +28,7 @@ DETAIL_KINDS: dict[Kind, str] = {
     Kind.COLUMNS: "COLUMNS",
     Kind.INDEXES: "INDEXES",
     Kind.CHECKS: "CHECKS",
+    Kind.FOREIGN_KEYS: "FOREIGN_KEYS",
 }
 
 
@@ -40,6 +42,12 @@ class Side:
     details: SchemaSnapshot | None = None
     sees: SchemaVisibility = COMPLETE
     engine: str = field(init=False)
+    #: SQL Server: schema con el que se escribe lo que lleva el propio, porque una función exige nombre de dos partes y
+    #: ``SCHEMABINDING``, todos; vacío, el propio se quita (10.7.0).
+    write_as: str = ""
+    #: Otro schema que cuenta como propio en las claves foráneas: el del destino, en el origen. ``dev.t`` y ``pro.t`` que
+    #: apuntan las dos a ``pro.clientes`` no se diferencian (10.7.0).
+    also_own: str = ""
 
     def __post_init__(self) -> None:
         self.engine = engine_name(self.inspector)
@@ -57,6 +65,14 @@ class Side:
         if not isinstance(info, tuple):
             return ()
         return tuple(info[: 1 if self.engine == "postgresql" else 2])
+
+    def written(self, definition: str) -> str:
+        """``definition`` como va en el script: sin el schema propio o con el del destino."""
+        return unqualify(definition, self.own_schema, self.engine, self.write_as)
+
+    def bare(self, definition: str) -> str:
+        """``definition``, ya escrita, sin schema: el mismo objeto con y sin él no es una diferencia."""
+        return unqualify(definition, self.write_as, self.engine)
 
     def has(self, kind: Kind) -> bool:
         """Si se han leído los detalles de ``kind``."""
@@ -88,6 +104,27 @@ class Side:
     def checks(self, table: str) -> tuple[CheckMeta, ...]:
         """Restricciones ``CHECK`` de ``table``."""
         return self.details.checks(table) if self.details is not None and self.has(Kind.CHECKS) else ()
+
+    def detail_kinds(self, kinds: Iterable[Kind], *, foreign_keys: bool) -> list[Kind]:
+        """``kinds`` y, en PostgreSQL, las claves foráneas (10.7.0).
+
+        Su ``Inspector`` no dice de qué schema es la tabla referenciada si está en el ``search_path``.
+        """
+        return [*kinds, *([Kind.FOREIGN_KEYS] if foreign_keys and self.engine == "postgresql" else [])]
+
+    def with_schema(
+        self, table: str, fks: Iterable[ReflectedForeignKeyConstraint]
+    ) -> list[ReflectedForeignKeyConstraint]:
+        """Las FKs de ``table`` con ``referred_schema`` solo si la tabla referenciada es de otro schema (10.7.0)."""
+        catalog: dict[str, str] = {}
+        if self.details is not None and self.has(Kind.FOREIGN_KEYS):
+            catalog = {fk.name.lower(): fk.ref_schema for fk in self.details.foreign_keys(table)}
+        own = {(self.own_schema or "").lower(), self.also_own.lower()}
+        result: list[ReflectedForeignKeyConstraint] = []
+        for fk in fks:
+            referred = catalog.get((fk.get("name") or "").lower()) or fk.get("referred_schema")
+            result.append({**fk, "referred_schema": referred if referred and referred.lower() not in own else None})
+        return result
 
     def sees_columns(self, table: str) -> bool:
         """Si el usuario ve todas las columnas de ``table``."""

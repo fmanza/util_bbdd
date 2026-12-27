@@ -115,13 +115,25 @@ print("Reportes generados:", ficheros)
 
 ### Paso 5 — Revisar y aplicar el script SQL
 
-El script se ejecuta a mano, con el schema destino como schema por defecto (los nombres van sin schema) y con el cliente
-de cada motor: usa `GO` en SQL Server, `DELIMITER` en MySQL y MariaDB, y `/` en Oracle.
+El script se ejecuta a mano, con el schema destino como schema por defecto (los nombres van sin schema, salvo los de
+la lista) y con el cliente de cada motor: usa `GO` en SQL Server, `DELIMITER` en MySQL y MariaDB, y `/` en Oracle.
 
 - **Lee los avisos `⚠`**: marcan lo que no se aplica y hay que hacer a mano, como el orden de una clave primaria, un
   índice con expresiones de otro motor o pasar una columna normal a calculada.
 - **MySQL y MariaDB**: cada columna cambia con un solo `MODIFY COLUMN` que parte de su definición en el destino. Si el
   `SchemaDiff` viene de una versión anterior no la trae, y la sentencia sale comentada.
+- **SQL Server** (10.7.0): las vistas y rutinas modificadas usan `CREATE OR ALTER`, que necesita SQL Server 2016 SP1 o posterior.
+  Donde la definición lleva el schema origen, el script escribe el del destino (`[ventas].fn_iva(total)`), porque SQL Server lo
+  exige para llamar a una función y con `SCHEMABINDING`.
+- **Claves foráneas a otro schema** (10.7.0): se escriben con él (`REFERENCES archivo.clientes`). Esa tabla tiene que existir en el
+  destino: si no, la clave anterior ya se ha quitado cuando falla la nueva. Pasa, por ejemplo, si cada entorno usa su propio
+  schema (`archivo_dev` y `archivo_pro`): cambia el nombre en el script antes de ejecutarlo. Si las dos claves apuntan a una tabla
+  del schema destino, no hay diferencia.
+- **Tabla o alias con el nombre del schema origen**: en PostgreSQL y SQL Server, revisa las vistas que lo usan. En `ventas.id` no se
+  puede saber si `ventas` es la tabla o el schema.
+- **Funciones nuevas** (10.7.0): van antes de la tabla o la vista que las usa. Las modificadas van al final. Solo están en el script
+  si has comparado con `include_routines=True`; si no, créalas antes en el destino. En Oracle, una llamada sin paréntesis (`SELECT f
+  FROM dual`) no se reconoce: mueve esa función a mano.
 - **Dependencias**: si una vista, un índice o una columna calculada sin cambios usa una columna que cambia de tipo,
   PostgreSQL y SQL Server rechazan el cambio. Hay que quitarla antes y volver a crearla.
 - **Tablas y columnas eliminadas**: el script las borra con sus datos.

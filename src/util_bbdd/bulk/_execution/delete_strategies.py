@@ -46,6 +46,7 @@ from sqlalchemy.types import (
 
 from ...metadata import facts
 from .._support.key_values import pg_key_type
+from .._support.sql_helpers import case_repeated_params
 from ._driver_quirks import _MSSQL_MAX_DELETE_PARAMS, _MYSQL_MAX_STATEMENT_PARAMS
 from .mssql_datetime import (
     LEGACY_SOURCE_TYPE,
@@ -185,9 +186,9 @@ class GenericDeleteStrategy:
         pk_cols: Sequence[str],
     ) -> None:
         dialect_name: str = connection.dialect.name
-        stmt: Delete = delete(table).where(
-            and_(*(table.c[column] == pk_bind(table.c[column], column, dialect_name) for column in pk_cols))
-        )
+        repeated = case_repeated_params(pk_cols, dialect_name)  # Oracle: :Id y :id son el mismo (10.7.0)
+        binds = (pk_bind(table.c[c], c, dialect_name, quote=True if c in repeated else None) for c in pk_cols)
+        stmt: Delete = delete(table).where(and_(*(table.c[c] == bind for c, bind in zip(pk_cols, binds, strict=True))))
         records = legacy_datetimes_as_driver(
             table, typing_cast("list[dict[str, Any]]", batch_df.to_dict(orient="records")), connection.dialect
         )

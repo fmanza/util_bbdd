@@ -48,6 +48,13 @@ def _lines(server: str, rows: SchemaRows) -> list[str]:
         ("mysql", "uuid()", "DEFAULT_GENERATED", "char(36)", "  `c` char(36) DEFAULT (uuid())"),
         (
             "mysql",
+            "concat(_utf8mb4\\'it\\\\\\'s\\',_utf8mb4\\'a\\')",
+            "DEFAULT_GENERATED",
+            "varchar(9)",
+            "  `c` varchar(9) DEFAULT (concat(_utf8mb4'it\\'s',_utf8mb4'a'))",
+        ),
+        (
+            "mysql",
             "CURRENT_TIMESTAMP",
             "DEFAULT_GENERATED on update CURRENT_TIMESTAMP",
             "timestamp",
@@ -138,3 +145,17 @@ def test_reference_to_other_schema_is_qualified_and_parsed() -> None:
 def test_statistics_expression_only_in_mysql() -> None:
     assert "EXPRESSION" in statistics_sql("mysql")
     assert "EXPRESSION" not in statistics_sql("mariadb")
+
+
+def test_mysql_expressions_are_written_unescaped() -> None:
+    """MySQL guarda ``_utf8mb4\\'x\\'``: así no es SQL válido (error 1064)."""
+    column = _column("c", "varchar(9)", extra="VIRTUAL GENERATED", generated="concat(`a`,_utf8mb4\\'x\\')")
+    index = ("t", "i", 1, None, None, "A", "BTREE", "(concat(`a`,_utf8mb4\\'x\\'))")
+    lines = _lines("mysql", _rows(column, indexes=(index,)))
+    assert lines[1] == "  `c` varchar(9) GENERATED ALWAYS AS (concat(`a`,_utf8mb4'x')) VIRTUAL,"
+    assert lines[2] == "  KEY `i` (((concat(`a`,_utf8mb4'x'))))"
+
+
+def test_mariadb_expressions_do_not_change() -> None:
+    column = _column("c", "varchar(9)", extra="VIRTUAL GENERATED", generated="concat(`a`,'\\\\')")
+    assert "(concat(`a`,'\\\\'))" in _lines("mariadb", _rows(column))[1]

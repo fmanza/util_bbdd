@@ -35,11 +35,13 @@ import uuid
 from collections.abc import Callable, Sequence
 from typing import Any, Final
 
-from sqlalchemy import Column, ColumnElement, Connection, Engine, Table, and_, func, or_, select, text, tuple_
+from sqlalchemy import Column, ColumnElement, Connection, Engine, Table, and_, func, literal, or_, select, text, tuple_
+from sqlalchemy.sql import operators
 from sqlalchemy.types import CHAR, Float, Integer, Numeric, String, Unicode
 
 from .._support.dialect import MYSQL_FAMILY
 from .._support.key_values import is_not_a_number, is_text_key, matching_values, pg_key_type
+from .._support.sql_helpers import case_repeated_params
 from .delete_strategies import MSSQLOpenJsonDeleteStrategy, _openjson_payload, _sql_type
 
 #: Claves por consulta en la vía de 7.1.0 (``IN`` con PK simple; ``OR`` de ``AND`` con PK compuesta).
@@ -156,13 +158,19 @@ def _row_in_batch(dialect: str, pk_size: int) -> int:
 def _legacy_count(connection: Connection, table: Table, columns: list[Column[Any]], keys: list[Key]) -> int:
     """La consulta de 7.1.0, en trozos de su tamaño de lote."""
     batch = LEGACY_PK_BATCH if len(columns) == 1 else LEGACY_COMPOSITE_BATCH
+    repeated = case_repeated_params([c.name for c in columns], connection.dialect.name)
+
+    def value(column: Column[Any], raw: Any) -> Any:
+        """``raw``; en Oracle, con un nombre de parámetro que no sale de la columna si ``Id_1`` e ``id_1`` serían el mismo."""
+        return literal(raw, column.type.coerce_compared_value(operators.eq, raw)) if column.name in repeated else raw
+
     total = 0
     for start in range(0, len(keys), batch):
         part = keys[start : start + batch]
         if len(columns) == 1:
             condition: ColumnElement[bool] = columns[0].in_([key[0] for key in part])
         else:
-            condition = or_(*(and_(*(c == v for c, v in zip(columns, key, strict=True))) for key in part))
+            condition = or_(*(and_(*(c == value(c, v) for c, v in zip(columns, key, strict=True))) for key in part))
         total += int(connection.execute(select(func.count()).select_from(table).where(condition)).scalar_one())
     return total
 

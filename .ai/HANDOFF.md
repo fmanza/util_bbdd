@@ -8,8 +8,8 @@ Estado de los dos proyectos al traspasarlos y qué queda pendiente. Detalle de c
 | | util_bbdd (librería) | util_bbdd_web (web) |
 |---|---|---|
 | Ruta local | `c:\Desarrollo\python\libs\util_bbdd` | `c:\Desarrollo\python\libs\util_bbdd_web` |
-| Última versión | **10.6.0** (2026-12-26): tag `v10.6.0`; release de GitHub con wheel, `.sha256` y ZIP de documentación | **3.18.6** (2026-12-25): tag `v3.18.6`; fija util_bbdd 10.1.0 |
-| Ramas | `main` y `develop` = 10.6.0 | `main` y `develop` = 3.18.6 |
+| Última versión | **10.7.0** (2026-12-27): tag `v10.7.0`; release de GitHub con wheel, `.sha256` y ZIP de documentación | **3.18.6** (2026-12-25): tag `v3.18.6`; fija util_bbdd 10.1.0 |
+| Ramas | `main` y `develop` = 10.7.0 | `main` y `develop` = 3.18.6 |
 | Trabajo a medias | Ninguno | Ninguno |
 
 **Despliegue local de la web** (equipo con el puerto 8080): 3.18.2 con `docker-compose.yml` del propio repositorio (`UBW_TAG=3.18.2` en `.env`,
@@ -54,6 +54,9 @@ DDL, documentación y comparación en Oracle 11 con la imagen `gvenzl/oracle-xe:
 
 **Cerrados desde el traspaso anterior**:
 
+- Script y comparación, vistas y claves de `migrate`, y columnas de Oracle que solo difieren en mayúsculas: librería 10.7.0.
+  `.ai/sessions/2026-12-25-plan-script-comparar/`, `.ai/sessions/2026-12-25-plan-vistas-fk-migrate/` y
+  `.ai/sessions/2026-12-26-columnas-mayusculas-oracle/`.
 - Datos perdidos sin aviso en `dump` y `bulk`, y managers y pool: librería 10.6.0. `.ai/sessions/2026-12-25-plan-hallazgos-medios/` y
   `.ai/sessions/2026-12-25-plan-managers-pool/`.
 - Objetos que el usuario no ve en `comparar`: librería 10.5.0. `.ai/sessions/2026-12-25-plan-objetos-no-visibles/`.

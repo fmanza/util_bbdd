@@ -8,7 +8,8 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import TYPE_CHECKING, ClassVar
 
-from util_bbdd.comparar._columns import MYSQL_ENGINES, render_definition
+from util_bbdd.comparar._columns import render_definition
+from util_bbdd.comparar._ddl import MYSQL_ENGINES
 from util_bbdd.comparar.models import ColumnDefinition
 
 from ._sql_syntax import SqlSyntax, commented, one_line
@@ -78,7 +79,10 @@ class ColumnSql:
         together = self._sql.dialect in MYSQL_ENGINES or self._sql.dialect == "sqlserver"
         for cd in td.column_diffs:
             if not together or cd.attribute not in ("type", "nullable", "default", "generated", "on_update"):
-                changes.append(([cd], self._render_single_column_diff(td.table_name, cd)))
+                lines = self._oracle_virtual_type(td, cd)
+                if lines is None:
+                    lines = self._render_single_column_diff(td.table_name, cd, self._new_type(td, cd.column_name))
+                changes.append(([cd], lines))
             else:
                 grouped.setdefault(cd.column_name, []).append(cd)
         if self._sql.dialect in MYSQL_ENGINES:
@@ -121,6 +125,35 @@ class ColumnSql:
     def _target_definition(self, td: TableDiff, column: str) -> ColumnDefinition | None:
         """Definición de la columna en el destino, si el diff la trae."""
         return next((d for d in td.target_columns if d.column_name.lower() == column.lower()), None)
+
+    def _oracle_virtual_type(self, td: TableDiff, cd: ColumnDiff) -> list[str] | None:
+        """Cambio de tipo de una columna que en el destino de Oracle es calculada; ``None`` si no lo es.
+
+        Va con su expresión, porque sola da ORA-54027. Si la expresión también cambia, el tipo ya va en esa sentencia; si
+        esa sentencia no se puede escribir, el tipo queda en un comentario.
+        """
+        if self._sql.dialect != "oracle" or cd.attribute != "type":
+            return None
+        generated = (d for d in td.column_diffs if d.attribute == "generated" and d.column_name == cd.column_name)
+        change = next(generated, None)
+        if change is not None and change.target_value:
+            can_change = self._can_change_generated(td.table_name, change)
+            return [] if can_change else self._manual_attribute(td.table_name, cd)
+        current = self._target_definition(td, cd.column_name)
+        if change is not None or current is None or not current.generated:
+            return None
+        return self._oracle_generated(td.table_name, cd.column_name, cd.source_value, current.generated)
+
+    def _oracle_generated(self, table: str, column: str, column_type: str, generated: str) -> list[str]:
+        typed = f"{self._sql.quote(column)} {column_type}".rstrip()
+        expression = generated.rpartition(" ")[0]
+        return [f"ALTER TABLE {self._sql.quote(table)} MODIFY ({typed} GENERATED ALWAYS AS {expression} VIRTUAL);"]
+
+    def _new_type(self, td: TableDiff, column: str) -> str:
+        """Tipo con el que queda la columna: el del origen si cambia; si no, el del destino. ``""`` si el diff no lo trae."""
+        changed = (d.source_value for d in td.column_diffs if d.column_name == column and d.attribute == "type")
+        current = self._target_definition(td, column)
+        return next(changed, current.type if current else "")
 
     # ── MariaDB/MySQL: un MODIFY COLUMN por columna ──────────────────────────
 
@@ -265,8 +298,11 @@ class ColumnSql:
         )
         return [f"-- {text}"]
 
-    def _render_generated_diff(self, table: str, cd: ColumnDiff) -> list[str]:
-        """Cambio de la expresión de una columna calculada (MariaDB/MySQL la cambian con ``MODIFY COLUMN``)."""
+    def _render_generated_diff(self, table: str, cd: ColumnDiff, column_type: str = "") -> list[str]:
+        """Cambio de la expresión de una columna calculada (MariaDB/MySQL la cambian con ``MODIFY COLUMN``).
+
+        Oracle lleva ``column_type``: sin él, deduce el tipo de la expresión y cambia el que tenía la columna (10.7.0).
+        """
         table_q, col_q = self._sql.quote(table), self._sql.quote(cd.column_name)
         expression, _, storage = cd.source_value.rpartition(" ")
         if self._sql.dialect == "postgresql" and self._src.same_engine and not cd.source_value:
@@ -279,7 +315,7 @@ class ColumnSql:
                 f"ALTER TABLE {table_q} ALTER COLUMN {col_q} SET EXPRESSION AS {expression};",
             ]
         if self._sql.dialect == "oracle":
-            return [f"ALTER TABLE {table_q} MODIFY ({col_q} GENERATED ALWAYS AS {expression} VIRTUAL);"]
+            return self._oracle_generated(table, cd.column_name, column_type, cd.source_value)
         if (
             self._sql.dialect == "sqlserver"
         ):  # no hay ALTER: se recrea, y falla sin cambiar nada si algo depende de ella
@@ -297,7 +333,7 @@ class ColumnSql:
         """Columnas (en minúsculas) que se añaden o se quitan: su definición ya lo dice todo."""
         return {c.column_name.lower() for c in td.column_diffs if c.attribute == "existence"}
 
-    def _render_single_column_diff(self, table: str, cd: ColumnDiff) -> list[str]:
+    def _render_single_column_diff(self, table: str, cd: ColumnDiff, column_type: str = "") -> list[str]:
         col: str = cd.column_name
 
         if cd.attribute == "existence":
@@ -319,7 +355,7 @@ class ColumnSql:
             return self._render_default_diff(table, col, cd)
 
         if cd.attribute == "generated":
-            return self._render_generated_diff(table, cd)
+            return self._render_generated_diff(table, cd, column_type)
 
         if cd.attribute == "primary_key":
             return [

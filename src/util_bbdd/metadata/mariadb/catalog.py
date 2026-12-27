@@ -41,6 +41,7 @@ from ..model import (
     UniqueMeta,
     ViewMeta,
 )
+from ._show_create import unescape_expression
 
 _EXACT = frozenset({"decimal", "numeric"})
 #: DATA_TYPE numéricos: sus defaults literales van sin comillas en MySQL y en MariaDB.
@@ -319,6 +320,18 @@ def quote_literal_default(default: str | None, data_type: str, extra: str) -> st
     return "'" + default.replace("'", "''") + "'"
 
 
+def _unescaped(expression: str | None) -> str | None:
+    return None if expression is None else unescape_expression(expression)
+
+
+def _default_from_row(column: ColumnMeta, row: Sequence[Any]) -> str | None:
+    """``DEFAULT`` de una fila de ``Kind.COLUMNS`` de MySQL: el literal, entre comillas; la expresión, sin escapar."""
+    default, extra = _literal(row[9]), str(row[12] or "")
+    if "DEFAULT_GENERATED" in extra.upper():
+        return _unescaped(default)
+    return quote_literal_default(default, column.base_type, extra)
+
+
 def _int_when(value: Any, applies: bool) -> int | None:
     """``int(value)`` si el dato aplica al tipo y no es nulo; si no, ``None``."""
     return int(value) if applies and value is not None else None
@@ -539,22 +552,31 @@ class MySQLCatalog(MariaDBCatalog):
 
     @staticmethod
     def _parse_columns(rows: Sequence[Sequence[Any]], schema: str) -> list[ColumnMeta]:
-        """Como MariaDB, pero con los defaults literales entre comillas (MySQL los devuelve sin ellas)."""
+        """Como MariaDB, pero con los defaults literales entre comillas y las expresiones sin escapar."""
         return [
             replace(
                 column,
-                default=None
-                if column.generated
-                else quote_literal_default(_literal(row[9]), column.base_type, str(row[12] or "")),
+                default=None if column.generated else _default_from_row(column, row),
+                generated=_unescaped(column.generated),
             )
             for column, row in zip(MariaDBCatalog._parse_columns(rows, schema), rows, strict=True)
         ]
 
     @staticmethod
+    def _parse_indexes(rows: Sequence[Sequence[Any]], schema: str) -> list[IndexMeta]:
+        return MariaDBCatalog._parse_indexes(
+            [[*row[:5], _unescaped(_text(row[5])), *row[6:]] if len(row) > 5 else row for row in rows], schema
+        )
+
+    @staticmethod
     def _parse_checks(rows: Sequence[Any], schema: str) -> list[CheckMeta]:
         checks, tables = rows
         table_of = {str(r[1]): str(r[0]) for r in tables}
-        return [CheckMeta(table_of[str(r[0])], str(r[0]), str(_text(r[1]))) for r in checks if str(r[0]) in table_of]
+        return [
+            CheckMeta(table_of[str(r[0])], str(r[0]), unescape_expression(str(_text(r[1]))))
+            for r in checks
+            if str(r[0]) in table_of
+        ]
 
 
 __all__: list[str] = ["MariaDBCatalog", "MySQLCatalog", "build_create_routine", "quote_literal_default"]

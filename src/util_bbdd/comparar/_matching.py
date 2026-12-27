@@ -101,7 +101,7 @@ def fk_action(fk: ReflectedForeignKeyConstraint, event: str) -> str:
 
 
 def fk_structure(fk: ReflectedForeignKeyConstraint, *, engines: tuple[str, str]) -> tuple[str, ...]:
-    """Columnas, tabla y columnas referenciadas de una FK, en minúsculas, y sus acciones.
+    """Columnas, schema (si no es el propio), tabla y columnas referenciadas de una FK, en minúsculas, y sus acciones.
 
     ``RESTRICT`` equivale a ``NO ACTION`` en MySQL y MariaDB, y se trata igual entre motores distintos. Oracle no
     tiene ``ON UPDATE``: frente a otro motor no se compara.
@@ -113,6 +113,7 @@ def fk_structure(fk: ReflectedForeignKeyConstraint, *, engines: tuple[str, str])
     )
     return (
         join_columns(fk.get("constrained_columns")).lower(),
+        (fk.get("referred_schema") or "").lower(),
         (fk.get("referred_table") or "").lower(),
         join_columns(fk.get("referred_columns")).lower(),
         delete,

@@ -5,15 +5,60 @@ Separado de ``sql_reporter`` en 9.9.2 (división de ficheros grandes) sin cambio
 
 from __future__ import annotations
 
+import re
+
 from typing import TYPE_CHECKING, Literal
 
 from ._base import DdlNormalizer
 from ._sql_syntax import SqlSyntax, one_line
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable, Iterator
+
     from util_bbdd.comparar.models import RoutineDiff, ViewDiff
 
     from ._sql_source import SourceSchema
+
+
+#: Qué devuelve una función de SQL Server: ``int`` (escalar), ``TABLE`` (en línea) o ``@t TABLE`` (varias sentencias).
+_RETURNS: re.Pattern[str] = re.compile(r"\bRETURNS\s+(@\w+\s+)?(TABLE\b)?", re.IGNORECASE)
+#: El primer ``CREATE``: en el cuerpo puede haber más (``CREATE TABLE #t``).
+_CREATE: re.Pattern[str] = re.compile(r"\bCREATE\b(\s+OR\s+ALTER\b)?", re.IGNORECASE)
+
+
+def _function_kind(definition: str) -> tuple[bool, bool, bool]:
+    """Clase de una rutina de SQL Server (función, con variable, de tabla): ``ALTER`` no la puede cambiar (error 2010)."""
+    match = _RETURNS.search(DdlNormalizer.blank(definition, "sqlserver"))
+    return match is not None, bool(match and match[1]), bool(match and match[2])
+
+
+def _or_alter(definition: str) -> str:
+    """``CREATE`` → ``CREATE OR ALTER``: si la sentencia falla, el objeto del destino sigue como estaba."""
+    match = _CREATE.search(DdlNormalizer.blank(definition, "sqlserver"))
+    if match is None or match[1]:
+        return definition
+    return f"{definition[: match.end()]} OR ALTER{definition[match.end() :]}"
+
+
+_NAME = r"""(?:"[^"]*"|\[[^\]]*\]|`[^`]*`|[\w$#]++)"""
+#: También los nombres sin paréntesis detrás: si no, las comillas de cierre de uno abrirían el siguiente.
+_CALL: re.Pattern[str] = re.compile(rf"({_NAME})\s*(\()?")
+#: Fuera de SQL Server y SQLite, los corchetes no citan nombres: ``ARRAY[f(x)]`` de PostgreSQL llama a ``f``.
+_CALL_NO_BRACKETS: re.Pattern[str] = re.compile(r"""("[^"]*"|`[^`]*`|[\w$#]++)\s*(\()?""")
+#: Lo que se crea o se referencia: ``CREATE TABLE pedidos (`` no llama a una función ``pedidos``. ``ON``, solo el de un índice.
+_NOT_A_CALL: re.Pattern[str] = re.compile(
+    rf"\b(?:TABLE|EXISTS|REFERENCES|VIEW|FUNCTION|PROCEDURE|INDEX\s+{_NAME}\s+ON)\s+{_NAME}(?:\s*\.\s*{_NAME})*",
+    re.IGNORECASE,
+)
+
+
+def _calls(sql: str, engine: str) -> set[str]:
+    """Nombres, en minúsculas, a los que se llama en ``sql``: sin contar literales, comentarios ni lo que crea o referencia."""
+    code = _NOT_A_CALL.sub(" ", DdlNormalizer.blank(sql, engine))
+    found = _CALL.findall(code)
+    if engine not in ("sqlserver", "sqlite"):  # también los dos si no se sabe el motor (``generic`` o un diff guardado)
+        found += _CALL_NO_BRACKETS.findall(code)
+    return {name.strip('"`[]').lower() for name, paren in found if paren}
 
 
 class DefinitionSql:
@@ -36,18 +81,16 @@ class DefinitionSql:
         Args:
             view_name: Nombre de la vista (sin comillas).
             raw_ddl: DDL crudo procedente de ``ViewDiff.source_definition``.
-            or_replace: Si ``True`` genera ``CREATE OR REPLACE VIEW``. SQL Server y SQLite no lo tienen: se elimina antes
-                la vista.
+            or_replace: Si ``True`` genera ``CREATE OR REPLACE VIEW`` o, en SQL Server, ``CREATE OR ALTER VIEW`` (2016 SP1).
+                SQLite no lo tiene: se elimina antes la vista.
         """
         original: str = self._src.original(raw_ddl).rstrip(";").rstrip()
-        columns, body = DdlNormalizer.split_view(original)
-        if self._src.same_engine and self._sql.dialect in ("sqlserver", "sqlite") and body != original:
-            return original
-        header = (
-            "CREATE OR REPLACE VIEW"
-            if or_replace and self._sql.dialect not in ("sqlserver", "sqlite")
-            else "CREATE VIEW"
-        )
+        whole = self._src.same_engine and self._sql.dialect in ("sqlserver", "sqlite")
+        if whole and DdlNormalizer.is_statement(original, self._src.engine):
+            return _or_alter(original) if or_replace and self._sql.dialect == "sqlserver" else original
+        columns, body = DdlNormalizer.split_view(original, self._src.engine)
+        replace = {"sqlserver": "CREATE OR ALTER VIEW", "sqlite": "CREATE VIEW"}
+        header = replace.get(self._sql.dialect, "CREATE OR REPLACE VIEW") if or_replace else "CREATE VIEW"
         return f"{header} {self._sql.quote(view_name)}{f' {columns}' if columns else ''} AS\n{body}"
 
     def render_view_diffs(self, view_diffs: tuple[ViewDiff, ...]) -> list[str]:
@@ -79,11 +122,15 @@ class DefinitionSql:
             return [f"-- {self._sql.t('sql.view_modified_no_definition', view=vd.view_name)}", ""]
 
         modified = vd.status == "modified"
-        create = f"{self._build_view_create_sql(vd.view_name, vd.source_definition, or_replace=modified)};"
+        create = self._build_view_create_sql(vd.view_name, vd.source_definition, or_replace=modified)
         drop = [drop_tpl.format(name=self._sql.quote(vd.view_name))]
         if self._sql.dialect == "sqlserver":  # CREATE VIEW tiene que ser la primera sentencia de su lote (C-7)
-            return [*(drop if modified else []), "GO", create.removesuffix(";"), "GO", ""]
-        return [*(drop if modified and self._sql.dialect == "sqlite" else []), create, ""]
+            return ["GO", create, "GO", ""]
+        return [
+            *(drop if modified and self._sql.dialect == "sqlite" else []),
+            DdlNormalizer.terminated(create, self._src.engine),
+            "",
+        ]
 
     # ------------------------------------------------------------------
     # Rutinas
@@ -94,6 +141,32 @@ class DefinitionSql:
         for rd in routine_diffs:
             lines.extend(self._usable(rd.routine_name, rd.source_definition, self._render_single_routine_diff(rd)))
         return lines
+
+    def new_functions_used(self, routine_diffs: Iterable[RoutineDiff], lines: Iterable[str]) -> list[RoutineDiff]:
+        """Funciones nuevas a las que se llama en ``lines`` y las que ellas usan, cada una detrás de las suyas (10.7.0)."""
+        new = [rd for rd in routine_diffs if rd.status == "added" and rd.routine_type == "FUNCTION"]
+        if not new:
+            return []
+        # En PostgreSQL, ``f(integer)`` si hay sobrecargas: una llamada a ``f`` puede ser a cualquiera de ellas
+        names = [rd.routine_name.partition("(")[0].lower() for rd in new]
+
+        def used(sql: str, engine: str) -> Iterator[int]:
+            calls = _calls(sql, engine)
+            return iter([i for i, name in enumerate(names) if name in calls])
+
+        found: list[RoutineDiff] = []
+        visited: set[int] = set()
+        pending: list[tuple[list[RoutineDiff], Iterator[int]]] = [([], used("\n".join(lines), self._sql.dialect))]
+        while pending:
+            caller, calls = pending[-1]
+            called = next((i for i in calls if i not in visited), None)
+            if called is None:
+                pending.pop()
+                found.extend(caller)
+            else:
+                visited.add(called)
+                pending.append(([new[called]], used(new[called].source_definition, self._src.engine)))
+        return found
 
     def _render_single_routine_diff(self, rd: RoutineDiff) -> list[str]:
         drop_tpl: str = self._sql.localize_template(
@@ -113,9 +186,14 @@ class DefinitionSql:
         if not rd.source_definition:
             return [f"-- {self._sql.t('sql.routine_modified_no_definition', routine=rd.routine_name)}", ""]
 
+        definition = self._src.original(rd.source_definition).rstrip(";").rstrip()
+        replaces = self._sql.dialect == "sqlserver" and self._src.same_engine
+        if rd.status == "modified" and replaces:
+            if _function_kind(rd.source_definition) == _function_kind(rd.target_definition):
+                return [*self._sql.routine_statement(_or_alter(definition)), ""]
         # Dialectos sin CREATE OR REPLACE PROCEDURE (mariadb, mysql, sqlserver, generic)
         # requieren DROP previo para evitar error si la rutina ya existe en destino.
         lines: list[str] = []
         if rd.status == "modified" and self._sql.dialect in ("mariadb", "mysql", "sqlserver", "generic"):
             lines.append(drop_tpl.format(rtype=rtype, name=self._sql.quote_routine(rd.routine_name)))
-        return [*lines, *self._sql.routine_statement(self._src.original(rd.source_definition).rstrip(";").rstrip()), ""]
+        return [*lines, *self._sql.routine_statement(definition), ""]

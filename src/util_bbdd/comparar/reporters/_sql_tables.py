@@ -7,8 +7,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Literal, cast
 
-from util_bbdd.comparar._columns import MYSQL_ENGINES, is_unread, render_definition, unqualify
+from util_bbdd.comparar._columns import is_unread, render_definition
 from util_bbdd.comparar._constraints import column_checks
+from util_bbdd.comparar._ddl import MYSQL_ENGINES, DdlNormalizer
 from util_bbdd.comparar._indexes import index_info
 from util_bbdd.comparar.models import IndexDiff
 
@@ -98,7 +99,7 @@ class TableSql:
         return any(
             self._sql.fk_uses_unread(table, "", ref, ",".join(fk.get("referred_columns") or []))
             for fk in fks
-            if (ref := fk.get("referred_table") or "").lower() != table.lower()
+            if not fk.get("referred_schema") and (ref := fk.get("referred_table") or "").lower() != table.lower()
         )
 
     def _build_check_definitions(self, table: str, columns: list[str]) -> tuple[list[str], list[str]]:
@@ -110,7 +111,7 @@ class TableSql:
         for check in source.checks(table):
             if check.name.lower() in column_level:
                 continue  # va en la definición de la columna
-            expression = unqualify(check.expression.strip(), source.own_schema)
+            expression = source.written(check.expression.strip())
             text = expression if expression.startswith("CHECK ") else f"CHECK ({expression})"
             if self._src.same_engine:
                 defs.append(f"  {self._sql.constraint_prefix(check.name)}{text}")
@@ -152,7 +153,7 @@ class TableSql:
             notes.extend(fk_notes)
             fk_defs.append(
                 f"  {self._sql.constraint_prefix(fk.get('name'))}FOREIGN KEY ({constrained_str}) "
-                f"REFERENCES {self._sql.quote(ref_table)}{ref_cols_str}{actions}"
+                f"REFERENCES {self._sql.quote_table(ref_table, fk.get('referred_schema'))}{ref_cols_str}{actions}"
             )
         return fk_defs, notes
 
@@ -202,7 +203,8 @@ class TableSql:
                 source_engine_specific=info.engine_specific,
             )
             statement = self.index_statement(diff, table_name)
-            lines.extend([f"{statement};"] if statement else self.manual_index(diff, table_name))
+            done = DdlNormalizer.terminated(statement, self._sql.dialect) if statement else ""
+            lines.extend([done] if done else self.manual_index(diff, table_name))
         return lines
 
     def render_added_table_placeholder(self, table_name: str, reason: str = "") -> list[str]:
@@ -320,7 +322,7 @@ class TableSql:
             else self._sql.t("sql.placeholder.source_columns")
         )
         ref_table: str = (
-            self._sql.quote(fk.source_referred_table)
+            self._sql.quote_table(fk.source_referred_table, fk.source_referred_schema)
             if fk.source_referred_table
             else self._sql.t("sql.placeholder.referred_table")
         )

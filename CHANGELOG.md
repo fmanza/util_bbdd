@@ -7,6 +7,98 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [10.7.0] - 2026-12-27
+
+MINOR. Corrige el script y la comparación de `comparar`, las vistas y claves de `migrate`, y `bulk` y `dump` en Oracle. **Se recomienda
+actualizar, sobre todo si usas Oracle con tablas cuyas columnas solo difieren en mayúsculas**: la 10.6.0 podía guardar valores equivocados
+o borrar otra fila. Sin cambios en las firmas de la API.
+
+### Cambios de comportamiento
+
+- **`comparar` y las claves foráneas a otro schema**: una clave a `archivo.clientes` ya no es igual a otra a `clientes`. Pueden salir
+  diferencias que antes no se veían.
+- **Script de `comparar` en SQL Server**: las vistas y rutinas modificadas usan `CREATE OR ALTER` (SQL Server 2016 SP1 o posterior) en
+  lugar de `DROP` y `CREATE`: si la sentencia falla, el objeto sigue como estaba, y no pierde sus permisos. Solo se elimina antes una
+  función que cambia de clase (de escalar a tabla, por ejemplo). Lo que lleva el schema origen se escribe con el del destino:
+  `[ventas].fn_iva(total)`.
+- **`comparar` entre Oracle y otro motor**: `NUMBER(10,2)` y `NUMBER` ya no son iguales a un entero. `NUMBER(10,2)` es igual a
+  `NUMERIC(10,2)`; `NUMBER(10)`, a un entero o a `NUMERIC(10,0)`, y `NUMBER(1)`, también a un booleano.
+- **Metadatos de MySQL**: los `CHECK`, columnas calculadas, `DEFAULT` con expresión e índices funcionales que llevan un texto se leen
+  como SQL (`_utf8mb4'a'`). Antes llegaban escapados (`_utf8mb4\'a\'`), también en la documentación: en la
+  primera que se genere tras actualizar, `changes.md` puede marcar esos `DEFAULT` como modificados.
+- **`dump` con `"nombre"` y `NOMBRE` en la misma tabla de Oracle**: no se pueden distinguir, así que `plan()` y `run()` fallan con
+  `DUMP_COLUMN_COLLISION` antes de tocar el destino. En la 10.6.0, la tabla quedaba en `error` con el destino ya vaciado. Solución:
+  cambiar el nombre de una de las dos o excluir la tabla.
+- **`migrate`, vistas**: una vista con una construcción sin equivalente comprobado en el destino se copia sin reescribir, con el aviso
+  `VIEW_NOT_REWRITTEN` y el motivo. Antes se entregaba como reescrita aunque diera otros datos. Pasa con `ROWNUM` junto a agregados,
+  `TOP n PERCENT`, `WITH TIES`, `CONVERT` con estilo, `TRY_CAST`, algunos decimales convertidos a texto y las demás funciones, conversiones y
+  formatos de fecha que enumera la documentación de vistas. La vista copiada puede fallar al crearse: revisa esos avisos antes de ejecutar el plan.
+- **`migrate`, claves**: la clave `UNIQUE` a la que apunta una clave foránea se crea dentro de su `CREATE TABLE`, no como índice.
+- **`migrate`, planes guardados con `to_dict()`**: vuelve a planificar. Un plan de una versión anterior con alguna de esas claves ya no se
+  carga (`MigrationPlanValidationError`), y uno que sí se carga conserva sus vistas tal como las tradujo aquella versión.
+- **`migrate` desde MySQL o MariaDB**: una clave foránea hacia un índice no único da el aviso `FK_TARGET_NOT_UNIQUE` (`ERROR`), que impide
+  ejecutar el plan, salvo hacia MariaDB. MySQL la rechaza desde la 8.4; hacia una versión anterior, que la admitía, hay que añadir la clave
+  única o quitar la FK.
+
+### Added
+
+- `ForeignKeyDiff.source_referred_schema` y `target_referred_schema`: schema de la tabla referenciada, vacío si es el comparado. Los
+  informes lo muestran junto a la tabla.
+- `SchemaDiff.target_schema`: schema del destino. Un `SchemaDiff` guardado sin estos campos se sigue leyendo.
+
+### Fixed
+
+- **`BulkCrud` en Oracle con columnas que solo difieren en mayúsculas** (`"Foo"` y `FOO`): cada valor va a su columna. En la 10.6.0, el
+  UPDATE guardaba en las dos el valor de una, sin error; el INSERT también, en tablas con columnas LOB. Si las que difieren son de la
+  clave primaria, el DELETE podía borrar otra fila y `preview` contaba mal.
+  **Si has cargado, actualizado o borrado en una tabla así con la 10.6.0, revisa sus datos.**
+- **`comparar` cambiaba los textos que contienen el nombre del schema**: `DEFAULT 'dbo.example.com'` salía igual a `'example.com'`, y el
+  script escribía `'example.com'`. Pasaba en los `DEFAULT`, `CHECK`, columnas calculadas e índices de todos los motores. En MySQL y MariaDB, el
+  script podía cambiar el valor al modificar solo el comentario de la columna. **Si has aplicado un script a columnas con textos así,
+  revisa sus valores por defecto y sus `CHECK`.**
+- **Script de `comparar` en SQL Server**: una columna calculada, un `DEFAULT` o un `CHECK` que llama a una función, y las vistas y funciones
+  con `SCHEMABINDING`, ya se crean. Antes la sentencia fallaba cuando el objeto anterior ya se había eliminado.
+- **Script de `comparar` en Oracle**: al cambiar la expresión de una columna calculada, la columna conserva su tipo. Antes Oracle lo
+  volvía a calcular (`VARCHAR2(200)` podía pasar a `VARCHAR2(106)`). Un cambio de tipo ya se aplica, si la expresión se puede escribir;
+  antes daba ORA-54027.
+- **Script de `comparar` con MySQL**: las expresiones que llevan un texto ya no dan el error 1064.
+- **Script de `comparar` con una función nueva**: va antes de la tabla o la vista que la usa, con las otras funciones nuevas a las que
+  llama. Antes iba al final, y el `CHECK` o la columna calculada se quitaba y no se podía volver a crear.
+- **Vistas con comentarios antes de `CREATE` o en la cabecera, o con una cabecera como `v(a)AS`** (SQL Server y SQLite): el script ya las
+  crea; antes las eliminaba y la creación fallaba. Una vista o un índice que termina en un comentario `--` ya no se une a la sentencia
+  siguiente.
+- **Textos `q'[it's]'` de Oracle y un comentario dentro de otro** (SQL Server y PostgreSQL): un apóstrofo dentro ya no impide quitar el
+  schema en el resto de la definición.
+- **Nombres de otra base** (`otra_base.dbo.pedidos`): el script los conserva enteros.
+- **`DEFAULT` con « on update » dentro de un texto**: ya no se corta.
+- **Textos que terminan en una barra invertida** (`'C:\'`): en SQL Server, Oracle, PostgreSQL y SQLite, un cambio de mayúsculas en el texto
+  siguiente ya se detecta.
+- **`migrate` creaba vistas que devolvían otros datos sin avisar.** Si has migrado vistas con una versión anterior, compáralas con el
+  origen, sobre todo si tienen:
+    - sumas o restas de horas, minutos o segundos hacia Oracle, que se aplicaban como días;
+    - `DATEDIFF` de SQL Server con una unidad distinta del día, o restas de fechas de Oracle, que perdían las horas;
+    - `ROWNUM` junto a `COUNT`, `SUM`, `GROUP BY` o `DISTINCT`, y `TOP n PERCENT` o `WITH TIES`, que cambiaban el número de filas;
+    - la fecha de hoy (`CURDATE()`, `CURRENT_DATE`) hacia SQL Server y Oracle, que llevaba la hora;
+    - conversiones a decimal sin precisión, a entero o a `FLOAT` (SQL Server), que redondeaban de otra forma;
+    - números y fechas concatenados con un texto hacia SQL Server, donde `+` los sumaba, o hacia y desde Oracle;
+    - `to_char` de PostgreSQL, que podía escribir la máscara en lugar de la fecha;
+    - `SELECT *` de SQL Server sobre una tabla con `hierarchyid` o un tipo propio, que perdía esas columnas;
+    - `NOT ILIKE` de PostgreSQL hacia SQL Server, que perdía el `NOT` y daba las filas contrarias.
+- **`migrate`, vistas con una CTE recursiva**: las de SQL Server y Oracle fallaban al crearse en PostgreSQL, MySQL y MariaDB, que piden
+  `RECURSIVE`, y todas en Oracle, que pide la lista de columnas. Con `UNION` sin `ALL` hacia Oracle o SQL Server, o con `SEARCH` o
+  `CYCLE`, quedan sin reescribir.
+- **`migrate`, vistas con una CTE que se llama igual que una tabla**: en PostgreSQL podían leer la tabla en lugar de la CTE. Hacia SQL
+  Server y Oracle, que toman por recursiva la CTE que lee esa tabla, quedan sin reescribir.
+- **`migrate`, vistas con `AT TIME ZONE`**: con la fecha actual, entre SQL Server y otro motor, y con una fecha sin zona en algunos casos,
+  daban otra hora. Quedan sin reescribir.
+- **`migrate` desde SQL Server**: una vista que lee `base..tabla` detenía `plan()`.
+- **`migrate`, vistas de SQL Server hacia PostgreSQL**: un `BIT` convertido a texto daba `true` o `t` en lugar de `1`.
+- **`migrate` no creaba las tablas con una clave foránea hacia una clave `UNIQUE`**, en ningún destino, ni las que nombran las columnas de
+  una clave compuesta en otro orden (MySQL, MariaDB y SQL Server).
+- **`migrate` hacia MySQL y MariaDB**: una tabla cuyo `AUTO_INCREMENT` no es la primera columna de la clave primaria daba el error 1075.
+- **`MigrationPlan.execute` con `pg_schema` y un `Engine` propio**: la conexión volvía al pool con el `search_path` del plan, y quien la
+  usara después buscaba las tablas en ese schema.
+
 ## [10.6.0] - 2026-12-26
 
 MINOR. Corrige siete casos en los que `dump` y `bulk` perdían o cambiaban datos sin avisar. En los managers, `read_only=True` ya no

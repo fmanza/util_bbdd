@@ -4,6 +4,7 @@ Responsabilidades:
   - Generar CREATE TABLE con comillas dobles "name".
   - Emitir SERIAL/BIGSERIAL/SMALLSERIAL para columnas AUTO_INCREMENT.
   - Incluir SET search_path = schema; al inicio si pg_schema no es None.
+  - Crear dentro de su tabla la clave UNIQUE a la que apunta una FK del plan; el resto de índices, después.
   - Ordenar tablas topológicamente (FKs primero la tabla referenciada).
   - Detectar FKs circulares y emitirlas como ALTER TABLE al final.
   - Emitir FK externas como ALTER TABLE con comentario al final del script.
@@ -24,6 +25,7 @@ from ._default_functions import function_default
 from ._generated import check_constraints, generated_column
 from ._index_names import claim_index_name
 from ._index_sql import create_index
+from ._inline_keys import NO_KEYS, InlineKeys, unique_constraints
 from ._sequence_options import sequence_options
 from ._trailing_comment import external_fk_reason, join_definitions, one_line, with_trailing_comment
 from .mariadb import _topological_sort, _topological_sort_views
@@ -114,6 +116,18 @@ class PostgreSQLDDLEmitter:
             ALTER TABLE, CREATE OR REPLACE VIEW) en el orden correcto.
         """
         ordered, circular_fk_pairs = _topological_sort(tables)
+        # A3: el nombre de índice es único en el schema (comparte espacio con tablas, vistas y los índices de las PK).
+        taken_names: set[str] = {t.name for t in ordered} | {v.name for v in (views or [])}
+        taken_names |= {_pk_constraint_name(t) for t in ordered if t.primary_key}
+        keys = unique_constraints(
+            ordered,
+            taken_names,
+            _dq,
+            max_length=MAX_POSTGRESQL_IDENTIFIER_LENGTH,
+            fold=str,
+            target_label="PostgreSQL",
+            include=True,
+        )
 
         external_fk_pairs: list[tuple[str, CanonicalFK]] = [
             (t.name, fk) for t in ordered for fk in t.foreign_keys if fk.is_external
@@ -126,17 +140,16 @@ class PostgreSQLDDLEmitter:
 
         for table in ordered:
             skip_fk_names = {fk.name for _, fk in circular_fk_pairs if _ == table.name}
-            statements.append(self._emit_create_table(table, skip_fk_names=skip_fk_names))
+            statements.append(
+                self._emit_create_table(table, skip_fk_names=skip_fk_names, keys=keys.get(table.name, NO_KEYS))
+            )
 
         # D3: comentarios reales en el destino (antes solo como `--` en el script)
         for table in ordered:
             statements.extend(self._emit_comments(table))
 
-        # A3: el nombre de índice es único en el schema (comparte espacio con tablas, vistas y los índices de las PK).
-        taken_names: set[str] = {t.name for t in ordered} | {v.name for v in (views or [])}
-        taken_names |= {_pk_constraint_name(t) for t in ordered if t.primary_key}
         for table in ordered:
-            for stmt in self._emit_indexes(table, taken_names):
+            for stmt in self._emit_indexes(table, taken_names, keys.get(table.name, NO_KEYS)):
                 statements.append(stmt)
 
         for table_name, fk in circular_fk_pairs:
@@ -210,7 +223,7 @@ class PostgreSQLDDLEmitter:
 
     # ─── CREATE TABLE ─────────────────────────────────────────────────────────
 
-    def _emit_create_table(self, table: CanonicalTable, skip_fk_names: set[str]) -> str:
+    def _emit_create_table(self, table: CanonicalTable, skip_fk_names: set[str], keys: InlineKeys = NO_KEYS) -> str:
         lines: list[str] = [f"CREATE TABLE {_dq(table.name)} ("]
         comment_lines: list[str] = []
         ddl_lines: list[str] = []
@@ -226,6 +239,8 @@ class PostgreSQLDDLEmitter:
             pk_cols = ", ".join(_dq(c) for c in table.primary_key)
             pk_name_raw = _pk_constraint_name(table)
             ddl_lines.append(f"    CONSTRAINT {_dq(pk_name_raw)} PRIMARY KEY ({pk_cols})")
+
+        ddl_lines.extend("    " + definition for definition in keys.definitions)
 
         for fk in table.foreign_keys:
             if fk.is_external:
@@ -358,7 +373,9 @@ class PostgreSQLDDLEmitter:
 
     # ─── Índices ──────────────────────────────────────────────────────────────
 
-    def _emit_indexes(self, table: CanonicalTable, taken_names: set[str] | None = None) -> list[str]:
+    def _emit_indexes(
+        self, table: CanonicalTable, taken_names: set[str] | None = None, keys: InlineKeys = NO_KEYS
+    ) -> list[str]:
         pk_set = {c.upper() for c in table.primary_key}
         omitted_cols = {col.name.upper() for col in table.columns if col.omit}
         stmts: list[str] = []
@@ -367,7 +384,7 @@ class PostgreSQLDDLEmitter:
             idx_col_set = {c.upper() for c in idx.columns}
             if idx_col_set == pk_set and idx.unique:
                 continue
-            if idx_col_set & omitted_cols:
+            if idx_col_set & omitted_cols or idx.name in keys.indexes:
                 continue
 
             name = claim_index_name(

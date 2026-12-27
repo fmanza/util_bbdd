@@ -188,6 +188,9 @@ coincide sin distinguir mayúsculas (`UserID` → `userid`). Las que no tienen p
 cuál va alguna, `plan()` y `run()` fallan con `DUMP_COLUMN_COLLISION` antes de tocar el destino. Antes, con `"Nombre"` y `nombre` en los
 dos lados, un valor se perdía y el otro iba a la columna equivocada.
 
+En Oracle, `"nombre"` (entre comillas, en minúsculas) y `NOMBRE` en la misma tabla no se pueden distinguir. Desde 10.7.0 dan ese mismo
+error, también antes de tocar el destino. Cambia el nombre de una o excluye la tabla.
+
 **Horas de MySQL/MariaDB (9.6.0).** Su `TIME` va de −838 a 838 horas. Hacia el `TIME` de otro motor se copia de 00:00:00
 a 23:59:59; fuera de ahí la tabla queda en `error` (`DUMP_TIME_OUT_OF_RANGE`) con la columna, o se aparta la fila con
 `on_error="isolate"`. Para conservarlas, usa una columna de texto en el destino.

@@ -14,6 +14,7 @@ from sqlalchemy import types as sqltypes
 from sqlalchemy.dialects import mysql, oracle
 
 from ..metadata.model import UNKNOWN_EXPRESSION
+from ._ddl import MYSQL_ENGINES, DdlNormalizer
 from .models import ColumnDefinition
 
 if TYPE_CHECKING:
@@ -21,13 +22,17 @@ if TYPE_CHECKING:
 
     from ..metadata.model import ColumnMeta
 
-MYSQL_ENGINES: frozenset[str] = frozenset({"mariadb", "mysql"})
-
 #: Nombre del dialect de SQLAlchemy → motor de la librería.
 _ENGINE_OF_DIALECT: dict[str, str] = {"mssql": "sqlserver"}
 
 _ON_UPDATE = re.compile(r"\s+ON\s+UPDATE\s+.*$", re.IGNORECASE | re.DOTALL)
 _SERIAL: dict[str, str] = {"integer": "serial", "bigint": "bigserial", "smallint": "smallserial"}
+
+#: Motores en los que ``..`` es un rango (``1..n``). En SQL Server, ``otra..t`` es una tabla de otra base.
+_RANGE_ENGINES = frozenset({"postgresql", "oracle"})
+
+#: Tras un literal de PostgreSQL: ``::regclass`` (o ``::text)::regclass``) dice que contiene el nombre de un objeto.
+_NAMES_OBJECT = re.compile(r"(?:::text\))?::reg\w+")
 
 
 def engine_name(inspector: object) -> str:
@@ -40,17 +45,50 @@ def engine_name(inspector: object) -> str:
     return _ENGINE_OF_DIALECT.get(name, name)
 
 
-def unqualify(definition: str, schema: str | None) -> str:
+def _hangs(code: str, start: int, engine: str) -> bool:
+    """Si lo que empieza en ``start`` cuelga de otro nombre: lleva un punto delante que no es el final de un rango."""
+    end = start
+    while end and code[end - 1].isspace():
+        end -= 1
+    before = code[max(0, end - 2) : end]
+    return before.endswith(".") and not (before == ".." and engine in _RANGE_ENGINES)
+
+
+def unqualify(definition: str, schema: str | None, engine: str, to: str = "") -> str:
     """Quita el prefijo del propio schema (``s.``, ``"s".``, ``[s].``, `` `s`. ``).
 
     ``pg_get_functiondef``, ``OBJECT_DEFINITION`` y otros guardan el nombre calificado del objeto: sin esto, la misma
     vista o routine en dos schemas distintos salía como modificada (H-30).
+
+    Los literales y los comentarios no cambian, salvo el nombre de ``nextval('s.seq'::regclass)`` de PostgreSQL. Tras un
+    punto no es un schema propio (``otra_base.s.t``, ``t.s.campo``) y tampoco se toca, salvo en un rango: ``1..s.f()``
+    (10.7.0).
+
+    Args:
+        definition: Definición, expresión o tipo tal como lo da el catálogo.
+        schema: Schema propio; sin él no se cambia nada.
+        engine: Motor de ``definition``.
+        to: Schema que se escribe en lugar del propio, con la sintaxis de SQL Server; vacío, se quita.
     """
     if not schema or not definition:
         return definition
     name = re.escape(schema)
-    pattern = rf'(?:"{name}"|\[{name}\]|`{name}`|(?<![\w$#"\]`]){name})\s*\.\s*(?=["\[`\w])'
-    return re.sub(pattern, "", definition, flags=re.IGNORECASE)
+    double, bracket = re.escape(schema.replace('"', '""')), re.escape(schema.replace("]", "]]"))
+    own = rf'(?:"{double}"|\[{bracket}\]|`{name}`|{name})'
+    prefix = re.compile(rf'(?<![\w$#@"\]`]){own}\s*\.\s*(?=["\[`\w])', re.IGNORECASE)
+    written = f"[{to.replace(']', ']]')}]." if to else ""
+
+    def strip(code: str) -> str:
+        return prefix.sub(lambda m: m[0] if _hangs(code, m.start(), engine) else written, code)
+
+    def strip_object_name(token: re.Match[str]) -> str:
+        if token[0].startswith("'") and _NAMES_OBJECT.match(token.string, token.end()):
+            return f"'{strip(token[0][1:])}"
+        return token[0]
+
+    if engine == "postgresql":
+        definition = DdlNormalizer.opaque(engine).sub(strip_object_name, definition)
+    return DdlNormalizer.map_code(definition, strip, engine)
 
 
 #: Literales y nombres entre comillas: estos se reconocen para que un ``'`` en un nombre no pase por el de un literal.
@@ -82,24 +120,27 @@ def type_text(col: Mapping[str, Any], meta: ColumnMeta | None, engine: str, sche
     """
     if meta is None:
         return str(col.get("type", "TEXT"))
-    return unqualify(meta.data_type, schema) + _collation(col, meta, engine)
+    return unqualify(meta.data_type, schema, engine) + _collation(col, meta, engine)
 
 
-def generated_text(col: Mapping[str, Any], schema: str | None = None) -> str | None:
+def generated_text(col: Mapping[str, Any], schema: str | None, engine: str, to: str = "") -> str | None:
     """``(expresión) STORED|VIRTUAL|PERSISTED`` de una columna calculada; ``None`` si no lo es."""
     computed = col.get("computed")
     if not isinstance(computed, dict):
         return None
-    expression = unqualify(str(computed.get("sqltext", "")), schema)
+    expression = unqualify(str(computed.get("sqltext", "")), schema, engine, to)
     return f"({expression}) {'STORED' if computed.get('persisted') else 'VIRTUAL'}"
 
 
-def default_text(col: Mapping[str, Any], *, split_on_update: bool = False) -> str:
+def default_text(col: Mapping[str, Any], engine: str, *, split_on_update: bool = False) -> str:
     """``DEFAULT`` de la columna; ``""`` si no tiene. SQLAlchemy le añade el ``ON UPDATE`` de MySQL/MariaDB."""
     raw = col.get("default")
     if raw is None:
         return ""
-    text = (_ON_UPDATE.sub("", str(raw)) if split_on_update else str(raw)).strip()
+    text = str(raw)
+    if split_on_update and engine in MYSQL_ENGINES:
+        text = DdlNormalizer.map_code(text, lambda code: _ON_UPDATE.sub("", code), engine)
+    text = text.strip()
     return "" if text.upper() == "NULL" else text  # Oracle: DEFAULT NULL es la forma de quitarlo
 
 
@@ -110,11 +151,15 @@ def column_definition(
     *,
     schema: str | None = None,
     check: str | None = None,
+    to: str = "",
 ) -> ColumnDefinition:
-    """Definición completa de una columna leída con el ``Inspector`` (``col``) y el catálogo (``meta``)."""
+    """Definición completa de una columna leída con el ``Inspector`` (``col``) y el catálogo (``meta``).
+
+    ``to``: ver :func:`unqualify`.
+    """
     identity: Any = col.get("identity")
     identity = identity if isinstance(identity, dict) else None
-    default = unqualify(default_text(col, split_on_update=meta is not None), schema).strip()
+    default = unqualify(default_text(col, engine, split_on_update=meta is not None), schema, engine, to).strip()
     column_type = type_text(col, meta, engine, schema)
     kind = meta.identity if meta else None
     if engine == "postgresql" and default.lower().startswith("nextval(") and column_type in _SERIAL:
@@ -130,7 +175,7 @@ def column_definition(
         identity=kind,
         identity_start=_int(identity, "start"),
         identity_increment=_int(identity, "increment"),
-        generated=generated_text(col, schema),
+        generated=generated_text(col, schema, engine, to),
         on_update=meta.on_update if meta else None,
         extra=meta.extra if meta else None,
         check=check,
@@ -230,7 +275,7 @@ def _string_family(t: Any) -> tuple[str, Any, Any]:
 def _numeric_family(t: Any, engine: str) -> tuple[str, Any, Any]:
     precision, scale = t.precision, t.scale
     if engine == "oracle" and scale == 0:  # NUMBER(p,0) es el entero de Oracle
-        return ("boolean" if precision == 1 else "integer"), None, None
+        return "integer", None, None
     return "decimal", precision, (scale or 0) if precision is not None else None
 
 
@@ -238,12 +283,12 @@ def type_family(t: Any, engine: str) -> tuple[str, Any, Any] | None:
     """Familia, longitud o precisión y escala de un tipo de SQLAlchemy; ``None`` si no se reconoce."""
     if isinstance(t, sqltypes.Boolean):
         return "boolean", None, None
-    if isinstance(t, sqltypes.Integer):
-        return ("integer", None, None) if engine == "oracle" else _integer_family(t)
     if isinstance(t, sqltypes.Float):
         return "float", None, None
-    if isinstance(t, sqltypes.Numeric):
+    if isinstance(t, sqltypes.Numeric):  # antes que Integer: el NUMBER de Oracle es de las dos clases
         return _numeric_family(t, engine)
+    if isinstance(t, sqltypes.Integer):
+        return ("integer", None, None) if engine == "oracle" else _integer_family(t)
     if isinstance(t, sqltypes.String):
         return _string_family(t)
     simple: tuple[tuple[Any, str], ...] = (
@@ -263,6 +308,17 @@ def type_family(t: Any, engine: str) -> tuple[str, Any, Any] | None:
     return None
 
 
+def _same_as_oracle_integer(precision: int | None, other: tuple[str, Any, Any]) -> bool | None:
+    """Si ``NUMBER(precision,0)`` equivale a un decimal o a un booleano de otro motor; ``None`` si no es ninguno.
+
+    Es a la vez el entero de Oracle, un decimal sin decimales y, con un dígito, su booleano.
+    """
+    family, other_precision, scale = other
+    if family == "decimal":
+        return scale in (None, 0) and (None in (precision, other_precision) or precision == other_precision)
+    return precision == 1 if family == "boolean" else None
+
+
 def same_type(source: Any, target: Any, source_engine: str, target_engine: str) -> bool | None:
     """Si dos tipos de motores distintos son equivalentes; ``None`` si alguno no se reconoce.
 
@@ -274,6 +330,11 @@ def same_type(source: Any, target: Any, source_engine: str, target_engine: str) 
     a, b = type_family(source, source_engine), type_family(target, target_engine)
     if a is None or b is None:
         return None
+    for number, family, engine, other in ((source, a[0], source_engine, b), (target, b[0], target_engine, a)):
+        if engine == "oracle" and family == "integer":
+            same = _same_as_oracle_integer(getattr(number, "precision", None), other)
+            if same is not None:
+                return same
     if a[0] != b[0]:
         # La DATE de Oracle lleva hora: equivale a un DATE o a un DATETIME del otro lado
         return "oracle" in (source_engine, target_engine) and {a[0], b[0]} == {"date", "datetime"}

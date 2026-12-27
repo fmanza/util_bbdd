@@ -31,7 +31,9 @@ las vistas se copian sin reescribir, como hasta la versión 0.19.0.
 | `ORDER SIBLINGS BY` | Una CTE previa numera los hermanos (`ROW_NUMBER()` por padre) con las mismas claves y el mismo orden de `NULL` que Oracle; la CTE recursiva encadena esos números y la vista ordena por esa ruta: orden en profundidad con los hermanos ordenados. Claves: columnas de la tabla. SQL Server no admite `ORDER BY` en una vista: se convierte sin el orden y el aviso lo dice | Sin él, el orden de las filas de la vista no es el de Oracle |
 | `SELECT *` en una jerarquía | Se expande con las columnas de la tabla, en su orden, antes de convertir; en el generador `FROM dual` la vista se copia sin reescribir | La CTE solo lleva las columnas que usa la consulta |
 | Límite de recursión y ciclos | Aviso `WARNING` «VIEW (jerarquía)»: SQL Server corta a 100 niveles y MySQL a 1000 (una vista no puede ampliarlo); en PostgreSQL y MariaDB un ciclo en los datos hace que la consulta no termine (salvo con `NOCYCLE`). El generador con más filas que ese límite se copia sin reescribir | Jerarquías profundas o datos con ciclos fallan al consultar la vista |
-| Sin traducción fiable → sin reescribir | `CONNECT BY` fuera del subconjunto anterior, `ROWNUM` fuera de un límite de filas o SQL que sqlglot no entiende se copian tal cual con aviso `WARNING` «VIEW (sin reescribir)» | Hay que adaptar esa vista a mano |
+| Fechas con su unidad | Las sumas, restas y diferencias de fechas dan el resultado del motor origen: horas y fracciones de día (`fecha + 1/24` de Oracle), `DATEDIFF` como cambios de unidad (SQL Server) o como días (MySQL), y meses sin saltar al fin de mes hacia Oracle (10.7.0) | Una suma de horas aplicada como días cambia los datos sin dar error |
+| Mismo número de filas y decimales | `ROWNUM` con agregados, `TOP n PERCENT` y `WITH TIES` no se convierten en un límite normal; un `CAST` a decimal o a entero redondea o trunca como el origen (10.7.0) | La vista devolvería más o menos filas, u otros importes |
+| Sin traducción fiable → sin reescribir | `CONNECT BY` fuera del subconjunto anterior, `ROWNUM` fuera de un límite de filas, funciones y formatos de fecha sin equivalente comprobado (10.7.0) o SQL que sqlglot no entiende se copian tal cual con aviso `WARNING` «VIEW (sin reescribir)» | Hay que adaptar esa vista a mano |
 | Referencias externas | Una vista que usa objetos fuera del schema migrado se reescribe con aviso `WARNING` «VIEW (referencia externa)» | El objeto referenciado debe existir en el destino |
 | Validación sin cambios | En PostgreSQL y SQL Server se crean tablas y vistas en una transacción que se deshace; en MySQL, MariaDB y Oracle (el DDL confirma solo) se comprueba solo la sintaxis | Validar con DDL no transaccional dejaría objetos en el destino |
 
@@ -81,6 +83,36 @@ pasan a ser alias de las columnas del `SELECT`.
   (por ejemplo `AND activo = 1`), `ROWNUM` y jerarquías dentro de subconsultas se copian sin
   reescribir, con el motivo en el aviso
 - Sin `ORDER BY`, la vista convertida no conserva el orden en profundidad de Oracle (las filas son las mismas)
+- Se quedan sin reescribir, con el motivo en el aviso (10.7.0): la resta de fechas con hora de PostgreSQL (un intervalo),
+  `TIMESTAMP` más o menos un número de Oracle, `ADD_MONTHS`, `MONTHS_BETWEEN`, `TRUNC(fecha)`, `TIMESTAMPDIFF`, las
+  semanas, los trimestres con `EXTRACT`, `DATE_TRUNC` salvo al mes o al año, `DATENAME`, `DATEFROMPARTS`, `NEXT_DAY`,
+  `STR_TO_DATE` hacia motores distintos de MySQL y MariaDB, `AGE`, `CONVERT` con estilo, `TRY_CAST`, `TRY_CONVERT`, los
+  formatos de fecha con nombres de mes o día y los de números. Tampoco se reescribe, desde un origen que no sea MySQL ni
+  MariaDB, una suma o resta sobre una columna cuyo tipo no se conoce (por ejemplo, de una tabla fuera del plan), porque
+  podría ser una fecha
+- Hacia y desde Oracle tampoco se reescribe una fecha o un número con decimales convertido a texto sin formato, también al
+  concatenar: el resultado depende de la configuración de Oracle. Entre los demás motores no se reescribe si el número de
+  decimales puede cambiar: divisiones, `FLOAT`, funciones cuyo número de decimales no se puede asegurar (`ABS`, `IFNULL`,
+  `AVG`) y, con SQL Server, `ROUND` y el `FLOOR` de un `FLOAT` o de una columna calculada
+- Hacia Oracle no se reescribe `RIGHT`, ni `LEFT` de PostgreSQL si la longitud no es un número escrito en la vista: allí puede ser negativa
+- Hacia SQL Server no se reescribe una concatenación con un valor de tipo desconocido, como una función propia: con un número,
+  `+` sumaría en vez de concatenar
+- `CAST(x AS BIT)` de SQL Server solo se reescribe si `x` es 0, 1, una columna `BIT` o un `CASE`, `IIF` o `ISNULL` con esos
+  valores; con cualquier otro número, el destino daría un resultado distinto. `CAST(x AS SMALLDATETIME)` no se reescribe
+- Una columna `BIT` de SQL Server es `BOOLEAN` en PostgreSQL, que no la compara con un número: una vista con `activo = 1` o
+  `ISNULL(activo, 0)` se reescribe, pero falla al crearse. Hay que cambiarlo a mano por `activo` o `activo = TRUE`. Un
+  `CAST(x AS BIT)` comparado o mezclado con un número en la misma expresión no se reescribe hacia PostgreSQL
+- Un booleano de otro motor convertido a texto no se reescribe hacia ninguno
+- Una CTE que lee la tabla de su mismo nombre no se reescribe hacia SQL Server ni Oracle, que la toman por recursiva. Hacia ningún
+  motor, si la vista lee la tabla donde ya vale la CTE (`WITH e AS (…) SELECT … FROM s.e`). Hacia SQL Server tampoco se
+  reescriben los demás casos de una CTE y una tabla, o dos CTE, con el mismo nombre. Una tabla de otro schema no cuenta: lo
+  conserva
+- `AT TIME ZONE` no se reescribe donde la hora cambiaría con la zona del servidor o de la sesión: con la fecha actual, entre SQL
+  Server y otro motor; con una fecha sin zona, hacia y desde Oracle, o si al resultado se le quita la zona o se le extrae una parte
+- Una CTE recursiva con `UNION` sin `ALL` no se reescribe hacia Oracle ni SQL Server, que no la admiten. Con `SEARCH` o
+  `CYCLE`, hacia ningún motor
+- Una función que no existe en el destino, como `LPAD` en SQL Server o `REGEXP_COUNT` fuera de Oracle y PostgreSQL, se copia
+  con su nombre: la vista falla al crearse
 - La semántica de Oracle con cadenas vacías y `NULL` solo se avisa; no se corrige
 - En MySQL, MariaDB y Oracle la validación es solo sintáctica: no detecta funciones o columnas inexistentes
 
@@ -97,6 +129,9 @@ Derivados de los tests de la reescritura y validación de vistas.
 | AC-05 | `WHERE activo = 1 AND ROWNUM <= 3` en Oracle | Se reescribe a MySQL | Termina en `LIMIT 3`, sin `ROWNUM` y conservando el resto del filtro |
 | AC-06 | `ROWNUM` fuera de un límite de filas, `CONNECT BY` sin traducción fiable o SQL que no se puede analizar | Se reescribe | Se copia sin cambios con el aviso «VIEW (sin reescribir)» |
 | AC-07 | Una vista válida y otra con error de sintaxis | Se validan en una transacción | Se informa cuál es válida y el error de la otra, y la base de datos queda sin tablas ni vistas nuevas |
+| AC-08 | `ini + INTERVAL 2 HOUR` en MySQL | Se reescribe a Oracle | Suma dos horas, no dos días |
+| AC-09 | `SELECT COUNT(*) ... WHERE ROWNUM <= 1` en Oracle | Se reescribe a cualquier destino | Se copia sin cambios con el aviso «VIEW (sin reescribir)» |
+| AC-10 | `SELECT *` en SQL Server sobre una tabla con una columna `hierarchyid` | Se reescribe | La vista conserva todas las columnas |
 
 ## 5. Glosario y Términos
 
