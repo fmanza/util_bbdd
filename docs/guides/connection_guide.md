@@ -126,7 +126,7 @@ print("Conexión OK")
 Si `db_type` no es válido, la librería lanza `InvalidDatabaseType` **antes** de conectar. Si el
 driver no está instalado, el manager síncrono lanza `DriverError` (ver §5); el asíncrono falla al conectar. Un fallo de credenciales o red aparece al
 abrir el manager, y se captura con `ConnectionError`. Con pool (lo habitual, `use_pool=True`) la clase concreta es `PoolOpeningError`
-(10.8.0), que también es `DatabaseConfigurationError`, la que se lanzaba antes.
+(10.8.0), que también es `DatabaseConfigurationError`, la que se lanzaba antes salvo en SQL Server.
 
 ## Saber si dos conexiones van a la misma base (9.5.0)
 

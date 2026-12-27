@@ -219,6 +219,23 @@ def test_types_functions_and_the_table_are_not_columns() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "(x)::timestamp without time zone",
+        "(x)::timestamp(3) with time zone",
+        "(x)::double precision",
+        "CAST(x AS double precision)",
+        "EXTRACT(year FROM x)",
+        "x AT TIME ZONE 'UTC'",
+        '(x)::public."time"',
+    ],
+)
+def test_types_of_several_words_are_not_columns(text: str) -> None:
+    names = _names(*(("COLUMN", name, name.title(), "t") for name in ("time", "zone", "precision", "year")))
+    assert names.expression("t", f"{text} = year") == f'{text} = "Year"'
+
+
 @pytest.mark.parametrize("using", ["", "USING btree "])
 def test_index_whose_table_is_named_like_one_of_its_columns(using: str) -> None:
     names = _names(("TABLE", "total", "Total", ""), ("COLUMN", "total", "TOTAL", "total"))
@@ -269,6 +286,17 @@ def test_a_column_named_like_a_view_does_not_make_a_cycle() -> None:
         ViewDiff("b", "added", source_definition="SELECT a AS x FROM t"),
     )
     assert script == ["CREATE VIEW b", "CREATE VIEW a"]
+
+
+def test_a_false_cycle_does_not_change_the_order_of_the_other_views() -> None:
+    script = _views(
+        ViewDiff("a", "added", source_definition="SELECT x AS b FROM b"),
+        ViewDiff("b", "added", source_definition="SELECT a AS x FROM t"),
+        ViewDiff("c", "added", source_definition="SELECT d.i FROM t, d WHERE d.i = t.i"),
+        ViewDiff("d", "added", source_definition="SELECT i FROM t"),
+    )
+    assert script.index("CREATE VIEW d") < script.index("CREATE VIEW c")
+    assert script.index("CREATE VIEW b") < script.index("CREATE VIEW a")
 
 
 def test_comment_of_a_column_whose_twin_is_dropped() -> None:

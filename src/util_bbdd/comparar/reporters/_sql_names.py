@@ -17,9 +17,17 @@ if TYPE_CHECKING:
 
     from util_bbdd.comparar.models import ForeignKeyDiff, SchemaDiff, TableDiff, TargetName
 
-#: Lo que no es una tabla ni una columna: la marca de un literal apartado por ``DdlNormalizer.map_code``, el tipo de una
-#: conversión (``::date``, ``AS date``) y una función (``lower(``).
-_NOT_A_NAME = r"""\x00\d+\x00|::\s*(?:"[^"]*"|[\w$.]+)|\bAS\s+\w+|(?<![\w$#@])[^\W\d][\w$#]*(?=\s*\()"""
+_WORD = r"""(?:"[^"]*"|[\w$]+)"""
+_TYPE = (
+    r"(?:time(?:stamp)?(?:\s*\(\s*\d+\s*\))?\s+with(?:out)?\s+time\s+zone|double\s+precision"
+    rf"|(?:character|char|bit)\s+varying|(?:{_WORD}\s*\.\s*)*{_WORD})"
+)
+#: Lo que no es una columna: la marca de un literal apartado por ``DdlNormalizer.map_code``, el tipo de una conversión
+#: (``::double precision``, ``AS date``), el campo de ``EXTRACT(year FROM``, ``AT TIME ZONE`` y una función (``lower(``).
+_NOT_A_NAME = (
+    rf"\x00\d+\x00|::\s*{_TYPE}|\bAS\s+{_TYPE}|\bEXTRACT\s*\(\s*\w+\s+FROM\b|\bAT\s+TIME\s+ZONE\b"
+    r"|(?<![\w$#@])[^\W\d][\w$#]*(?=\s*\()"
+)
 #: Un nombre citado o sin citar, salvo ``skip``.
 _NAME: re.Pattern[str] = re.compile(
     rf"""(?P<skip>(?i:{_NOT_A_NAME}))|"(?:[^"]|"")*"|`[^`]*`|\[[^\]]*\]|(?<![\w$#@])[^\W\d][\w$#]*"""

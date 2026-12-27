@@ -65,12 +65,16 @@ def _calls(sql: str, engine: str) -> set[str]:
     return {name.strip('"`[]').lower() for name, paren in found if paren}
 
 
-def _has_cycle(ids: Iterable[int], uses: dict[int, set[int]]) -> bool:
-    try:
-        TopologicalSorter({i: uses[i] for i in ids}).prepare()
-    except CycleError:
-        return True
-    return False
+def _in_cycles(uses: dict[int, set[int]]) -> set[int]:
+    """Los nodos que se usan a sí mismos a través de otros."""
+    cyclic: set[int] = set()
+    while True:
+        try:
+            TopologicalSorter({i: used - cyclic for i, used in uses.items() if i not in cyclic}).prepare()
+        except CycleError as error:
+            cyclic.update(error.args[1])
+        else:
+            return cyclic
 
 
 class DefinitionSql:
@@ -139,11 +143,11 @@ class DefinitionSql:
             return result
 
         named = uses(_ANY_NAME.findall)
-        ids = [id(vd) for vd in views]
-        if not _has_cycle(ids, named):
-            return named
-        # Entre vistas no hay ciclos: una columna o un alias se llama como otra vista. Cuenta solo lo que se lee seguro
-        return uses(lambda code: [_ANY_NAME.findall(read)[-1] for read in _READ.findall(code)])
+        # Entre vistas no hay ciclos: una columna o un alias se llama como otra vista. En las del ciclo cuenta solo lo que
+        # se lee seguro
+        cyclic = _in_cycles(named)
+        read = uses(lambda code: [_ANY_NAME.findall(r)[-1] for r in _READ.findall(code)]) if cyclic else {}
+        return {i: (used - cyclic) | read[i] if i in cyclic else used for i, used in named.items()}
 
     @staticmethod
     def _dependent_first(views: Sequence[ViewDiff], uses: dict[int, set[int]]) -> list[ViewDiff]:
