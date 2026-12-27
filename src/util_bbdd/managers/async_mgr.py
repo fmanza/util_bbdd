@@ -137,6 +137,8 @@ class AsyncDatabaseManager(AsyncCatalogFacade, DatabaseManagerSharedMixin):
 
         # Estado de conexión
         self._initialized: bool = False
+        #: Engines que un ``close()`` cancelado dejó sin cerrar.
+        self._undisposed_engines: list[Any] = []
         self._connection: Any = None
         self.pool_connection: Any = None
         self.query_executor: AsyncQueryExecutor | None = None
@@ -208,6 +210,7 @@ class AsyncDatabaseManager(AsyncCatalogFacade, DatabaseManagerSharedMixin):
             connection_releaser=self.release_connection,
             registry=self._query_catalog.registry,
             resolver=self._query_catalog.resolver,
+            single_connection=not use_pool or self.db_type == "sqlite",  # su pool solo tiene una
         )
         self._initialized = True
         self.logger.info("✅ AsyncDatabaseManager inicializado")
@@ -628,14 +631,20 @@ class AsyncDatabaseManager(AsyncCatalogFacade, DatabaseManagerSharedMixin):
         engine: Any = getattr(self, "_sqlalchemy_engine", None)
         self._sqlalchemy_engine = None
         attempt.lock.release()
-        if engine is None:
-            return
-        try:
-            await engine.dispose()
-        except asyncio.CancelledError:
-            if self._sqlalchemy_engine is None:
-                self._sqlalchemy_engine = engine  # sin cerrar: lo hará el siguiente close()
-            raise
+        if engine is not None:
+            self._undisposed_engines.append(engine)
+        # Un Engine sale de la lista solo si se ha cerrado: si se cancela, lo cierra el siguiente close(), también cuando
+        # otra tarea ya ha creado uno nuevo.
+        errors: list[Exception] = []
+        for pending in list(self._undisposed_engines):
+            try:
+                await pending.dispose()
+            except Exception as error:
+                errors.append(error)
+            if pending in self._undisposed_engines:
+                self._undisposed_engines.remove(pending)
+        if errors:
+            raise errors[0]
 
     async def get_query_info(self) -> dict[str, Any]:
         """Obtiene información sobre las consultas disponibles para el motor.

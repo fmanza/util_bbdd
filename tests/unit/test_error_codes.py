@@ -103,6 +103,7 @@ def test_a_real_validation_carries_code_and_params() -> None:
 EXPECTED_CATEGORIES: dict[str, str] = {
     "ConnectionError": "connection",
     "PoolConnectionError": "connection",
+    "PoolOpeningError": "connection",
     "PoolTimeoutError": "timeout",
     "QueryTimeoutError": "timeout",
     "DatabaseConfigurationError": "connection",

@@ -14,6 +14,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from util_bbdd.exceptions import DatabaseOperationError
+from util_bbdd.executors._placeholders import to_asyncpg
 from util_bbdd.executors.async_query_executor import AsyncQueryExecutor
 from util_bbdd.query import QueryRegistry
 
@@ -141,4 +142,4 @@ async def test_other_drivers_keep_the_cursor_path() -> None:
     ],
 )
 def test_placeholders_inside_literals_identifiers_and_comments_are_kept(sql: str, expected: str) -> None:
-    assert AsyncQueryExecutor._to_asyncpg(sql, {"name": 1}) == (expected, [1])
+    assert to_asyncpg(sql, {"name": 1}) == (expected, [1])

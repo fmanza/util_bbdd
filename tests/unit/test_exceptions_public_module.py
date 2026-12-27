@@ -33,9 +33,9 @@ PICKLE_FROM_0_43 = (
 
 def test_all_exceptions_are_found() -> None:
     assert (
-        len(ALL_EXCEPTIONS) == len(public.__all__) == 47
+        len(ALL_EXCEPTIONS) == len(public.__all__) == 48
     )  # MigrationPlanValidationError y MigrationStatementError (4.3.0); InvalidArgument(Type)Error (6.0.0);
-    # DumpPlanChangedError (9.1.0)
+    # DumpPlanChangedError (9.1.0); PoolOpeningError (10.8.0)
 
 
 @pytest.mark.parametrize("cls", ALL_EXCEPTIONS, ids=lambda cls: cls.__name__)

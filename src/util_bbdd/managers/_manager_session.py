@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import threading
 
 from typing import Any
 
@@ -62,6 +63,7 @@ class SyncSessionManager:
         connection_releaser: Any,
         registry: Any,
         resolver: Any,
+        connection_turn: threading.RLock | None = None,
     ) -> SyncQueryExecutor:
         """
         Construye ejecutor sync para consultas.
@@ -71,6 +73,7 @@ class SyncSessionManager:
             connection_releaser: Función que libera conexión.
             registry: Registro de consultas.
             resolver: Resolutor de consultas.
+            connection_turn: Cerrojo de la conexión única (sin pool): la usa un hilo cada vez.
 
         Returns:
             SyncQueryExecutor configurado.
@@ -80,6 +83,7 @@ class SyncSessionManager:
             connection_releaser=connection_releaser,
             registry=registry,
             resolver=resolver,
+            connection_turn=connection_turn,
         )
         self.logger.debug("✅ Query executor sync inicializado")
         return executor

@@ -19,14 +19,32 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
   informes de esas tablas cambian.
 - **Recuento de triggers y eventos en MySQL y MariaDB**: `object_counts()` da `None`, y la documentación «desconocido», si el usuario no
   tiene el privilegio `TRIGGER` o `EVENT` en toda la base. Antes daba `0` o una parte.
+- **`execute_custom_*` y `execute_query_*` con un `INSERT` en PostgreSQL y MariaDB (sync)**: ya no dan error; devuelven `[]` o `None`, como en los
+  demás motores. **El cambio sigue sin guardarse si no haces `commit()`**. Un aviso nuevo en el log lo dice, en todos los motores donde se pierde.
+  Ver [Escribir con `execute_*`](docs/api/query_execution.md#escribir-con-execute_).
+- **`SyncDatabaseManager` sin poder abrir el pool**: lanza `PoolOpeningError`, que es a la vez `ConnectionError` y `DatabaseConfigurationError`. El
+  código que captura cualquiera de las dos sigue funcionando, y el código del error no cambia.
+- **Varios hilos con una sola conexión** (`use_pool=False` o SQLite, sync): las consultas y las lecturas de metadatos van de una en una. La espera
+  cuenta en `timeout`.
 - **`migrate`, funciones de las vistas**: más vistas se copian sin reescribir, con el aviso `VIEW_NOT_REWRITTEN`, que dice qué función es.
   Pasa con `ROUND` de un `FLOAT`, `SUBSTR` o `INSTR` con la posición en una columna, la longitud en bytes con SQL Server, una zona horaria
   que no sea UTC con SQL Server, un `LIKE` de SQL Server con un conjunto (`'[0-9]%'`), las matrices de PostgreSQL y las funciones que no
   existen en el destino (`LPAD` en SQL Server, `REGEXP_COUNT` en MySQL). Antes la vista fallaba al crearse o daba otros datos.
 - **`migrate`, planes guardados con `to_dict()`**: conservan sus vistas tal como las tradujo la versión que los creó. Vuelve a planificar.
 
+### Added
+
+- **`:nombre` en sync con PostgreSQL, MySQL y MariaDB**, y en async con MySQL y MariaDB. Está en la documentación, pero daba error de sintaxis.
+- **`PoolOpeningError`** en `util_bbdd.exceptions`.
+
 ### Fixed
 
+- **Parámetros de las consultas con nombre**: un `:MI` dentro de un texto (`'HH24:MI'`) o un parámetro que el SQL no usa ya no se envía. Oracle
+  rechazaba la consulta.
+- **`read_only=True` con varios hilos y una sola conexión**: ya no hace fallar las escrituras de otro hilo ni las deshace.
+- **Engine que no pasa su consulta de prueba**: se cierra. Antes quedaba su conexión abierta.
+- **`AsyncDatabaseManager.close()` cancelado**: el pool y la conexión terminan de cerrarse, y un `AsyncEngine` a medias lo cierra el siguiente
+  `close()`. Antes podían quedar abiertos.
 - **Acciones de las claves foráneas en MariaDB**: con solo `SELECT`, `ON DELETE` y `ON UPDATE` se leían como `NO ACTION`, sin aviso, y `migrate`
   perdía `CASCADE` o `SET NULL`. Ahora se leen de `SHOW CREATE TABLE`; si tampoco se puede, un aviso en el log lo dice. `comparar` ya las
   compara sin el permiso `REFERENCES`.

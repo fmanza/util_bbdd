@@ -11,11 +11,10 @@ Requisitos de la clase consumidora (atributos de instancia):
 
 from __future__ import annotations
 
-import re
-
 from typing import Any
 
 from ..query.resolver import QueryResolver
+from ._placeholders import used_params
 
 
 class QueryExecutorSharedMixin:
@@ -35,16 +34,18 @@ class QueryExecutorSharedMixin:
         return bound_resolver
 
     @staticmethod
-    def _sql_uses_bind_params(sql: str, params: dict[str, Any]) -> bool:
-        if not params:
-            return False
-        if re.search(r"%\([A-Za-z_]\w*\)s", sql):
-            return True
-        if "%s" in sql:
-            return True
-        if "?" in sql:
-            return True
-        return re.search(r"(?<!:):[A-Za-z_]\w*", sql) is not None
+    def _sql_uses_bind_params(sql: str, params: dict[str, Any], db_type: str = "") -> bool:
+        return bool(used_params(sql, params, db_type))
+
+    @staticmethod
+    def _resolve_execute_params(sql: str, params: dict[str, Any], db_type: str = "") -> dict[str, Any] | None:
+        """Parámetros que se envían con ``sql`` (:func:`used_params`); ``None`` si no usa ninguno."""
+        return used_params(sql, params, db_type) or None
+
+    @staticmethod
+    def _returned_no_rows(cursor: Any) -> bool:
+        """Si la sentencia no devolvió un conjunto de resultados (un ``INSERT``, un DDL): no hay filas que leer."""
+        return getattr(cursor, "description", ()) is None
 
     @staticmethod
     def _is_lob_value(value: Any) -> bool:
