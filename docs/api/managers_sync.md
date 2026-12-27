@@ -87,7 +87,7 @@ flowchart TD
 | `ValidationError` | Faltan parámetros obligatorios del motor en `conn_params` |
 | `DriverError` | El driver Python del motor no está instalado |
 | `ConnectionError` | Falla la conexión única (sin pool o HSQLDB) |
-| `PoolOpeningError` (10.8.0) | No se puede abrir el pool: servidor inalcanzable, credenciales incorrectas… Es también `ConnectionError`, como sin pool, y `DatabaseConfigurationError`, la clase que se lanzaba antes. Conserva el código `DATABASE_CONFIGURATION_ERROR` |
+| `PoolOpeningError` (10.8.0) | No se puede abrir el pool: servidor inalcanzable, credenciales incorrectas… Es también `ConnectionError`, como sin pool, y `DatabaseConfigurationError`, la clase que se lanzaba antes. Conserva el código `DATABASE_CONFIGURATION_ERROR`. En SQL Server se lanzaba `ConnectionError`, y el código es `CONNECTION_ERROR` |
 | `DatabaseConfigurationError` | Cualquier otro fallo al construir el manager |
 | `QueryNotFoundError` | `execute_query_*` con un nombre que el motor no tiene registrado |
 | `QueryValidationError` | `execute_query_*` con parámetros que no superan la validación del motor |
