@@ -111,14 +111,17 @@ def test_omitted_columns_are_in_the_result(without_g: DumpConfig) -> None:
     assert [(row[0], row[1], row[3]) for row in rows] == [("a", "g", "Omitida por opción: no se ha copiado")]
 
 
-def test_plan_lists_the_copied_columns_outside_the_fingerprint(config: DumpConfig, without_g: DumpConfig) -> None:
+def test_the_columns_not_read_are_neither_copied_nor_in_the_fingerprint(
+    config: DumpConfig, without_g: DumpConfig
+) -> None:
     plan, less = DumpOrchestrator(config).plan(), DumpOrchestrator(without_g).plan()
 
     assert [t.columns for t in plan.tables] == [(("id", "id"), ("g", "g"))] * 2
     assert [t.columns for t in less.tables] == [(("id", "id"),), (("id", "id"), ("g", "g"))]
     assert [t.skipped_columns for t in less.tables] == [(), ()]
-    without = replace(plan, tables=tuple(replace(t, columns=()) for t in plan.tables))
-    assert plan.fingerprint() == without.fingerprint()
+    assert plan.fingerprint() != less.fingerprint()
+    result = DumpOrchestrator(without_g).run(expected_fingerprint=less.fingerprint())
+    assert [r.status for r in result.table_results] == ["success"] * 2
 
 
 # ── Claves foráneas a otro schema ───────────────────────────────────────────────────────────────────────────────

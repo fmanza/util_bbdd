@@ -87,7 +87,7 @@ def generated_target_columns(source: TableMetadata, target: TableMetadata, src_t
     """Columnas del origen cuyo destino calcula el motor (TY-08, 9.1.0): no se leen ni se escriben.
 
     Columnas calculadas y ``rowversion`` del destino (:func:`is_generated_column`). No cuentan como omitidas
-    (``skipped_columns``) para que :meth:`DumpPlan.fingerprint` no cambie.
+    (``skipped_columns``) ni como copiadas (``DumpPlanTable.columns``).
     """
     columns = target.get("columns", dst_table)
     dst_generated = {c["name"] for c in columns if is_generated_column(c)}

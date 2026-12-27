@@ -18,8 +18,10 @@ certificados TLS que no se usarían dan error.
 - **`SELECT … FOR UPDATE` y `SET LOCAL`** fuera de una transacción propia acaban con la llamada.
 - **SQLite, `BulkCrud`**: borrar un padre con `ON DELETE CASCADE` borra también sus hijas, e insertar una fila huérfana da `IntegrityError`.
   Un `create_engine()` propio no cambia. Para volver a lo anterior, `PRAGMA foreign_keys = OFF` en cada conexión nueva.
-- **SQLite, `dump`**: una tabla a la que apunta otra que no se vuelca no se vacía y queda en `error`. Cambia la huella de los volcados a
-  SQLite y desaparece su aviso `CONSTRAINTS_NOT_MANAGED`.
+- **SQLite, `dump`**: una tabla a la que apunta otra que no se vuelca no se vacía y queda en `error`. Desaparece su aviso
+  `CONSTRAINTS_NOT_MANAGED`.
+- **`dump`, huellas guardadas**: `DumpPlan.fingerprint()` cubre las columnas que se copian y a cuál van. Ninguna huella de 10.x coincide:
+  `run(expected_fingerprint=…)` lanza `DumpPlanChangedError` sin escribir nada. Solución: repite la vista previa.
 - **TLS**: `tls_ca`, `tls_cert` o `tls_key` con un `tls_mode` que no los usa dan `InvalidArgumentError` con el código
   `CONNECTION_TLS_FILES_UNUSED`, también en `build_conn_params()`. Desde la 10.2.0 era un aviso en el log.
 - Guía: [Migración a la API 11.0](docs/guides/api_11_0_migration.md).

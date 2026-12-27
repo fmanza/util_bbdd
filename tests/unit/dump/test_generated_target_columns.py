@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import logging
 
-from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -31,8 +30,8 @@ TARGET_DDL = [
     "CREATE TABLE pedido (id INTEGER PRIMARY KEY, cantidad INTEGER, precio INTEGER, "
     "total INTEGER GENERATED ALWAYS AS (cantidad * precio) VIRTUAL)",
 ]
-#: Huella del plan de este esquema calculada con util_bbdd 9.0.1 (worktree de la etiqueta v9.0.1): TY-08 no la cambia.
-FINGERPRINT_901 = "0692bd0b928d64194bd3b0e373b3d1182a1e527552573561695c6ad94cea55da"
+#: Fija la fórmula de la 11.0.0: solo puede cambiar en otra versión mayor.
+FINGERPRINT_110 = "b6b24bfb36ffc0f4f066ac7d1f87d7fba341cb8c2ae2a02086a8076534e1cd9f"
 
 
 def _engine(path: Path, ddl: list[str]) -> Any:
@@ -64,8 +63,8 @@ def test_plan_warns_and_keeps_fingerprint(config: DumpConfig) -> None:
     entry = plan.tables[0]
     assert entry.skipped_columns == ()
     assert entry.required_target_columns == ()
-    # 11.0.0: en SQLite cambia ``constraints_managed``, y con él la huella; lo demás sigue igual.
-    assert replace(plan, constraints_managed=False).fingerprint() == FINGERPRINT_901
+    assert entry.columns == (("id", "id"), ("cantidad", "cantidad"), ("precio", "precio"))
+    assert plan.fingerprint() == FINGERPRINT_110
 
 
 def test_run_does_not_write_generated_columns(config: DumpConfig) -> None:

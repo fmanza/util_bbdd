@@ -6,7 +6,8 @@ Adaptar el código que usa `util_bbdd` 10.x a 11.0.0. Afecta a quien:
 
 - escribe con `execute_custom_*` o `execute_query_*`: **lo escrito queda guardado**;
 - usa SQLite con un Engine de la librería (`BulkCrud`, `dump`): **borrar un padre puede borrar también sus hijas**;
-- indica `tls_ca`, `tls_cert` o `tls_key` sin un `tls_mode` que los use: la conexión da error.
+- indica `tls_ca`, `tls_cert` o `tls_key` sin un `tls_mode` que los use: la conexión da error;
+- guarda huellas de `dump`: **las de 10.x ya no coinciden**.
 
 ## 2. Qué cambia
 
@@ -19,6 +20,7 @@ Adaptar el código que usa `util_bbdd` 10.x a 11.0.0. Afecta a quien:
 | SQLite, insertar con `BulkCrud` una fila huérfana | Se guardaba | `IntegrityError` |
 | SQLite, volcado con filas huérfanas | Se cargaban sin decirlo | Se cargan y salen como `failed` en `constraint_results` |
 | SQLite, vaciar una tabla a la que apunta otra que no se vuelca, sin `ON DELETE` | Se vaciaba y la otra quedaba huérfana | La tabla queda en `error`, sin vaciar |
+| `dump`, el origen gana una columna que el destino ya tenía | La huella no cambiaba | La huella cambia y `run(expected_fingerprint=…)` no escribe nada |
 | Certificado que el `tls_mode` no usa | Aviso en el log | `InvalidArgumentError` (`CONNECTION_TLS_FILES_UNUSED`) |
 
 ## 3. Antes de actualizar
@@ -73,7 +75,6 @@ hacía el manager. Un `create_engine()` propio no cambia.
   declara la clave `DEFERRABLE INITIALLY DEFERRED`.
 - **`dump`**: apaga las claves durante la carga, así que los ciclos y las autorreferencias se siguen cargando en cualquier orden.
   Después las enciende y busca huérfanas. Si una tabla que no se vuelca apunta a otra que se vacía, inclúyela en el volcado.
-- **Huella**: cambia la de los volcados a SQLite (`constraints_managed`). Vuelve a generar los planes guardados.
 
 Para volver al comportamiento anterior, desactiva las claves en cada conexión nueva:
 
@@ -91,7 +92,13 @@ def disable_foreign_keys(connection, _record):
 engine.dispose()  # las conexiones ya abiertas las tienen activadas
 ```
 
-## 6. TLS
+## 6. Huellas de `dump`
+
+`DumpPlan.fingerprint()` cubre también las columnas que se copian, así que cambia en todos los volcados. Con una huella guardada,
+`run(expected_fingerprint=…)` lanza `DumpPlanChangedError` sin escribir nada. Repite `plan()`, revísalo y guarda la huella nueva.
+Si comparabas `DumpPlanTable.columns` aparte, ya no hace falta.
+
+## 7. TLS
 
 | Si indicas | Haz |
 |---|---|
@@ -105,7 +112,7 @@ quita `tls_ca` o pide `verify-ca`.
 No todos los drivers admiten los dos modos: [TLS por motor](connection_guide.md#tls-tls_mode). `build_conn_params()` da el mismo error sin
 conectar, así que sirve para comprobar la configuración.
 
-## 7. Verificación
+## 8. Verificación
 
 - Escribe con `execute_custom_many` y lee el resultado con otro manager.
 - En SQLite, `PRAGMA foreign_key_check` no devuelve filas y `result.constraint_results` no tiene ningún `failed`.

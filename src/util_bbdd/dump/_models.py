@@ -595,8 +595,8 @@ class DumpPlanTable:
         skipped_columns: Columnas del origen que el destino no tiene (no se copian).
         required_target_columns: Columnas del destino sin nulos ni valor por defecto que el origen no tiene.
         outside_references: Tablas que no se vuelcan y a las que apunta por FK; con su schema si es otro (10.8.0).
-        columns: Parejas ``(columna del origen, columna del destino)`` que se copian, en el orden del origen (10.8.0). No
-            entran en :meth:`DumpPlan.fingerprint`: compáralas aparte si necesitas detectar que han cambiado.
+        columns: Parejas ``(columna del origen, columna del destino)`` que se copian, en el orden del origen (10.8.0).
+            Entran en :meth:`DumpPlan.fingerprint` (11.0.0).
     """
 
     table_name: str
@@ -632,14 +632,14 @@ class DumpPlan:
     def fingerprint(self) -> str:
         """Huella (SHA-256 hex) de lo que cargaría el volcado (7.1.0, util_bbdd_web G66).
 
-        Cubre, por tabla, origen, destino, posición de carga, ciclo, columnas omitidas, obligatorias sin valor y
-        referencias fuera del volcado; los ciclos (ordenados), las tablas sin destino y ``constraints_managed``. No
-        cubre los avisos (su texto puede cambiar), las filas ni las columnas que se copian (``DumpPlanTable.columns``):
-        si el origen gana una columna que el destino ya tenía, la huella es la misma. Sirve para comprobar, antes de escribir, que el
+        Cubre, por tabla, origen, destino, posición de carga, ciclo, columnas omitidas, obligatorias sin valor,
+        referencias fuera del volcado y las columnas que se copian, cada una con la del destino a la que va (11.0.0; su
+        orden no cuenta); los ciclos (ordenados), las tablas sin destino y ``constraints_managed``. No cubre los avisos
+        (su texto puede cambiar), los tipos de las columnas ni las filas. Sirve para comprobar, antes de escribir, que el
         catálogo no cambió desde la vista previa: compara la huella de un ``plan()`` nuevo con la guardada.
 
         La fórmula es estable entre versiones menores. La huella solo cambia en una de ellas si se corrige algo del propio
-        plan, y el CHANGELOG lo dice: en 10.8.0, las claves foráneas a otro schema y las columnas ``INVISIBLE`` de Oracle.
+        plan, y el CHANGELOG lo dice. Una huella guardada con 10.x no coincide con la de 11.0: repite la vista previa.
 
         Example:
             >>> plan = orchestrator.plan()  # doctest: +SKIP
@@ -649,7 +649,7 @@ class DumpPlan:
         shape = {
             "tables": [
                 [t.table_name, t.target_table, t.load_order_position, t.in_cycle, list(t.skipped_columns),
-                 list(t.required_target_columns), list(t.outside_references)]
+                 list(t.required_target_columns), list(t.outside_references), sorted(map(list, t.columns))]
                 for t in self.tables
             ],
             "cycles": sorted(sorted(group) for group in self.cycles),

@@ -118,7 +118,7 @@ Si falla la introspección lanza `DumpError`.
 | `load_order` | `list[str]` | Orden de carga (también las tablas sin destino, como `DumpResult.load_order`) |
 | `cycles` | `list[list[str]]` | Grupos de tablas con FK circular |
 | `missing_target` | `list[str]` | Tablas del origen que no existen en el destino |
-| `tables` | `tuple[DumpPlanTable, ...]` | Por tabla, en el orden de carga: `table_name`, `target_table` (nombre en el destino o `None`), `load_order_position` (`-1` sin destino), `in_cycle`, `skipped_columns`, `required_target_columns` (del destino, sin nulos ni valor por defecto y que el origen no tiene) `outside_references` (tablas que no se vuelcan y a las que apunta por FK; con su schema si es otro, 10.8.0) y `columns` (10.8.0: parejas `(origen, destino)` de las columnas que se copian; no entran en la huella) |
+| `tables` | `tuple[DumpPlanTable, ...]` | Por tabla, en el orden de carga: `table_name`, `target_table` (nombre en el destino o `None`), `load_order_position` (`-1` sin destino), `in_cycle`, `skipped_columns`, `required_target_columns` (del destino, sin nulos ni valor por defecto y que el origen no tiene) `outside_references` (tablas que no se vuelcan y a las que apunta por FK; con su schema si es otro, 10.8.0) y `columns` (10.8.0: parejas `(origen, destino)` de las columnas que se copian; entran en la huella desde 11.0.0) |
 | `warnings` | `tuple[DumpPlanWarning, ...]` | `code`, `message` (en español), `table` (`None` si es general), `key` y `params` (10.0.0). `localized(locale)` da el texto en `"es"` o `"en"` |
 | `constraints_managed` | `bool` | `True` si `run()` desactiva las constraints del destino durante la carga |
 
@@ -265,13 +265,9 @@ sirve para comparar y para cargar) y, si las tablas, columnas, orden o ciclos ca
 filas, ni informe. El llamador no necesita repetir `plan()` para comprobarlo. Desde 10.6.0, `plan()` y `run()` leen el catálogo cada
 vez: con el mismo `DumpOrchestrator`, antes no se veían los cambios hechos después del `plan()`.
 
-La huella no cubre las columnas que se copian. Si el origen gana una columna que el destino ya tenía, se copiará y la huella
-será la misma. Para detectarlo, compara también `columns` (10.8.0):
-
-```python
-revisadas = {t.table_name: t.columns for t in plan_revisado.tables}
-cambian = [t.table_name for t in DumpOrchestrator(config).plan().tables if t.columns != revisadas.get(t.table_name)]
-```
+Desde 11.0.0, la huella cubre también las columnas que se copian: cambia si el origen gana una columna que el destino ya tenía, o si una
+pasa a ir a otra. No cubre los tipos (los avisa `type_check`) ni las filas. **Una huella guardada con 10.x no coincide**: repite la
+vista previa.
 
 ```python
 from util_bbdd.dump import DumpOrchestrator, DumpPlanChangedError

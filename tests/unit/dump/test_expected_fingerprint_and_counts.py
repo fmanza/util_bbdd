@@ -83,6 +83,43 @@ def test_the_same_orchestrator_sees_the_changes_after_plan(config: DumpConfig) -
     assert _target_ids(config) == [9]
 
 
+def _execute(engine: Any, sql: str) -> None:
+    with engine.begin() as conn:
+        conn.execute(text(sql))
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        # el origen gana una columna que el destino ya tenía
+        (["dst: ALTER TABLE cliente ADD COLUMN edad INTEGER"], ["src: ALTER TABLE cliente ADD COLUMN edad INTEGER"]),
+        # «nombre» pasa a ir a otra columna del destino
+        ([], ["dst: ALTER TABLE cliente RENAME COLUMN nombre TO Nombre"]),
+    ],
+)
+def test_a_change_in_the_copied_columns_writes_nothing(config: DumpConfig, before: list[str], after: list[str]) -> None:
+    engines = {"src": config.source_engine, "dst": config.target_engine}
+
+    def apply(statements: list[str]) -> None:
+        for statement in statements:
+            side, sql = statement.split(": ", 1)
+            _execute(engines[side], sql)
+
+    apply(before)
+    fingerprint = DumpOrchestrator(config).plan().fingerprint()
+    apply(after)
+    with pytest.raises(DumpPlanChangedError):
+        DumpOrchestrator(config).run(expected_fingerprint=fingerprint)
+    assert _target_ids(config) == [9]
+
+
+def test_a_type_change_keeps_the_fingerprint(config: DumpConfig) -> None:
+    fingerprint = DumpOrchestrator(config).plan().fingerprint()
+    _execute(config.source_engine, "ALTER TABLE cliente RENAME TO viejo")
+    _execute(config.source_engine, "CREATE TABLE cliente (id INTEGER PRIMARY KEY, nombre TEXT)")
+    assert DumpOrchestrator(config).plan().fingerprint() == fingerprint
+
+
 def test_a_second_run_loads_the_columns_added_in_between(config: DumpConfig) -> None:
     orchestrator = DumpOrchestrator(config)
     orchestrator.run()
