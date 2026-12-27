@@ -12,7 +12,9 @@ from typing import Any
 
 from sqlglot import exp, transforms
 
-from ._nodes import TEXT_TYPES, is_text, unparen
+from ._nodes import TEXT_TYPES, is_numeric, is_temporal, is_text, unparen
+
+_Type = exp.DataType.Type
 
 
 def _nodes[E: exp.Expr](tree: exp.Expr, *types: type[E]) -> list[E]:
@@ -85,6 +87,47 @@ def postgres_redundant_text_casts(tree: exp.Expr) -> exp.Expr:
     return tree
 
 
+def postgres_like_escape(tree: exp.Expr) -> exp.Expr:
+    """PostgreSQL guarda ``x LIKE p ESCAPE '!'`` como ``x LIKE like_escape(p, '!')``."""
+    for node in _nodes(tree, exp.Like, exp.ILike):
+        pattern = unparen(node.expression)
+        if (
+            isinstance(pattern, exp.Anonymous)
+            and pattern.name.upper() == "LIKE_ESCAPE"
+            and len(pattern.expressions) == 2
+        ):
+            value, escape = pattern.expressions
+            like = node.copy()  # conserva NOT LIKE, que sqlglot guarda en el propio nodo
+            like.set("expression", value.copy())
+            node.replace(exp.Escape(this=like, expression=escape.copy()))
+    return tree
+
+
+def postgres_any_array(tree: exp.Expr) -> exp.Expr:
+    """PostgreSQL guarda ``x IN (1, 2)`` como ``x = ANY (ARRAY[1, 2])``, y ``NOT IN`` como ``x <> ALL (ARRAY[1, 2])``."""
+    for node in _nodes(tree, exp.EQ, exp.NEQ):
+        quantifier: Any = node.expression
+        if isinstance(quantifier, exp.Any) and isinstance(node, exp.EQ):
+            values = quantifier.this
+        elif isinstance(quantifier, exp.Anonymous) and quantifier.name.upper() == "ALL" and isinstance(node, exp.NEQ):
+            values = quantifier.expressions[0]  # sqlglot lo lee como una función
+        else:
+            continue
+        while isinstance(values, (exp.Paren, exp.Cast)):
+            values = values.this
+        if isinstance(values, exp.Array) and values.expressions:
+            found: exp.Expr = exp.In(this=node.this.copy(), expressions=[item.copy() for item in values.expressions])
+            node.replace(found if isinstance(node, exp.EQ) else exp.Not(this=found))
+    return tree
+
+
+def leftover_arrays(tree: exp.Expr) -> bool:
+    """Queda ``x = ANY (matriz)``, que solo existe en PostgreSQL. ``ANY (SELECT …)`` lo tienen todos."""
+    if any(not isinstance(node.this.unnest(), exp.Query) for node in _nodes(tree, exp.Any, exp.All)):
+        return True
+    return any(node.name.upper() in ("ALL", "ANY", "SOME") for node in _nodes(tree, exp.Anonymous))
+
+
 # ─── Destino Oracle ──────────────────────────────────────────────────────────────
 
 
@@ -95,6 +138,11 @@ def oracle_target_types(tree: exp.Expr) -> exp.Expr:
             data_type.this in TEXT_TYPES and not data_type.expressions
         ):
             data_type.replace(exp.DataType.build("VARCHAR(4000)"))
+        elif data_type.this in TEXT_TYPES and data_type.this not in (_Type.NVARCHAR, _Type.NCHAR):
+            # VARCHAR2(3) son 3 bytes: con acentos cabrían menos caracteres
+            for size in data_type.expressions:
+                if isinstance(size, exp.DataTypeParam):
+                    size.set("expression", exp.var("CHAR"))
     return tree
 
 
@@ -220,6 +268,34 @@ def _ordered_derived_table(select: exp.Select) -> exp.Select | None:
 
 
 # ─── Destino SQL Server / PostgreSQL (V2) ─────────────────────────────────────────
+
+
+#: Longitud máxima de ``NVARCHAR(n)``.
+_MAX_NVARCHAR = 4000
+_NATIONAL = {
+    _Type.CHAR: _Type.NCHAR,
+    _Type.BPCHAR: _Type.NCHAR,
+    _Type.VARCHAR: _Type.NVARCHAR,
+    _Type.TEXT: _Type.NVARCHAR,
+}
+
+
+def tsql_target_unicode(tree: Any) -> Any:
+    """Textos en ``NVARCHAR``: en un ``VARCHAR`` se pierden, sin error, los caracteres de fuera de su página de códigos."""
+    for text in _nodes(tree, exp.Literal):
+        if text.is_string and not text.name.isascii():
+            text.replace(exp.National(this=text.name))
+    for node in _nodes(tree, exp.Cast):
+        value = unparen(node.this)
+        if node.to.this not in _NATIONAL or is_numeric(value) or is_temporal(value):
+            continue
+        size = node.to.expressions[0].name if node.to.expressions else ""
+        kind = _NATIONAL[node.to.this]
+        if size.isdigit() and int(size) <= _MAX_NVARCHAR:
+            node.to.replace(exp.DataType(this=kind, expressions=[exp.DataTypeParam(this=exp.Literal.number(size))]))
+        else:
+            node.to.replace(exp.DataType.build("NVARCHAR(MAX)", dialect="tsql"))
+    return tree
 
 
 def tsql_target_ilike(tree: exp.Expr) -> exp.Expr:
