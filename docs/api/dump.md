@@ -144,7 +144,9 @@ Hasta 10.0.2 esas filas se borraban o se modificaban sin aviso.
 - Si el motor rechaza el `TRUNCATE` por una FK y el usuario no ve ninguna hija, la tabla tampoco se vacía. Si el usuario ve
   unas hijas y otras no, solo se protegen las que ve: usa un usuario con acceso al catálogo de todos los schemas.
 - En SQL Server, Oracle y SQLite las tablas se vacían con las hijas primero según las FK del destino, aunque el origen no las tenga.
-- En SQLite, una hija que no se vuelca y apunta a filas de la tabla impide vaciarla con cualquier regla, también sin `ON DELETE`.
+- En SQLite, si las tablas de un ciclo no se pueden vaciar a la vez, se intenta una a una. La que cambiaría filas de otra del ciclo que sigue
+  sin vaciar queda en `error`, sin tocar.
+- En SQLite, una hija que no se vuelca y apunta a filas de la tabla impide vaciarla con cualquier regla, también sin `ON DELETE` o con la clave aplazada (`DEFERRABLE`).
 
 #### Destino SQLite (11.0.0)
 

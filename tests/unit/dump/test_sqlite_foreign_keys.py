@@ -166,10 +166,16 @@ def test_the_plan_says_that_constraints_are_managed(tmp_path: Path) -> None:
 # ── Vaciado: las tablas que no se vuelcan ───────────────────────────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize("rule", RULES)
+DEFERRED = " DEFERRABLE INITIALLY DEFERRED"
+
+
+@pytest.mark.parametrize("rule", [*RULES, *(rule + DEFERRED for rule in RULES)])
 @pytest.mark.parametrize("looped", [False, True])
 def test_a_child_left_out_keeps_its_rows(tmp_path: Path, rule: str, looped: bool) -> None:
-    """Con cualquier regla, y también si el padre se referencia a sí mismo (se vacía por otro camino)."""
+    """Con cualquier regla, y también si el padre se referencia a sí mismo (se vacía por otro camino).
+
+    Con una clave aplazada falla el ``COMMIT``, no el ``DELETE``: la tabla parecía vacía y se cargaba encima.
+    """
     self_reference = f"INTEGER REFERENCES padre(id){rule}" if looped else "INTEGER"
     padre = f"CREATE TABLE padre (id INTEGER PRIMARY KEY, otro {self_reference})"
     source = _db(tmp_path / "a.db", padre, "INSERT INTO padre VALUES (1, 1)")
@@ -194,6 +200,25 @@ def test_a_cycle_with_a_child_left_out_is_not_emptied(tmp_path: Path, rule: str)
     assert _statuses(result)["b"] == "error" and _enforced(target) == {1}
     with target.connect() as conn:
         assert conn.execute(text("PRAGMA foreign_key_check(ajena)")).all() == []
+
+
+@pytest.mark.parametrize("deferred", ["", DEFERRED])
+@pytest.mark.parametrize("names", [("a", "b"), ("b", "a")])
+def test_a_cycle_that_cannot_be_emptied_is_left_as_it_was(
+    tmp_path: Path, names: tuple[str, str], deferred: str
+) -> None:
+    """``hija`` → ``madre`` con ``SET NULL``: vaciar ``madre`` borraba valores de ``hija``, que luego no se vaciaba."""
+    hija, madre = names
+    ddl = [f"CREATE TABLE {hija} (id INTEGER PRIMARY KEY, x INTEGER REFERENCES {madre}(id) ON DELETE SET NULL)",
+           f"CREATE TABLE {madre} (id INTEGER PRIMARY KEY, x INTEGER REFERENCES {hija}(id))"]  # fmt: skip
+    source = _db(tmp_path / "a.db", *ddl, f"INSERT INTO {hija} VALUES (1, NULL)")
+    target = _db(tmp_path / "b.db", *ddl, f"INSERT INTO {madre} VALUES (21, NULL)",
+                 f"INSERT INTO {hija} VALUES (11, 21), (12, 21)",
+                 f"CREATE TABLE ajena (id INTEGER PRIMARY KEY, x INTEGER REFERENCES {hija}(id){deferred})",
+                 "INSERT INTO ajena VALUES (1, 11)")  # fmt: skip
+    result = _run(tmp_path, source, target, tables=["a", "b"], truncate_target=True)
+    assert _statuses(result) == {"a": "error", "b": "error"}
+    assert _rows(target, hija) == [(11, 21), (12, 21)] and _rows(target, madre) == [(21, None)]
 
 
 def test_a_child_left_out_without_references_does_not_block(tmp_path: Path) -> None:

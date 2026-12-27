@@ -60,6 +60,7 @@ class TargetCleaner:
         self.errors: dict[str, str] = {}
         self._inside: set[str] = set()
         self._emptied: set[str] = set()  # ya tratadas: vacías o en ``errors``
+        self._separately: set[str] = set()  # por vaciar, de un ciclo que no se pudo vaciar a la vez
         self._delete_rules: list[facts.ForeignKeyDeleteRule] | None = None
 
     def clean(self, reversed_order: list[str], skip: set[str]) -> None:
@@ -169,7 +170,8 @@ class TargetCleaner:
     def _children_changed(self, conn: Any, table: str, visited: set[str]) -> set[str]:
         """Tablas con filas que cambiaría un ``DELETE`` de ``table`` y que no se van a cargar después.
 
-        Una hija del volcado que aún no se ha vaciado (ciclos de FK) arrastraría a las suyas: se sigue la cadena.
+        Una hija del volcado que aún no se ha vaciado (ciclos de FK) arrastraría a las suyas: se sigue la cadena. Si es
+        de un ciclo que se vacía tabla a tabla, cuenta como cambiada: puede que después no se pueda vaciar.
         """
         visited.add(table.lower())
         failed = {name.lower() for name in self.errors}
@@ -178,7 +180,7 @@ class TargetCleaner:
             if not rule.changes_child or not self._references(rule, table):
                 continue
             child = rule.child.lower()
-            if rule.same_schema and child in self._inside and child not in failed:
+            if rule.same_schema and child in self._inside and child not in failed and child not in self._separately:
                 if child not in self._emptied and child not in visited:
                     changed |= self._children_changed(conn, rule.child, visited)
                 continue
@@ -230,8 +232,13 @@ class TargetCleaner:
             if together and self._empty_together(conn, group, rules):
                 self._emptied.update(table.lower() for table in group)
                 continue
-            for table in group:
+            pending = list(group)
+            self._separately = {table.lower() for table in group} if len(group) > 1 else set()
+            while pending:
+                table = next((t for t in pending if not self._delete_blocked_by(conn, t)), pending[0])
                 self._cleanup_table(conn, table, self._cfg.target_schema, True, "sqlite")
+                pending.remove(table)
+                self._separately.discard(table.lower())
                 self._emptied.add(table.lower())
         return []
 
@@ -318,6 +325,10 @@ class TargetCleaner:
             _log.debug("Limpiada tabla '%s' (%s).", table, "DELETE" if use_delete else "TRUNCATE")
         except SQLAlchemyError as exc:
             conn.rollback()
+            if dialect == "sqlite":
+                # Si lo que falla es el COMMIT (FK aplazada), SQLAlchemy ya da la transacción por cerrada y SQLite la
+                # deja abierta, con la tabla vacía a la vista: se cargaría encima de las filas que siguen ahí
+                conn.connection.rollback()
             # Oracle (9.6.0): rechaza TRUNCATE si hay una FK activa hacia la tabla, aunque la hija esté vacía. DELETE sí
             # respeta esa FK. En PostgreSQL no valdría: con los triggers desactivados dejaría hijas huérfanas.
             if not use_delete and dialect in ("mssql", "oracle"):
