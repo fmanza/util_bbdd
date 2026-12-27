@@ -71,6 +71,15 @@ _SQLSERVER_STATEMENT: Final[re.Pattern[str]] = re.compile(
     re.IGNORECASE,
 )
 
+#: MySQL y MariaDB: sentencia que se puede repetir sin escribir dos veces. Un ``WITH`` también puede ir delante de un DML.
+_MYSQL_READ: Final[re.Pattern[str]] = re.compile(
+    rf"{_LEADING_MYSQL}(?:\(|(?:SELECT|SHOW|DESC|DESCRIBE|EXPLAIN|VALUES)\b"
+    r"|WITH\b(?!.*\)\s*(?:INSERT|UPDATE|DELETE|REPLACE)\b))",
+    re.IGNORECASE | re.DOTALL,
+)
+#: Escritura que no confirma por su cuenta: un ``CALL`` o un bloque pueden llevar un ``COMMIT`` dentro.
+_MYSQL_DML: Final[re.Pattern[str]] = re.compile(rf"{_LEADING_MYSQL}(?:INSERT|REPLACE|UPDATE|DELETE)\b", re.IGNORECASE)
+
 
 def is_sqlserver(connection: Any) -> bool:
     """Si el driver de ``connection`` es de SQL Server."""
@@ -288,6 +297,22 @@ class CallTransaction:
         if self.may_write or self.root not in ("psycopg", "psycopg2"):
             return True
         return has_pending_changes(connection)
+
+    def undo_to_repeat(self, connection: Any, sql: str) -> bool:
+        """MariaDB: prepara ``connection`` para ejecutar ``sql`` otra vez; ``False`` si escribiría dos veces.
+
+        Una lectura se repite siempre. Una escritura, solo si la llamada puede deshacer la primera: no en una transacción del
+        usuario, con autocommit ni en tablas sin transacciones (MyISAM). De estas avisa el servidor tras el ``rollback()``
+        si iban con otras. Una función que escribe desde un ``SELECT`` no se detecta.
+        """
+        if _MYSQL_READ.match(sql) is not None:
+            if self.owned:
+                connection.rollback()
+            return True
+        if not self.owned or _MYSQL_DML.match(sql) is None or in_transaction(connection) is not True:
+            return False
+        connection.rollback()
+        return not getattr(connection, "warnings", 0)
 
     def has_more_results(self, cursor: Any) -> bool:
         """Si antes de confirmar hay que recorrer los demás resultados, dentro del plazo, por si uno trae un error.

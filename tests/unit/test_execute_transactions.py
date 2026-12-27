@@ -542,25 +542,82 @@ def test_read_only_without_a_result_set_reads_no_rows(mode: str) -> None:
     assert run(_NoRows(), mode, "SET x = 1", read_only=True, db_type="postgresql") == []
 
 
+class _RowsCursor(FakeCursor):
+    """Toda sentencia devuelve filas."""
+
+    def execute(self, sql: str, *args: Any) -> None:
+        super().execute(sql, *args)
+        self.description = [("a",)]
+
+
+class _Undecodable(FakeConnection):
+    """MariaDB: la primera lectura no se puede decodificar. ``transactional``: ejecutar abre una transacción."""
+
+    def __init__(self, *, transactional: bool = True, user_transaction: bool = False, warnings: int = 0) -> None:
+        super().__init__()
+        self.reads = 0
+        self.warnings = warnings
+        self._transactional = transactional
+        self._open = user_transaction
+
+    @property
+    def in_transaction(self) -> bool:
+        return self._open
+
+    @in_transaction.setter
+    def in_transaction(self, value: bool) -> None:
+        self._open = value and (self._transactional or self._open)
+
+    def cursor(self) -> FakeCursor:
+        return _RowsCursor(self)
+
+    def fetch(self) -> list[Any]:
+        self.reads += 1
+        if self.reads == 1:
+            raise UnicodeDecodeError("utf-8", b"\xf1", 0, 1, "x")
+        return [(b"1",)] if self.reads == 2 else [None]
+
+
+_Undecodable.__module__ = "mariadb.connections"
+RETURNING = f"{INSERT} RETURNING a"
+
+
+def _relevant(conn: _Undecodable, sql: str) -> list[str]:
+    return [c for c in conn.calls if c in (sql, "commit", "rollback")]
+
+
 def test_a_statement_is_not_saved_twice_when_mariadb_repeats_it() -> None:
     """Si las filas no se pueden decodificar, la consulta se repite con otro cursor: antes hay que deshacer la primera."""
-
-    class _Undecodable(FakeConnection):
-        in_transaction = False
-        reads = 0
-
-        def fetch(self) -> list[Any]:
-            self.reads += 1
-            if self.reads == 1:
-                raise UnicodeDecodeError("utf-8", b"\xf1", 0, 1, "x")
-            return [(b"1",)] if self.reads == 2 else [None]
-
-    _Undecodable.__module__ = "mariadb.connections"
     conn = _Undecodable()
-    sql = f"{INSERT} RETURNING a"
+    assert run(conn, "sync", RETURNING) == [("1",)]
+    assert _relevant(conn, RETURNING) == [RETURNING, "rollback", RETURNING, "commit"]
+
+
+@pytest.mark.parametrize(
+    ("conn", "sql"),
+    [
+        pytest.param(_Undecodable(user_transaction=True), RETURNING, id="transacción del usuario"),
+        pytest.param(_Undecodable(transactional=False), RETURNING, id="MyISAM o autocommit"),
+        pytest.param(_Undecodable(warnings=1), RETURNING, id="parte sin transacciones"),
+        pytest.param(_Undecodable(), "CALL guardar()", id="procedimiento"),
+        pytest.param(_Undecodable(user_transaction=True), "/* a */ DELETE FROM t RETURNING a", id="con comentario"),
+        pytest.param(_Undecodable(user_transaction=True), "WITH c AS (SELECT 1) DELETE FROM t RETURNING a", id="with"),
+    ],
+)
+def test_mariadb_does_not_repeat_a_write_it_cannot_undo(conn: _Undecodable, sql: str) -> None:
+    with pytest.raises(DatabaseOperationError, match="Ya se ha ejecutado"):
+        run(conn, "sync", sql)
+    assert conn.calls.count(sql) == 1
+    assert "commit" not in conn.calls
+
+
+@pytest.mark.parametrize(
+    "sql", ["SELECT a FROM t FOR UPDATE", "WITH c AS (SELECT 1) SELECT * FROM c", "# nota\nSHOW TABLES", "(SELECT 1)"]
+)
+def test_mariadb_repeats_a_read_inside_the_user_transaction(sql: str) -> None:
+    conn = _Undecodable(user_transaction=True)
     assert run(conn, "sync", sql) == [("1",)]
-    relevant = [c for c in conn.calls if c in (sql, "commit", "rollback")]
-    assert relevant == [sql, "rollback", sql, "commit"]
+    assert _relevant(conn, sql) == [sql, sql]
 
 
 def test_a_pool_of_an_unknown_driver_without_commit_still_works() -> None:

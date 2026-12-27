@@ -50,6 +50,8 @@ los certificados TLS que no se usarían dan error, la huella de `dump` cubre las
 - `SQLAlchemyEngineFactory`, `AsyncSQLAlchemyEngineFactory`, `ConnectionFactory` y `PoolFactory`: el `ConnectionError` de un parámetro no
   válido lleva su código y sus datos (`CONNECTION_PARAM_INVALID` con un `tls_mode` que el motor no admite). Antes, `CONNECTION_ERROR`. La
   clase no cambia, y los managers ya lo daban bien.
+- MariaDB sync: un `INSERT … RETURNING` cuyas filas no se pueden decodificar se ejecutaba dos veces dentro de una transacción del usuario, con
+  autocommit y en tablas MyISAM. Ahora da `DatabaseOperationError` tras la primera, también con `CALL`. Las lecturas se siguen repitiendo.
 
 ## [10.8.0] - 2026-12-27
 
