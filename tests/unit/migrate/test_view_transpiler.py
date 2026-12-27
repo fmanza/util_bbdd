@@ -203,6 +203,11 @@ class TestV2Rewrites:
         query = _transpile("postgresql", "sqlserver", "SELECT id FROM zzv_clientes WHERE nombre ILIKE 'a%'").query
         assert "LOWER(" in query and "ILIKE" not in query.upper()
 
+    @pytest.mark.parametrize("condition", ["nombre NOT ILIKE 'a%'", "nombre !~~* 'a%'", "NOT nombre ILIKE 'a%'"])
+    def test_not_ilike_for_sqlserver(self, condition: str) -> None:
+        query = _transpile("postgresql", "sqlserver", f"SELECT id FROM zzv_clientes WHERE {condition}").query
+        assert "NOT " in query and "ILIKE" not in query.upper()
+
     def test_text_aggregate_casts_value_for_postgres(self) -> None:
         sql = (
             "select `zzv_pedidos`.`cliente_id` AS `cliente_id`,group_concat(`zzv_pedidos`.`id` order by "

@@ -614,6 +614,155 @@ def test_views_are_created_and_return_the_same_rows(source_target: tuple[str, st
         dst_engine.dispose()
 
 
+# ─── Fechas, límites y conversiones (sesión 2026-12-25) ──────────────────────────
+
+VALUES = "zzvw_valores"
+VALUE_TYPES = {  # día, fecha y hora
+    "mysql": ("DATE", "DATETIME"),
+    "mariadb": ("DATE", "DATETIME"),
+    "postgresql": ("DATE", "TIMESTAMP(0)"),
+    "sqlserver": ("DATE", "DATETIME2(0)"),
+    "oracle": ("DATE", "DATE"),
+}
+VALUE_ROWS = [
+    (1, "2024-01-31", "2024-01-01 23:00:00", "2024-01-02 01:00:00", "12.34"),
+    (2, "2024-02-29", "2024-02-29 08:15:30", "2024-03-31 10:45:00", "1.55"),
+    (3, "2023-12-31", "2023-12-31 23:59:59", "2024-01-01 00:00:01", "250.00"),
+    (4, "2024-05-15", "2024-05-15 13:30:00", "2025-05-14 13:30:00", "-20.25"),
+]
+_MY = {
+    "hora": "SELECT id, ini + INTERVAL 2 HOUR AS r FROM {t}",
+    "hora_dia": "SELECT id, alta + INTERVAL 2 HOUR AS r FROM {t}",
+    "mes": "SELECT id, alta + INTERVAL 1 MONTH AS r FROM {t}",
+    "dias": "SELECT id, DATEDIFF(fin, ini) AS r FROM {t}",
+    "decimal": "SELECT id, CAST(sal * 1.21 AS DECIMAL) AS r FROM {t}",
+}
+VALUE_VIEWS = {  # las que tienen equivalente en los cuatro destinos
+    "mysql": _MY,
+    "mariadb": _MY,
+    "postgresql": {
+        "hora": "SELECT id, ini + INTERVAL '2 hours' AS r FROM {t}",
+        "dia": "SELECT id, alta - 1 + 1 AS r FROM {t}",
+        "resta": "SELECT id, fin::date - ini::date AS r FROM {t}",
+        "decimal": "SELECT id, sal::numeric AS r FROM {t}",
+        "mascara": "SELECT id, to_char(ini, 'YYYY-MM') AS r FROM {t}",
+        "nulo": "SELECT id, ini AS r FROM {t} UNION ALL SELECT id + 100, NULL::timestamp FROM {t}",
+        "mes": "SELECT id, date_trunc('month', ini)::timestamp AS r FROM {t}",
+    },
+    "sqlserver": {
+        "horas": "SELECT id, DATEDIFF(HOUR, ini, fin) AS r FROM {t}",
+        "meses": "SELECT id, DATEDIFF(MONTH, ini, fin) AS r FROM {t}",
+        "suma": "SELECT id, DATEADD(MINUTE, -30, ini) AS r FROM {t}",
+        "entero": "SELECT id, CAST(sal AS INT) AS r FROM {t}",
+        "decimal": "SELECT id, CAST(sal AS DECIMAL) AS r FROM {t}",
+        "todas": "SELECT TOP 100 PERCENT id, sal AS r FROM {t} ORDER BY id",
+        "bit": "SELECT id, CAST(CAST(CASE WHEN sal > 0 THEN 1 ELSE 0 END AS BIT) AS VARCHAR(5)) AS r FROM {t}",
+        "recursiva": "WITH c AS (SELECT id, 0 AS r FROM {t} UNION ALL SELECT id, r + 1 FROM c WHERE r < 2) "
+        "SELECT id, r FROM c",
+    },
+    "oracle": {
+        "hora": "SELECT id, ini + 1/24 AS r FROM {t}",
+        "resta": "SELECT id, (fin - ini) * 24 AS r FROM {t}",
+        "mascara": "SELECT id, TO_CHAR(ini, 'YYYY-MM-DD HH24:MI') AS r FROM {t}",
+        "recursiva": "WITH c(id, r) AS (SELECT id, 0 FROM {t} UNION ALL SELECT id, r + 1 FROM c WHERE r < 2) "
+        "SELECT id, r FROM c",
+    },
+}
+# Sin equivalente comprobado en los destinos de otra familia (salvo la de PostgreSQL en Oracle): se copian con su aviso.
+VALUE_NOT_REWRITTEN = {
+    "postgresql": "SELECT id, fin - ini AS r FROM {t}",
+    "sqlserver": "SELECT TOP 40 PERCENT id, sal AS r FROM {t} ORDER BY id",
+    "oracle": "SELECT 1 AS id, COUNT(*) AS r FROM {t} WHERE ROWNUM <= 1",
+}
+
+
+def _value_objects(engine_name: str) -> list[str]:
+    day, moment = VALUE_TYPES[engine_name]
+    integer, text_type = ("NUMBER(10)", "VARCHAR2(20)") if engine_name == "oracle" else ("INT", "VARCHAR(20)")
+    number = "NUMBER(10,2)" if engine_name == "oracle" else "DECIMAL(10,2)"
+
+    def date(value: str) -> str:
+        return f"TIMESTAMP '{value}'" if engine_name == "oracle" else f"'{value}'"
+
+    statements = [
+        f"CREATE TABLE {VALUES} (id {integer} NOT NULL PRIMARY KEY, alta {day}, ini {moment}, fin {moment}, "
+        f"sal {number})",
+        # FK hacia una clave UNIQUE: el destino la rechazaba porque la clave se creaba después.
+        f"CREATE TABLE zzvw_p (id {integer} NOT NULL PRIMARY KEY, cod {text_type} NOT NULL, "
+        "CONSTRAINT zzvw_uq UNIQUE (cod))",
+        f"CREATE TABLE zzvw_h (id {integer} NOT NULL PRIMARY KEY, cod {text_type}, "
+        "CONSTRAINT zzvw_fk FOREIGN KEY (cod) REFERENCES zzvw_p (cod))",
+    ]
+    statements += [
+        f"INSERT INTO {VALUES} VALUES ({key}, {date(f'{alta} 00:00:00')}, {date(ini)}, {date(fin)}, {sal})"
+        for key, alta, ini, fin, sal in VALUE_ROWS
+    ]
+    views = VALUE_VIEWS[engine_name] | ({"copiada": VALUE_NOT_REWRITTEN[engine_name]} if engine_name in
+                                        VALUE_NOT_REWRITTEN else {})  # fmt: skip
+    return statements + [f"CREATE VIEW zzvw_{key} AS {sql.format(t=VALUES)}" for key, sql in views.items()]
+
+
+@pytest.mark.parametrize(("source", "target"), PAIRS, ids=[f"{s}-{t}" for s, t in PAIRS])
+def test_dates_limits_and_casts_keep_their_value(source: str, target: str) -> None:
+    """Una vista reescrita da las filas del origen; la que no tiene equivalente se copia con su aviso."""
+    _create_namespace(source, SRC)
+    _create_namespace(target, DST)
+    src_engine, dst_engine = _engine(source, SRC), _engine(target, DST)
+    try:
+        _run(source, SRC, _value_objects(source))
+        planner = MigrationPlanner(
+            source_engine=source,
+            target_engine=target,
+            view_strategy="transpile",
+            pg_schema=DST if target == "postgresql" else None,
+        )
+        manager = _manager(source)
+        try:
+            plan = planner.plan(manager, _source_schema(source))
+        finally:
+            manager.close()
+        plan.tables = [t for t in plan.tables if t.original_name.lower().startswith("zzvw_")]
+        views = {v.original_name.lower(): v for v in plan.views if v.original_name.lower().startswith("zzvw_")}
+        copied = views.pop("zzvw_copiada", None)
+        plan.views = list(views.values())
+        assert (copied is not None) == (source in VALUE_NOT_REWRITTEN)
+        if copied is not None and (source, target) == ("postgresql", "oracle"):  # allí también da un intervalo
+            views["zzvw_copiada"], copied = copied, None
+            plan.views = list(views.values())
+        if copied is not None:
+            assert "VIEW_NOT_REWRITTEN" in {w.code for w in copied.warnings}, copied.query
+        for view in plan.views:
+            assert "VIEW_REWRITTEN" in {w.code for w in view.warnings}, view.warnings[0].message
+
+        plan.execute(dst_engine)
+        names = {t.original_name.lower(): t.name.lower() if target == "oracle" else t.name for t in plan.tables}
+        foreign_keys = inspect(dst_engine).get_foreign_keys(
+            names["zzvw_h"], schema=DST if target == "postgresql" else None
+        )
+        assert [fk["name"].lower() for fk in foreign_keys] == ["zzvw_fk"]
+
+        src_table = Table(VALUES, MetaData(), autoload_with=src_engine)
+        dst_table = Table(names[VALUES], MetaData(), autoload_with=dst_engine)
+        columns = [column.name for column in dst_table.columns]
+        with src_engine.connect() as conn:
+            rows = [dict(zip(columns, row, strict=True)) for row in conn.execute(select(src_table))]
+        with dst_engine.begin() as conn:
+            conn.execute(dst_table.insert(), rows)
+
+        differences = {}
+        for view in plan.views:
+            expected = _rows(src_engine, f"SELECT * FROM {view.original_name}")
+            obtained = _rows(dst_engine, f"SELECT * FROM {QUOTE[target](view.name)}")
+            if expected != obtained:
+                differences[view.name] = (expected, obtained, view.query)
+        assert not differences, differences
+    finally:
+        src_engine.dispose()
+        dst_engine.dispose()
+        _drop_namespace(source, SRC)
+        _drop_namespace(target, DST)
+
+
 # E3 (0.22.0): NOCYCLE → camino de claves (array en PostgreSQL). Ana → Luis → Eva → Ana es un ciclo: Oracle corta al
 # volver a un antepasado y da CONNECT_BY_ISLEAF = 1 a Eva (su único hijo es Ana).
 # Auditoría 0.22.0: la clave VARCHAR2 o NUMBER(20) (VARCHAR(n)/NUMERIC(20,0) en PostgreSQL) rompía la CTE (C1); una fila

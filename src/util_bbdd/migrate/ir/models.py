@@ -70,6 +70,7 @@ WarningCode = Literal[
     "FK_ON_UPDATE_IGNORED",
     "FK_TYPE_ALIGNED",
     "FK_TYPE_UNRESOLVED",
+    "FK_TARGET_NOT_UNIQUE",
     "VIEW_PASSTHROUGH",
     "VIEW_NOT_REWRITTEN",
     "VIEW_REWRITTEN",
@@ -124,6 +125,8 @@ salvo los de las categorías ``TYPE``, ``DEFAULT``, ``IDENTIFIER``, ``IDENTIFIER
   (``target_type`` = ese tipo; 4.3.0).
 - ``FK_TYPE_UNRESOLVED`` (``FOREIGN_KEY``, ``ERROR``): la columna FK no puede tomar el tipo de la referenciada
   (inexistente, omitida o dos referencias de tipos distintos; 4.3.0).
+- ``FK_TARGET_NOT_UNIQUE`` (``FOREIGN_KEY``, ``ERROR``): la FK apunta a columnas que no son clave primaria ni única. Solo
+  lo admiten MariaDB y MySQL hasta la 8.0; el destino rechazaría la tabla (10.7.0).
 - ``VIEW_PASSTHROUGH``: vista copiada sin reescribir por la estrategia ``"passthrough"`` (o sin sqlglot).
 - ``VIEW_NOT_REWRITTEN``: vista sin traducción fiable, copiada sin reescribir (el motivo va en ``message``).
 - ``VIEW_REWRITTEN``: vista reescrita con sqlglot (``INFO``, revisar la semántica).

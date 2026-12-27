@@ -15,6 +15,7 @@ import re
 from collections import deque
 
 from .._compat.default_normalizer import is_quoted_literal
+from .._compat.identifier_rules import MAX_MARIADB_IDENTIFIER_LENGTH
 from ..charset import validate_storage_engine, validate_text_name
 from ..ir.models import (
     CanonicalColumn,
@@ -29,6 +30,7 @@ from ._default_fallback import default_fallback_warning
 from ._default_functions import function_default
 from ._generated import check_constraints, generated_column
 from ._index_sql import create_index
+from ._inline_keys import NO_KEYS, InlineKeys, fks_in_key_order, mysql_inline_keys
 from ._trailing_comment import external_fk_reason, join_definitions, one_line, with_trailing_comment
 
 
@@ -134,7 +136,8 @@ class MariaDBDDLEmitter:
             CREATE OR REPLACE VIEW, CREATE PROCEDURE/FUNCTION) en el orden
             correcto para ejecución.
         """
-        ordered, circular_fk_pairs = _topological_sort(tables)
+        ordered, circular_fk_pairs = _topological_sort(fks_in_key_order(tables))
+        keys = mysql_inline_keys(ordered, _bt, max_length=MAX_MARIADB_IDENTIFIER_LENGTH)
 
         # Recopilar FKs externas (a tablas fuera del schema migrado)
         external_fk_pairs: list[tuple[str, CanonicalFK]] = []
@@ -147,12 +150,12 @@ class MariaDBDDLEmitter:
 
         for table in ordered:
             skip_fk_names = {fk.name for _, fk in circular_fk_pairs if _ == table.name}
-            stmt = self._emit_create_table(table, skip_fk_names=skip_fk_names)
+            stmt = self._emit_create_table(table, skip_fk_names=skip_fk_names, keys=keys.get(table.name, NO_KEYS))
             statements.append(stmt)
 
         # Índices separados (no-PK, no-inline-UNIQUE)
         for table in ordered:
-            for stmt in self._emit_indexes(table):
+            for stmt in self._emit_indexes(table, keys.get(table.name, NO_KEYS)):
                 statements.append(stmt)
 
         # ALTER TABLE para FKs circulares
@@ -217,7 +220,7 @@ class MariaDBDDLEmitter:
 
     # ─── CREATE TABLE ─────────────────────────────────────────────────────────
 
-    def _emit_create_table(self, table: CanonicalTable, skip_fk_names: set[str]) -> str:
+    def _emit_create_table(self, table: CanonicalTable, skip_fk_names: set[str], keys: InlineKeys = NO_KEYS) -> str:
         lines: list[str] = [f"CREATE TABLE {_bt(table.name)} ("]
         comment_lines: list[str] = []
         ddl_lines: list[str] = []
@@ -232,6 +235,8 @@ class MariaDBDDLEmitter:
         if table.primary_key:
             pk_cols = ", ".join(_bt(c) for c in table.primary_key)
             ddl_lines.append(f"  PRIMARY KEY ({pk_cols})")
+
+        ddl_lines.extend("  " + definition for definition in keys.definitions)
 
         for fk in table.foreign_keys:
             if fk.is_external:
@@ -376,7 +381,7 @@ class MariaDBDDLEmitter:
 
     # ─── Índices ──────────────────────────────────────────────────────────────
 
-    def _emit_indexes(self, table: CanonicalTable) -> list[str]:
+    def _emit_indexes(self, table: CanonicalTable, keys: InlineKeys = NO_KEYS) -> list[str]:
         pk_set = {c.upper() for c in table.primary_key}
         omitted_cols = {col.name.upper() for col in table.columns if col.omit}
         stmts: list[str] = []
@@ -386,8 +391,8 @@ class MariaDBDDLEmitter:
             # Omitir el índice PK (ya en CREATE TABLE)
             if idx_col_set == pk_set and idx.unique:
                 continue
-            # Omitir índices que referencian columnas omitidas
-            if idx_col_set & omitted_cols:
+            # Omitir índices que referencian columnas omitidas o ya creados en CREATE TABLE
+            if idx_col_set & omitted_cols or idx.name in keys.indexes:
                 continue
 
             stmts.append(create_index(idx, _bt(idx.name), _bt(table.name), _bt))

@@ -49,6 +49,45 @@ def pending_script(plan: MigrationPlan, skipped: Sequence[SkippedStatement]) -> 
     return ";\n\n".join(statements) + ";\n"
 
 
+def _search_path(connection: Any) -> str | None:
+    """``search_path`` de la sesión de PostgreSQL; ``None`` si no se puede leer."""
+    try:
+        cursor = connection.cursor()
+        try:
+            cursor.execute("SELECT current_setting('search_path')")
+            return str(cursor.fetchone()[0])
+        finally:
+            cursor.close()
+    except Exception:  # noqa: BLE001 - sin el valor anterior, la conexión se descarta al terminar
+        with suppress(Exception):
+            connection.rollback()
+        return None
+
+
+def _restore_search_path(connection: Any, previous: str | None) -> None:
+    """Deja la sesión con su ``search_path`` anterior; si no puede, descarta la conexión para que no vuelva al pool.
+
+    ``SET search_path`` dura lo que la sesión y el pool no lo deshace: quien usara después esa conexión buscaría las
+    tablas en el schema del plan.
+    """
+    if previous is None:
+        with suppress(Exception):
+            connection.invalidate()
+        return
+    try:
+        connection.rollback()  # tras un error o una cancelación, la transacción puede estar abortada
+        cursor = connection.cursor()
+        try:
+            literal = previous.replace("'", "''")
+            cursor.execute(f"SELECT set_config('search_path', '{literal}', false)")
+        finally:
+            cursor.close()
+        connection.commit()
+    except Exception:  # noqa: BLE001 - no debe tapar el resultado de la ejecución
+        with suppress(Exception):
+            connection.invalidate()
+
+
 class StatementRunner:
     """Una ejecución de un plan: envía las sentencias y acumula lo aplicado, lo fallido y lo omitido.
 
@@ -127,6 +166,9 @@ class StatementRunner:
         engine = target.get_sqlalchemy_engine() if owned else target
         try:
             connection = engine.raw_connection()
+            # Solo con un Engine recibido: su conexión vuelve al pool y la usará otro.
+            keep_path = not owned and any(sql.startswith("SET search_path") for sql in self._statements)
+            previous_path = _search_path(connection) if keep_path else None
             try:
                 cursor = connection.cursor()
                 try:
@@ -147,6 +189,8 @@ class StatementRunner:
                 finally:
                     cursor.close()
             finally:
+                if keep_path:
+                    _restore_search_path(connection, previous_path)
                 connection.close()
         finally:
             if owned:

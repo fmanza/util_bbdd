@@ -50,7 +50,7 @@ from .extractors.oracle import OracleSchemaExtractor
 from .extractors.postgresql import PostgreSQLSchemaExtractor
 from .extractors.sqlserver import SQLServerSchemaExtractor
 from .ir.models import CanonicalTable, CanonicalView, MigrationPlan, MigrationWarning
-from .transformers._fk_types import align_fk_types
+from .transformers._fk_types import align_fk_types, check_fk_targets
 from .transformers._mariadb_row_size import ROW_SIZE_POLICIES, MariaDBRowSize, fit_row_size
 from .transformers._oracle_strings import OracleLengthSemantics, OracleMaxStringSize, OracleTextMixin
 from .transformers.mariadb_to_mysql import MariaDBToMySQLTransformer
@@ -709,6 +709,7 @@ class MigrationPlanner:
             )
         # 9.7.0: con los tipos ya definitivos, lo que el destino no puede llevar igual se adapta o se avisa.
         adapt_to_target(raw_tables, transformed, self._source_engine, self._target_engine, emitter)
+        check_fk_targets(transformed, self._source_engine, self._target_engine)
         kept_views = selection.kept_views if selection is not None else None
         transformed_views = self._transform_views(transformer, raw_views, raw_tables, transformed, schema, kept_views)
         transformed_routines = transformer.transform_routines(raw_routines)

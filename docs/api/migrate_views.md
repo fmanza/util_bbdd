@@ -27,8 +27,9 @@ flowchart TD
 ```
 
 `transpile_view` analiza el SQL con el dialecto sqlglot del origen, cualifica columnas con el esquema de tipos del
-plan, aplica las reescrituras del par (`_rewrites.py`), sustituye los nombres por los del plan y genera el SQL con el
-dialecto destino. Si algún paso falla o detecta una construcción sin traducción fiable, devuelve la vista sin
+plan, aplica las reescrituras del par (`_rewrites.py`, `_dates.py`, `_fidelity.py`), sustituye los nombres por los del plan y genera el SQL con el
+dialecto destino. `transpile_views` resuelve cada vista después de las que lee, para conocer el tipo de sus columnas.
+Si algún paso falla o detecta una construcción sin traducción fiable, devuelve la vista sin
 reescribir con un aviso.
 
 ## 2. Modelo de Datos / Contratos
@@ -87,7 +88,10 @@ reescribir con un aviso.
 |---|---|
 | `views/_dialects.py` | `ViewStrategy`, `SQLGLOT_DIALECT` (MariaDB usa el dialecto `mysql`), `resolve_view_strategy`, `sqlglot_available` |
 | `views/transpiler.py` | `ViewTranspileContext` (motores, schema origen, nombres, tipos y columnas enteras del plan) y `transpile_view(s)` |
-| `views/_rewrites.py` | Reescrituras por par: `CONVERT ... USING`, `TO_DAYS`, aritmética de fechas, `+` de T-SQL, `(+)`, `ROWNUM`, `ILIKE`, agregados de texto, tipos y funciones de fecha de Oracle, construcciones sin traducción |
+| `views/_nodes.py` | Tipos de los nodos (`annotate`, con el tipo que da cada motor a la resta de fechas), SQL ya resuelto del destino (`target_sql`) y `NotTranslatable`, el motivo para no reescribir (10.7.0) |
+| `views/_dates.py` | `date_arithmetic`: sumas, restas y diferencias de fechas con la unidad y el resultado del origen (10.7.0) |
+| `views/_fidelity.py` | Límites de filas, conversiones de tipo, formatos y funciones de fecha: traduce lo comprobado y renuncia con el resto (10.7.0) |
+| `views/_rewrites.py` | Artefactos del catálogo (`CONVERT ... USING`, `TO_DAYS`, casts de PostgreSQL), `(+)`, `ROWNUM`, `ILIKE`, agregados de texto, tipos de Oracle, construcciones sin traducción |
 | `views/_connect_by.py` | `CONNECT BY` → CTE recursiva (`oracle_connect_by`) y sus límites por destino |
 | `views/validation.py` | `ViewValidationResult` y `validate_plan_views`: transacción con un *savepoint* por sentencia en PostgreSQL/SQL Server; sintaxis con sqlglot en el resto |
 | `_compat/sql_view_header.py` | Separa la cabecera `CREATE VIEW v (a, b) AS` de SQL Server del `SELECT` |

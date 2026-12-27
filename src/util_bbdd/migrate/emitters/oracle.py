@@ -48,6 +48,7 @@ from ._default_functions import function_default
 from ._generated import check_constraints, generated_column
 from ._index_names import claim_index_name
 from ._index_sql import create_index
+from ._inline_keys import NO_KEYS, InlineKeys, unique_constraints
 from ._sequence_options import sequence_options
 from ._trailing_comment import external_fk_reason, join_definitions, one_line, with_trailing_comment
 from .mariadb import _topological_sort, _topological_sort_views
@@ -195,6 +196,16 @@ class OracleDDLEmitter:
             Sentencias en ese orden; los bloques PL/SQL (triggers, rutinas) incluidos.
         """
         ordered, circular_fk_pairs = _topological_sort(tables)
+        # A3: el nombre de índice es único en el schema; las PK y las claves UNIQUE crean un índice con su nombre.
+        taken_names: set[str] = {_pk_constraint_name(t) for t in ordered if t.primary_key}
+        keys = unique_constraints(
+            ordered,
+            taken_names,
+            _dq,
+            max_length=MAX_ORACLE_IDENTIFIER_LENGTH,
+            fold=str.upper,
+            target_label="Oracle",
+        )
 
         external_fk_pairs: list[tuple[str, CanonicalFK]] = [
             (t.name, fk) for t in ordered for fk in t.foreign_keys if fk.is_external
@@ -205,7 +216,9 @@ class OracleDDLEmitter:
         # CREATE TABLE
         for table in ordered:
             skip_fk_names = {fk.name for _, fk in circular_fk_pairs if _ == table.name}
-            statements.append(self._emit_create_table(table, skip_fk_names=skip_fk_names))
+            statements.append(
+                self._emit_create_table(table, skip_fk_names=skip_fk_names, keys=keys.get(table.name, NO_KEYS))
+            )
 
         # SEQUENCE + TRIGGER para AUTO_INCREMENT
         for table in ordered:
@@ -215,10 +228,9 @@ class OracleDDLEmitter:
         for table in ordered:
             statements.extend(self._emit_comments(table))
 
-        # CREATE INDEX (A3: el nombre de índice es único en el schema; las PK crean un índice con su nombre)
-        taken_names: set[str] = {_pk_constraint_name(t) for t in ordered if t.primary_key}
+        # CREATE INDEX
         for table in ordered:
-            statements.extend(self._emit_indexes(table, taken_names))
+            statements.extend(self._emit_indexes(table, taken_names, keys.get(table.name, NO_KEYS)))
 
         # ALTER TABLE (FKs circulares)
         for table_name, fk in circular_fk_pairs:
@@ -244,7 +256,7 @@ class OracleDDLEmitter:
 
     # ─── CREATE TABLE ─────────────────────────────────────────────────────────
 
-    def _emit_create_table(self, table: CanonicalTable, skip_fk_names: set[str]) -> str:
+    def _emit_create_table(self, table: CanonicalTable, skip_fk_names: set[str], keys: InlineKeys = NO_KEYS) -> str:
         lines: list[str] = [f"CREATE TABLE {_dq(table.name)} ("]
         comment_lines: list[str] = []
         ddl_lines: list[str] = []
@@ -260,6 +272,8 @@ class OracleDDLEmitter:
             pk_name = _pk_constraint_name(table)
             pk_cols = ", ".join(_dq(c) for c in table.primary_key)
             ddl_lines.append(f"    CONSTRAINT {_dq(pk_name)} PRIMARY KEY ({pk_cols})")
+
+        ddl_lines.extend("    " + definition for definition in keys.definitions)
 
         for fk in table.foreign_keys:
             if fk.is_external:
@@ -428,7 +442,9 @@ class OracleDDLEmitter:
 
     # ─── Índices ──────────────────────────────────────────────────────────────
 
-    def _emit_indexes(self, table: CanonicalTable, taken_names: set[str] | None = None) -> list[str]:
+    def _emit_indexes(
+        self, table: CanonicalTable, taken_names: set[str] | None = None, keys: InlineKeys = NO_KEYS
+    ) -> list[str]:
         pk_set = {c.upper() for c in table.primary_key}
         omitted_cols = {col.name.upper() for col in table.columns if col.omit}
         stmts: list[str] = []
@@ -437,7 +453,7 @@ class OracleDDLEmitter:
             idx_col_set = {c.upper() for c in idx.columns}
             if idx_col_set == pk_set and idx.unique:
                 continue
-            if idx_col_set & omitted_cols:
+            if idx_col_set & omitted_cols or idx.name in keys.indexes:
                 continue
 
             name = claim_index_name(
