@@ -63,6 +63,8 @@ with SyncDatabaseManager("postgresql", conn_params, use_pool=False) as manager:
   `execute_custom_*` en la misma conexión.
 - Con `use_pool=False`, no escribas desde varias tareas async a la vez: comparten la transacción, y una escritura puede quedar pendiente. En sync,
   los hilos van de uno en uno, pero lo que escriban entra en la transacción que otro haya abierto con `BEGIN`.
+- Con pool, un texto que abre una transacción tiene que terminarla él mismo con `COMMIT`. Si no, lo que haya escrito se pierde y se avisa en el
+  log, también en SQL Server. En SQLite sigue abierta, porque su pool tiene una sola conexión.
 - Si llamabas a `manager.get_connection().commit()` después de escribir, puedes dejarlo: no hace nada.
 - **SQL Server con `use_pool=False` es la excepción**: su driver no dice si hay una transacción abierta. La llamada no confirma, avisa en el
   log y hay que terminar con `manager.get_connection().commit()`.
@@ -77,6 +79,7 @@ hacía el manager. Un `create_engine()` propio no cambia.
   declara la clave `DEFERRABLE INITIALLY DEFERRED`.
 - **`dump`**: apaga las claves durante la carga, así que los ciclos y las autorreferencias se siguen cargando en cualquier orden.
   Después las enciende y busca huérfanas. Si una tabla que no se vuelca apunta a otra que se vacía, inclúyela en el volcado.
+  Las tablas de un ciclo que no se puede vaciar quedan en `error` y sin cambios.
 - **`dump` con una clave mal definida** (la columna referenciada no es clave primaria ni `UNIQUE`): con `truncate_target=True`, SQLite no deja
   vaciar la tabla referenciada, que queda en `error` (`foreign key mismatch`). Añade el índice único.
 - **`dump` hacia `:memory:`**: no lo lances con una conexión del mismo Engine abierta en ese hilo. Las claves no se podrían apagar, y se avisa en el log.

@@ -29,7 +29,7 @@ from ._read_only import (
     validate_max_rows,
 )
 from ._shared import OPENED_WARNING, UNCONFIRMED_WARNING, QueryExecutorSharedMixin
-from ._transaction import PENDING_CHANGES_CODE, CallTransaction, reject_pending_changes
+from ._transaction import LEVEL_SQL, PENDING_CHANGES_CODE, CallTransaction, reject_pending_changes
 
 
 class SyncQueryExecutor(QueryExecutorSharedMixin):
@@ -372,7 +372,7 @@ class SyncQueryExecutor(QueryExecutorSharedMixin):
                 while cursor.nextset():
                     self._raise_if_timed_out(deadline, timeout_msg)
                 self._raise_if_timed_out(deadline, timeout_msg)
-            self._commit_own(call, conn)
+            self._commit_own(call, conn, cursor)
 
             elapsed_ms: float = (time.perf_counter() - start_time) * 1000
             self.logger.debug(
@@ -393,7 +393,7 @@ class SyncQueryExecutor(QueryExecutorSharedMixin):
             try:
                 self._rollback_own(call, conn, cursor)
             finally:  # también con Ctrl-C: si no, la conexión y el turno no se devolverían
-                self._cleanup_cursor_and_connection(cursor, conn)
+                self._cleanup_cursor_and_connection(None if call.cursor_closed else cursor, conn)
 
     def _execute_custom(
         self,
@@ -472,7 +472,7 @@ class SyncQueryExecutor(QueryExecutorSharedMixin):
                 while cursor.nextset():
                     self._raise_if_timed_out(deadline, timeout_msg)
                 self._raise_if_timed_out(deadline, timeout_msg)
-            self._commit_own(call, conn)
+            self._commit_own(call, conn, cursor)
 
             elapsed_ms: float = (time.perf_counter() - start_time) * 1000
             self.logger.debug(f"✅ Custom query executed: elapsed_ms={elapsed_ms:.2f}, result_rows={result_rows}")
@@ -496,18 +496,40 @@ class SyncQueryExecutor(QueryExecutorSharedMixin):
                     self._end_read_only(conn, epilogue)
                 self._rollback_own(call, conn, cursor)
             finally:
-                self._cleanup_cursor_and_connection(cursor, conn)
+                self._cleanup_cursor_and_connection(None if call.cursor_closed else cursor, conn)
 
-    def _commit_own(self, call: CallTransaction, conn: Any) -> None:
-        """Confirma la transacción que ha abierto la llamada. El plazo ya no cuenta: a medias no se sabría si guardó."""
+    def _commit_own(self, call: CallTransaction, conn: Any, cursor: Any) -> None:
+        """Confirma la transacción que ha abierto la llamada. El plazo ya no cuenta: a medias no se sabría si guardó.
+
+        Antes cierra el cursor: SQLite no confirma con un ``INSERT … RETURNING`` a medio leer (``max_rows``).
+        """
         if call.loses_changes(conn):
             self.logger.warning(OPENED_WARNING if call.opened else UNCONFIRMED_WARNING)
         if not call.owned:
             return
         call.committing = True
         if call.pending(conn):
-            conn.commit()
+            cursor.close()
+            call.cursor_closed = True
+            level = self._transaction_level(conn) if call.asks_level else 1
+            if level > 1:  # el texto dejó abierta la suya: no se confirma por él, y ``_rollback_own`` la deshace
+                if call.may_write:
+                    self.logger.warning(OPENED_WARNING)
+                return
+            if level == 0:  # ya la cerró el texto: ``commit()`` fallaría en pymssql, y ``rollback()`` abre la siguiente
+                conn.rollback()
+            else:
+                conn.commit()
         call.owned = False
+
+    @staticmethod
+    def _transaction_level(conn: Any) -> int:
+        cursor = conn.cursor()
+        try:
+            cursor.execute(LEVEL_SQL)
+            return int(cursor.fetchone()[0])
+        finally:
+            cursor.close()
 
     def _rollback_own(self, call: CallTransaction, conn: Any, cursor: Any) -> None:
         """Deshace la transacción que ha abierto la llamada si no se ha llegado a confirmar."""

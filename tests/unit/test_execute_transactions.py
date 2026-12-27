@@ -152,20 +152,75 @@ def test_opens_transaction(driver: str, sql: str, opens: bool) -> None:
     assert opens_transaction(driver, sql) is opens
 
 
+class _SqlServer(FakeConnection):
+    """``level``: transacciones abiertas que dice el servidor después de ejecutar el texto."""
+
+    level = 1
+
+    def fetch(self) -> list[tuple[int]]:
+        return [(self.level,)]
+
+
 @both
+@pytest.mark.parametrize("driver", ["pymssql", "pyodbc"])
 @pytest.mark.parametrize(
-    "sql", ["SET TRANSACTION ISOLATION LEVEL SNAPSHOT; UPDATE t SET a = 1", "BEGIN TRAN; UPDATE t SET a = 1; COMMIT"]
+    ("sql", "level", "closes", "warns"),
+    [
+        ("SET TRANSACTION ISOLATION LEVEL SNAPSHOT; UPDATE t SET a = 1", 1, "commit", 0),
+        ("BEGIN TRAN; UPDATE t SET a = 1; COMMIT", 1, "commit", 0),
+        ("BEGIN TRAN; UPDATE t SET a = 1", 2, "rollback", 1),
+        ("SET XACT_ABORT ON; IF 1 = 1 BEGIN TRANSACTION; UPDATE t SET a = 1", 2, "rollback", 1),
+        ("UPDATE t SET a = 1; COMMIT", 0, "rollback", 0),
+        ("BEGIN TRAN; UPDATE t SET a = 1; ROLLBACK", 0, "rollback", 0),
+    ],
 )
-def test_sqlserver_saves_a_text_that_starts_a_transaction(
-    mode: str, sql: str, caplog: pytest.LogCaptureFixture
+def test_sqlserver_closes_by_the_level_the_text_leaves(
+    mode: str, driver: str, sql: str, level: int, closes: str, warns: int, caplog: pytest.LogCaptureFixture
 ) -> None:
+    conn = type("Connection", (_SqlServer,), {"__module__": driver, "level": level})()
+    assert run(conn, mode, sql, pooled=True) == []
+    assert conn.calls.count("SELECT @@TRANCOUNT") == 1
+    assert [call for call in conn.calls if call in ("commit", "rollback")] == [closes]
+    assert len(caplog.records) == warns
+
+
+@both
+def test_sqlserver_does_not_ask_the_level_without_need(mode: str, caplog: pytest.LogCaptureFixture) -> None:
     conn = connection("pyodbc", status=None)
-    run(conn, mode, sql, pooled=True)
-    assert "commit" in conn.calls and caplog.records == []
+    run(conn, mode, "UPDATE t SET a = 1", pooled=True)
+    assert "SELECT @@TRANCOUNT" not in conn.calls and "commit" in conn.calls
     conn = connection("pyodbc", status=None)
-    run(conn, mode, sql, pooled=False)
-    assert "commit" not in conn.calls
+    run(conn, mode, "BEGIN TRAN; UPDATE t SET a = 1; COMMIT", pooled=False)
+    assert not {"SELECT @@TRANCOUNT", "commit", "rollback"} & set(conn.calls)
     assert ["sin pool" in record.getMessage() for record in caplog.records] == [True]
+
+
+@both
+@pytest.mark.parametrize("isolation_level", ["", "DEFERRED", "IMMEDIATE"])
+@pytest.mark.parametrize("pooled", [True, False])
+def test_sqlite_saves_a_returning_that_is_not_read_to_the_end(
+    mode: str, isolation_level: str, pooled: bool, tmp_path: Path
+) -> None:
+    path = tmp_path / "r.db"
+    with sqlite3.connect(path) as raw:
+        raw.execute("CREATE TABLE t (a INTEGER)")
+    raw.close()
+    params = {"database": str(path), "isolation_level": isolation_level}
+    sql = "INSERT INTO t VALUES (1), (2), (3) RETURNING a"
+
+    async def _async() -> list[Any]:
+        async with AsyncDatabaseManager("sqlite", params, use_pool=pooled) as manager:
+            return [await manager.execute_custom_one(sql), await manager.execute_custom_many(sql, max_rows=1)]
+
+    if mode == "async":
+        results = asyncio.run(_async())
+    else:
+        with SyncDatabaseManager("sqlite", params, use_pool=pooled) as manager:
+            results = [manager.execute_custom_one(sql), manager.execute_custom_many(sql, max_rows=1)]
+    assert results == [(1,), [(1,)]]
+    reader = sqlite3.connect(path)
+    assert reader.execute("SELECT COUNT(*) FROM t").fetchone() == (6,)
+    reader.close()
 
 
 @both

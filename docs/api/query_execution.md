@@ -111,10 +111,10 @@ falla, si se agota el plazo o si se cancela. Lo que ya estuviera abierto en la c
 |---|---|
 | No había transacción abierta | `commit()` al terminar; `rollback()` si hay un error |
 | Había una transacción abierta (tuya) | Nada: la cierras tú con `commit()` o `rollback()` |
-| La sentencia es `BEGIN`, `START TRANSACTION`, `SAVEPOINT`… | Con `use_pool=False`, nada: queda abierta para las llamadas siguientes. Con pool no hay siguiente: si el texto escribe y no acaba en `COMMIT`, los cambios se pierden, con un aviso en el log |
+| La sentencia es `BEGIN`, `START TRANSACTION`, `SAVEPOINT`… | Con `use_pool=False`, nada: queda abierta para las llamadas siguientes. Con pool, la llamada siguiente puede usar otra conexión: si el texto no acaba en `COMMIT`, lo que haya escrito se pierde, con un aviso en el log. En SQLite el pool tiene una sola conexión y la transacción sigue abierta |
 | `read_only=True` | `rollback()`, como antes |
 | La conexión está en `autocommit`, y siempre en HSQLDB | Nada: ya confirma cada sentencia |
-| SQL Server con pool | `commit()` al terminar, también si el texto lleva `SET TRANSACTION` o `BEGIN TRAN … COMMIT` |
+| SQL Server con pool | `commit()` al terminar, también si el texto lleva `SET TRANSACTION` o `BEGIN TRAN … COMMIT`. Si deja abierto un `BEGIN TRAN`, no confirma: se deshace todo el texto y se avisa en el log |
 | SQL Server con `use_pool=False` | **No confirma** y avisa en el log: su driver no dice si había una transacción tuya |
 
 Una sentencia que no devuelve filas da `[]` (`_many`), `None` (`_one`) o un resultado sin columnas (`_result`).

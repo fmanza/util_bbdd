@@ -54,6 +54,11 @@ _MAY_WRITE: Final[re.Pattern[str]] = re.compile(
     r"\b(?:INSERT|UPDATE|DELETE|MERGE|INTO|CREATE|ALTER|DROP|TRUNCATE|EXEC|EXECUTE|CALL|GRANT|REVOKE)\b", re.IGNORECASE
 )
 
+#: Texto de SQL Server que puede cambiar cuántas transacciones hay abiertas (``@@TRANCOUNT``). Solo decide si se pregunta.
+_CHANGES_LEVEL: Final[re.Pattern[str]] = re.compile(r"\b(?:TRAN(?:SACTION)?|COMMIT|ROLLBACK)\b", re.IGNORECASE)
+#: Transacciones abiertas en la sesión: 1 es la del driver; más, las que el texto ha dejado sin terminar.
+LEVEL_SQL: Final[str] = "SELECT @@TRANCOUNT"
+
 #: Principio de un lote de SQL Server que no es la llamada a un procedimiento sin ``EXEC`` (``dbo.guardar 5``).
 _SQLSERVER_STATEMENT: Final[re.Pattern[str]] = re.compile(
     rf"{_LEADING}(?:\(|\Z|(?:SELECT|WITH|SET|DECLARE|IF|WHILE|BEGIN|PRINT|USE|WAITFOR|SAVE|COMMIT|ROLLBACK)\b)",
@@ -159,7 +164,8 @@ def reject_pending_changes(connection: Any) -> None:
 def opens_transaction(root: str, sql: str) -> bool:
     """Si ``sql`` empieza abriendo una transacción (``BEGIN``, ``SAVEPOINT``…), que entonces es del usuario.
 
-    En SQL Server, nunca: su driver ya tiene una abierta, y ``BEGIN TRAN`` y ``COMMIT`` solo cambian el nivel dentro de ella.
+    En SQL Server, nunca: su driver ya tiene una abierta, y ``BEGIN TRAN`` solo sube el nivel dentro de ella. Si el texto
+    la deja sin terminar se sabe después de ejecutarlo (``CallTransaction.asks_level``).
 
     Args:
         root: Driver (:func:`driver_root`): ``BEGIN`` no significa lo mismo en todos los motores.
@@ -195,18 +201,22 @@ class CallTransaction:
     * Sin transacción abierta, la llamada confirma si va bien, también una lectura: si no, en PostgreSQL y MariaDB la
       transacción seguiría abierta y la escritura siguiente parecería del usuario. Si falla, la deshace.
     * Con una abierta, o si la sentencia la abre, es del usuario y no se toca. Con pool nadie puede continuarla: si el
-      texto escribe y no la termina, los cambios se pierden al devolver la conexión, y se avisa.
+      texto escribe y no la termina, los cambios se pierden al devolver la conexión, y se avisa. El pool de SQLite tiene
+      una sola conexión: ahí sí sigue abierta en la llamada siguiente.
     * Si el driver no lo dice (SQL Server), con pool la conexión es solo de esta llamada y se cierra. Sin pool podría
       tener cambios del usuario: no se confirma, y ``unconfirmed`` pide un aviso.
     * asyncpg, SQLite sin ``isolation_level`` y las conexiones con autocommit confirman solas.
 
     Attributes:
         owned: La llamada tiene que confirmar o deshacer. ``False`` cuando ya lo ha hecho.
-        unconfirmed: La sentencia puede escribir y nadie la va a confirmar, salvo que su propio texto lo haga.
+        unconfirmed: Nadie va a confirmar lo que escriba la sentencia, salvo que su propio texto lo haga.
         opened: La sentencia abre una transacción.
         committing: Se está confirmando: un error ahora es del ``commit()``.
         root: Driver de la conexión.
         may_write: La sentencia puede escribir.
+        asks_level: SQL Server: antes de confirmar hay que leer ``LEVEL_SQL``, porque el texto lleva ``BEGIN TRAN``,
+            ``COMMIT`` o ``ROLLBACK``.
+        cursor_closed: El cursor de la sentencia ya se ha cerrado para confirmar.
     """
 
     owned: bool = False
@@ -215,6 +225,8 @@ class CallTransaction:
     committing: bool = False
     root: str = ""
     may_write: bool = False
+    asks_level: bool = False
+    cursor_closed: bool = False
 
     @classmethod
     def start(cls, connection: Any, sql: str, *, pooled: bool) -> CallTransaction:
@@ -223,8 +235,7 @@ class CallTransaction:
         call = cls(root=root, may_write=_may_write(root, sql))
         if opens_transaction(root, sql):
             call.opened = True
-            # El pool de SQLite tiene una sola conexión: la transacción sigue abierta en la llamada siguiente
-            call.unconfirmed = pooled and call.may_write and root not in _SQLITE_DRIVERS
+            call.unconfirmed = pooled and root not in _SQLITE_DRIVERS
             return call
         if root == "asyncpg" or (root in _SQLITE_DRIVERS and getattr(connection, "isolation_level", None) is None):
             return call
@@ -234,6 +245,7 @@ class CallTransaction:
         elif hasattr(connection, "commit") and not _autocommit(connection):
             call.owned = pooled
             call.unconfirmed = not pooled and call.may_write
+            call.asks_level = pooled and root in _SQLSERVER_DRIVERS and _CHANGES_LEVEL.search(sql) is not None
         return call
 
     def pending(self, connection: Any) -> bool:
@@ -241,8 +253,16 @@ class CallTransaction:
         return self.owned and not (self.root in _EXACT_STATUS_DRIVERS and in_transaction(connection) is False)
 
     def loses_changes(self, connection: Any) -> bool:
-        """Si, ya ejecutada la sentencia, hay que avisar de que sus cambios quedan sin confirmar."""
-        return self.unconfirmed and in_transaction(connection) is not False
+        """Si, ya ejecutada la sentencia, hay que avisar de que sus cambios quedan sin confirmar.
+
+        Una función puede escribir desde un ``SELECT``: psycopg permite saberlo; con los demás se avisa siempre que la
+        transacción que abrió el texto siga abierta.
+        """
+        if not self.unconfirmed or in_transaction(connection) is False:
+            return False
+        if self.may_write or self.root not in ("psycopg", "psycopg2"):
+            return True
+        return has_pending_changes(connection)
 
     def has_more_results(self, cursor: Any) -> bool:
         """Si antes de confirmar hay que recorrer los demás resultados, dentro del plazo, por si uno trae un error.

@@ -31,7 +31,7 @@ from ._read_only import (
     validate_max_rows,
 )
 from ._shared import OPENED_WARNING, UNCONFIRMED_WARNING, QueryExecutorSharedMixin
-from ._transaction import PENDING_CHANGES_CODE, CallTransaction, reject_pending_changes
+from ._transaction import LEVEL_SQL, PENDING_CHANGES_CODE, CallTransaction, reject_pending_changes
 
 
 class AsyncQueryExecutor(QueryExecutorSharedMixin):
@@ -224,7 +224,7 @@ class AsyncQueryExecutor(QueryExecutorSharedMixin):
                     result, result_rows = await self._read_result(cursor, expect_one)
                     await self._read_more_results(call, cursor)
 
-            await self._commit_own(call, conn)
+            await self._commit_own(call, conn, cursor if owns_cursor else None)
             elapsed_ms: float = (time.perf_counter() - start_time) * 1000
             self.logger.debug(
                 f"✅ Query executed: query_name={query_name}, db_type={db_type}, "
@@ -239,7 +239,9 @@ class AsyncQueryExecutor(QueryExecutorSharedMixin):
             self.logger.error(msg, exc_info=True)
             raise DatabaseOperationError(msg, "SELECT", db_type=db_type) from err
         finally:
-            await run_to_completion(self._finish(owns_cursor, cursor, conn, self._rollback_own(call, conn)))
+            await run_to_completion(
+                self._finish(owns_cursor and not call.cursor_closed, cursor, conn, self._rollback_own(call, conn))
+            )
 
     async def _execute_custom(
         self,
@@ -306,7 +308,7 @@ class AsyncQueryExecutor(QueryExecutorSharedMixin):
                     result, result_rows = await self._read_result(cursor, expect_one, max_rows)
                     await self._read_more_results(call, cursor)
 
-            await self._commit_own(call, conn)
+            await self._commit_own(call, conn, cursor if owns_cursor else None)
             finished = True
             elapsed_ms: float = (time.perf_counter() - start_time) * 1000
             self.logger.debug(f"✅ Custom query executed: elapsed_ms={elapsed_ms:.2f}, result_rows={result_rows}")
@@ -328,9 +330,9 @@ class AsyncQueryExecutor(QueryExecutorSharedMixin):
                 restore = self._quietly(asyncpg_transaction.rollback())
             elif started:  # si no llegó a empezar, un rollback se llevaría los cambios del usuario
                 restore = self._end_read_only(conn, epilogue, None if finished else cursor)
-            await run_to_completion(self._finish(owns_cursor, cursor, conn, restore))
+            await run_to_completion(self._finish(owns_cursor and not call.cursor_closed, cursor, conn, restore))
 
-    async def _commit_own(self, call: CallTransaction, conn: Any) -> None:
+    async def _commit_own(self, call: CallTransaction, conn: Any, cursor: Any) -> None:
         """Como ``SyncQueryExecutor._commit_own``: fuera del plazo, y termina aunque se cancele la tarea.
 
         Interrumpir un ``commit()`` no dice si ha guardado. Tras una cancelación se espera como mucho
@@ -341,7 +343,7 @@ class AsyncQueryExecutor(QueryExecutorSharedMixin):
         if not call.owned:
             return
         call.committing = True
-        task = asyncio.ensure_future(self._commit(call, conn))
+        task = asyncio.ensure_future(self._commit(call, conn, cursor))
         try:
             await asyncio.shield(task)
         except asyncio.CancelledError:
@@ -358,10 +360,28 @@ class AsyncQueryExecutor(QueryExecutorSharedMixin):
             while await maybe_await(cursor.nextset()):
                 pass
 
-    async def _commit(self, call: CallTransaction, conn: Any) -> None:
+    async def _commit(self, call: CallTransaction, conn: Any, cursor: Any) -> None:
+        """Como el final de ``SyncQueryExecutor._commit_own``."""
         if call.pending(conn):
-            await maybe_await(conn.commit())
+            if cursor is not None:
+                await maybe_await(cursor.close())
+                call.cursor_closed = True
+            level = await self._transaction_level(conn) if call.asks_level else 1
+            if level > 1:
+                if call.may_write:
+                    self.logger.warning(OPENED_WARNING)
+                return
+            await maybe_await(conn.rollback() if level == 0 else conn.commit())
         call.owned = False
+
+    async def _transaction_level(self, conn: Any) -> int:
+        cursor, owns_cursor = await self._get_cursor(conn)
+        try:
+            await maybe_await(cursor.execute(LEVEL_SQL))
+            return int((await maybe_await(cursor.fetchone()))[0])
+        finally:
+            if owns_cursor:
+                await maybe_await(cursor.close())
 
     def _rollback_own(self, call: CallTransaction, conn: Any) -> Coroutine[Any, Any, None] | None:
         """``rollback()`` de la transacción que ha abierto la llamada, para ``_finish``; ``None`` si no queda ninguna.

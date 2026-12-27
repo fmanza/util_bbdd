@@ -16,6 +16,7 @@ los certificados TLS que no se usarían dan error, la huella de `dump` cubre las
 - **Las escrituras con `execute_custom_*` y `execute_query_*` quedan guardadas.** Cada llamada confirma si va bien y deshace si falla, si se
   agota el plazo o si se cancela. Una transacción abierta por el usuario no se toca. Para agrupar varias: `use_pool=False` y `BEGIN`.
 - **SQL Server con `use_pool=False`** no confirma y avisa en el log: hay que llamar a `commit()` en la conexión.
+- **Un texto con `BEGIN` y sin `COMMIT`, con pool**: lo que escriba no se guarda, y se avisa en el log. En SQLite la transacción sigue abierta.
 - **`SELECT … FOR UPDATE` y `SET LOCAL`** fuera de una transacción propia acaban con la llamada.
 - **SQLite, `BulkCrud`**: borrar un padre con `ON DELETE CASCADE` borra también sus hijas, e insertar una fila huérfana da `IntegrityError`.
   Un `create_engine()` propio no cambia. Para volver a lo anterior, `PRAGMA foreign_keys = OFF` en cada conexión nueva.

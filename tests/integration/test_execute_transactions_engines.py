@@ -340,6 +340,23 @@ def test_with_a_pool_an_unfinished_transaction_warns(
     assert b.saved() == ([1, 1] if ending else [])
 
 
+def test_with_a_pool_a_function_that_writes_in_an_unfinished_transaction_warns(
+    bench: Make, caplog: pytest.LogCaptureFixture
+) -> None:
+    b = bench("postgresql", "sync")
+    manager = b.manager(pool=True)
+    name = f"{b.table}_f"
+    b.admin(f"CREATE FUNCTION {name}() RETURNS int LANGUAGE sql AS 'INSERT INTO {b.table} VALUES (1) RETURNING a'")
+    try:
+        for text, warns in ((f"BEGIN; SELECT {name}()", 1), ("BEGIN; SELECT 1", 0), (f"SELECT {name}()", 0)):
+            caplog.clear()
+            b.run(manager.execute_custom_many(text))
+            assert sum("use_pool=False" in record.getMessage() for record in caplog.records) == warns, text
+        assert b.saved() == [1]  # solo la que no abre transacción
+    finally:
+        b.admin(f"DROP FUNCTION {name}()")
+
+
 # --- SQL Server -----------------------------------------------------------------------------------------------------
 
 
@@ -355,6 +372,33 @@ def test_sqlserver_with_a_pool_saves_a_text_that_starts_a_transaction(kind: str,
     b = bench(kind, "async" if kind == "aioodbc" else "sync")
     b.run(b.manager(pool=True).execute_custom_many(text.format(t=b.table)))
     assert b.saved() == [1]
+
+
+@pytest.mark.parametrize("kind", SQLSERVER)
+@pytest.mark.parametrize(
+    ("text", "saved", "warns"),
+    [
+        ("BEGIN TRAN; INSERT INTO {t} VALUES (1)", [], 1),
+        ("SET XACT_ABORT ON; BEGIN TRANSACTION; INSERT INTO {t} VALUES (1)", [], 1),
+        ("DECLARE @x int = 1; IF @x = 1 BEGIN TRAN; INSERT INTO {t} VALUES (1)", [], 1),
+        ("BEGIN TRAN; INSERT INTO {t} VALUES (1); ROLLBACK", [], 0),
+        ("INSERT INTO {t} VALUES (1); COMMIT", [1], 0),
+        ("SELECT 1; COMMIT", [], 0),
+    ],
+)
+def test_sqlserver_with_a_pool_and_the_level_the_text_leaves(
+    kind: str, text: str, saved: list[int], warns: int, bench: Make, caplog: pytest.LogCaptureFixture
+) -> None:
+    """La llamada no falla, avisa solo si se pierde algo y deja la conexión con su transacción para la siguiente."""
+    b = bench(kind, "async" if kind == "aioodbc" else "sync")
+    manager = b.manager(pool=True, pool_size=1, max_overflow=0)
+    b.run(manager.execute_custom_many(text.format(t=b.table)))
+    assert sum("use_pool=False" in record.getMessage() for record in caplog.records) == warns
+    assert b.saved() == saved
+    with pytest.raises(DatabaseOperationError):  # la conexión sigue con transacción: lo primero también se deshace
+        b.run(manager.execute_custom_many(f"INSERT INTO {b.table} VALUES (7); INSERT INTO zz_no_existe VALUES (1)"))
+    b.run(manager.execute_custom_many(f"INSERT INTO {b.table} VALUES (8)"))
+    assert b.saved() == [*saved, 8]
 
 
 @pytest.mark.parametrize("kind", SQLSERVER)

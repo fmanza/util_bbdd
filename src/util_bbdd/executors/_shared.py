@@ -22,7 +22,8 @@ UNCONFIRMED_WARNING: Final[str] = (
     "otros cambios pendientes. Llama a commit() en get_connection(), o usa el manager con pool"
 )
 OPENED_WARNING: Final[str] = (
-    "La sentencia ha abierto una transacción y no la ha terminado: con pool, sus cambios se pierden al devolver la conexión. "
+    "La sentencia ha abierto una transacción y no la ha terminado: con pool, lo que haya escrito se pierde al devolver la "
+    "conexión. "
     "Termina el texto con COMMIT, o usa el manager con use_pool=False"
 )
 
