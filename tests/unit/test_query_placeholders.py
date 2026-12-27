@@ -177,3 +177,30 @@ def test_sqlite_still_accepts_its_other_marker_styles() -> None:
     sql = "SELECT :a, @b, $c"
     assert connection.execute(sql, used_params(sql, params)).fetchone() == (1, 2, 3)
     connection.close()
+
+
+# ── Lo que ya funcionaba con ``%(nombre)s`` ──────────────────────────────────
+
+
+@pytest.mark.parametrize("db_type", ["mysql", "mariadb", "postgresql", "sqlserver"])
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT NOW() - INTERVAL '%(id)s' DAY",
+        "SELECT [it's] FROM t WHERE a = %(id)s AND [o's] = 1",
+        "SELECT /* a /* it's */ b */ 1 FROM t WHERE a = %(id)s",
+    ],
+)
+def test_pyformat_drivers_fill_every_marker_even_inside_a_text(sql: str, db_type: str) -> None:
+    assert used_params(sql, {"id": 3, "otro": 1}, db_type) == {"id": 3}
+
+
+def test_an_escaped_marker_is_not_a_marker() -> None:
+    assert used_params("SELECT '%%(id)s' FROM t", {"id": 3}, "mysql") == {}
+
+
+@pytest.mark.parametrize("executor", [SyncQueryExecutor, AsyncQueryExecutor])
+@pytest.mark.parametrize("before", [r"a = 'it\'s' AND", "1 = 1 # don't\n AND"])
+def test_mysql_percent_is_escaped_after_its_own_strings_and_comments(executor: Any, before: str) -> None:
+    sql = f"SELECT 1 FROM t WHERE {before} b = %(b)s AND c LIKE 'x%'"
+    assert executor._sql_uses_bind_params(sql, {"b": 1}, "mysql")

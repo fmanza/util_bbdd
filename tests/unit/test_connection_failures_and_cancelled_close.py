@@ -179,3 +179,22 @@ async def test_async_manager_reopens_after_close(tmp_path: Path) -> None:
     await manager.close()
     assert await manager.execute_custom_one("SELECT 2") == (2,)
     await manager.close()
+
+
+def test_pool_whose_driver_error_comes_wrapped(monkeypatch: pytest.MonkeyPatch) -> None:
+    """SQL Server: el pool lanza ``ConnectionError`` con el error del driver en ``__cause__``."""
+    wrapped = ConnectionError("Error conectando", db_type="sqlserver", details="no responde")
+    wrapped.__cause__ = cause = _DriverError("no responde")
+    with pytest.raises(PoolOpeningError) as raised:
+        _manager_with_pool_error(monkeypatch, wrapped)
+    assert (raised.value.code, raised.value.message, raised.value.details) == (
+        "CONNECTION_ERROR",
+        "Error conectando",
+        "no responde",
+    )
+    assert raised.value.__cause__ is cause
+
+    plain = ConnectionError("Falta oracle_client_path", db_type="oracle")
+    with pytest.raises(ConnectionError) as kept:
+        _manager_with_pool_error(monkeypatch, plain)
+    assert kept.value is plain

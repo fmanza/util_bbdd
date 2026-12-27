@@ -282,7 +282,7 @@ class SyncQueryExecutor(QueryExecutorSharedMixin):
         rompería los ``%`` literales (``LIKE 'a%'``); con ellos se escapan los ``%`` que no son marcadores. El driver
         ``mariadb`` reconoce sus marcadores sin formatear: el SQL va siempre tal cual (en async, MariaDB usa aiomysql).
         """
-        if db_type == "mysql" and params and SyncQueryExecutor._sql_uses_bind_params(sql, params):
+        if db_type == "mysql" and params and SyncQueryExecutor._sql_uses_bind_params(sql, params, db_type):
             return PYFORMAT_LITERAL_PERCENT.sub("%%", sql)
         return sql
 

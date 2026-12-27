@@ -95,7 +95,11 @@ class AsyncQueryExecutor(QueryExecutorSharedMixin):
 
         Solo formatea si recibe parámetros (ver ``SyncQueryExecutor._normalize_sql_for_db``).
         """
-        if db_type in ("mariadb", "mysql") and params and AsyncQueryExecutor._sql_uses_bind_params(sql, params):
+        if (
+            db_type in ("mariadb", "mysql")
+            and params
+            and AsyncQueryExecutor._sql_uses_bind_params(sql, params, db_type)
+        ):
             return PYFORMAT_LITERAL_PERCENT.sub("%%", sql)
         return sql
 
