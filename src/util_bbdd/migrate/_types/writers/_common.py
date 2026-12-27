@@ -15,10 +15,20 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 
 from ...ir.models import CanonicalColumn, MigrationWarning, WarningCode, WarningSeverity
+from ..capabilities import TypeCapabilities
 from ._result import ColumnType
 
 _PARAMS = re.compile(r"\([^)]*\)")
 _FIRST_WORD = re.compile(r"[\s(]")
+#: Decimales máximos de un número exacto.
+_MAX_SCALE = {"oracle": 127, "mariadb": 38, "mysql": 30, "sqlserver": 38, "postgresql": 1000}
+ENGINE_LABEL = {
+    "oracle": "Oracle",
+    "mariadb": "MariaDB",
+    "mysql": "MySQL",
+    "sqlserver": "SQL Server",
+    "postgresql": "PostgreSQL",
+}
 _FAMILY_LABEL = {"oracle": "Oracle", "mariadb": "MariaDB", "sqlserver": "SQL Server", "postgresql": "PostgreSQL"}
 
 
@@ -138,6 +148,31 @@ def numeric_without_precision(table: str, column: CanonicalColumn, target: str) 
     )
 
 
+def fit_decimal(
+    keyword: str, precision: int, scale: int, caps: TypeCapabilities, table: str, column: CanonicalColumn
+) -> tuple[str, MigrationWarning | None]:
+    """``keyword(p,s)`` dentro de lo que admite el destino y, si se pierden cifras, el aviso (10.8.0).
+
+    Si no caben todas, se conservan primero las enteras. Una escala negativa (``NUMBER(5,-2)``) o mayor que la precisión
+    (``NUMBER(5,10)``) se escribe con las cifras que hacen falta para guardar los mismos valores.
+    """
+    source = f"{type_base(column.source_type)}({precision},{scale})"
+    if caps.family != "oracle":  # Oracle las admite tal cual
+        precision, scale = max(precision - min(scale, 0), scale), max(scale, 0)
+    limit, limit_scale = caps.decimal_max_precision, _MAX_SCALE[caps.engine]
+    integers = precision - scale
+    fitted_scale = min(scale, limit_scale)
+    fitted = min(integers + fitted_scale, limit)
+    if integers + fitted_scale > limit:
+        fitted_scale = max(limit - integers, min(scale, 0))
+    target = f"{keyword}({fitted},{fitted_scale})"
+    if (fitted, fitted_scale) == (precision, scale):
+        return target, None
+    lost = "los decimales que no caben se redondean" if integers <= limit else "los valores con más cifras se rechazan"
+    message = f"{source} supera los decimales de {ENGINE_LABEL[caps.engine]}; ajustado a {target}: {lost}"
+    return target, type_warning(table, column, target, message, "WARNING", source_type=source)
+
+
 def unknown(family: str, column: CanonicalColumn, table: str, target: str) -> ColumnType:
     """Tipo origen que el destino no conoce: ``target`` con comentario y aviso."""
     label = _FAMILY_LABEL[family]
@@ -208,6 +243,7 @@ def with_message(
 
 __all__: list[str] = [
     "Message",
+    "fit_decimal",
     "numeric_without_precision",
     "omitted",
     "source_base",

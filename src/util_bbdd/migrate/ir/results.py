@@ -303,17 +303,19 @@ class UndoResult:
         undone: Lo borrado, en orden; con ``dry_run``, lo que se borraría.
         kept: Lo que se queda, con su motivo.
         dry_run: ``True`` si no se borró nada.
+        interrupted: ``True`` si se canceló: puede quedar algo que no está en ``undone`` ni en ``kept`` (10.8.0).
     """
 
     schema: str
     undone: tuple[UndoneObject, ...] = ()
     kept: tuple[KeptObject, ...] = ()
     dry_run: bool = False
+    interrupted: bool = False
 
     @property
     def complete(self) -> bool:
         """``True`` si no queda nada de lo creado (lo que ya no existía no cuenta)."""
-        return all(item.reason == "missing" for item in self.kept)
+        return not self.interrupted and all(item.reason == "missing" for item in self.kept)
 
 
 __all__: list[str] = [

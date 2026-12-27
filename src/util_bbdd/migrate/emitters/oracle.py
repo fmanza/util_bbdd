@@ -60,6 +60,9 @@ _VALID_ORACLE_IDENTITY_MODES: frozenset[str] = frozenset({"sequence_trigger", "i
 # Oracle ON DELETE acciones soportadas
 _ORACLE_ON_DELETE_SUPPORTED: frozenset[str] = frozenset({"CASCADE", "SET NULL"})
 
+#: Fecha y hora actuales, como las escribe este emitter.
+_NOW_ORACLE: frozenset[str] = frozenset({"SYSDATE", "SYSTIMESTAMP", "SYS_EXTRACT_UTC(SYSTIMESTAMP)"})
+
 # Traducción de defaults MariaDB a equivalentes Oracle
 _MARIADB_TO_ORA_DEFAULTS: dict[str, str] = {
     "NOW()": "SYSDATE",
@@ -317,6 +320,8 @@ class OracleDDLEmitter:
         # Oracle no usa AUTO_INCREMENT en la columna; la secuencia lo gestiona
         if col.default is not None and not col.auto_increment:
             default_val = self._default_sql(col.default, col.target_type)
+            if col.source_type.strip().upper() == "DATE" and default_val in _NOW_ORACLE:
+                default_val = f"TRUNC({default_val})"  # el DATE de Oracle guarda también la hora (10.8.0)
             parts.append(f"DEFAULT {default_val}")
             fallback_warning = default_fallback_warning(
                 raw_value=col.default,

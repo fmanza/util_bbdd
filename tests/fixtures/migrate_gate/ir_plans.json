@@ -5790,7 +5790,7 @@
    ]
   },
   "sqlserver>mysql": {
-   "fingerprint": "81fe8efc550bd6cf31f7e5e6acb4675ad86e38e91838bf18ba6db098466658fa",
+   "fingerprint": "c6a9b5eaa60ff0278249fcbd3de2369cbf803c4b68ad5066f04bf91e706fb148",
    "warnings": [
     {
      "category": "FOREIGN_KEY",
@@ -6174,7 +6174,7 @@
    ]
   },
   "sqlserver>oracle": {
-   "fingerprint": "b61ba9f0d07688e047ef739c3016422e2340344538361ffa80ab0bfc3f59dec2",
+   "fingerprint": "6cc2dfb8f4263a69971707007209dceeb54bc55c9d091faf940a84fbbdcabc59",
    "warnings": [
     {
      "category": "FOREIGN_KEY",

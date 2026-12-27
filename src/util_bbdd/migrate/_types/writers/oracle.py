@@ -20,6 +20,7 @@ from ...ir.models import CanonicalColumn, MigrationWarning, WarningCode, Warning
 from ..canonical import CanonicalType, TypeKind
 from ..capabilities import TypeCapabilities
 from ._common import (
+    fit_decimal,
     numeric_without_precision,
     source_base,
     source_family,
@@ -133,7 +134,7 @@ def write(
     elif (family, base) in _VARCHAR2_255:
         decision = _varchar2(255, column, limits, table)
     else:
-        decision = _by_kind(canonical, column, limits, options, family, base, table)
+        decision = _by_kind(canonical, column, caps, limits, options, family, base, table)
     if named is None and family == "mariadb" and canonical.kind is TypeKind.INTEGER and canonical.unsigned:
         wider = _UNSIGNED_WIDER.get(canonical.byte_size or 0)
         if wider is not None:
@@ -155,6 +156,7 @@ def write(
 def _by_kind(
     canonical: CanonicalType,
     column: CanonicalColumn,
+    caps: TypeCapabilities,
     limits: _Limits,
     options: WriterOptions,
     family: str,
@@ -165,7 +167,7 @@ def _by_kind(
     if kind is TypeKind.INTEGER:
         return _Decision(_INTEGER[canonical.byte_size or 4])
     if kind is TypeKind.DECIMAL:
-        return _decimal(canonical, column, options, family, table)
+        return _decimal(canonical, column, caps, options, family, table)
     if kind is TypeKind.MONEY:  # MONEY de SQL Server y PostgreSQL; SMALLMONEY trae (10,4)
         scale = 4 if canonical.scale is None else canonical.scale
         return _Decision(f"NUMBER({canonical.precision or 19},{scale})")
@@ -275,6 +277,8 @@ def _binary(canonical: CanonicalType, column: CanonicalColumn, limits: _Limits, 
 
 def _bits(canonical: CanonicalType, column: CanonicalColumn, limits: _Limits, family: str, table: str) -> _Decision:
     """``BIT(1)`` de MariaDB a número; el resto de cadenas de bits, a texto ``'0'``/``'1'`` (D-5, 9.3.0)."""
+    if canonical.unlimited:
+        return _Decision("CLOB")
     bits = canonical.length or 1
     if family == "mariadb" and bits == 1:
         return _Decision("NUMBER(1,0)")
@@ -287,7 +291,12 @@ def _bits(canonical: CanonicalType, column: CanonicalColumn, limits: _Limits, fa
 
 
 def _decimal(
-    canonical: CanonicalType, column: CanonicalColumn, options: WriterOptions, family: str, table: str
+    canonical: CanonicalType,
+    column: CanonicalColumn,
+    caps: TypeCapabilities,
+    options: WriterOptions,
+    family: str,
+    table: str,
 ) -> _Decision:
     precision, scale = canonical.precision, canonical.scale
     if family == "postgresql":
@@ -297,8 +306,9 @@ def _decimal(
             target = options.numeric_fallback or f"NUMBER(38,{10 if column.scale is None else column.scale})"
             warning = numeric_without_precision(table, column, target)
             return _Decision(target, warnings=[warning] if warning else [])
-        return _Decision(f"NUMBER({precision},{10 if scale is None else scale})")
-    return _Decision(f"NUMBER({precision or 18},{scale or 0})")
+        scale = 10 if scale is None else scale
+    target, over = fit_decimal("NUMBER", precision or 18, scale or 0, caps, table, column)
+    return _Decision(target, warnings=[over] if over else [])
 
 
 def _datetime(canonical: CanonicalType, family: str) -> str:

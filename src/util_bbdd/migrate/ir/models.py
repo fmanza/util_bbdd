@@ -67,6 +67,7 @@ WarningCode = Literal[
     "AUTO_INCREMENT_NO_SEQUENCE",
     "FK_DEFERRED",
     "FK_OUTSIDE_FILTER",
+    "FK_RENAMED",
     "FK_ON_UPDATE_IGNORED",
     "FK_TYPE_ALIGNED",
     "FK_TYPE_UNRESOLVED",
@@ -120,6 +121,7 @@ salvo los de las categorías ``TYPE``, ``DEFAULT``, ``IDENTIFIER``, ``IDENTIFIER
 - ``FK_DEFERRED`` (``FOREIGN_KEY``): FK de un ciclo, añadida con ``ALTER TABLE`` al final.
 - ``FK_OUTSIDE_FILTER`` (``FOREIGN_KEY``): FK hacia una tabla que ``table_filter`` deja fuera del plan, añadida con
   ``ALTER TABLE`` al final; la tabla referenciada debe existir ya en el destino (``target_type`` = esa tabla; 5.9.0).
+- ``FK_RENAMED`` (``FOREIGN_KEY``): FK con otro nombre, porque en el destino ya lo usa otra restricción (10.8.0).
 - ``FK_ON_UPDATE_IGNORED`` (``FOREIGN_KEY``): ``ON UPDATE`` sin equivalente en Oracle.
 - ``FK_TYPE_ALIGNED`` (``FOREIGN_KEY``, ``INFO``): la columna FK toma el tipo destino de la columna que referencia
   (``target_type`` = ese tipo; 4.3.0).
@@ -522,8 +524,11 @@ class MigrationPlan:
         También los de ``view.warnings`` (comentarios de vistas, E2 0.22.0).
         Idempotente: no duplica warnings ya presentes.
         """
+        seen = {repr(warning) for warning in self.warnings}  # ``proposals`` puede ser una lista: no vale como clave
         for warning in self._emitted_warnings():
-            if warning not in self.warnings:
+            key = repr(warning)
+            if key not in seen:
+                seen.add(key)
                 self.warnings.append(warning)
 
     def _emitted_warnings(self) -> Iterator[MigrationWarning]:

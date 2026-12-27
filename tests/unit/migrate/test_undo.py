@@ -7,17 +7,19 @@ from __future__ import annotations
 
 import inspect
 
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
-from util_bbdd.exceptions import InvalidArgumentError, InvalidArgumentTypeError
+from util_bbdd.exceptions import InvalidArgumentError, InvalidArgumentTypeError, OperationCancelledError
 from util_bbdd.metadata.model import ColumnMeta
 from util_bbdd.migrate import KeptObject, MigrationPlan, MigrationPlanner, UndoResult, _undo
 from util_bbdd.migrate._statements import quote_name
 from util_bbdd.migrate._undo import changed_columns, same_type
+from util_bbdd.progress import CancellationToken
 
-from ._snapshot_source import FakeSource, col, fake_manager, pk, table
+from ._snapshot_source import FakeSource, col, fake_manager, fk, pk, table
 
 
 def _plan(target: str = "mariadb") -> MigrationPlan:
@@ -115,3 +117,93 @@ def test_it_never_forces_a_deletion() -> None:
         "TRUNCATE",
     ):
         assert forbidden not in code
+
+
+# ── interrumpido a medias (10.8.0) ───────────────────────────────────────────
+
+
+def _cycle(integer: str) -> list[Any]:
+    """Dos tablas que se referencian: ``undo`` quita antes una de las dos claves."""
+    objects: list[Any] = []
+    for name, other in (("a", "b"), ("b", "a")):
+        key = f"{other}_id"
+        objects += [table(name), col(name, "id", 1, integer, nullable=False), col(name, key, 2, integer)]
+        objects += [pk(name, "id"), fk(name, f"fk_{name}_{other}", (key,), other, ("id",))]
+    return objects
+
+
+class _Target:
+    """MySQL simulado: apunta las sentencias y llama a ``on_send`` con cada una."""
+
+    def __init__(self, on_send: Any) -> None:
+        self.sent: list[str] = []
+        self.on_send = on_send
+        self.metadata_source = FakeSource("mysql", _cycle("int"))
+
+    def get_sqlalchemy_engine(self) -> Any:
+        nothing = lambda *_args, **_kwargs: None  # noqa: E731
+        connection = SimpleNamespace(cursor=self._cursor, commit=nothing, rollback=nothing, close=nothing)
+        return SimpleNamespace(raw_connection=lambda: connection, dispose=nothing)
+
+    def _cursor(self) -> Any:
+        target = self
+
+        class Cursor:
+            description: Any = None
+
+            def execute(self, sql: str) -> None:
+                self.rows = [(1, 50)] if sql.startswith("SELECT @@") else []
+                self.description = ("x",) if sql.startswith("SELECT") else None
+                if sql.startswith(("ALTER", "DROP")):
+                    target.sent.append(sql)
+                    target.on_send(sql)
+
+            def fetchall(self) -> list[Any]:
+                return self.rows
+
+            def close(self) -> None:
+                pass
+
+        return Cursor()
+
+
+def _cycle_undo(on_send: Any) -> tuple[UndoResult, list[str]]:
+    plan = MigrationPlanner("postgresql", "mysql").plan(fake_manager("postgresql", *_cycle("integer")), "s")
+    token = CancellationToken()
+    target = _Target(lambda sql: on_send(sql, token))
+    positions = range(1, len(plan.emit_statements()) + 1)
+    with pytest.raises(OperationCancelledError) as raised:
+        plan.undo(target, positions, cancel_token=token)
+    return raised.value.result, target.sent
+
+
+def test_cancelled_undo_puts_back_the_keys_it_removed() -> None:
+    result, sent = _cycle_undo(lambda sql, token: token.cancel() if "DROP FOREIGN KEY" in sql else None)
+    assert len(sent) == 2
+    assert "DROP FOREIGN KEY" in sent[0]
+    assert "ADD CONSTRAINT" in sent[1]
+    assert result.interrupted
+    assert not result.complete
+    assert (result.undone, result.kept) == ((), ())
+
+
+def test_cancelled_undo_says_which_key_it_could_not_put_back() -> None:
+    def on_send(sql: str, token: CancellationToken) -> None:
+        token.cancel()
+        if "ADD CONSTRAINT" in sql:
+            raise RuntimeError("sin permiso")
+
+    result, _sent = _cycle_undo(on_send)
+    [lost] = result.kept
+    assert (lost.kind, lost.reason) == ("foreign_key", "error")
+    assert lost.name.startswith("fk_")
+    assert "sin permiso" in lost.detail
+    assert not result.complete
+
+
+def test_finished_undo_is_not_interrupted() -> None:
+    plan = MigrationPlanner("postgresql", "mysql").plan(fake_manager("postgresql", *_cycle("integer")), "s")
+    result = plan.undo(_Target(lambda _sql: None), range(1, len(plan.emit_statements()) + 1))
+    assert result.complete
+    assert not result.interrupted
+    assert sorted(item.name for item in result.undone if item.kind == "table") == ["a", "b"]
