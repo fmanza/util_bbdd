@@ -7,8 +7,9 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## 11.0.0 (borrador, sin publicar)
 
-MAJOR. `execute_custom_*` y `execute_query_*` guardan lo que escriben, los Engine de SQLite comprueban las claves foráneas y los
-certificados TLS que no se usarían dan error.
+MAJOR. `execute_custom_*` y `execute_query_*` guardan lo que escriben, los Engine de SQLite comprueban las claves foráneas,
+los certificados TLS que no se usarían dan error, la huella de `dump` cubre las columnas que se copian y no poder conectar es siempre
+`ConnectionError`.
 
 ### Migración
 
@@ -22,6 +23,8 @@ certificados TLS que no se usarían dan error.
   `CONSTRAINTS_NOT_MANAGED`.
 - **`dump`, huellas guardadas**: `DumpPlan.fingerprint()` cubre las columnas que se copian y a cuál van. Ninguna huella de 10.x coincide:
   `run(expected_fingerprint=…)` lanza `DumpPlanChangedError` sin escribir nada. Solución: repite la vista previa.
+- **`PoolOpeningError` ya no es `DatabaseConfigurationError`**: si `SyncDatabaseManager` no puede conectar, captura `ConnectionError`, como
+  sin pool y en async. El código del error no cambia.
 - **TLS**: `tls_ca`, `tls_cert` o `tls_key` con un `tls_mode` que no los usa dan `InvalidArgumentError` con el código
   `CONNECTION_TLS_FILES_UNUSED`, también en `build_conn_params()`. Desde la 10.2.0 era un aviso en el log.
 - Guía: [Migración a la API 11.0](docs/guides/api_11_0_migration.md).

@@ -114,8 +114,8 @@ class SyncDatabaseManager(SyncCatalogFacade, DatabaseManagerSharedMixin):
             ValidationError: Si la validación de parámetros falla
             DriverError: Si un driver requerido no está disponible
             ConnectionError: Si falla la conexión única (``use_pool=False`` o motor sin pool)
-            PoolOpeningError: Si no se puede abrir el pool (servidor inalcanzable, credenciales…). Es también
-                ``ConnectionError`` y ``DatabaseConfigurationError`` (10.8.0; antes, solo lo segundo)
+            PoolOpeningError: Si no se puede abrir el pool (servidor inalcanzable, credenciales…). Es un
+                ``ConnectionError`` y, desde 11.0.0, ya no ``DatabaseConfigurationError``
             DatabaseConfigurationError: Si hay otro error inesperado al inicializar
         """
         # Turno para crear o retirar el Engine. Reentrante: un manejador de señales puede llamar a close() mientras se crea.
@@ -204,7 +204,7 @@ class SyncDatabaseManager(SyncCatalogFacade, DatabaseManagerSharedMixin):
             self.logger.error(f"❌ Error inesperado inicializando SyncDatabaseManager: {e}")
             message = f"Error al inicializar SyncDatabaseManager: {str(e)}"
             if _is_connection_failure(e):
-                # El código sigue siendo el de DatabaseConfigurationError: hay quien lo compara
+                # El código es el de DatabaseConfigurationError, la clase de antes de 11.0.0: hay quien lo compara
                 raise PoolOpeningError(
                     message, db_type=self.db_type, code=DatabaseConfigurationError.default_code
                 ) from e

@@ -7,6 +7,7 @@ Adaptar el código que usa `util_bbdd` 10.x a 11.0.0. Afecta a quien:
 - escribe con `execute_custom_*` o `execute_query_*`: **lo escrito queda guardado**;
 - usa SQLite con un Engine de la librería (`BulkCrud`, `dump`): **borrar un padre puede borrar también sus hijas**;
 - indica `tls_ca`, `tls_cert` o `tls_key` sin un `tls_mode` que los use: la conexión da error;
+- captura `DatabaseConfigurationError` al crear un `SyncDatabaseManager`: **no poder conectar es ahora solo `ConnectionError`**;
 - guarda huellas de `dump`: **las de 10.x ya no coinciden**.
 
 ## 2. Qué cambia
@@ -21,6 +22,7 @@ Adaptar el código que usa `util_bbdd` 10.x a 11.0.0. Afecta a quien:
 | SQLite, volcado con filas huérfanas | Se cargaban sin decirlo | Se cargan y salen como `failed` en `constraint_results` |
 | SQLite, vaciar una tabla a la que apunta otra que no se vuelca, sin `ON DELETE` | Se vaciaba y la otra quedaba huérfana | La tabla queda en `error`, sin vaciar |
 | `dump`, el origen gana una columna que el destino ya tenía | La huella no cambiaba | La huella cambia y `run(expected_fingerprint=…)` no escribe nada |
+| `SyncDatabaseManager` con pool y el servidor inalcanzable o las credenciales mal | `PoolOpeningError`, a la vez `ConnectionError` y `DatabaseConfigurationError` | `PoolOpeningError`, solo `ConnectionError` |
 | Certificado que el `tls_mode` no usa | Aviso en el log | `InvalidArgumentError` (`CONNECTION_TLS_FILES_UNUSED`) |
 
 ## 3. Antes de actualizar
@@ -112,7 +114,26 @@ quita `tls_ca` o pide `verify-ca`.
 No todos los drivers admiten los dos modos: [TLS por motor](connection_guide.md#tls-tls_mode). `build_conn_params()` da el mismo error sin
 conectar, así que sirve para comprobar la configuración.
 
-## 8. Verificación
+## 8. Errores al conectar
+
+`PoolOpeningError` deja de heredar de `DatabaseConfigurationError`. Un fallo de conexión se captura igual con y sin pool, en sync y en async:
+
+```python
+from util_bbdd import SyncDatabaseManager
+from util_bbdd.exceptions import ConnectionError
+
+try:
+    manager = SyncDatabaseManager("postgresql", conn_params)
+except ConnectionError as error:  # antes, DatabaseConfigurationError
+    print("No se puede conectar:", error)
+```
+
+- `DatabaseConfigurationError` queda para otros fallos, como un `queries_file` que no existe. Si capturabas los dos casos con ella, captura las
+  dos clases.
+- El código del error (`code`) no cambia: `DATABASE_CONFIGURATION_ERROR`, o `CONNECTION_ERROR` en SQL Server.
+- En async, Oracle con pool no conecta en `init()`: el error aparece en la primera consulta, como `DatabaseOperationError`. No ha cambiado.
+
+## 9. Verificación
 
 - Escribe con `execute_custom_many` y lee el resultado con otro manager.
 - En SQLite, `PRAGMA foreign_key_check` no devuelve filas y `result.constraint_results` no tiene ningún `failed`.
