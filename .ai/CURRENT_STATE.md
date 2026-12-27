@@ -151,7 +151,7 @@
 PR #18 (`MySQLVariableValidator`): su código (`9a71e056`) está en `main` y `develop`; el estado de la PR en GitHub no se ha comprobado (sin `gh`) — cerrarla si sigue abierta.  
 PR #19 (`migrate/zenical-pure`): fusionada.  
 
-**Tests actuales** (v11.0.2, 2026-12-27): Windows, Python 3.15.3: 12602 passed, 0 failed en la suite de su sesión; mypy limpio. Integración, solo lo que toca la versión: `bulk` y `comparar` en PostgreSQL 17, MariaDB 11.4 y MySQL 8.4
+**Tests actuales** (v11.0.2, 2026-12-27): Windows, Python 3.15.3: 12489 passed, 5 skipped, 0 failed en `tests/` sin `tests/integration`; mypy limpio. Integración, solo lo que toca la versión: `bulk` y `comparar` en PostgreSQL 17, MariaDB 11.4 y MySQL 8.4
 
 **Tests anteriores** (v10.8.0, 2026-12-27): Windows, Python 3.15.3: 12163 passed, 5 skipped, 0 failed en `tests/` sin `tests/integration`; mypy limpio en 494 ficheros. Integración: PostgreSQL 17, MySQL 8.4, MariaDB 11.4, Oracle 23 y SQL Server 2022; con el código final, `migrate`, `comparar` y las cargas fallidas. Sin probar en servidor: PostgreSQL 18, Oracle 11 y HSQLDB
 
@@ -217,7 +217,7 @@ en `zensical.toml`, sin `mkdocs.yml` ni plugins de MkDocs; el ZIP offline lo hac
 
 ## Próximos pasos
 
-**Tras v11.0.2** (2026-12-27): sin cambios obligatorios para la web.
+**Tras v11.0.2** (2026-12-27): sin cambios obligatorios en el código de la web: genera el script con la comparación recién hecha y las guardadas solo las muestra. Los scripts de PostgreSQL ya generados con versiones anteriores hay que revisarlos, o repetir la comparación, antes de ejecutarlos.
 
 **Tras v11.0.0** (2026-12-27): la web debe repetir las vistas previas guardadas de los volcados y mostrar `CONNECTION_TLS_FILES_UNUSED` en el campo que falla.
 
