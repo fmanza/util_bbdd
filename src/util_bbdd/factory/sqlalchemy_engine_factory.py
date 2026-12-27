@@ -9,7 +9,7 @@ if TYPE_CHECKING:
     from sqlalchemy.engine.base import Engine
 
 from .._core.exceptions import ConnectionError, ValidationError
-from ._pool_policy import engine_pool_kwargs, sqlite_connect_args
+from ._pool_policy import enforce_sqlite_foreign_keys, engine_pool_kwargs, sqlite_connect_args
 from ._url import get_test_query, render_url, sanitize_conn_str, server_url, sqlite_url
 
 
@@ -113,6 +113,8 @@ class SQLAlchemyEngineFactory:
             if db_type == "sqlite":
                 pool_kwargs["connect_args"] = sqlite_connect_args(conn_params)
             engine: Engine = create_engine(conn_str, **pool_kwargs)
+            if db_type == "sqlite":
+                enforce_sqlite_foreign_keys(engine)
 
             # Verificar que la conexión funciona con query apropiada por motor
             test_query: str = SQLAlchemyEngineFactory._get_test_query(db_type)

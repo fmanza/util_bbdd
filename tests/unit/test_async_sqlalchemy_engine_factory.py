@@ -35,6 +35,8 @@ class _FakeConnectContext:
 
 
 class _FakeEngine:
+    sync_engine = None
+
     def __init__(self) -> None:
         self.conn = _FakeConn()
 
@@ -51,6 +53,10 @@ def test_async_sqlalchemy_engine_factory_no_pool_uses_nullpool(monkeypatch) -> N
         return _FakeEngine()
 
     monkeypatch.setattr("sqlalchemy.ext.asyncio.create_async_engine", _fake_create_async_engine)
+
+    monkeypatch.setattr(
+        "util_bbdd.factory.async_sqlalchemy_engine_factory.enforce_sqlite_foreign_keys", lambda _engine: None
+    )
 
     async def _run() -> None:
         engine = await AsyncSQLAlchemyEngineFactory.create_engine(

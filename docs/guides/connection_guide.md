@@ -429,15 +429,16 @@ Desde v0.36.0 los Engine sync y async siguen la misma política, tomada de `conn
 SQLite no usa estos parámetros (SQLAlchemy le asigna su propio pool). Con `use_pool=False`, el AsyncEngine no usa pool
 (`NullPool`); el Engine sync sigue usando el suyo.
 
-#### SQLite: el Engine no comprueba las claves foráneas
+#### SQLite: claves foráneas
 
-El Engine respeta `lock_timeout` como el manager, pero hay una diferencia entre los dos:
+El manager y el Engine comprueban las claves foráneas y respetan `lock_timeout`. El Engine las comprueba desde la 11.0.0
+(`get_sqlalchemy_engine()`, `SQLAlchemyEngineFactory` y `AsyncSQLAlchemyEngineFactory`):
 
-| | Manager | Engine (`BulkCrud`, volcado) |
-|---|---|---|
-| Claves foráneas | Se comprueban | **No se comprueban**: admite filas huérfanas |
+- `BulkCrud` da `IntegrityError` al insertar una fila huérfana.
+- Borrar un padre con `ON DELETE CASCADE` **borra también sus hijas**.
+- `dump` las gestiona durante el volcado: ver [Destino SQLite](../api/dump.md#destino-sqlite-1100).
 
-Para comprobarlas también en el Engine, actívalas en cada conexión nueva antes de usarlo:
+Para no comprobarlas, desactívalas en cada conexión nueva antes de usar el Engine:
 
 ```python
 from sqlalchemy import event
@@ -446,14 +447,14 @@ engine = manager.get_sqlalchemy_engine()
 
 
 @event.listens_for(engine, "connect")
-def enable_foreign_keys(connection, _record):
-    connection.execute("PRAGMA foreign_keys = ON")
+def disable_foreign_keys(connection, _record):
+    connection.execute("PRAGMA foreign_keys = OFF")
 
 
-engine.dispose()  # las conexiones ya abiertas no las tienen activadas
+engine.dispose()  # las conexiones ya abiertas las tienen activadas
 ```
 
-Al activarlas, borrar un padre con `ON DELETE CASCADE` borra también sus hijas, y volcar una tabla que se referencia a sí misma puede fallar.
+Un `create_engine()` propio no cambia: SQLite no las comprueba si no se le pide.
 
 Para el detalle de drivers PostgreSQL (psycopg 3 y asyncpg, pooling), ver la
 [guía de drivers PostgreSQL](postgresql_driver_guide.md). Para el contrato completo de los managers,

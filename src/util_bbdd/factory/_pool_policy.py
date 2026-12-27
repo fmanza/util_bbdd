@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from ..connection.config import SQLiteConnectionConfig
+from ..connection.sqlite._foreign_keys import set_foreign_keys
+
+if TYPE_CHECKING:
+    from sqlalchemy import Engine
 
 #: Valores por defecto del pool de los Engine. ``pool_size``/``max_overflow``/``pool_timeout`` coinciden con los de
 #: ``QueuePool``; ``pool_recycle`` coincide con el de los pools nativos (``MySQLPoolConfig``, ``MariaDBPoolConfig``).
@@ -43,9 +47,23 @@ def sqlite_connect_args(conn_params: dict[str, Any]) -> dict[str, Any]:
     """``connect_args`` del Engine de SQLite: ``lock_timeout``, como en la conexión del manager.
 
     El Engine conecta por URL. No usa ``SQLiteConnection.connect`` como ``creator``: abre en autocommit y SQLAlchemy no
-    podría deshacer una transacción. Tampoco activa las claves foráneas, que el manager sí comprueba.
+    podría deshacer una transacción.
     """
     lock_timeout = SQLiteConnectionConfig.from_params(
         {"database": ":memory:", "lock_timeout": conn_params.get("lock_timeout")}
     ).lock_timeout
     return {"timeout": lock_timeout}
+
+
+def enforce_sqlite_foreign_keys(engine: Engine) -> None:
+    """Activa ``PRAGMA foreign_keys`` en cada conexión nueva del Engine de SQLite, como en la del manager (11.0.0).
+
+    Se llama antes de la primera conexión. Un ``AsyncEngine`` pasa su ``sync_engine``. Para desactivarlas, otro evento
+    ``connect`` con ``OFF``: se ejecuta después de este.
+    """
+    from sqlalchemy import event
+
+    def _enable(dbapi_connection: Any, _record: Any) -> None:
+        set_foreign_keys(dbapi_connection, True)
+
+    event.listen(engine, "connect", _enable)
