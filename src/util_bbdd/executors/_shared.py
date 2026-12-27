@@ -34,8 +34,8 @@ class QueryExecutorSharedMixin:
         return bound_resolver
 
     @staticmethod
-    def _sql_uses_bind_params(sql: str, params: dict[str, Any]) -> bool:
-        return bool(used_params(sql, params))
+    def _sql_uses_bind_params(sql: str, params: dict[str, Any], db_type: str) -> bool:
+        return bool(used_params(sql, params, db_type))
 
     @staticmethod
     def _resolve_execute_params(sql: str, params: dict[str, Any], db_type: str = "") -> dict[str, Any] | None:

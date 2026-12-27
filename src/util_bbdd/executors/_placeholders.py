@@ -40,6 +40,9 @@ _TRANSLATE_RE: Final[re.Pattern[str]] = re.compile(_SKIP + _TRANSLATE, re.DOTALL
 _TRANSLATE_MYSQL_RE: Final[re.Pattern[str]] = re.compile(_SKIP_MYSQL + _TRANSLATE, re.DOTALL)
 _USED_RE: Final[re.Pattern[str]] = re.compile(_SKIP + _USED, re.DOTALL)
 _USED_MYSQL_RE: Final[re.Pattern[str]] = re.compile(_SKIP_MYSQL + _USED, re.DOTALL)
+#: PyMySQL, psycopg y pymssql ponen el valor también dentro de un texto (``INTERVAL '%(n)s' DAY``) o de un comentario.
+_PYFORMAT_ANYWHERE: Final[re.Pattern[str]] = re.compile(r"(?<!%)(?:%%)*%\(([A-Za-z_]\w*)\)s")
+_NO_PYFORMAT: Final[frozenset[str]] = frozenset({"oracle", "sqlite"})
 _POSITIONAL: Final[re.Pattern[str]] = re.compile(r"%s|\?")
 
 #: ``%`` literales en SQL para los drivers que formatean con ``%`` (psycopg, PyMySQL, aiomysql): todo ``%`` que no sea
@@ -67,6 +70,8 @@ def used_params(sql: str, params: Mapping[str, Any], db_type: str = "") -> dict[
         return {}
     pattern = _USED_MYSQL_RE if db_type in ("mysql", "mariadb") else _USED_RE
     names = {name.lower() for match in pattern.finditer(sql) if (name := _marker(match)) is not None}
+    if db_type not in _NO_PYFORMAT:
+        names |= {name.lower() for name in _PYFORMAT_ANYWHERE.findall(sql)}
     if _POSITIONAL.search(_without_skipped(pattern, sql)):
         return dict(params)
     if not names:
