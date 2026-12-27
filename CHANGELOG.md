@@ -52,6 +52,9 @@ los certificados TLS que no se usarían dan error, la huella de `dump` cubre las
   clase no cambia, y los managers ya lo daban bien.
 - MariaDB sync: un `INSERT … RETURNING` cuyas filas no se pueden decodificar se ejecutaba dos veces dentro de una transacción del usuario, con
   autocommit y en tablas MyISAM. Ahora da `DatabaseOperationError` tras la primera, también con `CALL`. Las lecturas se siguen repitiendo.
+- SQL Server async: cancelar una consulta en curso, o agotar su plazo, podía cerrar el proceso de Python por una violación de acceso, también con el
+  Engine. Ahora la consulta se detiene en el servidor y la conexión se puede seguir usando. Las operaciones simultáneas sobre una misma
+  conexión van de una en una.
 
 ## [10.8.0] - 2026-12-27
 

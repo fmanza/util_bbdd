@@ -151,6 +151,8 @@ Casos que conviene conocer:
   `DatabaseOperationError`. En ese caso ya se ha ejecutado una vez: comprueba sus cambios antes de volver a lanzarla.
 - **MySQL, y MariaDB en async**: el driver no ve como pendiente una escritura tuya que devuelve filas (`INSERT … RETURNING`) hecha con el
   cursor nativo. La llamada siguiente en esa conexión la confirma o la deshace. Abre la transacción con `BEGIN`.
+- **SQL Server en async**: cancelar una consulta, o agotar su plazo, la detiene en el servidor. Si este no responde, la cancelación puede tardar
+  unos 30 segundos y esa conexión no vuelve al pool.
 - **SQLite** confirma cada sentencia por su cuenta: en async, cancelar una escritura no garantiza que no se guarde.
 - **`BEGIN` tras un comentario anidado** (`/* a /* b */ c */ BEGIN`) no se reconoce como tuyo: escribe `BEGIN` solo.
 - **Varios hilos con una sola conexión** (`use_pool=False`): las llamadas van de una en una y cada una confirma lo suyo. Si un hilo abre una

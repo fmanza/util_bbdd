@@ -34,6 +34,7 @@ from ._shared import OPENED_WARNING, UNCONFIRMED_WARNING, QueryExecutorSharedMix
 from ._transaction import (
     PENDING_CHANGES_CODE,
     CallTransaction,
+    close_async_cursor,
     level_sql,
     read_level,
     reject_pending_changes,
@@ -187,7 +188,7 @@ class AsyncQueryExecutor(QueryExecutorSharedMixin):
     async def _cleanup_cursor_and_connection(self, owns_cursor: bool, cursor: Any, conn: Any) -> None:
         if owns_cursor and cursor and hasattr(cursor, "close"):
             try:
-                await maybe_await(cursor.close())
+                await close_async_cursor(conn, cursor)
             except Exception:
                 self.logger.debug("No se pudo cerrar cursor async", exc_info=True)
         if conn:
@@ -388,7 +389,7 @@ class AsyncQueryExecutor(QueryExecutorSharedMixin):
             return read_level(await maybe_await(cursor.fetchone()) if cursor.description else None)
         finally:
             if owns_cursor:
-                await maybe_await(cursor.close())
+                await close_async_cursor(conn, cursor)
 
     def _rollback_own(self, call: CallTransaction, conn: Any) -> Coroutine[Any, Any, None] | None:
         """``rollback()`` de la transacción que ha abierto la llamada, para ``_finish``; ``None`` si no queda ninguna.
@@ -433,7 +434,7 @@ class AsyncQueryExecutor(QueryExecutorSharedMixin):
                 await maybe_await(cursor.execute(statement))
         finally:
             if owns_cursor and hasattr(cursor, "close"):
-                await maybe_await(cursor.close())
+                await close_async_cursor(conn, cursor)
 
     async def _start_read_only(self, conn: Any, prelude: tuple[str, ...]) -> None:
         """Como ``SyncQueryExecutor._start_read_only`` (G19)."""

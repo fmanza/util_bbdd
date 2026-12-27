@@ -8,12 +8,18 @@ quien la abre (:class:`CallTransaction`).
 
 from __future__ import annotations
 
+import asyncio
+import logging
 import re
 
 from dataclasses import dataclass
 from typing import Any, Final
 
+from .._core.async_cleanup import CLEANUP_TIMEOUT_SECONDS
 from .._core.exceptions import DatabaseOperationError
+from ..async_utils import maybe_await
+
+logger: logging.Logger = logging.getLogger(__name__)
 
 _SERVER_STATUS_IN_TRANS: Final[int] = 0x0001  # protocolo MySQL/MariaDB: SERVER_STATUS_IN_TRANS
 _PG_IN_TRANSACTION: Final[int] = 2  # TransactionStatus.INTRANS de psycopg (3 es una transacción abortada)
@@ -79,6 +85,17 @@ _MYSQL_READ: Final[re.Pattern[str]] = re.compile(
 )
 #: Escritura que no confirma por su cuenta: un ``CALL`` o un bloque pueden llevar un ``COMMIT`` dentro.
 _MYSQL_DML: Final[re.Pattern[str]] = re.compile(rf"{_LEADING_MYSQL}(?:INSERT|REPLACE|UPDATE|DELETE)\b", re.IGNORECASE)
+
+
+async def close_async_cursor(connection: Any, cursor: Any) -> None:
+    """Cierra ``cursor``. Con aioodbc espera a que pare la consulta interrumpida: sin red podría no acabar, y se deja a los 10 s."""
+    limit = CLEANUP_TIMEOUT_SECONDS if driver_root(connection) == "aioodbc" else None
+    try:
+        await asyncio.wait_for(maybe_await(cursor.close()), limit)
+    except TimeoutError:
+        if limit is None:
+            raise
+        logger.debug("El cursor de aioodbc sigue ocupado; no se espera más a cerrarlo")
 
 
 def is_sqlserver(connection: Any) -> bool:

@@ -19,6 +19,7 @@ from ..close import (
     run_close_operation_async,
 )
 from ..params import ConnectionParamsManager
+from ._statement_turns import STATEMENT_TURNS
 from .async_connection_sqlserver import AsyncSQLServerConnection
 
 
@@ -58,6 +59,7 @@ class AsyncSQLServerPool:
                 maxsize=pool_size,
                 timeout=pool_config.connection.connect_timeout,  # el de login de pyodbc (10.2.0, CON-13)
                 pool_recycle=pool_config.pool_recycle,
+                executor=STATEMENT_TURNS,
                 after_created=AsyncSQLServerConnection.query_timeout_hook(sanitized_pool_params),
             )
             cls.logger.info("✅ Pool SQL Server async creado")

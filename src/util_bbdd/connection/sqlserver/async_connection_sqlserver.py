@@ -11,6 +11,7 @@ from util_bbdd._core.exceptions import ConnectionError, carried_argument
 
 from ..params import ConnectionParamsManager
 from ._odbc_driver import resolve_odbc_driver
+from ._statement_turns import STATEMENT_TURNS
 from .connection_sqlserver import SQLServerConnection
 
 
@@ -87,6 +88,7 @@ class AsyncSQLServerConnection:
             conn: Any = await aioodbc.connect(
                 dsn=dsn,
                 timeout=login_timeout,
+                executor=STATEMENT_TURNS,
                 after_created=AsyncSQLServerConnection.query_timeout_hook(sanitized_conn_params),
             )
             AsyncSQLServerConnection.logger.info("✅ Conexión SQL Server async establecida")
