@@ -44,7 +44,7 @@ flowchart TD
 | `audit_failures` | propiedad | Registros de auditoría que no se pudieron escribir en el CSV (con `audit.strict=False`). Este y el resto de contadores de auditoría, y `rows_rejected`, incluyen los de las cargas paralelas de la instancia | `int` |
 | `audited_rows` | propiedad | Filas de los registros escritos en el CSV de auditoría (incluye `generar_sql=True`) | `int` |
 | `unaudited_committed_rows` | propiedad | Con `commit_every_n_chunks`: filas confirmadas por commits periódicos que no constan en el CSV porque la sesión falló antes de confirmar entera su operación | `int` |
-| `audit_uncommitted_records` | propiedad | Con `audit.strict=True`: registros escritos en el CSV antes de un commit que falló | `int` |
+| `audit_uncommitted_records` | propiedad | Con `audit.strict=True`: registros escritos en el CSV antes de un commit que falló; sus filas pueden no estar en la BD | `int` |
 | `options` | propiedad | Paquetes de opciones de la instancia (v3.0.0) | `BulkOptions` |
 | `batch_sizes` | propiedad | Filas por lote resueltas de cada operación (`insert`, `update`, `delete`) | `dict[str, int]` |
 | `audit_run_id` | propiedad | `run_id` de los eventos de `audit.sink` (el recibido o uno nuevo por instancia); `None` sin destino | `str \| None` |
@@ -135,6 +135,23 @@ crud = BulkCrud(engine, parallel=ParallelOptions(mode="auto"))
 print(crud.parallel_plan("insert", len(df)).reasons)  # por qué irá en serie o en paralelo
 crud.bulk_insert_from_df(df, "ventas", generar_sql=False)
 ```
+
+#### Si se pierde la conexión durante el COMMIT (11.0.2)
+
+Si la conexión se corta mientras se confirma, el servidor puede haber guardado las filas sin que llegue la respuesta. En
+ese caso:
+
+- Un INSERT **no se reintenta**, aunque `RetryOptions(max_retries=N)` o `retry_on` lo permitan: en una tabla sin PK ni
+  clave única, repetirlo duplicaría las filas sin ningún error. La partición queda en `partition_errors` con el texto
+  `el resultado del COMMIT es incierto`, y sus filas no cuentan en `total_rows`.
+- UPDATE y DELETE sí se reintentan: van por PK y repetirlos deja la tabla igual.
+- Si el servidor contesta que ha deshecho la transacción (conflicto de serialización o deadlock), se reintenta como
+  cualquier otro error transitorio.
+- Sin carga paralela, `BulkCrud` no reintenta nunca. La excepción es la del driver y lleva la misma frase en
+  `exc.__notes__`.
+
+Antes de repetir la carga, comprueba en la tabla si las filas de esa partición están. Con `commit_every_n_chunks`,
+`PartitionResult.rows` da las confirmadas con seguridad: la duda es solo sobre las del último COMMIT.
 
 ### Texto y tipos de la tabla (9.5.0)
 

@@ -71,14 +71,18 @@ def _audit_rows(audit_path: Path) -> list[int]:
     return pd.read_csv(audit_path, sep="\t")["total_filas"].tolist()
 
 
-def _fail_first_commit(engine: Engine) -> None:
-    """El primer COMMIT del engine falla con ``OperationalError`` (conexión perdida al confirmar)."""
+def _fail_first_commit(engine: Engine, *, rejected: bool = False) -> None:
+    """El primer COMMIT del engine falla: conexión perdida al confirmar o, con ``rejected``, conflicto de serialización."""
     state = {"fail": True}
 
     @event.listens_for(engine, "commit")
     def _commit(_conn: object) -> None:
         if state["fail"]:
             state["fail"] = False
+            if rejected:
+                conflict = Exception("conflicto de serialización")
+                conflict.sqlstate = "40001"  # type: ignore[attr-defined]
+                raise OperationalError("COMMIT", {}, conflict)
             raise OperationalError(
                 "COMMIT", {}, Exception("conexión perdida en el commit"), connection_invalidated=True
             )
@@ -118,7 +122,8 @@ class TestStrictCommitFailure:
         assert any("antes de un commit que falló" in r.getMessage() for r in caplog.records)
 
     def test_fail_open_is_still_retried_and_audited_once(self, engine: Engine, audit_path: Path) -> None:
-        _fail_first_commit(engine)
+        """Con un COMMIT que el servidor rechaza; si se pierde la conexión no se repite (11.0.2)."""
+        _fail_first_commit(engine, rejected=True)
         loader = ParallelBulkLoader(
             engine,
             batch=BatchOptions(chunk_size=10),

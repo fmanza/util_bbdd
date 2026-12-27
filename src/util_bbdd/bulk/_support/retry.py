@@ -13,15 +13,20 @@ del servidor o del driver:
   deadlock) en el mensaje; pymssql por número (1205); mssql-python (9.3.0) con los SQLSTATE de pyodbc (atributo
   ``sqlstate``) o el 1205 en ``ddbc_error``.
 - Oracle (``code``): deadlock 60, fin de canal 3113/3114/3135, sin listener 12541 y ``DPY-4011`` (conexión cerrada).
+
+Además distingue el COMMIT que falla sin que se sepa si el servidor lo guardó (11.0.2): :func:`transaction` y
+:func:`commit` marcan ese error y ``ParallelBulkLoader`` no repite el INSERT, porque duplicaría las filas.
 """
 
 from __future__ import annotations
 
 import re
 
+from collections.abc import Generator
+from contextlib import contextmanager
 from typing import Any
 
-from sqlalchemy.exc import DBAPIError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 
 _PG_RETRIABLE_SQLSTATES: frozenset[str] = frozenset({"40001", "40P01", "55P03", "57P01", "57P02", "57P03"})
 _PG_RETRIABLE_CLASSES: tuple[str, ...] = ("08",)
@@ -77,4 +82,66 @@ def _driver_error_is_retriable(orig: Any) -> bool:
     return False
 
 
-__all__: list[str] = ["is_retriable"]
+#: Errores del COMMIT con los que el servidor dice que ha deshecho la transacción: serialización y deadlock.
+_ROLLED_BACK_SQLSTATES: frozenset[str] = frozenset({"40001", "40P01"})
+_MYSQL_DEADLOCK: int = 1213
+_SQLITE_BUSY: int = 5
+
+#: Nota del error cuando falla el COMMIT y no se sabe si se guardó; es también la marca que lee ``commit_is_uncertain``.
+UNCERTAIN_COMMIT_NOTE: str = (
+    "el resultado del COMMIT es incierto: el servidor pudo guardar las filas antes del error. Comprueba la tabla antes "
+    "de repetir la operación"
+)
+
+
+def _was_rolled_back(exc: BaseException) -> bool:
+    """``True`` si el error del COMMIT asegura que la transacción no se ha guardado."""
+    if not isinstance(exc, DBAPIError) or exc.connection_invalidated:
+        return False
+    if isinstance(exc, IntegrityError):  # restricción aplazada
+        return True
+    orig: Any = exc.orig
+    first = next(iter(getattr(orig, "args", ())), None)
+    codes = [getattr(orig, name, None) for name in ("sqlstate", "pgcode", "errno")] + [first]
+    if any(isinstance(code, str) and code in _ROLLED_BACK_SQLSTATES for code in codes):
+        return True
+    if any(isinstance(code, int) and code == _MYSQL_DEADLOCK for code in codes):
+        return True
+    sqlite_code = getattr(orig, "sqlite_errorcode", None)
+    return isinstance(sqlite_code, int) and sqlite_code & 0xFF == _SQLITE_BUSY
+
+
+def _mark_failed_commit(exc: Exception) -> None:
+    if not _was_rolled_back(exc) and not commit_is_uncertain(exc):
+        exc.add_note(UNCERTAIN_COMMIT_NOTE)
+
+
+def commit_is_uncertain(exc: BaseException) -> bool:
+    """``True`` si ``exc`` es de un COMMIT que el servidor pudo guardar antes de fallar."""
+    return UNCERTAIN_COMMIT_NOTE in getattr(exc, "__notes__", ())
+
+
+def commit(connection: Any) -> None:
+    """``connection.commit()`` que marca el error si no se sabe si se guardó."""
+    try:
+        connection.commit()
+    except Exception as exc:
+        _mark_failed_commit(exc)
+        raise
+
+
+@contextmanager
+def transaction(engine: Any) -> Generator[Any]:
+    """``engine.begin()`` que marca el error si lo que falla es el COMMIT y no se sabe si se guardó."""
+    finished = False
+    try:
+        with engine.begin() as connection:
+            yield connection
+            finished = True
+    except Exception as exc:
+        if finished:
+            _mark_failed_commit(exc)
+        raise
+
+
+__all__: list[str] = ["UNCERTAIN_COMMIT_NOTE", "commit", "commit_is_uncertain", "is_retriable", "transaction"]

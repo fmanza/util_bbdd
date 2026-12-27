@@ -91,6 +91,7 @@ from ._support.rejects import (
     RejectsCoordinator,
     RejectsWriter,
 )
+from ._support.retry import transaction
 from ._support.secondary_indexes import IndexMode, resolve_index_mode
 from ._support.sql_helpers import (
     SqlColumns,
@@ -2025,7 +2026,7 @@ class BulkCrud:
                         raise
                 return
             try:
-                with self.engine.begin() as conn, self._session.bind(conn):
+                with transaction(self.engine) as conn, self._session.bind(conn):
                     persistence.start_session_audit(conn)
                     yield  # NOSONAR - igual que arriba: el flush solo procede si el bloque termina bien
                     persistence.flush_audit_before_commit()

@@ -56,6 +56,7 @@ from .._support.dialect import (
 )
 from .._support.iterables import closing_iterable, skip_rows as skip_leading_rows
 from .._support.pool import pool_capacity
+from .._support.retry import UNCERTAIN_COMMIT_NOTE, commit_is_uncertain
 from .._support.secondary_indexes import (
     SUPPORTED_DIALECTS,
     IndexDdlRunner,
@@ -338,6 +339,8 @@ class ParallelBulkLoader:
     def _partition_error(index: int, exc: Exception) -> str:
         """Texto de ``partition_errors``: como antes para los errores habituales; con el tipo para el resto."""
         message = sanitize_error_message(exc)  # 7.1.0 (G68): sin sentencia, parámetros, URL ni valores
+        if commit_is_uncertain(exc):  # 11.0.2
+            message = f"{message} ({UNCERTAIN_COMMIT_NOTE})"
         if isinstance(exc, ParallelBulkLoader.EXPECTED_ERRORS):
             return f"partición {index}: {message}"
         return f"partición {index}: {type(exc).__name__}: {message}"
@@ -788,6 +791,7 @@ class ParallelBulkLoader:
                     t_start,
                     tabla_destino,
                     exc,
+                    operation=operation,
                     attempt=attempt,
                     waited=waited,
                     rejected_now=crud.rows_rejected - rejected_before,
@@ -839,6 +843,7 @@ class ParallelBulkLoader:
         tabla_destino: str,
         exc: Exception,
         *,
+        operation: _Operation,
         attempt: int,
         waited: float,
         rejected_now: int,
@@ -846,10 +851,13 @@ class ParallelBulkLoader:
         """Resultado final si el fallo ``exc`` del intento ``attempt`` no se reintenta; ``None`` si se puede reintentar.
 
         No se reintenta un error permanente (``retry_on``) ni un intento que ya dejó efectos fuera de la transacción
-        (rechazos o auditoría estricta escritos), porque reintentarlo los duplicaría.
+        (rechazos o auditoría estricta escritos), porque reintentarlo los duplicaría. Tampoco un INSERT cuyo COMMIT falló
+        sin saberse si se guardó (11.0.2): sin PK ni clave única, repetirlo duplica las filas sin ningún error. UPDATE y
+        DELETE van por PK y sí se repiten.
         """
         if isinstance(exc, OperationCancelledError) or not self._retry.should_retry(exc):
             return self._permanent_failure(crud, index, t_start, tabla_destino, exc, attempt, waited)
+        uncertain: bool = commit_is_uncertain(exc)
         detail: str | None = None
         if rejected_now > 0:
             # Fase 3 (D-2): los rechazos de este intento ya están en el CSV; reintentarlo los escribiría otra vez.
@@ -875,10 +883,17 @@ class ParallelBulkLoader:
                 exc,
             )
             detail = (
-                f"el CSV de auditoría contiene {crud.audit_uncommitted_records} registros de este intento sin datos "
-                "en la BD"
+                f"el CSV de auditoría contiene {crud.audit_uncommitted_records} registros de este intento"
+                f"{'' if uncertain else ' sin datos en la BD'}"
             )
-        if detail is None:
+        elif uncertain and operation == "insert":
+            self.logger.warning(
+                "Partición %d de '%s': falló el COMMIT y pudo guardarse; no se reintenta para no duplicar filas: %s",
+                index,
+                tabla_destino,
+                exc,
+            )
+        else:
             return None
         return self._partition_result(
             crud,
@@ -887,7 +902,7 @@ class ParallelBulkLoader:
             rows=crud.rows_committed,
             retries=attempt,
             retry_wait_seconds=waited,
-            error=f"{self._partition_error(index, exc)} ({detail})",
+            error=f"{self._partition_error(index, exc)}{f' ({detail})' if detail else ''}",
         )
 
     def _wait_before_retry(self, index: int, attempt: int) -> float:

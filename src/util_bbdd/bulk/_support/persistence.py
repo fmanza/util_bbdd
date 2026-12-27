@@ -18,6 +18,7 @@ from ..audit import AuditManager
 
 if TYPE_CHECKING:
     from ...audit.contracts import AuditSink
+from .retry import commit
 from .sql_helpers import generate_sql_filename
 from .validation import resolve_sql_output_path
 
@@ -190,7 +191,7 @@ class BulkPersistenceManager:
     def commit(self, connection: Any) -> None:
         """Commit periódico de la sesión: confirma ``connection`` y da por confirmada la auditoría acumulada."""
         self.flush_audit_before_commit()
-        connection.commit()
+        commit(connection)
         self.flush_audit_after_commit(final=False)
 
     def flush_audit_before_commit(self) -> None:
@@ -250,7 +251,7 @@ class BulkPersistenceManager:
         self.audit_uncommitted_records += len(registros)
         self.logger.error(
             f"❌ Auditoría: {len(registros)} registros ({sum(r.rowcount for r in registros)} filas) se escribieron en "
-            f"{self._audit_destination} antes de un commit que falló; esas filas no están en la BD: "
+            f"{self._audit_destination} antes de un commit que falló; esas filas pueden no estar en la BD: "
             f"{_describe(registros)}"
         )
 
