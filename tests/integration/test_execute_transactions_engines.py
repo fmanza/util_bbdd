@@ -11,6 +11,7 @@ import asyncio
 import json
 import logging
 import os
+import time
 import uuid
 
 from collections.abc import Callable, Coroutine, Iterator
@@ -25,6 +26,8 @@ from sqlalchemy.engine import make_url
 from util_bbdd import AsyncDatabaseManager, SyncDatabaseManager
 from util_bbdd.async_utils import maybe_await
 from util_bbdd.exceptions import DatabaseOperationError, QueryTimeoutError
+from util_bbdd.executors.async_query_executor import AsyncQueryExecutor
+from util_bbdd.executors.sync_query_executor import SyncQueryExecutor
 
 pytestmark = [pytest.mark.integration]
 
@@ -384,6 +387,8 @@ def test_sqlserver_with_a_pool_saves_a_text_that_starts_a_transaction(kind: str,
         ("BEGIN TRAN; INSERT INTO {t} VALUES (1); ROLLBACK", [], 0),
         ("INSERT INTO {t} VALUES (1); COMMIT", [1], 0),
         ("SELECT 1; COMMIT", [], 0),
+        ("SET IMPLICIT_TRANSACTIONS ON; INSERT INTO {t} VALUES (1)", [1], 0),
+        ("BEGIN TRAN; INSERT INTO {t} VALUES (1); DENY SELECT ON {t} TO guest", [], 1),
     ],
 )
 def test_sqlserver_with_a_pool_and_the_level_the_text_leaves(
@@ -399,6 +404,52 @@ def test_sqlserver_with_a_pool_and_the_level_the_text_leaves(
         b.run(manager.execute_custom_many(f"INSERT INTO {b.table} VALUES (7); INSERT INTO zz_no_existe VALUES (1)"))
     b.run(manager.execute_custom_many(f"INSERT INTO {b.table} VALUES (8)"))
     assert b.saved() == [*saved, 8]
+
+
+@pytest.mark.parametrize("kind", SQLSERVER)
+@pytest.mark.parametrize("moment", ["execute", "read_only", "_commit_own", "_transaction_level"])
+def test_sqlserver_a_killed_session_costs_one_call(
+    kind: str, moment: str, bench: Make, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Con el único hueco del pool: si la conexión cortada volviera como sana, fallarían también las siguientes."""
+    b = bench(kind, "async" if kind == "aioodbc" else "sync")
+    manager = b.manager(pool=True, pool_size=1, max_overflow=0)
+    session = b.run(manager.execute_custom_one("SELECT @@SPID"))[0]
+    pending = [session]
+    killer = SyncDatabaseManager("sqlserver", _params("pymssql", tmp_path / "k"), use_pool=False)
+    killer.get_connection().autocommit(True)  # KILL no se admite dentro de una transacción
+
+    def kill() -> None:
+        if pending:
+            killer.get_connection().cursor().execute(f"KILL {pending[0]}")
+            pending.clear()
+            time.sleep(0.3)
+
+    if moment.startswith("_"):
+        executor = AsyncQueryExecutor if kind == "aioodbc" else SyncQueryExecutor
+        original = getattr(executor, moment)
+
+        def _killed(*args: Any) -> Any:
+            kill()
+            return original(*args)
+
+        static = isinstance(executor.__dict__[moment], staticmethod)
+        monkeypatch.setattr(executor, moment, staticmethod(lambda *a: (kill(), original(*a))[1]) if static else _killed)
+    else:
+        kill()
+    options = {"read_only": True} if moment == "read_only" else {}
+    text = "SELECT 1" if options else f"INSERT INTO {b.table} VALUES (1)"
+    if moment == "_transaction_level":  # solo se pregunta si el texto lleva transacciones
+        text = f"BEGIN TRAN; {text}; COMMIT"
+    failures = 0
+    for _ in range(4):
+        try:
+            b.run(manager.execute_custom_many(text, **options))
+        except DatabaseOperationError:
+            failures += 1
+    killer.close()
+    assert (failures, pending) == (1, [])
+    assert b.saved() == ([] if options else [1, 1, 1])
 
 
 @pytest.mark.parametrize("kind", SQLSERVER)

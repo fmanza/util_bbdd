@@ -29,7 +29,14 @@ from ._read_only import (
     validate_max_rows,
 )
 from ._shared import OPENED_WARNING, UNCONFIRMED_WARNING, QueryExecutorSharedMixin
-from ._transaction import LEVEL_SQL, PENDING_CHANGES_CODE, CallTransaction, reject_pending_changes
+from ._transaction import (
+    PENDING_CHANGES_CODE,
+    CallTransaction,
+    is_sqlserver,
+    level_sql,
+    read_level,
+    reject_pending_changes,
+)
 
 
 class SyncQueryExecutor(QueryExecutorSharedMixin):
@@ -511,10 +518,11 @@ class SyncQueryExecutor(QueryExecutorSharedMixin):
         if call.pending(conn):
             cursor.close()
             call.cursor_closed = True
-            level = self._transaction_level(conn) if call.asks_level else 1
+            level = self._transaction_level(conn, call.root) if call.asks_level else 1
             if level > 1:  # el texto dejó abierta la suya: no se confirma por él, y ``_rollback_own`` la deshace
                 if call.may_write:
                     self.logger.warning(OPENED_WARNING)
+                call.committing = False
                 return
             if level == 0:  # ya la cerró el texto: ``commit()`` fallaría en pymssql, y ``rollback()`` abre la siguiente
                 conn.rollback()
@@ -523,11 +531,11 @@ class SyncQueryExecutor(QueryExecutorSharedMixin):
         call.owned = False
 
     @staticmethod
-    def _transaction_level(conn: Any) -> int:
+    def _transaction_level(conn: Any, root: str) -> int:
         cursor = conn.cursor()
         try:
-            cursor.execute(LEVEL_SQL)
-            return int(cursor.fetchone()[0])
+            cursor.execute(level_sql(root))
+            return read_level(cursor.fetchone() if cursor.description else None)
         finally:
             cursor.close()
 
@@ -540,10 +548,24 @@ class SyncQueryExecutor(QueryExecutorSharedMixin):
             with suppress(Exception):  # el error de la llamada ya se conoce
                 while cursor.nextset():
                     pass
+        broken = call.committing
         try:
             conn.rollback()
         except Exception:
             self.logger.warning("No se pudo deshacer la transacción de una consulta que ha fallado", exc_info=True)
+            broken = True
+        if broken:
+            self._close_broken(conn)
+
+    def _close_broken(self, conn: Any) -> None:
+        """Cierra una conexión del pool de SQL Server en la que ha fallado un ``commit()`` o un ``rollback()``.
+
+        Tras un corte, pyodbc y mssql_python solo fallan en el primero: el ``rollback()`` con el que el pool comprueba lo
+        que le devuelven iría bien y volvería a prestar una conexión muerta. Cerrada, falla y el pool la sustituye.
+        """
+        if self.pooled and is_sqlserver(conn):
+            with suppress(Exception):
+                conn.close()
 
     def _start_read_only(self, conn: Any, prelude: tuple[str, ...]) -> None:
         """Cierra la transacción abierta y pone la siguiente (o la sesión) en solo lectura (G19)."""
@@ -582,6 +604,7 @@ class SyncQueryExecutor(QueryExecutorSharedMixin):
             conn.rollback()
         except Exception:
             self.logger.debug("rollback() no aplicable en esta conexión", exc_info=True)
+            self._close_broken(conn)
 
     def execute_query_many(
         self,

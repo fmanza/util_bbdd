@@ -51,19 +51,44 @@ _OPENING_MYSQL: Final[re.Pattern[str]] = _opening(r"|BEGIN(?!\s+NOT\b)", _LEADIN
 _OPENING_ORACLE: Final[re.Pattern[str]] = _opening("")
 #: Palabras de una sentencia que puede escribir. Solo decide un aviso y si se leen los demás resultados.
 _MAY_WRITE: Final[re.Pattern[str]] = re.compile(
-    r"\b(?:INSERT|UPDATE|DELETE|MERGE|INTO|CREATE|ALTER|DROP|TRUNCATE|EXEC|EXECUTE|CALL|GRANT|REVOKE)\b", re.IGNORECASE
+    r"\b(?:INSERT|UPDATE|DELETE|MERGE|INTO|CREATE|ALTER|DROP|TRUNCATE|EXEC|EXECUTE|CALL|GRANT|REVOKE|DENY"
+    r"|ENABLE|DISABLE)\b",
+    re.IGNORECASE,
 )
 
 #: Texto de SQL Server que puede cambiar cuántas transacciones hay abiertas (``@@TRANCOUNT``). Solo decide si se pregunta.
-_CHANGES_LEVEL: Final[re.Pattern[str]] = re.compile(r"\b(?:TRAN(?:SACTION)?|COMMIT|ROLLBACK)\b", re.IGNORECASE)
+_CHANGES_LEVEL: Final[re.Pattern[str]] = re.compile(
+    r"\b(?:TRAN(?:SACTION)?|COMMIT|ROLLBACK|IMPLICIT_TRANSACTIONS)\b", re.IGNORECASE
+)
 #: Transacciones abiertas en la sesión: 1 es la del driver; más, las que el texto ha dejado sin terminar.
-LEVEL_SQL: Final[str] = "SELECT @@TRANCOUNT"
+_LEVEL_SQL: Final[str] = "SELECT @@TRANCOUNT"
+#: pymssql abre la suya con ``BEGIN TRAN``: con ``IMPLICIT_TRANSACTIONS`` serían dos, y no guardaría nada más en la sesión.
+_LEVEL_SQL_PYMSSQL: Final[str] = f"SET IMPLICIT_TRANSACTIONS OFF; {_LEVEL_SQL}"
 
 #: Principio de un lote de SQL Server que no es la llamada a un procedimiento sin ``EXEC`` (``dbo.guardar 5``).
 _SQLSERVER_STATEMENT: Final[re.Pattern[str]] = re.compile(
     rf"{_LEADING}(?:\(|\Z|(?:SELECT|WITH|SET|DECLARE|IF|WHILE|BEGIN|PRINT|USE|WAITFOR|SAVE|COMMIT|ROLLBACK)\b)",
     re.IGNORECASE,
 )
+
+
+def is_sqlserver(connection: Any) -> bool:
+    """Si el driver de ``connection`` es de SQL Server."""
+    return driver_root(connection) in _SQLSERVER_DRIVERS
+
+
+def level_sql(root: str) -> str:
+    """Consulta de las transacciones abiertas en SQL Server; se lee con :func:`read_level`."""
+    return _LEVEL_SQL_PYMSSQL if root == "pymssql" else _LEVEL_SQL
+
+
+def read_level(row: Any) -> int:
+    """Nivel que da la fila de :func:`level_sql`.
+
+    Sin una fila con un número, 1 (se confirma como siempre): con ``SET NOEXEC``, ``PARSEONLY``, ``FMTONLY`` o
+    ``SHOWPLAN_XML`` activos en la sesión, el servidor no ejecuta la consulta.
+    """
+    return row[0] if row and isinstance(row[0], int) else 1
 
 
 def driver_root(connection: Any) -> str:
@@ -211,10 +236,10 @@ class CallTransaction:
         owned: La llamada tiene que confirmar o deshacer. ``False`` cuando ya lo ha hecho.
         unconfirmed: Nadie va a confirmar lo que escriba la sentencia, salvo que su propio texto lo haga.
         opened: La sentencia abre una transacción.
-        committing: Se está confirmando: un error ahora es del ``commit()``.
+        committing: Se está confirmando: un error ahora es del ``commit()``, y si al terminar sigue ``owned``, ha fallado.
         root: Driver de la conexión.
         may_write: La sentencia puede escribir.
-        asks_level: SQL Server: antes de confirmar hay que leer ``LEVEL_SQL``, porque el texto lleva ``BEGIN TRAN``,
+        asks_level: SQL Server: antes de confirmar hay que leer el nivel (:func:`level_sql`), porque el texto lleva ``BEGIN TRAN``,
             ``COMMIT`` o ``ROLLBACK``.
         cursor_closed: El cursor de la sentencia ya se ha cerrado para confirmar.
     """

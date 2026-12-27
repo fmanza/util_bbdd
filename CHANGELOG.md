@@ -41,6 +41,11 @@ los certificados TLS que no se usarían dan error, la huella de `dump` cubre las
 - Si falla la confirmación, por ejemplo por una clave foránea aplazada, se lanza `DatabaseOperationError`.
 - Los Engine de SQLite, sync y async, activan `PRAGMA foreign_keys`, como los managers. `dump` las apaga para cargar y las enciende al terminar.
 
+### Fixed
+
+- SQL Server con pool, `pyodbc` y `mssql_python`: si se corta la conexión en una consulta con `read_only=True`, el pool abre otra en la llamada
+  siguiente. Antes seguían fallando.
+
 ## [10.8.0] - 2026-12-27
 
 MINOR. Corrige fallos en la lectura del catálogo, las consultas con parámetros, `bulk`, `dump`, `comparar`, la

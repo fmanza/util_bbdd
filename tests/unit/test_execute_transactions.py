@@ -6,6 +6,7 @@ En motores reales: ``tests/integration/test_execute_transactions_engines.py``.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import logging
 import sqlite3
@@ -15,10 +16,12 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 
 from util_bbdd import AsyncDatabaseManager, SyncDatabaseManager
+from util_bbdd.connection.sqlserver.pool_connection_sqlserver import PoolConnection
 from util_bbdd.exceptions import DatabaseOperationError, QueryTimeoutError
 from util_bbdd.executors import async_query_executor
 from util_bbdd.executors._transaction import CallTransaction, opens_transaction
@@ -41,7 +44,9 @@ class FakeCursor:
         self.connection.calls.append(sql)
         if sql.startswith("BAD"):
             raise RuntimeError("sentencia incorrecta")
-        self.description = [("a",)] if sql.startswith("SELECT") or "RETURNING" in sql else None
+        self.description = (
+            [("a",)] if sql.startswith("SELECT") or sql.endswith("@@TRANCOUNT") or "RETURNING" in sql else None
+        )
         if hasattr(self.connection, "in_transaction"):
             self.connection.in_transaction = True
 
@@ -169,19 +174,119 @@ class _SqlServer(FakeConnection):
         ("SET TRANSACTION ISOLATION LEVEL SNAPSHOT; UPDATE t SET a = 1", 1, "commit", 0),
         ("BEGIN TRAN; UPDATE t SET a = 1; COMMIT", 1, "commit", 0),
         ("BEGIN TRAN; UPDATE t SET a = 1", 2, "rollback", 1),
+        ("BEGIN TRAN; DENY SELECT ON t TO x", 2, "rollback", 1),
+        ("BEGIN TRAN; DISABLE TRIGGER x ON t", 2, "rollback", 1),
+        ("SET NOEXEC ON; BEGIN TRAN", None, "commit", 0),
+        ("SET SHOWPLAN_XML ON; BEGIN TRAN", "<ShowPlanXML/>", "commit", 0),
         ("SET XACT_ABORT ON; IF 1 = 1 BEGIN TRANSACTION; UPDATE t SET a = 1", 2, "rollback", 1),
         ("UPDATE t SET a = 1; COMMIT", 0, "rollback", 0),
         ("BEGIN TRAN; UPDATE t SET a = 1; ROLLBACK", 0, "rollback", 0),
     ],
 )
 def test_sqlserver_closes_by_the_level_the_text_leaves(
-    mode: str, driver: str, sql: str, level: int, closes: str, warns: int, caplog: pytest.LogCaptureFixture
+    mode: str, driver: str, sql: str, level: Any, closes: str, warns: int, caplog: pytest.LogCaptureFixture
 ) -> None:
     conn = type("Connection", (_SqlServer,), {"__module__": driver, "level": level})()
     assert run(conn, mode, sql, pooled=True) == []
-    assert conn.calls.count("SELECT @@TRANCOUNT") == 1
+    assert sum(call.endswith("SELECT @@TRANCOUNT") for call in conn.calls) == 1
     assert [call for call in conn.calls if call in ("commit", "rollback")] == [closes]
     assert len(caplog.records) == warns
+
+
+def test_pymssql_does_not_keep_implicit_transactions() -> None:
+    """Con ellas, su ``BEGIN TRAN`` deja dos abiertas y ningún ``commit()`` posterior guarda nada en esa sesión."""
+    for driver, turns_off in (("pymssql", True), ("pyodbc", False)):  # los demás drivers las usan ellos mismos
+        conn = connection(driver, status=None)
+        run(conn, "sync", "SET IMPLICIT_TRANSACTIONS ON; UPDATE t SET a = 1", pooled=True)
+        assert any("IMPLICIT_TRANSACTIONS OFF" in call for call in conn.calls) is turns_off
+        assert conn.calls[-1] == "commit"
+
+
+class _Dead(FakeConnection):
+    """Como pyodbc tras un corte: falla toda sentencia, pero solo el primer ``commit()`` o ``rollback()``."""
+
+    warned = closed = False
+    dies_at = ""
+
+    def _end(self, name: str) -> None:
+        self.calls.append(name)
+        if self.closed:
+            raise RuntimeError("conexión cerrada")
+        if self.late_error and not self.warned:
+            self.warned = True
+            raise RuntimeError("conexión cortada")
+
+    def commit(self) -> None:
+        if self.dies_at == "commit":
+            self.late_error = True
+        self._end("commit")
+
+    def rollback(self) -> None:
+        self._end("rollback")
+
+    def close(self) -> None:
+        self.closed = True
+
+    def cursor(self) -> FakeCursor:
+        cursor = FakeCursor(self)
+        execute = cursor.execute
+
+        def _execute(sql: str, *_: Any) -> None:
+            if self.dies_at == "execute" or (self.dies_at == "level" and "@@TRANCOUNT" in sql):
+                self.late_error = True
+            if self.late_error:
+                raise RuntimeError("conexión cortada")
+            execute(sql)
+
+        cursor.execute = _execute  # type: ignore[method-assign]
+        return cursor
+
+
+@pytest.mark.parametrize(
+    ("dies_at", "options"), [("execute", {}), ("execute", {"read_only": True}), ("commit", {}), ("level", {})]
+)
+def test_the_sqlserver_pool_replaces_a_connection_that_dies_in_a_call(dies_at: str, options: dict[str, Any]) -> None:
+    """La llamada gasta el único error del driver: sin cerrar la conexión, el pool la volvía a prestar muerta."""
+    opened: list[_Dead] = []
+
+    def _connect(*_: Any, **__: Any) -> Any:
+        cls = type("Connection", (_Dead,), {"__module__": "pyodbc", "dies_at": "" if opened else dies_at})
+        opened.append(cls())
+        return opened[-1]
+
+    if options:
+        options = {**options, "db_type": "sqlserver"}
+    params: dict[str, Any] = {
+        "host": "h", "user": "u", "password": "p", "database": "d", "driver": "pyodbc", "tls_mode": "require",
+        "pool_size": 1, "max_overflow": 0,
+    }  # fmt: skip
+    target = "util_bbdd.connection.sqlserver.pool_connection_sqlserver.SQLServerConnection.connect"
+    with patch(target, side_effect=_connect):
+        pool = PoolConnection(params)
+        executor = SyncQueryExecutor(pool.get_connection, pool.close_connection, pooled=True)
+        sql = "SELECT 1" if options else "BEGIN TRAN; UPDATE t SET a = 1; COMMIT"
+        with pytest.raises(DatabaseOperationError):
+            executor.execute_custom_many(sql, **options)
+        executor.execute_custom_many(sql, **options)
+        assert len(opened) == 2 and opened[0].closed and not opened[1].closed
+        pool.close()
+
+
+def test_an_aioodbc_connection_is_closed_if_the_commit_fails() -> None:
+    conn = type("Connection", (_Dead,), {"__module__": "aioodbc.connection", "dies_at": "commit"})()
+    with pytest.raises(DatabaseOperationError):
+        run(conn, "async", INSERT, pooled=True)
+    assert conn.closed
+
+
+@both
+def test_only_a_pooled_sqlserver_connection_is_closed(mode: str) -> None:
+    """Sin pool la conexión es la del manager, y los demás pools ya detectan el corte."""
+    for driver, pooled in (("pyodbc", False), ("pymysql.connections", True)):
+        conn = type("Connection", (_Dead,), {"__module__": driver, "dies_at": "commit"})()
+        with contextlib.suppress(DatabaseOperationError):
+            run(conn, mode, INSERT, pooled=pooled)
+        assert not conn.closed
 
 
 @both

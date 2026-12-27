@@ -31,7 +31,13 @@ from ._read_only import (
     validate_max_rows,
 )
 from ._shared import OPENED_WARNING, UNCONFIRMED_WARNING, QueryExecutorSharedMixin
-from ._transaction import LEVEL_SQL, PENDING_CHANGES_CODE, CallTransaction, reject_pending_changes
+from ._transaction import (
+    PENDING_CHANGES_CODE,
+    CallTransaction,
+    level_sql,
+    read_level,
+    reject_pending_changes,
+)
 
 
 class AsyncQueryExecutor(QueryExecutorSharedMixin):
@@ -366,19 +372,20 @@ class AsyncQueryExecutor(QueryExecutorSharedMixin):
             if cursor is not None:
                 await maybe_await(cursor.close())
                 call.cursor_closed = True
-            level = await self._transaction_level(conn) if call.asks_level else 1
+            level = await self._transaction_level(conn, call.root) if call.asks_level else 1
             if level > 1:
                 if call.may_write:
                     self.logger.warning(OPENED_WARNING)
+                call.committing = False
                 return
             await maybe_await(conn.rollback() if level == 0 else conn.commit())
         call.owned = False
 
-    async def _transaction_level(self, conn: Any) -> int:
+    async def _transaction_level(self, conn: Any, root: str) -> int:
         cursor, owns_cursor = await self._get_cursor(conn)
         try:
-            await maybe_await(cursor.execute(LEVEL_SQL))
-            return int((await maybe_await(cursor.fetchone()))[0])
+            await maybe_await(cursor.execute(level_sql(root)))
+            return read_level(await maybe_await(cursor.fetchone()) if cursor.description else None)
         finally:
             if owns_cursor:
                 await maybe_await(cursor.close())
@@ -386,10 +393,13 @@ class AsyncQueryExecutor(QueryExecutorSharedMixin):
     def _rollback_own(self, call: CallTransaction, conn: Any) -> Coroutine[Any, Any, None] | None:
         """``rollback()`` de la transacción que ha abierto la llamada, para ``_finish``; ``None`` si no queda ninguna.
 
-        Con aioodbc lo hace el pool al recibir la conexión, y la cierra si no puede.
+        Con aioodbc lo hace el pool al recibir la conexión, y la cierra si no puede. Si lo que ha fallado es el
+        ``commit()``, se cierra aquí: tras un corte, el ``rollback()`` del pool iría bien (``SyncQueryExecutor._close_broken``).
         """
-        if not call.owned or call.root == "aioodbc":
+        if not call.owned:
             return None
+        if call.root == "aioodbc":
+            return self._quietly(conn.close()) if call.committing and self.pooled else None
         return self._quietly(self._rollback(conn))
 
     async def _rollback(self, conn: Any) -> None:
