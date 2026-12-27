@@ -55,7 +55,12 @@ from .postgresql.tables import (
     fetch_unique_indexes_sql as _pg_unique_indexes_sql,
     fetch_unvalidated_foreign_keys_sql,
 )
-from .sqlite.tables import fetch_fk_delete_rules_sql as _sqlite_fk_delete_rules_sql, fetch_foreign_keys_enabled_sql
+from .sqlite.tables import (
+    fetch_fk_delete_rules_sql as _sqlite_fk_delete_rules_sql,
+    fetch_foreign_key_columns_sql,
+    fetch_foreign_key_orphans_sql,
+    fetch_foreign_keys_enabled_sql,
+)
 from .sqlserver.common import fetch_compatibility_level_sql
 from .sqlserver.indexes import (
     fetch_clustered_index_count_sql,
@@ -297,6 +302,29 @@ def fk_delete_rules(conn: Any, schema: str | None, dialect: str | None = None) -
 def foreign_keys_enabled(conn: Any) -> bool:
     """SQLite: si la conexión hace cumplir las FK (``PRAGMA foreign_keys``)."""
     return bool(conn.execute(text(fetch_foreign_keys_enabled_sql())).scalar())
+
+
+@dataclass(frozen=True)
+class ForeignKeyOrphans:
+    """Filas de una tabla de SQLite sin fila referenciada, por FK (11.0.0). SQLite no da el nombre de la FK."""
+
+    columns: tuple[str, ...]
+    parent: str
+    rows: int
+
+
+def foreign_key_orphans(conn: Any, schema: str | None, table: str) -> list[ForeignKeyOrphans]:
+    """SQLite: filas huérfanas de cada FK de ``table`` (``PRAGMA foreign_key_check``), también las que tienen cero."""
+    params = {"tbl": table, "schema": schema or "main"}
+    columns: dict[int, list[str]] = {}
+    parents: dict[int, str] = {}
+    for key, column, parent in conn.execute(text(fetch_foreign_key_columns_sql()), params):
+        columns.setdefault(key, []).append(str(column))
+        parents[key] = str(parent)
+    if not columns:
+        return []
+    rows = {key: int(count) for key, count in conn.execute(text(fetch_foreign_key_orphans_sql()), params)}
+    return [ForeignKeyOrphans(tuple(names), parents[key], rows.get(key, 0)) for key, names in columns.items()]
 
 
 def disabled_constraints(conn: Any, schema: str | None, table: str) -> set[str]:
@@ -634,6 +662,7 @@ __all__: list[str] = [
     "disabled_constraints",
     "fk_delete_rules",
     "ForeignKeyDeleteRule",
+    "foreign_key_orphans",
     "foreign_keys_enabled",
     "foreign_key_definition",
     "identity_generation",

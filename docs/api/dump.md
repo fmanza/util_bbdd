@@ -127,7 +127,7 @@ Códigos de `DumpPlanWarning.code` (`DumpWarningCode`): `MISSING_TARGET`, `NO_CO
 motor en el destino, calculadas o `rowversion`; no se copian), `OUTSIDE_REFERENCES`, `FK_CYCLE`,
 `CONSTRAINTS_NOT_MANAGED`, `SQLITE_SOURCE` y, con `type_check` (9.1.0), `TYPE_NARROWING`, `TYPE_LOB_TO_VARCHAR`,
 `TYPE_TZ_LOSS`, `TYPE_UNSUPPORTED_SOURCE` y `ORACLE_EMPTY_STRING`. `TRUNCATE_OUTSIDE_CHILDREN` (9.6.0): con
-`truncate_target`, una tabla que se vacía tiene hijas por FK que no se vuelcan; en MariaDB/MySQL (y SQLite) quedan
+`truncate_target`, una tabla que se vacía tiene hijas por FK que no se vuelcan; en MariaDB/MySQL (y en SQLite, si el Engine no comprueba las FK) quedan
 huérfanas y en los demás motores la tabla puede quedar sin vaciar ni cargar. Con `read_consistency="snapshot"` (9.10.0),
 `CONSISTENT_READ_SERIALIZED` (se pidió paralelo y este origen se lee tabla a tabla) y `CONSISTENT_READ_NON_TRANSACTIONAL`
 (tabla de MySQL/MariaDB que no es InnoDB: queda fuera de la foto). Ninguno cambia la huella del plan.
@@ -144,6 +144,23 @@ Hasta 10.0.2 esas filas se borraban o se modificaban sin aviso.
 - Si el motor rechaza el `TRUNCATE` por una FK y el usuario no ve ninguna hija, la tabla tampoco se vacía. Si el usuario ve
   unas hijas y otras no, solo se protegen las que ve: usa un usuario con acceso al catálogo de todos los schemas.
 - En SQL Server, Oracle y SQLite las tablas se vacían con las hijas primero según las FK del destino, aunque el origen no las tenga.
+- En SQLite, una hija que no se vuelca y apunta a filas de la tabla impide vaciarla con cualquier regla, también sin `ON DELETE`.
+
+#### Destino SQLite (11.0.0)
+
+Si el Engine del destino comprueba las claves foráneas (`PRAGMA foreign_keys`), el volcado las gestiona como en MariaDB:
+
+1. **Vaciado** (`truncate_target=True`): con las claves activas, así que las tablas que no se vuelcan quedan protegidas. Las que
+   forman un ciclo, o se referencian a sí mismas, se vacían a la vez en una transacción.
+2. **Carga**: con las claves apagadas. Un ciclo o una autorreferencia se cargan en cualquier orden.
+3. **Final**: se encienden en cada conexión al devolverla al pool, también si la carga falla o se cancela, y se buscan filas
+   huérfanas con `PRAGMA foreign_key_check`. `constraint_results` lleva un resultado por FK (`FOREIGN KEY (columna)`): `enabled`,
+   `failed` si hay huérfanas, que se han cargado igualmente, o `unverified` si SQLite no puede comprobarla.
+
+Si el Engine no las comprueba, el volcado no toca nada y `constraint_results` queda vacío. Mientras dura el volcado, otro hilo que
+use el mismo Engine también tiene las claves apagadas, y una conexión que sacó entonces las conserva así hasta que la devuelve. En MariaDB y
+MySQL hay el mismo límite. Tampoco las gestiona si SQLite no deja apagarlas, como en un Engine propio con `autocommit=False`: avisa en el log y
+una autorreferencia puede fallar según el orden de las filas.
 
 #### Lectura consistente del origen (9.10.0)
 

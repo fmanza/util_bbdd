@@ -117,7 +117,7 @@ ENGINE_CAPABILITIES: Final = MappingProxyType(
             graphs=True,
             compare=True,
             dump=True,
-            dump_constraints=False,  # sin DDL para desactivar constraints: carga en orden de FK
+            dump_constraints=True,  # 11.0.0: apaga y enciende ``PRAGMA foreign_keys``
             bulk=True,
         ),
     }

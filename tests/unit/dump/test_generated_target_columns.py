@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -63,7 +64,8 @@ def test_plan_warns_and_keeps_fingerprint(config: DumpConfig) -> None:
     entry = plan.tables[0]
     assert entry.skipped_columns == ()
     assert entry.required_target_columns == ()
-    assert plan.fingerprint() == FINGERPRINT_901
+    # 11.0.0: en SQLite cambia ``constraints_managed``, y con él la huella; lo demás sigue igual.
+    assert replace(plan, constraints_managed=False).fingerprint() == FINGERPRINT_901
 
 
 def test_run_does_not_write_generated_columns(config: DumpConfig) -> None:

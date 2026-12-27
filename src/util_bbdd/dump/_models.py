@@ -157,7 +157,7 @@ class DumpConfig:
         validate_fks_after: MariaDB/MySQL (3.3.0; por defecto desde 3.4.0): tras reactivar ``FOREIGN_KEY_CHECKS``,
             comprueba con un ``NOT EXISTS`` por FK que no se cargaron filas huérfanas (``constraint_results`` pasa de
             ``"unverified"`` a ``"enabled"``/``"failed"``). En el resto de motores la validación ya se hace al
-            reactivar. ``True`` (default desde 3.4.0); ``False`` deja la fila única ``"unverified"`` de hasta 3.3.0.
+            reactivar (en SQLite, siempre). ``True`` (default desde 3.4.0); ``False`` deja la fila única ``"unverified"``.
         table_filter: Patrones de las tablas del origen que se vuelcan (5.9.0; ``TableFilter.from_patterns`` de
             :mod:`util_bbdd.metadata`), con la semántica del filtro de la documentación: *glob* sin distinguir
             mayúsculas, ``exclude`` gana a ``include``. Incompatible con ``tables``. Se resuelve contra el catálogo en

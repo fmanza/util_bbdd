@@ -1,12 +1,12 @@
 """Gestión dialect-specific de constraints para volcado de datos.
 
-Soporta: SQL Server (mssql), MariaDB/MySQL, PostgreSQL, Oracle.
+Soporta: SQL Server (mssql), MariaDB/MySQL, PostgreSQL, Oracle y, desde 11.0.0, SQLite.
 Otros dialectos: no-op con advertencia.
 
 Diario (G31 de util_bbdd_web, 4.4.0): en SQL Server, PostgreSQL y Oracle lo desactivado queda desactivado en el
 catálogo si el proceso muere a mitad. Con ``journal_path``, ``disable_all`` escribe antes de tocar nada qué va a
 desactivar, y :func:`restore_constraints` lo reactiva desde otro proceso. En MariaDB/MySQL la desactivación es de la
-sesión (``FOREIGN_KEY_CHECKS``) y muere con ella: no hay diario.
+sesión (``FOREIGN_KEY_CHECKS``) y muere con ella: no hay diario. En SQLite, igual (``PRAGMA foreign_keys``).
 """
 
 from __future__ import annotations
@@ -33,17 +33,46 @@ from ..bulk._support.dialect import (
     integrity_states,
 )
 from ..bulk._support.fk_orphans import orphan_check_sql
+from ..connection.sqlite._foreign_keys import foreign_keys_enforced, set_foreign_keys
 from ..metadata import facts
 from ..metadata.model import Kind, SchemaSnapshot
 from ..metadata.source import CatalogSource
 from ._models import ConstraintResult
 from ._sql_utils import error_message, quote_identifier, quote_table
 
-_SUPPORTED_DIALECTS = frozenset({"mssql", "mariadb", "mysql", "oracle", "postgresql"})
+_SUPPORTED_DIALECTS = frozenset({"mssql", "mariadb", "mysql", "oracle", "postgresql", "sqlite"})
 #: Motores en los que lo desactivado sobrevive al proceso (catálogo) y que, por tanto, llevan diario.
 _JOURNALED_DIALECTS = frozenset({"mssql", "oracle", "postgresql"})
 #: Nombre del diario en ``DumpConfig.output_dir``.
 JOURNAL_FILENAME = "constraints_journal.json"
+#: ``info`` de una conexión de SQLite con las FK apagadas: cuántas veces la ha sacado del pool cada volcado.
+_SQLITE_FKS_OFF = "util_bbdd.dump.sqlite_fks_off"
+
+
+def _sqlite_checkin(dbapi_conn: Any, record: Any) -> None:
+    """Listener ``checkin``: enciende las FK de una conexión que apagó el volcado cuando ya nadie las necesita apagadas."""
+    uses = record.info.get(_SQLITE_FKS_OFF)
+    if dbapi_conn is None or uses is None:  # sin conexión: el pool la descartó
+        return
+    for owner in list(uses):
+        uses[owner] -= 1
+        if not uses[owner]:
+            del uses[owner]
+    if not uses:
+        del record.info[_SQLITE_FKS_OFF]
+        set_foreign_keys(dbapi_conn, True)
+
+
+def reactivate_sqlite_foreign_keys(conn: Any) -> bool:
+    """Vuelve a activar las FK en ``conn`` (recién sacada del pool) si las apagó el volcado; ``True`` si lo hace.
+
+    Lo usa el vaciado del destino: con las FK apagadas, SQLite dejaría huérfanas las hijas que no se vuelcan. La conexión
+    las conserva hasta que vuelve al pool; la carga usa otras, con las FK apagadas.
+    """
+    if not conn.info.get(_SQLITE_FKS_OFF):
+        return False
+    set_foreign_keys(conn.connection, True)
+    return True
 
 
 class ConstraintManager:
@@ -91,6 +120,9 @@ class ConstraintManager:
         # MariaDB: listeners checkout/checkin almacenados para poder eliminarlos
         self._mariadb_checkout: Callable[..., None] | None = None
         self._mariadb_checkin: Callable[..., None] | None = None
+        # SQLite: listener ``checkout``; ``None`` si no se ha puesto
+        self._sqlite_owner = object()  # identifica este volcado en ``info``; un ``id()`` se podría repetir
+        self._sqlite_checkout: Callable[..., None] | None = None
         # Resultados accesibles tras __exit__
         self.constraint_results: list[ConstraintResult] = []
         # Error general de reactivación (fallo no recuperable en enable_all), accesible tras __exit__
@@ -149,6 +181,8 @@ class ConstraintManager:
                 self._disable_postgresql(tables)
             elif dialect == "oracle":
                 self._disable_oracle(tables)
+            elif dialect == "sqlite":
+                self._disable_sqlite()
         except SQLAlchemyError as exc:
             raise DumpConstraintError(f"Error desactivando constraints en destino ({dialect}): {exc}") from exc
 
@@ -176,6 +210,8 @@ class ConstraintManager:
                 results = self._enable_sqlserver()
             elif dialect == "postgresql":
                 results = self._enable_postgresql()
+            elif dialect == "sqlite":
+                results = self._enable_sqlite()
             else:
                 results = self._enable_oracle()
         except SQLAlchemyError as exc:
@@ -367,6 +403,82 @@ class ConstraintManager:
                 error_msg="MariaDB no valida integridad retroactiva al reactivar FK checks.",
             ),
         ]
+
+    # ------------------------------------------------------------------
+    # SQLite  (PRAGMA foreign_keys por conexión, 11.0.0)
+    # ------------------------------------------------------------------
+
+    def _disable_sqlite(self) -> None:
+        """Apaga las FK de cada conexión al salir del pool y las enciende al volver, solo si las tenía activas.
+
+        Un Engine que no las comprueba se queda como está. El estado va en ``info`` de cada conexión, por volcado: otro
+        a la vez en el mismo Engine también las necesita apagadas hasta que termine. Se cuentan las salidas porque
+        ``StaticPool`` entrega la misma conexión a varios a la vez; como solo avisa de la primera devolución,
+        :meth:`_enable_sqlite` enciende las que queden.
+        """
+        with self._engine.connect() as conn:
+            if not conn.info.get(_SQLITE_FKS_OFF):  # apagadas por otro volcado: al terminar se vuelven a comprobar
+                raw = conn.connection  # sin pasar por SQLAlchemy: un evento ``begin`` abriría una transacción
+                if not foreign_keys_enforced(raw):
+                    return
+                set_foreign_keys(raw, False)
+                if foreign_keys_enforced(raw):
+                    self.logger.warning(
+                        "SQLite no deja apagar las claves foráneas (¿Engine con autocommit=False?): se comprueban durante la carga"
+                    )
+                    return
+                set_foreign_keys(raw, True)
+        owner = self._sqlite_owner
+
+        def _fk_off(dbapi_conn: Any, record: Any, _proxy: Any) -> None:
+            uses = record.info.get(_SQLITE_FKS_OFF)
+            if uses is None:
+                if not foreign_keys_enforced(dbapi_conn):
+                    return
+                uses = record.info[_SQLITE_FKS_OFF] = {}
+                set_foreign_keys(dbapi_conn, False)
+            uses[owner] = uses.get(owner, 0) + 1
+
+        self._sqlite_checkout = _fk_off
+        if not event.contains(self._engine, "checkin", _sqlite_checkin):
+            event.listen(self._engine, "checkin", _sqlite_checkin)
+        event.listen(self._engine, "checkout", _fk_off)
+
+    def _enable_sqlite(self) -> list[ConstraintResult]:
+        """Deja de apagarlas y busca filas huérfanas en las tablas volcadas (``PRAGMA foreign_key_check``).
+
+        El listener de devolución se queda, uno por Engine: otro hilo puede tener una conexión que salió durante el volcado.
+        """
+        if self._sqlite_checkout is None:
+            return []
+        event.remove(self._engine, "checkout", self._sqlite_checkout)
+        self._sqlite_checkout = None
+        results: list[ConstraintResult] = []
+        with self._engine.connect() as conn:
+            uses = conn.info.get(_SQLITE_FKS_OFF)
+            if uses is not None:
+                uses.pop(self._sqlite_owner, None)  # ``StaticPool``: la conexión no ha llegado a volver al pool
+                if not uses:
+                    del conn.info[_SQLITE_FKS_OFF]
+                    set_foreign_keys(conn.connection, True)
+            for table in self._tables:
+                try:
+                    keys = facts.foreign_key_orphans(conn, self._schema, table)
+                except SQLAlchemyError as exc:
+                    results.append(
+                        ConstraintResult(table, "FOREIGN KEY", self._dialect, "unverified", error_message(exc))
+                    )
+                    self._rollback_quietly(conn)
+                    continue
+                for key in keys:
+                    name = f"FOREIGN KEY ({', '.join(key.columns)})"
+                    if not key.rows:
+                        results.append(ConstraintResult(table, name, self._dialect, "enabled"))
+                        continue
+                    msg = f"Hay {key.rows} filas en '{table}' sin fila referenciada en '{key.parent}' ({name})."
+                    self.logger.warning(msg)
+                    results.append(ConstraintResult(table, name, self._dialect, "failed", msg))
+        return results
 
     # ------------------------------------------------------------------
     # SQL Server  (NOCHECK / WITH CHECK por tabla — catalog-level)
