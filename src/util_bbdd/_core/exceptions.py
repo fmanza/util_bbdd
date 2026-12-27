@@ -339,12 +339,12 @@ class DatabaseConfigurationError(DatabaseException):
     category: ClassVar[ErrorCategory] = "connection"
 
 
-class PoolOpeningError(ConnectionError, DatabaseConfigurationError):
+class PoolOpeningError(ConnectionError):
     """``SyncDatabaseManager`` no ha podido abrir el pool de conexiones (10.8.0).
 
-    Se puede capturar como ``ConnectionError``, igual que con ``use_pool=False``. También sigue siendo
-    ``DatabaseConfigurationError``, la clase que se lanzaba antes, y conserva su código (``DATABASE_CONFIGURATION_ERROR``;
-    en SQL Server, ``CONNECTION_ERROR``).
+    Se captura como ``ConnectionError``, igual que con ``use_pool=False``. Desde 11.0.0 no es
+    ``DatabaseConfigurationError``, aunque conserva su código (``DATABASE_CONFIGURATION_ERROR``; en SQL Server,
+    ``CONNECTION_ERROR``).
     El error del driver queda en ``__cause__``.
     """
 

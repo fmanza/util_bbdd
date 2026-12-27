@@ -8,15 +8,12 @@ la traducción a los parámetros de cada driver está en su ``<Motor>ConnectionC
 
 from __future__ import annotations
 
-import logging
 import ssl
 
 from typing import Any, Final, Literal
 
 from .._core.exceptions import InvalidArgumentError
-from ._advisory import AdvisoryFinding, advice, warn_once
-
-logger: logging.Logger = logging.getLogger(__name__)
+from ._advisory import AdvisoryFinding, advice
 
 TlsMode = Literal["disable", "prefer", "require", "verify-ca", "verify-full"]
 """Modo TLS canónico."""
@@ -56,8 +53,8 @@ def parse_tls_mode(params: dict[str, Any], db_type: str, default: TlsMode, suppo
 def tls_file_findings(db_type: str, params: dict[str, Any]) -> list[AdvisoryFinding]:
     """Ficheros TLS indicados que no protegen lo que parece (10.2.0, CON-4): un WARNING por problema.
 
-    ``tls_ca`` sin un ``tls_mode`` que la use no valida nada, y quien la indica cree que sí. En la próxima MAJOR será un
-    error.
+    ``tls_ca`` sin un ``tls_mode`` que la use no valida nada, y quien la indica cree que sí. Los usa el asesor; al
+    conectar son un error (:func:`reject_unused_tls_files`).
 
     Args:
         db_type: Motor.
@@ -85,14 +82,29 @@ def tls_file_findings(db_type: str, params: dict[str, Any]) -> list[AdvisoryFind
     return found
 
 
-def warn_tls_files(db_type: str, params: dict[str, Any]) -> None:
-    """Registra los avisos de :func:`tls_file_findings`, una vez por servidor y problema."""
-    for item in tls_file_findings(db_type, params):
-        warn_once(
-            logger,
-            ("tls-files", db_type, params.get("host"), params.get("port"), item.code, item.current),
-            f"⚠️ {db_type}: {item.recommendation}",
-        )
+def reject_unused_tls_files(db_type: str, params: dict[str, Any]) -> None:
+    """Rechaza los ficheros TLS que no protegen lo que parece (11.0.0): :func:`tls_file_findings`, como error.
+
+    Un ``tls_mode`` que el motor no admite se deja pasar: :func:`parse_tls_mode` da su propio error, más preciso.
+
+    Raises:
+        InvalidArgumentError: ``CONNECTION_TLS_FILES_UNUSED``, con todos los problemas en el mensaje.
+    """
+    findings = tls_file_findings(db_type, params)
+    if not findings:
+        return
+    from .spec import get_connection_spec  # spec importa config, que importa este módulo
+
+    mode = str(params.get("tls_mode") or "").strip().lower() or _DEFAULT_MODES[db_type]
+    if mode not in {option.value for option in get_connection_spec(db_type).param("tls_mode").options}:
+        return
+    files = [str(item.current) for item in findings]
+    problems = ". ".join(item.recommendation for item in findings)
+    raise InvalidArgumentError(
+        f"Certificados TLS sin efecto en {db_type}: {problems}. Si no los necesitas, quita {', '.join(files)}",
+        code="CONNECTION_TLS_FILES_UNUSED",
+        params={"db_type": db_type, "mode": mode, "files": ", ".join(files).split(", ")},
+    )
 
 
 def unsupported_tls_mode(db_type: str, driver: str, mode: str, supported: tuple[str, ...]) -> InvalidArgumentError:
@@ -124,8 +136,8 @@ __all__: list[str] = [
     "VERIFYING_MODES",
     "TlsMode",
     "parse_tls_mode",
+    "reject_unused_tls_files",
     "ssl_context",
     "tls_file_findings",
     "unsupported_tls_mode",
-    "warn_tls_files",
 ]

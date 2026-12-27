@@ -46,6 +46,18 @@ def test_structure_changes_change_it() -> None:
     assert _plan(missing_target=[]).fingerprint() != reference
 
 
+def test_copied_columns_change_it_but_not_their_order() -> None:
+    def tables(*columns: tuple[str, str]) -> tuple[DumpPlanTable, ...]:
+        return (DumpPlanTable("a", "A", 0, columns=columns),)
+
+    reference = _plan(tables=tables(("id", "id"), ("x", "x"))).fingerprint()
+
+    assert _plan(tables=tables(("x", "x"), ("id", "id"))).fingerprint() == reference
+    assert _plan(tables=tables(("id", "id"))).fingerprint() != reference
+    assert _plan(tables=tables(("id", "id"), ("x", "X"))).fingerprint() != reference
+    assert _plan(tables=tables(("id", "id"), ("x", "x"), ("y", "y"))).fingerprint() != reference
+
+
 def test_migration_plan_fingerprint_is_statements_sha256() -> None:
     from util_bbdd.migrate.ir.models import MigrationPlan
 

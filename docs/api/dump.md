@@ -118,16 +118,16 @@ Si falla la introspección lanza `DumpError`.
 | `load_order` | `list[str]` | Orden de carga (también las tablas sin destino, como `DumpResult.load_order`) |
 | `cycles` | `list[list[str]]` | Grupos de tablas con FK circular |
 | `missing_target` | `list[str]` | Tablas del origen que no existen en el destino |
-| `tables` | `tuple[DumpPlanTable, ...]` | Por tabla, en el orden de carga: `table_name`, `target_table` (nombre en el destino o `None`), `load_order_position` (`-1` sin destino), `in_cycle`, `skipped_columns`, `required_target_columns` (del destino, sin nulos ni valor por defecto y que el origen no tiene) `outside_references` (tablas que no se vuelcan y a las que apunta por FK; con su schema si es otro, 10.8.0) y `columns` (10.8.0: parejas `(origen, destino)` de las columnas que se copian; no entran en la huella) |
+| `tables` | `tuple[DumpPlanTable, ...]` | Por tabla, en el orden de carga: `table_name`, `target_table` (nombre en el destino o `None`), `load_order_position` (`-1` sin destino), `in_cycle`, `skipped_columns`, `required_target_columns` (del destino, sin nulos ni valor por defecto y que el origen no tiene) `outside_references` (tablas que no se vuelcan y a las que apunta por FK; con su schema si es otro, 10.8.0) y `columns` (10.8.0: parejas `(origen, destino)` de las columnas que se copian; entran en la huella desde 11.0.0) |
 | `warnings` | `tuple[DumpPlanWarning, ...]` | `code`, `message` (en español), `table` (`None` si es general), `key` y `params` (10.0.0). `localized(locale)` da el texto en `"es"` o `"en"` |
-| `constraints_managed` | `bool` | `True` si `run()` desactiva las constraints del destino durante la carga |
+| `constraints_managed` | `bool` | `True` si `run()` desactiva las constraints del destino durante la carga. En SQLite es siempre `True`, pero solo actúa si el Engine las comprueba |
 
 Códigos de `DumpPlanWarning.code` (`DumpWarningCode`): `MISSING_TARGET`, `NO_COMMON_COLUMNS`, `SKIPPED_COLUMNS`,
 `REQUIRED_TARGET_COLUMNS` (la carga de la tabla fallará), `GENERATED_TARGET_COLUMNS` (9.1.0: columnas que calcula el
 motor en el destino, calculadas o `rowversion`; no se copian), `OUTSIDE_REFERENCES`, `FK_CYCLE`,
 `CONSTRAINTS_NOT_MANAGED`, `SQLITE_SOURCE` y, con `type_check` (9.1.0), `TYPE_NARROWING`, `TYPE_LOB_TO_VARCHAR`,
 `TYPE_TZ_LOSS`, `TYPE_UNSUPPORTED_SOURCE` y `ORACLE_EMPTY_STRING`. `TRUNCATE_OUTSIDE_CHILDREN` (9.6.0): con
-`truncate_target`, una tabla que se vacía tiene hijas por FK que no se vuelcan; en MariaDB/MySQL (y SQLite) quedan
+`truncate_target`, una tabla que se vacía tiene hijas por FK que no se vuelcan; en MariaDB/MySQL (y en SQLite, si el Engine no comprueba las FK) quedan
 huérfanas y en los demás motores la tabla puede quedar sin vaciar ni cargar. Con `read_consistency="snapshot"` (9.10.0),
 `CONSISTENT_READ_SERIALIZED` (se pidió paralelo y este origen se lee tabla a tabla) y `CONSISTENT_READ_NON_TRANSACTIONAL`
 (tabla de MySQL/MariaDB que no es InnoDB: queda fuera de la foto). Ninguno cambia la huella del plan.
@@ -144,6 +144,25 @@ Hasta 10.0.2 esas filas se borraban o se modificaban sin aviso.
 - Si el motor rechaza el `TRUNCATE` por una FK y el usuario no ve ninguna hija, la tabla tampoco se vacía. Si el usuario ve
   unas hijas y otras no, solo se protegen las que ve: usa un usuario con acceso al catálogo de todos los schemas.
 - En SQL Server, Oracle y SQLite las tablas se vacían con las hijas primero según las FK del destino, aunque el origen no las tenga.
+- En SQLite, si las tablas de un ciclo no se pueden vaciar a la vez, se intenta una a una. La que cambiaría filas de otra del ciclo que sigue
+  sin vaciar queda en `error`, sin tocar.
+- En SQLite, una hija que no se vuelca y apunta a filas de la tabla impide vaciarla con cualquier regla, también sin `ON DELETE` o con la clave aplazada (`DEFERRABLE`).
+
+#### Destino SQLite (11.0.0)
+
+Si el Engine del destino comprueba las claves foráneas (`PRAGMA foreign_keys`), el volcado las gestiona como en MariaDB:
+
+1. **Vaciado** (`truncate_target=True`): con las claves activas, así que las tablas que no se vuelcan quedan protegidas. Las que
+   forman un ciclo, o se referencian a sí mismas, se vacían a la vez en una transacción.
+2. **Carga**: con las claves apagadas. Un ciclo o una autorreferencia se cargan en cualquier orden.
+3. **Final**: se encienden en cada conexión al devolverla al pool, también si la carga falla o se cancela, y se buscan filas
+   huérfanas con `PRAGMA foreign_key_check`. `constraint_results` lleva un resultado por FK (`FOREIGN KEY (columna)`): `enabled`,
+   `failed` si hay huérfanas, que se han cargado igualmente, o `unverified` si SQLite no puede comprobarla.
+
+Si el Engine no las comprueba, el volcado no toca nada y `constraint_results` queda vacío. Mientras dura el volcado, otro hilo que
+use el mismo Engine también tiene las claves apagadas, y una conexión que sacó entonces las conserva así hasta que la devuelve. En MariaDB y
+MySQL hay el mismo límite. Tampoco las gestiona si SQLite no deja apagarlas, como en un Engine propio con `autocommit=False`: avisa en el log y
+una autorreferencia puede fallar según el orden de las filas.
 
 #### Lectura consistente del origen (9.10.0)
 
@@ -248,13 +267,9 @@ sirve para comparar y para cargar) y, si las tablas, columnas, orden o ciclos ca
 filas, ni informe. El llamador no necesita repetir `plan()` para comprobarlo. Desde 10.6.0, `plan()` y `run()` leen el catálogo cada
 vez: con el mismo `DumpOrchestrator`, antes no se veían los cambios hechos después del `plan()`.
 
-La huella no cubre las columnas que se copian. Si el origen gana una columna que el destino ya tenía, se copiará y la huella
-será la misma. Para detectarlo, compara también `columns` (10.8.0):
-
-```python
-revisadas = {t.table_name: t.columns for t in plan_revisado.tables}
-cambian = [t.table_name for t in DumpOrchestrator(config).plan().tables if t.columns != revisadas.get(t.table_name)]
-```
+Desde 11.0.0, la huella cubre también las columnas que se copian: cambia si el origen gana una columna que el destino ya tenía, o si una
+pasa a ir a otra. No cubre los tipos (los avisa `type_check`) ni las filas. **Una huella guardada con 10.x no coincide**: repite la
+vista previa.
 
 ```python
 from util_bbdd.dump import DumpOrchestrator, DumpPlanChangedError

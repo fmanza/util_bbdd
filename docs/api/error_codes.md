@@ -83,6 +83,7 @@ faltar en uno de ellos: compruébala con `exc.params.get(...)`).
 | `CONNECTION_PARAM_SUPERSEDED` | `InvalidArgumentError` | `db_type`, `issues`, `param`, `replacement` | `util_bbdd.connection.migrate_params` |
 | `CONNECTION_PARAM_UNKNOWN` | `InvalidArgumentError` | `db_type`, `issues`, `param`, `params`, `valid` | `util_bbdd.connection.params`, `util_bbdd.connection.spec` |
 | `CONNECTION_REQUIRED` | `InvalidArgumentError` | — | `util_bbdd.connection.mariadb._variables` |
+| `CONNECTION_TLS_FILES_UNUSED` | `InvalidArgumentError` | `db_type`, `files`, `mode` | `util_bbdd.connection._tls` |
 | `DOC_BATCH_WINDOW_INVALID` | `DocumentationConfigError` | `value` | `util_bbdd.doc.database_documentation` |
 | `DOC_EXCEL_TEMPLATE_INVALID` | `DocumentationConfigError` | `file` | `util_bbdd.doc.infrastructure.renderers.excel_template` |
 | `DOC_EXCEL_TEMPLATE_NOT_FOUND` | `DocumentationConfigError` | `file` | `util_bbdd.doc.application.use_cases.documentation_orchestrator` |

@@ -114,8 +114,8 @@ class SyncDatabaseManager(SyncCatalogFacade, DatabaseManagerSharedMixin):
             ValidationError: Si la validación de parámetros falla
             DriverError: Si un driver requerido no está disponible
             ConnectionError: Si falla la conexión única (``use_pool=False`` o motor sin pool)
-            PoolOpeningError: Si no se puede abrir el pool (servidor inalcanzable, credenciales…). Es también
-                ``ConnectionError`` y ``DatabaseConfigurationError`` (10.8.0; antes, solo lo segundo)
+            PoolOpeningError: Si no se puede abrir el pool (servidor inalcanzable, credenciales…). Es un
+                ``ConnectionError`` y, desde 11.0.0, ya no ``DatabaseConfigurationError``
             DatabaseConfigurationError: Si hay otro error inesperado al inicializar
         """
         # Turno para crear o retirar el Engine. Reentrante: un manejador de señales puede llamar a close() mientras se crea.
@@ -204,7 +204,7 @@ class SyncDatabaseManager(SyncCatalogFacade, DatabaseManagerSharedMixin):
             self.logger.error(f"❌ Error inesperado inicializando SyncDatabaseManager: {e}")
             message = f"Error al inicializar SyncDatabaseManager: {str(e)}"
             if _is_connection_failure(e):
-                # El código sigue siendo el de DatabaseConfigurationError: hay quien lo compara
+                # El código es el de DatabaseConfigurationError, la clase de antes de 11.0.0: hay quien lo compara
                 raise PoolOpeningError(
                     message, db_type=self.db_type, code=DatabaseConfigurationError.default_code
                 ) from e
@@ -511,6 +511,9 @@ class SyncDatabaseManager(SyncCatalogFacade, DatabaseManagerSharedMixin):
     def execute_query_many(self, query_name: str, timeout: float | None = None, **kwargs: Any) -> Rows:
         """Ejecuta una consulta registrada y retorna múltiples filas.
 
+        Confirma lo que escribe, salvo dentro de una transacción abierta por el usuario (11.0.0). Ver «Transacciones y
+        confirmación» en ``docs/api/query_execution.md``.
+
         Args:
             query_name: Nombre de la consulta en el registro del motor (``get_available_queries()``).
             timeout: Timeout en segundos (opcional).
@@ -575,6 +578,9 @@ class SyncDatabaseManager(SyncCatalogFacade, DatabaseManagerSharedMixin):
     ) -> Rows:
         """
         Ejecuta una consulta SQL personalizada y retorna múltiples filas.
+
+        Confirma lo que escribe, salvo dentro de una transacción abierta por el usuario (11.0.0). Ver «Transacciones y
+        confirmación» en ``docs/api/query_execution.md``.
 
         Args:
             sql: Consulta SQL a ejecutar.

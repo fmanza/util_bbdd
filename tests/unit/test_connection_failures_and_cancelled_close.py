@@ -36,14 +36,35 @@ def _manager_with_pool_error(monkeypatch: pytest.MonkeyPatch, error: Exception) 
 
 
 @pytest.mark.parametrize("error", [_DriverError("no responde"), OSError("red"), TimeoutError("plazo")])
-@pytest.mark.parametrize("caught", [ConnectionError, DatabaseConfigurationError])
-def test_pool_that_does_not_open(monkeypatch: pytest.MonkeyPatch, error: Exception, caught: type[Exception]) -> None:
-    with pytest.raises(caught) as raised:
+def test_pool_that_does_not_open(monkeypatch: pytest.MonkeyPatch, error: Exception) -> None:
+    with pytest.raises(ConnectionError) as raised:
         _manager_with_pool_error(monkeypatch, error)
     assert isinstance(raised.value, PoolOpeningError)
+    assert not isinstance(raised.value, DatabaseConfigurationError)  # 11.0.0
     assert raised.value.code == "DATABASE_CONFIGURATION_ERROR"
     assert raised.value.__cause__ is error
     assert raised.value.db_type == "postgresql"
+
+
+@pytest.mark.parametrize(
+    ("db_type", "driver", "extra"),
+    [
+        ("postgresql", "psycopg", {"pool_timeout": 3}),
+        ("mariadb", "mariadb", {}),
+        ("mysql", "pymysql", {}),
+        ("oracle", "oracledb", {"service_name": "x"}),
+        ("sqlserver", "pymssql", {"driver": "pymssql"}),
+    ],
+)
+def test_a_closed_port_is_a_connection_error(db_type: str, driver: str, extra: dict[str, Any]) -> None:
+    """Con el driver real, sin servidor: nada escucha en el puerto 1."""
+    pytest.importorskip(driver)
+    params = {**PARAMS, "connect_timeout": 2, **extra}
+    if db_type == "oracle":
+        del params["database"]
+    with pytest.raises(PoolOpeningError) as raised:
+        SyncDatabaseManager(db_type, params)
+    assert isinstance(raised.value, ConnectionError) and not isinstance(raised.value, DatabaseConfigurationError)
 
 
 @pytest.mark.parametrize("error", [TypeError("x"), KeyError("x"), RuntimeError("x"), ImportError("x")])

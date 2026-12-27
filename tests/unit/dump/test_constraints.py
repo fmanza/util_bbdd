@@ -92,14 +92,14 @@ class TestConstraintResult:
 
 class TestConstraintManagerUnsupportedDialect:
     def test_disable_unsupported_dialect_is_noop(self, caplog):
-        engine = _make_engine("sqlite")
+        engine = _make_engine("hsqldb")
         mgr = ConstraintManager(engine)
         with caplog.at_level("WARNING"):
             mgr.disable_all(tables=["t1", "t2"])
         assert "no soportado" in caplog.text.lower()
 
     def test_enable_unsupported_dialect_returns_empty(self):
-        engine = _make_engine("sqlite")
+        engine = _make_engine("hsqldb")
         mgr = ConstraintManager(engine)
         results = mgr.enable_all()
         assert results == []

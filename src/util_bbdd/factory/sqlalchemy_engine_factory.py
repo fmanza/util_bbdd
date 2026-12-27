@@ -9,7 +9,7 @@ if TYPE_CHECKING:
     from sqlalchemy.engine.base import Engine
 
 from .._core.exceptions import ConnectionError, ValidationError
-from ._pool_policy import engine_pool_kwargs, sqlite_connect_args
+from ._pool_policy import enforce_sqlite_foreign_keys, engine_pool_kwargs, sqlite_connect_args
 from ._url import get_test_query, render_url, sanitize_conn_str, server_url, sqlite_url
 
 
@@ -75,11 +75,18 @@ class SQLAlchemyEngineFactory:
         Raises:
             ImportError: Si SQLAlchemy no está instalado
             ConnectionError: Si hay error creando la Engine
+            InvalidArgumentError: ``CONNECTION_TLS_FILES_UNUSED`` si ``conn_params`` indica un fichero TLS que su
+                ``tls_mode`` no usa (11.0.0)
 
         Note:
             oracle_client_mode: Si es ``thick`` para Oracle, inicializa el cliente en modo thick antes del Engine.
         """
         SQLAlchemyEngineFactory.logger.debug(f"🔧 Creando Engine de SQLAlchemy para {db_type}")
+
+        # Fuera del ``try``, que lo convertiría en ``ConnectionError`` y perdería el código.
+        from ..connection._tls import reject_unused_tls_files
+
+        reject_unused_tls_files(db_type, conn_params)
 
         # Para Oracle: inicializar thick mode ANTES de crear el Engine si está activo
         from ..connection.oracle._thick_mode import init_oracle_thick_mode, wants_thick_mode
@@ -113,6 +120,8 @@ class SQLAlchemyEngineFactory:
             if db_type == "sqlite":
                 pool_kwargs["connect_args"] = sqlite_connect_args(conn_params)
             engine: Engine = create_engine(conn_str, **pool_kwargs)
+            if db_type == "sqlite":
+                enforce_sqlite_foreign_keys(engine)
 
             # Verificar que la conexión funciona con query apropiada por motor
             test_query: str = SQLAlchemyEngineFactory._get_test_query(db_type)

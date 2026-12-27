@@ -9,7 +9,7 @@ from __future__ import annotations
 import logging
 
 from collections import deque
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from typing import Any
 
 from sqlalchemy import Inspector
@@ -192,6 +192,46 @@ def bfs_component(
         component.append(node)
         queue.extend(n for n in sorted(adj[node]) if n not in visited)
     return component
+
+
+def cycle_groups(tables: Sequence[str], edges: Iterable[tuple[str, str]]) -> list[list[str]]:
+    """Agrupa ``tables`` con las que forman un ciclo de FK con ella (componentes fuertemente conexas, Kosaraju).
+
+    ``edges``: ``(hija, referenciada)`` en minúsculas. Cada grupo va donde estaba su última tabla: si las hijas iban
+    delante, siguen delante de los grupos a los que apuntan. Una tabla sin ciclo es un grupo de una.
+    """
+    names = {t.lower(): t for t in tables}
+    children: dict[str, list[str]] = {name: [] for name in names}
+    parents: dict[str, list[str]] = {name: [] for name in names}
+    for child, parent in edges:
+        if child != parent and child in names and parent in names:
+            children[parent].append(child)
+            parents[child].append(parent)
+    finished: list[str] = []
+    seen: set[str] = set()
+    for start in names:
+        stack = [(start, False)]
+        while stack:
+            name, expanded = stack.pop()
+            if expanded:
+                finished.append(name)
+            elif name not in seen:
+                seen.add(name)
+                stack.append((name, True))
+                stack.extend((child, False) for child in children[name])
+    group_of: dict[str, str] = {}
+    for start in reversed(finished):
+        pending = [start]
+        while pending:
+            name = pending.pop()
+            if name not in group_of:
+                group_of[name] = start
+                pending.extend(parents[name])
+    groups: dict[str, list[str]] = {}
+    for name in names:
+        group = groups.pop(group_of[name], [])
+        groups[group_of[name]] = [*group, names[name]]
+    return list(groups.values())
 
 
 def outside_children(tables: Sequence[str], fk_edges: FkEdges) -> dict[str, list[str]]:

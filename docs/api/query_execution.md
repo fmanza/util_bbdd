@@ -65,6 +65,7 @@ sequenceDiagram
 | `connection_releaser` | `Callable[[Any], None]` | Libera la conexión | Requerido |
 | `registry` | `QueryRegistry \| None` | Registro de queries nombradas | Crea uno por defecto si `None` |
 | `resolver` | `QueryResolver \| None` | Resolución del SQL de las queries nombradas | Crea uno sobre `registry` si `None` |
+| `pooled` | `bool` | Si `connection_provider` da a cada llamada una conexión solo para ella, como un pool (11.0.0) | `False` por defecto. Sin él, SQL Server no confirma |
 
 En `AsyncQueryExecutor`, `connection_provider` y `connection_releaser` son corrutinas. Los managers construyen sus
 ejecutores; normalmente se usan a través de `execute_query_*` / `execute_custom_*` del manager.
@@ -83,8 +84,8 @@ ejecutores; normalmente se usan a través de `execute_query_*` / `execute_custom
 
 - `execute_*_many`: siempre `list[tuple]`, nunca `None`; lista vacía si no hay filas.
 - `execute_*_one`: `tuple` con valores de la primera fila, o `None` si no hay resultado.
-- Una sentencia que no devuelve filas, como un `INSERT`, da `[]` o `None`. **No confirma los cambios**: ver
-  [Escribir con `execute_*`](#escribir-con-execute_).
+- Una sentencia que no devuelve filas, como un `INSERT`, da `[]` o `None`. Los cambios quedan guardados: ver
+  [Transacciones y confirmación](#transacciones-y-confirmacion).
 - Los valores de columna son tipos nativos del driver, sin conversión adicional, salvo en Oracle (desde 5.1.0): un
   `NUMBER` con escala da `Decimal`, y uno sin restricción da `int` si es entero y `Decimal` si no, en lugar de
   `float`. `FLOAT` y `BINARY_*` siguen como `float`. El conversor va en el cursor de la consulta (síncrono y
@@ -97,9 +98,62 @@ ejecutores; normalmente se usan a través de `execute_query_*` / `execute_custom
 | `QueryNotFoundError` | Query no registrada en `QueryRegistry` |
 | `QueryValidationError` / `QueryParameterError` | Parámetros que no pasan la validación o placeholders sin valor (desde `QueryResolver`) |
 | `QueryTimeoutError` | Se supera el timeout o `deadline_seconds` configurado |
-| `DatabaseOperationError` | Cualquier otro error de ejecución (conexión caída, SQL inválido), con el original en `__cause__` |
+| `DatabaseOperationError` | Cualquier otro error de ejecución (conexión caída, SQL inválido, confirmación fallida), con el original en `__cause__` |
 | `DatabaseOperationError` | También si no se puede leer un LOB del resultado (10.4.0); antes la celda llegaba como `""` |
 | `DatabaseOperationError` (`READ_ONLY_PENDING_CHANGES`) | `read_only=True` con cambios sin confirmar en la misma conexión (ver [más abajo](#cambios-sin-confirmar-en-la-misma-conexion)) |
+
+### Transacciones y confirmación
+
+Desde 11.0.0, `execute_query_*` y `execute_custom_*` cierran la transacción que abren: confirman si la sentencia va bien y deshacen si
+falla, si se agota el plazo o si se cancela. Lo que ya estuviera abierto en la conexión es de quien lo abrió y no se toca.
+
+| Situación | Qué hace la llamada |
+|---|---|
+| No había transacción abierta | `commit()` al terminar; `rollback()` si hay un error |
+| Había una transacción abierta (tuya) | Nada: la cierras tú con `commit()` o `rollback()` |
+| La sentencia es `BEGIN`, `START TRANSACTION`, `SAVEPOINT`… | Con `use_pool=False`, nada: queda abierta para las llamadas siguientes. Con pool, la llamada siguiente puede usar otra conexión: si el texto no acaba en `COMMIT`, lo que haya escrito se pierde, con un aviso en el log. En SQLite el pool tiene una sola conexión y la transacción sigue abierta |
+| `read_only=True` | `rollback()`, como antes |
+| La conexión está en `autocommit`, y siempre en HSQLDB | Nada: ya confirma cada sentencia |
+| SQL Server con pool | `commit()` al terminar, también si el texto lleva `SET TRANSACTION` o `BEGIN TRAN … COMMIT`. Si deja abierto un `BEGIN TRAN`, no confirma: se deshace y se avisa en el log. Lo que va detrás de un `COMMIT` tuyo se confirma, aunque empiece otro `BEGIN TRAN` (en async da error) |
+| SQL Server con `use_pool=False` | **No confirma** y avisa en el log: su driver no dice si había una transacción tuya |
+
+Una sentencia que no devuelve filas da `[]` (`_many`), `None` (`_one`) o un resultado sin columnas (`_result`).
+
+Para agrupar varias escrituras hace falta la misma conexión, así que usa `use_pool=False` y abre tú la transacción:
+
+```python
+with SyncDatabaseManager("postgresql", conn_params, use_pool=False) as manager:
+    manager.execute_custom_many("BEGIN")
+    try:
+        manager.execute_custom_many("INSERT INTO pedidos (id) VALUES (1)")
+        manager.execute_custom_many("INSERT INTO lineas (pedido) VALUES (1)")
+        manager.execute_custom_many("COMMIT")
+    except Exception:
+        manager.execute_custom_many("ROLLBACK")
+        raise
+```
+
+`BEGIN` abre una transacción en PostgreSQL, MySQL, MariaDB y SQLite. En Oracle, `BEGIN … END` es un bloque PL/SQL: empieza con
+`SET TRANSACTION READ WRITE`. En SQL Server sin pool, termina con `manager.get_connection().commit()`: el driver abre su propia transacción
+y un `COMMIT` escrito en SQL no la cierra.
+
+Casos que conviene conocer:
+
+- **Si falla la confirmación**, por ejemplo por una clave foránea aplazada, se lanza `DatabaseOperationError` con «no se pudo confirmar la
+  transacción», y los cambios no se guardan. Si lo que falla es la conexión, no se puede saber si el servidor llegó a confirmar.
+- **Una lectura tuya con el cursor nativo también abre transacción** en PostgreSQL y en MariaDB síncrono. Con `use_pool=False`, lo que escribas
+  después con `execute_custom_*` queda pendiente hasta tu `commit()`.
+- **El plazo no cuenta durante la confirmación.** Si se cancela una llamada async mientras confirma, se espera a que termine (10 segundos como
+  máximo): los cambios pueden quedar guardados.
+- **`SELECT … FOR UPDATE` y `SET LOCAL`** solo duran lo que dura la llamada, salvo dentro de una transacción tuya.
+- **MySQL, y MariaDB en async**: el driver no ve como pendiente una escritura tuya que devuelve filas (`INSERT … RETURNING`) hecha con el
+  cursor nativo. La llamada siguiente en esa conexión la confirma o la deshace. Abre la transacción con `BEGIN`.
+- **SQLite** confirma cada sentencia por su cuenta: en async, cancelar una escritura no garantiza que no se guarde.
+- **`BEGIN` tras un comentario anidado** (`/* a /* b */ c */ BEGIN`) no se reconoce como tuyo: escribe `BEGIN` solo.
+- **Varios hilos con una sola conexión** (`use_pool=False`): las llamadas van de una en una y cada una confirma lo suyo. Si un hilo abre una
+  transacción con `BEGIN`, lo que escriban los demás entra en ella.
+- **Varias tareas async con una sola conexión**: comparten la transacción, y una escritura puede quedar pendiente o deshacerse con el error de
+  otra. Escribe de una en una, o usa el pool.
 
 ### Parámetros con nombre
 
@@ -115,37 +169,6 @@ Desde 10.8.0, `:nombre` funciona igual en sync y en async con PostgreSQL, MySQL 
 - Con `:nombre`, un `%` literal se escribe tal cual: `LIKE 'a%'`. Si el texto usa `%(nombre)s` en `execute_custom_*`, con PostgreSQL y MySQL hay
   que duplicarlo.
 - Las consultas con nombre (`execute_query_*`) solo envían los parámetros que el SQL usa. Con `%s` o `?`, los envían todos.
-
-### Escribir con `execute_*`
-
-`execute_custom_*` y `execute_query_*` son para consultar. Un `INSERT`, `UPDATE` o `DELETE` se ejecuta, pero nadie lo confirma:
-
-| Motor | Qué pasa con el cambio si no haces `commit()` |
-|---|---|
-| PostgreSQL, MySQL, MariaDB, Oracle, SQL Server | **Se pierde** al devolver la conexión al pool o cerrar el manager |
-| PostgreSQL en async, HSQLDB | Se guarda: cada sentencia se confirma sola |
-| Con `autocommit=True` en `conn_params` (MySQL, MariaDB) | Se guarda |
-
-Desde 10.8.0, un aviso en el log lo dice, una vez por transacción y sin mostrar el SQL. Hasta 10.7.0, en sync con PostgreSQL y MariaDB
-la llamada daba además un error.
-
-Para guardar los cambios:
-
-- Usa [`BulkCrud`](bulk.md) o `get_sqlalchemy_engine()`.
-- O abre el manager con `use_pool=False` y confirma en su conexión:
-
-```python
-with SyncDatabaseManager("postgresql", conn_params, use_pool=False) as manager:
-    manager.execute_custom_many("INSERT INTO clientes (id) VALUES (:id)", {"id": 7})
-    manager.get_connection().commit()
-```
-
-No hay aviso en estos casos:
-
-- Has abierto tú la transacción con `execute_custom_many("BEGIN")` y `use_pool=False`. Al cerrarla con `COMMIT` o `ROLLBACK`, vuelve a haberlo.
-- MySQL, y MariaDB en async: un `INSERT … RETURNING`. El driver no dice que haya escrito.
-- PostgreSQL: un `SELECT` que llama a una función que escribe.
-- SQL Server: un DDL, que ahí también hay que confirmar. Además, tras el primer aviso no se repite, aunque hagas `commit()` en la conexión.
 
 ### Consultas de solo lectura (`read_only`)
 
@@ -178,7 +201,8 @@ consulta con otro manager. Haber hecho solo un `SELECT` no cuenta como cambio.
 **Lo que no se detecta se sigue deshaciendo sin aviso.** También en el manager síncrono con PostgreSQL 9.6, y con PostgreSQL si un error ya ha anulado la
 transacción, aunque se pudiera volver a un `SAVEPOINT`.
 
-Afecta sobre todo a quien conserva la conexión entre una escritura y la consulta: con `use_pool=False` o en SQLite.
+Afecta a quien escribe con el cursor nativo o dentro de una transacción propia y lanza la consulta en la misma conexión: con
+`use_pool=False` o en SQLite. Lo escrito con `execute_custom_*` fuera de una transacción ya está confirmado, salvo en SQL Server sin pool.
 
 #### SQL escrito por otras personas
 

@@ -96,8 +96,8 @@ def test_plan_tables_and_warnings(config: DumpConfig) -> None:
     assert _codes(plan, "solo_origen") == ["MISSING_TARGET"]
     assert _codes(plan, "sin_comunes") == ["NO_COMMON_COLUMNS"]
     assert _codes(plan, "padre") == []
-    assert _codes(plan, None) == ["FK_CYCLE", "CONSTRAINTS_NOT_MANAGED", "SQLITE_SOURCE"]
-    assert plan.constraints_managed is False
+    assert _codes(plan, None) == ["FK_CYCLE", "SQLITE_SOURCE"]
+    assert plan.constraints_managed is True  # SQLite, desde 11.0.0
 
 
 def test_plan_writes_nothing(config: DumpConfig) -> None:

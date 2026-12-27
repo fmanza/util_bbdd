@@ -5,7 +5,7 @@ import threading
 import time
 
 from collections.abc import Callable
-from contextlib import nullcontext
+from contextlib import nullcontext, suppress
 from typing import Any, cast
 
 from .._core.exceptions import (
@@ -28,9 +28,15 @@ from ._read_only import (
     single_statement,
     validate_max_rows,
 )
-from ._shared import QueryExecutorSharedMixin
-from ._transaction import PENDING_CHANGES_CODE, reject_pending_changes
-from ._unsaved_changes import UnsavedChangesNotice
+from ._shared import OPENED_WARNING, UNCONFIRMED_WARNING, QueryExecutorSharedMixin
+from ._transaction import (
+    PENDING_CHANGES_CODE,
+    CallTransaction,
+    is_sqlserver,
+    level_sql,
+    read_level,
+    reject_pending_changes,
+)
 
 
 class SyncQueryExecutor(QueryExecutorSharedMixin):
@@ -47,8 +53,11 @@ class SyncQueryExecutor(QueryExecutorSharedMixin):
         registry: QueryRegistry | None = None,
         resolver: QueryResolver | None = None,
         *,
+        pooled: bool = False,
         connection_turn: threading.RLock | None = None,
     ) -> None:
+        """``pooled``: cada llamada recibe una conexión solo para ella (11.0.0, :class:`CallTransaction`)."""
+        self.pooled: bool = pooled
         self.logger: logging.Logger = logging.getLogger(__name__)
         self.connection_provider = connection_provider
         self.connection_releaser = connection_releaser
@@ -57,7 +66,6 @@ class SyncQueryExecutor(QueryExecutorSharedMixin):
         self._bound_resolvers: dict[str, QueryResolver] = {}
         self.result_normalizer = ResultNormalizer()
         self._connection_turn = connection_turn
-        self._unsaved_changes = UnsavedChangesNotice(self.logger, single_connection=connection_turn is not None)
 
     def _take_turn(self, deadline: float | None, message: str) -> None:
         """Espera a que otro hilo termine con la conexión única, como mucho hasta ``deadline``."""
@@ -246,6 +254,7 @@ class SyncQueryExecutor(QueryExecutorSharedMixin):
         deadline: float | None,
         timeout_msg: str,
         max_rows: int | None = None,
+        call: CallTransaction | None = None,
     ) -> RowOrNone | Rows:
         try:
             if expect_one:
@@ -264,6 +273,8 @@ class SyncQueryExecutor(QueryExecutorSharedMixin):
             self.logger.warning(
                 "Error de decodificación en fetch para MariaDB. Activando ruta de seguridad con cursor binario."
             )
+            if call is not None and call.owned:
+                conn.rollback()  # la sentencia se va a repetir: un INSERT … RETURNING quedaría guardado dos veces
             return self._retry_fetch_with_binary_cursor(
                 conn=conn,
                 sql=sql,
@@ -323,6 +334,7 @@ class SyncQueryExecutor(QueryExecutorSharedMixin):
     ) -> RowOrNone | Rows:
         conn = None
         cursor = None
+        call = CallTransaction()
         start_time: float = time.perf_counter()  # monotónico (T1)
         timeout_msg: str = f"Query execution exceeded timeout: {query_name}"
         deadline = self._build_deadline(timeout)
@@ -340,28 +352,34 @@ class SyncQueryExecutor(QueryExecutorSharedMixin):
             final_sql: str = to_pyformat(conn, resolved.final_sql, execute_params)
             if final_sql == resolved.final_sql:  # si no, ya lleva escapados los ``%`` literales
                 final_sql = self._normalize_sql_for_db(final_sql, db_type, execute_params)
-            self._unsaved_changes.before(conn)
+            call = CallTransaction.start(conn, final_sql, pooled=self.pooled)
             cursor = conn.cursor()
             prepare_query_cursor(conn, cursor)
             self._execute_sql_with_optional_params(cursor, final_sql, execute_params)
             self._raise_if_timed_out(deadline, timeout_msg)
-            if self._returned_no_rows(cursor):
-                self._unsaved_changes.after(conn, final_sql, has_rows=False)
-                return None if expect_one else []
 
-            result = self._fetch_with_decode_fallback(
-                cursor=cursor,
-                conn=conn,
-                sql=final_sql,
-                params=execute_params or {},
-                expect_one=expect_one,
-                db_type=db_type,
-                deadline=deadline,
-                timeout_msg=timeout_msg,
-            )
+            result: RowOrNone | Rows
+            if self._returned_no_rows(cursor):
+                result = None if expect_one else []
+            else:
+                result = self._fetch_with_decode_fallback(
+                    cursor=cursor,
+                    conn=conn,
+                    sql=final_sql,
+                    params=execute_params or {},
+                    expect_one=expect_one,
+                    db_type=db_type,
+                    deadline=deadline,
+                    timeout_msg=timeout_msg,
+                    call=call,
+                )
             result_rows = self._calculate_result_rows(result, expect_one)
             self._raise_if_timed_out(deadline, timeout_msg)
-            self._unsaved_changes.after(conn, final_sql, has_rows=True)
+            if call.has_more_results(cursor):
+                while cursor.nextset():
+                    self._raise_if_timed_out(deadline, timeout_msg)
+                self._raise_if_timed_out(deadline, timeout_msg)
+            self._commit_own(call, conn, cursor)
 
             elapsed_ms: float = (time.perf_counter() - start_time) * 1000
             self.logger.debug(
@@ -375,11 +393,14 @@ class SyncQueryExecutor(QueryExecutorSharedMixin):
         except QueryNotFoundError, QueryValidationError, QueryTimeoutError:
             raise
         except Exception as err:
-            msg = f"Error executing query {query_name}: {str(err)}"
+            msg = f"Error executing query {query_name}: {self._describe(call, err)}"
             self.logger.error(msg, exc_info=True)
             raise DatabaseOperationError(msg, "SELECT", db_type=db_type) from err
         finally:
-            self._cleanup_cursor_and_connection(cursor, conn)
+            try:
+                self._rollback_own(call, conn, cursor)
+            finally:  # también con Ctrl-C: si no, la conexión y el turno no se devolverían
+                self._cleanup_cursor_and_connection(None if call.cursor_closed else cursor, conn)
 
     def _execute_custom(
         self,
@@ -412,6 +433,7 @@ class SyncQueryExecutor(QueryExecutorSharedMixin):
             prelude += server_timeout_statements(db_type, timeout)
             epilogue += server_timeout_restore(db_type, timeout)
         started = False
+        call = CallTransaction()
         self._take_turn(deadline, timeout_msg)
 
         try:
@@ -424,7 +446,7 @@ class SyncQueryExecutor(QueryExecutorSharedMixin):
                 started = True
                 self._start_read_only(conn, prelude)
             else:
-                self._unsaved_changes.before(conn)
+                call = CallTransaction.start(conn, sql, pooled=self.pooled)
             driver_sql = to_pyformat(conn, sql, params)
             cursor = conn.cursor()
             prepare_query_cursor(conn, cursor)
@@ -433,27 +455,31 @@ class SyncQueryExecutor(QueryExecutorSharedMixin):
             self._raise_if_timed_out(deadline, timeout_msg)
             if columns is not None:
                 columns.extend(str(item[0]) for item in cursor.description or ())
-            if self._returned_no_rows(cursor):
-                if not read_only:
-                    self._unsaved_changes.after(conn, sql, has_rows=False)
-                return None if expect_one else []
 
-            db_type_hint: str = "mariadb" if self._is_mariadb_connection(conn) else "unknown"
-            result = self._fetch_with_decode_fallback(
-                cursor=cursor,
-                conn=conn,
-                sql=driver_sql,
-                params=params or {},
-                expect_one=expect_one,
-                db_type=db_type_hint,
-                deadline=deadline,
-                timeout_msg=timeout_msg,
-                max_rows=max_rows,
-            )
+            result: RowOrNone | Rows
+            if self._returned_no_rows(cursor):
+                result = None if expect_one else []
+            else:
+                db_type_hint: str = "mariadb" if self._is_mariadb_connection(conn) else "unknown"
+                result = self._fetch_with_decode_fallback(
+                    cursor=cursor,
+                    conn=conn,
+                    sql=driver_sql,
+                    params=params or {},
+                    expect_one=expect_one,
+                    db_type=db_type_hint,
+                    deadline=deadline,
+                    timeout_msg=timeout_msg,
+                    max_rows=max_rows,
+                    call=call,
+                )
             result_rows: int = self._calculate_result_rows(result, expect_one)
             self._raise_if_timed_out(deadline, timeout_msg)
-            if not read_only:
-                self._unsaved_changes.after(conn, sql, has_rows=True)
+            if call.has_more_results(cursor):
+                while cursor.nextset():
+                    self._raise_if_timed_out(deadline, timeout_msg)
+                self._raise_if_timed_out(deadline, timeout_msg)
+            self._commit_own(call, conn, cursor)
 
             elapsed_ms: float = (time.perf_counter() - start_time) * 1000
             self.logger.debug(f"✅ Custom query executed: elapsed_ms={elapsed_ms:.2f}, result_rows={result_rows}")
@@ -468,13 +494,78 @@ class SyncQueryExecutor(QueryExecutorSharedMixin):
                 raise
             if server_timeout and is_server_timeout(err):
                 raise QueryTimeoutError(timeout_msg) from err
-            msg = f"Error executing custom query: {str(err)}"
+            msg = f"Error executing custom query: {self._describe(call, err)}"
             self.logger.error(msg, exc_info=True)
             raise DatabaseOperationError(msg, "CUSTOM", db_type="unknown") from err
         finally:
-            if started:  # si no llegó a empezar, un rollback se llevaría los cambios del usuario
-                self._end_read_only(conn, epilogue)
-            self._cleanup_cursor_and_connection(cursor, conn)
+            try:
+                if started:  # si no llegó a empezar, un rollback se llevaría los cambios del usuario
+                    self._end_read_only(conn, epilogue)
+                self._rollback_own(call, conn, cursor)
+            finally:
+                self._cleanup_cursor_and_connection(None if call.cursor_closed else cursor, conn)
+
+    def _commit_own(self, call: CallTransaction, conn: Any, cursor: Any) -> None:
+        """Confirma la transacción que ha abierto la llamada. El plazo ya no cuenta: a medias no se sabría si guardó.
+
+        Antes cierra el cursor: SQLite no confirma con un ``INSERT … RETURNING`` a medio leer (``max_rows``).
+        """
+        if call.loses_changes(conn):
+            self.logger.warning(OPENED_WARNING if call.opened else UNCONFIRMED_WARNING)
+        if not call.owned:
+            return
+        call.committing = True
+        if call.pending(conn):
+            cursor.close()
+            call.cursor_closed = True
+            level = self._transaction_level(conn, call.root) if call.asks_level else 1
+            if level > 1:  # el texto dejó abierta la suya: no se confirma por él, y ``_rollback_own`` la deshace
+                if call.may_write:
+                    self.logger.warning(OPENED_WARNING)
+                call.committing = False
+                return
+            if level == 0:  # ya la cerró el texto: ``commit()`` fallaría en pymssql, y ``rollback()`` abre la siguiente
+                conn.rollback()
+            else:
+                conn.commit()
+        call.owned = False
+
+    @staticmethod
+    def _transaction_level(conn: Any, root: str) -> int:
+        cursor = conn.cursor()
+        try:
+            cursor.execute(level_sql(root))
+            return read_level(cursor.fetchone() if cursor.description else None)
+        finally:
+            cursor.close()
+
+    def _rollback_own(self, call: CallTransaction, conn: Any, cursor: Any) -> None:
+        """Deshace la transacción que ha abierto la llamada si no se ha llegado a confirmar."""
+        if not call.owned:
+            return
+        call.owned = False
+        if cursor is not None and call.root == "mariadb":  # no admite otra orden con resultados sin leer
+            with suppress(Exception):  # el error de la llamada ya se conoce
+                while cursor.nextset():
+                    pass
+        broken = call.committing
+        try:
+            conn.rollback()
+        except Exception:
+            self.logger.warning("No se pudo deshacer la transacción de una consulta que ha fallado", exc_info=True)
+            broken = True
+        if broken:
+            self._close_broken(conn)
+
+    def _close_broken(self, conn: Any) -> None:
+        """Cierra una conexión del pool de SQL Server en la que ha fallado un ``commit()`` o un ``rollback()``.
+
+        Tras un corte, pyodbc y mssql_python solo fallan en el primero: el ``rollback()`` con el que el pool comprueba lo
+        que le devuelven iría bien y volvería a prestar una conexión muerta. Cerrada, falla y el pool la sustituye.
+        """
+        if self.pooled and is_sqlserver(conn):
+            with suppress(Exception):
+                conn.close()
 
     def _start_read_only(self, conn: Any, prelude: tuple[str, ...]) -> None:
         """Cierra la transacción abierta y pone la siguiente (o la sesión) en solo lectura (G19)."""
@@ -513,6 +604,7 @@ class SyncQueryExecutor(QueryExecutorSharedMixin):
             conn.rollback()
         except Exception:
             self.logger.debug("rollback() no aplicable en esta conexión", exc_info=True)
+            self._close_broken(conn)
 
     def execute_query_many(
         self,

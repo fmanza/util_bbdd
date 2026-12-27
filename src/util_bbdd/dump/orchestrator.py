@@ -372,7 +372,7 @@ class DumpOrchestrator:
         cfg = self._cfg
         dialect = cfg.target_engine.dialect.name
         try:
-            if dialect not in _SUPPORTED_CONSTRAINT_DIALECTS:
+            if dialect == "sqlite" or dialect not in _SUPPORTED_CONSTRAINT_DIALECTS:
                 referred = _fk_graph.referred_tables(
                     table_names(self._dst_insp, cfg.target_schema), self._dst_insp, cfg.target_schema
                 )

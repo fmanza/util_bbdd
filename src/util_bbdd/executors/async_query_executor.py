@@ -30,16 +30,18 @@ from ._read_only import (
     set_multi_statements,
     validate_max_rows,
 )
-from ._shared import QueryExecutorSharedMixin
-from ._transaction import PENDING_CHANGES_CODE, driver_root, reject_pending_changes
-from ._unsaved_changes import UnsavedChangesNotice
+from ._shared import OPENED_WARNING, UNCONFIRMED_WARNING, QueryExecutorSharedMixin
+from ._transaction import (
+    PENDING_CHANGES_CODE,
+    CallTransaction,
+    level_sql,
+    read_level,
+    reject_pending_changes,
+)
 
 
 class AsyncQueryExecutor(QueryExecutorSharedMixin):
-    """Ejecuta queries SQL de forma asincrónica.
-
-    ``single_connection`` (10.8.0): todas las llamadas usan la misma conexión (``use_pool=False``).
-    """
+    """Ejecuta queries SQL de forma asincrónica."""
 
     def __init__(
         self,
@@ -48,8 +50,10 @@ class AsyncQueryExecutor(QueryExecutorSharedMixin):
         registry: QueryRegistry | None = None,
         resolver: QueryResolver | None = None,
         *,
-        single_connection: bool = False,
+        pooled: bool = False,
     ) -> None:
+        """``pooled``: cada llamada recibe una conexión solo para ella (11.0.0, :class:`CallTransaction`)."""
+        self.pooled: bool = pooled
         self.logger: logging.Logger = logging.getLogger(__name__)
         self.connection_provider: Callable[[], Awaitable[Any]] = connection_provider
         self.connection_releaser: Callable[[Any], Awaitable[None]] = connection_releaser
@@ -57,7 +61,6 @@ class AsyncQueryExecutor(QueryExecutorSharedMixin):
         self.resolver: QueryResolver = resolver or QueryResolver(self.registry)
         self._bound_resolvers: dict[str, QueryResolver] = {}
         self.result_normalizer = ResultNormalizer()
-        self._unsaved_changes = UnsavedChangesNotice(self.logger, single_connection=single_connection)
 
     @asynccontextmanager
     async def _timeout_context(self, timeout_message: str, deadline_seconds: float | None) -> AsyncGenerator[None]:
@@ -156,11 +159,6 @@ class AsyncQueryExecutor(QueryExecutorSharedMixin):
             return
         await maybe_await(cursor.execute(sql))
 
-    def _notice_unsaved_changes(self, conn: Any, cursor: Any, sql: str) -> None:
-        # Con psycopg async (factoría propia) la comprobación necesitaría un await
-        if driver_root(conn) != "psycopg":
-            self._unsaved_changes.after(conn, sql, has_rows=not self._returned_no_rows(cursor))
-
     async def _read_result(
         self, cursor: Any, expect_one: bool, max_rows: int | None = None
     ) -> tuple[RowOrNone | Rows, int]:
@@ -206,7 +204,9 @@ class AsyncQueryExecutor(QueryExecutorSharedMixin):
         conn = None
         cursor = None
         owns_cursor = False
+        call = CallTransaction()
         start_time: float = time.perf_counter()  # monotónico (T1)
+        result: RowOrNone | Rows
 
         try:
             async with self._timeout_context(
@@ -220,16 +220,17 @@ class AsyncQueryExecutor(QueryExecutorSharedMixin):
                 if final_sql == resolved.final_sql:  # si no, ya lleva escapados los ``%`` literales
                     final_sql = self._normalize_sql_for_db(final_sql, db_type, execute_params)
                 self.logger.debug(f"SQL final: {final_sql}")
+                call = CallTransaction.start(conn, final_sql, pooled=self.pooled)
                 if self._is_asyncpg(conn):
                     result, result_rows = await self._fetch_asyncpg(conn, final_sql, execute_params, expect_one)
                 else:
-                    self._unsaved_changes.before(conn)
                     cursor, owns_cursor = await self._get_cursor(conn)
                     prepare_query_cursor(conn, cursor)
                     await self._execute_sql_with_optional_params(cursor, final_sql, execute_params)
                     result, result_rows = await self._read_result(cursor, expect_one)
-                    self._notice_unsaved_changes(conn, cursor, final_sql)
+                    await self._read_more_results(call, cursor)
 
+            await self._commit_own(call, conn, cursor if owns_cursor else None)
             elapsed_ms: float = (time.perf_counter() - start_time) * 1000
             self.logger.debug(
                 f"✅ Query executed: query_name={query_name}, db_type={db_type}, "
@@ -240,11 +241,13 @@ class AsyncQueryExecutor(QueryExecutorSharedMixin):
         except QueryNotFoundError, QueryValidationError, QueryTimeoutError:
             raise
         except Exception as err:
-            msg = f"Error executing query {query_name}: {str(err)}"
+            msg = f"Error executing query {query_name}: {self._describe(call, err)}"
             self.logger.error(msg, exc_info=True)
             raise DatabaseOperationError(msg, "SELECT", db_type=db_type) from err
         finally:
-            await run_to_completion(self._finish(owns_cursor, cursor, conn))
+            await run_to_completion(
+                self._finish(owns_cursor and not call.cursor_closed, cursor, conn, self._rollback_own(call, conn))
+            )
 
     async def _execute_custom(
         self,
@@ -276,6 +279,7 @@ class AsyncQueryExecutor(QueryExecutorSharedMixin):
         asyncpg_transaction: Any = None
         started = False
         finished = False
+        call = CallTransaction()
         result: RowOrNone | Rows
 
         try:
@@ -287,6 +291,8 @@ class AsyncQueryExecutor(QueryExecutorSharedMixin):
                 if read_only:
                     reject_pending_changes(conn)
                     started = True
+                else:
+                    call = CallTransaction.start(conn, sql, pooled=self.pooled)
                 if self._is_asyncpg(conn):
                     if read_only:
                         asyncpg_transaction = conn.transaction(readonly=True)
@@ -300,17 +306,15 @@ class AsyncQueryExecutor(QueryExecutorSharedMixin):
                 else:
                     if read_only:
                         await self._start_read_only(conn, prelude + timeout_statements)
-                    else:
-                        self._unsaved_changes.before(conn)
                     cursor, owns_cursor = await self._get_cursor(conn)
                     prepare_query_cursor(conn, cursor)
                     await self._execute_sql_with_optional_params(cursor, to_pyformat(conn, sql, params), params)
                     if columns is not None:
                         columns.extend(str(item[0]) for item in getattr(cursor, "description", None) or ())
                     result, result_rows = await self._read_result(cursor, expect_one, max_rows)
-                    if not read_only:
-                        self._notice_unsaved_changes(conn, cursor, sql)
+                    await self._read_more_results(call, cursor)
 
+            await self._commit_own(call, conn, cursor if owns_cursor else None)
             finished = True
             elapsed_ms: float = (time.perf_counter() - start_time) * 1000
             self.logger.debug(f"✅ Custom query executed: elapsed_ms={elapsed_ms:.2f}, result_rows={result_rows}")
@@ -323,21 +327,88 @@ class AsyncQueryExecutor(QueryExecutorSharedMixin):
                 raise
             if server_timeout and is_server_timeout(err):
                 raise QueryTimeoutError("Custom query execution exceeded timeout") from err
-            msg = f"Error executing custom query: {str(err)}"
+            msg = f"Error executing custom query: {self._describe(call, err)}"
             self.logger.error(msg, exc_info=True)
             raise DatabaseOperationError(msg, "CUSTOM", db_type="unknown") from err
         finally:
-            restore = None
+            restore = self._rollback_own(call, conn)
             if asyncpg_transaction is not None:
                 restore = self._quietly(asyncpg_transaction.rollback())
             elif started:  # si no llegó a empezar, un rollback se llevaría los cambios del usuario
                 restore = self._end_read_only(conn, epilogue, None if finished else cursor)
-            await run_to_completion(self._finish(owns_cursor, cursor, conn, restore))
+            await run_to_completion(self._finish(owns_cursor and not call.cursor_closed, cursor, conn, restore))
+
+    async def _commit_own(self, call: CallTransaction, conn: Any, cursor: Any) -> None:
+        """Como ``SyncQueryExecutor._commit_own``: fuera del plazo, y termina aunque se cancele la tarea.
+
+        Interrumpir un ``commit()`` no dice si ha guardado. Tras una cancelación se espera como mucho
+        ``CLEANUP_TIMEOUT_SECONDS``, por si se ha perdido la conexión.
+        """
+        if call.loses_changes(conn):
+            self.logger.warning(OPENED_WARNING if call.opened else UNCONFIRMED_WARNING)
+        if not call.owned:
+            return
+        call.committing = True
+        task = asyncio.ensure_future(self._commit(call, conn, cursor))
+        try:
+            await asyncio.shield(task)
+        except asyncio.CancelledError:
+            await run_to_completion(asyncio.wait({task}, timeout=CLEANUP_TIMEOUT_SECONDS))
+            if not task.done():
+                task.cancel()
+            elif not task.cancelled():
+                task.exception()  # se da por leído: manda la cancelación
+            raise
+
+    async def _read_more_results(self, call: CallTransaction, cursor: Any) -> None:
+        """Dentro del plazo: aquí se espera a las demás sentencias del texto y aparecen sus errores."""
+        if call.has_more_results(cursor):
+            while await maybe_await(cursor.nextset()):
+                pass
+
+    async def _commit(self, call: CallTransaction, conn: Any, cursor: Any) -> None:
+        """Como el final de ``SyncQueryExecutor._commit_own``."""
+        if call.pending(conn):
+            if cursor is not None:
+                await maybe_await(cursor.close())
+                call.cursor_closed = True
+            level = await self._transaction_level(conn, call.root) if call.asks_level else 1
+            if level > 1:
+                if call.may_write:
+                    self.logger.warning(OPENED_WARNING)
+                call.committing = False
+                return
+            await maybe_await(conn.rollback() if level == 0 else conn.commit())
+        call.owned = False
+
+    async def _transaction_level(self, conn: Any, root: str) -> int:
+        cursor, owns_cursor = await self._get_cursor(conn)
+        try:
+            await maybe_await(cursor.execute(level_sql(root)))
+            return read_level(await maybe_await(cursor.fetchone()) if cursor.description else None)
+        finally:
+            if owns_cursor:
+                await maybe_await(cursor.close())
+
+    def _rollback_own(self, call: CallTransaction, conn: Any) -> Coroutine[Any, Any, None] | None:
+        """``rollback()`` de la transacción que ha abierto la llamada, para ``_finish``; ``None`` si no queda ninguna.
+
+        Con aioodbc lo hace el pool al recibir la conexión, y la cierra si no puede. Si lo que ha fallado es el
+        ``commit()``, se cierra aquí: tras un corte, el ``rollback()`` del pool iría bien (``SyncQueryExecutor._close_broken``).
+        """
+        if not call.owned:
+            return None
+        if call.root == "aioodbc":
+            return self._quietly(conn.close()) if call.committing and self.pooled else None
+        return self._quietly(self._rollback(conn))
+
+    async def _rollback(self, conn: Any) -> None:
+        await maybe_await(conn.rollback())
 
     async def _finish(
         self, owns_cursor: bool, cursor: Any, conn: Any, restore: Coroutine[Any, Any, None] | None = None
     ) -> None:
-        """Cierra la transacción de solo lectura (``restore``) y devuelve la conexión, en un único paso.
+        """Cierra la transacción de la llamada (``restore``) y devuelve la conexión, en un único paso.
 
         Va en ``run_to_completion``: si la cancelación llegaba durante la limpieza, la conexión no volvía al pool y el
         manager se quedaba sin ella (10.2.0, COR-03).
@@ -349,11 +420,11 @@ class AsyncQueryExecutor(QueryExecutorSharedMixin):
             await self._cleanup_cursor_and_connection(owns_cursor, cursor, conn)
 
     async def _quietly(self, awaitable: Any) -> None:
-        """Espera ``awaitable`` y solo registra su fallo (cierre de la transacción de solo lectura)."""
+        """Espera ``awaitable`` y solo registra su fallo (cierre de la transacción de la llamada)."""
         try:
             await asyncio.wait_for(maybe_await(awaitable), CLEANUP_TIMEOUT_SECONDS)
         except Exception:
-            self.logger.debug("Cierre de la transacción read_only no aplicable", exc_info=True)
+            self.logger.debug("Cierre de la transacción no aplicable", exc_info=True)
 
     async def _run_statements(self, conn: Any, statements: tuple[str, ...]) -> None:
         cursor, owns_cursor = await self._get_cursor(conn)

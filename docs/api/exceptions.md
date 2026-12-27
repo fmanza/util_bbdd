@@ -13,7 +13,7 @@ from util_bbdd.exceptions import DatabaseException, QueryNotFoundError
 DatabaseException
 ├── ConnectionError
 │   ├── PoolConnectionError
-│   ├── PoolOpeningError            (v10.8.0; también DatabaseConfigurationError)
+│   ├── PoolOpeningError            (v10.8.0; hasta 11.0.0, también DatabaseConfigurationError)
 │   └── PoolTimeoutError
 ├── QueryError
 │   ├── QueryTimeoutError

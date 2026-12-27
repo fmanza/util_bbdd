@@ -220,6 +220,7 @@ def test_mariadb_native_connect_found_rows_sets_client_flag(monkeypatch: pytest.
 
 def test_sync_sqlite_engine_keeps_url_connection(monkeypatch: pytest.MonkeyPatch) -> None:
     captured = _capture_sync_engine(monkeypatch)
+    monkeypatch.setattr("util_bbdd.factory.sqlalchemy_engine_factory.enforce_sqlite_foreign_keys", lambda _engine: None)
 
     SQLAlchemyEngineFactory.create_engine("sqlite", {"database": ":memory:"}, ":memory:")
 

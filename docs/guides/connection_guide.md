@@ -126,7 +126,7 @@ print("Conexión OK")
 Si `db_type` no es válido, la librería lanza `InvalidDatabaseType` **antes** de conectar. Si el
 driver no está instalado, el manager síncrono lanza `DriverError` (ver §5); el asíncrono falla al conectar. Un fallo de credenciales o red aparece al
 abrir el manager, y se captura con `ConnectionError`. Con pool (lo habitual, `use_pool=True`) la clase concreta es `PoolOpeningError`
-(10.8.0), que también es `DatabaseConfigurationError`, la que se lanzaba antes salvo en SQL Server.
+(10.8.0). Desde 11.0.0 ya no es `DatabaseConfigurationError`.
 
 ## Saber si dos conexiones van a la misma base (9.5.0)
 
@@ -191,6 +191,7 @@ Detalles comunes (10.2.0):
 | `InvalidArgumentError` con `code="CONNECTION_PARAM_RENAMED"` | Nombre de parámetro de 7.x (`sslmode`, `sql_server_driver`, `encryption`…) | Usar el nombre que indica `replacement` o pasar el diccionario por `migrate_conn_params` |
 | `InvalidArgumentError` con `code="CONNECTION_PARAMS_ONE_OF"` (Oracle) | Falta el identificador de servicio | Añadir `dsn`, `service_name` o `sid` |
 | `InvalidArgumentError` con `code="CONNECTION_TLS_MODE_UNSUPPORTED"` | El driver no cumple ese `tls_mode` (p. ej. `verify-full` con MariaDB sync o pymssql) | Elegir uno de los modos de `supported` (ver [TLS](#tls-tls_mode)) |
+| `InvalidArgumentError` con `code="CONNECTION_TLS_FILES_UNUSED"` (11.0.0) | Se indica un certificado que el `tls_mode` no usa | Pedir `verify-ca` o `verify-full`, o quitar el certificado (ver [TLS](#tls-tls_mode)) |
 | Error async con HSQLDB | HSQLDB no soporta async | Usar `SyncDatabaseManager` (HSQLDB es solo síncrono) |
 | `Server has gone away` (MariaDB/MySQL) | Conexión caducada en cargas largas | Obtener el engine con `get_sqlalchemy_engine()` (incluye `pool_pre_ping`) |
 | El `schema` PostgreSQL parece ignorado | `schema` no es un parámetro libpq | La librería lo traduce a `options=-c search_path=<schema>` automáticamente |
@@ -228,15 +229,19 @@ oracle = {"host": "ora.example", "port": 2484, "service_name": "VENTAS", "user":
 
 Las rutas de `tls_ca`, `tls_cert` y `tls_key` pueden ser relativas al directorio de trabajo.
 
-**Indicar `tls_ca` no basta para validar el servidor**: hace falta un `tls_mode` que la use. Si no, desde 10.2.0 hay un
-aviso en el log y en el [asesor de motor](performance_readiness_guide.md) (comprobación `tls_files`); en la próxima
-versión MAJOR será un error. Avisa de tres casos:
+**Indicar `tls_ca` no basta para validar el servidor**: hace falta un `tls_mode` que la use. Si no, desde 11.0.0 la
+librería da `InvalidArgumentError` con `code="CONNECTION_TLS_FILES_UNUSED"` antes de conectar. El error cita en `files`
+todos los ficheros afectados y salta igual en `build_conn_params()`, los managers y los Engine. Entre 10.2.0 y 11.0.0 era
+un aviso en el log; el [asesor de motor](performance_readiness_guide.md) lo sigue explicando (comprobación `tls_files`).
+Son tres casos:
 
-| Caso | Qué pasa |
-|---|---|
-| Certificados con `disable`, que es el valor por defecto en MariaDB y Oracle, o con `prefer` en MySQL | No se usan. La conexión puede ir sin cifrar |
-| `tls_ca` con `require` en MySQL y MariaDB, o con `prefer` en PostgreSQL | El servidor puede no ser el que dice ser. En PostgreSQL sync, si la validación falla, la conexión sigue **sin cifrar** |
-| `tls_key` sin `tls_cert` | La clave no se usa |
+| Caso | Por qué se rechaza | Solución |
+|---|---|---|
+| Certificados con `disable`, que es el valor por defecto en MariaDB y Oracle, o con `prefer` en MySQL | No se usarían. La conexión podría ir sin cifrar | `verify-ca` o `verify-full`, según el driver, o quitar los certificados |
+| `tls_ca` con `require` en MySQL y MariaDB, o con `prefer` en PostgreSQL | El servidor podría no ser el que dice ser | Lo mismo. En PostgreSQL vale también `require`, que valida la CA |
+| `tls_key` sin `tls_cert` | La clave no se usaría | Indicar `tls_cert` o quitar `tls_key` |
+
+`tls_cert` y `tls_key` con `require` se aceptan: identifican al cliente, no al servidor.
 
 ### Contraseñas en logs y errores
 
@@ -309,7 +314,8 @@ v0.40.2, con el servidor en `latin1`, la segunda lectura del catálogo por la mi
 
 Desde 10.1.0 fija también `autocommit` en cada `get_connection()`. Ese reinicio lo devolvía al valor del servidor (`1`): desde
 el segundo uso de una conexión, lo escrito se guardaba sin `commit()` y `rollback()` no deshacía nada. El valor por defecto es
-`False`, como en los demás motores: para guardar sin `commit()`, `autocommit=True` en `conn_params`.
+`False`, como en los demás motores: para guardar sin `commit()` lo escrito con la conexión nativa, `autocommit=True` en
+`conn_params`. `execute_custom_*` y `execute_query_*` confirman solos (11.0.0).
 
 Replica el comportamiento de PyMySQL/SQLAlchemy:
 
@@ -398,8 +404,8 @@ Cada motor envuelve un pool nativo distinto, así que `pool_size` no se comporta
 Desde 10.2.0, el pool de SQL Server (sync y async) hace `rollback()` al devolver la conexión, como los demás motores:
 
 - **Lo que no se haya confirmado se deshace.** Antes la transacción seguía abierta, con sus bloqueos, y la confirmaba el
-  `commit()` de quien recibiera después esa conexión. Para guardar un cambio hay que llamar a `commit()` en la misma
-  conexión, antes de devolverla.
+  `commit()` de quien recibiera después esa conexión. Con una conexión de `get_connection()`, para guardar un cambio hay que
+  llamar a `commit()` antes de devolverla; `execute_custom_*` y `execute_query_*` confirman solos (11.0.0).
 - **Una conexión rota se sustituye.** En sync se detecta al devolverla y, si lleva 5 segundos o más sin usarse, también
   antes de prestarla. Si el servidor cortó una conexión usada hace menos, falla esa consulta y la siguiente va bien.
 - **La sesión no se limpia**: las opciones `SET` y las tablas temporales siguen en la conexión.
@@ -429,15 +435,16 @@ Desde v0.36.0 los Engine sync y async siguen la misma política, tomada de `conn
 SQLite no usa estos parámetros (SQLAlchemy le asigna su propio pool). Con `use_pool=False`, el AsyncEngine no usa pool
 (`NullPool`); el Engine sync sigue usando el suyo.
 
-#### SQLite: el Engine no comprueba las claves foráneas
+#### SQLite: claves foráneas
 
-El Engine respeta `lock_timeout` como el manager, pero hay una diferencia entre los dos:
+El manager y el Engine comprueban las claves foráneas y respetan `lock_timeout`. El Engine las comprueba desde la 11.0.0
+(`get_sqlalchemy_engine()`, `SQLAlchemyEngineFactory` y `AsyncSQLAlchemyEngineFactory`):
 
-| | Manager | Engine (`BulkCrud`, volcado) |
-|---|---|---|
-| Claves foráneas | Se comprueban | **No se comprueban**: admite filas huérfanas |
+- `BulkCrud` da `IntegrityError` al insertar una fila huérfana.
+- Borrar un padre con `ON DELETE CASCADE` **borra también sus hijas**.
+- `dump` las gestiona durante el volcado: ver [Destino SQLite](../api/dump.md#destino-sqlite-1100).
 
-Para comprobarlas también en el Engine, actívalas en cada conexión nueva antes de usarlo:
+Para no comprobarlas, desactívalas en cada conexión nueva antes de usar el Engine:
 
 ```python
 from sqlalchemy import event
@@ -446,14 +453,14 @@ engine = manager.get_sqlalchemy_engine()
 
 
 @event.listens_for(engine, "connect")
-def enable_foreign_keys(connection, _record):
-    connection.execute("PRAGMA foreign_keys = ON")
+def disable_foreign_keys(connection, _record):
+    connection.execute("PRAGMA foreign_keys = OFF")
 
 
-engine.dispose()  # las conexiones ya abiertas no las tienen activadas
+engine.dispose()  # las conexiones ya abiertas las tienen activadas
 ```
 
-Al activarlas, borrar un padre con `ON DELETE CASCADE` borra también sus hijas, y volcar una tabla que se referencia a sí misma puede fallar.
+Un `create_engine()` propio no cambia: SQLite no las comprueba si no se le pide.
 
 Para el detalle de drivers PostgreSQL (psycopg 3 y asyncpg, pooling), ver la
 [guía de drivers PostgreSQL](postgresql_driver_guide.md). Para el contrato completo de los managers,

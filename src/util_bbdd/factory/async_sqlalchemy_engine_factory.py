@@ -12,7 +12,7 @@ if TYPE_CHECKING:
 
 from .._core.async_cleanup import run_to_completion
 from .._core.exceptions import ConnectionError, ValidationError
-from ._pool_policy import engine_pool_kwargs, sqlite_connect_args
+from ._pool_policy import enforce_sqlite_foreign_keys, engine_pool_kwargs, sqlite_connect_args
 from ._url import get_test_query, render_url, sanitize_conn_str, server_url, sqlite_url
 
 
@@ -84,9 +84,16 @@ class AsyncSQLAlchemyEngineFactory:
 
         Raises:
             ConnectionError: Si se pide ``oracle_client_mode='thick'`` (Oracle async solo funciona en modo thin).
+            InvalidArgumentError: ``CONNECTION_TLS_FILES_UNUSED`` si ``conn_params`` indica un fichero TLS que su
+                ``tls_mode`` no usa (11.0.0).
         """
         normalized_type: str = db_type.lower().strip()
         AsyncSQLAlchemyEngineFactory.logger.debug(f"🔧 Creando AsyncEngine de SQLAlchemy para {normalized_type}")
+
+        # Fuera del ``try``, que lo convertiría en ``ConnectionError`` y perdería el código.
+        from ..connection._tls import reject_unused_tls_files
+
+        reject_unused_tls_files(normalized_type, conn_params)
 
         # Para Oracle: validar que no se intente usar thick mode con async
         from ..connection.oracle._thick_mode import reject_async_thick_mode
@@ -133,6 +140,8 @@ class AsyncSQLAlchemyEngineFactory:
                 engine_kwargs["connect_args"] = sqlite_connect_args(conn_params)
 
             engine: AsyncEngine = create_async_engine(conn_str, **engine_kwargs)
+            if normalized_type == "sqlite":
+                enforce_sqlite_foreign_keys(engine.sync_engine)
 
             # Verificar que la conexión funciona con query apropiada por motor
             test_query: str = AsyncSQLAlchemyEngineFactory._get_test_query(normalized_type)

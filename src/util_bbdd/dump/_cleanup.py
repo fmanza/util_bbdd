@@ -13,9 +13,11 @@ from typing import Any
 from sqlalchemy import Inspector, literal, select, text
 from sqlalchemy.exc import SQLAlchemyError
 
+from ..connection.sqlite._foreign_keys import defer_foreign_keys, set_foreign_keys
 from ..metadata import facts
 from ..metadata.reflection import table_names
-from ._fk_graph import FkEdges, outside_children, referred_tables
+from ._constraints import reactivate_sqlite_foreign_keys
+from ._fk_graph import FkEdges, cycle_groups, outside_children, referred_tables
 from ._models import DumpConfig
 from ._sql_utils import error_message, quote_table
 
@@ -58,6 +60,7 @@ class TargetCleaner:
         self.errors: dict[str, str] = {}
         self._inside: set[str] = set()
         self._emptied: set[str] = set()  # ya tratadas: vacías o en ``errors``
+        self._separately: set[str] = set()  # por vaciar, de un ciclo que no se pudo vaciar a la vez
         self._delete_rules: list[facts.ForeignKeyDeleteRule] | None = None
 
     def clean(self, reversed_order: list[str], skip: set[str]) -> None:
@@ -66,7 +69,9 @@ class TargetCleaner:
         Para SQL Server: TRUNCATE TABLE en tablas sin FK entrantes (instantáneo)
         y DELETE FROM en las referenciadas. Si TRUNCATE falla (FK de esquema
         externo no detectada), reintenta con DELETE via ``_cleanup_table``.
-        Para SQLite: DELETE FROM siempre (no tiene TRUNCATE; un DELETE sin WHERE es su equivalente).
+        Para SQLite: DELETE FROM siempre (no tiene TRUNCATE; un DELETE sin WHERE es su equivalente), con las FK como
+        estaban antes del volcado (11.0.0): si se comprobaban, el motor protege las tablas que no se vuelcan. Las que
+        forman un ciclo se vacían a la vez (:meth:`_empty_together`).
         Para PostgreSQL: un único TRUNCATE con todas las tablas (rechaza truncar una tabla referenciada por FK salvo
         que las que la referencian vayan en la misma sentencia); si falla, tabla a tabla.
         Para otros motores: TRUNCATE TABLE siempre.
@@ -84,6 +89,7 @@ class TargetCleaner:
         self._inside = {t.lower() for t in tables}
         self._emptied = set()
         with cfg.target_engine.connect() as conn:
+            enforced = dialect == "sqlite" and reactivate_sqlite_foreign_keys(conn)
             if dialect == "postgresql" and len(tables) > 1:
                 blocked = not_truncatable_together(tables, self._target_fk_edges)
                 together = [t for t in tables if t not in blocked]
@@ -91,6 +97,8 @@ class TargetCleaner:
                     tables = [t for t in tables if t in blocked]
             if dialect in ("mssql", "oracle", "sqlite"):
                 tables = self._children_first(conn, tables)
+            if enforced:
+                tables = self._empty_cycles(conn, tables)
             for table in tables:
                 # SQLite no tiene TRUNCATE TABLE: fallaba con un WARNING, el destino no se limpiaba y la carga chocaba
                 # con las PK existentes (o duplicaba filas en tablas sin PK).
@@ -162,7 +170,8 @@ class TargetCleaner:
     def _children_changed(self, conn: Any, table: str, visited: set[str]) -> set[str]:
         """Tablas con filas que cambiaría un ``DELETE`` de ``table`` y que no se van a cargar después.
 
-        Una hija del volcado que aún no se ha vaciado (ciclos de FK) arrastraría a las suyas: se sigue la cadena.
+        Una hija del volcado que aún no se ha vaciado (ciclos de FK) arrastraría a las suyas: se sigue la cadena. Si es
+        de un ciclo que se vacía tabla a tabla, cuenta como cambiada: puede que después no se pueda vaciar.
         """
         visited.add(table.lower())
         failed = {name.lower() for name in self.errors}
@@ -171,7 +180,7 @@ class TargetCleaner:
             if not rule.changes_child or not self._references(rule, table):
                 continue
             child = rule.child.lower()
-            if rule.same_schema and child in self._inside and child not in failed:
+            if rule.same_schema and child in self._inside and child not in failed and child not in self._separately:
                 if child not in self._emptied and child not in visited:
                     changed |= self._children_changed(conn, rule.child, visited)
                 continue
@@ -205,6 +214,76 @@ class TargetCleaner:
                     stack.append((name, True))
                     stack.extend((child, False) for child in reversed(children.get(name, [])) if child not in seen)
         return ordered
+
+    def _empty_cycles(self, conn: Any, tables: list[str]) -> list[str]:
+        """SQLite con las FK activas: vacía ``tables`` en orden; devuelve ``[]``, o todas si no se pudieron leer las FK.
+
+        Un ciclo no se puede vaciar tabla a tabla, ni una autorreferencia con ``RESTRICT``: van en una transacción. Si no
+        se puede, se intenta cada una por separado y el motor rechaza las que no, con su motivo.
+        """
+        try:
+            rules = [rule for rule in self._rules(conn) if rule.enabled]
+        except SQLAlchemyError:
+            return tables  # ``_delete_blocked_by`` lo repite y anota el motivo en cada tabla
+        edges = [(rule.child.lower(), rule.parent.lower()) for rule in rules]
+        looped = {child for child, parent in edges if child == parent}
+        for group in cycle_groups(tables, edges):
+            together = len(group) > 1 or group[0].lower() in looped
+            if together and self._empty_together(conn, group, rules):
+                self._emptied.update(table.lower() for table in group)
+                continue
+            pending = list(group)
+            self._separately = {table.lower() for table in group} if len(group) > 1 else set()
+            while pending:
+                table = next((t for t in pending if not self._delete_blocked_by(conn, t)), pending[0])
+                self._cleanup_table(conn, table, self._cfg.target_schema, True, "sqlite")
+                pending.remove(table)
+                self._separately.discard(table.lower())
+                self._emptied.add(table.lower())
+        return []
+
+    def _empty_together(self, conn: Any, group: list[str], rules: list[facts.ForeignKeyDeleteRule]) -> bool:
+        """Vacía ``group`` en una transacción; ``False`` si no se puede sin afectar a otras tablas.
+
+        Las FK se comprueban al confirmar (``defer_foreign_keys``). ``ON DELETE RESTRICT`` no admite ese aplazamiento:
+        entre tablas del grupo, se vacían sin FK y solo se confirma si ninguna otra tabla gana filas huérfanas.
+        """
+        if any(self._delete_blocked_by(conn, table) for table in group):
+            return False
+        members = {table.lower() for table in group}
+        pairs = [rule for rule in rules if rule.parent.lower() in members]
+        restricted = any(rule.rule == "RESTRICT" and rule.child.lower() in members for rule in pairs)
+        others = sorted({rule.child for rule in pairs if rule.child.lower() not in members})
+        raw = conn.connection
+        try:
+            if restricted:
+                conn.rollback()
+                set_foreign_keys(raw, False)
+            orphans = self._orphans(conn, others) if restricted else []
+            if not raw.driver_connection.in_transaction:
+                conn.exec_driver_sql("BEGIN")
+            if not restricted:
+                defer_foreign_keys(raw)
+            for table in group:
+                conn.execute(
+                    text(f"DELETE FROM {quote_table(table, self._cfg.target_schema, self._cfg.target_engine)}")
+                )
+            if restricted and self._orphans(conn, others) != orphans:
+                return False
+            conn.commit()
+            _log.debug("Limpiadas a la vez %d tablas con FK entre ellas.", len(group))
+            return True
+        except SQLAlchemyError as exc:
+            _log.debug("No se pudieron limpiar a la vez %s: %s", ", ".join(group), error_message(exc))
+            return False
+        finally:
+            conn.rollback()
+            raw.rollback()  # si falla el COMMIT, SQLAlchemy da por cerrada la transacción y SQLite la deja abierta
+            if restricted:
+                set_foreign_keys(raw, True)
+
+    def _orphans(self, conn: Any, tables: list[str]) -> list[list[facts.ForeignKeyOrphans]]:
+        return [facts.foreign_key_orphans(conn, self._cfg.target_schema, table) for table in tables]
 
     def _truncate_together(self, conn: Any, tables: list[str]) -> bool:
         """PostgreSQL: ``TRUNCATE TABLE t1, t2, …`` en una sentencia. Devuelve ``False`` (con rollback) si falla.
@@ -246,6 +325,10 @@ class TargetCleaner:
             _log.debug("Limpiada tabla '%s' (%s).", table, "DELETE" if use_delete else "TRUNCATE")
         except SQLAlchemyError as exc:
             conn.rollback()
+            if dialect == "sqlite":
+                # Si lo que falla es el COMMIT (FK aplazada), SQLAlchemy ya da la transacción por cerrada y SQLite la
+                # deja abierta, con la tabla vacía a la vista: se cargaría encima de las filas que siguen ahí
+                conn.connection.rollback()
             # Oracle (9.6.0): rechaza TRUNCATE si hay una FK activa hacia la tabla, aunque la hija esté vacía. DELETE sí
             # respeta esa FK. En PostgreSQL no valdría: con los triggers desactivados dejaría hijas huérfanas.
             if not use_delete and dialect in ("mssql", "oracle"):

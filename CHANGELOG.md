@@ -5,6 +5,47 @@ Todos los cambios notables en este proyecto se documentan en este archivo.
 El formato está basado en [Keep a Changelog](https://keepachangelog.com/),
 y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
+## 11.0.0 (borrador, sin publicar)
+
+MAJOR. `execute_custom_*` y `execute_query_*` guardan lo que escriben, los Engine de SQLite comprueban las claves foráneas,
+los certificados TLS que no se usarían dan error, la huella de `dump` cubre las columnas que se copian y no poder conectar es siempre
+`ConnectionError`.
+
+### Migración
+
+- **Las escrituras con `execute_custom_*` y `execute_query_*` quedan guardadas.** Cada llamada confirma si va bien y deshace si falla, si se
+  agota el plazo o si se cancela. Una transacción abierta por el usuario no se toca. Para agrupar varias: `use_pool=False` y `BEGIN`.
+- **SQL Server con `use_pool=False`** no confirma y avisa en el log: hay que llamar a `commit()` en la conexión.
+- **Un texto con `BEGIN` y sin `COMMIT`, con pool**: lo que escriba no se guarda, y se avisa en el log. En SQLite la transacción sigue abierta.
+- **`SELECT … FOR UPDATE` y `SET LOCAL`** fuera de una transacción propia acaban con la llamada.
+- **SQLite, `BulkCrud`**: borrar un padre con `ON DELETE CASCADE` borra también sus hijas, e insertar una fila huérfana da `IntegrityError`.
+  Un `create_engine()` propio no cambia. Para volver a lo anterior, `PRAGMA foreign_keys = OFF` en cada conexión nueva.
+- **SQLite, `dump`**: una tabla a la que apunta otra que no se vuelca no se vacía y queda en `error`. Desaparece su aviso
+  `CONSTRAINTS_NOT_MANAGED`.
+- **`dump`, huellas guardadas**: `DumpPlan.fingerprint()` cubre las columnas que se copian y a cuál van. Ninguna huella de 10.x coincide:
+  `run(expected_fingerprint=…)` lanza `DumpPlanChangedError` sin escribir nada. Solución: repite la vista previa.
+- **`PoolOpeningError` ya no es `DatabaseConfigurationError`**: si `SyncDatabaseManager` no puede conectar, captura `ConnectionError`, como
+  sin pool y en async. El código del error no cambia.
+- **TLS**: `tls_ca`, `tls_cert` o `tls_key` con un `tls_mode` que no los usa dan `InvalidArgumentError` con el código
+  `CONNECTION_TLS_FILES_UNUSED`, también en `build_conn_params()`. Desde la 10.2.0 era un aviso en el log.
+- Guía: [Migración a la API 11.0](docs/guides/api_11_0_migration.md).
+
+### Added
+
+- `dump` hacia SQLite: `constraint_results` lleva el resultado de cada clave foránea. Las filas huérfanas se cargan y salen como `failed`.
+- Código de error `CONNECTION_TLS_FILES_UNUSED`.
+
+### Changed
+
+- Una sentencia sin filas con `execute_custom_*` o `execute_query_*` da `[]` o `None` en todos los motores. En varios era un error.
+- Si falla la confirmación, por ejemplo por una clave foránea aplazada, se lanza `DatabaseOperationError`.
+- Los Engine de SQLite, sync y async, activan `PRAGMA foreign_keys`, como los managers. `dump` las apaga para cargar y las enciende al terminar.
+
+### Fixed
+
+- SQL Server con pool, `pyodbc` y `mssql_python`: si se corta la conexión en una consulta con `read_only=True`, el pool abre otra en la llamada
+  siguiente. Antes seguían fallando.
+
 ## [10.8.0] - 2026-12-27
 
 MINOR. Corrige fallos en la lectura del catálogo, las consultas con parámetros, `bulk`, `dump`, `comparar`, la
@@ -25,7 +66,7 @@ y booleanos daban otros datos sin avisar. Sin cambios incompatibles en la API.
   tiene el privilegio `TRIGGER` o `EVENT` en toda la base. Antes daba `0` o una parte.
 - **`execute_custom_*` y `execute_query_*` con un `INSERT` en PostgreSQL y MariaDB (sync)**: ya no dan error; devuelven `[]` o `None`, como en los
   demás motores. **El cambio sigue sin guardarse si no haces `commit()`**. Un aviso nuevo en el log lo dice, en todos los motores donde se pierde.
-  Ver [Escribir con `execute_*`](docs/api/query_execution.md#escribir-con-execute_).
+  Ver [Transacciones y confirmación](docs/api/query_execution.md#transacciones-y-confirmacion).
 - **`SyncDatabaseManager` sin poder abrir el pool**: lanza `PoolOpeningError`, que es a la vez `ConnectionError` y `DatabaseConfigurationError`. El
   código que captura cualquiera de las dos sigue funcionando, y el código del error no cambia.
 - **Varios hilos con una sola conexión** (`use_pool=False` o SQLite, sync): las consultas y las lecturas de metadatos van de una en una. La espera

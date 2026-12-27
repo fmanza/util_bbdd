@@ -48,7 +48,7 @@ flowchart TD
 | `get_storage_inventory` | `(tablespace=None)` | Inventario de almacenamiento (`primary`, `temp_tablespaces`, `sqlite_file_summary`); `ValueError` sin `tablespace` en Oracle y PostgreSQL | `dict[str, Any]` |
 | `get_storage_rows` | `(query_name, **params)` | Filas de una consulta de `metadata.storage` (`QueryNotFoundError` si el motor no la tiene) | `list[tuple]` |
 | `execute_query_many` / `execute_query_one` | `(query_name, timeout=None, **kwargs)` | Query registrada → varias filas / una fila | `Rows` / `RowOrNone` |
-| `execute_custom_many` / `execute_custom_one` | `(sql, params=None, timeout=None, *, read_only=False, max_rows=None)` / `(sql, params=None, timeout=None, *, read_only=False)` | SQL libre → varias filas / una fila. Con `read_only=True` (desde 4.6.0) va en una transacción de solo lectura del motor que termina siempre en `rollback`: una escritura falla. SQL Server no tiene transacciones de solo lectura: la escritura se deshace, salvo que el propio SQL la confirme (ver [Consultas de solo lectura](query_execution.md#consultas-de-solo-lectura-read_only)). `max_rows` (solo `_many`) trae como mucho esas filas (`fetchmany`); pide `n + 1` para saber si había más | `Rows` / `RowOrNone` |
+| `execute_custom_many` / `execute_custom_one` | `(sql, params=None, timeout=None, *, read_only=False, max_rows=None)` / `(sql, params=None, timeout=None, *, read_only=False)` | SQL libre → varias filas / una fila. Fuera de una transacción tuya, confirma lo que escribe (11.0.0; [transacciones](query_execution.md#transacciones-y-confirmacion)). Con `read_only=True` (desde 4.6.0) va en una transacción de solo lectura del motor que termina siempre en `rollback`: una escritura falla. SQL Server no tiene transacciones de solo lectura: la escritura se deshace, salvo que el propio SQL la confirme (ver [Consultas de solo lectura](query_execution.md#consultas-de-solo-lectura-read_only)). `max_rows` (solo `_many`) trae como mucho esas filas (`fetchmany`); pide `n + 1` para saber si había más | `Rows` / `RowOrNone` |
 | `execute_custom_result` | `(sql, params=None, timeout=None, *, read_only=False, max_rows=None)` | Desde 5.0.0: como `execute_custom_many`, con los nombres de columna en el orden del `SELECT` (también sin filas y repetidos; vacío si la sentencia no devuelve filas). Con `read_only=True` y `timeout`, PostgreSQL (`SET LOCAL statement_timeout`), MySQL (`max_execution_time`) y MariaDB (`max_statement_time`, 8.1.0) cortan la consulta en el servidor y se lanza `QueryTimeoutError`; en el resto de motores el plazo es del cliente | `CustomQueryResult(columns, rows)` (`util_bbdd.results`) |
 | `get_connection` / `release_connection` | `()` / `(connection=None)` | Conexión nativa del pool (o la única) y su devolución | `Any` / `None` |
 | `clear_cache` | `(context_database=None, table=None, routine=None, routine_type=None)` | Descarta los metadatos leídos (snapshots y DDL de tablas): sin argumentos, todos; con argumentos, los del schema del contexto (`table`/`routine` descartan también el resto del schema; `routine_type` no cambia nada) | `None` |
@@ -87,8 +87,8 @@ flowchart TD
 | `ValidationError` | Faltan parámetros obligatorios del motor en `conn_params` |
 | `DriverError` | El driver Python del motor no está instalado |
 | `ConnectionError` | Falla la conexión única (sin pool o HSQLDB) |
-| `PoolOpeningError` (10.8.0) | No se puede abrir el pool: servidor inalcanzable, credenciales incorrectas… Es también `ConnectionError`, como sin pool, y `DatabaseConfigurationError`, la clase que se lanzaba antes. Conserva el código `DATABASE_CONFIGURATION_ERROR`. En SQL Server se lanzaba `ConnectionError`, y el código es `CONNECTION_ERROR` |
-| `DatabaseConfigurationError` | Cualquier otro fallo al construir el manager |
+| `PoolOpeningError` (10.8.0) | No se puede abrir el pool: servidor inalcanzable, credenciales incorrectas… Es un `ConnectionError`, como sin pool. Desde 11.0.0 ya no es `DatabaseConfigurationError`, aunque conserva su código, `DATABASE_CONFIGURATION_ERROR`. En SQL Server, el código es `CONNECTION_ERROR` |
+| `DatabaseConfigurationError` | Otro fallo al construir el manager que no sea de conexión, como un `queries_file` que no existe |
 | `QueryNotFoundError` | `execute_query_*` con un nombre que el motor no tiene registrado |
 | `QueryValidationError` | `execute_query_*` con parámetros que no superan la validación del motor |
 | `DatabaseOperationError` | Error al ejecutar `execute_custom_*` o `execute_query_*` (SQL inválido, conexión caída…), con el error del driver en `__cause__` |
@@ -105,11 +105,8 @@ Con pool, cada llamada usa su propia conexión, y todos los hilos comparten el m
 
 Desde 10.8.0, con una sola conexión las llamadas van de una en una: `execute_custom_*`, `execute_query_*` y la lectura de metadatos esperan
 a que termine la de otro hilo, y esa espera cuenta en `timeout`. Así, un `read_only=True` ya no hace fallar las escrituras de otro hilo ni las
-deshace. No protege lo que hagas tú con `get_connection()`, ni impide que un hilo confirme los cambios de otro.
-
-### Guardar cambios
-
-`execute_custom_*` y `execute_query_*` no confirman: ver [Escribir con `execute_*`](query_execution.md#escribir-con-execute_).
+deshace. No protege lo que hagas tú con `get_connection()`. Si un hilo abre una transacción con `BEGIN`, lo que
+escriban los demás entra en ella.
 
 ## 3. Componentes y Clases
 
