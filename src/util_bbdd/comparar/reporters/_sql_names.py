@@ -17,8 +17,17 @@ if TYPE_CHECKING:
 
     from util_bbdd.comparar.models import ForeignKeyDiff, SchemaDiff, TableDiff, TargetName
 
-#: Un nombre citado o sin citar; no, la marca de un literal apartado por ``DdlNormalizer.map_code``.
-_NAME: re.Pattern[str] = re.compile(r"""\x00\d+\x00|"(?:[^"]|"")*"|`[^`]*`|\[[^\]]*\]|(?<![\w$#@])[^\W\d][\w$#]*""")
+#: Lo que no es una tabla ni una columna: la marca de un literal apartado por ``DdlNormalizer.map_code``, el tipo de una
+#: conversión (``::date``, ``AS date``) y una función (``lower(``).
+_NOT_A_NAME = r"""\x00\d+\x00|::\s*(?:"[^"]*"|[\w$.]+)|\bAS\s+\w+|(?<![\w$#@])[^\W\d][\w$#]*(?=\s*\()"""
+#: Un nombre citado o sin citar, salvo ``skip``.
+_NAME: re.Pattern[str] = re.compile(
+    rf"""(?P<skip>(?i:{_NOT_A_NAME}))|"(?:[^"]|"")*"|`[^`]*`|\[[^\]]*\]|(?<![\w$#@])[^\W\d][\w$#]*"""
+)
+
+_ONE = r"""(?:"(?:[^"]|"")*"|`[^`]*`|\[[^\]]*\]|[\w$#]+)"""
+#: La tabla en ``CREATE INDEX … ON tabla [USING método] (columnas)``.
+_INDEX_TABLE: re.Pattern[str] = re.compile(rf"\s*(?:ONLY\s+)?{_ONE}(?:\s*\.\s*{_ONE})*")
 
 
 class TargetNames:
@@ -48,10 +57,8 @@ class TargetNames:
         return self._source_columns.get((self.source_table(table), name), name)
 
     def expression(self, table: str, text: str) -> str:
-        """``text`` (expresión o sentencia del origen) con los nombres que en el destino tienen la tabla y sus columnas."""
+        """``text`` (expresión del origen) con los nombres que las columnas de la tabla tienen en el destino."""
         renamed = {n: t for (kind, owner, n), t in self._target.items() if kind == "COLUMN" and owner == table}
-        if self.table(table) != table:
-            renamed.setdefault(table, self.table(table))
         return self._rename(text, renamed) if text and renamed else text
 
     def _rename(self, text: str, renamed: dict[str, str]) -> str:
@@ -59,6 +66,8 @@ class TargetNames:
 
         def replaced(match: re.Match[str]) -> str:
             token = match[0]
+            if match["skip"]:
+                return token
             quoted = token[0] in '"`['
             name = token[1:-1].replace('""', '"') if quoted else token
             target = wanted.get(
@@ -138,12 +147,17 @@ class TargetNames:
         )
 
     def _index_definition(self, table: str, index: str, definition: str) -> str:
-        """La sentencia ``CREATE INDEX``: el nombre del índice va antes de ``ON``; la tabla y las columnas, después."""
+        """La sentencia ``CREATE INDEX``: nombre del índice, ``ON``, tabla y, desde ``USING`` o el paréntesis, columnas."""
         head, on, body = definition.partition(" ON ")
+        found = _INDEX_TABLE.match(body)
+        end = found.end() if found else 0
+        owner, columns = body[:end], body[end:]
+        if self.table(table) != table:
+            owner = self._rename(owner, {table: self.table(table)})
         target = self._target.get(("INDEX", table, index))
         if target is not None:
             head = self._rename(head, {index: target})
-        return f"{head}{on}{self.expression(table, body)}"
+        return f"{head}{on}{owner}{self.expression(table, columns)}"
 
     def _rewrite_fk(self, table: str, fk: ForeignKeyDiff) -> ForeignKeyDiff:
         other = bool(fk.source_referred_schema)  # la tabla de otro schema no se compara

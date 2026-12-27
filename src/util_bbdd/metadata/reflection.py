@@ -47,6 +47,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.util import warn
 
 from util_bbdd._core.exceptions import MetadataError, MetadataIntrospectionError
+from util_bbdd._core.names import by_any_case, named
 from util_bbdd.metadata.catalog_registry import CatalogDialectNotFoundError, get_catalog_dialect
 from util_bbdd.metadata.mariadb._show_create import (
     COLUMNS_SQL as _MY_COLUMNS_SQL,
@@ -795,8 +796,9 @@ def view_definitions(
         except SQLAlchemyError as exc:
             logger.warning("Lectura por lotes de las vistas fallida (%s); se leen una a una.", exc)
         else:
-            by_name = {v.name.casefold(): v.definition or "" for v in views}
-            return {name: by_name.get(name.casefold(), "") for name in names}
+            by_name = by_any_case(views, lambda view: view.name)
+            found = {name: named(by_name, name) for name in names}
+            return {name: (view.definition or "") if view else "" for name, view in found.items()}
     return {name: _view_definition(inspector, name, schema) for name in names}
 
 

@@ -159,7 +159,12 @@ def pair_by_name[T](
     target: dict[str, T] = {}
     for items, named in ((source_items, source), (target_items, target)):
         for item in items:
-            named.setdefault(key_fn(item), item)
+            name = key_fn(item)
+            if name in named:
+                logger.warning(
+                    "Dos objetos con el mismo nombre; solo se compara el primero: %s", name.partition("\x00")[0]
+                )
+            named.setdefault(name, item)
     groups: dict[str, tuple[list[str], list[str], list[str]]] = {}
     for name in dict.fromkeys((*source, *target)):
         exact, left, right = groups.setdefault(name.lower(), ([], [], []))

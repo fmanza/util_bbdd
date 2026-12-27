@@ -137,7 +137,8 @@ la lista) y con el cliente de cada motor: usa `GO` en SQL Server, `DELIMITER` en
 - **Otras mayúsculas en el destino** (10.8.0): las sentencias usan los nombres del destino (`"Clientes"`, no `clientes`), también en
   los `CHECK`, los índices y las claves foráneas. Dentro de las vistas y las rutinas no se cambian: revísalas si el destino
   distingue mayúsculas.
-- **Vistas eliminadas** (10.8.0): se borran antes que las tablas y columnas que usan. Las nuevas van después de las vistas que necesitan.
+- **Vistas eliminadas** (10.8.0): se borran antes que las tablas y columnas que usan. Excepción: si la usa una vista
+  modificada, se borra después de ella, al final; si además se elimina una tabla que usa, mueve su `DROP VIEW` a mano. Las nuevas van después de las vistas que necesitan.
 - **Dependencias**: si una vista, un índice o una columna calculada sin cambios usa una columna que cambia de tipo,
   PostgreSQL y SQL Server rechazan el cambio. Hay que quitarla antes y volver a crearla.
 - **Tablas y columnas eliminadas**: el script las borra con sus datos.

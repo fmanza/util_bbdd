@@ -17,7 +17,7 @@ from util_bbdd._core.exceptions import InvalidArgumentError
 from .._core.exceptions import DatabaseException
 from .._core.filenames import safe_file_stem, unique_file_stems
 from .._core.i18n import Translator
-from .._core.names import by_any_case, named
+from .._core.names import by_any_case
 from ..metadata.model import ForeignKeyMeta, Kind, SchemaSnapshot
 from ..metadata.table_filter import TableFilter
 from ..progress import ProgressReporter
@@ -328,11 +328,11 @@ class DatabaseRelationshipGraphBase:
             names = self._fk_table_names_by_context[context] = by_any_case(sorted(found), str)
         if table_name in names and names[table_name] == table_name:
             return table_name
-        other = named(names, table_name)
-        if other is None or table_name in self._get_all_table_names():
+        tables = self._get_all_table_names()
+        if table_name in tables:
             return table_name
-        same = {name for name in names.values() if name.lower() == other.lower()}
-        return other if len(same) == 1 else table_name
+        same = {name for name in (*names.values(), *tables) if name.lower() == table_name.lower()}
+        return same.pop() if len(same) == 1 else table_name
 
     def _traverse_levels(
         self,

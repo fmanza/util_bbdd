@@ -12,9 +12,22 @@ import pytest
 
 from sqlalchemy import Engine, Integer, Text, create_engine, inspect
 
-from util_bbdd.comparar import SchemaComparator, SchemaDiff, TargetName, ViewDiff
+from util_bbdd.comparar import (
+    ColumnDiff,
+    CommentDiff,
+    ForeignKeyDiff,
+    SchemaComparator,
+    SchemaDiff,
+    TableDiff,
+    TargetName,
+    ViewDiff,
+)
+from util_bbdd.comparar._indexes import index_info
+from util_bbdd.comparar._matching import pair_by_name
 from util_bbdd.comparar.reporters._sql_names import TargetNames
 from util_bbdd.comparar.reporters.sql_reporter import SqlDiffReporter
+from util_bbdd.metadata.model import IndexMeta, Kind, SchemaSnapshot, ViewMeta
+from util_bbdd.metadata.reflection import view_definitions
 
 
 def _inspector(
@@ -189,3 +202,86 @@ def test_views_are_dropped_before_the_tables(tmp_path: Path) -> None:
     )
     lines = _script(SchemaComparator().compare(inspect(source), inspect(target)), source, tmp_path / "g.sql")
     assert lines == ["DROP VIEW IF EXISTS v_vieja;", "DROP TABLE IF EXISTS vieja;"]
+
+
+# ─── Nombres que se parecen a otra cosa ──────────────────────────────────────
+
+
+def _names(*names: tuple[str, str, str, str]) -> TargetNames:
+    return TargetNames(tuple(TargetName(*name) for name in names), "postgresql", lambda name: f'"{name}"')
+
+
+def test_types_functions_and_the_table_are_not_columns() -> None:
+    names = _names(("COLUMN", "date", "Date", "t"), ("COLUMN", "lower", "Lower", "t"), ("TABLE", "t", "T", ""))
+    text = "date > '2020-01-01'::date AND CAST(x AS date) = date AND lower(lower) = t"
+    assert names.expression("t", text) == (
+        '"Date" > \'2020-01-01\'::date AND CAST(x AS date) = "Date" AND lower("Lower") = t'
+    )
+
+
+@pytest.mark.parametrize("using", ["", "USING btree "])
+def test_index_whose_table_is_named_like_one_of_its_columns(using: str) -> None:
+    names = _names(("TABLE", "total", "Total", ""), ("COLUMN", "total", "TOTAL", "total"))
+    index = names._index_definition("total", "ix", f"CREATE INDEX ix ON s.total {using}(total) WHERE (total > 0)")
+    assert index == f'CREATE INDEX ix ON s."Total" {using}("TOTAL") WHERE ("TOTAL" > 0)'
+
+
+def test_foreign_keys_of_two_tables_that_differ_only_in_case_are_both_dropped() -> None:
+    tables = tuple(
+        TableDiff(t, "modified", fk_diffs=(ForeignKeyDiff("fk_c", t, "removed", target_columns="c"),))
+        for t in ("Ventas", "ventas")
+    )
+    script = SqlDiffReporter("postgresql")._build_script(SchemaDiff("a", "b", table_diffs=tables))
+    assert script.count("DROP CONSTRAINT") == 2
+
+
+def test_index_columns_that_differ_only_in_case() -> None:
+    infos = [
+        index_info(
+            {"name": "ix", "column_names": [column]},
+            IndexMeta("t", "ix", (column,), False),
+            table="t",
+            columns=["Id", "id"],
+            engine="postgresql",
+            schema=None,
+            quote=str,
+        )
+        for column in ("Id", "id")
+    ]
+    assert [info.columns for info in infos] == ["Id", "id"]
+
+
+def test_each_view_has_its_own_definition_when_they_are_read_together() -> None:
+    views = (ViewMeta("Ventas", "SELECT 1"), ViewMeta("ventas", "SELECT 2"), ViewMeta("Otra", "SELECT 3"))
+    source = MagicMock()
+    source.snapshot.return_value = SchemaSnapshot("postgresql", "s", {Kind.VIEWS: views})
+    names = ["Ventas", "ventas", "otra"]
+    assert view_definitions(MagicMock(), "s", names, source=source) == {
+        "Ventas": "SELECT 1",
+        "ventas": "SELECT 2",
+        "otra": "SELECT 3",
+    }
+
+
+def test_a_column_named_like_a_view_does_not_make_a_cycle() -> None:
+    script = _views(
+        ViewDiff("a", "added", source_definition="SELECT x AS b FROM (public.b JOIN t ON t.i = b.i)"),
+        ViewDiff("b", "added", source_definition="SELECT a AS x FROM t"),
+    )
+    assert script == ["CREATE VIEW b", "CREATE VIEW a"]
+
+
+def test_comment_of_a_column_whose_twin_is_dropped() -> None:
+    diff = TableDiff(
+        "t",
+        "modified",
+        column_diffs=(ColumnDiff("NOTA", "existence", "missing", "text"),),
+        comment_diffs=(CommentDiff("t", "nota", "nuevo", ""),),
+    )
+    lines = SqlDiffReporter("postgresql")._build_script(SchemaDiff("a", "b", table_diffs=(diff,)))
+    assert "COMMENT ON COLUMN t.nota IS 'nuevo'" in lines
+
+
+def test_overloads_with_the_same_key_are_noted_in_the_log(caplog: pytest.LogCaptureFixture) -> None:
+    pair_by_name(["f(int)", "f(text)"], ["f(int)"], lambda _: "f")
+    assert "mismo nombre" in caplog.text

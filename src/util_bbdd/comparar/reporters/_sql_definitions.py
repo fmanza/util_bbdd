@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import re
 
+from graphlib import CycleError, TopologicalSorter
 from typing import TYPE_CHECKING, Literal
 
 from ._base import DdlNormalizer
@@ -42,6 +43,8 @@ def _or_alter(definition: str) -> str:
 
 _NAME = r"""(?:"[^"]*"|\[[^\]]*\]|`[^`]*`|[\w$#]++)"""
 _ANY_NAME: re.Pattern[str] = re.compile(_NAME)
+#: Lo que se lee tras ``FROM`` o ``JOIN``: seguro que es una tabla o una vista, no una columna o un alias.
+_READ: re.Pattern[str] = re.compile(rf"\b(?:FROM|JOIN)[\s(]+(?:ONLY\s+)?((?:{_NAME}\s*\.\s*)*{_NAME})", re.IGNORECASE)
 #: También los nombres sin paréntesis detrás: si no, las comillas de cierre de uno abrirían el siguiente.
 _CALL: re.Pattern[str] = re.compile(rf"({_NAME})\s*(\()?")
 #: Fuera de SQL Server y SQLite, los corchetes no citan nombres: ``ARRAY[f(x)]`` de PostgreSQL llama a ``f``.
@@ -60,6 +63,14 @@ def _calls(sql: str, engine: str) -> set[str]:
     if engine not in ("sqlserver", "sqlite"):  # también los dos si no se sabe el motor (``generic`` o un diff guardado)
         found += _CALL_NO_BRACKETS.findall(code)
     return {name.strip('"`[]').lower() for name, paren in found if paren}
+
+
+def _has_cycle(ids: Iterable[int], uses: dict[int, set[int]]) -> bool:
+    try:
+        TopologicalSorter({i: uses[i] for i in ids}).prepare()
+    except CycleError:
+        return True
+    return False
 
 
 class DefinitionSql:
@@ -118,12 +129,21 @@ class DefinitionSql:
     def _uses(self, views: Sequence[ViewDiff], text: Callable[[ViewDiff], str]) -> dict[int, set[int]]:
         """Por vista (``id``), las otras de ``views`` que nombra su definición, sin contar literales ni comentarios."""
         names = {vd.view_name.lower(): id(vd) for vd in views}
-        result: dict[int, set[int]] = {}
-        for vd in views:
-            code = DdlNormalizer.blank(text(vd), self._src.engine)
-            found = {name.strip('"`[]').lower() for name in _ANY_NAME.findall(code)}
-            result[id(vd)] = {names[name] for name in found & names.keys()} - {id(vd)}
-        return result
+
+        def uses(pick: Callable[[str], list[str]]) -> dict[int, set[int]]:
+            result: dict[int, set[int]] = {}
+            for vd in views:
+                code = DdlNormalizer.blank(text(vd), self._src.engine)
+                found = {name.strip('"`[]').lower() for name in pick(code)}
+                result[id(vd)] = {names[name] for name in found & names.keys()} - {id(vd)}
+            return result
+
+        named = uses(_ANY_NAME.findall)
+        ids = [id(vd) for vd in views]
+        if not _has_cycle(ids, named):
+            return named
+        # Entre vistas no hay ciclos: una columna o un alias se llama como otra vista. Cuenta solo lo que se lee seguro
+        return uses(lambda code: [_ANY_NAME.findall(read)[-1] for read in _READ.findall(code)])
 
     @staticmethod
     def _dependent_first(views: Sequence[ViewDiff], uses: dict[int, set[int]]) -> list[ViewDiff]:
