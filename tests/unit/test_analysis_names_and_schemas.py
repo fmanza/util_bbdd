@@ -159,3 +159,8 @@ def test_matplotlib_files_and_labels(tmp_path: Path, monkeypatch: pytest.MonkeyP
     assert len(set(files)) == 3
     drawn = labels[-1][("viajes", "users")]
     assert "origen → id" in drawn and "destino → id" in drawn
+
+
+def test_a_table_without_relations_asked_with_other_case_has_its_own_name() -> None:
+    graph = DatabaseRelationshipGraphBase(_Source(["Audit", "a", "b"], [_fk("a", "b")]))
+    assert list(graph.build_graph_document("AUDIT").nodes) == ["Audit"]

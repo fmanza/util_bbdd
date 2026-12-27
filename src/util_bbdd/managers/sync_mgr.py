@@ -189,8 +189,13 @@ class SyncDatabaseManager(SyncCatalogFacade, DatabaseManagerSharedMixin):
         except DriverError:
             self.logger.error("❌ Error en disponibilidad de driver")
             raise
-        except ConnectionError:
+        except ConnectionError as e:
             self.logger.error("❌ Error al conectar a la base de datos")
+            # En SQL Server, el pool ya envuelve el error del driver
+            if self.use_pool and type(e) is ConnectionError and e.__cause__ and _is_connection_failure(e.__cause__):
+                raise PoolOpeningError(
+                    e.message, db_type=self.db_type, details=e.details, **carried(e)
+                ) from e.__cause__
             raise
         except ValueError as e:
             self.logger.error(f"❌ Error de validación: {e}")

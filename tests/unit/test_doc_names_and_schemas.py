@@ -123,3 +123,11 @@ def test_a_ddl_that_fits_exactly_is_not_touched() -> None:
     generator = object.__new__(ExcelGenerator)
 
     assert generator._cell_ddl("v", "x" * 32_767) == "x" * 32_767
+
+
+def test_a_view_that_becomes_materialized_is_a_change() -> None:
+    from util_bbdd.doc.infrastructure.renderers.markdown._changes import _statuses
+
+    plain, materialized = {"v": {"hash": "x"}}, {"v": {"hash": "x", "materialized": True}}
+    assert _statuses(plain, materialized) == _statuses(materialized, plain) == [("v", "modified")]
+    assert _statuses(plain, {"v": {"hash": "x", "materialized": False}}) == []

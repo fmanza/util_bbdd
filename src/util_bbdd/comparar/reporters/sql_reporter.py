@@ -291,7 +291,7 @@ class SqlDiffReporter:
         return ordered
 
     def _drop_fk_sql(self, table: str, fk: ForeignKeyDiff) -> str:
-        self._dropped_fks.add((table.lower(), fk.fk_name.lower()))
+        self._dropped_fks.add((table, fk.fk_name))
         return self._sql.alter_table_sql(table, self._sql.drop_fk_clause(fk.fk_name))
 
     def _render_added_tables(self, tables: list[TableDiff]) -> list[str]:
@@ -378,7 +378,7 @@ class SqlDiffReporter:
         return lines
 
     def _has_fk_to_drop(self, table: str, fk: ForeignKeyDiff) -> bool:
-        return fk.status != "added" and (table.lower(), fk.fk_name.lower()) not in self._dropped_fks
+        return fk.status != "added" and (table, fk.fk_name) not in self._dropped_fks
 
     def _fk_uses_unread(self, table: str, fk: ForeignKeyDiff) -> bool:
         referred = (

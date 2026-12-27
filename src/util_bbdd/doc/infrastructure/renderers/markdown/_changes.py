@@ -334,7 +334,9 @@ def _statuses(before: dict[str, dict[str, Any]], after: dict[str, dict[str, Any]
             result.append((name, "added"))
         elif name not in after:
             result.append((name, "removed"))
-        elif before[name].get("hash") != after[name].get("hash"):
+        elif before[name].get("hash") != after[name].get("hash") or (
+            bool(before[name].get("materialized")) != bool(after[name].get("materialized"))
+        ):
             result.append((name, "modified"))
     return result
 

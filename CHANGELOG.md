@@ -90,7 +90,7 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
   leer.
 - **Script de `comparar` con otras mayúsculas en el destino**: usa los nombres del destino. Antes las sentencias fallaban o creaban una tabla
   repetida.
-- **Script de `comparar`, vistas eliminadas**: se borran antes que las tablas que usan, y las nuevas van en el orden que necesitan entre ellas.
+- **Script de `comparar`, vistas eliminadas**: se borran antes que las tablas que usan, salvo si las usa una vista modificada, y las nuevas van en el orden que necesitan entre ellas.
 - **Grafo de una tabla pedida con otras mayúsculas**: tiene también las relaciones entrantes.
 - **Grafos de un schema grande**: el número de niveles se calcula sin repetir las relaciones de todo el schema en cada tabla.
 - **Matplotlib, varias claves foráneas entre dos tablas**: salen todas las etiquetas. Antes solo la última.

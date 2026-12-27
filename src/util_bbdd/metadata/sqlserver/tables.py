@@ -76,8 +76,11 @@ def fetch_index_columns_for_schema_sql() -> str:
         "FROM sys.index_columns ic "
         "JOIN sys.tables tab ON tab.object_id = ic.object_id "
         "JOIN sys.columns col ON col.object_id = ic.object_id AND col.column_id = ic.column_id "
-        # La columna de partición que añade el motor no es clave ni INCLUDE; las de un columnstore son INCLUDE (10.8.0)
-        "WHERE tab.schema_id = SCHEMA_ID(:schema) AND (ic.key_ordinal > 0 OR ic.is_included_column = 1) "
+        "JOIN sys.indexes ind ON ind.object_id = ic.object_id AND ind.index_id = ic.index_id "
+        # La columna de partición que añade el motor no es clave ni INCLUDE; las de un columnstore son INCLUDE (10.8.0).
+        # La de un índice XML (3) o espacial (4) tampoco tiene posición
+        "WHERE tab.schema_id = SCHEMA_ID(:schema) "
+        "AND (ic.key_ordinal > 0 OR ic.is_included_column = 1 OR ind.type IN (3, 4)) "
         "ORDER BY tab.name, ic.index_id, ic.key_ordinal"
     )
 
