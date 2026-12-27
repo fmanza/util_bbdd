@@ -9,6 +9,34 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ### Cambios de comportamiento
 
+- **`migrate`, funciones de las vistas**: más vistas se copian sin reescribir, con el aviso `VIEW_NOT_REWRITTEN`, que dice qué función es.
+  Pasa con `ROUND` de un `FLOAT`, `SUBSTR` o `INSTR` con la posición en una columna, la longitud en bytes con SQL Server, una zona horaria
+  que no sea UTC con SQL Server, un `LIKE` de SQL Server con un conjunto (`'[0-9]%'`), las matrices de PostgreSQL y las funciones que no
+  existen en el destino (`LPAD` en SQL Server, `REGEXP_COUNT` en MySQL). Antes la vista fallaba al crearse o daba otros datos.
+- **`migrate`, planes guardados con `to_dict()`**: conservan sus vistas tal como las tradujo la versión que los creó. Vuelve a planificar.
+
+### Fixed
+
+- **`migrate`, funciones de las vistas**: varias daban otros datos en el destino sin avisar. Ahora dan lo mismo que en el origen:
+    - `AVG` de un entero, desde o hacia SQL Server, que ganaba o perdía los decimales;
+    - `GREATEST` y `LEAST` con algún `NULL`, y las concatenaciones con `NULL` desde o hacia Oracle;
+    - `LENGTH` de MySQL con acentos, `LEN` de SQL Server con espacios al final, y `ROUND(x, n, 1)` de SQL Server, que redondeaba en vez de
+      truncar;
+    - `LIKE 'a\_%'` de PostgreSQL y MySQL en SQL Server y Oracle, y `LIKE '%[_]%'` de SQL Server en los demás;
+    - `CAST(x AS CHAR)` de MySQL en PostgreSQL, que dejaba un solo carácter, y las longitudes y concatenaciones con un `CHAR(n)`;
+    - los textos con caracteres de otros alfabetos en SQL Server, y `STDDEV` de Oracle con una sola fila, que da 0;
+    - `SUBSTR`, `LEFT` y `RIGHT` con una posición o una longitud 0 o negativa, e `INSTR` de Oracle con cuatro argumentos.
+- **`migrate`, vistas con `BIT` o booleanos**: `flag = 1` e `ISNULL(flag, 0)` de SQL Server fallaban al crearse en PostgreSQL. También
+  `WHERE flag` y `bool_or` de PostgreSQL en SQL Server, y `SUM(a > 0)` y las columnas `BIT(1)` de MySQL en los demás.
+
+## [10.7.0] - 2026-12-27
+
+MINOR. Corrige el script y la comparación de `comparar`, las vistas y claves de `migrate`, y `bulk` y `dump` en Oracle. **Se recomienda
+actualizar, sobre todo si usas Oracle con tablas cuyas columnas solo difieren en mayúsculas**: la 10.6.0 podía guardar valores equivocados
+o borrar otra fila. Sin cambios en las firmas de la API.
+
+### Cambios de comportamiento
+
 - **`comparar` y las claves foráneas a otro schema**: una clave a `archivo.clientes` ya no es igual a otra a `clientes`. Pueden salir
   diferencias que antes no se veían.
 - **Script de `comparar` en SQL Server**: las vistas y rutinas modificadas usan `CREATE OR ALTER` (SQL Server 2016 SP1 o posterior) en
@@ -27,9 +55,6 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
   `VIEW_NOT_REWRITTEN` y el motivo. Antes se entregaba como reescrita aunque diera otros datos. Pasa con `ROWNUM` junto a agregados,
   `TOP n PERCENT`, `WITH TIES`, `CONVERT` con estilo, `TRY_CAST`, algunos decimales convertidos a texto y las demás funciones, conversiones y
   formatos de fecha que enumera la documentación de vistas. La vista copiada puede fallar al crearse: revisa esos avisos antes de ejecutar el plan.
-- **`migrate`, funciones de las vistas**: tampoco se reescribe una vista con `ROUND` de un `FLOAT`, `SUBSTR` o `INSTR` con la posición en una
-  columna, la longitud en bytes con SQL Server, una zona horaria que no sea UTC con SQL Server o una función que no existe en
-  el destino (`LPAD` en SQL Server, `REGEXP_COUNT` en MySQL). El aviso dice cuál es. Antes la vista fallaba al crearse o daba otros datos.
 - **`migrate`, claves**: la clave `UNIQUE` a la que apunta una clave foránea se crea dentro de su `CREATE TABLE`, no como índice.
 - **`migrate`, planes guardados con `to_dict()`**: vuelve a planificar. Un plan de una versión anterior con alguna de esas claves ya no se
   carga (`MigrationPlanValidationError`), y uno que sí se carga conserva sus vistas tal como las tradujo aquella versión.
@@ -45,6 +70,10 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **`BulkCrud` en Oracle con columnas que solo difieren en mayúsculas** (`"Foo"` y `FOO`): cada valor va a su columna. En la 10.6.0, el
+  UPDATE guardaba en las dos el valor de una, sin error; el INSERT también, en tablas con columnas LOB. Si las que difieren son de la
+  clave primaria, el DELETE podía borrar otra fila y `preview` contaba mal.
+  **Si has cargado, actualizado o borrado en una tabla así con la 10.6.0, revisa sus datos.**
 - **`comparar` cambiaba los textos que contienen el nombre del schema**: `DEFAULT 'dbo.example.com'` salía igual a `'example.com'`, y el
   script escribía `'example.com'`. Pasaba en los `DEFAULT`, `CHECK`, columnas calculadas e índices de todos los motores. En MySQL y MariaDB, el
   script podía cambiar el valor al modificar solo el comentario de la columna. **Si has aplicado un script a columnas con textos así,
@@ -52,8 +81,8 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 - **Script de `comparar` en SQL Server**: una columna calculada, un `DEFAULT` o un `CHECK` que llama a una función, y las vistas y funciones
   con `SCHEMABINDING`, ya se crean. Antes la sentencia fallaba cuando el objeto anterior ya se había eliminado.
 - **Script de `comparar` en Oracle**: al cambiar la expresión de una columna calculada, la columna conserva su tipo. Antes Oracle lo
-  volvía a calcular (`VARCHAR2(200)` podía pasar a `VARCHAR2(106)`). Un cambio de tipo ya se
-  aplica, si la expresión se puede escribir; antes daba ORA-54027.
+  volvía a calcular (`VARCHAR2(200)` podía pasar a `VARCHAR2(106)`). Un cambio de tipo ya se aplica, si la expresión se puede escribir;
+  antes daba ORA-54027.
 - **Script de `comparar` con MySQL**: las expresiones que llevan un texto ya no dan el error 1064.
 - **Script de `comparar` con una función nueva**: va antes de la tabla o la vista que la usa, con las otras funciones nuevas a las que
   llama. Antes iba al final, y el `CHECK` o la columna calculada se quitaba y no se podía volver a crear.
@@ -66,10 +95,6 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 - **`DEFAULT` con « on update » dentro de un texto**: ya no se corta.
 - **Textos que terminan en una barra invertida** (`'C:\'`): en SQL Server, Oracle, PostgreSQL y SQLite, un cambio de mayúsculas en el texto
   siguiente ya se detecta.
-- **`BulkCrud` en Oracle con columnas que solo difieren en mayúsculas** (`"Foo"` y `FOO`): cada valor va a su columna. En la 10.6.0, el
-  UPDATE guardaba en las dos el valor de una, sin error; el INSERT también, en tablas con columnas LOB. Si las que difieren son de la
-  clave primaria, el DELETE podía borrar otra fila y `preview` contaba mal.
-  **Si has cargado, actualizado o borrado en una tabla así con la 10.6.0, revisa sus datos.**
 - **`migrate` creaba vistas que devolvían otros datos sin avisar.** Si has migrado vistas con una versión anterior, compáralas con el
   origen, sobre todo si tienen:
     - sumas o restas de horas, minutos o segundos hacia Oracle, que se aplicaban como días;
@@ -80,17 +105,7 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
     - números y fechas concatenados con un texto hacia SQL Server, donde `+` los sumaba, o hacia y desde Oracle;
     - `to_char` de PostgreSQL, que podía escribir la máscara en lugar de la fecha;
     - `SELECT *` de SQL Server sobre una tabla con `hierarchyid` o un tipo propio, que perdía esas columnas;
-    - `NOT ILIKE` de PostgreSQL hacia SQL Server, que perdía el `NOT` y daba las filas contrarias;
-    - `AVG` de un entero, desde o hacia SQL Server, que ganaba o perdía los decimales;
-    - `GREATEST` y `LEAST` con algún `NULL`, y las concatenaciones con `NULL` desde o hacia Oracle;
-    - `LENGTH` de MySQL con acentos, `LEN` de SQL Server con espacios al final, y `ROUND(x, n, 1)` de SQL Server, que redondeaba en vez de
-      truncar;
-    - `LIKE 'a\_%'` de PostgreSQL y MySQL en SQL Server y Oracle, y `LIKE '%[_]%'` de SQL Server en los demás;
-    - `CAST(x AS CHAR)` de MySQL en PostgreSQL, que dejaba un solo carácter, y las longitudes y concatenaciones con un `CHAR(n)`;
-    - los textos con caracteres de otros alfabetos en SQL Server, y `STDDEV` de Oracle con una sola fila, que da 0;
-    - `SUBSTR`, `LEFT` y `RIGHT` con una posición o una longitud 0 o negativa, e `INSTR` de Oracle con cuatro argumentos.
-- **`migrate`, vistas con `BIT` o booleanos**: `flag = 1` e `ISNULL(flag, 0)` de SQL Server fallaban al crearse en PostgreSQL. También
-  `WHERE flag` y `bool_or` de PostgreSQL en SQL Server, y `SUM(a > 0)` y las columnas `BIT(1)` de MySQL en los demás.
+    - `NOT ILIKE` de PostgreSQL hacia SQL Server, que perdía el `NOT` y daba las filas contrarias.
 - **`migrate`, vistas con una CTE recursiva**: las de SQL Server y Oracle fallaban al crearse en PostgreSQL, MySQL y MariaDB, que piden
   `RECURSIVE`, y todas en Oracle, que pide la lista de columnas. Con `UNION` sin `ALL` hacia Oracle o SQL Server, o con `SEARCH` o
   `CYCLE`, quedan sin reescribir.

@@ -174,6 +174,11 @@
 │    ├── transformers/               # 12 transformers (origen×destino): identificadores, defaults; tipo con v1
 │    ├── _types/                     # Motor de tipos v2 (TY-11, por defecto desde 9.3.0): readers/ → CanonicalType → writers/
 │    ├── emitters/                   # OracleDDLEmitter, MariaDBDDLEmitter, PostgreSQLDDLEmitter, SQLServerDDLEmitter
+│    │   └── _inline_keys.py         # Claves UNIQUE que van dentro del CREATE TABLE y orden de las columnas de una FK (10.7.0)
+│    ├── views/                      # Traducción de vistas con sqlglot
+│    │   ├── _nodes.py               # Tipos de los nodos y NotTranslatable: la vista queda sin reescribir (10.7.0)
+│    │   ├── _dates.py               # Aritmética de fechas con el resultado del motor origen (10.7.0)
+│    │   └── _fidelity.py            # Lo que sqlglot genera sin error y da otro resultado (10.7.0)
 │    ├── _compat/                    # identifier_rules, type_choices… (los 12 type_map_*.py de v1 se retiraron en R-5, 9.4.0)
 │    ├── charset.py                  # DEFAULT_COLLATION = utf8mb4_uca1400_ai_ci (MariaDB ≥10.10)
 │    └── reporters/                  # format_plan_markdown, format_plan_text (con rutinas y body), write_plan_excel
