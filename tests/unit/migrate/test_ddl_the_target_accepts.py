@@ -300,6 +300,12 @@ def test_order_by_with_an_expression_uses_the_column_and_not_the_new_name(target
     assert "C1" in order and "UPPER(X" not in order and 'UPPER("X' not in order, sql
 
 
+def test_order_by_an_expression_of_sql_server_is_about_the_column_and_not_the_alias() -> None:
+    query = "SELECT TOP 5 -C1 AS C1 FROM T ORDER BY 1 + C1"
+    sql = _view_plan("sqlserver", "postgresql", "int", query, ("X",)).views[0].query
+    assert "-" not in sql[sql.index("ORDER BY") :] and "C1" in sql[sql.index("ORDER BY") :], sql
+
+
 def test_order_by_the_plain_column_uses_the_new_name() -> None:
     sql = _view_plan("oracle", "postgresql", "INT", "SELECT C1 FROM T ORDER BY C1", ("X",)).views[0].query or ""
     assert sql.rstrip().endswith(('ORDER BY "X"', "ORDER BY X")), sql

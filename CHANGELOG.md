@@ -49,7 +49,7 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
   que no sea UTC con SQL Server, un `LIKE` de SQL Server con un conjunto (`'[0-9]%'`), las matrices de PostgreSQL y las funciones que no
   existen en el destino (`LPAD` en SQL Server, `REGEXP_COUNT` en MySQL). Antes la vista fallaba al crearse o daba otros datos.
 - **`migrate`, decimales por encima del máximo del destino**: se ajustan, conservando primero las cifras enteras, con un aviso. `DECIMAL(65,30)`
-  de MySQL pasa a `NUMBER(38,3)` en Oracle. Antes la tabla fallaba al crearse. Para otro reparto, usa `column_overrides`.
+  de MySQL pasa a `NUMBER(38,3)` en Oracle. Antes la tabla fallaba al crearse. Para otro reparto, cambia el tipo en el script.
 - **`migrate`, claves foráneas con el mismo nombre en dos tablas**: fuera de PostgreSQL, la segunda pasa a llamarse `<tabla>_<nombre>`, con el
   aviso `FK_RENAMED`. Antes fallaba al crearse.
 - **`migrate`, `DEFAULT` con la hora actual en una columna `DATE`**: `TRUNC(SYSDATE)` en Oracle, que guardaba también la hora, y `(CURRENT_DATE)`

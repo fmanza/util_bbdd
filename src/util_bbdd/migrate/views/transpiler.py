@@ -297,6 +297,9 @@ def _apply_header_columns(tree: exp.Expr, view: CanonicalView, source_engine: st
         name, base = renamed[fold(column.name)]
         if isinstance(column.parent, exp.Ordered) or select is not tree:
             column.set("this", exp.to_identifier(name, quoted=True))
+        elif source_engine in ("postgresql", "sqlserver"):  # en ellos es la columna de la tabla, no el alias
+            same = (c for c in base.find_all(exp.Column) if fold(c.name) == fold(column.name))
+            column.replace(next(same, column).copy())
         else:
             column.replace(exp.paren(base.copy()) if isinstance(base, (exp.Binary, exp.Unary)) else base.copy())
     return True

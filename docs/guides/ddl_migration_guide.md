@@ -264,8 +264,8 @@ planner = MigrationPlanner("mariadb", "oracle", column_overrides={"PEDIDOS.BAJA"
   `RAW`, y `BIT VARYING` iba a `VARBINARY` en SQL Server y MariaDB. El volcado de esos casos fallaba.
   Hacia Oracle, `BIT(1)` admite otro tipo con `type_overrides` o `column_overrides` (elecciones de tipo, 9.3.0).
 - **Decimales por encima del máximo del destino (10.8.0)**: se ajustan con un aviso `WARNING`, conservando primero las cifras
-  enteras. `DECIMAL(65,30)` de MySQL pasa a `NUMBER(38,3)` en Oracle. Para repartir las cifras de otra forma, usa
-  `column_overrides`.
+  enteras. `DECIMAL(65,30)` de MySQL pasa a `NUMBER(38,3)` en Oracle. Para repartir las cifras de otra forma, cambia el tipo en
+  el script.
 
   | Destino | Cifras en total | Decimales |
   |---|---|---|
