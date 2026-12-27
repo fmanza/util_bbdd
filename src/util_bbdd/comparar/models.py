@@ -178,6 +178,16 @@ class RoutineDiff:
     status: Literal["added", "removed", "modified"]
     source_definition: str = ""
     target_definition: str = ""
+    #: Argumentos de una sobrecarga de PostgreSQL, tal como los escribe el servidor; ``routine_name`` los lleva detrás,
+    #: entre paréntesis. ``None``: ``routine_name`` es solo el nombre, aunque tenga paréntesis (11.0.2).
+    overload_arguments: str | None = None
+
+    @property
+    def base_name(self) -> str:
+        """Nombre de la rutina en el catálogo, sin los argumentos de la sobrecarga (11.0.2)."""
+        if self.overload_arguments is None:
+            return self.routine_name
+        return self.routine_name.removesuffix(f"({self.overload_arguments})")
 
 
 @dataclass(frozen=True)

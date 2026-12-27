@@ -70,7 +70,7 @@ sequenceDiagram
 
 - En cargas pequeñas el coste de lanzar hilos y conexiones no compensa; la ganancia depende del motor (ver [benchmarks](../guides/benchmarks.md#carga-paralela-por-particiones))
 - No apto para datos con solapamiento de PK entre particiones
-- Reintento automático solo ante errores transitorios (`RetryOptions.max_retries`, por defecto 0): desconexiones, deadlocks y timeouts; los errores de datos o de permisos no se reintentan. `update` y `delete` reintentan al menos 2 veces aunque sea 0 (son idempotentes por PK). Con commits periódicos (`commit_every_n_chunks`) el reintento continúa tras las filas ya confirmadas, sin duplicarlas
+- Reintento automático solo ante errores transitorios (`RetryOptions.max_retries`, por defecto 0): desconexiones, deadlocks y timeouts; los errores de datos o de permisos no se reintentan. `update` y `delete` reintentan al menos 2 veces aunque sea 0 (son idempotentes por PK). Con commits periódicos (`commit_every_n_chunks`) el reintento continúa tras las filas ya confirmadas, sin duplicarlas. Una inserción no se reintenta si la conexión se pierde durante el COMMIT: puede estar guardada, y el error lo dice (11.0.2)
 - `update` y `delete` siguen las mismas reglas que la carga (particiones disjuntas por PK); `ParallelOptions.disable_constraints` solo afecta a `load`
 - No garantiza atomicidad global: un volcado interrumpido deja datos parcialmente cargados
 
@@ -170,6 +170,7 @@ Derivados de los tests de la carga paralela.
 | AC-05 | Un error transitorio (timeout) y `RetryOptions(max_retries=N)` | Se carga la partición | Se reintenta hasta N veces; si un reintento funciona, la partición termina sin error |
 | AC-06 | Un error permanente (p. ej. de integridad) con reintentos configurados | Se carga la partición | No se reintenta y el error queda en el resultado de la partición |
 | AC-07 | Un intervalo de claves y N particiones | Se generan los rangos con `RangePartitioner` | Los rangos son contiguos, sin solaparse, y cubren desde el mínimo hasta el máximo |
+| AC-08 | La conexión se pierde durante el COMMIT de una inserción, con reintentos configurados | Se carga la partición | No se reintenta y el error dice que el resultado es incierto |
 
 ## 5. Glosario y Términos
 

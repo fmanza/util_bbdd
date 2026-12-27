@@ -203,10 +203,14 @@ def escape_markdown_table_cell(value: str) -> str:
 
     5.3.0: también ``&``, ``<`` y ``>`` como entidades; el HTML de un comentario llegaba tal cual a la vista previa o
     al sitio que publica el informe.
+
+    11.0.2: también ``{`` y ``}``, como en ``doc``: la extensión ``attr_list`` convierte ``{onmouseover=…}`` en un
+    atributo de la celda.
     """
     if not value:
         return value
     escaped = escape_html(value).replace("\\", "\\\\").replace("|", "\\|").replace("`", "\\`")
+    escaped = escaped.replace("{", "&#123;").replace("}", "&#125;")
     return escaped.replace("\r\n", " ").replace("\n", " ").replace("\r", " ")
 
 

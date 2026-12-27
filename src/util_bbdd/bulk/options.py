@@ -230,6 +230,8 @@ class RetryOptions:
             ``min(máximo, base · 2**(intento − 1))``. ``(0, 0)`` reintenta sin esperar.
         retry_on: Criterio propio de reintento (recibe la excepción). ``None``: ``is_retriable``.
 
+    Un INSERT no se reintenta si se pierde la conexión durante el COMMIT: puede estar guardado (11.0.2).
+
     Raises:
         ValueError: Si ``max_retries`` no es un entero ≥ 0 o ``backoff`` no son dos números finitos ≥ 0.
     """

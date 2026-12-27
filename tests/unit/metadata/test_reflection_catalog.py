@@ -108,8 +108,15 @@ def test_comparator_routines_postgresql_overloads_carry_signature(monkeypatch: p
             "type": "FUNCTION",
             "definition": "CREATE FUNCTION f(a integer)",
             "signature": "f(a integer)",
+            "overload_arguments": "a integer",
         },
-        {"name": "f(a text)", "type": "FUNCTION", "definition": "CREATE FUNCTION f(a text)", "signature": "f(a text)"},
+        {
+            "name": "f(a text)",
+            "type": "FUNCTION",
+            "definition": "CREATE FUNCTION f(a text)",
+            "signature": "f(a text)",
+            "overload_arguments": "a text",
+        },
         {"name": "p", "type": "PROCEDURE", "definition": "", "signature": "p()"},
     ]
 

@@ -22,6 +22,7 @@ if TYPE_CHECKING:
     from util_bbdd.comparar.models import (
         ConstraintDiff,
         IndexDiff,
+        RoutineDiff,
     )
 
 #: Nombres de restricción que pone el motor (Oracle, SQL Server): no se reutilizan en otro schema.
@@ -415,10 +416,14 @@ class SqlSyntax:
             return ["GO", definition, "GO"]
         return [f"{definition};"]
 
-    def quote_routine(self, name: str) -> str:
-        """Nombre de rutina citado; en las sobrecargas de PostgreSQL (``f(integer)``), sin citar los argumentos."""
-        base, paren, arguments = name.partition("(")
-        return f"{self.quote(base)}{paren}{arguments}" if self.dialect == "postgresql" else self.quote(name)
+    def quote_routine(self, routine: RoutineDiff) -> str:
+        """Nombre de rutina citado; en las sobrecargas de PostgreSQL, seguido de sus argumentos sin citar.
+
+        Los argumentos llegan aparte: el nombre es texto libre y puede contener paréntesis (11.0.2).
+        """
+        if self.dialect == "postgresql" and routine.overload_arguments is not None:
+            return f"{self.quote(routine.base_name)}({routine.overload_arguments})"
+        return self.quote(routine.routine_name)
 
     # ------------------------------------------------------------------
     # Helpers de dialecto

@@ -22,6 +22,7 @@ from util_bbdd._core.exceptions import OperationCancelledError
 from util_bbdd._core.validation import validate_chunk_size
 
 from .._support.rejects import Isolator
+from .._support.retry import commit, transaction
 from .._support.sql_helpers import SqlColumns
 from ._driver_quirks import _driver_decimal_context, _pymssql_plain_decimals, _register_fast_executemany
 from .delete_strategies import DeleteExecutionStrategyProtocol, DeleteStrategyResolver
@@ -78,7 +79,7 @@ def _commit_periodico(connection: Any, commit_hook: Callable[[Any], None] | None
         if commit_hook is not None:
             commit_hook(connection)
         else:
-            connection.commit()
+            commit(connection)
     except Exception as exc:
         exc.add_note(_COMMIT_FAILURE_NOTE)
         raise
@@ -201,11 +202,11 @@ class BatchStatementExecutor:
                 except BaseException:
                     self.cadence.discard_pending()  # lo pendiente se deshace con la conexión
                     raise
-                connection.commit()
+                commit(connection)
                 self.cadence.confirm()
         else:
             try:
-                with self._engine.begin() as connection:
+                with transaction(self._engine) as connection:
                     work(connection)
             except BaseException:
                 self.cadence.discard_pending()  # G37: el rollback deshace las filas anotadas
@@ -314,11 +315,11 @@ class DeleteBatchExecutor:
                 except BaseException:
                     self.session.rows.discard()  # lo pendiente se deshace con la conexión
                     raise
-                connection.commit()
+                commit(connection)
                 self.session.rows.confirm()
             return
         try:
-            with self._engine.begin() as connection:
+            with transaction(self._engine) as connection:
                 self._execute_on_connection(connection, table=table, df=df, pk_cols=pk_cols, **position)
         except BaseException:
             self.session.rows.discard()  # G37: el rollback deshace las filas anotadas

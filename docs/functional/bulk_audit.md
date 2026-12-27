@@ -92,4 +92,4 @@ Derivados de los tests de la auditoría de operaciones masivas.
 | `audit_failures` | Número de registros de auditoría que no se pudieron escribir en el CSV (con `audit.strict=False`) |
 | `audited_rows` | Filas que constan en el CSV de auditoría |
 | `unaudited_committed_rows` | Filas confirmadas en la base de datos por commits periódicos que no constan en el CSV porque la carga falló a mitad de una operación |
-| `audit_uncommitted_records` | Registros escritos en el CSV antes de un commit que falló (solo con `audit.strict=True`): el CSV los tiene, la base de datos no |
+| `audit_uncommitted_records` | Registros escritos en el CSV antes de un commit que falló (solo con `audit.strict=True`): el CSV los tiene, la base de datos puede que no |
