@@ -240,12 +240,15 @@ def _multi(inspector: Inspector, method: str, schema: str | None, names: Sequenc
 
 #: Filtro de ``OracleDialect._column_query``, con el alias o el nombre de ``ALL_TAB_COLS``
 _ORACLE_NOT_HIDDEN = re.compile(r"((?:[\w\"]+\.)*)hidden_column = (:\w+)", re.IGNORECASE)
+_ORACLE_COLUMN_ORDER = re.compile(r"((?:[\w\"]+\.)*)column_id\s*\Z", re.IGNORECASE)
 
 
 def _with_invisible(
     _conn: Any, _cursor: Any, statement: str, parameters: Any, _context: Any, _executemany: bool
 ) -> tuple[str, Any]:
-    return _ORACLE_NOT_HIDDEN.sub(r"(\g<0> OR \1user_generated = 'YES')", statement), parameters
+    widened, found = _ORACLE_NOT_HIDDEN.subn(r"(\g<0> OR \1user_generated = 'YES')", statement)
+    # Las ocultas no tienen ``column_id``: sin esto, entre ellas llegaban en cualquier orden
+    return (_ORACLE_COLUMN_ORDER.sub(r"\g<0>, \1internal_column_id", widened) if found else statement), parameters
 
 
 @contextmanager

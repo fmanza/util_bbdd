@@ -20,7 +20,7 @@ from sqlalchemy import Engine, create_engine, inspect
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import SQLAlchemyError
 
-from util_bbdd import BulkCrud, DumpOrchestrator
+from util_bbdd import BulkCrud, DumpOrchestrator, MigrationPlanner
 from util_bbdd.dump import DumpConfig
 from util_bbdd.metadata import CatalogSource, Kind
 from util_bbdd.metadata.reflection import prefetch_table_metadata
@@ -182,11 +182,15 @@ def test_oracle_invisible_columns_are_read_and_copied() -> None:
             meta = prefetch_table_metadata(inspect(source), None, ["t"], kinds=["columns"])
             assert [c["name"] for c in meta.get("columns", "t")] == ["id", "n", "oculta", "doble"]
 
+            plan = MigrationPlanner("oracle", "postgresql").plan(CatalogSource.from_engine(source), users[0])
+            ddl = plan.emit_ddl().lower()
+            assert "oculta varchar" in ddl.replace('"', "") and "invisible" not in ddl  # migrate la crea visible
+
             crud = BulkCrud(source)
             crud.bulk_insert_from_df(pd.DataFrame({"id": [1], "n": [2]}), "t")  # sin exigir la oculta
             crud.bulk_insert_from_df(pd.DataFrame({"id": [2], "n": [3], "oculta": ["x"]}), "t")
             result = DumpOrchestrator(DumpConfig(source_engine=source, target_engine=target, tables=["t"])).run()
-            assert result.success, result.errors
+            assert [(table.status, table.error_msg) for table in result.table_results] == [("success", "")]
             with target.connect() as conn:
                 rows = conn.exec_driver_sql("SELECT id, n, oculta, doble FROM t ORDER BY id").all()
             assert [tuple(row) for row in rows] == [(1, 2, None, 4), (2, 3, "x", 6)]

@@ -83,6 +83,7 @@ def test_oracle_reflection_filter_includes_invisible_columns() -> None:
     sql = str(dialect._column_query("S").compile(dialect=dialect))
     changed, parameters = _with_invisible(None, None, sql, {"a": 1}, None, False)
     assert "(a_tab_cols.hidden_column = :hidden_column_1 OR a_tab_cols.user_generated = 'YES')" in changed
+    assert changed.endswith("a_tab_cols.column_id, a_tab_cols.internal_column_id")  # orden fijo entre las ocultas
     assert parameters == {"a": 1}
 
 
