@@ -5,6 +5,24 @@ Todos los cambios notables en este proyecto se documentan en este archivo.
 El formato está basado en [Keep a Changelog](https://keepachangelog.com/),
 y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
+## [11.0.1] - 2026-12-27
+
+PATCH. Cuatro correcciones, sin cambios incompatibles: cancelar una consulta async de SQL Server ya no cierra el proceso y MariaDB no repite una
+escritura que no se puede deshacer.
+
+### Fixed
+
+- SQL Server async: cancelar una consulta en curso, o agotar su plazo, podía cerrar el proceso de Python por una violación de acceso, también con el
+  Engine. Ahora la consulta se detiene en el servidor y la conexión se puede seguir usando. Las operaciones simultáneas sobre una misma
+  conexión van de una en una.
+- MariaDB sync: un `INSERT … RETURNING` cuyas filas no se pueden decodificar se ejecutaba dos veces dentro de una transacción del usuario, con
+  autocommit y en tablas MyISAM. Ahora da `DatabaseOperationError` tras la primera, también con `CALL`. Las lecturas se siguen repitiendo.
+- `dump` hacia MariaDB y MySQL: una conexión del mismo Engine que otro hilo sacaba durante el volcado y devolvía después se quedaba con
+  `FOREIGN_KEY_CHECKS = 0` y aceptaba filas huérfanas. Ahora vuelve a comprobar las claves al devolverla.
+- `SQLAlchemyEngineFactory`, `AsyncSQLAlchemyEngineFactory`, `ConnectionFactory` y `PoolFactory`: el `ConnectionError` de un parámetro no
+  válido lleva su código y sus datos (`CONNECTION_PARAM_INVALID` con un `tls_mode` que el motor no admite). Antes, `CONNECTION_ERROR`. La
+  clase no cambia, y los managers ya lo daban bien.
+
 ## [11.0.0] - 2026-12-27
 
 MAJOR. `execute_custom_*` y `execute_query_*` guardan lo que escriben, los Engine de SQLite comprueban las claves foráneas,

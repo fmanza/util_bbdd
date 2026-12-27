@@ -8,7 +8,7 @@ import logging
 from typing import Any
 
 from util_bbdd._core.async_cleanup import CLEANUP_TIMEOUT_SECONDS, run_to_completion
-from util_bbdd._core.exceptions import ConnectionError
+from util_bbdd._core.exceptions import ConnectionError, carried_argument
 
 from ...async_utils import maybe_await
 from .._pool_acquire import acquire_within
@@ -19,6 +19,7 @@ from ..close import (
     run_close_operation_async,
 )
 from ..params import ConnectionParamsManager
+from ._statement_turns import STATEMENT_TURNS
 from .async_connection_sqlserver import AsyncSQLServerConnection
 
 
@@ -58,6 +59,7 @@ class AsyncSQLServerPool:
                 maxsize=pool_size,
                 timeout=pool_config.connection.connect_timeout,  # el de login de pyodbc (10.2.0, CON-13)
                 pool_recycle=pool_config.pool_recycle,
+                executor=STATEMENT_TURNS,
                 after_created=AsyncSQLServerConnection.query_timeout_hook(sanitized_pool_params),
             )
             cls.logger.info("✅ Pool SQL Server async creado")
@@ -73,6 +75,7 @@ class AsyncSQLServerPool:
                 f"Error creando pool SQL Server async: {str(err)}",
                 db_type="sqlserver",
                 details=str(err),
+                **carried_argument(err),
             ) from err
 
     async def acquire(self) -> Any:

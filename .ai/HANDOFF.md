@@ -8,8 +8,8 @@ Estado de los dos proyectos al traspasarlos y qué queda pendiente. Detalle de c
 | | util_bbdd (librería) | util_bbdd_web (web) |
 |---|---|---|
 | Ruta local | `c:\Desarrollo\python\libs\util_bbdd` | `c:\Desarrollo\python\libs\util_bbdd_web` |
-| Última versión | **11.0.0** (2026-12-27): tag `v11.0.0`; release de GitHub con wheel, `.sha256` y ZIP de documentación | **3.19.0** (2026-12-27): tag `v3.19.0`; fija util_bbdd 10.8.0 |
-| Ramas | `main` y `develop` = 11.0.0 | `main` y `develop` = 3.19.0 |
+| Última versión | **11.0.1** (2026-12-27): tag `v11.0.1`; release de GitHub con wheel, `.sha256` y ZIP de documentación | **3.19.0** (2026-12-27): tag `v3.19.0`; fija util_bbdd 10.8.0 |
+| Ramas | `main` y `develop` = 11.0.1 | `main` y `develop` = 3.19.0 |
 | Trabajo a medias | Ninguno | Ninguno |
 
 **Despliegue local de la web** (equipo con el puerto 8080): 3.18.2 con `docker-compose.yml` del propio repositorio (`UBW_TAG=3.18.2` en `.env`,
@@ -41,7 +41,7 @@ hay que restaurar esa copia con la imagen 3.5.0; cambiar `UBW_TAG` no basta.
 | # | Qué | Repositorio | Estado | Dónde |
 |---|---|---|---|---|
 | 1 | Etiquetas antiguas: `v0.35.3`, `v1.2.0`, `v2.0.0` y `v2.1.0` solo están en local (sus commits sí están en `develop`) | librería | Decidido el 2026-12-24: se quedan en local, sin publicar. Subirlas de una en una crearía releases. La `v0.18.1` local ya coincide con la de GitHub (`3468c104`) | — |
-| 2 | Subir la web a la librería 11.0.0 | web | En preparación | `CHANGELOG.md`, sección 11.0.0 |
+| 2 | Subir la web a la librería 11.0.1 | web | En preparación | `CHANGELOG.md`, secciones 11.0.0 y 11.0.1 |
 | 3 | Retirar las comprobaciones propias de G106 a G108 | web | Sin empezar | `.ai/sessions/2026-12-25-huecos-web-g106-g108/TRACEABILITY.md` |
 
 **Límite conocido, sin trabajo previsto**: en Oracle RAC, si origen y destino entran por nodos distintos, la protección
@@ -54,6 +54,7 @@ DDL, documentación y comparación en Oracle 11 con la imagen `gvenzl/oracle-xe:
 
 **Cerrados desde el traspaso anterior**:
 
+- Cancelar en SQL Server async, `INSERT … RETURNING` repetido en MariaDB, claves foráneas tras `dump` y código de `tls_mode`: librería 11.0.1.
 - Escrituras de `execute_*`, claves de SQLite, ficheros TLS, huella de `dump` y `PoolOpeningError`: librería 11.0.0 (PR #90).
 - Catálogo, ejecutores y managers, cargas y volcados que fallan a medias, `comparar`, grafos, documentación, y tablas y vistas de `migrate`:
   librería 10.8.0 (PR #83 a #88).

@@ -6,7 +6,7 @@ import logging
 
 from typing import Any
 
-from util_bbdd._core.exceptions import ConnectionError
+from util_bbdd._core.exceptions import ConnectionError, carried_argument
 
 from .._aiomysql import build_aiomysql_connect_kwargs, open_within_connect_timeout
 from ..params import ConnectionParamsManager
@@ -55,4 +55,5 @@ class AsyncMySQLConnection:
                 f"Error conectando a MySQL async: {str(err)}",
                 db_type="mysql",
                 details=str(err),
+                **carried_argument(err),
             ) from err

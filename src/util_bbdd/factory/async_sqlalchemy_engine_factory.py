@@ -11,7 +11,7 @@ if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncEngine
 
 from .._core.async_cleanup import run_to_completion
-from .._core.exceptions import ConnectionError, ValidationError
+from .._core.exceptions import ConnectionError, ValidationError, carried_argument
 from ._pool_policy import enforce_sqlite_foreign_keys, engine_pool_kwargs, sqlite_connect_args
 from ._url import get_test_query, render_url, sanitize_conn_str, server_url, sqlite_url
 
@@ -176,6 +176,7 @@ class AsyncSQLAlchemyEngineFactory:
                 f"Error creando AsyncEngine de SQLAlchemy: {str(err)}",
                 db_type=normalized_type,
                 details=str(err),
+                **carried_argument(err),
             ) from err
 
     @staticmethod

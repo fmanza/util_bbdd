@@ -6,7 +6,7 @@ import logging
 
 from typing import Any
 
-from util_bbdd._core.exceptions import ConnectionError
+from util_bbdd._core.exceptions import ConnectionError, carried_argument
 
 from ..params import ConnectionParamsManager
 from ._server_settings import asyncpg_connect_timeout, asyncpg_ssl, build_server_settings
@@ -72,4 +72,5 @@ class AsyncPostgreSQLConnection:
                 f"Error conectando a PostgreSQL async: {str(err)}",
                 db_type="postgresql",
                 details=str(err),
+                **carried_argument(err),
             ) from err

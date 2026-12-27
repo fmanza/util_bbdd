@@ -21,7 +21,12 @@ from util_bbdd._core.exceptions import InvalidArgumentError
 
 from .._core.exceptions import DatabaseException, MetadataError
 from ..async_utils import maybe_await
-from ..executors._transaction import driver_root as _driver_root, in_transaction as _in_transaction, is_aborted
+from ..executors._transaction import (
+    close_async_cursor,
+    driver_root as _driver_root,
+    in_transaction as _in_transaction,
+    is_aborted,
+)
 from ..metadata._adaptive_executor import AdaptiveCatalogExecutor, inject_convert, select_strategy
 from ..metadata._charset_detection import CharsetDiagnosis, adiagnose
 from ..metadata._paramstyle import ParamStyle, to_driver
@@ -407,7 +412,7 @@ class AsyncManagerCatalogExecutor:
                     rows = await maybe_await(cursor.fetchall())
                     result = [tuple([await _amaterialize(v) for v in row]) for row in rows]
                 finally:
-                    await maybe_await(cursor.close())
+                    await close_async_cursor(connection, cursor)
                 if idle_before:  # H1, ver ManagerCatalogExecutor.fetch_all
                     await _arollback(connection)
                 return result

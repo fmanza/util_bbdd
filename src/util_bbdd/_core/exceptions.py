@@ -112,6 +112,15 @@ def carried(error: BaseException) -> dict[str, Any]:
     return {}
 
 
+def carried_argument(error: BaseException) -> dict[str, Any]:
+    """Como :func:`carried`, solo si ``error`` es un argumento no válido.
+
+    Al conectar, cualquier fallo se envuelve en :class:`ConnectionError`: así se distingue un parámetro incorrecto, que
+    no se arregla reintentando.
+    """
+    return carried(error) if isinstance(error, InvalidArgumentError) else {}
+
+
 # ============================================================================
 # Categoría 1: Errores de Conexión y Pool
 # ============================================================================

@@ -4,7 +4,7 @@ import logging
 
 from typing import Any
 
-from util_bbdd._core.exceptions import ConnectionError
+from util_bbdd._core.exceptions import ConnectionError, carried_argument
 
 from ..params import ConnectionParamsManager
 from ._libpq import to_libpq_params
@@ -53,5 +53,5 @@ class PostgreSQLConnection:
         except Exception as e:
             PostgreSQLConnection.logger.exception(f"❌ Error conectando a PostgreSQL: {e}")
             raise ConnectionError(
-                f"Error conectando a PostgreSQL: {str(e)}", db_type="postgresql", details=str(e)
+                f"Error conectando a PostgreSQL: {str(e)}", db_type="postgresql", details=str(e), **carried_argument(e)
             ) from e

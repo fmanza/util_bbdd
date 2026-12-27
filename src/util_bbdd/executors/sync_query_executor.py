@@ -256,6 +256,10 @@ class SyncQueryExecutor(QueryExecutorSharedMixin):
         max_rows: int | None = None,
         call: CallTransaction | None = None,
     ) -> RowOrNone | Rows:
+        """Lee las filas; en MariaDB, si no se pueden decodificar, repite ``sql`` con un cursor binario.
+
+        ``call``: transacción de la llamada, para no repetir una escritura. ``None`` si ``sql`` no puede escribir.
+        """
         try:
             if expect_one:
                 raw_one = cursor.fetchone()
@@ -270,11 +274,16 @@ class SyncQueryExecutor(QueryExecutorSharedMixin):
                 raise
             if not self._is_decode_error(err):
                 raise
+            if call is not None and not call.undo_to_repeat(conn, sql):
+                raise DatabaseOperationError(
+                    "las filas que devuelve la sentencia no se pueden decodificar. Ya se ha ejecutado, y repetirla para "
+                    "leerlas escribiría dos veces: comprueba sus cambios antes de volver a lanzarla",
+                    "FETCH",
+                    db_type="mariadb",
+                ) from err
             self.logger.warning(
                 "Error de decodificación en fetch para MariaDB. Activando ruta de seguridad con cursor binario."
             )
-            if call is not None and call.owned:
-                conn.rollback()  # la sentencia se va a repetir: un INSERT … RETURNING quedaría guardado dos veces
             return self._retry_fetch_with_binary_cursor(
                 conn=conn,
                 sql=sql,
@@ -471,7 +480,7 @@ class SyncQueryExecutor(QueryExecutorSharedMixin):
                     deadline=deadline,
                     timeout_msg=timeout_msg,
                     max_rows=max_rows,
-                    call=call,
+                    call=None if read_only else call,  # con ``read_only`` no puede escribir
                 )
             result_rows: int = self._calculate_result_rows(result, expect_one)
             self._raise_if_timed_out(deadline, timeout_msg)

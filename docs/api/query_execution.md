@@ -146,8 +146,13 @@ Casos que conviene conocer:
 - **El plazo no cuenta durante la confirmación.** Si se cancela una llamada async mientras confirma, se espera a que termine (10 segundos como
   máximo): los cambios pueden quedar guardados.
 - **`SELECT … FOR UPDATE` y `SET LOCAL`** solo duran lo que dura la llamada, salvo dentro de una transacción tuya.
+- **MariaDB en sync, filas que no se pueden decodificar**: la consulta se repite para leerlas como bytes. Una escritura (`INSERT … RETURNING`)
+  solo se repite si la primera se puede deshacer; en una transacción tuya, con autocommit, en tablas MyISAM o con `CALL`, da
+  `DatabaseOperationError`. En ese caso ya se ha ejecutado una vez: comprueba sus cambios antes de volver a lanzarla.
 - **MySQL, y MariaDB en async**: el driver no ve como pendiente una escritura tuya que devuelve filas (`INSERT … RETURNING`) hecha con el
   cursor nativo. La llamada siguiente en esa conexión la confirma o la deshace. Abre la transacción con `BEGIN`.
+- **SQL Server en async**: cancelar una consulta, o agotar su plazo, la detiene en el servidor. Si este no responde, la cancelación puede tardar
+  unos 30 segundos y esa conexión no vuelve al pool.
 - **SQLite** confirma cada sentencia por su cuenta: en async, cancelar una escritura no garantiza que no se guarde.
 - **`BEGIN` tras un comentario anidado** (`/* a /* b */ c */ BEGIN`) no se reconoce como tuyo: escribe `BEGIN` solo.
 - **Varios hilos con una sola conexión** (`use_pool=False`): las llamadas van de una en una y cada una confirma lo suyo. Si un hilo abre una

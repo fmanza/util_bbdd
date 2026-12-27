@@ -5,7 +5,7 @@ import re
 
 from typing import Any
 
-from util_bbdd._core.exceptions import ConnectionError
+from util_bbdd._core.exceptions import ConnectionError, carried_argument
 
 from .._tls import unsupported_tls_mode
 from ..params import ConnectionParamsManager
@@ -91,7 +91,9 @@ class MariaDBConnection:
             raise ConnectionError("Módulo mariadb no disponible", db_type="mariadb", details=str(e)) from e
         except Exception as e:
             MariaDBConnection.logger.exception(f"❌ Error conectando a MariaDB: {e}")
-            raise ConnectionError(f"Error conectando a MariaDB: {str(e)}", db_type="mariadb", details=str(e)) from e
+            raise ConnectionError(
+                f"Error conectando a MariaDB: {str(e)}", db_type="mariadb", details=str(e), **carried_argument(e)
+            ) from e
 
     @staticmethod
     def _driver_params(conn_params: dict[str, Any], found_rows: bool) -> dict[str, Any]:

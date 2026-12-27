@@ -9,7 +9,9 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from sqlalchemy import Engine, create_engine
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.pool import QueuePool
 
 from util_bbdd._core.exceptions import DumpConstraintError
 from util_bbdd.dump._constraints import ConstraintManager, ConstraintResult
@@ -169,6 +171,7 @@ class TestConstraintManagerMariaDB:
     def test_disable_registers_checkout_and_checkin_without_dispose(self):
         engine = _make_engine("mariadb")
         with patch("util_bbdd.dump._constraints.event") as mock_event:
+            mock_event.contains.return_value = False
             mgr = ConstraintManager(engine)
             mgr.disable_all(tables=[])
             # Se registran listeners checkout (FK=0) y checkin (FK=1)
@@ -187,18 +190,20 @@ class TestConstraintManagerMariaDB:
             captured[event_name] = fn
 
         with patch("util_bbdd.dump._constraints.event") as mock_event:
+            mock_event.contains.return_value = False
             mock_event.listen.side_effect = _capture
             mgr = ConstraintManager(engine)
             mgr.disable_all(tables=[])
 
         dbapi_conn = MagicMock()
         cursor = dbapi_conn.cursor.return_value
-        captured["checkout"](dbapi_conn, MagicMock(), MagicMock())
+        record = MagicMock(info={})
+        captured["checkout"](dbapi_conn, record, MagicMock())
         cursor.execute.assert_called_with("SET SESSION FOREIGN_KEY_CHECKS = 0")
 
         dbapi_conn2 = MagicMock()
         cursor2 = dbapi_conn2.cursor.return_value
-        captured["checkin"](dbapi_conn2, MagicMock())
+        captured["checkin"](dbapi_conn2, record)
         cursor2.execute.assert_called_with("SET SESSION FOREIGN_KEY_CHECKS = 1")
 
     def test_listeners_ignore_invalidated_connection(self):
@@ -210,14 +215,52 @@ class TestConstraintManagerMariaDB:
             captured[event_name] = fn
 
         with patch("util_bbdd.dump._constraints.event") as mock_event:
+            mock_event.contains.return_value = False
             mock_event.listen.side_effect = _capture
             mgr = ConstraintManager(engine)
             mgr.disable_all(tables=[])
 
-        captured["checkin"](None, MagicMock())
-        captured["checkout"](None, MagicMock(), MagicMock())
+        record = MagicMock(info={})
+        captured["checkout"](None, record, MagicMock())
+        captured["checkin"](None, record)
 
-    def test_enable_removes_both_listeners_and_returns_unverified(self):
+    @staticmethod
+    def _pool_engine(monkeypatch: pytest.MonkeyPatch) -> tuple[Engine, dict[int, int]]:
+        """Engine con un pool de verdad y el valor de ``FOREIGN_KEY_CHECKS`` de cada conexión."""
+        engine = create_engine("sqlite://", poolclass=QueuePool, connect_args={"check_same_thread": False})
+        checks: dict[int, int] = {}
+        monkeypatch.setattr(
+            ConstraintManager, "_exec_session_var", staticmethod(lambda c, sql: checks.update({id(c): int(sql[-1])}))
+        )
+        monkeypatch.setattr(engine.dialect, "name", "mariadb")
+        return engine, checks
+
+    def test_connection_returned_after_the_dump_checks_fks_again(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Otro hilo saca una conexión durante el volcado y la devuelve cuando ya ha terminado."""
+        engine, checks = self._pool_engine(monkeypatch)
+        with ConstraintManager(engine, validate_fks_after=False) as mgr:
+            mgr.disable_all(tables=[])
+            other = engine.raw_connection()
+            assert list(checks.values()) == [0]
+        other.close()
+        assert list(checks.values()) == [1]
+
+        checks.clear()
+        engine.raw_connection().close()
+        assert checks == {}  # sin volcado no se toca la sesión
+        engine.dispose()
+
+    def test_repeated_dumps_share_the_checkin_listener(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        engine, checks = self._pool_engine(monkeypatch)
+        for _ in range(3):
+            with ConstraintManager(engine, validate_fks_after=False) as mgr:
+                mgr.disable_all(tables=[])
+                engine.raw_connection().close()
+        assert list(checks.values()) == [1]
+        assert len(list(engine.pool.dispatch.checkin)) == 1
+        engine.dispose()
+
+    def test_enable_removes_the_checkout_listener_and_returns_unverified(self):
         engine = _make_engine("mariadb")
 
         with patch("util_bbdd.dump._constraints.event") as mock_event:
@@ -225,7 +268,7 @@ class TestConstraintManagerMariaDB:
             mgr.disable_all(tables=[])
 
             results = mgr.enable_all()
-            assert mock_event.remove.call_count == 2
+            assert [call.args[1] for call in mock_event.remove.call_args_list] == ["checkout"]
             # No se cicla el pool al reactivar
             engine.dispose.assert_not_called()
 
