@@ -35,7 +35,8 @@ Cada generación Markdown escribe `docs/catalog.json`. Por defecto está activad
    - las tablas añaden `columns` (`name`, `ordinal`, `type`, `nullable`, `default`, `comment`, `identity`,
      `generated`), `pk`, `fk_out` (con `ref` como id y las acciones `on_delete`/`on_update`), `fk_in`, `uniques` e
      `indexes`;
-   - las vistas añaden `columns` y `definition_hash`;
+   - las vistas añaden `columns` y `definition_hash`; las materializadas, además, `materialized: true` (10.8.0), y su `comment` es el
+     del catálogo, sin la marca traducida que lleva la página;
    - las rutinas añaden `signatures` y `definition_hash`; cada sobrecarga tiene su objeto, con la firma en `name`
      (`f(a integer)`). Hasta la 10.3.0, esos objetos llevaban los dos campos vacíos;
    - las definiciones completas no se guardan: están en la página del objeto.

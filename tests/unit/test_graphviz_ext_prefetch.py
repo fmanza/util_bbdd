@@ -10,6 +10,8 @@ from typing import Any
 
 import pytest
 
+from _catalog_fakes import FakeCatalogManager
+
 import util_bbdd.analysis.graphviz_ext as module
 
 from util_bbdd.analysis.graphviz_ext import GraphvizRelationshipGraphExt
@@ -67,6 +69,11 @@ def _generator(workers: int) -> GraphvizRelationshipGraphExt:
     graph._parent_relations_index_by_context = {}
     graph._graph_document_cache_by_context = {}
     graph._table_visual_type_cache_by_context = {}
+    graph._fk_table_names_by_context = {}
+    graph._neighbours_by_context = {}
+    graph._file_stems_by_context = {}
+    graph.schema = None
+    graph.db_manager = FakeCatalogManager()
     return graph
 
 

@@ -548,6 +548,8 @@ def _compare_fks(source: str | None, target: str | None, *, name: str = "fk") ->
         "t",
         "t",
         engines=("oracle", "oracle"),
+        notes=[],
+        renamed=[],
     )
 
 
@@ -575,7 +577,7 @@ def test_generated_names_are_not_paired_if_the_schema_differs() -> None:
     assert [d.status for d in _compare_fks("archivo", None, name="SYS_C001")] == ["modified"]
     a = _side("oracle", "app", {}).with_schema("t", [_fk("archivo", "SYS_C001")])
     b = _side("oracle", "app", {}).with_schema("t", [_fk(None, "SYS_C002")])
-    diffs = SchemaComparator()._compare_foreign_keys(a, b, "t", "t", engines=("oracle", "oracle"))
+    diffs = SchemaComparator()._compare_foreign_keys(a, b, "t", "t", engines=("oracle", "oracle"), notes=[], renamed=[])
     assert [(d.status, d.source_reference, d.target_reference) for d in diffs] == [
         ("added", "archivo.clientes", ""),
         ("removed", "", "clientes"),

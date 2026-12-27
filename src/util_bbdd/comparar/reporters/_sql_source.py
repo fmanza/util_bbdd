@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, cast
 
 from sqlalchemy.exc import DatabaseError, OperationalError
 
+from util_bbdd._core.names import named
 from util_bbdd.comparar._columns import column_definition, unqualify
 from util_bbdd.comparar._constraints import column_checks
 from util_bbdd.comparar._sides import Side
@@ -21,6 +22,7 @@ from util_bbdd.metadata.model import Kind
 from util_bbdd.metadata.reflection import TableMetadata, prefetch_table_metadata, schema_details
 
 from ._base import DdlNormalizer
+from ._sql_names import TargetNames
 from ._sql_syntax import SqlSyntax, commented
 
 if TYPE_CHECKING:
@@ -67,6 +69,8 @@ class SourceSchema:
         self._write_as: str = ""
         #: Tablas cuyas expresiones pueden diferir solo por la versión del motor: sus cambios van comentados.
         self._review_tables: frozenset[str] = frozenset()
+        #: Las tablas se piden con el nombre que tienen en el destino; aquí se cambia por el del origen (10.8.0).
+        self.names = TargetNames((), "", sql.quote)
 
     def start(self, diff: SchemaDiff) -> None:
         """Empieza el script de ``diff``: vacía las cachés y fija el motor de origen."""
@@ -76,6 +80,7 @@ class SourceSchema:
         self.col_error_cache = {}
         self.source = Side(self.source_inspector, self._source_schema) if self.source_inspector else None
         self.engine = diff.source_engine or (self.source.engine if self.source else "")
+        self.names = TargetNames(diff.target_names, self.engine, self._sql.quote)
         self._write_as = diff.target_schema if self.same_engine and self.engine == "sqlserver" else ""
         if self.source is not None:
             self.source.write_as = self._write_as
@@ -125,6 +130,7 @@ class SourceSchema:
         """
         if self.source_inspector is None:
             return []
+        table_name = self.names.source_table(table_name)
         if table_name not in self._col_cache:
             try:
                 self._col_cache[table_name] = self.source_meta().get("columns", table_name)
@@ -165,9 +171,12 @@ class SourceSchema:
             return []
         if table_name not in self._fk_cache:
             try:
-                self._fk_cache[table_name] = cast("Side", self.source).with_schema(
-                    table_name, self.source_meta().get("fks", table_name)
-                )
+                self._fk_cache[table_name] = [
+                    self._as_in_target(fk)
+                    for fk in cast("Side", self.source).with_schema(
+                        table_name, self.source_meta().get("fks", table_name)
+                    )
+                ]
             except OperationalError, DatabaseError, NotImplementedError:
                 self.logger.warning(
                     "Inspector: no se pudieron obtener FKs de '%s'.",
@@ -175,6 +184,14 @@ class SourceSchema:
                 )
                 self._fk_cache[table_name] = []
         return self._fk_cache[table_name]
+
+    def _as_in_target(self, fk: ReflectedForeignKeyConstraint) -> ReflectedForeignKeyConstraint:
+        """La FK de una tabla nueva, con los nombres que tienen en el destino la tabla y las columnas referenciadas."""
+        referred = fk["referred_table"]
+        if fk.get("referred_schema") or not referred:
+            return fk
+        columns = [self.names.columns(referred, c) for c in fk.get("referred_columns") or []]
+        return {**fk, "referred_table": self.names.table(referred), "referred_columns": columns}
 
     def fetch_source_indexes(self, table_name: str) -> list[ReflectedIndex]:
         """Obtiene la lista de índices SA del esquema origen para *table_name*.
@@ -215,7 +232,8 @@ class SourceSchema:
         columna calculada queda como normal, con un aviso: su expresión es del otro motor.
         """
         source = cast("Side", self.source)
-        meta = source.columns(table).get(col["name"].lower())
+        table = self.names.source_table(table)
+        meta = named(source.columns(table), col["name"])
         names = [c["name"] for c in self.fetch_source_columns(table)]
         definition = column_definition(
             col,
@@ -226,7 +244,10 @@ class SourceSchema:
             to=source.write_as,
         )
         if self.same_engine:
-            return definition, []
+            generated, check = (
+                self.names.expression(table, text or "") for text in (definition.generated, definition.check)
+            )
+            return replace(definition, generated=generated or None, check=check or None), []
         plain = replace(
             definition,
             type=_COLLATE.sub("", self._format_col_type(col)),
@@ -251,13 +272,14 @@ class SourceSchema:
         return self._sql.type_placeholder
 
     def source_column(self, table: str, col: str) -> ReflectedColumn | None:
+        col = self.names.source_column(table, col)
         return next((c for c in self.fetch_source_columns(table) if c["name"] == col), None)
 
     # ── Columnas calculadas ──────────────────────────────────────────────────
 
     def writes_expressions(self, table: str) -> bool:
         """Si una expresión del origen se puede escribir en el script: mismo motor y no solo distinta por la versión."""
-        return self.same_engine and table not in self._review_tables
+        return self.same_engine and self.names.source_table(table) not in self._review_tables
 
     def original(self, raw_ddl: str) -> str:
         """Definición del origen para el script: la original, sin ``DEFINER`` ni el nombre del schema origen (C-5).

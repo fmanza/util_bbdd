@@ -420,6 +420,12 @@ class SchemaSnapshot:
             return ()
         return grouped[exact]
 
+    def referred_table(self, fk: ForeignKeyMeta) -> str:
+        """Tabla a la que apunta ``fk``; con su schema (``archivo.clientes``) si no es el leído (10.8.0)."""
+        if not fk.ref_schema or fk.ref_schema.casefold() == self.schema.casefold():
+            return fk.ref_table
+        return f"{fk.ref_schema}.{fk.ref_table}"
+
     # ── listados del schema ──────────────────────────────────────────────────
     # Todos lanzan KindNotLoadedError si su Kind no se cargó.
     def tables(self) -> tuple[TableMeta, ...]:

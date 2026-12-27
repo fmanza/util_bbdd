@@ -27,6 +27,7 @@ from typing import Any
 
 from ...._core.exceptions import DatabaseException
 from ...._core.i18n import Translator
+from ...._core.names import by_any_case, named
 from ....metadata.model import (
     UNKNOWN_EXPRESSION,
     ColumnMeta,
@@ -127,7 +128,8 @@ class CatalogRows:
 
     def foreign_key_edges(self) -> list[tuple[str, str]]:
         """``(tabla con la FK, tabla referenciada)`` de todas las FK del schema (una consulta, 5.5.0: frontera)."""
-        return [(fk.table, fk.ref_table) for fk in self._snapshot(Kind.FOREIGN_KEYS).all_foreign_keys()]
+        snapshot = self._snapshot(Kind.FOREIGN_KEYS)
+        return [(fk.table, snapshot.referred_table(fk)) for fk in snapshot.all_foreign_keys()]
 
     def _routines(self) -> dict[tuple[str, str], list[RoutineMeta]]:
         """:func:`routines_by_shown_name` del schema, una vez."""
@@ -177,9 +179,11 @@ class CatalogRows:
         return [(column,) for column in pk.columns] if pk else []
 
     def foreign_keys(self, table: str) -> list[Row]:
+        """La tabla referenciada lleva su schema si es otro (10.8.0)."""
+        snapshot = self._snapshot(Kind.FOREIGN_KEYS)
         return [
-            (fk.name, column, fk.ref_table, ref_column, fk.on_delete, fk.on_update)
-            for fk in self._snapshot(Kind.FOREIGN_KEYS).foreign_keys(table)
+            (fk.name, column, snapshot.referred_table(fk), ref_column, fk.on_delete, fk.on_update)
+            for fk in snapshot.foreign_keys(table)
             for column, ref_column in zip(fk.columns, fk.ref_columns, strict=False)
         ]
 
@@ -214,10 +218,8 @@ class CatalogRows:
 
     def view_ddl(self, view: str) -> str:
         if self._views_by_name is None:  # P-03: un índice en lugar de recorrer todas las vistas en cada vista
-            self._views_by_name = {}
-            for item in self._snapshot(Kind.VIEWS).views():
-                self._views_by_name.setdefault(item.name.casefold(), item)
-        found = self._views_by_name.get(view.casefold())
+            self._views_by_name = by_any_case(self._snapshot(Kind.VIEWS).views(), lambda item: item.name)
+        found = named(self._views_by_name, view)
         definition = _text(found.definition if found else None).strip()
         if not definition or definition[:6].upper() == "CREATE":
             return definition

@@ -376,7 +376,8 @@ generación continúa con el aviso.
 - Los ficheros se escriben en `directorio_salida/<fichero_salida>/<FORMATO>/`. Hasta la 10.3.0, un nombre con punto se
   cortaba: `informe v1.2` escribía en `informe v1/`, y las bases `ventas.2023` y `ventas.2024`, en la misma carpeta.
 - **Word** → fichero `.docx` bajo `WORD/`.
-- **Excel** → fichero `.xlsx` bajo `EXCEL/`.
+- **Excel** → fichero `.xlsx` bajo `EXCEL/`. Una celda admite 32 767 caracteres: un DDL más largo se corta, con un aviso al principio
+  de la celda y en el log (10.8.0). Está completo en los demás formatos.
 - **HTML** → sitio HTML bajo `HTML/`.
 - **Markdown** (desde 5.3.0) → carpeta `MARKDOWN/`:
 

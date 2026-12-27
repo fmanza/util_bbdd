@@ -27,13 +27,16 @@ Sin ``source_inspector`` se emiten bloques de comentario ``-- ⚠`` indicando
 qué información falta y dónde obtenerla.
 
 El orden de las secciones garantiza la viabilidad de ejecución secuencial:
+0. DROP de las vistas eliminadas, primero las que usan a otras (10.8.0).
 1. DROP de las foreign keys de las tablas eliminadas y de las que apuntan a ellas.
 2. DROP de tablas eliminadas, primero las que referencian a otras.
 3. CREATE de tablas añadidas.
 4. Tablas modificadas: DROP de FKs; índices y ``CHECK`` que sobran, columnas, ``CHECK``, índices y comentarios; y ADD de
    FKs al final, cuando existen todas las columnas y claves.
-5. Vistas.
+5. Vistas, primero las que usan otras.
 6. Rutinas. Una función nueva que usa una tabla o una vista va antes que ella (10.7.0).
+
+Lo que ya existe se nombra como en el destino, que puede tener otras mayúsculas (10.8.0).
 
 El script se ejecuta con el schema destino como schema por defecto. Los nombres van sin schema, salvo los de otro schema y, en
 SQL Server, los que lo llevan en su definición (10.7.0).
@@ -164,6 +167,7 @@ class SqlDiffReporter:
         """
         self._sql.start()
         self._src.start(diff)
+        diff = self._src.names.rewrite(diff)
         self._dropped_fks = set()
         output.parent.mkdir(parents=True, exist_ok=True)
         script: str = self._build_script(diff)
@@ -188,10 +192,17 @@ class SqlDiffReporter:
         modified: list[TableDiff] = [td for td in diff.table_diffs if td.status == "modified"]
 
         if self._src.source_inspector is not None:
-            self._src.prefetch_source([td.table_name for td in diff.table_diffs if self._needs_source(td)])
+            names = [self._src.names.source_table(td.table_name) for td in diff.table_diffs if self._needs_source(td)]
+            self._src.prefetch_source(names)
 
         # Antes que el resto: lo que dependa de una columna que queda comentada tampoco se ejecuta
         self._column_lines = {td.table_name: self._column_sql.render_column_diffs(td) for td in modified}
+
+        # Antes que las tablas: PostgreSQL no quita una tabla o una columna que usa una vista
+        first_views, other_views = self._definition_sql.split_views(diff.view_diffs)
+        if first_views:
+            lines.extend(self._section(self._sql.t("sql.section.dropped_views")))
+            lines.extend(self._definition_sql.render_view_diffs(first_views))
 
         if removed:
             lines.extend(self._section(self._sql.t("sql.section.dropped")))
@@ -207,9 +218,9 @@ class SqlDiffReporter:
             tables.extend(self._render_modified_tables(modified))
 
         views: list[str] = []
-        if diff.view_diffs:
+        if other_views:
             views.extend(self._section(self._sql.t("sql.section.views")))
-            views.extend(self._definition_sql.render_view_diffs(diff.view_diffs))
+            views.extend(self._definition_sql.render_view_diffs(other_views))
 
         # Una función nueva va justo antes de lo primero que la usa: sin ella, esa sentencia falla
         routines = list(diff.routine_diffs)

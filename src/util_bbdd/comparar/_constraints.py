@@ -130,6 +130,7 @@ def _pair(left: list[_Check], right: list[_Check], *, same_engine: bool) -> list
 
     if same_engine:
         take(lambda s, t: s.generated and t.generated and s.normalized == t.normalized and s.column == t.column)
+        take(lambda s, t: s.name != "" and s.name == t.name)
         take(lambda s, t: s.name != "" and s.name.lower() == t.name.lower())
         take(lambda s, t: s.generated and t.generated and s.column == t.column and (s.unread or t.unread))
     else:

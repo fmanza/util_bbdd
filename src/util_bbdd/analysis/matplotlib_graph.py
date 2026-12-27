@@ -9,7 +9,6 @@ from logging import Logger
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from .._core.filenames import safe_file_stem
 from .._core.i18n import Translator
 from ..metadata.table_filter import TableFilter
 from .base import DatabaseRelationshipGraphBase, GraphDocument, LevelDirection, TableRelation
@@ -150,6 +149,7 @@ class MatplotlibRelationshipGraph(DatabaseRelationshipGraphBase):
             max_depth=effective_depth,
             direction=effective_direction,
         )
+        table_name = document.root_table
         relations: list[TableRelation] = list(document.relations)
         split_relations: list[list[TableRelation]] = self._split_relations_for_visualization(relations, max_subnodes)
         self.logger.debug(f"Tabla {table_name} dividida en {len(split_relations)} página(s)")
@@ -160,7 +160,7 @@ class MatplotlibRelationshipGraph(DatabaseRelationshipGraphBase):
         generated_files: list[Path] = []
 
         # Nombre de tabla saneado: uno con «/» o «..» no escribe fuera de output_dir (S-04)
-        stem: str = f"matplotlib_{safe_file_stem(table_name)}"
+        stem: str = f"matplotlib_{self._file_stem(table_name)}"
         for page_num, page_relations in enumerate(split_relations, 1):
             # Varias páginas: matplotlib_<tabla>_page1.png; una sola: matplotlib_<tabla>.png
             file_name: str = f"{stem}_page{page_num}" if len(split_relations) > 1 else stem
@@ -205,10 +205,15 @@ class MatplotlibRelationshipGraph(DatabaseRelationshipGraphBase):
 
             for edge in document.edges:
                 relation = edge.relation
+                label = f"{relation.source_column} → {relation.target_column} (L{edge.depth})"
+                drawn = G.get_edge_data(relation.source_table, relation.target_table)
+                if drawn is not None:  # otra FK, u otra columna de la misma: una sola línea con todas las etiquetas
+                    drawn["label"] += f"\n{label}"
+                    continue
                 G.add_edge(
                     relation.source_table,
                     relation.target_table,
-                    label=f"{relation.source_column} → {relation.target_column} (L{edge.depth})",
+                    label=label,
                     constraint=relation.constraint_name,
                     edge_direction=edge.direction.value,
                 )

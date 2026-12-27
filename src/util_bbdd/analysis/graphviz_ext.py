@@ -26,7 +26,6 @@ except ImportError:
     GRAPHVIZ_AVAILABLE = False
 
 from .._core.exceptions import DatabaseException, GraphvizRenderError
-from .._core.filenames import safe_file_stem
 from .._core.i18n import Translator
 from ..metadata.model import Kind
 from ..metadata.table_filter import TableFilter
@@ -498,7 +497,7 @@ class GraphvizRelationshipGraphExt(DatabaseRelationshipGraphBase):
         output_dir = Path(output_dir).resolve()
         output_dir.mkdir(parents=True, exist_ok=True)
         results: dict[str, Any] = {"summary": piped["summary"], "outgoing": [], "incoming": [], "isolated": []}
-        stem: str = safe_file_stem(table_name)
+        stem: str = self._file_stem(piped["summary"]["root_table"])
         for direction_key in ("outgoing", "incoming", "isolated"):
             for item in piped[direction_key]:
                 output_file: Path = output_dir / f"graphviz_ext_{stem}_{direction_key}_level{item['depth']}"
@@ -546,7 +545,7 @@ class GraphvizRelationshipGraphExt(DatabaseRelationshipGraphBase):
         )
         output_dir = Path(output_dir).resolve()
         output_dir.mkdir(parents=True, exist_ok=True)
-        stem: str = f"graphviz_ext_{safe_file_stem(table_name)}"
+        stem: str = f"graphviz_ext_{self._file_stem(self._catalog_name(table_name))}"
         return [
             self._write_graph(page_bytes, output_dir / (f"{stem}_page{page_num}" if len(pages) > 1 else stem), format)
             for page_num, page_bytes in enumerate(pages, 1)

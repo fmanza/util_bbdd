@@ -8,6 +8,7 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import TYPE_CHECKING, ClassVar
 
+from util_bbdd._core.names import by_any_case, named
 from util_bbdd.comparar._columns import render_definition
 from util_bbdd.comparar._ddl import MYSQL_ENGINES
 from util_bbdd.comparar.models import ColumnDefinition
@@ -124,7 +125,7 @@ class ColumnSql:
 
     def _target_definition(self, td: TableDiff, column: str) -> ColumnDefinition | None:
         """Definición de la columna en el destino, si el diff la trae."""
-        return next((d for d in td.target_columns if d.column_name.lower() == column.lower()), None)
+        return named(by_any_case(td.target_columns, lambda d: d.column_name), column)
 
     def _oracle_virtual_type(self, td: TableDiff, cd: ColumnDiff) -> list[str] | None:
         """Cambio de tipo de una columna que en el destino de Oracle es calculada; ``None`` si no lo es.

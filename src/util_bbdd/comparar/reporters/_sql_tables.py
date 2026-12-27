@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Literal, cast
 
+from util_bbdd._core.names import named
 from util_bbdd.comparar._columns import is_unread, render_definition
 from util_bbdd.comparar._constraints import column_checks
 from util_bbdd.comparar._ddl import MYSQL_ENGINES, DdlNormalizer
@@ -185,7 +186,7 @@ class TableSql:
                 continue
             info = index_info(
                 idx,
-                metas.get(str(idx["name"]).lower()),
+                named(metas, str(idx["name"])),
                 table=table_name,
                 columns=columns,
                 engine=source.engine,

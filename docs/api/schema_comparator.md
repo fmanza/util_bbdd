@@ -42,7 +42,7 @@ flowchart TD
 
 | Modelo | Campos principales |
 |---|---|
-| `SchemaDiff` | `source_label`, `target_label`, `table_diffs`, `view_diffs`, `routine_diffs`, `summary`, `source_engine`, `target_engine`, `not_compared` (9.8.0), `target_schema` (10.7.0); propiedades `has_differences`, `total_differences`, `total_leaf_differences`; `to_dict()` / `from_dict(data)` (4.2.0) |
+| `SchemaDiff` | `source_label`, `target_label`, `table_diffs`, `view_diffs`, `routine_diffs`, `summary`, `source_engine`, `target_engine`, `not_compared` (9.8.0), `target_schema` (10.7.0), `target_names` (10.8.0); propiedades `has_differences`, `total_differences`, `total_leaf_differences`; `to_dict()` / `from_dict(data)` (4.2.0) |
 | `TableDiff` | `table_name`, `status`, `column_diffs`, `index_diffs`, `fk_diffs`, `comment_diffs`, `constraint_diffs`, `target_columns` (9.8.0) |
 | `ColumnDiff` | `column_name`, `attribute`, `source_value`, `target_value` |
 | `IndexDiff` | `index_name`, `table_name`, `status`, `source_columns`, `target_columns`, `source_unique`, `target_unique`; desde 9.8.0, `*_descending`, `*_definition`, `*_engine_specific` y las propiedades `source_text` / `target_text` |
@@ -52,6 +52,7 @@ flowchart TD
 | `ConstraintDiff` (9.8.0) | `constraint_name`, `constraint_type` (`"CHECK"` o `"PRIMARY KEY"`), `status`, `source_definition`, `target_definition`, `column_name` |
 | `ColumnDefinition` (9.8.0) | Definición completa de una columna en el destino; `TableDiff.target_columns` lleva las de las columnas con diferencias |
 | `NotCompared` (9.8.0) | `code`, `object_name`, `detail`: ver los códigos en la [guía](../guides/comparator.md) |
+| `TargetName` (10.8.0) | `kind`, `name`, `target_name`, `table_name`: un objeto que en el destino solo cambia en mayúsculas |
 
 ### Contrato de entrada
 
@@ -91,7 +92,10 @@ flowchart TD
   conexiones y en SQLite. `on_progress` se llama siempre desde el hilo que llama a `compare()`.
 - Los nombres de tablas, columnas, índices, FKs, vistas y routines (y las columnas de índices y FKs) se comparan sin
   distinguir mayúsculas, para poder comparar motores con convenciones distintas (Oracle `EMP` frente a PostgreSQL
-  `emp`). Los diffs conservan el nombre real de cada motor.
+  `emp`). Desde 10.8.0, primero se empareja el nombre exacto: con `Ventas` y `ventas` en los dos lados, cada una con la suya.
+  Si no se sabe cuál corresponde a cuál, sale la nota `NAME_CASE_COLLISION` y no se comparan.
+- `SchemaDiff.target_names` (10.8.0) — nombres del destino que solo cambian en mayúsculas. Los diffs llevan el del origen, y el
+  script SQL usa el del destino. No cuentan como diferencia.
 - Las FKs cuyo nombre genera el motor (Oracle `SYS_C…`, SQL Server `FK__…__XXXXXXXX`, PostgreSQL `…_fkey`, MySQL/MariaDB
   `…_ibfk_N`, o sin nombre) se emparejan por estructura (columnas, tabla y columnas referenciadas) si no casan por
   nombre: la misma FK no sale como eliminada + añadida. Si alguno de los dos nombres lo puso el usuario, un nombre
