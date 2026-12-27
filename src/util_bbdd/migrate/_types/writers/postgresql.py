@@ -13,7 +13,7 @@ from __future__ import annotations
 from ...ir.models import CanonicalColumn, MigrationWarning
 from ..canonical import CanonicalType, TypeKind
 from ..capabilities import TypeCapabilities
-from ._common import omitted, source_base, source_family, type_warning, unknown, with_message
+from ._common import fit_decimal, omitted, source_base, source_family, type_warning, unknown, with_message
 from ._messages_postgresql import MESSAGES
 from ._options import WriterOptions
 from ._result import ColumnType
@@ -67,7 +67,7 @@ def write(
     if canonical.kind is TypeKind.ROWID:
         return omitted(message, column, table)
     if family == "oracle" and base == "NUMBER":
-        return _oracle_number(canonical, column, options, table)
+        return _oracle_number(canonical, column, caps, options, table)
     target = _BY_NAME.get((family, base)) or _by_kind(canonical, caps, family)
     warnings: list[MigrationWarning] = []
     if canonical.kind is TypeKind.INTEGER and canonical.unsigned and canonical.byte_size in _UNSIGNED_WIDER:
@@ -142,13 +142,16 @@ _FIXED: dict[TypeKind, str] = {
 }
 
 
-def _oracle_number(canonical: CanonicalType, column: CanonicalColumn, options: WriterOptions, table: str) -> ColumnType:
+def _oracle_number(
+    canonical: CanonicalType, column: CanonicalColumn, caps: TypeCapabilities, options: WriterOptions, table: str
+) -> ColumnType:
     """``NUMBER`` de Oracle: entero por precisión, decimal o ``number_fallback`` sin precisión.
 
     ``NUMBER(*,0)`` es un entero de hasta 38 dígitos (TY-02, 9.1.0) y una PK ``NUMBER`` sin precisión, ``BIGINT``.
     """
     precision, scale, fallback = canonical.precision, canonical.scale, options.number_fallback
     comment: str | None = None
+    warnings: list[MigrationWarning] = []
     if precision is None and scale == 0:
         target = "NUMERIC(38,0)"
     elif precision is None and fallback == "NUMERIC":
@@ -156,11 +159,14 @@ def _oracle_number(canonical: CanonicalType, column: CanonicalColumn, options: W
     elif precision is None:
         target, comment = fallback, f"-- AVISO: NUMBER sin precisión → {fallback} (pérdida de exactitud posible)"
     elif scale is not None and scale > 0:
-        target = f"NUMERIC({precision},{scale})"
+        target, warning = fit_decimal("NUMERIC", precision, scale, caps, table, column)
+        warnings += [warning] if warning else []
     else:
-        target = next((t for limit, t in ((4, "SMALLINT"), (9, "INTEGER"), (18, "BIGINT")) if precision <= limit), "")
-        target = target or f"NUMERIC({precision},0)"
-    warnings: list[MigrationWarning] = []
+        digits = precision - (scale or 0)  # NUMBER(4,-2) llega a 999900
+        target = next((t for limit, t in ((4, "SMALLINT"), (9, "INTEGER"), (18, "BIGINT")) if digits <= limit), "")
+        if not target:
+            target, warning = fit_decimal("NUMERIC", precision, scale or 0, caps, table, column)
+            warnings += [warning] if warning else []
     if column.is_primary_key and precision is None:
         target, comment = "BIGINT", None
         warnings.append(

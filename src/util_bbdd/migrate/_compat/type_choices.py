@@ -110,6 +110,13 @@ class TypeChoice:
             if char_length is None:
                 return self.default
             return by_length[0].replace(_LENGTH, str(max(char_length, 1)))
+        # Primero con sus parámetros: ``NUMBER(3,0)`` y ``NUMBER(1,0)`` son opciones distintas (10.8.0)
+        exact = _compact(target_type)
+        if exact == _compact(self.default):
+            return self.default
+        for alternative, template in zip(self.alternatives, self._templates, strict=True):
+            if exact == _compact(alternative) and "{p}" not in template:
+                return template
         wanted = normalize_type(target_type)
         for alternative, template in zip(self.alternatives, self._templates, strict=True):
             if wanted == normalize_type(alternative):
@@ -120,6 +127,11 @@ class TypeChoice:
                 )
                 return template.replace("{p}", precision)
         return self.default
+
+
+def _compact(value: str) -> str:
+    """Tipo en mayúsculas y sin espacios, con sus parámetros."""
+    return "".join(value.upper().split())
 
 
 def normalize_type(value: str) -> str:

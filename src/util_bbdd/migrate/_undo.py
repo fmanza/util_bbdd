@@ -170,6 +170,8 @@ class PlanUndoer:
         #: Tabla → ``(clave quitada, tabla a la que apuntaba, sentencia que la creó)``.
         self._removed_keys: dict[str, list[tuple[str, str, str]]] = {}
         self._total = 0
+        self._done = 0
+        self._interrupted = False
 
     # ── qué se creó ──────────────────────────────────────────────────────────
     @staticmethod
@@ -192,7 +194,7 @@ class PlanUndoer:
 
     def result(self) -> UndoResult:
         """Lo hecho hasta ahora."""
-        return UndoResult(self._schema, tuple(self._undone), tuple(self._kept), self._dry_run)
+        return UndoResult(self._schema, tuple(self._undone), tuple(self._kept), self._dry_run, self._interrupted)
 
     # ── ejecución ────────────────────────────────────────────────────────────
     def run(self) -> UndoResult:
@@ -228,7 +230,12 @@ class PlanUndoer:
             connection = engine.raw_connection()
             try:
                 with self._session(connection):
-                    self._undo(connection)
+                    try:
+                        self._undo(connection)
+                    except BaseException:
+                        self._interrupted = True
+                        self._restore_pending_keys(connection)
+                        raise
             finally:
                 connection.close()
         finally:
@@ -351,8 +358,22 @@ class PlanUndoer:
             if error is None:
                 self._removed_keys.setdefault(table, []).append((parsed.name, referenced, creation))
 
+    def _restore_pending_keys(self, connection: Any) -> None:
+        """Al interrumpirse, repone las claves quitadas a las tablas que siguen, y anota las que no se pueda (10.8.0)."""
+        dropped = {item.name for item in self._undone if item.kind == "table"}
+        for table in [name for name in self._removed_keys if name not in dropped]:
+            for key, reason in self._lost_keys(connection, table):
+                self._keep(
+                    "foreign_key", key, "error", f"se quitó de la tabla {table} y no se ha podido reponer: {reason}"
+                )
+
     def _restore_keys(self, connection: Any, table: str) -> str:
-        """Vuelve a poner las claves quitadas a una tabla que al final se queda; devuelve lo que no se pudo.
+        """Vuelve a poner las claves quitadas a una tabla que al final se queda; devuelve lo que no se pudo."""
+        lost = [f"{key} ({reason})" for key, reason in self._lost_keys(connection, table)]
+        return f". Ha perdido su clave {', '.join(lost)}" if lost else ""
+
+    def _lost_keys(self, connection: Any, table: str) -> list[tuple[str, str]]:
+        """Repone las claves quitadas a ``table``; ``(clave, motivo)`` de las que no se pudo.
 
         Las tablas a las que apuntan van antes en el orden de borrado: aquí ya se sabe si siguen.
         """
@@ -360,13 +381,13 @@ class PlanUndoer:
         lost = []
         for name, referenced, creation in self._removed_keys.pop(table, ()):
             if referenced in dropped:
-                lost.append(f"{name} (apuntaba a {referenced}, ya borrada)")
+                lost.append((name, f"apuntaba a {referenced}, ya borrada"))
                 continue
             schema = self._schema if self._engine == "postgresql" else None
             error = self._send(connection, creation, search_path=schema)
             if error is not None:
-                lost.append(f"{name} ({self._message(error)})")
-        return f". Ha perdido su clave {', '.join(lost)}" if lost else ""
+                lost.append((name, self._message(error)))
+        return lost
 
     def _drop_table(self, connection: Any, name: str, real: str) -> bool:
         """Borra una tabla si sigue vacía; ``False`` si se queda."""
@@ -443,9 +464,8 @@ class PlanUndoer:
             self._advance(name)
 
     def _advance(self, name: str) -> None:
-        kinds = [item.kind for item in self._undone] + [item.kind for item in self._kept]
-        done = sum(kind in ("view", "table", "sequence") for kind in kinds)
-        self._progress.emit("undo", done, self._total, name)
+        self._done += 1
+        self._progress.emit("undo", self._done, self._total, name)
 
     # ── servidor ─────────────────────────────────────────────────────────────
     def _qualified(self, name: str) -> str:

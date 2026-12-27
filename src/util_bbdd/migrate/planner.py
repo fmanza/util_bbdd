@@ -39,6 +39,7 @@ from .charset import (
     validate_text_name,
     validate_text_options,
 )
+from .emitters._index_names import unique_foreign_key_names
 from .emitters.mariadb import MariaDBDDLEmitter
 from .emitters.mysql import MySQLDDLEmitter
 from .emitters.oracle import _VALID_ORACLE_IDENTITY_MODES, OracleDDLEmitter, OracleIdentityMode
@@ -700,6 +701,8 @@ class MigrationPlanner:
         # reescriben con los nombres y tipos de todo el schema, como sin filtro. De las vistas que quedan fuera solo se
         # usa el nombre (M-1, 9.7.0).
         transformed = transformer.transform(raw_tables)
+        planned = selection.tables(raw_tables, transformed) if selection is not None else transformed
+        unique_foreign_key_names(planned, self._target_engine, getattr(transformer, "MAX_IDENTIFIER_LENGTH", 128))
         self._apply_type_overrides(raw_tables, transformed, schema)
         # G28 (util_bbdd_web): la FK con el tipo destino de la columna referenciada, o ERROR si no se puede.
         align_fk_types(transformed)

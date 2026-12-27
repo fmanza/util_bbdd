@@ -2281,7 +2281,7 @@
    "ref": "9845ed356249"
   },
   "mariadb>oracle (huella)": {
-   "ref": "6db07716cb0d"
+   "ref": "1e5a26636114"
   },
   "mariadb>oracle T_BIGINT {'is_primary_key': True, 'precision': 19, 'scale': 0}": {
    "ref": "48c04aabdfd3"
@@ -2983,7 +2983,7 @@
    "ref": "48c04aabdfd3"
   },
   "mariadb>oracle T_DECIMAL {'is_primary_key': True, 'precision': 64, 'scale': 0}": {
-   "ref": "6881a024d64f"
+   "ref": "4d07670c5c99"
   },
   "mariadb>oracle T_DECIMAL {'is_primary_key': True}": {
    "ref": "a161f84fe202"
@@ -3013,7 +3013,7 @@
    "ref": "edd960cbaed5"
   },
   "mariadb>oracle T_DECIMAL {'precision': 126, 'scale': None}": {
-   "ref": "52606f7cdc74"
+   "ref": "931462f2b812"
   },
   "mariadb>oracle T_DECIMAL {'precision': 16, 'scale': 0}": {
    "ref": "d8d7c5f05cd4"
@@ -3085,13 +3085,13 @@
    "ref": "27b141103d12"
   },
   "mariadb>oracle T_DECIMAL {'precision': 53, 'scale': None}": {
-   "ref": "f0d1eec5d684"
+   "ref": "92b8410cf20b"
   },
   "mariadb>oracle T_DECIMAL {'precision': 64, 'scale': 0}": {
-   "ref": "6881a024d64f"
+   "ref": "f12f9127f1b3"
   },
   "mariadb>oracle T_DECIMAL {'precision': 65, 'scale': 30}": {
-   "ref": "841b3f62bc07"
+   "ref": "811f0d742310"
   },
   "mariadb>oracle T_DECIMAL {'precision': 7, 'scale': 0, 'display_width': 9}": {
    "ref": "8bdb36109a61"
@@ -3970,7 +3970,7 @@
    "ref": "48c04aabdfd3"
   },
   "mariadb>oracle T_NUMERIC {'is_primary_key': True, 'precision': 64, 'scale': 0}": {
-   "ref": "6881a024d64f"
+   "ref": "36e5da92c6fb"
   },
   "mariadb>oracle T_NUMERIC {'is_primary_key': True}": {
    "ref": "a161f84fe202"
@@ -4000,7 +4000,7 @@
    "ref": "edd960cbaed5"
   },
   "mariadb>oracle T_NUMERIC {'precision': 126, 'scale': None}": {
-   "ref": "52606f7cdc74"
+   "ref": "b8da0dab7b7f"
   },
   "mariadb>oracle T_NUMERIC {'precision': 16, 'scale': 0}": {
    "ref": "d8d7c5f05cd4"
@@ -4072,13 +4072,13 @@
    "ref": "27b141103d12"
   },
   "mariadb>oracle T_NUMERIC {'precision': 53, 'scale': None}": {
-   "ref": "f0d1eec5d684"
+   "ref": "ff67ca8d2c11"
   },
   "mariadb>oracle T_NUMERIC {'precision': 64, 'scale': 0}": {
-   "ref": "6881a024d64f"
+   "ref": "6d288122cdbb"
   },
   "mariadb>oracle T_NUMERIC {'precision': 65, 'scale': 30}": {
-   "ref": "841b3f62bc07"
+   "ref": "d54e05fb179e"
   },
   "mariadb>oracle T_NUMERIC {'precision': 7, 'scale': 0, 'display_width': 9}": {
    "ref": "8bdb36109a61"
@@ -6841,7 +6841,7 @@
    "ref": "a824d2e664c4"
   },
   "mariadb>sqlserver (huella)": {
-   "ref": "5b32a7b51db8"
+   "ref": "a1c9bbc45f66"
   },
   "mariadb>sqlserver T_BIGINT {'is_primary_key': True, 'precision': 19, 'scale': 0}": {
    "ref": "6ca312a9533a"
@@ -7543,7 +7543,7 @@
    "ref": "cbb04472442f"
   },
   "mariadb>sqlserver T_DECIMAL {'is_primary_key': True, 'precision': 64, 'scale': 0}": {
-   "ref": "bf6880a74b41"
+   "ref": "ce74504a894f"
   },
   "mariadb>sqlserver T_DECIMAL {'is_primary_key': True}": {
    "ref": "5dd12efaccde"
@@ -7573,7 +7573,7 @@
    "ref": "7e800d613e8b"
   },
   "mariadb>sqlserver T_DECIMAL {'precision': 126, 'scale': None}": {
-   "ref": "9b055023225d"
+   "ref": "2932dd8b6e8c"
   },
   "mariadb>sqlserver T_DECIMAL {'precision': 16, 'scale': 0}": {
    "ref": "a7c9241ceacf"
@@ -7633,7 +7633,7 @@
    "ref": "90f46f72ad42"
   },
   "mariadb>sqlserver T_DECIMAL {'precision': 5, 'scale': -2}": {
-   "ref": "eb2db43fca73"
+   "ref": "bc87fdd2889f"
   },
   "mariadb>sqlserver T_DECIMAL {'precision': 5, 'scale': 0, 'display_width': 6}": {
    "ref": "75dea078bed8"
@@ -7645,13 +7645,13 @@
    "ref": "75dea078bed8"
   },
   "mariadb>sqlserver T_DECIMAL {'precision': 53, 'scale': None}": {
-   "ref": "bc41037ece8e"
+   "ref": "b33110e99f5f"
   },
   "mariadb>sqlserver T_DECIMAL {'precision': 64, 'scale': 0}": {
-   "ref": "bf6880a74b41"
+   "ref": "f7ab8c897d8d"
   },
   "mariadb>sqlserver T_DECIMAL {'precision': 65, 'scale': 30}": {
-   "ref": "e81ef7908f97"
+   "ref": "202580db6174"
   },
   "mariadb>sqlserver T_DECIMAL {'precision': 7, 'scale': 0, 'display_width': 9}": {
    "ref": "bc87fdd2889f"
@@ -8530,7 +8530,7 @@
    "ref": "724a6d95c20e"
   },
   "mariadb>sqlserver T_NUMERIC {'is_primary_key': True, 'precision': 64, 'scale': 0}": {
-   "ref": "67d16f3f1878"
+   "ref": "ccb6b650bf60"
   },
   "mariadb>sqlserver T_NUMERIC {'is_primary_key': True}": {
    "ref": "210273e721e2"
@@ -8560,7 +8560,7 @@
    "ref": "8a689a5f044e"
   },
   "mariadb>sqlserver T_NUMERIC {'precision': 126, 'scale': None}": {
-   "ref": "3d8971ef6c1e"
+   "ref": "81be34f97e9d"
   },
   "mariadb>sqlserver T_NUMERIC {'precision': 16, 'scale': 0}": {
    "ref": "e8da9ca6c9ac"
@@ -8620,7 +8620,7 @@
    "ref": "7fd73aa607c0"
   },
   "mariadb>sqlserver T_NUMERIC {'precision': 5, 'scale': -2}": {
-   "ref": "49c2d848a9c8"
+   "ref": "28d8809a21b6"
   },
   "mariadb>sqlserver T_NUMERIC {'precision': 5, 'scale': 0, 'display_width': 6}": {
    "ref": "98925e249982"
@@ -8632,13 +8632,13 @@
    "ref": "98925e249982"
   },
   "mariadb>sqlserver T_NUMERIC {'precision': 53, 'scale': None}": {
-   "ref": "d656c1174958"
+   "ref": "c5485f497d61"
   },
   "mariadb>sqlserver T_NUMERIC {'precision': 64, 'scale': 0}": {
-   "ref": "67d16f3f1878"
+   "ref": "891ea0fe9ee2"
   },
   "mariadb>sqlserver T_NUMERIC {'precision': 65, 'scale': 30}": {
-   "ref": "979ae3f05934"
+   "ref": "ba706050caf5"
   },
   "mariadb>sqlserver T_NUMERIC {'precision': 7, 'scale': 0, 'display_width': 9}": {
    "ref": "28d8809a21b6"
@@ -11401,7 +11401,7 @@
    "ref": "9845ed356249"
   },
   "mysql>oracle (huella)": {
-   "ref": "6db07716cb0d"
+   "ref": "1e5a26636114"
   },
   "mysql>oracle T_BIGINT {'is_primary_key': True, 'precision': 19, 'scale': 0}": {
    "ref": "48c04aabdfd3"
@@ -12103,7 +12103,7 @@
    "ref": "48c04aabdfd3"
   },
   "mysql>oracle T_DECIMAL {'is_primary_key': True, 'precision': 64, 'scale': 0}": {
-   "ref": "6881a024d64f"
+   "ref": "4d07670c5c99"
   },
   "mysql>oracle T_DECIMAL {'is_primary_key': True}": {
    "ref": "a161f84fe202"
@@ -12133,7 +12133,7 @@
    "ref": "edd960cbaed5"
   },
   "mysql>oracle T_DECIMAL {'precision': 126, 'scale': None}": {
-   "ref": "52606f7cdc74"
+   "ref": "931462f2b812"
   },
   "mysql>oracle T_DECIMAL {'precision': 16, 'scale': 0}": {
    "ref": "d8d7c5f05cd4"
@@ -12205,13 +12205,13 @@
    "ref": "27b141103d12"
   },
   "mysql>oracle T_DECIMAL {'precision': 53, 'scale': None}": {
-   "ref": "f0d1eec5d684"
+   "ref": "92b8410cf20b"
   },
   "mysql>oracle T_DECIMAL {'precision': 64, 'scale': 0}": {
-   "ref": "6881a024d64f"
+   "ref": "f12f9127f1b3"
   },
   "mysql>oracle T_DECIMAL {'precision': 65, 'scale': 30}": {
-   "ref": "841b3f62bc07"
+   "ref": "811f0d742310"
   },
   "mysql>oracle T_DECIMAL {'precision': 7, 'scale': 0, 'display_width': 9}": {
    "ref": "8bdb36109a61"
@@ -13090,7 +13090,7 @@
    "ref": "48c04aabdfd3"
   },
   "mysql>oracle T_NUMERIC {'is_primary_key': True, 'precision': 64, 'scale': 0}": {
-   "ref": "6881a024d64f"
+   "ref": "36e5da92c6fb"
   },
   "mysql>oracle T_NUMERIC {'is_primary_key': True}": {
    "ref": "a161f84fe202"
@@ -13120,7 +13120,7 @@
    "ref": "edd960cbaed5"
   },
   "mysql>oracle T_NUMERIC {'precision': 126, 'scale': None}": {
-   "ref": "52606f7cdc74"
+   "ref": "b8da0dab7b7f"
   },
   "mysql>oracle T_NUMERIC {'precision': 16, 'scale': 0}": {
    "ref": "d8d7c5f05cd4"
@@ -13192,13 +13192,13 @@
    "ref": "27b141103d12"
   },
   "mysql>oracle T_NUMERIC {'precision': 53, 'scale': None}": {
-   "ref": "f0d1eec5d684"
+   "ref": "ff67ca8d2c11"
   },
   "mysql>oracle T_NUMERIC {'precision': 64, 'scale': 0}": {
-   "ref": "6881a024d64f"
+   "ref": "6d288122cdbb"
   },
   "mysql>oracle T_NUMERIC {'precision': 65, 'scale': 30}": {
-   "ref": "841b3f62bc07"
+   "ref": "d54e05fb179e"
   },
   "mysql>oracle T_NUMERIC {'precision': 7, 'scale': 0, 'display_width': 9}": {
    "ref": "8bdb36109a61"
@@ -15961,7 +15961,7 @@
    "ref": "a824d2e664c4"
   },
   "mysql>sqlserver (huella)": {
-   "ref": "5b32a7b51db8"
+   "ref": "a1c9bbc45f66"
   },
   "mysql>sqlserver T_BIGINT {'is_primary_key': True, 'precision': 19, 'scale': 0}": {
    "ref": "6ca312a9533a"
@@ -16663,7 +16663,7 @@
    "ref": "cbb04472442f"
   },
   "mysql>sqlserver T_DECIMAL {'is_primary_key': True, 'precision': 64, 'scale': 0}": {
-   "ref": "bf6880a74b41"
+   "ref": "ce74504a894f"
   },
   "mysql>sqlserver T_DECIMAL {'is_primary_key': True}": {
    "ref": "5dd12efaccde"
@@ -16693,7 +16693,7 @@
    "ref": "7e800d613e8b"
   },
   "mysql>sqlserver T_DECIMAL {'precision': 126, 'scale': None}": {
-   "ref": "9b055023225d"
+   "ref": "2932dd8b6e8c"
   },
   "mysql>sqlserver T_DECIMAL {'precision': 16, 'scale': 0}": {
    "ref": "a7c9241ceacf"
@@ -16753,7 +16753,7 @@
    "ref": "90f46f72ad42"
   },
   "mysql>sqlserver T_DECIMAL {'precision': 5, 'scale': -2}": {
-   "ref": "eb2db43fca73"
+   "ref": "bc87fdd2889f"
   },
   "mysql>sqlserver T_DECIMAL {'precision': 5, 'scale': 0, 'display_width': 6}": {
    "ref": "75dea078bed8"
@@ -16765,13 +16765,13 @@
    "ref": "75dea078bed8"
   },
   "mysql>sqlserver T_DECIMAL {'precision': 53, 'scale': None}": {
-   "ref": "bc41037ece8e"
+   "ref": "b33110e99f5f"
   },
   "mysql>sqlserver T_DECIMAL {'precision': 64, 'scale': 0}": {
-   "ref": "bf6880a74b41"
+   "ref": "f7ab8c897d8d"
   },
   "mysql>sqlserver T_DECIMAL {'precision': 65, 'scale': 30}": {
-   "ref": "e81ef7908f97"
+   "ref": "202580db6174"
   },
   "mysql>sqlserver T_DECIMAL {'precision': 7, 'scale': 0, 'display_width': 9}": {
    "ref": "bc87fdd2889f"
@@ -17650,7 +17650,7 @@
    "ref": "724a6d95c20e"
   },
   "mysql>sqlserver T_NUMERIC {'is_primary_key': True, 'precision': 64, 'scale': 0}": {
-   "ref": "67d16f3f1878"
+   "ref": "ccb6b650bf60"
   },
   "mysql>sqlserver T_NUMERIC {'is_primary_key': True}": {
    "ref": "210273e721e2"
@@ -17680,7 +17680,7 @@
    "ref": "8a689a5f044e"
   },
   "mysql>sqlserver T_NUMERIC {'precision': 126, 'scale': None}": {
-   "ref": "3d8971ef6c1e"
+   "ref": "81be34f97e9d"
   },
   "mysql>sqlserver T_NUMERIC {'precision': 16, 'scale': 0}": {
    "ref": "e8da9ca6c9ac"
@@ -17740,7 +17740,7 @@
    "ref": "7fd73aa607c0"
   },
   "mysql>sqlserver T_NUMERIC {'precision': 5, 'scale': -2}": {
-   "ref": "49c2d848a9c8"
+   "ref": "28d8809a21b6"
   },
   "mysql>sqlserver T_NUMERIC {'precision': 5, 'scale': 0, 'display_width': 6}": {
    "ref": "98925e249982"
@@ -17752,13 +17752,13 @@
    "ref": "98925e249982"
   },
   "mysql>sqlserver T_NUMERIC {'precision': 53, 'scale': None}": {
-   "ref": "d656c1174958"
+   "ref": "c5485f497d61"
   },
   "mysql>sqlserver T_NUMERIC {'precision': 64, 'scale': 0}": {
-   "ref": "67d16f3f1878"
+   "ref": "891ea0fe9ee2"
   },
   "mysql>sqlserver T_NUMERIC {'precision': 65, 'scale': 30}": {
-   "ref": "979ae3f05934"
+   "ref": "ba706050caf5"
   },
   "mysql>sqlserver T_NUMERIC {'precision': 7, 'scale': 0, 'display_width': 9}": {
    "ref": "28d8809a21b6"
@@ -18241,7 +18241,7 @@
    "ref": "a824d2e664c4"
   },
   "oracle>mariadb (huella)": {
-   "ref": "a78c7de5af1c"
+   "ref": "4089028c48a0"
   },
   "oracle>mariadb T_BFILE {'check_values': ['0', '1']}": {
    "ref": "0589f4ba3f30"
@@ -18448,7 +18448,7 @@
    "ref": "7e800d613e8b"
   },
   "oracle>mariadb T_DECIMAL {'precision': 126, 'scale': None}": {
-   "ref": "9b055023225d"
+   "ref": "fc5a08194ed4"
   },
   "oracle>mariadb T_DECIMAL {'precision': 16, 'scale': 0}": {
    "ref": "a7c9241ceacf"
@@ -19693,7 +19693,7 @@
    "ref": "6ca312a9533a"
   },
   "oracle>mariadb T_NUMBER {'precision': 126, 'scale': None}": {
-   "ref": "9b055023225d"
+   "ref": "db2b0adb6d66"
   },
   "oracle>mariadb T_NUMBER {'precision': 16, 'scale': 0}": {
    "ref": "6ca312a9533a"
@@ -19897,7 +19897,7 @@
    "ref": "7e800d613e8b"
   },
   "oracle>mariadb T_NUMERIC {'precision': 126, 'scale': None}": {
-   "ref": "9b055023225d"
+   "ref": "08399aae8faf"
   },
   "oracle>mariadb T_NUMERIC {'precision': 16, 'scale': 0}": {
    "ref": "a7c9241ceacf"
@@ -20965,7 +20965,7 @@
    "ref": "1ed0830ac8de"
   },
   "oracle>mysql (huella)": {
-   "ref": "5ec601046597"
+   "ref": "493d6f62ad93"
   },
   "oracle>mysql T_BFILE {'check_values': ['0', '1']}": {
    "ref": "0589f4ba3f30"
@@ -21172,7 +21172,7 @@
    "ref": "7e800d613e8b"
   },
   "oracle>mysql T_DECIMAL {'precision': 126, 'scale': None}": {
-   "ref": "9b055023225d"
+   "ref": "881a0ca1dd63"
   },
   "oracle>mysql T_DECIMAL {'precision': 16, 'scale': 0}": {
    "ref": "a7c9241ceacf"
@@ -22417,7 +22417,7 @@
    "ref": "6ca312a9533a"
   },
   "oracle>mysql T_NUMBER {'precision': 126, 'scale': None}": {
-   "ref": "9b055023225d"
+   "ref": "13631ad0837c"
   },
   "oracle>mysql T_NUMBER {'precision': 16, 'scale': 0}": {
    "ref": "6ca312a9533a"
@@ -22621,7 +22621,7 @@
    "ref": "7e800d613e8b"
   },
   "oracle>mysql T_NUMERIC {'precision': 126, 'scale': None}": {
-   "ref": "9b055023225d"
+   "ref": "3ee5c9fc04f7"
   },
   "oracle>mysql T_NUMERIC {'precision': 16, 'scale': 0}": {
    "ref": "a7c9241ceacf"
@@ -26413,7 +26413,7 @@
    "ref": "ca190da27de8"
   },
   "oracle>sqlserver (huella)": {
-   "ref": "f36ca99240ba"
+   "ref": "64fab9a797c1"
   },
   "oracle>sqlserver T_BFILE {'check_values': ['0', '1']}": {
    "ref": "67d062e0ee4c"
@@ -26590,7 +26590,7 @@
    "ref": "cbb04472442f"
   },
   "oracle>sqlserver T_DECIMAL {'is_primary_key': True, 'precision': 64, 'scale': 0}": {
-   "ref": "bf6880a74b41"
+   "ref": "ce74504a894f"
   },
   "oracle>sqlserver T_DECIMAL {'is_primary_key': True}": {
    "ref": "5dd12efaccde"
@@ -26620,7 +26620,7 @@
    "ref": "7e800d613e8b"
   },
   "oracle>sqlserver T_DECIMAL {'precision': 126, 'scale': None}": {
-   "ref": "9b055023225d"
+   "ref": "2932dd8b6e8c"
   },
   "oracle>sqlserver T_DECIMAL {'precision': 16, 'scale': 0}": {
    "ref": "a7c9241ceacf"
@@ -26692,13 +26692,13 @@
    "ref": "75dea078bed8"
   },
   "oracle>sqlserver T_DECIMAL {'precision': 53, 'scale': None}": {
-   "ref": "bc41037ece8e"
+   "ref": "b33110e99f5f"
   },
   "oracle>sqlserver T_DECIMAL {'precision': 64, 'scale': 0}": {
-   "ref": "bf6880a74b41"
+   "ref": "f7ab8c897d8d"
   },
   "oracle>sqlserver T_DECIMAL {'precision': 65, 'scale': 30}": {
-   "ref": "e81ef7908f97"
+   "ref": "202580db6174"
   },
   "oracle>sqlserver T_DECIMAL {'precision': 7, 'scale': 0, 'display_width': 9}": {
    "ref": "bc87fdd2889f"
@@ -27841,7 +27841,7 @@
    "ref": "724a6d95c20e"
   },
   "oracle>sqlserver T_NUMBER {'is_primary_key': True, 'precision': 64, 'scale': 0}": {
-   "ref": "67d16f3f1878"
+   "ref": "af8b9d6655aa"
   },
   "oracle>sqlserver T_NUMBER {'is_primary_key': True}": {
    "ref": "dedd6bbdbf82"
@@ -27865,7 +27865,7 @@
    "ref": "6ca312a9533a"
   },
   "oracle>sqlserver T_NUMBER {'precision': 126, 'scale': None}": {
-   "ref": "3d8971ef6c1e"
+   "ref": "b9f841b11357"
   },
   "oracle>sqlserver T_NUMBER {'precision': 16, 'scale': 0}": {
    "ref": "6ca312a9533a"
@@ -27913,13 +27913,13 @@
    "ref": "b0eee19158f6"
   },
   "oracle>sqlserver T_NUMBER {'precision': 53, 'scale': None}": {
-   "ref": "d656c1174958"
+   "ref": "23f1b7883ad4"
   },
   "oracle>sqlserver T_NUMBER {'precision': 64, 'scale': 0}": {
-   "ref": "67d16f3f1878"
+   "ref": "06c328bb74b3"
   },
   "oracle>sqlserver T_NUMBER {'precision': 65, 'scale': 30}": {
-   "ref": "979ae3f05934"
+   "ref": "8263e00b9794"
   },
   "oracle>sqlserver T_NUMBER {'precision': 7, 'scale': 0}": {
    "ref": "b0eee19158f6"
@@ -28039,7 +28039,7 @@
    "ref": "724a6d95c20e"
   },
   "oracle>sqlserver T_NUMERIC {'is_primary_key': True, 'precision': 64, 'scale': 0}": {
-   "ref": "67d16f3f1878"
+   "ref": "ccb6b650bf60"
   },
   "oracle>sqlserver T_NUMERIC {'is_primary_key': True}": {
    "ref": "210273e721e2"
@@ -28069,7 +28069,7 @@
    "ref": "8a689a5f044e"
   },
   "oracle>sqlserver T_NUMERIC {'precision': 126, 'scale': None}": {
-   "ref": "3d8971ef6c1e"
+   "ref": "81be34f97e9d"
   },
   "oracle>sqlserver T_NUMERIC {'precision': 16, 'scale': 0}": {
    "ref": "e8da9ca6c9ac"
@@ -28141,13 +28141,13 @@
    "ref": "98925e249982"
   },
   "oracle>sqlserver T_NUMERIC {'precision': 53, 'scale': None}": {
-   "ref": "d656c1174958"
+   "ref": "c5485f497d61"
   },
   "oracle>sqlserver T_NUMERIC {'precision': 64, 'scale': 0}": {
-   "ref": "67d16f3f1878"
+   "ref": "891ea0fe9ee2"
   },
   "oracle>sqlserver T_NUMERIC {'precision': 65, 'scale': 30}": {
-   "ref": "979ae3f05934"
+   "ref": "ba706050caf5"
   },
   "oracle>sqlserver T_NUMERIC {'precision': 7, 'scale': 0, 'display_width': 9}": {
    "ref": "28d8809a21b6"
@@ -29137,7 +29137,7 @@
    "ref": "c0bc2384c7b1"
   },
   "postgresql>mariadb (huella)": {
-   "ref": "8b12588560d0"
+   "ref": "4f9c745a0d33"
   },
   "postgresql>mariadb T_ARRAY {'check_values': ['0', '1']}": {
    "ref": "9e9ede17ed5d"
@@ -29284,16 +29284,16 @@
    "ref": "ace143204f0d"
   },
   "postgresql>mariadb T_BIT_VARYING {'check_values': ['0', '1']}": {
-   "ref": "664b7d759361"
+   "ref": "c1c78131dbf9"
   },
   "postgresql>mariadb T_BIT_VARYING {'is_primary_key': True, 'char_length': 36}": {
    "ref": "2447fb59dd88"
   },
   "postgresql>mariadb T_BIT_VARYING {'is_primary_key': True}": {
-   "ref": "662eb3eea67d"
+   "ref": "2dd49f91d1b4"
   },
   "postgresql>mariadb T_BIT_VARYING {}": {
-   "ref": "0500edfbaa51"
+   "ref": "a0bc64321770"
   },
   "postgresql>mariadb T_BOOLEAN {'check_values': ['0', '1']}": {
    "ref": "13fe0693a6cc"
@@ -29512,7 +29512,7 @@
    "ref": "fd981f533be6"
   },
   "postgresql>mariadb T_DECIMAL {'precision': 126, 'scale': None}": {
-   "ref": "29fc77ac1b4c"
+   "ref": "9af30b14a99d"
   },
   "postgresql>mariadb T_DECIMAL {'precision': 16, 'scale': 0}": {
    "ref": "a7c9241ceacf"
@@ -29554,7 +29554,7 @@
    "ref": "90f46f72ad42"
   },
   "postgresql>mariadb T_DECIMAL {'precision': 5, 'scale': -2}": {
-   "ref": "eb2db43fca73"
+   "ref": "bc87fdd2889f"
   },
   "postgresql>mariadb T_DECIMAL {'precision': 5, 'scale': 0}": {
    "ref": "75dea078bed8"
@@ -29701,7 +29701,7 @@
    "ref": "fd981f533be6"
   },
   "postgresql>mariadb T_NUMERIC {'precision': 126, 'scale': None}": {
-   "ref": "29fc77ac1b4c"
+   "ref": "d86fcf2e1623"
   },
   "postgresql>mariadb T_NUMERIC {'precision': 16, 'scale': 0}": {
    "ref": "a7c9241ceacf"
@@ -29743,7 +29743,7 @@
    "ref": "90f46f72ad42"
   },
   "postgresql>mariadb T_NUMERIC {'precision': 5, 'scale': -2}": {
-   "ref": "eb2db43fca73"
+   "ref": "bc87fdd2889f"
   },
   "postgresql>mariadb T_NUMERIC {'precision': 5, 'scale': 0}": {
    "ref": "75dea078bed8"
@@ -29902,7 +29902,7 @@
    "ref": "e19c2174a91b"
   },
   "postgresql>mysql (huella)": {
-   "ref": "11f5030acb75"
+   "ref": "f992b71cfb1e"
   },
   "postgresql>mysql T_ARRAY {'check_values': ['0', '1']}": {
    "ref": "9e9ede17ed5d"
@@ -30049,16 +30049,16 @@
    "ref": "ace143204f0d"
   },
   "postgresql>mysql T_BIT_VARYING {'check_values': ['0', '1']}": {
-   "ref": "664b7d759361"
+   "ref": "c1c78131dbf9"
   },
   "postgresql>mysql T_BIT_VARYING {'is_primary_key': True, 'char_length': 36}": {
    "ref": "2447fb59dd88"
   },
   "postgresql>mysql T_BIT_VARYING {'is_primary_key': True}": {
-   "ref": "662eb3eea67d"
+   "ref": "2dd49f91d1b4"
   },
   "postgresql>mysql T_BIT_VARYING {}": {
-   "ref": "0500edfbaa51"
+   "ref": "a0bc64321770"
   },
   "postgresql>mysql T_BOOLEAN {'check_values': ['0', '1']}": {
    "ref": "13fe0693a6cc"
@@ -30277,7 +30277,7 @@
    "ref": "fd981f533be6"
   },
   "postgresql>mysql T_DECIMAL {'precision': 126, 'scale': None}": {
-   "ref": "29fc77ac1b4c"
+   "ref": "296033779645"
   },
   "postgresql>mysql T_DECIMAL {'precision': 16, 'scale': 0}": {
    "ref": "a7c9241ceacf"
@@ -30319,7 +30319,7 @@
    "ref": "90f46f72ad42"
   },
   "postgresql>mysql T_DECIMAL {'precision': 5, 'scale': -2}": {
-   "ref": "eb2db43fca73"
+   "ref": "bc87fdd2889f"
   },
   "postgresql>mysql T_DECIMAL {'precision': 5, 'scale': 0}": {
    "ref": "75dea078bed8"
@@ -30466,7 +30466,7 @@
    "ref": "fd981f533be6"
   },
   "postgresql>mysql T_NUMERIC {'precision': 126, 'scale': None}": {
-   "ref": "29fc77ac1b4c"
+   "ref": "59019a2fd764"
   },
   "postgresql>mysql T_NUMERIC {'precision': 16, 'scale': 0}": {
    "ref": "a7c9241ceacf"
@@ -30508,7 +30508,7 @@
    "ref": "90f46f72ad42"
   },
   "postgresql>mysql T_NUMERIC {'precision': 5, 'scale': -2}": {
-   "ref": "eb2db43fca73"
+   "ref": "bc87fdd2889f"
   },
   "postgresql>mysql T_NUMERIC {'precision': 5, 'scale': 0}": {
    "ref": "75dea078bed8"
@@ -30667,7 +30667,7 @@
    "ref": "e19c2174a91b"
   },
   "postgresql>oracle (huella)": {
-   "ref": "ae83fbe2d442"
+   "ref": "ae473b19fa70"
   },
   "postgresql>oracle T_ARRAY {'check_values': ['0', '1']}": {
    "ref": "c63d95dab808"
@@ -30814,16 +30814,16 @@
    "ref": "2bfabe55ef9b"
   },
   "postgresql>oracle T_BIT_VARYING {'check_values': ['0', '1']}": {
-   "ref": "cf4438ab1789"
+   "ref": "98d628dec7b8"
   },
   "postgresql>oracle T_BIT_VARYING {'is_primary_key': True, 'char_length': 36}": {
    "ref": "5ec199e1ccbd"
   },
   "postgresql>oracle T_BIT_VARYING {'is_primary_key': True}": {
-   "ref": "b0d39a3d5e34"
+   "ref": "10e48b8ffa6e"
   },
   "postgresql>oracle T_BIT_VARYING {}": {
-   "ref": "246376959389"
+   "ref": "23299ac0ae37"
   },
   "postgresql>oracle T_BOOLEAN {'check_values': ['0', '1']}": {
    "ref": "96770c58b739"
@@ -31018,7 +31018,7 @@
    "ref": "48c04aabdfd3"
   },
   "postgresql>oracle T_DECIMAL {'is_primary_key': True, 'precision': 64, 'scale': 0}": {
-   "ref": "6881a024d64f"
+   "ref": "4d07670c5c99"
   },
   "postgresql>oracle T_DECIMAL {'is_primary_key': True}": {
    "ref": "7a9e67906b6c"
@@ -31042,7 +31042,7 @@
    "ref": "6a442496a9e6"
   },
   "postgresql>oracle T_DECIMAL {'precision': 126, 'scale': None}": {
-   "ref": "07f71a319444"
+   "ref": "248bc421adfc"
   },
   "postgresql>oracle T_DECIMAL {'precision': 16, 'scale': 0}": {
    "ref": "d8d7c5f05cd4"
@@ -31090,13 +31090,13 @@
    "ref": "27b141103d12"
   },
   "postgresql>oracle T_DECIMAL {'precision': 53, 'scale': None}": {
-   "ref": "addf2090bc15"
+   "ref": "cb8876d58cc9"
   },
   "postgresql>oracle T_DECIMAL {'precision': 64, 'scale': 0}": {
-   "ref": "6881a024d64f"
+   "ref": "f12f9127f1b3"
   },
   "postgresql>oracle T_DECIMAL {'precision': 65, 'scale': 30}": {
-   "ref": "841b3f62bc07"
+   "ref": "811f0d742310"
   },
   "postgresql>oracle T_DECIMAL {'precision': 7, 'scale': 0}": {
    "ref": "8bdb36109a61"
@@ -31207,7 +31207,7 @@
    "ref": "48c04aabdfd3"
   },
   "postgresql>oracle T_NUMERIC {'is_primary_key': True, 'precision': 64, 'scale': 0}": {
-   "ref": "6881a024d64f"
+   "ref": "36e5da92c6fb"
   },
   "postgresql>oracle T_NUMERIC {'is_primary_key': True}": {
    "ref": "01f963383159"
@@ -31231,7 +31231,7 @@
    "ref": "6a442496a9e6"
   },
   "postgresql>oracle T_NUMERIC {'precision': 126, 'scale': None}": {
-   "ref": "07f71a319444"
+   "ref": "fdf3acce0a59"
   },
   "postgresql>oracle T_NUMERIC {'precision': 16, 'scale': 0}": {
    "ref": "d8d7c5f05cd4"
@@ -31279,13 +31279,13 @@
    "ref": "27b141103d12"
   },
   "postgresql>oracle T_NUMERIC {'precision': 53, 'scale': None}": {
-   "ref": "addf2090bc15"
+   "ref": "bfc00b394b5e"
   },
   "postgresql>oracle T_NUMERIC {'precision': 64, 'scale': 0}": {
-   "ref": "6881a024d64f"
+   "ref": "6d288122cdbb"
   },
   "postgresql>oracle T_NUMERIC {'precision': 65, 'scale': 30}": {
-   "ref": "841b3f62bc07"
+   "ref": "d54e05fb179e"
   },
   "postgresql>oracle T_NUMERIC {'precision': 7, 'scale': 0}": {
    "ref": "8bdb36109a61"
@@ -31432,7 +31432,7 @@
    "ref": "b4d6486440d8"
   },
   "postgresql>sqlserver (huella)": {
-   "ref": "d2b11fca866e"
+   "ref": "5aac77143f78"
   },
   "postgresql>sqlserver T_ARRAY {'check_values': ['0', '1']}": {
    "ref": "0bba3ab8fddd"
@@ -31579,16 +31579,16 @@
    "ref": "03d31e3bda50"
   },
   "postgresql>sqlserver T_BIT_VARYING {'check_values': ['0', '1']}": {
-   "ref": "37886caae408"
+   "ref": "5bfa0037ffe4"
   },
   "postgresql>sqlserver T_BIT_VARYING {'is_primary_key': True, 'char_length': 36}": {
    "ref": "73220ef958ed"
   },
   "postgresql>sqlserver T_BIT_VARYING {'is_primary_key': True}": {
-   "ref": "62aeae494a15"
+   "ref": "be85494c43a9"
   },
   "postgresql>sqlserver T_BIT_VARYING {}": {
-   "ref": "569b10ffb988"
+   "ref": "ce9af818860f"
   },
   "postgresql>sqlserver T_BOOLEAN {'check_values': ['0', '1']}": {
    "ref": "186e101db3e1"
@@ -31777,97 +31777,97 @@
    "ref": "17187734614c"
   },
   "postgresql>sqlserver T_DECIMAL {'is_primary_key': True, 'precision': 10, 'scale': 0}": {
-   "ref": "08866808ed3b"
+   "ref": "92cb4616ac08"
   },
   "postgresql>sqlserver T_DECIMAL {'is_primary_key': True, 'precision': 19, 'scale': 0}": {
-   "ref": "724a6d95c20e"
+   "ref": "cbb04472442f"
   },
   "postgresql>sqlserver T_DECIMAL {'is_primary_key': True, 'precision': 64, 'scale': 0}": {
-   "ref": "67d16f3f1878"
+   "ref": "ce74504a894f"
   },
   "postgresql>sqlserver T_DECIMAL {'is_primary_key': True}": {
    "ref": "ab915dc2e27c"
   },
   "postgresql>sqlserver T_DECIMAL {'precision': 1, 'scale': 0}": {
-   "ref": "b8cb46d65480"
+   "ref": "680a91eaf860"
   },
   "postgresql>sqlserver T_DECIMAL {'precision': 10, 'scale': 0}": {
-   "ref": "08866808ed3b"
+   "ref": "92cb4616ac08"
   },
   "postgresql>sqlserver T_DECIMAL {'precision': 10, 'scale': 2}": {
-   "ref": "ad90810c715c"
+   "ref": "691b73247e84"
   },
   "postgresql>sqlserver T_DECIMAL {'precision': 10, 'scale': 4}": {
-   "ref": "c18bbdf7fbaa"
+   "ref": "45a268b746d6"
   },
   "postgresql>sqlserver T_DECIMAL {'precision': 11, 'scale': 0}": {
-   "ref": "a268c5139135"
+   "ref": "54e96300637a"
   },
   "postgresql>sqlserver T_DECIMAL {'precision': 12, 'scale': None}": {
-   "ref": "f4b5eb300e12"
+   "ref": "fd981f533be6"
   },
   "postgresql>sqlserver T_DECIMAL {'precision': 126, 'scale': None}": {
-   "ref": "ef6a41d74f76"
+   "ref": "3e823b4a8431"
   },
   "postgresql>sqlserver T_DECIMAL {'precision': 16, 'scale': 0}": {
-   "ref": "e8da9ca6c9ac"
+   "ref": "a7c9241ceacf"
   },
   "postgresql>sqlserver T_DECIMAL {'precision': 18, 'scale': 0}": {
-   "ref": "210273e721e2"
+   "ref": "5dd12efaccde"
   },
   "postgresql>sqlserver T_DECIMAL {'precision': 19, 'scale': 0}": {
-   "ref": "724a6d95c20e"
+   "ref": "cbb04472442f"
   },
   "postgresql>sqlserver T_DECIMAL {'precision': 19, 'scale': 4}": {
-   "ref": "e23a8b79f0bc"
+   "ref": "1a62c4885257"
   },
   "postgresql>sqlserver T_DECIMAL {'precision': 2, 'scale': 0}": {
-   "ref": "358fc96af7d2"
+   "ref": "5453be2e14a7"
   },
   "postgresql>sqlserver T_DECIMAL {'precision': 20, 'scale': 0}": {
-   "ref": "663944e1873e"
+   "ref": "d2733f0405fe"
   },
   "postgresql>sqlserver T_DECIMAL {'precision': 22, 'scale': None}": {
-   "ref": "b10ef1b9ebea"
+   "ref": "e91682b5dfff"
   },
   "postgresql>sqlserver T_DECIMAL {'precision': 24, 'scale': None}": {
-   "ref": "14dd36bdba3d"
+   "ref": "e941940ce98c"
   },
   "postgresql>sqlserver T_DECIMAL {'precision': 3, 'scale': 0}": {
-   "ref": "1e0dc5a20a89"
+   "ref": "80025cc2a0ef"
   },
   "postgresql>sqlserver T_DECIMAL {'precision': 32, 'scale': 0}": {
-   "ref": "98c49fa31047"
+   "ref": "3662afa22e47"
   },
   "postgresql>sqlserver T_DECIMAL {'precision': 38, 'scale': 0}": {
-   "ref": "e04127379601"
+   "ref": "9a96b42fb5ec"
   },
   "postgresql>sqlserver T_DECIMAL {'precision': 38, 'scale': 10}": {
-   "ref": "4572eb40bc55"
+   "ref": "d9824d95938f"
   },
   "postgresql>sqlserver T_DECIMAL {'precision': 4, 'scale': 0}": {
-   "ref": "7fd73aa607c0"
+   "ref": "90f46f72ad42"
   },
   "postgresql>sqlserver T_DECIMAL {'precision': 5, 'scale': -2}": {
-   "ref": "49c2d848a9c8"
+   "ref": "bc87fdd2889f"
   },
   "postgresql>sqlserver T_DECIMAL {'precision': 5, 'scale': 0}": {
-   "ref": "98925e249982"
+   "ref": "75dea078bed8"
   },
   "postgresql>sqlserver T_DECIMAL {'precision': 53, 'scale': None}": {
-   "ref": "1b998b7fa7be"
+   "ref": "7648594facaf"
   },
   "postgresql>sqlserver T_DECIMAL {'precision': 64, 'scale': 0}": {
-   "ref": "67d16f3f1878"
+   "ref": "f7ab8c897d8d"
   },
   "postgresql>sqlserver T_DECIMAL {'precision': 65, 'scale': 30}": {
-   "ref": "979ae3f05934"
+   "ref": "202580db6174"
   },
   "postgresql>sqlserver T_DECIMAL {'precision': 7, 'scale': 0}": {
-   "ref": "28d8809a21b6"
+   "ref": "bc87fdd2889f"
   },
   "postgresql>sqlserver T_DECIMAL {'precision': 9, 'scale': 0}": {
-   "ref": "b491f6a52a46"
+   "ref": "5dce3df73f7a"
   },
   "postgresql>sqlserver T_DECIMAL {'precision': None, 'scale': 0}": {
    "ref": "7b11f0cc71a1"
@@ -31972,7 +31972,7 @@
    "ref": "724a6d95c20e"
   },
   "postgresql>sqlserver T_NUMERIC {'is_primary_key': True, 'precision': 64, 'scale': 0}": {
-   "ref": "67d16f3f1878"
+   "ref": "ccb6b650bf60"
   },
   "postgresql>sqlserver T_NUMERIC {'is_primary_key': True}": {
    "ref": "8f33409a391b"
@@ -31996,7 +31996,7 @@
    "ref": "f4b5eb300e12"
   },
   "postgresql>sqlserver T_NUMERIC {'precision': 126, 'scale': None}": {
-   "ref": "ef6a41d74f76"
+   "ref": "af73b5a4aac6"
   },
   "postgresql>sqlserver T_NUMERIC {'precision': 16, 'scale': 0}": {
    "ref": "e8da9ca6c9ac"
@@ -32038,19 +32038,19 @@
    "ref": "7fd73aa607c0"
   },
   "postgresql>sqlserver T_NUMERIC {'precision': 5, 'scale': -2}": {
-   "ref": "49c2d848a9c8"
+   "ref": "28d8809a21b6"
   },
   "postgresql>sqlserver T_NUMERIC {'precision': 5, 'scale': 0}": {
    "ref": "98925e249982"
   },
   "postgresql>sqlserver T_NUMERIC {'precision': 53, 'scale': None}": {
-   "ref": "1b998b7fa7be"
+   "ref": "b434db774849"
   },
   "postgresql>sqlserver T_NUMERIC {'precision': 64, 'scale': 0}": {
-   "ref": "67d16f3f1878"
+   "ref": "891ea0fe9ee2"
   },
   "postgresql>sqlserver T_NUMERIC {'precision': 65, 'scale': 30}": {
-   "ref": "979ae3f05934"
+   "ref": "ba706050caf5"
   },
   "postgresql>sqlserver T_NUMERIC {'precision': 7, 'scale': 0}": {
    "ref": "28d8809a21b6"
@@ -32197,7 +32197,7 @@
    "ref": "88d4eb56a0b7"
   },
   "sqlserver>mariadb (huella)": {
-   "ref": "83f10ae220c4"
+   "ref": "b9827ea92d28"
   },
   "sqlserver>mariadb T_BIGINT {'is_primary_key': True, 'precision': 19, 'scale': 0}": {
    "ref": "6ca312a9533a"
@@ -32359,7 +32359,7 @@
    "ref": "7e800d613e8b"
   },
   "sqlserver>mariadb T_DECIMAL {'precision': 126, 'scale': None}": {
-   "ref": "9b055023225d"
+   "ref": "fc5a08194ed4"
   },
   "sqlserver>mariadb T_DECIMAL {'precision': 16, 'scale': 0}": {
    "ref": "a7c9241ceacf"
@@ -32401,7 +32401,7 @@
    "ref": "90f46f72ad42"
   },
   "sqlserver>mariadb T_DECIMAL {'precision': 5, 'scale': -2}": {
-   "ref": "eb2db43fca73"
+   "ref": "bc87fdd2889f"
   },
   "sqlserver>mariadb T_DECIMAL {'precision': 5, 'scale': 0}": {
    "ref": "75dea078bed8"
@@ -32527,7 +32527,7 @@
    "ref": "7e800d613e8b"
   },
   "sqlserver>mariadb T_NUMERIC {'precision': 126, 'scale': None}": {
-   "ref": "9b055023225d"
+   "ref": "08399aae8faf"
   },
   "sqlserver>mariadb T_NUMERIC {'precision': 16, 'scale': 0}": {
    "ref": "a7c9241ceacf"
@@ -32569,7 +32569,7 @@
    "ref": "90f46f72ad42"
   },
   "sqlserver>mariadb T_NUMERIC {'precision': 5, 'scale': -2}": {
-   "ref": "eb2db43fca73"
+   "ref": "bc87fdd2889f"
   },
   "sqlserver>mariadb T_NUMERIC {'precision': 5, 'scale': 0}": {
    "ref": "75dea078bed8"
@@ -32782,7 +32782,7 @@
    "ref": "031840804c5f"
   },
   "sqlserver>mysql (huella)": {
-   "ref": "1b6319f22703"
+   "ref": "297f1e6a9b12"
   },
   "sqlserver>mysql T_BIGINT {'is_primary_key': True, 'precision': 19, 'scale': 0}": {
    "ref": "6ca312a9533a"
@@ -32944,7 +32944,7 @@
    "ref": "7e800d613e8b"
   },
   "sqlserver>mysql T_DECIMAL {'precision': 126, 'scale': None}": {
-   "ref": "9b055023225d"
+   "ref": "881a0ca1dd63"
   },
   "sqlserver>mysql T_DECIMAL {'precision': 16, 'scale': 0}": {
    "ref": "a7c9241ceacf"
@@ -32986,7 +32986,7 @@
    "ref": "90f46f72ad42"
   },
   "sqlserver>mysql T_DECIMAL {'precision': 5, 'scale': -2}": {
-   "ref": "eb2db43fca73"
+   "ref": "bc87fdd2889f"
   },
   "sqlserver>mysql T_DECIMAL {'precision': 5, 'scale': 0}": {
    "ref": "75dea078bed8"
@@ -33112,7 +33112,7 @@
    "ref": "7e800d613e8b"
   },
   "sqlserver>mysql T_NUMERIC {'precision': 126, 'scale': None}": {
-   "ref": "9b055023225d"
+   "ref": "3ee5c9fc04f7"
   },
   "sqlserver>mysql T_NUMERIC {'precision': 16, 'scale': 0}": {
    "ref": "a7c9241ceacf"
@@ -33154,7 +33154,7 @@
    "ref": "90f46f72ad42"
   },
   "sqlserver>mysql T_NUMERIC {'precision': 5, 'scale': -2}": {
-   "ref": "eb2db43fca73"
+   "ref": "bc87fdd2889f"
   },
   "sqlserver>mysql T_NUMERIC {'precision': 5, 'scale': 0}": {
    "ref": "75dea078bed8"
@@ -33367,7 +33367,7 @@
    "ref": "031840804c5f"
   },
   "sqlserver>oracle (huella)": {
-   "ref": "d0886c76a94b"
+   "ref": "d46cae6c6af6"
   },
   "sqlserver>oracle T_BIGINT {'is_primary_key': True, 'precision': 19, 'scale': 0}": {
    "ref": "48c04aabdfd3"
@@ -33505,7 +33505,7 @@
    "ref": "48c04aabdfd3"
   },
   "sqlserver>oracle T_DECIMAL {'is_primary_key': True, 'precision': 64, 'scale': 0}": {
-   "ref": "6881a024d64f"
+   "ref": "4d07670c5c99"
   },
   "sqlserver>oracle T_DECIMAL {'is_primary_key': True}": {
    "ref": "a161f84fe202"
@@ -33529,7 +33529,7 @@
    "ref": "edd960cbaed5"
   },
   "sqlserver>oracle T_DECIMAL {'precision': 126, 'scale': None}": {
-   "ref": "52606f7cdc74"
+   "ref": "931462f2b812"
   },
   "sqlserver>oracle T_DECIMAL {'precision': 16, 'scale': 0}": {
    "ref": "d8d7c5f05cd4"
@@ -33577,13 +33577,13 @@
    "ref": "27b141103d12"
   },
   "sqlserver>oracle T_DECIMAL {'precision': 53, 'scale': None}": {
-   "ref": "f0d1eec5d684"
+   "ref": "92b8410cf20b"
   },
   "sqlserver>oracle T_DECIMAL {'precision': 64, 'scale': 0}": {
-   "ref": "6881a024d64f"
+   "ref": "f12f9127f1b3"
   },
   "sqlserver>oracle T_DECIMAL {'precision': 65, 'scale': 30}": {
-   "ref": "841b3f62bc07"
+   "ref": "811f0d742310"
   },
   "sqlserver>oracle T_DECIMAL {'precision': 7, 'scale': 0}": {
    "ref": "8bdb36109a61"
@@ -33673,7 +33673,7 @@
    "ref": "48c04aabdfd3"
   },
   "sqlserver>oracle T_NUMERIC {'is_primary_key': True, 'precision': 64, 'scale': 0}": {
-   "ref": "6881a024d64f"
+   "ref": "36e5da92c6fb"
   },
   "sqlserver>oracle T_NUMERIC {'is_primary_key': True}": {
    "ref": "a161f84fe202"
@@ -33697,7 +33697,7 @@
    "ref": "edd960cbaed5"
   },
   "sqlserver>oracle T_NUMERIC {'precision': 126, 'scale': None}": {
-   "ref": "52606f7cdc74"
+   "ref": "b8da0dab7b7f"
   },
   "sqlserver>oracle T_NUMERIC {'precision': 16, 'scale': 0}": {
    "ref": "d8d7c5f05cd4"
@@ -33745,13 +33745,13 @@
    "ref": "27b141103d12"
   },
   "sqlserver>oracle T_NUMERIC {'precision': 53, 'scale': None}": {
-   "ref": "f0d1eec5d684"
+   "ref": "ff67ca8d2c11"
   },
   "sqlserver>oracle T_NUMERIC {'precision': 64, 'scale': 0}": {
-   "ref": "6881a024d64f"
+   "ref": "6d288122cdbb"
   },
   "sqlserver>oracle T_NUMERIC {'precision': 65, 'scale': 30}": {
-   "ref": "841b3f62bc07"
+   "ref": "d54e05fb179e"
   },
   "sqlserver>oracle T_NUMERIC {'precision': 7, 'scale': 0}": {
    "ref": "8bdb36109a61"
@@ -35353,24 +35353,6 @@
     }
    ]
   },
-  "0500edfbaa51": {
-   "ddl_comment": "-- AVISO: BIT VARYING → VARCHAR(n); representación textual de bits",
-   "omit": false,
-   "target_type": "VARCHAR(1)",
-   "warnings": [
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C001",
-     "message": "BIT VARYING PostgreSQL mapeado a VARCHAR(n) MariaDB; sin tipo BIT VARYING nativo, almacena representación '0'/'1'",
-     "proposals": [],
-     "severity": "WARNING",
-     "source_type": "BIT VARYING",
-     "table": "T_BIT_VARYING",
-     "target_type": "VARCHAR(1)"
-    }
-   ]
-  },
   "0542af45a053": {
    "ddl_comment": "-- AVISO: INTERVAL YEAR TO MONTH → VARCHAR(30) [A] | INT meses [B]",
    "omit": false,
@@ -35661,6 +35643,24 @@
     }
    ]
   },
+  "06c328bb74b3": {
+   "ddl_comment": null,
+   "omit": false,
+   "target_type": "NUMERIC(38,0)",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C043",
+     "message": "NUMBER(64,0) supera los decimales de SQL Server; ajustado a NUMERIC(38,0): los valores con más cifras se rechazan",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "NUMBER(64,0)",
+     "table": "T_NUMBER",
+     "target_type": "NUMERIC(38,0)"
+    }
+   ]
+  },
   "071cbd5ca115": {
    "ddl_comment": null,
    "omit": false,
@@ -35789,12 +35789,6 @@
     }
    ]
   },
-  "07f71a319444": {
-   "ddl_comment": null,
-   "omit": false,
-   "target_type": "NUMBER(126,10)",
-   "warnings": []
-  },
   "0828c209c13b": {
    "ddl_comment": "-- AVISO: BIT VARYING(32768) → VARCHAR(MAX) (supera el límite de SQL Server 8000)",
    "omit": false,
@@ -35810,6 +35804,24 @@
      "source_type": "BIT VARYING(32768)",
      "table": "T_BIT_VARYING",
      "target_type": "VARCHAR(MAX)"
+    }
+   ]
+  },
+  "08399aae8faf": {
+   "ddl_comment": null,
+   "omit": false,
+   "target_type": "DECIMAL(65,0)",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C054",
+     "message": "NUMERIC(126,0) supera los decimales de MariaDB; ajustado a DECIMAL(65,0): los valores con más cifras se rechazan",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "NUMERIC(126,0)",
+     "table": "T_NUMERIC",
+     "target_type": "DECIMAL(65,0)"
     }
    ]
   },
@@ -37131,6 +37143,24 @@
     }
    ]
   },
+  "10e48b8ffa6e": {
+   "ddl_comment": null,
+   "omit": false,
+   "target_type": "CLOB",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C080",
+     "message": "BIT VARYING mapeado a CLOB",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "BIT VARYING",
+     "table": "T_BIT_VARYING",
+     "target_type": "CLOB"
+    }
+   ]
+  },
   "10eebfa24248": {
    "ddl_comment": null,
    "omit": false,
@@ -37205,7 +37235,6 @@
     }
    ]
   },
-  "11f5030acb75": "362f57d96a1d21d0988a9fce06a4a4c3bef8a05308e11ace18ef6c397fb208cb",
   "12041b3b7039": {
    "ddl_comment": null,
    "omit": false,
@@ -37400,6 +37429,24 @@
      "source_type": "BOOLEAN",
      "table": "T_BOOLEAN",
      "target_type": "BIT"
+    }
+   ]
+  },
+  "13631ad0837c": {
+   "ddl_comment": null,
+   "omit": false,
+   "target_type": "DECIMAL(65,0)",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C054",
+     "message": "NUMBER(126,0) supera los decimales de MySQL; ajustado a DECIMAL(65,0): los valores con más cifras se rechazan",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "NUMBER(126,0)",
+     "table": "T_NUMBER",
+     "target_type": "DECIMAL(65,0)"
     }
    ]
   },
@@ -38487,7 +38534,6 @@
     }
    ]
   },
-  "1b6319f22703": "a06389b1cc02533082a655498a054918a4d950b1ffd99e2450607242a3e52534",
   "1b71e92979a2": {
    "ddl_comment": null,
    "omit": false,
@@ -38505,12 +38551,6 @@
      "target_type": "VARCHAR(3000)"
     }
    ]
-  },
-  "1b998b7fa7be": {
-   "ddl_comment": null,
-   "omit": false,
-   "target_type": "NUMERIC(53,10)",
-   "warnings": []
   },
   "1bc3ec9f1e36": {
    "ddl_comment": "-- AVISO: VARCHAR(65532) → CLOB (supera límite VARCHAR2 Oracle 4000)",
@@ -38846,6 +38886,7 @@
     }
    ]
   },
+  "1e5a26636114": "e93d193c55d9465b8302f117219766f2a93d3875b828b932ff3635e756ab19f5",
   "1e6079654e7c": {
    "ddl_comment": null,
    "omit": false,
@@ -39113,6 +39154,24 @@
      "source_type": "VARCHAR(21845)",
      "table": "T_VARCHAR",
      "target_type": "CLOB"
+    }
+   ]
+  },
+  "202580db6174": {
+   "ddl_comment": null,
+   "omit": false,
+   "target_type": "DECIMAL(38,3)",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C048",
+     "message": "DECIMAL(65,30) supera los decimales de SQL Server; ajustado a DECIMAL(38,3): los decimales que no caben se redondean",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "DECIMAL(65,30)",
+     "table": "T_DECIMAL",
+     "target_type": "DECIMAL(38,3)"
     }
    ]
   },
@@ -39630,6 +39689,24 @@
     }
    ]
   },
+  "23299ac0ae37": {
+   "ddl_comment": null,
+   "omit": false,
+   "target_type": "CLOB",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C001",
+     "message": "BIT VARYING mapeado a CLOB",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "BIT VARYING",
+     "table": "T_BIT_VARYING",
+     "target_type": "CLOB"
+    }
+   ]
+  },
   "2338181d7598": {
    "ddl_comment": "-- AVISO: INTERVAL YEAR TO MONTH → VARCHAR(30) [A] | INT meses [B]",
    "omit": false,
@@ -39749,6 +39826,24 @@
     }
    ]
   },
+  "23f1b7883ad4": {
+   "ddl_comment": null,
+   "omit": false,
+   "target_type": "NUMERIC(38,0)",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C053",
+     "message": "NUMBER(53,0) supera los decimales de SQL Server; ajustado a NUMERIC(38,0): los valores con más cifras se rechazan",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "NUMBER(53,0)",
+     "table": "T_NUMBER",
+     "target_type": "NUMERIC(38,0)"
+    }
+   ]
+  },
   "2403b6407b1a": {
    "ddl_comment": "-- AVISO: BIT(n) → CHAR(n); almacena representación textual de bits",
    "omit": false,
@@ -39845,24 +39940,6 @@
     }
    ]
   },
-  "246376959389": {
-   "ddl_comment": "-- AVISO: BIT VARYING → VARCHAR2(n); representación textual de bits",
-   "omit": false,
-   "target_type": "VARCHAR2(1)",
-   "warnings": [
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C001",
-     "message": "BIT VARYING PostgreSQL mapeado a VARCHAR2(n) Oracle; almacena representación textual",
-     "proposals": [],
-     "severity": "WARNING",
-     "source_type": "BIT VARYING",
-     "table": "T_BIT_VARYING",
-     "target_type": "VARCHAR2(1)"
-    }
-   ]
-  },
   "246669e16b77": {
    "ddl_comment": null,
    "omit": false,
@@ -39878,6 +39955,24 @@
      "source_type": "VARCHAR",
      "table": "T_VARCHAR",
      "target_type": "NVARCHAR(255)"
+    }
+   ]
+  },
+  "248bc421adfc": {
+   "ddl_comment": null,
+   "omit": false,
+   "target_type": "NUMBER(38,0)",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C054",
+     "message": "DECIMAL(126,10) supera los decimales de Oracle; ajustado a NUMBER(38,0): los valores con más cifras se rechazan",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "DECIMAL(126,10)",
+     "table": "T_DECIMAL",
+     "target_type": "NUMBER(38,0)"
     }
    ]
   },
@@ -40566,6 +40661,24 @@
     }
    ]
   },
+  "2932dd8b6e8c": {
+   "ddl_comment": null,
+   "omit": false,
+   "target_type": "DECIMAL(38,0)",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C054",
+     "message": "DECIMAL(126,0) supera los decimales de SQL Server; ajustado a DECIMAL(38,0): los valores con más cifras se rechazan",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "DECIMAL(126,0)",
+     "table": "T_DECIMAL",
+     "target_type": "DECIMAL(38,0)"
+    }
+   ]
+  },
   "295b21661379": {
    "ddl_comment": "-- AVISO: MACADDR8 → VARCHAR(23)",
    "omit": false,
@@ -40605,6 +40718,25 @@
     }
    ]
   },
+  "296033779645": {
+   "ddl_comment": null,
+   "omit": false,
+   "target_type": "DECIMAL(65,0)",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C054",
+     "message": "DECIMAL(126,10) supera los decimales de MySQL; ajustado a DECIMAL(65,0): los valores con más cifras se rechazan",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "DECIMAL(126,10)",
+     "table": "T_DECIMAL",
+     "target_type": "DECIMAL(65,0)"
+    }
+   ]
+  },
+  "297f1e6a9b12": "79de353d78f6f4fa1da8376a4cb2faeeb6eb131a560495285ad9359ae802db2b",
   "29837d200396": {
    "ddl_comment": null,
    "omit": false,
@@ -40743,12 +40875,6 @@
      "target_type": "TIMESTAMPTZ(0)"
     }
    ]
-  },
-  "29fc77ac1b4c": {
-   "ddl_comment": null,
-   "omit": false,
-   "target_type": "DECIMAL(126,10)",
-   "warnings": []
   },
   "2a0926c9fb2a": {
    "ddl_comment": null,
@@ -41563,6 +41689,24 @@
      "source_type": "BIT VARYING",
      "table": "T_BIT_VARYING",
      "target_type": "VARCHAR(8000)"
+    }
+   ]
+  },
+  "2dd49f91d1b4": {
+   "ddl_comment": null,
+   "omit": false,
+   "target_type": "LONGTEXT",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C080",
+     "message": "BIT VARYING mapeado a LONGTEXT",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "BIT VARYING",
+     "table": "T_BIT_VARYING",
+     "target_type": "LONGTEXT"
     }
    ]
   },
@@ -42686,6 +42830,24 @@
     }
    ]
   },
+  "36e5da92c6fb": {
+   "ddl_comment": null,
+   "omit": false,
+   "target_type": "NUMBER(38,0)",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C083",
+     "message": "NUMERIC(64,0) supera los decimales de Oracle; ajustado a NUMBER(38,0): los valores con más cifras se rechazan",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "NUMERIC(64,0)",
+     "table": "T_NUMERIC",
+     "target_type": "NUMBER(38,0)"
+    }
+   ]
+  },
   "370f800e7f97": {
    "ddl_comment": "-- AVISO: CHARACTER VARYING(32767) → NVARCHAR(MAX) (supera el límite de SQL Server 4000)",
    "omit": false,
@@ -42790,24 +42952,6 @@
      "source_type": "BIT VARYING",
      "table": "T_BIT_VARYING",
      "target_type": "VARCHAR(3000)"
-    }
-   ]
-  },
-  "37886caae408": {
-   "ddl_comment": "-- AVISO: BIT VARYING → VARCHAR(n); representación textual de bits",
-   "omit": false,
-   "target_type": "VARCHAR(1)",
-   "warnings": [
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C079",
-     "message": "BIT VARYING PostgreSQL mapeado a VARCHAR(n) SQL Server; almacena representación '0'/'1'",
-     "proposals": [],
-     "severity": "WARNING",
-     "source_type": "BIT VARYING",
-     "table": "T_BIT_VARYING",
-     "target_type": "VARCHAR(1)"
     }
    ]
   },
@@ -44016,6 +44160,24 @@
     }
    ]
   },
+  "3e823b4a8431": {
+   "ddl_comment": null,
+   "omit": false,
+   "target_type": "DECIMAL(38,0)",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C054",
+     "message": "DECIMAL(126,10) supera los decimales de SQL Server; ajustado a DECIMAL(38,0): los valores con más cifras se rechazan",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "DECIMAL(126,10)",
+     "table": "T_DECIMAL",
+     "target_type": "DECIMAL(38,0)"
+    }
+   ]
+  },
   "3e85c711e125": {
    "ddl_comment": null,
    "omit": false,
@@ -44123,6 +44285,24 @@
      "source_type": "INTEGER UNSIGNED",
      "table": "T_INTEGER",
      "target_type": "BIGINT"
+    }
+   ]
+  },
+  "3ee5c9fc04f7": {
+   "ddl_comment": null,
+   "omit": false,
+   "target_type": "DECIMAL(65,0)",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C054",
+     "message": "NUMERIC(126,0) supera los decimales de MySQL; ajustado a DECIMAL(65,0): los valores con más cifras se rechazan",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "NUMERIC(126,0)",
+     "table": "T_NUMERIC",
+     "target_type": "DECIMAL(65,0)"
     }
    ]
   },
@@ -44255,6 +44435,7 @@
     }
    ]
   },
+  "4089028c48a0": "649d690d59fbc3b18a58f972d89438b7d9b90a577def2eeb88b8a1925eda803e",
   "409906088487": {
    "ddl_comment": "-- AVISO: INTERVAL DAY TO SECOND → BIGINT µs [A] | VARCHAR(30) [B]",
    "omit": false,
@@ -45381,6 +45562,7 @@
     }
    ]
   },
+  "493d6f62ad93": "8a2bb0672310a68c6206dc73bffd8793318a47768b26cc58bdbcda806de6736f",
   "4977ab490822": {
    "ddl_comment": null,
    "omit": false,
@@ -45984,6 +46166,24 @@
     }
    ]
   },
+  "4d07670c5c99": {
+   "ddl_comment": null,
+   "omit": false,
+   "target_type": "NUMBER(38,0)",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C083",
+     "message": "DECIMAL(64,0) supera los decimales de Oracle; ajustado a NUMBER(38,0): los valores con más cifras se rechazan",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "DECIMAL(64,0)",
+     "table": "T_DECIMAL",
+     "target_type": "NUMBER(38,0)"
+    }
+   ]
+  },
   "4d1b60aab03a": {
    "ddl_comment": "-- AVISO: INTERVAL → VARCHAR(30); revisar lógica de cálculo de intervalos",
    "omit": false,
@@ -46271,6 +46471,7 @@
     }
    ]
   },
+  "4f9c745a0d33": "73c4c8534f2d89e81961d24060f667276a35f3865305f4d57e0ae434a1844175",
   "4fd8f1070535": {
    "ddl_comment": null,
    "omit": false,
@@ -46576,12 +46777,6 @@
      "target_type": "CHAR(1000)"
     }
    ]
-  },
-  "52606f7cdc74": {
-   "ddl_comment": null,
-   "omit": false,
-   "target_type": "NUMBER(126,0)",
-   "warnings": []
   },
   "528a94b6eb61": {
    "ddl_comment": "-- AVISO: INTERVAL YEAR TO MONTH → VARCHAR(30) [A] | INT meses [B]",
@@ -47174,24 +47369,6 @@
     }
    ]
   },
-  "569b10ffb988": {
-   "ddl_comment": "-- AVISO: BIT VARYING → VARCHAR(n); representación textual de bits",
-   "omit": false,
-   "target_type": "VARCHAR(1)",
-   "warnings": [
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C001",
-     "message": "BIT VARYING PostgreSQL mapeado a VARCHAR(n) SQL Server; almacena representación '0'/'1'",
-     "proposals": [],
-     "severity": "WARNING",
-     "source_type": "BIT VARYING",
-     "table": "T_BIT_VARYING",
-     "target_type": "VARCHAR(1)"
-    }
-   ]
-  },
   "56b82d04e0db": {
    "ddl_comment": null,
    "omit": false,
@@ -47564,6 +47741,24 @@
     }
    ]
   },
+  "59019a2fd764": {
+   "ddl_comment": null,
+   "omit": false,
+   "target_type": "DECIMAL(65,0)",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C054",
+     "message": "NUMERIC(126,10) supera los decimales de MySQL; ajustado a DECIMAL(65,0): los valores con más cifras se rechazan",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "NUMERIC(126,10)",
+     "table": "T_NUMERIC",
+     "target_type": "DECIMAL(65,0)"
+    }
+   ]
+  },
   "592e542eca41": {
    "ddl_comment": "-- AVISO: VARCHAR(8000) → CLOB (supera límite Oracle 4000)",
    "omit": false,
@@ -47731,7 +47926,7 @@
     }
    ]
   },
-  "5b32a7b51db8": "e2c9a83c4efc558529500e0a69d5dec9151ae0a9b8e5473605aa62b690676b45",
+  "5aac77143f78": "a68f91e4a66d8baf80e6bb14b7c7e81046c9b2b749efb84c2f6a7d6203053f81",
   "5b858f9414a7": {
    "ddl_comment": null,
    "omit": false,
@@ -47801,6 +47996,24 @@
      "source_type": "VARBINARY(16383)",
      "table": "T_VARBINARY",
      "target_type": "VARBINARY(MAX)"
+    }
+   ]
+  },
+  "5bfa0037ffe4": {
+   "ddl_comment": "-- AVISO: BIT VARYING → VARCHAR(n); representación textual de bits",
+   "omit": false,
+   "target_type": "VARCHAR(MAX)",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C079",
+     "message": "BIT VARYING PostgreSQL mapeado a VARCHAR(n) SQL Server; almacena representación '0'/'1'",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "BIT VARYING",
+     "table": "T_BIT_VARYING",
+     "target_type": "VARCHAR(MAX)"
     }
    ]
   },
@@ -48120,7 +48333,6 @@
     }
    ]
   },
-  "5ec601046597": "deb029d87aa2eeb0fad298022a7d68cd43334f18cda725b90225d7043aa69f05",
   "5ef0bd3db3a4": {
    "ddl_comment": null,
    "omit": false,
@@ -48687,24 +48899,6 @@
      "source_type": "TIMESTAMP WITH LOCAL TIME ZONE",
      "table": "T_TIMESTAMP_WITH_LOCAL_TIME_ZONE",
      "target_type": "DATETIME2(7)"
-    }
-   ]
-  },
-  "62aeae494a15": {
-   "ddl_comment": "-- AVISO: BIT VARYING → VARCHAR(n); representación textual de bits",
-   "omit": false,
-   "target_type": "VARCHAR(1)",
-   "warnings": [
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C080",
-     "message": "BIT VARYING PostgreSQL mapeado a VARCHAR(n) SQL Server; almacena representación '0'/'1'",
-     "proposals": [],
-     "severity": "WARNING",
-     "source_type": "BIT VARYING",
-     "table": "T_BIT_VARYING",
-     "target_type": "VARCHAR(1)"
     }
    ]
   },
@@ -49295,6 +49489,7 @@
     }
    ]
   },
+  "64fab9a797c1": "69366ea9c251fbcabdabd49b0484349a8d0333cd1166829d8295e000791dab47",
   "64fdd2dcf55b": {
    "ddl_comment": "-- AVISO: VARCHAR(4001) → CLOB (supera límite VARCHAR2 Oracle 4000)",
    "omit": false,
@@ -49490,47 +49685,11 @@
     }
    ]
   },
-  "662eb3eea67d": {
-   "ddl_comment": "-- AVISO: BIT VARYING → VARCHAR(n); representación textual de bits",
-   "omit": false,
-   "target_type": "VARCHAR(1)",
-   "warnings": [
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C080",
-     "message": "BIT VARYING PostgreSQL mapeado a VARCHAR(n) MariaDB; sin tipo BIT VARYING nativo, almacena representación '0'/'1'",
-     "proposals": [],
-     "severity": "WARNING",
-     "source_type": "BIT VARYING",
-     "table": "T_BIT_VARYING",
-     "target_type": "VARCHAR(1)"
-    }
-   ]
-  },
   "663944e1873e": {
    "ddl_comment": null,
    "omit": false,
    "target_type": "NUMERIC(20,0)",
    "warnings": []
-  },
-  "664b7d759361": {
-   "ddl_comment": "-- AVISO: BIT VARYING → VARCHAR(n); representación textual de bits",
-   "omit": false,
-   "target_type": "VARCHAR(1)",
-   "warnings": [
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C079",
-     "message": "BIT VARYING PostgreSQL mapeado a VARCHAR(n) MariaDB; sin tipo BIT VARYING nativo, almacena representación '0'/'1'",
-     "proposals": [],
-     "severity": "WARNING",
-     "source_type": "BIT VARYING",
-     "table": "T_BIT_VARYING",
-     "target_type": "VARCHAR(1)"
-    }
-   ]
   },
   "66773e07e541": {
    "ddl_comment": "-- AVISO: VARCHAR(4294967295) → NVARCHAR(MAX) (supera el límite de SQL Server 4000)",
@@ -49756,12 +49915,6 @@
      "target_type": "VARCHAR(45)"
     }
    ]
-  },
-  "6881a024d64f": {
-   "ddl_comment": null,
-   "omit": false,
-   "target_type": "NUMBER(64,0)",
-   "warnings": []
   },
   "68a47d977b03": {
    "ddl_comment": null,
@@ -50370,6 +50523,24 @@
     }
    ]
   },
+  "6d288122cdbb": {
+   "ddl_comment": null,
+   "omit": false,
+   "target_type": "NUMBER(38,0)",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C043",
+     "message": "NUMERIC(64,0) supera los decimales de Oracle; ajustado a NUMBER(38,0): los valores con más cifras se rechazan",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "NUMERIC(64,0)",
+     "table": "T_NUMERIC",
+     "target_type": "NUMBER(38,0)"
+    }
+   ]
+  },
   "6d37673c1da1": {
    "ddl_comment": null,
    "omit": false,
@@ -50460,7 +50631,6 @@
     }
    ]
   },
-  "6db07716cb0d": "916a9da2ffa14869735113c3e0440e9d8e180bbd8fc41cb9207d7e66be148426",
   "6dd3e89d9ad8": {
    "ddl_comment": "-- AVISO: INTERVAL DAY TO SECOND → BIGINT µs [A] | VARCHAR(30) [B]",
    "omit": false,
@@ -51505,6 +51675,24 @@
      "source_type": "NVARCHAR2",
      "table": "T_NVARCHAR2",
      "target_type": "VARCHAR(8000)"
+    }
+   ]
+  },
+  "7648594facaf": {
+   "ddl_comment": null,
+   "omit": false,
+   "target_type": "DECIMAL(38,0)",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C053",
+     "message": "DECIMAL(53,10) supera los decimales de SQL Server; ajustado a DECIMAL(38,0): los valores con más cifras se rechazan",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "DECIMAL(53,10)",
+     "table": "T_DECIMAL",
+     "target_type": "DECIMAL(38,0)"
     }
    ]
   },
@@ -53334,6 +53522,24 @@
     }
    ]
   },
+  "811f0d742310": {
+   "ddl_comment": null,
+   "omit": false,
+   "target_type": "NUMBER(38,3)",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C048",
+     "message": "DECIMAL(65,30) supera los decimales de Oracle; ajustado a NUMBER(38,3): los decimales que no caben se redondean",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "DECIMAL(65,30)",
+     "table": "T_DECIMAL",
+     "target_type": "NUMBER(38,3)"
+    }
+   ]
+  },
   "81362fa1cc9a": {
    "ddl_comment": null,
    "omit": false,
@@ -53391,6 +53597,24 @@
      "source_type": "USER-DEFINED",
      "table": "T_USER_DEFINED",
      "target_type": "LONGTEXT"
+    }
+   ]
+  },
+  "81be34f97e9d": {
+   "ddl_comment": null,
+   "omit": false,
+   "target_type": "NUMERIC(38,0)",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C054",
+     "message": "NUMERIC(126,0) supera los decimales de SQL Server; ajustado a NUMERIC(38,0): los valores con más cifras se rechazan",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "NUMERIC(126,0)",
+     "table": "T_NUMERIC",
+     "target_type": "NUMERIC(38,0)"
     }
    ]
   },
@@ -53573,6 +53797,24 @@
      "source_type": "BINARY",
      "table": "T_BINARY",
      "target_type": "BYTEA"
+    }
+   ]
+  },
+  "8263e00b9794": {
+   "ddl_comment": null,
+   "omit": false,
+   "target_type": "NUMERIC(38,3)",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C048",
+     "message": "NUMBER(65,30) supera los decimales de SQL Server; ajustado a NUMERIC(38,3): los decimales que no caben se redondean",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "NUMBER(65,30)",
+     "table": "T_NUMBER",
+     "target_type": "NUMERIC(38,3)"
     }
    ]
   },
@@ -53836,7 +54078,6 @@
     }
    ]
   },
-  "83f10ae220c4": "f306d354953909cf95a6a2a93dc88f269ca721fb4189e99726e704347e9b3e72",
   "8402a9562099": {
    "ddl_comment": null,
    "omit": false,
@@ -53872,12 +54113,6 @@
      "target_type": "CHAR(10)"
     }
    ]
-  },
-  "841b3f62bc07": {
-   "ddl_comment": null,
-   "omit": false,
-   "target_type": "NUMBER(65,30)",
-   "warnings": []
   },
   "841d1ee2579c": {
    "ddl_comment": "-- AVISO: BIT(n) → CHAR(n); almacena representación textual de bits",
@@ -54434,6 +54669,24 @@
     }
    ]
   },
+  "881a0ca1dd63": {
+   "ddl_comment": null,
+   "omit": false,
+   "target_type": "DECIMAL(65,0)",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C054",
+     "message": "DECIMAL(126,0) supera los decimales de MySQL; ajustado a DECIMAL(65,0): los valores con más cifras se rechazan",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "DECIMAL(126,0)",
+     "table": "T_DECIMAL",
+     "target_type": "DECIMAL(65,0)"
+    }
+   ]
+  },
   "882a9420a82f": {
    "ddl_comment": null,
    "omit": false,
@@ -54599,6 +54852,24 @@
      "source_type": "POLYGON",
      "table": "T_POLYGON",
      "target_type": "CLOB"
+    }
+   ]
+  },
+  "891ea0fe9ee2": {
+   "ddl_comment": null,
+   "omit": false,
+   "target_type": "NUMERIC(38,0)",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C043",
+     "message": "NUMERIC(64,0) supera los decimales de SQL Server; ajustado a NUMERIC(38,0): los valores con más cifras se rechazan",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "NUMERIC(64,0)",
+     "table": "T_NUMERIC",
+     "target_type": "NUMERIC(38,0)"
     }
    ]
   },
@@ -54973,7 +55244,6 @@
     }
    ]
   },
-  "8b12588560d0": "777b7d628166c1ea178dbaecc9dcde118ddb10769fac2060634ae147a3b831af",
   "8b1487e60de5": {
    "ddl_comment": null,
    "omit": false,
@@ -55909,6 +56179,24 @@
     }
    ]
   },
+  "92b8410cf20b": {
+   "ddl_comment": null,
+   "omit": false,
+   "target_type": "NUMBER(38,0)",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C053",
+     "message": "DECIMAL(53,0) supera los decimales de Oracle; ajustado a NUMBER(38,0): los valores con más cifras se rechazan",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "DECIMAL(53,0)",
+     "table": "T_DECIMAL",
+     "target_type": "NUMBER(38,0)"
+    }
+   ]
+  },
   "92cb4616ac08": {
    "ddl_comment": null,
    "omit": false,
@@ -55968,6 +56256,24 @@
      "source_type": "BOOLEAN",
      "table": "T_BOOLEAN",
      "target_type": "NUMBER(1,0)"
+    }
+   ]
+  },
+  "931462f2b812": {
+   "ddl_comment": null,
+   "omit": false,
+   "target_type": "NUMBER(38,0)",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C054",
+     "message": "DECIMAL(126,0) supera los decimales de Oracle; ajustado a NUMBER(38,0): los valores con más cifras se rechazan",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "DECIMAL(126,0)",
+     "table": "T_DECIMAL",
+     "target_type": "NUMBER(38,0)"
     }
    ]
   },
@@ -56767,6 +57073,24 @@
    "target_type": "NUMERIC(32,0)",
    "warnings": []
   },
+  "98d628dec7b8": {
+   "ddl_comment": null,
+   "omit": false,
+   "target_type": "CLOB",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C079",
+     "message": "BIT VARYING mapeado a CLOB",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "BIT VARYING",
+     "table": "T_BIT_VARYING",
+     "target_type": "CLOB"
+    }
+   ]
+  },
   "99237da93ffc": {
    "ddl_comment": null,
    "omit": false,
@@ -57113,6 +57437,24 @@
     }
    ]
   },
+  "9af30b14a99d": {
+   "ddl_comment": null,
+   "omit": false,
+   "target_type": "DECIMAL(65,0)",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C054",
+     "message": "DECIMAL(126,10) supera los decimales de MariaDB; ajustado a DECIMAL(65,0): los valores con más cifras se rechazan",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "DECIMAL(126,10)",
+     "table": "T_DECIMAL",
+     "target_type": "DECIMAL(65,0)"
+    }
+   ]
+  },
   "9afd56d26287": {
    "ddl_comment": null,
    "omit": false,
@@ -57130,12 +57472,6 @@
      "target_type": "XML"
     }
    ]
-  },
-  "9b055023225d": {
-   "ddl_comment": null,
-   "omit": false,
-   "target_type": "DECIMAL(126,0)",
-   "warnings": []
   },
   "9b3f179c549f": {
    "ddl_comment": null,
@@ -57929,6 +58265,24 @@
     }
    ]
   },
+  "a0bc64321770": {
+   "ddl_comment": null,
+   "omit": false,
+   "target_type": "LONGTEXT",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C001",
+     "message": "BIT VARYING mapeado a LONGTEXT",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "BIT VARYING",
+     "table": "T_BIT_VARYING",
+     "target_type": "LONGTEXT"
+    }
+   ]
+  },
   "a0cfad8289e7": {
    "ddl_comment": "-- AVISO: BIT(16777215) → VARCHAR(MAX) (supera el límite de SQL Server 8000)",
    "omit": false,
@@ -58080,6 +58434,7 @@
     }
    ]
   },
+  "a1c9bbc45f66": "a1f9529247204180bad28fe1a747b171995b65c173f724d7cdaa42ab94e4d7e9",
   "a1cbca7a27c8": {
    "ddl_comment": "-- ERROR: CIRCLE → VARCHAR2(100)",
    "omit": false,
@@ -58807,7 +59162,6 @@
     }
    ]
   },
-  "a78c7de5af1c": "d0255c5e1c0abec0811c89aece2aa5ce3538efd4c81ea6041ef9c14088bca992",
   "a7c9241ceacf": {
    "ddl_comment": null,
    "omit": false,
@@ -59734,12 +60088,6 @@
     }
    ]
   },
-  "addf2090bc15": {
-   "ddl_comment": null,
-   "omit": false,
-   "target_type": "NUMBER(53,10)",
-   "warnings": []
-  },
   "ade80282d910": {
    "ddl_comment": null,
    "omit": false,
@@ -59812,7 +60160,7 @@
     }
    ]
   },
-  "ae83fbe2d442": "9532f2c214479b67d5dcad72ad8691abf9df9b8070c08ffb5f328e09112f6eb5",
+  "ae473b19fa70": "3e856bf75bf501330f4bf22dba224a72b1dca9e9da5c2dcaa9095cc91e77c412",
   "ae8428307536": {
    "ddl_comment": "-- AVISO: CHARACTER VARYING(65536) → CLOB (supera límite Oracle 4000)",
    "omit": false,
@@ -59992,6 +60340,24 @@
     }
    ]
   },
+  "af73b5a4aac6": {
+   "ddl_comment": null,
+   "omit": false,
+   "target_type": "NUMERIC(38,0)",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C054",
+     "message": "NUMERIC(126,10) supera los decimales de SQL Server; ajustado a NUMERIC(38,0): los valores con más cifras se rechazan",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "NUMERIC(126,10)",
+     "table": "T_NUMERIC",
+     "target_type": "NUMERIC(38,0)"
+    }
+   ]
+  },
   "af7bc0971f9a": {
    "ddl_comment": "-- AVISO: INTERVAL → VARCHAR(30); revisar lógica de cálculo de intervalos",
    "omit": false,
@@ -60029,6 +60395,24 @@
    "omit": false,
    "target_type": "BYTEA",
    "warnings": []
+  },
+  "af8b9d6655aa": {
+   "ddl_comment": null,
+   "omit": false,
+   "target_type": "NUMERIC(38,0)",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C083",
+     "message": "NUMBER(64,0) supera los decimales de SQL Server; ajustado a NUMERIC(38,0): los valores con más cifras se rechazan",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "NUMBER(64,0)",
+     "table": "T_NUMBER",
+     "target_type": "NUMERIC(38,0)"
+    }
+   ]
   },
   "af9330801962": {
    "ddl_comment": null,
@@ -60199,24 +60583,6 @@
      "source_type": "TEXT",
      "table": "T_TEXT",
      "target_type": "NVARCHAR(MAX)"
-    }
-   ]
-  },
-  "b0d39a3d5e34": {
-   "ddl_comment": "-- AVISO: BIT VARYING → VARCHAR2(n); representación textual de bits",
-   "omit": false,
-   "target_type": "VARCHAR2(1)",
-   "warnings": [
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C080",
-     "message": "BIT VARYING PostgreSQL mapeado a VARCHAR2(n) Oracle; almacena representación textual",
-     "proposals": [],
-     "severity": "WARNING",
-     "source_type": "BIT VARYING",
-     "table": "T_BIT_VARYING",
-     "target_type": "VARCHAR2(1)"
     }
    ]
   },
@@ -60451,6 +60817,24 @@
     }
    ]
   },
+  "b33110e99f5f": {
+   "ddl_comment": null,
+   "omit": false,
+   "target_type": "DECIMAL(38,0)",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C053",
+     "message": "DECIMAL(53,0) supera los decimales de SQL Server; ajustado a DECIMAL(38,0): los valores con más cifras se rechazan",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "DECIMAL(53,0)",
+     "table": "T_DECIMAL",
+     "target_type": "DECIMAL(38,0)"
+    }
+   ]
+  },
   "b33de5bb3a36": {
    "ddl_comment": null,
    "omit": false,
@@ -60594,6 +60978,24 @@
      "source_type": "BINARY",
      "table": "T_BINARY",
      "target_type": "BYTEA"
+    }
+   ]
+  },
+  "b434db774849": {
+   "ddl_comment": null,
+   "omit": false,
+   "target_type": "NUMERIC(38,0)",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C053",
+     "message": "NUMERIC(53,10) supera los decimales de SQL Server; ajustado a NUMERIC(38,0): los valores con más cifras se rechazan",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "NUMERIC(53,10)",
+     "table": "T_NUMERIC",
+     "target_type": "NUMERIC(38,0)"
     }
    ]
   },
@@ -61273,6 +61675,24 @@
    "target_type": "NUMERIC(1,0)",
    "warnings": []
   },
+  "b8da0dab7b7f": {
+   "ddl_comment": null,
+   "omit": false,
+   "target_type": "NUMBER(38,0)",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C054",
+     "message": "NUMERIC(126,0) supera los decimales de Oracle; ajustado a NUMBER(38,0): los valores con más cifras se rechazan",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "NUMERIC(126,0)",
+     "table": "T_NUMERIC",
+     "target_type": "NUMBER(38,0)"
+    }
+   ]
+  },
   "b8dab776f3ed": {
    "ddl_comment": null,
    "omit": false,
@@ -61351,6 +61771,7 @@
     }
    ]
   },
+  "b9827ea92d28": "3e20977a875b26115dafaa40a8eae2494690e66763edb927cf1c86eb5f9b4c1c",
   "b9926af859eb": {
    "ddl_comment": null,
    "omit": false,
@@ -61366,6 +61787,24 @@
      "source_type": "ROWVERSION",
      "table": "T_ROWVERSION",
      "target_type": "BYTEA"
+    }
+   ]
+  },
+  "b9f841b11357": {
+   "ddl_comment": null,
+   "omit": false,
+   "target_type": "NUMERIC(38,0)",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C054",
+     "message": "NUMBER(126,0) supera los decimales de SQL Server; ajustado a NUMERIC(38,0): los valores con más cifras se rechazan",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "NUMBER(126,0)",
+     "table": "T_NUMBER",
+     "target_type": "NUMERIC(38,0)"
     }
    ]
   },
@@ -61402,6 +61841,24 @@
      "source_type": "UUID",
      "table": "T_UUID",
      "target_type": "CHAR(36)"
+    }
+   ]
+  },
+  "ba706050caf5": {
+   "ddl_comment": null,
+   "omit": false,
+   "target_type": "NUMERIC(38,3)",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C048",
+     "message": "NUMERIC(65,30) supera los decimales de SQL Server; ajustado a NUMERIC(38,3): los decimales que no caben se redondean",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "NUMERIC(65,30)",
+     "table": "T_NUMERIC",
+     "target_type": "NUMERIC(38,3)"
     }
    ]
   },
@@ -62077,6 +62534,24 @@
     }
    ]
   },
+  "be85494c43a9": {
+   "ddl_comment": "-- AVISO: BIT VARYING → VARCHAR(n); representación textual de bits",
+   "omit": false,
+   "target_type": "VARCHAR(MAX)",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C080",
+     "message": "BIT VARYING PostgreSQL mapeado a VARCHAR(n) SQL Server; almacena representación '0'/'1'",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "BIT VARYING",
+     "table": "T_BIT_VARYING",
+     "target_type": "VARCHAR(MAX)"
+    }
+   ]
+  },
   "beade8a43efb": {
    "ddl_comment": "-- AVISO: BIT(n) → CHAR(n); almacena representación textual de bits",
    "omit": false,
@@ -62202,6 +62677,24 @@
    "omit": false,
    "target_type": "CHAR(255)",
    "warnings": []
+  },
+  "bfc00b394b5e": {
+   "ddl_comment": null,
+   "omit": false,
+   "target_type": "NUMBER(38,0)",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C053",
+     "message": "NUMERIC(53,10) supera los decimales de Oracle; ajustado a NUMBER(38,0): los valores con más cifras se rechazan",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "NUMERIC(53,10)",
+     "table": "T_NUMERIC",
+     "target_type": "NUMBER(38,0)"
+    }
+   ]
   },
   "bfc1ba106741": {
    "ddl_comment": "-- ERROR: POLYGON → VARCHAR(200) [A] | geometry SQL Server Spatial [B]",
@@ -62556,6 +63049,24 @@
      "source_type": "SMALLDATETIME",
      "table": "T_SMALLDATETIME",
      "target_type": "DATETIME"
+    }
+   ]
+  },
+  "c1c78131dbf9": {
+   "ddl_comment": null,
+   "omit": false,
+   "target_type": "LONGTEXT",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C079",
+     "message": "BIT VARYING mapeado a LONGTEXT",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "BIT VARYING",
+     "table": "T_BIT_VARYING",
+     "target_type": "LONGTEXT"
     }
    ]
   },
@@ -63076,6 +63587,24 @@
      "source_type": "INTERVAL YEAR TO MONTH",
      "table": "T_INTERVAL_YEAR_TO_MONTH",
      "target_type": "INTERVAL"
+    }
+   ]
+  },
+  "c5485f497d61": {
+   "ddl_comment": null,
+   "omit": false,
+   "target_type": "NUMERIC(38,0)",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C053",
+     "message": "NUMERIC(53,0) supera los decimales de SQL Server; ajustado a NUMERIC(38,0): los valores con más cifras se rechazan",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "NUMERIC(53,0)",
+     "table": "T_NUMERIC",
+     "target_type": "NUMERIC(38,0)"
     }
    ]
   },
@@ -63988,6 +64517,24 @@
     }
    ]
   },
+  "cb8876d58cc9": {
+   "ddl_comment": null,
+   "omit": false,
+   "target_type": "NUMBER(38,0)",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C053",
+     "message": "DECIMAL(53,10) supera los decimales de Oracle; ajustado a NUMBER(38,0): los valores con más cifras se rechazan",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "DECIMAL(53,10)",
+     "table": "T_DECIMAL",
+     "target_type": "NUMBER(38,0)"
+    }
+   ]
+  },
   "cbb04472442f": {
    "ddl_comment": null,
    "omit": false,
@@ -64063,6 +64610,24 @@
      "source_type": "BINARY",
      "table": "T_BINARY",
      "target_type": "VARBINARY(4001)"
+    }
+   ]
+  },
+  "ccb6b650bf60": {
+   "ddl_comment": null,
+   "omit": false,
+   "target_type": "NUMERIC(38,0)",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C083",
+     "message": "NUMERIC(64,0) supera los decimales de SQL Server; ajustado a NUMERIC(38,0): los valores con más cifras se rechazan",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "NUMERIC(64,0)",
+     "table": "T_NUMERIC",
+     "target_type": "NUMERIC(38,0)"
     }
    ]
   },
@@ -64274,6 +64839,24 @@
     }
    ]
   },
+  "ce74504a894f": {
+   "ddl_comment": null,
+   "omit": false,
+   "target_type": "DECIMAL(38,0)",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C083",
+     "message": "DECIMAL(64,0) supera los decimales de SQL Server; ajustado a DECIMAL(38,0): los valores con más cifras se rechazan",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "DECIMAL(64,0)",
+     "table": "T_DECIMAL",
+     "target_type": "DECIMAL(38,0)"
+    }
+   ]
+  },
   "ce76db03fb52": {
    "ddl_comment": null,
    "omit": false,
@@ -64289,6 +64872,24 @@
      "source_type": "FLOAT",
      "table": "T_FLOAT",
      "target_type": "BINARY_FLOAT"
+    }
+   ]
+  },
+  "ce9af818860f": {
+   "ddl_comment": "-- AVISO: BIT VARYING → VARCHAR(n); representación textual de bits",
+   "omit": false,
+   "target_type": "VARCHAR(MAX)",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C001",
+     "message": "BIT VARYING PostgreSQL mapeado a VARCHAR(n) SQL Server; almacena representación '0'/'1'",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "BIT VARYING",
+     "table": "T_BIT_VARYING",
+     "target_type": "VARCHAR(MAX)"
     }
    ]
   },
@@ -64435,24 +65036,6 @@
     }
    ]
   },
-  "cf4438ab1789": {
-   "ddl_comment": "-- AVISO: BIT VARYING → VARCHAR2(n); representación textual de bits",
-   "omit": false,
-   "target_type": "VARCHAR2(1)",
-   "warnings": [
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C079",
-     "message": "BIT VARYING PostgreSQL mapeado a VARCHAR2(n) Oracle; almacena representación textual",
-     "proposals": [],
-     "severity": "WARNING",
-     "source_type": "BIT VARYING",
-     "table": "T_BIT_VARYING",
-     "target_type": "VARCHAR2(1)"
-    }
-   ]
-  },
   "cf76eed1f997": {
    "ddl_comment": null,
    "omit": false,
@@ -64575,7 +65158,6 @@
     }
    ]
   },
-  "d0886c76a94b": "680c4a9ca5df90c239e7168afa23426107da5df00124f01dbaee88ec2bbb3d11",
   "d0986faed6e9": {
    "ddl_comment": null,
    "omit": false,
@@ -64874,7 +65456,6 @@
     }
    ]
   },
-  "d2b11fca866e": "48b6f7aabc09db0ad5f299835b1c132970b7f1601a7bb8ed4a45043ae3fd247a",
   "d2ddb38bcc7e": {
    "ddl_comment": "-- AVISO: CHARACTER(65532) → CLOB (supera el límite de CHAR en Oracle (2000); sin relleno con espacios)",
    "omit": false,
@@ -65068,6 +65649,7 @@
     }
    ]
   },
+  "d46cae6c6af6": "e1474fc7a47b36b0fe864aefeb80c8d7ae2533a647a7346e0cb95637e6da887a",
   "d486f109812c": {
    "ddl_comment": null,
    "omit": false,
@@ -65139,6 +65721,24 @@
    "omit": false,
    "target_type": "CHAR(4001)",
    "warnings": []
+  },
+  "d54e05fb179e": {
+   "ddl_comment": null,
+   "omit": false,
+   "target_type": "NUMBER(38,3)",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C048",
+     "message": "NUMERIC(65,30) supera los decimales de Oracle; ajustado a NUMBER(38,3): los decimales que no caben se redondean",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "NUMERIC(65,30)",
+     "table": "T_NUMERIC",
+     "target_type": "NUMBER(38,3)"
+    }
+   ]
   },
   "d562f1d3bd42": {
    "ddl_comment": null,
@@ -65575,6 +66175,24 @@
     }
    ]
   },
+  "d86fcf2e1623": {
+   "ddl_comment": null,
+   "omit": false,
+   "target_type": "DECIMAL(65,0)",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C054",
+     "message": "NUMERIC(126,10) supera los decimales de MariaDB; ajustado a DECIMAL(65,0): los valores con más cifras se rechazan",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "NUMERIC(126,10)",
+     "table": "T_NUMERIC",
+     "target_type": "DECIMAL(65,0)"
+    }
+   ]
+  },
   "d8830b031aa8": {
    "ddl_comment": "-- AVISO: BIT(n) → CHAR(n); almacena representación textual de bits",
    "omit": false,
@@ -65791,6 +66409,24 @@
      "source_type": "BOOLEAN",
      "table": "T_BOOLEAN",
      "target_type": "NUMBER(1,0)"
+    }
+   ]
+  },
+  "db2b0adb6d66": {
+   "ddl_comment": null,
+   "omit": false,
+   "target_type": "DECIMAL(65,0)",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C054",
+     "message": "NUMBER(126,0) supera los decimales de MariaDB; ajustado a DECIMAL(65,0): los valores con más cifras se rechazan",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "NUMBER(126,0)",
+     "table": "T_NUMBER",
+     "target_type": "DECIMAL(65,0)"
     }
    ]
   },
@@ -67946,12 +68582,6 @@
    "target_type": "NCHAR(1000)",
    "warnings": []
   },
-  "eb2db43fca73": {
-   "ddl_comment": null,
-   "omit": false,
-   "target_type": "DECIMAL(5,-2)",
-   "warnings": []
-  },
   "eb514aba28a0": {
    "ddl_comment": null,
    "omit": false,
@@ -68634,12 +69264,6 @@
     }
    ]
   },
-  "ef6a41d74f76": {
-   "ddl_comment": null,
-   "omit": false,
-   "target_type": "NUMERIC(126,10)",
-   "warnings": []
-  },
   "efd45f76b0e7": {
    "ddl_comment": null,
    "omit": false,
@@ -68712,12 +69336,6 @@
     }
    ]
   },
-  "f0d1eec5d684": {
-   "ddl_comment": null,
-   "omit": false,
-   "target_type": "NUMBER(53,0)",
-   "warnings": []
-  },
   "f0ec70a01cb4": {
    "ddl_comment": "-- AVISO: INTERVAL YEAR TO MONTH → VARCHAR(30) [A] | INT meses [B]",
    "omit": false,
@@ -68754,6 +69372,24 @@
      "source_type": "CIRCLE",
      "table": "T_CIRCLE",
      "target_type": "VARCHAR2(100)"
+    }
+   ]
+  },
+  "f12f9127f1b3": {
+   "ddl_comment": null,
+   "omit": false,
+   "target_type": "NUMBER(38,0)",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C043",
+     "message": "DECIMAL(64,0) supera los decimales de Oracle; ajustado a NUMBER(38,0): los valores con más cifras se rechazan",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "DECIMAL(64,0)",
+     "table": "T_DECIMAL",
+     "target_type": "NUMBER(38,0)"
     }
    ]
   },
@@ -69048,7 +69684,6 @@
     }
    ]
   },
-  "f36ca99240ba": "bec98db422307deb07ee609b56315f31880a7aad382d20d9e36ec500672853da",
   "f3a79d9449e4": {
    "ddl_comment": "-- AVISO: BIT(n) → CHAR(n); almacena representación textual de bits",
    "omit": false,
@@ -69527,6 +70162,24 @@
     }
    ]
   },
+  "f7ab8c897d8d": {
+   "ddl_comment": null,
+   "omit": false,
+   "target_type": "DECIMAL(38,0)",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C043",
+     "message": "DECIMAL(64,0) supera los decimales de SQL Server; ajustado a DECIMAL(38,0): los valores con más cifras se rechazan",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "DECIMAL(64,0)",
+     "table": "T_DECIMAL",
+     "target_type": "DECIMAL(38,0)"
+    }
+   ]
+  },
   "f7cac4b1a96c": {
    "ddl_comment": null,
    "omit": false,
@@ -69863,6 +70516,7 @@
     }
    ]
   },
+  "f992b71cfb1e": "2bb15ea97e4dcfa4b9e9dd1967bf890cc6d490047e6bbbfce122671c91c1cbde",
   "f99aa7d635d8": {
    "ddl_comment": null,
    "omit": false,
@@ -70217,6 +70871,24 @@
     }
    ]
   },
+  "fc5a08194ed4": {
+   "ddl_comment": null,
+   "omit": false,
+   "target_type": "DECIMAL(65,0)",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C054",
+     "message": "DECIMAL(126,0) supera los decimales de MariaDB; ajustado a DECIMAL(65,0): los valores con más cifras se rechazan",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "DECIMAL(126,0)",
+     "table": "T_DECIMAL",
+     "target_type": "DECIMAL(65,0)"
+    }
+   ]
+  },
   "fc5cb7ec5bcc": {
    "ddl_comment": "-- AVISO: ENUM → VARCHAR2(255); añadir CHECK constraint para restricción de dominio",
    "omit": false,
@@ -70525,6 +71197,24 @@
     }
    ]
   },
+  "fdf3acce0a59": {
+   "ddl_comment": null,
+   "omit": false,
+   "target_type": "NUMBER(38,0)",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C054",
+     "message": "NUMERIC(126,10) supera los decimales de Oracle; ajustado a NUMBER(38,0): los valores con más cifras se rechazan",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "NUMERIC(126,10)",
+     "table": "T_NUMERIC",
+     "target_type": "NUMBER(38,0)"
+    }
+   ]
+  },
   "fdfd538e028b": {
    "ddl_comment": null,
    "omit": false,
@@ -70777,6 +71467,24 @@
      "source_type": "LONG",
      "table": "T_LONG",
      "target_type": "LONGTEXT"
+    }
+   ]
+  },
+  "ff67ca8d2c11": {
+   "ddl_comment": null,
+   "omit": false,
+   "target_type": "NUMBER(38,0)",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C053",
+     "message": "NUMERIC(53,0) supera los decimales de Oracle; ajustado a NUMBER(38,0): los valores con más cifras se rechazan",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "NUMERIC(53,0)",
+     "table": "T_NUMERIC",
+     "target_type": "NUMBER(38,0)"
     }
    ]
   },

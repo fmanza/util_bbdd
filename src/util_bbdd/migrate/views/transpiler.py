@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import re
 
+from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import dataclass, field
 from graphlib import CycleError, TopologicalSorter
@@ -20,6 +21,10 @@ from typing import Any
 
 import sqlglot
 
+from sqlalchemy.dialects.mssql.base import RESERVED_WORDS as _SQLSERVER_WORDS
+from sqlalchemy.dialects.mysql.reserved_words import RESERVED_WORDS_MARIADB, RESERVED_WORDS_MYSQL
+from sqlalchemy.dialects.oracle.base import RESERVED_WORDS as _ORACLE_WORDS
+from sqlalchemy.dialects.postgresql.base import RESERVED_WORDS as _POSTGRESQL_WORDS
 from sqlglot import exp
 from sqlglot.errors import ErrorLevel
 from sqlglot.optimizer.qualify import qualify
@@ -34,6 +39,28 @@ from ._nodes import NotTranslatable, annotate, column_type, cte_of, render_targe
 
 #: Identificador válido sin comillas en los 5 motores (Oracle no admite empezar por dígito ni por ``_``).
 _SIMPLE_IDENTIFIER: re.Pattern[str] = re.compile(r"^[A-Za-z]\w*$", re.ASCII)  # ASCII: sin él, \w admite letras Unicode
+
+#: Cómo guarda cada destino un nombre sin comillas; el resto, tal como se escribe.
+_FOLD: dict[str, Callable[[str], str]] = {"oracle": str.upper, "postgresql": str.lower}
+#: Las que faltan en la lista de SQLAlchemy: Oracle 23 las rechaza como alias o como ``t.nombre``.
+_MORE_ORACLE_WORDS: frozenset[str] = frozenset(
+    "access add audit column except file immediate increment initial maxextents mlslabel modify noaudit offline online row "
+    "rowid rownum rows session successful sysdate validate whenever".split()
+)
+#: Idem en PostgreSQL 17.
+_MORE_POSTGRESQL_WORDS: frozenset[str] = frozenset(
+    {"collation", "concurrently", "lateral", "system_user", "tablesample"}
+)
+#: Palabras reservadas de cada motor, en minúsculas: las que SQLAlchemy toma de su documentación, y las que le faltan.
+_RESERVED_WORDS: dict[str, frozenset[str]] = {
+    "mariadb": frozenset(RESERVED_WORDS_MARIADB),
+    "mysql": frozenset(RESERVED_WORDS_MYSQL),
+    "oracle": frozenset(word.lower() for word in _ORACLE_WORDS) | _MORE_ORACLE_WORDS,
+    "postgresql": frozenset(_POSTGRESQL_WORDS) | _MORE_POSTGRESQL_WORDS,
+    "sqlserver": frozenset(_SQLSERVER_WORDS),
+}
+#: Orígenes en los que dos columnas pueden diferenciarse solo en las mayúsculas y la definición las conserva.
+_CASE_SENSITIVE_COLUMNS: frozenset[str] = frozenset({"postgresql"})
 
 _ENGINE_LABEL: dict[str, str] = {
     "mysql": "MySQL",
@@ -187,7 +214,10 @@ def _apply_table_names(tree: exp.Expr, ctx: ViewTranspileContext, source_schema:
             continue
         table_idents.add(id(ident))
         if id(table) in cte_references:  # con comillas sería la tabla del plan que se llama igual
-            ident.set("quoted", not _SIMPLE_IDENTIFIER.match(ident.name))
+            reserved = ident.name.lower() in _RESERVED_WORDS[ctx.target_engine]
+            if reserved:  # como la escribe _apply_column_names al definirla
+                ident.set("this", _FOLD.get(ctx.target_engine, str)(ident.name))
+            ident.set("quoted", reserved or not _SIMPLE_IDENTIFIER.match(ident.name))
             continue
         target = ctx.object_names.get(ident.name.lower())
         if target is not None:
@@ -196,8 +226,24 @@ def _apply_table_names(tree: exp.Expr, ctx: ViewTranspileContext, source_schema:
     return table_idents
 
 
+def _reserved_names(tree: exp.Expr, target_engine: str) -> set[str]:
+    """Nombres de la vista (alias, o identificadores con comillas) que son palabras reservadas del destino, en minúsculas.
+
+    Un nombre sin comillas que no es un alias puede ser una función sin paréntesis (``USER``): se deja como está.
+    """
+    words = _RESERVED_WORDS[target_engine]
+    return {
+        ident.name.lower()
+        for ident in tree.find_all(exp.Identifier)
+        if ident.name.lower() in words
+        and (ident.args.get("quoted") or isinstance(ident.parent, (exp.Alias, exp.TableAlias)))
+    }
+
+
 def _apply_column_names(tree: exp.Expr, ctx: ViewTranspileContext, table_idents: set[int], upper: bool) -> None:
     """Columnas del plan (referencia o alias) con su nombre entrecomillado; el resto, sin comillas si se puede."""
+    fold = _FOLD.get(ctx.target_engine, str)
+    reserved = _reserved_names(tree, ctx.target_engine)
     for ident in tree.find_all(exp.Identifier):
         if id(ident) in table_idents:
             continue
@@ -210,27 +256,52 @@ def _apply_column_names(tree: exp.Expr, ctx: ViewTranspileContext, table_idents:
             ident.set("quoted", True)
         else:
             # Alias generados (``SELECT 1 AS 1``, ``_col_0``) solo son válidos entrecomillados en algunos motores.
-            ident.set("quoted", not _SIMPLE_IDENTIFIER.match(ident.name))
+            quoted = not _SIMPLE_IDENTIFIER.match(ident.name)
+            if ident.name.lower() in reserved:  # sin comillas no vale; con ellas, como lo guardaría el destino
+                quoted = True
+                ident.set("this", fold(ident.name))
+            ident.set("quoted", quoted)
 
 
 _HEADER_COLUMNS_CODE: WarningCode = "VIEW_HEADER_COLUMNS"
 
 
-def _apply_header_columns(tree: exp.Expr, view: CanonicalView) -> bool:
-    """Nombres declarados en la cabecera de la vista (``CREATE VIEW v (a, b) AS ...``, SQL Server) como alias.
+def _apply_header_columns(tree: exp.Expr, view: CanonicalView, source_engine: str) -> bool:
+    """Los nombres de columna de la vista que su consulta no da, como alias (``CREATE VIEW v (a, b) AS ...``).
 
-    ``view.columns`` trae esos nombres (``INFORMATION_SCHEMA.COLUMNS`` de la vista). Solo se aplican si la consulta
-    tiene exactamente tantas columnas como nombres; en una unión, en la primera rama (la que da nombre a la vista).
+    ``view.columns`` trae los del catálogo; desde 10.8.0, en todos los orígenes (Oracle no guarda la cabecera con la
+    consulta). Solo se aplican si la consulta tiene exactamente tantas columnas como nombres; en una unión, en la primera
+    rama (la que da nombre a la vista). El ``ORDER BY`` que usaba el alias anterior pasa al nuevo; dentro de una
+    expresión, donde PostgreSQL y SQL Server no admiten un alias, a lo que el alias nombra.
     """
     select: Any = tree
-    while isinstance(select, exp.SetOperation):
+    while isinstance(select, (exp.SetOperation, exp.Subquery)):
         select = select.this
     if not isinstance(select, exp.Select) or len(select.expressions) != len(view.columns):
         return False
+    if any(projection.is_star for projection in select.expressions):
+        return False
+    fold = str if source_engine in _CASE_SENSITIVE_COLUMNS else str.lower
+    renamed: dict[str, tuple[str, Any]] = {}
     for projection, name in zip(list(select.expressions), view.columns, strict=True):
-        if projection.alias_or_name != name:
+        previous = projection.alias_or_name
+        if fold(previous) != fold(name):
             base = projection.this if isinstance(projection, exp.Alias) else projection
-            projection.replace(exp.alias_(base.copy(), name))
+            projection.replace(exp.alias_(base.copy(), name, quoted=True))
+            if isinstance(projection, exp.Alias) or select is not tree:
+                renamed[fold(previous)] = (name, base.copy())
+    order = tree.args.get("order") if renamed else None
+    for column in list(order.find_all(exp.Column)) if order is not None else ():
+        if column.table or fold(column.name) not in renamed:
+            continue
+        name, base = renamed[fold(column.name)]
+        if isinstance(column.parent, exp.Ordered) or select is not tree:
+            column.set("this", exp.to_identifier(name, quoted=True))
+        elif source_engine in ("postgresql", "sqlserver"):  # en ellos es la columna de la tabla, no el alias
+            same = (c for c in base.find_all(exp.Column) if fold(c.name) == fold(column.name))
+            column.replace(next(same, column).copy())
+        else:
+            column.replace(exp.paren(base.copy()) if isinstance(base, (exp.Binary, exp.Unary)) else base.copy())
     return True
 
 
@@ -314,8 +385,8 @@ def _transpile_view(view: CanonicalView, ctx: ViewTranspileContext, tree: Any, s
     _register_view(tree, view, schema, source_dialect)
 
     header_columns_applied = False
-    if view.columns and any(w.code == _HEADER_COLUMNS_CODE for w in view.warnings):
-        header_columns_applied = _apply_header_columns(tree, view)
+    if view.columns:
+        header_columns_applied = _apply_header_columns(tree, view, ctx.source_engine)
 
     try:
         tree = _source_rewrites(tree, ctx)

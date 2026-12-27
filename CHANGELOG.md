@@ -35,11 +35,6 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 - **`TableDumpResult.skipped_columns`** incluye las columnas que omiten `unsupported_columns="skip"` y `bfile_mode="skip"`, y el informe Excel lo dice.
 - **Carga paralela con `disable_constraints`**: si alguna constraint no se puede reactivar, se lanza `ParallelLoadError`, con el resultado en
   `result` y el error del motor en `__cause__`. Antes salía el error del motor, sin el resultado ni la auditoría.
-- **`migrate`, funciones de las vistas**: más vistas se copian sin reescribir, con el aviso `VIEW_NOT_REWRITTEN`, que dice qué función es.
-  Pasa con `ROUND` de un `FLOAT`, `SUBSTR` o `INSTR` con la posición en una columna, la longitud en bytes con SQL Server, una zona horaria
-  que no sea UTC con SQL Server, un `LIKE` de SQL Server con un conjunto (`'[0-9]%'`), las matrices de PostgreSQL y las funciones que no
-  existen en el destino (`LPAD` en SQL Server, `REGEXP_COUNT` en MySQL). Antes la vista fallaba al crearse o daba otros datos.
-- **`migrate`, planes guardados con `to_dict()`**: conservan sus vistas tal como las tradujo la versión que los creó. Vuelve a planificar.
 
 - **`comparar`, nombres que solo cambian en mayúsculas**: cada objeto se compara con el de su mismo nombre exacto, y solo si no lo hay, con el
   que cambia en mayúsculas. Si no se sabe cuál es, no se compara y sale una nota `NAME_CASE_COLLISION`, también en columnas, índices,
@@ -49,10 +44,23 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 - **Documentación Markdown con un `catalog.json` anterior**: la primera comparación puede marcar como modificadas, **una sola vez**, las tablas
   del mismo nombre que otra de otro schema y las vistas materializadas.
 - **Ficheros de los grafos**: si dos tablas dan el mismo nombre de fichero (`users` y `_users`), los dos llevan un sufijo. Los demás no cambian.
+- **`migrate`, funciones de las vistas**: más vistas se copian sin reescribir, con el aviso `VIEW_NOT_REWRITTEN`, que dice qué función es.
+  Pasa con `ROUND` de un `FLOAT`, `SUBSTR` o `INSTR` con la posición en una columna, la longitud en bytes con SQL Server, una zona horaria
+  que no sea UTC con SQL Server, un `LIKE` de SQL Server con un conjunto (`'[0-9]%'`), las matrices de PostgreSQL y las funciones que no
+  existen en el destino (`LPAD` en SQL Server, `REGEXP_COUNT` en MySQL). Antes la vista fallaba al crearse o daba otros datos.
+- **`migrate`, decimales por encima del máximo del destino**: se ajustan, conservando primero las cifras enteras, con un aviso. `DECIMAL(65,30)`
+  de MySQL pasa a `NUMBER(38,3)` en Oracle. Antes la tabla fallaba al crearse. Para otro reparto, cambia el tipo en el script.
+- **`migrate`, claves foráneas con el mismo nombre en dos tablas**: fuera de PostgreSQL, la segunda pasa a llamarse `<tabla>_<nombre>`, con el
+  aviso `FK_RENAMED`. Antes fallaba al crearse.
+- **`migrate`, `DEFAULT` con la hora actual en una columna `DATE`**: `TRUNC(SYSDATE)` en Oracle, que guardaba también la hora, y `(CURRENT_DATE)`
+  en MySQL, que rechazaba la tabla.
+- **`migrate`, `NUMBER(5,10)` y `NUMBER(4,-2)` de Oracle**: toman un tipo que guarda todos sus valores, `NUMERIC(10,10)` e `INT` en SQL Server.
+- **`migrate`, planes guardados con `to_dict()`**: conservan sus vistas tal como las tradujo la versión que los creó. Vuelve a planificar.
 
 ### Added
 
 - **`SchemaDiff.target_names`** y **`TargetName`** en `util_bbdd.comparar`: los nombres del destino que solo cambian en mayúsculas.
+- **`UndoResult.interrupted`**: `True` si `undo` no llegó al final.
 - **`:nombre` en sync con PostgreSQL, MySQL y MariaDB**, y en async con MySQL y MariaDB. Está en la documentación, pero daba error de sintaxis.
 - **`PoolOpeningError`** en `util_bbdd.exceptions`.
 - **`DumpPlanTable.columns`**: las columnas que se copian, como parejas `(origen, destino)`. No entran en la huella, que no las cubría aunque la
@@ -92,6 +100,13 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 - **Excel, DDL de más de 32 767 caracteres**: se cortaba sin decirlo. Ahora hay un aviso en la celda y en el log.
 - **Excel y HTML, columna en varias claves foráneas**: salen todas. Antes solo la última.
 - **Tablas que solo cambian en mayúsculas** (`Ventas` y `ventas`): la que no tiene índices, claves o restricciones ya no recibe los de la otra.
+- **`MigrationPlan.undo()` cancelado a medias**: vuelve a poner las claves foráneas que había quitado, y el resultado ya no dice `complete=True`.
+- **`migrate`, vistas con los nombres de columna en la cabecera** (`CREATE VIEW v (a, b)`): los conservan desde cualquier motor. Antes, solo desde
+  SQL Server.
+- **`migrate`, columnas de una vista con un nombre reservado** (`"Order"`): llevan comillas en el destino. Antes la vista fallaba al crearse.
+- **`migrate`, `BIT VARYING` sin longitud de PostgreSQL**: pasa a texto sin límite. Antes, a `VARCHAR(1)`.
+- **`migrate`, `type_overrides` con parámetros**: `NUMBER(3,0)` ya no se convierte en `NUMBER(1,0)`.
+- **`migrate`, `emit_statements()` con muchos avisos**: ya no tarda cada vez más con el número de tablas.
 - **`migrate`, funciones de las vistas**: varias daban otros datos en el destino sin avisar. Ahora dan lo mismo que en el origen:
     - `AVG` de un entero, desde o hacia SQL Server, que ganaba o perdía los decimales;
     - `GREATEST` y `LEAST` con algún `NULL`, y las concatenaciones con `NULL` desde o hacia Oracle;

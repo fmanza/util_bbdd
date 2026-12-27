@@ -19,6 +19,7 @@ from ...ir.models import CanonicalColumn, MigrationWarning
 from ..canonical import CanonicalType, TypeKind
 from ..capabilities import TypeCapabilities, type_capabilities
 from ._common import (
+    fit_decimal,
     numeric_without_precision,
     omitted,
     source_base,
@@ -110,7 +111,7 @@ def write(
     if canonical.kind is TypeKind.ROWID:
         return omitted(message, column, table)
     if family == "oracle" and base == "NUMBER":
-        return _oracle_number(canonical, column, options, table)
+        return _oracle_number(canonical, column, caps, options, table)
     named = _BY_NAME.get((family, base))
     decision = _Decision(named) if named else _by_kind(canonical, column, caps, options, family, table)
     if family == "oracle":
@@ -130,7 +131,7 @@ def _by_kind(
     if kind is TypeKind.INTEGER:
         return _Decision(_INTEGER[canonical.byte_size or 4])
     if kind is TypeKind.DECIMAL:
-        return _decimal(canonical, column, options, family, table)
+        return _decimal(canonical, column, caps, options, family, table)
     if kind is TypeKind.MONEY:  # MONEY de SQL Server y PostgreSQL; SMALLMONEY trae (10,4)
         scale = 4 if canonical.scale is None else canonical.scale
         return _Decision(f"DECIMAL({canonical.precision or 19},{scale})")
@@ -223,6 +224,8 @@ def _bits(
     canonical: CanonicalType, column: CanonicalColumn, caps: TypeCapabilities, options: WriterOptions, table: str
 ) -> _Decision:
     """``BIT(n)`` nativo hasta 64; por encima, y ``BIT VARYING(n)``, la cadena de bits como texto (D-5, 9.3.0)."""
+    if canonical.unlimited:
+        return _Decision(_LONGTEXT)
     bits = canonical.length or 1
     assert caps.bit_max is not None and caps.varchar_max is not None and caps.char_max is not None
     if not canonical.fixed:
@@ -241,7 +244,12 @@ def _bits(
 
 
 def _decimal(
-    canonical: CanonicalType, column: CanonicalColumn, options: WriterOptions, family: str, table: str
+    canonical: CanonicalType,
+    column: CanonicalColumn,
+    caps: TypeCapabilities,
+    options: WriterOptions,
+    family: str,
+    table: str,
 ) -> _Decision:
     precision, scale = canonical.precision, canonical.scale
     if family == "postgresql":
@@ -251,9 +259,10 @@ def _decimal(
             target = options.numeric_fallback or f"DECIMAL(38,{10 if column.scale is None else column.scale})"
             warning = numeric_without_precision(table, column, target)
             return _Decision(target, [warning] if warning else [])
-        return _Decision(f"DECIMAL({precision},{10 if scale is None else scale})")
+        scale = 10 if scale is None else scale
     # Desde Oracle y SQL Server, DECIMAL y NUMERIC van a DECIMAL (18,0 si el IR no los trae).
-    return _Decision(f"DECIMAL({precision or 18},{scale or 0})")
+    target, warning = fit_decimal("DECIMAL", precision or 18, scale or 0, caps, table, column)
+    return _Decision(target, [warning] if warning else [])
 
 
 def _datetime(canonical: CanonicalType, caps: TypeCapabilities) -> str:
@@ -269,23 +278,31 @@ def _with_int_width(target: str, options: WriterOptions) -> str:
     return f"INT({options.int_display_width})" if target == "INT" and options.int_display_width > 0 else target
 
 
-def _oracle_number(canonical: CanonicalType, column: CanonicalColumn, options: WriterOptions, table: str) -> ColumnType:
+def _oracle_number(
+    canonical: CanonicalType, column: CanonicalColumn, caps: TypeCapabilities, options: WriterOptions, table: str
+) -> ColumnType:
     """``NUMBER`` de Oracle: entero por precisión, decimal o ``number_fallback`` sin precisión.
 
     ``NUMBER(*,0)`` es un entero de hasta 38 dígitos (TY-02, 9.1.0) y una PK ``NUMBER`` sin precisión, ``BIGINT``.
     """
     precision, scale, fallback = canonical.precision, canonical.scale, options.number_fallback
     comment: str | None = None
+    warnings: list[MigrationWarning] = []
     if precision is None and scale == 0:
         target = "DECIMAL(38,0)"
     elif precision is None:
         target, comment = fallback, f"-- AVISO: NUMBER sin precisión → {fallback} (pérdida de exactitud posible)"
     elif scale is not None and scale > 0:
-        target = f"DECIMAL({precision},{scale})"
+        target, warning = fit_decimal("DECIMAL", precision, scale, caps, table, column)
+        warnings += [warning] if warning else []
     else:
-        limits = ((2, "TINYINT"), (4, "SMALLINT"), (9, "INT"), (18, "BIGINT"))
-        target = next((t for limit, t in limits if precision <= limit), f"DECIMAL({precision},0)")
-    warnings: list[MigrationWarning] = []
+        digits = precision - (scale or 0)  # NUMBER(4,-2) llega a 999900
+        target = next(
+            (t for limit, t in ((2, "TINYINT"), (4, "SMALLINT"), (9, "INT"), (18, "BIGINT")) if digits <= limit), ""
+        )
+        if not target:
+            target, warning = fit_decimal("DECIMAL", precision, scale or 0, caps, table, column)
+            warnings += [warning] if warning else []
     if column.is_primary_key and precision is None:
         target, comment = "BIGINT", None
         warnings.append(

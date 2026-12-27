@@ -311,6 +311,9 @@
   "message.text_key": "Claves o índices sobre un tipo que el destino no admite en ellos: esas sentencias fallarán. Elige un tipo con longitud con column_overrides o quita el índice: {items}",
   "message.comment_truncated": "Comentario de '{object}' recortado de {num_before} a {num_after} caracteres: {engine} admite como máximo {text_limit}",
   "message.default_function": "DEFAULT {value} tiene forma de llamada a función pero no la reconoce este emisor; se generó como literal de texto ({literal}). Verifica manualmente si debía traducirse a una función equivalente del motor destino.",
+  "message.fk_renamed": "FK '{fk}' de la tabla '{table}' renombrada a '{name}': en el destino el nombre es único en el schema y ya lo usa otro objeto",
+  "message.decimal_rounded": "{source} supera los decimales de {engine}; ajustado a {target}: los decimales que no caben se redondean",
+  "message.decimal_rejected": "{source} supera los decimales de {engine}; ajustado a {target}: los valores con más cifras se rechazan",
   "message.index_renamed": "Índice '{index}' de la tabla '{table}' renombrado a '{name}': en {engine} el nombre de índice es único en el schema y ya lo usa otro objeto",
   "message.view_comment": "Vista '{view}': MySQL/MariaDB no admiten comentarios de vistas; el comentario solo queda como `--` en el script",
   "message.oracle_second_auto_increment": "Tabla '{table}': columna '{column}' es AUTO_INCREMENT pero Oracle solo soporta un SEQUENCE/TRIGGER por tabla en este patrón; ya se generó para '{first}'. Revisar manualmente: usar un DEFAULT fijo o un mecanismo alternativo para '{column}'.",
@@ -540,5 +543,6 @@
   "undo.other_table": "está en la tabla {table}, que no creó esta ejecución",
   "undo.routine": "las rutinas no se borran",
   "undo.in_use": "la usa la tabla {table}, que no se borra",
-  "undo.lost_keys": "{text_detail}. Ha perdido su clave {items_keys}"
+  "undo.lost_keys": "{text_detail}. Ha perdido su clave {items_keys}",
+  "undo.key_not_restored": "se quitó de la tabla {table} y no se ha podido reponer: {text_reason}"
 }
