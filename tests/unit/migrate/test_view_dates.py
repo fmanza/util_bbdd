@@ -98,7 +98,7 @@ def test_shift(source: str, target: str, expression: str, expected: str) -> None
     ("source", "target", "expression", "expected"),
     [
         ("mysql", "sqlserver", "curdate()", "cast(getdate() as date)"),
-        ("mysql", "oracle", "alta >= curdate() - interval 7 day", "alta >= (trunc(current_date) - 7)"),
+        ("mysql", "oracle", "curdate() - interval 7 day", "(trunc(current_date) - 7)"),
         ("postgresql", "oracle", "CURRENT_DATE - alta", "(trunc(current_date) - alta)"),
         ("oracle", "mysql", "CURRENT_DATE", "current_timestamp()"),  # en Oracle lleva la hora
     ],
@@ -167,7 +167,7 @@ def test_recursive_keyword_and_column_list_by_target() -> None:
     [
         ("mysql", "postgresql", "round(ceil(id / 3) / 2, 2)", " as decimal), 2)"),  # allí no hay round(double, n)
         ("oracle", "postgresql", "REGEXP_COUNT(nombre, 'a') / 2", "cast(regexp_count("),  # si no, división entera
-        ("oracle", "sqlserver", "LENGTHB(nombre) / 2", "cast(lengthb("),
+        ("oracle", "sqlserver", "LENGTH(nombre) / 2", "/ 2 as int) as float) / 2"),
         ("postgresql", "mysql", "floor(id) / 2", "floor(id) / 2"),
         ("sqlserver", "postgresql", "FLOOR(id) / 2", "id / 2"),  # allí floor(integer) es double
         ("oracle", "postgresql", "FLOOR(id) / 2", "cast(id as double precision) / 2"),

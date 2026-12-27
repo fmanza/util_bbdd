@@ -25,13 +25,18 @@ las vistas se copian sin reescribir, como hasta la versión 0.19.0.
 | Estrategia por defecto `"auto"` | Reescribe si sqlglot está instalado; si no, copia el SQL sin reescribir | Sin sqlglot, las vistas suelen fallar al crearse en otro motor |
 | Nombres del plan | La vista usa los nombres de tablas, vistas y columnas del destino (mayúsculas en Oracle, truncados si hace falta) y pierde el prefijo del schema origen | Una vista que apunte al schema origen no existe en el destino |
 | Aviso por vista reescrita | Cada vista reescrita lleva un aviso `INFO` «VIEW (reescrita)» para revisarla | — |
-| Semántica de Oracle | Si el origen o el destino es Oracle, aviso `WARNING`: en Oracle la cadena vacía es `NULL` y `\|\|` ignora los `NULL` | La vista se crea, pero puede devolver otros datos con cadenas vacías o concatenaciones con `NULL` |
+| Semántica de Oracle | Si el origen o el destino es Oracle, aviso `WARNING`: en Oracle la cadena vacía es `NULL`. Una concatenación con `NULL` se reescribe para dar lo mismo que en el origen (10.8.0) | La vista se crea, pero puede devolver otros datos donde el origen distingue la cadena vacía de `NULL` |
 | Jerarquías de Oracle | `START WITH` + `CONNECT BY PRIOR a = b` sobre una sola tabla (con `AND LEVEL <= n` opcional en la condición, `LEVEL`, `SYS_CONNECT_BY_PATH` sobre texto variable o enteros, `CONNECT_BY_ROOT` y `CONNECT_BY_ISLEAF`) se convierte en una CTE recursiva; el `WHERE` se aplica **después** de recorrer la jerarquía, como en Oracle, y no convierte en hoja a un nodo cuyos hijos filtra. El generador `FROM dual CONNECT BY LEVEL <= n` también | Un filtro aplicado dentro de la jerarquía podaría las ramas bajo un nodo filtrado |
 | `NOCYCLE` | La CTE guarda los valores de la columna de `PRIOR` del camino: en PostgreSQL, un array de texto; en MySQL, MariaDB y SQL Server, un texto separado por `CHAR(31)` que se busca en binario (claves numéricas o de texto; una clave con `CHAR(31)` podría dar un falso ciclo). No baja a una fila que ya está en él y `CONNECT_BY_ISLEAF` no cuenta ese hijo, como Oracle. `CONNECT_BY_ISCYCLE` vale 1 si la fila tiene un hijo que ya está en el camino (ella misma incluida) y que la condición visitaría (con `AND LEVEL <= n`, un hijo más allá del nivel máximo no cuenta). Una fila con `NULL` en esa columna se conserva. Supone que esa columna identifica la fila (una clave). Con claves de texto que solo difieren en mayúsculas o acentos, el destino debe usar una collation binaria o que las distinga (con la de por defecto de MySQL, MariaDB y SQL Server, `'A' = 'a'` también en la condición `CONNECT BY`). El camino de MySQL/MariaDB admite unos 10 000 caracteres (más da error 1406) | Sin `NOCYCLE`, un ciclo en los datos no termina o supera el límite de recursión |
 | `ORDER SIBLINGS BY` | Una CTE previa numera los hermanos (`ROW_NUMBER()` por padre) con las mismas claves y el mismo orden de `NULL` que Oracle; la CTE recursiva encadena esos números y la vista ordena por esa ruta: orden en profundidad con los hermanos ordenados. Claves: columnas de la tabla. SQL Server no admite `ORDER BY` en una vista: se convierte sin el orden y el aviso lo dice | Sin él, el orden de las filas de la vista no es el de Oracle |
 | `SELECT *` en una jerarquía | Se expande con las columnas de la tabla, en su orden, antes de convertir; en el generador `FROM dual` la vista se copia sin reescribir | La CTE solo lleva las columnas que usa la consulta |
 | Límite de recursión y ciclos | Aviso `WARNING` «VIEW (jerarquía)»: SQL Server corta a 100 niveles y MySQL a 1000 (una vista no puede ampliarlo); en PostgreSQL y MariaDB un ciclo en los datos hace que la consulta no termine (salvo con `NOCYCLE`). El generador con más filas que ese límite se copia sin reescribir | Jerarquías profundas o datos con ciclos fallan al consultar la vista |
 | Fechas con su unidad | Las sumas, restas y diferencias de fechas dan el resultado del motor origen: horas y fracciones de día (`fecha + 1/24` de Oracle), `DATEDIFF` como cambios de unidad (SQL Server) o como días (MySQL), y meses sin saltar al fin de mes hacia Oracle (10.7.0) | Una suma de horas aplicada como días cambia los datos sin dar error |
+| Funciones con el mismo nombre y otro resultado | `AVG` de un entero y `ROUND(x, n, 1)` (SQL Server), `GREATEST` y `LEAST` con `NULL`, `LENGTH` y `LEN`, `SUBSTR`, `LEFT` y `RIGHT` con posiciones o longitudes 0 o negativas, `INSTR`, `LOCATE` y `CHARINDEX` se reescriben con el resultado del origen (10.8.0) | La vista se crearía, pero con otros datos |
+| `BIT` y booleanos | `flag = 1`, `ISNULL(flag, 0)` o `flag * n` de SQL Server se adaptan al `BOOLEAN` de PostgreSQL, y al revés: `WHERE flag`, `IS TRUE`, `bool_or` y una comparación usada como valor (también las de MySQL, `SUM(a > 0)`) se adaptan a los motores que no la admiten (10.8.0) | La vista fallaría al crearse |
+| Patrones de `LIKE` | `'a\_%'` de PostgreSQL y MySQL lleva `ESCAPE '\'` en SQL Server y Oracle, y `'%[_]%'` de SQL Server pasa a `'%\_%'` (10.8.0) | La vista buscaría la barra o los corchetes y daría otras filas |
+| Textos `CHAR(n)` | Al concatenarlos, medirlos, buscarlos con `LIKE` o pasarlos por una función, también desde una subconsulta, se completan con espacios o se les quitan según el origen. Hacia Oracle, también al compararlos con un `VARCHAR`. `CAST(x AS CHAR)` de MySQL, que no corta ni completa, da un texto variable (10.8.0) | La vista daría otro texto u otra longitud |
+| Textos hacia SQL Server | Los literales con letras de fuera del inglés llevan `N'…'` y las conversiones a texto usan `NVARCHAR` (10.8.0) | Se perderían, sin error, los caracteres que no están en la página de códigos del servidor |
 | Mismo número de filas y decimales | `ROWNUM` con agregados, `TOP n PERCENT` y `WITH TIES` no se convierten en un límite normal; un `CAST` a decimal o a entero redondea o trunca como el origen (10.7.0) | La vista devolvería más o menos filas, u otros importes |
 | Sin traducción fiable → sin reescribir | `CONNECT BY` fuera del subconjunto anterior, `ROWNUM` fuera de un límite de filas, funciones y formatos de fecha sin equivalente comprobado (10.7.0) o SQL que sqlglot no entiende se copian tal cual con aviso `WARNING` «VIEW (sin reescribir)» | Hay que adaptar esa vista a mano |
 | Referencias externas | Una vista que usa objetos fuera del schema migrado se reescribe con aviso `WARNING` «VIEW (referencia externa)» | El objeto referenciado debe existir en el destino |
@@ -94,26 +99,51 @@ pasan a ser alias de las columnas del `SELECT`.
   concatenar: el resultado depende de la configuración de Oracle. Entre los demás motores no se reescribe si el número de
   decimales puede cambiar: divisiones, `FLOAT`, funciones cuyo número de decimales no se puede asegurar (`ABS`, `IFNULL`,
   `AVG`) y, con SQL Server, `ROUND` y el `FLOOR` de un `FLOAT` o de una columna calculada
-- Hacia Oracle no se reescribe `RIGHT`, ni `LEFT` de PostgreSQL si la longitud no es un número escrito en la vista: allí puede ser negativa
+- Hacia Oracle no se reescriben `RIGHT` ni las operaciones de bits, salvo `&`, y hacia MariaDB tampoco `LAG` ni `LEAD` con un valor por defecto.
+  Desde MySQL y MariaDB, donde los bits no tienen signo, solo se reescribe `&` con un número escrito en la vista
 - Hacia SQL Server no se reescribe una concatenación con un valor de tipo desconocido, como una función propia: con un número,
   `+` sumaría en vez de concatenar
 - `CAST(x AS BIT)` de SQL Server solo se reescribe si `x` es 0, 1, una columna `BIT` o un `CASE`, `IIF` o `ISNULL` con esos
   valores; con cualquier otro número, el destino daría un resultado distinto. `CAST(x AS SMALLDATETIME)` no se reescribe
-- Una columna `BIT` de SQL Server es `BOOLEAN` en PostgreSQL, que no la compara con un número: una vista con `activo = 1` o
-  `ISNULL(activo, 0)` se reescribe, pero falla al crearse. Hay que cambiarlo a mano por `activo` o `activo = TRUE`. Un
-  `CAST(x AS BIT)` comparado o mezclado con un número en la misma expresión no se reescribe hacia PostgreSQL
+- No se reescribe un `LIKE` de SQL Server con un conjunto (`'[0-9]%'`), ni el que se forma con otras columnas si algún trozo tendría
+  que cambiar. Si el patrón entero está en una columna, se copia sin avisar: revisa si contiene `\` o `[`
+- Desde PostgreSQL no se reescribe una comparación con una matriz (`= ANY ('{1,2}'::int[])`, `LIKE ANY (…)`), salvo la que PostgreSQL
+  guarda para `IN (1, 2)`
+- Tampoco se reescriben: `>>` entre motores que tratan distinto los negativos; `id & 4 + 1` de SQL Server sin paréntesis, que allí es
+  `(id & 4) + 1`; `~` sobre un `TINYINT`; `CAST(x AS UNSIGNED)`, `MATCH … AGAINST` y un texto usado como condición de MySQL; un
+  `BIT` de MySQL de más de un bit usado como número hacia SQL Server y Oracle; y la desviación o la varianza de valores distintos hacia MySQL, MariaDB y Oracle
+- No se reescriben `~activo` sobre un `BIT` ni la comparación de un `BIT` con un texto que no sea `'true'`, `'false'`, `'0'` o `'1'`.
+  Hacia PostgreSQL, tampoco `&`, `|` y `^` con un `BIT`, ni `ISNULL(activo, 5)`, que en SQL Server da 1
+- Donde un `BIT` se mezcla con números (un `CASE` o un `UNION`), la vista da un número, como en SQL Server. Las vistas suponen que un `BIT`
+  se crea en PostgreSQL como `BOOLEAN`: si lo cambias con `type_overrides`, revisa las que lo usan
+- Desde SQL Server y Oracle no se reescribe la vista si concatena o mide la columna de una subconsulta que mezcla un `CHAR(n)` con
+  otros textos (`COALESCE(codigo, '-')`). En Oracle, un `CHAR(n)` con menos de `n` caracteres no es igual al mismo texto en un
+  `VARCHAR2`, ni en `DECODE`; en los demás motores, sí: la vista puede dar más filas
 - Un booleano de otro motor convertido a texto no se reescribe hacia ninguno
 - Una CTE que lee la tabla de su mismo nombre no se reescribe hacia SQL Server ni Oracle, que la toman por recursiva. Hacia ningún
   motor, si la vista lee la tabla donde ya vale la CTE (`WITH e AS (…) SELECT … FROM s.e`). Hacia SQL Server tampoco se
   reescriben los demás casos de una CTE y una tabla, o dos CTE, con el mismo nombre. Una tabla de otro schema no cuenta: lo
   conserva
 - `AT TIME ZONE` no se reescribe donde la hora cambiaría con la zona del servidor o de la sesión: con la fecha actual, entre SQL
-  Server y otro motor; con una fecha sin zona, hacia y desde Oracle, o si al resultado se le quita la zona o se le extrae una parte
+  Server y otro motor; con una fecha sin zona, desde Oracle (salvo `FROM_TZ`), o si al resultado se le quita la zona o se le extrae
+  una parte. Tampoco si se compara una fecha con zona con otra sin ella, ni, con PostgreSQL, si se convierte a fecha sin decir la
+  zona. Con SQL Server solo se reescribe la zona `'UTC'`: las demás tienen otro nombre allí. MySQL y MariaDB no tienen `AT TIME ZONE`
+- Estas funciones no se reescriben, con el motivo en el aviso (10.8.0): `ROUND` de un `FLOAT` o `DOUBLE` (cada motor redondea de una
+  forma), salvo entre MySQL y MariaDB; `SUBSTR` e `INSTR` con la posición en una columna, que podría ser 0 o negativa, si los dos
+  motores la tratan distinto; `INSTR` con una aparición que no es la primera o buscando desde el final; la longitud en bytes con
+  SQL Server (`LENGTH` de MySQL, `DATALENGTH`); `GREATEST` y `LEAST` con más de dos valores que pueden ser `NULL`, desde
+  PostgreSQL y SQL Server hacia los demás, y `AVG` de un valor de tipo desconocido con SQL Server
+- Tampoco se reescribe si habría que escribir dos veces una función aleatoria, una subconsulta o una función propia
+- `GREATEST` y `LEAST` necesitan SQL Server 2022. En SQL Server, un carácter fuera del plano básico, como un emoji, cuenta como dos
+  en las longitudes. La longitud en bytes supone el mismo juego de caracteres en los dos motores
+- MySQL y MariaDB, con su cotejamiento por defecto, no distinguen mayúsculas ni acentos: `GROUP BY`, `DISTINCT`, `LIKE`, `=` e
+  `INSTR` pueden dar otras filas en un motor que sí los distingue. No se avisa
 - Una CTE recursiva con `UNION` sin `ALL` no se reescribe hacia Oracle ni SQL Server, que no la admiten. Con `SEARCH` o
   `CYCLE`, hacia ningún motor
-- Una función que no existe en el destino, como `LPAD` en SQL Server o `REGEXP_COUNT` fuera de Oracle y PostgreSQL, se copia
-  con su nombre: la vista falla al crearse
-- La semántica de Oracle con cadenas vacías y `NULL` solo se avisa; no se corrige
+- Una vista que usa una función que no existe en el destino, como `LPAD` en SQL Server o `REGEXP_COUNT` en MySQL, no se
+  reescribe, y el aviso da el nombre de la función. Se comprueban unas 240 funciones habituales, con las versiones MySQL 8.4,
+  MariaDB 11.4, PostgreSQL 17, SQL Server 2022 y Oracle 23: en una versión anterior puede faltar alguna más
+- Los filtros `IS NULL`, `COALESCE` y `DISTINCT` de Oracle sobre cadenas vacías solo se avisan; no se corrigen
 - En MySQL, MariaDB y Oracle la validación es solo sintáctica: no detecta funciones o columnas inexistentes
 
 ## 4. Criterios de Aceptación
@@ -132,6 +162,9 @@ Derivados de los tests de la reescritura y validación de vistas.
 | AC-08 | `ini + INTERVAL 2 HOUR` en MySQL | Se reescribe a Oracle | Suma dos horas, no dos días |
 | AC-09 | `SELECT COUNT(*) ... WHERE ROWNUM <= 1` en Oracle | Se reescribe a cualquier destino | Se copia sin cambios con el aviso «VIEW (sin reescribir)» |
 | AC-10 | `SELECT *` en SQL Server sobre una tabla con una columna `hierarchyid` | Se reescribe | La vista conserva todas las columnas |
+| AC-11 | `AVG(ent)` en SQL Server, con `ent` entero | Se reescribe a cualquier destino | Da un entero, sin decimales |
+| AC-12 | `WHERE flag = 1` en SQL Server, con `flag` de tipo `BIT` | Se reescribe a PostgreSQL | La vista se crea y compara con `TRUE` |
+| AC-13 | `LPAD(txt, 5, '0')` en MySQL | Se reescribe a SQL Server | Se copia sin cambios con el aviso «VIEW (sin reescribir)» y el nombre de la función |
 
 ## 5. Glosario y Términos
 
