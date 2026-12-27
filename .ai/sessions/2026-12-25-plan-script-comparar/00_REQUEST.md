@@ -2,7 +2,7 @@
 
 - **Fecha**: 2026-12-25
 - **Skill**: hotfix (solo PLAN y AUDIT_PLAN)
-- **Origen**: bloque 4, «Script SQL y comparación», de la auditoría de la 10.0.2 (`2026-12-24-audit-code-completo`, sin publicar)
+- **Origen**: bloque 4, «Script SQL y comparación», de la auditoría de la 10.0.2 (`2026-12-24-audit-code-completo`; en el repositorio solo está el resumen de lo corregido)
 
 > Preparar el plan del bloque 4
 
