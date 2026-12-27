@@ -216,5 +216,6 @@
   "schema.object.SYNONYMS": "Synonyms",
   "schema.object.PACKAGES": "PL/SQL packages",
   "schema.object.MATERIALIZED_VIEWS": "Materialized views",
+  "excel.ddl_truncated": "DDL truncated: it has {total} characters and Excel allows {limit} per cell. The full text is in the HTML, Markdown and Word formats.",
   "catalog.index_partial": "partial (the engine does not give the condition)"
 }

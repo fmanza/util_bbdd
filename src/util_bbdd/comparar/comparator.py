@@ -11,6 +11,7 @@ from functools import partial
 from typing import TYPE_CHECKING, Any, ClassVar, Literal, cast
 
 from util_bbdd._core.exceptions import MetadataIntrospectionError
+from util_bbdd._core.names import named
 
 from ..metadata.model import Kind
 from ..metadata.reflection import (
@@ -29,7 +30,6 @@ from ._ddl import DdlNormalizer
 from ._indexes import IndexInfo, index_info, predicate_unread
 from ._labels import build_label, build_short_label
 from ._matching import (
-    case_insensitive_key_map,
     fk_action,
     fk_key,
     fk_structure,
@@ -37,6 +37,7 @@ from ._matching import (
     is_generated_index_name,
     join_columns,
     match_by_structure,
+    pair_by_name,
     routine_key,
 )
 from ._sides import DETAIL_KINDS, Side, SideReader, can_read_together
@@ -51,6 +52,7 @@ from .models import (
     RoutineDiff,
     SchemaDiff,
     TableDiff,
+    TargetName,
     ViewDiff,
 )
 
@@ -78,7 +80,7 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class _TableColumns:
-    """Columnas de una tabla en los dos lados, con lo que da el catálogo de cada una (por nombre en minúsculas)."""
+    """Columnas de una tabla en los dos lados, con lo que da el catálogo de cada una (se busca con ``named``)."""
 
     source: Side
     target: Side
@@ -92,7 +94,7 @@ class _TableColumns:
 
     def types(self, s_col: ReflectedColumn, t_col: ReflectedColumn, notes: list[NotCompared]) -> tuple[str, str]:
         """Tipos de los dos lados; iguales si son equivalentes o no se han podido comparar."""
-        s_meta, t_meta = self.source_meta.get(s_col["name"].lower()), self.target_meta.get(t_col["name"].lower())
+        s_meta, t_meta = named(self.source_meta, s_col["name"]), named(self.target_meta, t_col["name"])
         if self.same_engine:
             if s_meta is None or t_meta is None:
                 s_meta = t_meta = None  # los dos con el mismo formato
@@ -117,6 +119,23 @@ class _TableColumns:
             for text in (source, target)
         )
         return left != right
+
+
+def _note_clashes(clashes: Iterable[str], notes: list[NotCompared], table: str = "") -> None:
+    """Anota los nombres que solo difieren en mayúsculas y no se sabe emparejar (C-9; 10.8.0, no solo tablas)."""
+    for clash in clashes:
+        text = f"{table} ({clash})" if table else clash
+        logger.warning("Nombres que solo difieren en mayúsculas, sin comparar: %s", text)
+        notes.append(NotCompared("NAME_CASE_COLLISION", text))
+
+
+def _other_case(
+    kind: Literal["TABLE", "COLUMN", "INDEX", "FOREIGN KEY", "CHECK", "VIEW"],
+    pairs: Iterable[tuple[str, str]],
+    table: str = "",
+) -> list[TargetName]:
+    """Las parejas ``(origen, destino)`` cuyo nombre solo difiere en mayúsculas."""
+    return [TargetName(kind, s, t, table) for s, t in pairs if s != t and s.lower() == t.lower()]
 
 
 def _named_fk(name: str, columns: Sequence[str] = ()) -> ReflectedForeignKeyConstraint:
@@ -250,6 +269,7 @@ class SchemaComparator:
         view_diffs: tuple[ViewDiff, ...] = ()
         routine_diffs: tuple[RoutineDiff, ...] = ()
         notes: list[NotCompared] = []
+        renamed: list[TargetName] = []
         src, tgt = Side(source, source_schema), Side(target, target_schema)
         if src.engine == tgt.engine == "sqlserver":
             src.write_as = tgt.write_as = tgt.own_schema or ""
@@ -271,12 +291,13 @@ class SchemaComparator:
                     progress=progress,
                     reader=reader,
                     notes=notes,
+                    renamed=renamed,
                 )
 
             if include_views:
                 progress.check("views")
                 progress.emit("views", 0, 1)
-                view_diffs = self._compare_views(src, tgt, reader, notes)
+                view_diffs = self._compare_views(src, tgt, reader, notes, renamed)
                 progress.emit("views", 1, 1)
 
             if include_routines:
@@ -301,6 +322,7 @@ class SchemaComparator:
             target_engine=tgt.engine,
             not_compared=tuple(notes),
             target_schema=tgt.own_schema or "",
+            target_names=tuple(renamed),
         )
 
     # ------------------------------------------------------------------
@@ -319,28 +341,12 @@ class SchemaComparator:
         Returns:
             (solo en origen, solo en destino, pares), ordenados por nombre en minúsculas.
         """
-        source_names, target_names = list(source_names), list(target_names)
-        exact = set(source_names) & set(target_names)
-        pairs: list[tuple[str, str]] = [(name, name) for name in exact]
-        left: dict[str, list[str]] = {}
-        right: dict[str, list[str]] = {}
-        for names, groups in ((source_names, left), (target_names, right)):
-            for name in names:
-                if name not in exact:
-                    groups.setdefault(name.lower(), []).append(name)
-        for key in left.keys() & right.keys():
-            if len(left[key]) == len(right[key]) == 1:
-                pairs.append((left[key][0], right[key][0]))
-            else:
-                clash = ", ".join(sorted({*left[key], *right[key]}))
-                logger.warning("Tablas que solo difieren en mayúsculas, sin comparar: %s", clash)
-                notes.append(NotCompared("NAME_CASE_COLLISION", clash))
-        only_source = [n for key in left.keys() - right.keys() for n in left[key]]
-        only_target = [n for key in right.keys() - left.keys() for n in right[key]]
+        source_map, target_map, clashes = pair_by_name(source_names, target_names, str)
+        _note_clashes(clashes, notes)
         return (
-            sorted(only_source, key=lambda n: (n.lower(), n)),
-            sorted(only_target, key=lambda n: (n.lower(), n)),
-            sorted(pairs, key=lambda p: (p[0].lower(), p[0])),
+            [source_map[key] for key in sorted(source_map.keys() - target_map.keys())],
+            [target_map[key] for key in sorted(target_map.keys() - source_map.keys())],
+            [(source_map[key], target_map[key]) for key in sorted(source_map.keys() & target_map.keys())],
         )
 
     @staticmethod
@@ -386,6 +392,7 @@ class SchemaComparator:
         progress: ProgressReporter,
         reader: SideReader,
         notes: list[NotCompared],
+        renamed: list[TargetName],
     ) -> tuple[TableDiff, ...]:
         progress.check("metadata")
         source_names, target_names = reader.both(
@@ -445,6 +452,7 @@ class SchemaComparator:
                 include_foreign_keys=include_foreign_keys,
                 include_comments=include_comments,
                 notes=notes,
+                renamed=renamed,
             )
             if diff is not None:
                 diffs.append(diff)
@@ -480,6 +488,7 @@ class SchemaComparator:
         include_foreign_keys: bool,
         include_comments: bool,
         notes: list[NotCompared],
+        renamed: list[TargetName],
     ) -> TableDiff | None:
         """Diferencias de una tabla que está en los dos lados; ``None`` si no hay."""
         src_meta = cast("TableMetadata", source.tables)
@@ -487,6 +496,8 @@ class SchemaComparator:
         source_cols: list[ReflectedColumn] = src_meta.get("columns", src_table)
         target_cols: list[ReflectedColumn] = tgt_meta.get("columns", tgt_table)
         names = ([c["name"] for c in source_cols], [c["name"] for c in target_cols])
+        renamed += _other_case("TABLE", [(src_table, tgt_table)])
+        renamed += self._renamed("COLUMN", *names, src_table)
         source_pk = self._pk_columns(src_meta.get("pk", src_table))
         target_pk = self._pk_columns(tgt_meta.get("pk", tgt_table))
         columns = _TableColumns(source, target, src_table, source.columns(src_table), target.columns(tgt_table))
@@ -494,6 +505,10 @@ class SchemaComparator:
         col_diffs = self._compare_columns(columns, source_cols, target_cols, source_pk, target_pk, notes)
         constraint_diffs = compare_primary_key_order(src_table, source_pk, target_pk)
         if source.has(Kind.CHECKS) and target.has(Kind.CHECKS):
+            s_checks, t_checks = (
+                [c.name for c in side.checks(n)] for side, n in ((source, src_table), (target, tgt_table))
+            )
+            renamed += self._renamed("CHECK", s_checks, t_checks, src_table)
             check_diffs, other_engine, unread = compare_checks(source, target, src_table, tgt_table, names)
             constraint_diffs += check_diffs
             notes.extend(NotCompared("DEFINITION_UNAVAILABLE", f"{src_table}.{name}") for name in unread)
@@ -510,6 +525,7 @@ class SchemaComparator:
                 tgt_table,
                 same_engine=columns.same_engine,
                 notes=notes,
+                renamed=renamed,
             )
         if include_foreign_keys:
             fk_diffs = self._compare_foreign_keys(
@@ -518,6 +534,8 @@ class SchemaComparator:
                 src_table,
                 tgt_table,
                 engines=(source.engine, target.engine),
+                notes=notes,
+                renamed=renamed,
             )
             fk_diffs = self._without_hidden_fks(source, target, src_table, tgt_table, fk_diffs, notes)
         if include_comments:
@@ -544,6 +562,14 @@ class SchemaComparator:
                 columns, target_cols, tgt_table, col_diffs, comment_diffs, constraint_diffs
             ),
         )
+
+    @staticmethod
+    def _renamed(
+        kind: Literal["COLUMN", "CHECK"], source: list[str], target: list[str], table: str
+    ) -> list[TargetName]:
+        """Los nombres de ``source`` que en ``target`` llevan otras mayúsculas."""
+        s_names, t_names, _ = pair_by_name(source, target, str)
+        return _other_case(kind, [(name, t_names[key]) for key, name in s_names.items() if key in t_names], table)
 
     @staticmethod
     def _pk_columns(pk: Mapping[str, Any] | None) -> list[str]:
@@ -598,7 +624,7 @@ class SchemaComparator:
                 to=columns.target.write_as,
             )
             for col in target_cols
-            if col["name"].lower() in changed and (meta := columns.target_meta.get(col["name"].lower())) is not None
+            if col["name"].lower() in changed and (meta := named(columns.target_meta, col["name"])) is not None
         )
 
     # ------------------------------------------------------------------
@@ -620,76 +646,62 @@ class SchemaComparator:
         convenciones de case distintas (p.ej. Oracle UPPERCASE vs MariaDB lowercase).
         Los nombres canónicos de cada motor se preservan en los ColumnDiff.
         """
-        # Mapas lower→col para comparación case-insensitive entre motores distintos
-        source_by_lower: dict[str, ReflectedColumn] = {}
-        for col in source_cols_raw:
-            key = col["name"].lower()
-            if key in source_by_lower:
-                logger.warning(
-                    "Colisión de case en columnas origen: '%s' y '%s' colisionan al normalizar; se usará '%s'.",
-                    source_by_lower[key]["name"],
-                    col["name"],
-                    source_by_lower[key]["name"],
-                )
-            else:
-                source_by_lower[key] = col
-
-        target_by_lower: dict[str, ReflectedColumn] = {}
-        for col in target_cols_raw:
-            key = col["name"].lower()
-            if key in target_by_lower:
-                logger.warning(
-                    "Colisión de case en columnas destino: '%s' y '%s' colisionan al normalizar; se usará '%s'.",
-                    target_by_lower[key]["name"],
-                    col["name"],
-                    target_by_lower[key]["name"],
-                )
-            else:
-                target_by_lower[key] = col
+        source_by_key, target_by_key, clashes = pair_by_name(source_cols_raw, target_cols_raw, lambda c: c["name"])
+        _note_clashes(clashes, notes, columns.table)
+        source_pk, target_pk = (
+            self._in_primary_key(cols, pks)
+            for cols, pks in ((source_cols_raw, source_pks), (target_cols_raw, target_pks))
+        )
 
         diffs: list[ColumnDiff] = []
 
         # Columnas solo en source — nombre canónico del motor origen
         diffs.extend(
             ColumnDiff(
-                column_name=source_by_lower[k]["name"],
+                column_name=source_by_key[k]["name"],
                 attribute="existence",
                 source_value="exists",
                 target_value="missing",
             )
-            for k in sorted(source_by_lower.keys() - target_by_lower.keys())
+            for k in sorted(source_by_key.keys() - target_by_key.keys())
         )
 
         # Columnas solo en target — nombre canónico del motor destino
         diffs.extend(
             ColumnDiff(
-                column_name=target_by_lower[k]["name"],
+                column_name=target_by_key[k]["name"],
                 attribute="existence",
                 source_value="missing",
                 target_value="exists",
             )
-            for k in sorted(target_by_lower.keys() - source_by_lower.keys())
+            for k in sorted(target_by_key.keys() - source_by_key.keys())
         )
 
         # Columnas comunes — comparar atributos usando nombres canónicos de cada motor
-        for lower_key in sorted(source_by_lower.keys() & target_by_lower.keys()):
-            s_col = source_by_lower[lower_key]
-            t_col = target_by_lower[lower_key]
+        for key in sorted(source_by_key.keys() & target_by_key.keys()):
+            s_col = source_by_key[key]
+            t_col = target_by_key[key]
             diffs.extend(self._diff_common_column(columns, s_col, t_col, notes))
-            s_pk = str(s_col["name"].lower() in {pk.lower() for pk in source_pks})
-            t_pk = str(t_col["name"].lower() in {pk.lower() for pk in target_pks})
+            s_pk, t_pk = str(s_col["name"] in source_pk), str(t_col["name"] in target_pk)
             if s_pk != t_pk:
                 diffs.append(ColumnDiff(s_col["name"], "primary_key", source_value=s_pk, target_value=t_pk))
 
         return tuple(diffs)
+
+    @staticmethod
+    def _in_primary_key(columns: list[ReflectedColumn], pks: list[str]) -> set[str]:
+        """Columnas de la clave primaria: por nombre exacto o, si no está, sin distinguir mayúsculas."""
+        names = {c["name"] for c in columns}
+        lowered = {pk.lower() for pk in pks if pk not in names}
+        return {name for name in names if name in pks or name.lower() in lowered}
 
     def _diff_common_column(
         self, columns: _TableColumns, s_col: ReflectedColumn, t_col: ReflectedColumn, notes: list[NotCompared]
     ) -> list[ColumnDiff]:
         """Diferencias de los atributos de una columna que está en los dos lados, con el nombre del origen."""
         name = s_col["name"]
-        s_meta = columns.source_meta.get(name.lower())
-        t_meta = columns.target_meta.get(t_col["name"].lower())
+        s_meta = named(columns.source_meta, name)
+        t_meta = named(columns.target_meta, t_col["name"])
         both = s_meta is not None and t_meta is not None
         s_type, t_type = columns.types(s_col, t_col, notes)
         s_generated, t_generated = (
@@ -744,7 +756,7 @@ class SchemaComparator:
         return [
             index_info(
                 idx,
-                metas.get(str(idx["name"]).lower()),
+                named(metas, str(idx["name"])),
                 table=table,
                 columns=columns,
                 engine=side.engine,
@@ -764,6 +776,7 @@ class SchemaComparator:
         *,
         same_engine: bool,
         notes: list[NotCompared],
+        renamed: list[TargetName],
     ) -> tuple[IndexDiff, ...]:
         # Comparación case-insensitive del nombre del índice (igual que tablas/columnas)
         # para soportar motores con convenciones de case distintas.
@@ -773,8 +786,10 @@ class SchemaComparator:
         def key_of(index: IndexInfo) -> tuple[Any, ...]:
             return index.same_engine_key() if same_engine else index.other_engine_key()
 
-        source_map: dict[str, IndexInfo] = case_insensitive_key_map(source_idx, name, kind="índices origen")
-        target_map: dict[str, IndexInfo] = case_insensitive_key_map(target_idx, name, kind="índices destino")
+        source_map, target_map, clashes = pair_by_name(source_idx, target_idx, name)
+        _note_clashes(clashes, notes, src_table)
+        both = sorted(source_map.keys() & target_map.keys())
+        renamed += _other_case("INDEX", [(source_map[k].name, target_map[k].name) for k in both], src_table)
 
         # Índices con nombre generado (UQ__…, SYS_C… de un UNIQUE sin nombre): emparejados por estructura.
         only_source: list[str] = sorted(source_map.keys() - target_map.keys())
@@ -798,7 +813,7 @@ class SchemaComparator:
         diffs.extend(
             self._index_diff(None, target_map[key], src_table) for key in only_target if key not in matched_target
         )
-        for key in sorted(source_map.keys() & target_map.keys()):
+        for key in both:
             s, t = source_map[key], target_map[key]
             # Columnas case-insensitive (Oracle "ID" frente a PostgreSQL "id"); el diff conserva los nombres reales.
             differs = key_of(s) != key_of(t)
@@ -890,15 +905,15 @@ class SchemaComparator:
         tgt_table: str,
         *,
         engines: tuple[str, str],
+        notes: list[NotCompared],
+        renamed: list[TargetName],
     ) -> tuple[ForeignKeyDiff, ...]:
         # Comparación case-insensitive del nombre/clave de la FK (igual que tablas/columnas)
         # para soportar motores con convenciones de case distintas.
-        source_map: dict[str, ReflectedForeignKeyConstraint] = case_insensitive_key_map(
-            source_fks, fk_key, kind="foreign keys origen"
-        )
-        target_map: dict[str, ReflectedForeignKeyConstraint] = case_insensitive_key_map(
-            target_fks, fk_key, kind="foreign keys destino"
-        )
+        source_map, target_map, clashes = pair_by_name(source_fks, target_fks, fk_key)
+        _note_clashes(clashes, notes, src_table)
+        both = sorted(source_map.keys() & target_map.keys())
+        renamed += _other_case("FOREIGN KEY", [(fk_key(source_map[k]), fk_key(target_map[k])) for k in both], src_table)
         structure = partial(fk_structure, engines=engines)
 
         # FKs con nombre generado por el motor (SYS_C…, FK__…__XXXXXXXX) cambian de nombre entre schemas: las que
@@ -940,7 +955,7 @@ class SchemaComparator:
 
         diffs.extend(self._removed_fk(target_map[key], src_table) for key in only_target if key not in matched_target)
 
-        for key in sorted(source_map.keys() & target_map.keys()):
+        for key in both:
             s_fk = source_map[key]
             t_fk = target_map[key]
             # Case-insensitive como el resto de nombres; el diff conserva los nombres reales de cada motor.
@@ -992,17 +1007,13 @@ class SchemaComparator:
                 ),
             )
 
-        # Mapas lower→col para comparación case-insensitive entre motores distintos.
-        # El nombre canónico en ColumnDiff usa source si existe, target en caso contrario.
-        source_cols_lower: dict[str, ReflectedColumn] = {col["name"].lower(): col for col in source_cols_raw}
-        target_cols_lower: dict[str, ReflectedColumn] = {col["name"].lower(): col for col in target_cols_raw}
-        for lower_key in sorted(source_cols_lower.keys() | target_cols_lower.keys()):
-            s_col: ReflectedColumn | None = source_cols_lower.get(lower_key)
-            t_col: ReflectedColumn | None = target_cols_lower.get(lower_key)
+        source_cols, target_cols, _ = pair_by_name(source_cols_raw, target_cols_raw, lambda c: c["name"])
+        for key in sorted(source_cols.keys() | target_cols.keys()):
+            s_col, t_col = source_cols.get(key), target_cols.get(key)
             s_col_comment = str((s_col.get("comment") if s_col else None) or "")
             t_col_comment = str((t_col.get("comment") if t_col else None) or "")
             if s_col_comment != t_col_comment:
-                canonical = (s_col or target_cols_lower[lower_key])["name"]
+                canonical = (s_col or target_cols[key])["name"]
                 diffs.append(
                     CommentDiff(
                         object_name=table,
@@ -1018,18 +1029,16 @@ class SchemaComparator:
     # Vistas
     # ------------------------------------------------------------------
 
-    def _read_views(self, side: Side, kind: str, *, with_columns: bool) -> tuple[dict[str, str], dict[str, str]]:
-        """``({clave: nombre real}, {nombre real: definición})`` de las vistas de un lado, con una consulta (C4).
+    def _read_views(self, side: Side, *, with_columns: bool) -> tuple[list[str], dict[str, str]]:
+        """``(nombres, {nombre: definición})`` de las vistas de un lado, con una consulta (C4).
 
         ``with_columns``: antepone la cabecera con los nombres de columna. Oracle y MySQL guardan solo la consulta: sin ellos, dos
         vistas con otros nombres de columna salían iguales y ``CREATE VIEW v (a, b)`` no se podía volver a crear.
         """
-        # Case-insensitive como las tablas (Oracle "V_EMP" frente a PostgreSQL "v_emp"); cada lado consulta su
-        # definición con su nombre real.
-        names = case_insensitive_key_map(view_names(side.inspector, side.schema), str, kind=kind)
-        definitions = view_definitions(side.inspector, side.schema, list(names.values()))
+        names = list(view_names(side.inspector, side.schema))
+        definitions = view_definitions(side.inspector, side.schema, names)
         if with_columns and names:
-            details = schema_details(side.inspector, side.schema, list(names.values()), kinds=(Kind.COLUMNS,))
+            details = schema_details(side.inspector, side.schema, names, kinds=(Kind.COLUMNS,))
             for name, definition in definitions.items():
                 columns = details.columns(name) if details is not None and Kind.COLUMNS in details.loaded else ()
                 if columns and definition:
@@ -1038,13 +1047,17 @@ class SchemaComparator:
         return names, definitions
 
     def _compare_views(
-        self, source: Side, target: Side, reader: SideReader, notes: list[NotCompared]
+        self, source: Side, target: Side, reader: SideReader, notes: list[NotCompared], renamed: list[TargetName]
     ) -> tuple[ViewDiff, ...]:
         with_columns = source.engine == target.engine and source.engine in ("mysql", "oracle")
-        (source_views, source_defs), (target_views, target_defs) = reader.both(
-            partial(self._read_views, source, "vistas origen", with_columns=with_columns),
-            partial(self._read_views, target, "vistas destino", with_columns=with_columns),
+        (source_names, source_defs), (target_names, target_defs) = reader.both(
+            partial(self._read_views, source, with_columns=with_columns),
+            partial(self._read_views, target, with_columns=with_columns),
         )
+        source_views, target_views, clashes = pair_by_name(source_names, target_names, str)
+        _note_clashes(clashes, notes)
+        both = sorted(source_views.keys() & target_views.keys())
+        renamed += _other_case("VIEW", [(source_views[key], target_views[key]) for key in both])
         diffs: list[ViewDiff] = []
         only_source, only_target = self._really_missing(
             source,
@@ -1064,7 +1077,7 @@ class SchemaComparator:
             view_name = target_views[key]
             diffs.append(ViewDiff(view_name=view_name, status="removed", target_definition=target_defs[view_name]))
 
-        for key in sorted(source_views.keys() & target_views.keys()):
+        for key in both:
             view_name = source_views[key]
             source_def_cmp: str = source_defs[view_name]
             target_def_cmp: str = target_defs[target_views[key]]
@@ -1127,12 +1140,8 @@ class SchemaComparator:
         def key_fn(routine: Mapping[str, str]) -> str:
             return routine_key(routine, by_signature=by_signature)
 
-        source_map: dict[str, dict[str, str]] = case_insensitive_key_map(
-            source_routines or [], key_fn, kind="routines origen"
-        )
-        target_map: dict[str, dict[str, str]] = case_insensitive_key_map(
-            target_routines or [], key_fn, kind="routines destino"
-        )
+        source_map, target_map, clashes = pair_by_name(source_routines or [], target_routines or [], key_fn)
+        _note_clashes(clashes, notes)
 
         diffs: list[RoutineDiff] = []
         only_source, only_target = self._really_missing(

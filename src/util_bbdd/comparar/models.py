@@ -231,6 +231,25 @@ class NotCompared:
 
 
 @dataclass(frozen=True)
+class TargetName:
+    """Nombre que tiene en el destino algo que en el origen solo se diferencia en las mayúsculas (10.8.0).
+
+    No es una diferencia: los diffs llevan el nombre del origen y el script SQL usa este.
+
+    Attributes:
+        kind: Clase de objeto.
+        name: Nombre en el origen.
+        target_name: Nombre en el destino.
+        table_name: Tabla del origen a la que pertenece; vacío si es una tabla o una vista.
+    """
+
+    kind: Literal["TABLE", "COLUMN", "INDEX", "FOREIGN KEY", "CHECK", "VIEW"]
+    name: str
+    target_name: str
+    table_name: str = ""
+
+
+@dataclass(frozen=True)
 class SchemaDiff:
     """Resultado completo de la comparación entre dos esquemas."""
 
@@ -250,6 +269,8 @@ class SchemaDiff:
     #: Schema del destino; vacío si no se sabe. El script de SQL Server lo escribe donde el motor exige un nombre de dos
     #: partes (10.7.0).
     target_schema: str = ""
+    #: Nombres que en el destino llevan otras mayúsculas; no son una diferencia (10.8.0).
+    target_names: tuple[TargetName, ...] = ()
 
     #: Identificador y versión del formato de :meth:`to_dict`. La versión sube solo si un lector de la anterior dejaría
     #: de entenderlo (campo renombrado o quitado, valor con otro significado); añadir un campo opcional no la sube.

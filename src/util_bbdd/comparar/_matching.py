@@ -143,36 +143,51 @@ def routine_key(routine: Mapping[str, str], *, by_signature: bool) -> str:
     return f"{ident}\x00{routine.get('type', 'PROCEDURE')}"
 
 
-def case_insensitive_key_map[T](
-    items: Iterable[T],
-    key_fn: Callable[[T], str],
-    *,
-    kind: str,
-) -> dict[str, T]:
-    """Agrupa items en un dict indexado por ``key_fn(item).lower()``.
+def pair_by_name[T](
+    source_items: Iterable[T], target_items: Iterable[T], key_fn: Callable[[T], str]
+) -> tuple[dict[str, T], dict[str, T], list[str]]:
+    """Empareja los objetos de los dos lados por su nombre exacto y, los que quedan, sin distinguir mayúsculas (10.8.0).
 
-    Soporta motores con convenciones de case distintas (p.ej. índices/FKs
-    UPPERCASE en Oracle vs lowercase en PostgreSQL) evitando falsos
-    positivos "added+removed" por diferencia de case únicamente. El nombre
-    canónico de cada item se recupera llamando de nuevo a ``key_fn`` sobre
-    el item almacenado. Advierte (no falla) si dos items colisionan al
-    normalizar el case.
+    Oracle da ``EMP`` y PostgreSQL ``emp``: son el mismo. Si varios de un lado solo difieren en mayúsculas y no se sabe
+    cuál corresponde a cuál, no están en ningún mapa: antes uno pisaba a los demás en silencio.
+
+    Returns:
+        (origen, destino, nombres sin emparejar de cada choque). Los dos objetos de una pareja tienen la misma clave: el
+        nombre en minúsculas, seguido del exacto si hay varios que solo difieren en ellas.
     """
-    result: dict[str, T] = {}
-    for item in items:
-        raw_key = key_fn(item)
-        lowered_key = raw_key.lower()
-        if lowered_key in result:
-            logger.warning(
-                "Colisión de case en %s: '%s' y '%s' colisionan al normalizar; se usará '%s'.",
-                kind,
-                key_fn(result[lowered_key]),
-                raw_key,
-                key_fn(result[lowered_key]),
-            )
+    source: dict[str, T] = {}
+    target: dict[str, T] = {}
+    for items, named in ((source_items, source), (target_items, target)):
+        for item in items:
+            name = key_fn(item)
+            if name in named:
+                logger.warning(
+                    "Dos objetos con el mismo nombre; solo se compara el primero: %s", name.partition("\x00")[0]
+                )
+            named.setdefault(name, item)
+    groups: dict[str, tuple[list[str], list[str], list[str]]] = {}
+    for name in dict.fromkeys((*source, *target)):
+        exact, left, right = groups.setdefault(name.lower(), ([], [], []))
+        (exact if name in source and name in target else left if name in source else right).append(name)
+
+    source_map: dict[str, T] = {}
+    target_map: dict[str, T] = {}
+    clashes: list[str] = []
+    for lowered, (exact, left, right) in groups.items():
+        pairs = [(name, name) for name in exact]
+        if len(left) == len(right) == 1:
+            pairs.append((left[0], right[0]))
+        elif left and right:
+            clashes.append(", ".join(sorted(name.partition("\x00")[0] for name in (*left, *right))))
         else:
-            result[lowered_key] = item
-    return result
+            pairs += [(name, name) for name in (*left, *right)]
+        for s_name, t_name in pairs:
+            key = lowered if len(pairs) == 1 else f"{lowered}\x00{s_name}"
+            if s_name in source:
+                source_map[key] = source[s_name]
+            if t_name in target:
+                target_map[key] = target[t_name]
+    return source_map, target_map, clashes
 
 
 def join_columns(column_names: Sequence[str | None] | None) -> str:

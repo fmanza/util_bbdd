@@ -223,7 +223,8 @@ class GeneratorTabularRuntime:
             for clause, rule in zip(("ON DELETE", "ON UPDATE"), foreign_key[4:6] if actions else (), strict=False):
                 if rule and str(rule).upper() != "NO ACTION":
                     text += f" {clause} {rule}"
-            mapped[source_column] = text
+            # Una columna puede estar en varias FKs (10.8.0; antes solo salía la última)
+            mapped[source_column] = f"{mapped[source_column]}; {text}" if source_column in mapped else text
         return mapped
 
     @staticmethod

@@ -41,8 +41,18 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
   existen en el destino (`LPAD` en SQL Server, `REGEXP_COUNT` en MySQL). Antes la vista fallaba al crearse o daba otros datos.
 - **`migrate`, planes guardados con `to_dict()`**: conservan sus vistas tal como las tradujo la versión que los creó. Vuelve a planificar.
 
+- **`comparar`, nombres que solo cambian en mayúsculas**: cada objeto se compara con el de su mismo nombre exacto, y solo si no lo hay, con el
+  que cambia en mayúsculas. Si no se sabe cuál es, no se compara y sale una nota `NAME_CASE_COLLISION`, también en columnas, índices,
+  claves, vistas y rutinas. Antes se perdía uno sin decirlo.
+- **Grafos, claves foráneas a otro schema**: la tabla referenciada se llama `archivo.clientes`, también en `TableRelation`, en los diagramas
+  Mermaid y en la documentación. Antes se dibujaba hacia la tabla local del mismo nombre.
+- **Documentación Markdown con un `catalog.json` anterior**: la primera comparación puede marcar como modificadas, **una sola vez**, las tablas
+  del mismo nombre que otra de otro schema y las vistas materializadas.
+- **Ficheros de los grafos**: si dos tablas dan el mismo nombre de fichero (`users` y `_users`), los dos llevan un sufijo. Los demás no cambian.
+
 ### Added
 
+- **`SchemaDiff.target_names`** y **`TargetName`** en `util_bbdd.comparar`: los nombres del destino que solo cambian en mayúsculas.
 - **`:nombre` en sync con PostgreSQL, MySQL y MariaDB**, y en async con MySQL y MariaDB. Está en la documentación, pero daba error de sintaxis.
 - **`PoolOpeningError`** en `util_bbdd.exceptions`.
 - **`DumpPlanTable.columns`**: las columnas que se copian, como parejas `(origen, destino)`. No entran en la huella, que no las cubría aunque la
@@ -70,6 +80,17 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 - **PostgreSQL 18**: una columna calculada `VIRTUAL` se lee como calculada, no como un `DEFAULT`.
 - **Oracle 11**: si fallaba la primera lectura de la versión, el manager no podía leer columnas hasta crear otro. Ahora se vuelve a
   leer.
+- **Script de `comparar` con otras mayúsculas en el destino**: usa los nombres del destino. Antes las sentencias fallaban o creaban una tabla
+  repetida.
+- **Script de `comparar`, vistas eliminadas**: se borran antes que las tablas que usan, salvo si las usa una vista modificada, y las nuevas van en el orden que necesitan entre ellas.
+- **Grafo de una tabla pedida con otras mayúsculas**: tiene también las relaciones entrantes.
+- **Grafos de un schema grande**: el número de niveles se calcula sin repetir las relaciones de todo el schema en cada tabla.
+- **Matplotlib, varias claves foráneas entre dos tablas**: salen todas las etiquetas. Antes solo la última.
+- **«Referenciada por» y `fk_in`**: ya no incluyen las claves que apuntan a la tabla del mismo nombre de otro schema.
+- **Vistas que solo cambian en mayúsculas**: cada página muestra su definición. Antes las dos llevaban la misma.
+- **Vistas materializadas en Markdown**: cambiar el idioma de la documentación ya no las da por modificadas.
+- **Excel, DDL de más de 32 767 caracteres**: se cortaba sin decirlo. Ahora hay un aviso en la celda y en el log.
+- **Excel y HTML, columna en varias claves foráneas**: salen todas. Antes solo la última.
 - **Tablas que solo cambian en mayúsculas** (`Ventas` y `ventas`): la que no tiene índices, claves o restricciones ya no recibe los de la otra.
 - **`migrate`, funciones de las vistas**: varias daban otros datos en el destino sin avisar. Ahora dan lo mismo que en el origen:
     - `AVG` de un entero, desde o hacia SQL Server, que ganaba o perdía los decimales;

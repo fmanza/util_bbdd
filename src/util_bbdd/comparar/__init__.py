@@ -34,6 +34,7 @@ from .models import (
     RoutineDiff,
     SchemaDiff,
     TableDiff,
+    TargetName,
     ViewDiff,
 )
 from .reporters import (
@@ -60,6 +61,7 @@ __all__: list[str] = [  # noqa: RUF022 — agrupación intencional por categorí
     "RoutineDiff",
     "SchemaDiff",
     "TableDiff",
+    "TargetName",
     "ViewDiff",
     # Comparador
     "SchemaComparator",

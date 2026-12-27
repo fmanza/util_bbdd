@@ -7,21 +7,16 @@ llevan un sufijo con el hash de su nombre exacto. A diferencia del ``-2`` del HT
 
 from __future__ import annotations
 
-import hashlib
 import re
 import unicodedata
 
 from collections.abc import Iterable
 
-from ....._core.filenames import safe_file_stem
+from ....._core.filenames import hash_suffix, safe_file_stem
 
 _MAX_STEM: int = 80
 # Nombres de dispositivo de Windows (también con extensión: «con.md» no se puede crear) e índices propios
 _RESERVED: re.Pattern[str] = re.compile(r"^(con|prn|aux|nul|com[0-9]|lpt[0-9]|index(-.*)?)$")
-
-
-def _hash_suffix(raw: str) -> str:
-    return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:8]
 
 
 def unique_slugs(names: Iterable[str]) -> dict[str, str]:
@@ -38,7 +33,7 @@ def unique_slugs(names: Iterable[str]) -> dict[str, str]:
     for stem in stems.values():
         counts[stem] = counts.get(stem, 0) + 1
     return {
-        name: f"{stem}-{_hash_suffix(name)}" if counts[stem] > 1 or _RESERVED.match(stem) else stem
+        name: f"{stem}-{hash_suffix(name)}" if counts[stem] > 1 or _RESERVED.match(stem) else stem
         for name, stem in stems.items()
     }
 

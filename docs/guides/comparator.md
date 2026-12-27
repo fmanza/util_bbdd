@@ -64,7 +64,7 @@ for nota in diff.not_compared:
 | Código | Qué significa |
 |---|---|
 | `TYPE_NOT_COMPARABLE` | Un tipo no tiene equivalencia conocida en el otro motor |
-| `NAME_CASE_COLLISION` | Varias tablas solo difieren en mayúsculas y no se sabe cuál corresponde a cuál |
+| `NAME_CASE_COLLISION` | Varias tablas, columnas, índices, claves, vistas o rutinas solo difieren en mayúsculas y no se sabe cuál corresponde a cuál |
 | `EXPRESSIONS_OTHER_ENGINE` | Motores distintos: de los `CHECK`, columnas calculadas e índices con expresiones solo se mira si existen |
 | `EXPRESSIONS_OTHER_VERSION` | Versiones distintas del mismo motor: la diferencia puede ser solo de escritura; el script no la aplica |
 | `DETAILS_UNAVAILABLE` | No se ha podido leer parte del catálogo en algún lado (permisos): se compara lo que da la lectura básica |
@@ -134,6 +134,11 @@ la lista) y con el cliente de cada motor: usa `GO` en SQL Server, `DELIMITER` en
 - **Funciones nuevas** (10.7.0): van antes de la tabla o la vista que las usa. Las modificadas van al final. Solo están en el script
   si has comparado con `include_routines=True`; si no, créalas antes en el destino. En Oracle, una llamada sin paréntesis (`SELECT f
   FROM dual`) no se reconoce: mueve esa función a mano.
+- **Otras mayúsculas en el destino** (10.8.0): las sentencias usan los nombres del destino (`"Clientes"`, no `clientes`), también en
+  los `CHECK`, los índices y las claves foráneas. Dentro de las vistas y las rutinas no se cambian: revísalas si el destino
+  distingue mayúsculas.
+- **Vistas eliminadas** (10.8.0): se borran antes que las tablas y columnas que usan. Excepción: si la usa una vista
+  modificada, se borra después de ella, al final; si además se elimina una tabla que usa, mueve su `DROP VIEW` a mano. Las nuevas van después de las vistas que necesitan.
 - **Dependencias**: si una vista, un índice o una columna calculada sin cambios usa una columna que cambia de tipo,
   PostgreSQL y SQL Server rechazan el cambio. Hay que quitarla antes y volver a crearla.
 - **Tablas y columnas eliminadas**: el script las borra con sus datos.
