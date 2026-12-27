@@ -235,7 +235,7 @@ class TableMaintenance:
                 return restore_sql, []
             msg = (
                 f"⚠️ El usuario actual no tiene privilegios suficientes en PostgreSQL "
-                f"(requiere SUPERUSER o ser propietario de la tabla). "
+                f"(requiere SUPERUSER, o ser propietario de la tabla si no tiene claves foráneas ni la referencia ninguna). "
                 f"Se omite DISABLE TRIGGER en {tabla_destino}."
             )
             if require_optimization:

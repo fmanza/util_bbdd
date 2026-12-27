@@ -231,6 +231,8 @@ def build_preview(
     table_columns = [column.name for column in table.columns]
     pk = [column.name for column in table.primary_key.columns]
     frame_columns = [str(column) for column in df.columns]
+    if frame_columns != list(df.columns):
+        df = df.set_axis(frame_columns, axis=1)  # un nombre entero: la carga también lo pasa a texto
     sendable = sendable_columns(table, operation, exclude_autoincrement_pk=exclude_autoincrement_pk)
     resolved, unknown, missing_in_frame = resolve_mapping(
         frame_columns, table_columns, mapping, engine.dialect.name, sendable

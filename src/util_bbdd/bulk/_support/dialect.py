@@ -104,6 +104,23 @@ def integrity_restore_sql(
     ]
 
 
+def pending_constraints_sql(conn: Any, dialect: Dialect, table: Table, states: Sequence[tuple[str, str]]) -> list[str]:
+    """SQL Server: una sentencia por cada constraint que sigue desactivada y no lo estaba en ``states`` (10.8.0).
+
+    Para cuando falla la sentencia de :func:`integrity_restore_sql`, que activa varias: una sola con filas que la
+    incumplen las dejaba todas desactivadas.
+    """
+    before = dict(states)
+    prep = dialect.identifier_preparer
+    quoted: str = prep.format_table(table)
+    return [
+        f"ALTER TABLE {quoted} WITH {'NOCHECK' if before.get(name) == 'N' else 'CHECK'} "
+        f"CHECK CONSTRAINT {prep.quote_identifier(name)}"
+        for name, disabled, _untrusted in facts.constraint_states(conn, quoted)
+        if disabled and before.get(name) != "D"
+    ]
+
+
 def without_already_disabled(conn: Any, dialect: Dialect, table: Table, names: list[str]) -> list[str]:
     """Oracle: ``names`` sin las constraints que ya estaban desactivadas, que la carga no debe activar (B-10)."""
     disabled = facts.disabled_constraints(
@@ -127,7 +144,10 @@ def _warn_already_disabled(table: Table, names: list[str]) -> None:
 
 
 def can_disable_pg_triggers(conn: Any, table: Table) -> bool:
-    """PostgreSQL: ``True`` si el usuario actual puede desactivar los triggers de ``table`` (superusuario o propietario)."""
+    """PostgreSQL: ``True`` si el usuario actual puede desactivar los triggers de ``table``.
+
+    Superusuario, o propietario de una tabla sin triggers internos (los de las claves foráneas).
+    """
     return facts.can_disable_triggers(conn, table.schema, table.name)
 
 
@@ -138,5 +158,6 @@ __all__: list[str] = [
     "enable_table_integrity_sql",
     "integrity_restore_sql",
     "integrity_states",
+    "pending_constraints_sql",
     "without_already_disabled",
 ]

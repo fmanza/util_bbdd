@@ -75,6 +75,8 @@
   "missing_columns.empty": "No columns missing in target",
   "missing_columns.status": "Column missing in target database",
   "missing_columns.action": "Column skipped from the dump — add the DDL to the target if required",
+  "missing_columns.status.omitted": "Skipped by option: not copied",
+  "missing_columns.action.omitted": "Check unsupported_columns or bfile_mode if required",
   "plan.sheet.summary": "Summary",
   "plan.sheet.load_order": "Load order",
   "plan.sheet.warnings": "Warnings",

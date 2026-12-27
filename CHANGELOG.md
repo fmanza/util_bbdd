@@ -26,6 +26,15 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
   código que captura cualquiera de las dos sigue funcionando, y el código del error no cambia.
 - **Varios hilos con una sola conexión** (`use_pool=False` o SQLite, sync): las consultas y las lecturas de metadatos van de una en una. La espera
   cuenta en `timeout`.
+- **`dump` con un error no previsto en una tabla** (un número que el driver no admite, por ejemplo): esa tabla queda en `error` y el volcado sigue.
+  Antes se detenía sin resultado y con el destino ya vaciado. La cancelación y la falta de memoria lo siguen deteniendo.
+- **`dump` con el mismo pool en origen y destino**: cada tabla usa dos conexiones, así que se cargan a la vez la mitad. Antes se agotaba el pool y
+  las tablas quedaban en `error`. Con una sola conexión falla con `DUMP_POOL_TOO_SMALL` antes de tocar el destino.
+- **`dump`, claves foráneas a otro schema**: ya no se confunden con la tabla del mismo nombre del schema que se vuelca. Pueden cambiar el orden de
+  carga, los ciclos y, con ellos, `DumpPlan.fingerprint()`; `outside_references` lleva el schema (`archivo.clientes`).
+- **`TableDumpResult.skipped_columns`** incluye las columnas que omiten `unsupported_columns="skip"` y `bfile_mode="skip"`, y el informe Excel lo dice.
+- **Carga paralela con `disable_constraints`**: si alguna constraint no se puede reactivar, se lanza `ParallelLoadError`, con el resultado en
+  `result` y el error del motor en `__cause__`. Antes salía el error del motor, sin el resultado ni la auditoría.
 - **`migrate`, funciones de las vistas**: más vistas se copian sin reescribir, con el aviso `VIEW_NOT_REWRITTEN`, que dice qué función es.
   Pasa con `ROUND` de un `FLOAT`, `SUBSTR` o `INSTR` con la posición en una columna, la longitud en bytes con SQL Server, una zona horaria
   que no sea UTC con SQL Server, un `LIKE` de SQL Server con un conjunto (`'[0-9]%'`), las matrices de PostgreSQL y las funciones que no
@@ -36,6 +45,8 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 - **`:nombre` en sync con PostgreSQL, MySQL y MariaDB**, y en async con MySQL y MariaDB. Está en la documentación, pero daba error de sintaxis.
 - **`PoolOpeningError`** en `util_bbdd.exceptions`.
+- **`DumpPlanTable.columns`**: las columnas que se copian, como parejas `(origen, destino)`. No entran en la huella, que no las cubría aunque la
+  documentación decía que sí.
 
 ### Fixed
 
@@ -45,6 +56,12 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 - **Engine que no pasa su consulta de prueba**: se cierra. Antes quedaba su conexión abierta.
 - **`AsyncDatabaseManager.close()` cancelado**: el pool y la conexión terminan de cerrarse, y un `AsyncEngine` a medias lo cierra el siguiente
   `close()`. Antes podían quedar abiertos.
+- **SQL Server, reactivar constraints tras una carga paralela**: una sola con filas que la incumplen las dejaba todas desactivadas. Ahora solo esa.
+- **`bulk_*_from_chunks(parallel=)` si falla la lectura del origen**: `rows_committed`, `last_parallel_result` y la auditoría cuentan lo ya guardado.
+- **PostgreSQL, desactivar constraints sin ser superusuario**: en una tabla propia con claves foráneas daba error. Ahora avisa y carga con ellas activas.
+- **`constraints_journal`**: se borra si no se llegó a desactivar nada. Antes impedía la carga siguiente.
+- **`dump`, conexión perdida al reconstruir índices**: `index_results` dice cuáles faltan y su DDL. Antes quedaba vacío.
+- **`BulkCrud.preview` con columnas de nombre entero**: daba `KeyError`.
 - **Acciones de las claves foráneas en MariaDB**: con solo `SELECT`, `ON DELETE` y `ON UPDATE` se leían como `NO ACTION`, sin aviso, y `migrate`
   perdía `CASCADE` o `SET NULL`. Ahora se leen de `SHOW CREATE TABLE`; si tampoco se puede, un aviso en el log lo dice. `comparar` ya las
   compara sin el permiso `REFERENCES`.

@@ -18,6 +18,7 @@ import util_bbdd.bulk._execution.parallel_loader as pl_mod
 
 from util_bbdd.bulk import ParallelBulkLoader, ParallelLoadResult
 from util_bbdd.bulk.options import BatchOptions, ParallelOptions, RetryOptions
+from util_bbdd.exceptions import ParallelLoadError
 
 
 class TestParallelBulkLoaderValidation:
@@ -534,8 +535,10 @@ class TestParallelBulkLoaderConstraintHoist:
         ):
             crud_cls.return_value.bulk_insert_from_chunks.return_value = 0
             loader = ParallelBulkLoader(engine, parallel=ParallelOptions(max_workers=1, disable_constraints=True))
-            with pytest.raises(SQLAlchemyError, match="FK_A"):
+            with pytest.raises(ParallelLoadError, match="FK_A") as info:
                 loader.load("orders", [lambda: iter([])])
+        assert isinstance(info.value.__cause__, SQLAlchemyError)
+        assert info.value.result.partition_errors == []
 
         assert 'ALTER TABLE ORDERS ENABLE VALIDATE CONSTRAINT "UQ_S"' in executed
 

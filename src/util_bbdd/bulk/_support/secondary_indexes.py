@@ -37,7 +37,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
-from sqlalchemy import text
+from sqlalchemy import Engine, text
 from sqlalchemy.exc import SQLAlchemyError
 
 from util_bbdd._core.exceptions import InvalidArgumentError
@@ -514,6 +514,7 @@ class IndexDdlRunner:
         self.duplicates: dict[str, list[str]] = {}
         self.failed_unique: list[str] = []
         self.recovery_ddl: dict[str, str] = {}
+        self._restored: list[IndexActionResult] = []
 
     def disable(self, conn: Any, steps: Sequence[IndexStep]) -> list[IndexStep]:
         """Desactiva los índices; devuelve los que se desactivaron (los que hay que restaurar)."""
@@ -543,9 +544,21 @@ class IndexDdlRunner:
                 self.logger.warning(f"No se pudo desactivar '{step.table}.{step.index_name}': {exc}")
         return done
 
+    def restore_all(self, engine: Engine, steps: Sequence[IndexStep]) -> list[IndexActionResult]:
+        """:meth:`restore` con su propia conexión. Si se pierde, los pasos que faltaban quedan ``"failed"`` (10.8.0)."""
+        self._restored = []
+        try:
+            with engine.connect() as conn:
+                return self.restore(conn, steps)
+        except SQLAlchemyError as exc:
+            self.logger.exception("La reconstrucción de índices no terminó")
+            done = {(result.table_name, result.index_name) for result in self._restored}
+            pending = [step for step in steps if (step.table, step.index_name) not in done]
+            return [*self._restored, *(self._failure(None, step, exc) for step in pending)]
+
     def restore(self, conn: Any, steps: Sequence[IndexStep]) -> list[IndexActionResult]:
         """Restaura lo desactivado por prioridad; un resultado por paso. Los únicos que fallan, en ``failed_unique``."""
-        results = [
+        results = self._restored = [
             IndexActionResult(s.table, s.index_name, self.dialect, "skipped", s.skip_reason)
             for s in steps
             if s.skip_reason is not None
@@ -581,12 +594,15 @@ class IndexDdlRunner:
         return results
 
     def _failure(self, conn: Any, step: IndexStep, exc: SQLAlchemyError) -> IndexActionResult:
-        """Resultado ``"failed"``; si era único, sus duplicados y ``failed_unique``; si se borró, su DDL."""
+        """Resultado ``"failed"``; si era único, sus duplicados y ``failed_unique``; si se borró, su DDL.
+
+        ``conn`` es ``None`` si se perdió la conexión: no se buscan duplicados.
+        """
         key = f"{step.table}.{step.index_name}"
         message = sanitize_error_message(exc)
         if step.unique:
             self.failed_unique.append(key)
-            dups = self._find_duplicates(conn, step) if step.unique_columns else []
+            dups = self._find_duplicates(conn, step) if step.unique_columns and conn is not None else []
             if dups:
                 self.duplicates[key] = dups
                 message = f"{message} | claves duplicadas: {'; '.join(dups)}"

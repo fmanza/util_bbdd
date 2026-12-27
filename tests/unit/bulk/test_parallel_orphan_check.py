@@ -40,7 +40,7 @@ def _load(
     engine.dialect.name = dialect
 
     @contextmanager
-    def hoist(_self: object, _table: str) -> Generator[bool]:
+    def hoist(_self: object, _table: str, _errors: list[Exception]) -> Generator[bool]:
         yield hoisted
         events.append("reactivadas")
 

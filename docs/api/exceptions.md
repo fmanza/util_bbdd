@@ -75,7 +75,8 @@ Toda excepción lleva `code` (identificador estable en mayúsculas; por defecto,
 !!! note "Carga paralela desde BulkCrud (v3.0.0)"
     `ParallelLoadError` la lanza `BulkCrud.bulk_*_from_df` con `parallel=ParallelOptions(...)` cuando falla alguna
     partición. Las demás particiones **quedan confirmadas**: `exc.result` (un `ParallelLoadResult`) dice cuántas filas
-    se cargaron y qué particiones fallaron. `ParallelBulkLoader` no la lanza: devuelve los errores en `partition_errors`.
+    se cargaron y qué particiones fallaron. `ParallelBulkLoader` devuelve esos errores en
+    `partition_errors`; solo la lanza si no puede reactivar alguna constraint (10.8.0).
 
 !!! note "Reconstrucción de índices únicos (v3.3.0)"
     `IndexRebuildError` la lanzan `BulkCrud.maintenance_scope(disable_indexes="all")` y

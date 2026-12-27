@@ -75,6 +75,8 @@
   "missing_columns.empty": "Sin columnas inexistentes en destino",
   "missing_columns.status": "Columna ausente en BD destino",
   "missing_columns.action": "Columna omitida del volcado — añadir DDL al destino si se requiere",
+  "missing_columns.status.omitted": "Omitida por opción: no se ha copiado",
+  "missing_columns.action.omitted": "Revisar unsupported_columns o bfile_mode si se necesita",
   "plan.sheet.summary": "Resumen",
   "plan.sheet.load_order": "Orden de carga",
   "plan.sheet.warnings": "Avisos",
