@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from util_bbdd._core.markdown import code_span, escape_html
-from util_bbdd.comparar.models import ColumnDiff, CommentDiff, ForeignKeyDiff, SchemaDiff, TableDiff
+from util_bbdd.comparar.models import ColumnDiff, CommentDiff, ForeignKeyDiff, NotCompared, SchemaDiff, TableDiff
 from util_bbdd.comparar.reporters._base import escape_markdown_table_cell
 from util_bbdd.comparar.reporters.markdown_reporter import MarkdownDiffReporter
 
@@ -74,3 +74,21 @@ def test_report_cannot_be_broken_by_catalog_values(tmp_path: Path) -> None:
     for line in text.split("\n"):
         if line.startswith("| ``x`"):
             assert line.replace("\\|", "").count("|") in {5, 7}
+
+
+def test_a_comment_cannot_add_attributes_to_its_cell(tmp_path: Path) -> None:
+    """``attr_list`` (Zensical, MkDocs) convierte ``{onmouseover=…}`` en un atributo de la celda (11.0.2)."""
+    hostile = "x {onmouseover=alert(1)}"
+    assert escape_markdown_table_cell(hostile) == "x &#123;onmouseover=alert(1)&#125;"
+    diff = SchemaDiff(
+        "a",
+        "b",
+        table_diffs=(TableDiff("t", "modified", comment_diffs=(CommentDiff("t", None, hostile, hostile),)),),
+        not_compared=(NotCompared("DEFINITION_UNAVAILABLE", hostile),),
+    )
+    text = MarkdownDiffReporter().render(diff, tmp_path / "diff.md").read_text(encoding="utf-8")
+    assert "{onmouseover" not in text
+    html = pytest.importorskip("markdown").markdown(text, extensions=["attr_list", "tables"])
+    assert "<td onmouseover" not in html
+    assert "<li onmouseover" not in html
+    assert html.count("{onmouseover=alert(1)}") + html.count("&#123;onmouseover=alert(1)&#125;") == 3
