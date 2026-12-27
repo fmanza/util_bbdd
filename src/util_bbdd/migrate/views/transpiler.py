@@ -31,7 +31,7 @@ from sqlglot.optimizer.qualify import qualify
 from sqlglot.schema import MappingSchema
 
 from ..ir.models import CanonicalView, MigrationWarning, WarningCode
-from . import _booleans, _connect_by, _fidelity, _functions, _missing, _patterns, _rewrites, _zones
+from . import _booleans, _connect_by, _fidelity, _fixed_chars, _functions, _missing, _patterns, _rewrites, _zones
 from ._connect_by import ConnectByOutcome
 from ._dates import date_arithmetic
 from ._dialects import SQLGLOT_DIALECT
@@ -490,7 +490,7 @@ def _source_rewrites(tree: Any, ctx: ViewTranspileContext) -> Any:
     _patterns.like_patterns(tree, source, target)
     _booleans.booleans(tree, source, target)
     _missing.bitwise(tree, source, target)
-    _functions.fixed_chars(tree, source, target)
+    _fixed_chars.fixed_chars(tree, source, target)
     _functions.averages(tree, source, target)
     _functions.rounding(tree, source, target)
     _functions.statistics(tree, source, target)

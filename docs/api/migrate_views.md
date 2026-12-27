@@ -27,7 +27,7 @@ flowchart TD
 ```
 
 `transpile_view` analiza el SQL con el dialecto sqlglot del origen, cualifica columnas con el esquema de tipos del
-plan, aplica las reescrituras del par (`_rewrites.py`, `_dates.py`, `_fidelity.py`, `_functions.py`, `_booleans.py`, `_zones.py`), sustituye los nombres por los del plan y genera el SQL con el
+plan, aplica las reescrituras del par (`_rewrites.py`, `_dates.py`, `_fidelity.py`, `_functions.py`, `_fixed_chars.py`, `_booleans.py`, `_zones.py`), sustituye los nombres por los del plan y genera el SQL con el
 dialecto destino; al final comprueba que el destino tiene las funciones que usa ese SQL (`_missing.py`). `transpile_views` resuelve cada vista después de las que lee, para conocer el tipo de sus columnas.
 Si algún paso falla o detecta una construcción sin traducción fiable, devuelve la vista sin
 reescribir con un aviso.
@@ -92,6 +92,7 @@ reescribir con un aviso.
 | `views/_dates.py` | `date_arithmetic`: sumas, restas y diferencias de fechas con la unidad y el resultado del origen (10.7.0) |
 | `views/_fidelity.py` | Límites de filas, conversiones de tipo, formatos y funciones de fecha: traduce lo comprobado y renuncia con el resto (10.7.0) |
 | `views/_functions.py` | Funciones con el mismo nombre y otro resultado: `AVG`, `ROUND`, `GREATEST`, longitudes, `SUBSTR`, `INSTR` y concatenación con `NULL` (10.8.0) |
+| `views/_fixed_chars.py` | Espacios finales de los textos `CHAR(n)`: qué columnas lo son, también desde una subconsulta, y dónde cambian el resultado (10.8.0) |
 | `views/_booleans.py` | `BIT`, `BOOLEAN` y comparaciones usadas como valor (10.8.0) |
 | `views/_zones.py` | `AT TIME ZONE`, `FROM_TZ` y fechas con zona (10.8.0) |
 | `views/_missing.py` | Funciones que no existen en cada destino, medidas en motor real (10.8.0) |

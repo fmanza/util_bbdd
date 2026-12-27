@@ -399,6 +399,85 @@ def test_fixed_chars_from_a_subquery() -> None:
     assert "RTRIM(q.c) + 'x'" in query
 
 
+_JOINED = "SELECT concat(a.ch, '|') AS r FROM (e a JOIN (SELECT e.id AS id, e.ch AS x FROM e) q ON ((q.id = a.id)))"
+
+
+@pytest.mark.parametrize(
+    ("source", "target", "sql", "expected"),
+    [
+        # MySQL quita los espacios también en una subconsulta, una CTE, una unión o un JOIN entre paréntesis
+        ("mysql", "sqlserver", "SELECT concat(q.x, '|') AS r FROM (SELECT ch AS x FROM e) q", "rtrim(q.x) + '|'"),
+        ("mysql", "sqlserver", "WITH q AS (SELECT ch AS x FROM e) SELECT concat(q.x, '|') AS r FROM q", "rtrim(q.x) + '|'"),
+        ("mysql", "sqlserver", "SELECT concat(q.x, '|') AS r FROM (SELECT txt AS x FROM e UNION ALL SELECT ch FROM e) q", "rtrim(q.x) + '|'"),
+        ("mysql", "sqlserver", _JOINED, "rtrim(a.ch) + '|'"),
+        # Una comparación con un texto variable, solo en Oracle
+        ("mysql", "oracle", "SELECT id FROM e WHERE ch = txt", "rtrim(e.ch) = e.txt"),
+        ("sqlserver", "oracle", "SELECT id FROM e WHERE ch IN (SELECT txt FROM e)", "rtrim(e.ch) in (select"),
+        ("mysql", "oracle", "SELECT id FROM e WHERE txt IN (SELECT ch FROM e)", "select rtrim(e.ch) as"),
+        ("sqlserver", "oracle", "SELECT id FROM e WHERE COALESCE(ch, '-') = 'abc'", "coalesce(rtrim(e.ch), '-') = 'abc'"),
+        ("postgresql", "oracle", "SELECT id FROM e WHERE ch LIKE '_'::text", "e.ch like '_'"),
+        ("sqlserver", "postgresql", "SELECT id FROM e WHERE ch LIKE '%c'", "rtrim(e.ch) like '%c'"),
+        ("oracle", "mysql", "SELECT ID FROM E WHERE CH LIKE '%c'", "rpad(e.ch, 10, ' ') like '%c'"),
+        # Lo que da una subconsulta en los motores que los completan
+        ("oracle", "postgresql", "SELECT Q.U || '|' AS R FROM (SELECT UPPER(CH) AS U FROM E) Q", "rpad(q.u, 10, ' ')"),
+        ("sqlserver", "postgresql", "SELECT q.c + '|' AS r FROM (SELECT CAST(txt AS CHAR(5)) AS c FROM e) q", "rpad(q.c, 5, ' ') || '|'"),
+    ],
+)  # fmt: skip
+def test_fixed_chars_through_queries(source: str, target: str, sql: str, expected: str) -> None:
+    view = _view(source, target, sql)
+    assert view.warnings[0].code == "VIEW_REWRITTEN", view.warnings[0].message
+    query = view.query
+    for quote in ('"', "`", "[", "]"):
+        query = query.replace(quote, "")
+    assert expected in " ".join(query.split()).lower()
+
+
+@pytest.mark.parametrize(
+    ("source", "target", "expression", "expected"),
+    [
+        ("mysql", "sqlserver", "concat(upper(ch), '|')", "upper(rtrim(ch)) + '|'"),
+        ("mysql", "oracle", "coalesce(ch, '-')", "coalesce(rtrim(ch), '-')"),
+        ("postgresql", "sqlserver", "concat(ch, '|')", "concat(ch, '|')"),
+        ("postgresql", "mysql", "concat(ch, '|')", "rpad(ch, 10, ' ')"),
+        ("mysql", "postgresql", "concat_ws('-', ch, txt)", "concat_ws('-', rtrim(ch), txt)"),
+        ("oracle", "postgresql", "UPPER(CH) || '|'", "upper(rpad(ch, 10, ' '))"),
+        ("mysql", "sqlserver", "concat(rtrim(ch), '|')", "rtrim(ch) + '|'"),
+        ("sqlserver", "postgresql", "NULLIF(ch, 'x') + '|'", "rpad(nullif(ch, 'x'), 10, ' ') || '|'"),
+        ("sqlserver", "postgresql", "SUBSTRING(ch, 2, 4) + '|'", "substring(rpad(ch, 10, ' ') from 2 for 4) || '|'"),
+        ("sqlserver", "postgresql", "CASE WHEN id > 2 THEN ch ELSE '-' END + '|'", "then rpad(ch, 10, ' ') else '-' end"),
+    ],
+)  # fmt: skip
+def test_fixed_chars_inside_functions(source: str, target: str, expression: str, expected: str) -> None:
+    assert expected in _expression(source, target, expression)
+
+
+@pytest.mark.parametrize(
+    ("source", "target", "sql"),
+    [
+        ("mysql", "oracle", "SELECT ch, max(ch) AS m, count(ch) AS n FROM e WHERE ch = 'abc' AND ch LIKE 'a%' GROUP BY ch ORDER BY ch"),
+        ("mysql", "oracle", "SELECT a.id FROM e a JOIN e b ON a.ch = b.ch"),
+        ("mysql", "sqlserver", "SELECT id FROM e WHERE ch = txt"),
+        ("oracle", "postgresql", "SELECT UPPER(CH) AS R FROM E WHERE UPPER(CH) = 'ABC' AND CH = TXT"),
+        ("sqlserver", "postgresql", "SELECT SUBSTRING(ch, 1, 3) AS r FROM e WHERE SUBSTRING(ch, 1, 3) = 'x'"),
+    ],
+)  # fmt: skip
+def test_fixed_chars_untouched_where_spaces_do_not_count(source: str, target: str, sql: str) -> None:
+    query = _view(source, target, sql).query.upper()
+    assert "RTRIM" not in query and "RPAD" not in query
+
+
+def test_mixed_fixed_chars_are_not_padded() -> None:
+    """``COALESCE(ch, '-')`` da textos de 10 y de 1: desde fuera de la subconsulta no se sabe cuánto rellenar."""
+    view = _view("oracle", "postgresql", "SELECT Q.C || '|' AS R FROM (SELECT COALESCE(CH, '-') AS C FROM E) Q")
+    assert [warning.code for warning in view.warnings] == ["VIEW_NOT_REWRITTEN"]
+    assert "mezcla textos CHAR(n)" in view.warnings[0].message
+
+
+def test_byte_length_of_a_padded_char_is_not_rewritten() -> None:
+    view = _view("postgresql", "oracle", "SELECT octet_length(ch) AS r FROM e")
+    assert "la longitud en bytes" in view.warnings[0].message
+
+
 def test_hierarchy_path_is_not_padded() -> None:
     """La ruta de una jerarquía es ``CAST(… AS CHAR(4000))``: en MySQL no se completa con espacios."""
     sql = "SELECT SYS_CONNECT_BY_PATH(TXT, '/') AS R FROM E START WITH NUL IS NULL CONNECT BY PRIOR ID = NUL"
