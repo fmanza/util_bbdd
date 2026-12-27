@@ -27,6 +27,7 @@ from ._nodes import (
     is_temporal,
     is_text,
     is_untyped,
+    is_when,
     is_zoned,
     names_itself,
     target_sql,
@@ -150,36 +151,6 @@ def whole_floors(tree: Any) -> None:
             node.replace(node.this.copy() if isinstance(node.this, exp.Column) else exp.paren(node.this.copy()))
 
 
-#: Eligen un instante sin mirar su zona.
-_KEEP_INSTANT = (
-    *(exp.Paren, exp.Case, exp.If, exp.Coalesce, exp.Max, exp.Min, exp.Greatest, exp.Least),
-    *(exp.Lag, exp.Lead, exp.Window, exp.Count),
-)
-
-
-def time_zones(tree: Any, source: str, target: str) -> None:
-    """``AT TIME ZONE`` con otra hora en el destino.
-
-    ``GETDATE()`` no lleva zona, y la fecha actual de PostgreSQL y Oracle, sí. Oracle pone a una fecha sin zona la de la
-    sesión, no la que se pide. Si a la fecha con su zona recién puesta se le quita la zona o se le extrae una
-    parte, PostgreSQL usa la zona de la sesión y SQL Server la pedida.
-    """
-    engines = {source, target}
-    for node in tree.find_all(exp.AtTimeZone):
-        moment, parent = unwrap(node.this), node.parent
-        while isinstance(parent, _KEEP_INSTANT):
-            parent = parent.parent
-        current = moment.find(exp.CurrentTimestamp) is not None
-        naive = is_temporal(moment) and not current and not isinstance(moment, exp.AtTimeZone)
-        zoned_cast = isinstance(parent, exp.Cast) and parent.to.this in (_Type.TIMESTAMPTZ, _Type.TIMESTAMPLTZ)
-        if (
-            (current and "sqlserver" in engines)
-            or (naive and ("oracle" in engines or (isinstance(parent, exp.Func) and not zoned_cast)))
-            or (zoned_cast and not naive and "postgresql" in engines)
-        ):
-            raise NotTranslatable("la zona horaria de AT TIME ZONE")
-
-
 def current_dates(tree: Any, target: str) -> None:
     """La fecha de hoy sin hora: sqlglot da ``GETDATE()`` en SQL Server y ``CURRENT_DATE`` en Oracle, que la llevan."""
     template = {"sqlserver": "CAST(GETDATE() AS DATE)", "oracle": "TRUNC(CURRENT_DATE)"}.get(target)
@@ -201,6 +172,11 @@ def conversions(tree: Any, source: str, target: str) -> None:
         kind = node.to.this
         if kind == _Type.BIT and source == "sqlserver":
             _bit_cast(node, target)
+        elif kind == _Type.UTINYINT:  # el TINYINT de SQL Server, de 0 a 255
+            node.to.replace(exp.DataType.build("DECIMAL(3, 0)" if target == "oracle" else "SMALLINT"))
+            _integer_cast(node, source, target)
+        elif kind == _Type.UBIGINT:
+            raise NotTranslatable("una conversión a un entero sin signo")
         elif kind == _Type.SMALLDATETIME:
             raise NotTranslatable("una conversión a SMALLDATETIME")
         elif kind in (_Type.DECIMAL, _Type.BIGDECIMAL):
@@ -210,7 +186,7 @@ def conversions(tree: Any, source: str, target: str) -> None:
         elif kind == _Type.DATE:
             _date_cast(node, source, target)
         elif kind in TEXT_TYPES:
-            _check_text_value(unwrap(node.this), source, target)
+            check_text_value(unwrap(node.this), source, target)
             if _is_postgres_bit(unwrap(node.this), target):
                 node.set("this", target_sql(_BIT_NUMBER, node.this, like=node.this))
             if target == "sqlserver" and _is_whole_float(unwrap(node.this)):
@@ -278,7 +254,9 @@ def _has_float(node: exp.Expr) -> bool:
 
 
 def _is_whole_float(node: exp.Expr) -> bool:
-    return isinstance(node, (exp.Ceil, exp.Floor)) and type_of(node) in (_Type.DOUBLE, _Type.FLOAT)
+    kind = type_of(node)
+    exact = kind == _Type.DECIMAL and not has_decimal_scale(node)
+    return isinstance(node, (exp.Ceil, exp.Floor)) and (exact or kind in (_Type.DOUBLE, _Type.FLOAT))
 
 
 def _bit_cast(node: Any, target: str) -> None:
@@ -298,12 +276,13 @@ def _is_postgres_bit(value: exp.Expr, target: str) -> bool:
 
 def _check_boolean_use(node: exp.Expr) -> None:
     """PostgreSQL no compara ni mezcla un booleano con un número: ``CAST(x AS BIT) = 1``."""
-    child, parent = node, node.parent
+    child: Any = node
+    parent: Any = node.parent
     comparisons = (exp.Binary, exp.In, exp.Between, exp.Nullif)
     while isinstance(parent, (exp.Paren, exp.Coalesce, exp.Case, exp.If, *comparisons)):
         operands: list[Any] = []
         condition = isinstance(parent, exp.If) and parent.this is child
-        if condition and isinstance(parent.parent, exp.Case):  # WHEN …
+        if condition and is_when(parent):  # WHEN …
             child, parent = parent, parent.parent
         compared = (
             condition or isinstance(parent, comparisons) or (isinstance(parent, exp.Case) and parent.this is child)
@@ -315,7 +294,7 @@ def _check_boolean_use(node: exp.Expr) -> None:
             operands += parent.expressions
         elif isinstance(parent, exp.Case):
             operands = [*(item.args["true"] for item in parent.args["ifs"]), parent.args.get("default")]
-        elif isinstance(parent, exp.If) and not isinstance(parent.parent, exp.Case):
+        elif isinstance(parent, exp.If) and not is_when(parent):
             operands = [parent.args["true"], parent.args.get("false")]
         if any(
             item is not None and not isinstance(item, exp.Null) and type_of(unparen(item)) != _Type.BIT
@@ -379,7 +358,9 @@ def _integer_cast(node: Any, source: str, target: str) -> None:
     if (source == "sqlserver") == (target == "sqlserver"):
         return
     value = unwrap(node.this)
-    if type_of(value) in exp.DataType.INTEGER_TYPES or is_text(value):
+    if type_of(value) in (*exp.DataType.INTEGER_TYPES, _Type.BOOLEAN, _Type.BIT) or is_text(value):
+        return
+    if isinstance(value, exp.Null):  # así guarda PostgreSQL el CASE de enteros sin ELSE
         return
     if not is_numeric(value):
         raise NotTranslatable("una conversión a entero desde un tipo desconocido")
@@ -406,7 +387,7 @@ def _date_cast(node: Any, source: str, target: str) -> None:
     node.replace(target_sql("TRUNC({0})", value, like=node))
 
 
-def _check_text_value(value: exp.Expr, source: str, target: str) -> None:
+def check_text_value(value: exp.Expr, source: str, target: str) -> None:
     """Fecha o número a texto sin formato: cada motor usa el suyo.
 
     Solo coinciden, fuera de Oracle, el de las fechas sin hora y el de los decimales con los mismos decimales en los dos
@@ -499,7 +480,7 @@ def implicit_conversions(tree: Any, source: str, target: str) -> None:
             value = unwrap(operand)
             while isinstance(value, (exp.Distinct, exp.Order)):
                 value = unwrap(value.expressions[0] if isinstance(value, exp.Distinct) else value.this)
-            _check_text_value(value, source, target)
+            check_text_value(value, source, target)
             if _is_postgres_bit(value, target):
                 value.replace(target_sql(_BIT_NUMBER, value, like=value))
             if target == "sqlserver" and not isinstance(node, exp.GroupConcat):
@@ -582,7 +563,7 @@ def date_formats(tree: Any, source: str, target: str) -> None:
 
 def _is_plain_text(value: exp.Expr, source: str, target: str) -> bool:
     """``TO_CHAR(x)`` de Oracle sin máscara: un texto o un entero; con lo demás, renuncia."""
-    _check_text_value(value, source, target)
+    check_text_value(value, source, target)
     return is_text(value) or is_integer(value)
 
 
@@ -808,13 +789,9 @@ def tsql_string_plus(tree: Any) -> None:
         node.replace(joined)
 
 
-def oracle_target_text(tree: Any, source: str) -> None:
-    """``LEFT`` y ``RIGHT`` no existen en Oracle. ``LEFT(x, -2)`` de PostgreSQL quita los dos últimos caracteres."""
+def oracle_target_text(tree: Any) -> None:
+    """``LEFT`` y ``RIGHT`` no existen en Oracle."""
     for node in list(tree.find_all(exp.Left)):
-        length = unparen(node.expression)
-        if source == "postgresql" and not (isinstance(length, exp.Literal) and length.is_int):
-            raise NotTranslatable("LEFT con una longitud que puede ser negativa")
-        _check_text_value(unwrap(node.this), source, "oracle")
         node.replace(target_sql("SUBSTR({0}, 1, {1})", node.this, node.expression, like=node))
     if any(tree.find_all(exp.Right)):
         raise NotTranslatable("RIGHT, que no existe en Oracle")
@@ -822,6 +799,7 @@ def oracle_target_text(tree: Any, source: str) -> None:
 
 __all__: list[str] = [
     "aggregates",
+    "check_text_value",
     "conversions",
     "current_dates",
     "date_formats",

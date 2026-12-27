@@ -21,7 +21,7 @@ from typing import Any
 
 import pytest
 
-from sqlalchemy import MetaData, Table, create_engine, inspect, select, text
+from sqlalchemy import Boolean, MetaData, Table, create_engine, inspect, select, text
 from sqlalchemy.engine import URL, Engine, make_url
 
 from util_bbdd import SyncDatabaseManager
@@ -674,6 +674,157 @@ VALUE_NOT_REWRITTEN = {
     "sqlserver": "SELECT TOP 40 PERCENT id, sal AS r FROM {t} ORDER BY id",
     "oracle": "SELECT 1 AS id, COUNT(*) AS r FROM {t} WHERE ROWNUM <= 1",
 }
+
+
+# ─── Funciones, BIT y zonas horarias (sesión 2026-12-26) ─────────────────────────
+
+FUNCTIONS = "zzvw_func"
+FUNCTION_ROWS = [  # id, dept, ent, nul, txt, nt, sal, flag, ini
+    (1, 10, -7, None, "casa azul", None, "2.500", 1, "2024-01-01 23:00:00"),
+    (2, 10, 8, 3, "abcde", "x", "-2.500", 0, "2024-07-01 10:15:00"),
+    (3, 20, 15, 20, "banana", "yz", "1.249", 1, "2024-03-05 00:30:00"),
+    (4, 20, 2, -1, "ab", None, "-1.999", 0, "2024-12-31 23:59:59"),
+    (5, 30, 0, 0, "a", "a", "12.345", 1, "2024-05-15 13:30:00"),
+]
+_COMMON_FUNCTIONS = {
+    "media": "SELECT dept AS id, AVG(ent) AS r FROM {t} GROUP BY dept",
+    "media_div": "SELECT dept AS id, AVG(ent) / 3 AS r FROM {t} GROUP BY dept",
+    "media_ventana": "SELECT id, AVG(ent) OVER (PARTITION BY dept) AS r FROM {t}",
+    "redondeo_div": "SELECT id, ROUND(ent, 0) / 2 AS r FROM {t}",
+    "mayor": "SELECT id, GREATEST(ent, nul) AS r FROM {t}",
+    "menor": "SELECT id, LEAST(nul, 1) AS r FROM {t}",
+}
+_MY_FUNCTIONS = _COMMON_FUNCTIONS | {
+    "desde_final": "SELECT id, SUBSTR(txt, -3, 2) AS r FROM {t}",
+    "posicion_0": "SELECT id, SUBSTR(txt, 0, 3) AS r FROM {t}",
+    "izquierda": "SELECT id, LEFT(txt, LOCATE(' ', txt) - 1) AS r FROM {t}",
+    "junto": "SELECT id, CONCAT(txt, '-', nt) AS r FROM {t}",
+    "condicion": "SELECT dept AS id, SUM(ent > 0) AS r FROM {t} WHERE flag GROUP BY dept",
+}
+FUNCTION_VIEWS = {
+    "mysql": _MY_FUNCTIONS,
+    "mariadb": _MY_FUNCTIONS,
+    "postgresql": _COMMON_FUNCTIONS
+    | {
+        "ventana_texto": "SELECT id, substr(txt, -1, 4) AS r FROM {t}",
+        "izquierda": "SELECT id, left(txt, -1) AS r FROM {t}",
+        "junto": "SELECT id, txt || '-' || nt AS r FROM {t}",
+        "booleano": "SELECT id, CASE WHEN flag THEN 'S' ELSE 'N' END AS r FROM {t} WHERE flag IS TRUE OR ent > 5",
+        "comparacion": "SELECT dept AS id, MAX(ent) AS r FROM {t} GROUP BY dept HAVING bool_or(ent > 10)",
+    },
+    "sqlserver": _COMMON_FUNCTIONS
+    | {
+        "trunca": "SELECT id, ROUND(sal, 1, 1) AS r FROM {t}",
+        "largo": "SELECT id, LEN(txt) / 2 AS r FROM {t}",
+        "ventana_texto": "SELECT id, SUBSTRING(txt, -1, 4) AS r FROM {t}",
+        "junto": "SELECT id, txt + '-' + nt AS r FROM {t}",
+        "nulo_unicode": "SELECT id, ISNULL(nt, '?') AS r FROM {t}",
+        "bit": "SELECT id, CASE WHEN ISNULL(flag, 0) = 1 THEN 'S' ELSE 'N' END AS r FROM {t} WHERE flag IN (0, 1)",
+        "bit_numero": "SELECT id, flag * ent AS r FROM {t}",
+    },
+    "oracle": _COMMON_FUNCTIONS
+    | {
+        "desde_final": "SELECT id, SUBSTR(txt, -3, 2) AS r FROM {t}",
+        "posicion_0": "SELECT id, SUBSTR(txt, 0, 3) AS r FROM {t}",
+        "aparicion": "SELECT id, INSTR(txt, 'a', 1, 1) AS r FROM {t}",
+        "junto": "SELECT id, txt || '-' || nt AS r FROM {t}",
+        "largo": "SELECT id, LENGTH(txt) AS r FROM {t}",
+    },
+}
+#: Vistas con zona horaria, y su lectura en UTC. MySQL y MariaDB no tienen ``AT TIME ZONE``.
+ZONE_VIEWS = {
+    "postgresql": "SELECT id, ini AT TIME ZONE 'UTC' AS r FROM {t}",
+    "sqlserver": "SELECT id, ini AT TIME ZONE 'UTC' AS r FROM {t}",
+    "oracle": "SELECT id, FROM_TZ(CAST(ini AS TIMESTAMP), 'UTC') AS r FROM {t}",
+}
+ZONE_READ = {
+    "postgresql": "SELECT id, to_char(r AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS') FROM {v} AS q(id, r)",
+    "sqlserver": "SELECT id, FORMAT(r AT TIME ZONE 'UTC', 'yyyy-MM-dd HH:mm:ss') FROM (SELECT * FROM {v}) AS q(id, r)",
+    "oracle": "SELECT id, TO_CHAR(SYS_EXTRACT_UTC(r), 'YYYY-MM-DD HH24:MI:SS') FROM {v}",
+}
+
+
+def _function_objects(engine_name: str) -> list[str]:
+    integer, text_type = ("NUMBER(10)", "VARCHAR2(40)") if engine_name == "oracle" else ("INT", "VARCHAR(40)")
+    number = "NUMBER(10,3)" if engine_name == "oracle" else "DECIMAL(10,3)"
+    flag = {"postgresql": "BOOLEAN", "sqlserver": "BIT", "oracle": "NUMBER(1)"}.get(engine_name, "TINYINT(1)")
+    nullable = "NVARCHAR(40)" if engine_name == "sqlserver" else text_type
+    moment = VALUE_TYPES[engine_name][1]
+    statements = [
+        f"CREATE TABLE {FUNCTIONS} (id {integer} NOT NULL PRIMARY KEY, dept {integer}, ent {integer}, nul {integer}, "
+        f"txt {text_type}, nt {nullable}, sal {number}, flag {flag}, ini {moment})"
+    ]
+    for key, dept, ent, nul, txt, nt, sal, active, ini in FUNCTION_ROWS:
+        boolean = str(bool(active)) if engine_name == "postgresql" else active
+        when = f"TIMESTAMP '{ini}'" if engine_name == "oracle" else f"'{ini}'"
+        maybe = "NULL" if nt is None else f"'{nt}'"
+        statements.append(
+            f"INSERT INTO {FUNCTIONS} VALUES ({key}, {dept}, {ent}, {'NULL' if nul is None else nul}, '{txt}', "
+            f"{maybe}, {sal}, {boolean}, {when})"
+        )
+    views = FUNCTION_VIEWS[engine_name] | ({"zona": ZONE_VIEWS[engine_name]} if engine_name in ZONE_VIEWS else {})
+    return statements + [f"CREATE VIEW zzvw_{key} AS {sql.format(t=FUNCTIONS)}" for key, sql in views.items()]
+
+
+@pytest.mark.parametrize(("source", "target"), PAIRS, ids=[f"{s}-{t}" for s, t in PAIRS])
+def test_functions_keep_their_value(source: str, target: str) -> None:
+    """Funciones con el mismo nombre y otro resultado, ``BIT``, booleanos y ``AT TIME ZONE``."""
+    _create_namespace(source, SRC)
+    _create_namespace(target, DST)
+    src_engine, dst_engine = _engine(source, SRC), _engine(target, DST)
+    try:
+        _run(source, SRC, _function_objects(source))
+        planner = MigrationPlanner(
+            source_engine=source,
+            target_engine=target,
+            view_strategy="transpile",
+            pg_schema=DST if target == "postgresql" else None,
+        )
+        manager = _manager(source)
+        try:
+            plan = planner.plan(manager, _source_schema(source))
+        finally:
+            manager.close()
+        plan.tables = [t for t in plan.tables if t.original_name.lower() == FUNCTIONS]
+        plan.views = [v for v in plan.views if v.original_name.lower().startswith("zzvw_")]
+        zone = next((v for v in plan.views if v.original_name.lower() == "zzvw_zona"), None)
+        if zone is not None and target not in ZONE_READ:
+            assert "VIEW_NOT_REWRITTEN" in {w.code for w in zone.warnings}, zone.query
+            plan.views.remove(zone)
+            zone = None
+        for view in plan.views:
+            assert "VIEW_REWRITTEN" in {w.code for w in view.warnings}, view.warnings[0].message
+        plan.execute(dst_engine)
+
+        name = plan.tables[0].name.lower() if target == "oracle" else plan.tables[0].name
+        src_table = Table(FUNCTIONS, MetaData(), autoload_with=src_engine)
+        dst_table = Table(name, MetaData(), autoload_with=dst_engine)
+        columns = [column.name for column in dst_table.columns]
+        with src_engine.connect() as conn:
+            rows = [dict(zip(columns, row, strict=True)) for row in conn.execute(select(src_table))]
+        flag = next(name for name in columns if name.lower() == "flag")
+        for row in rows:
+            row[flag] = bool(row[flag]) if isinstance(dst_table.c[flag].type, Boolean) else int(row[flag])
+        with dst_engine.begin() as conn:
+            conn.execute(dst_table.insert(), rows)
+
+        def read(engine: Engine, engine_name: str, view_name: str, zoned: bool) -> list[tuple]:
+            sql = ZONE_READ[engine_name].format(v=view_name) if zoned else f"SELECT * FROM {view_name}"
+            empty = "oracle" in (source, target)  # allí '' es NULL
+            return [tuple(None if empty and value == "" else value for value in row) for row in _rows(engine, sql)]
+
+        differences = {}
+        for view in plan.views:
+            expected = read(src_engine, source, view.original_name, view is zone)
+            obtained = read(dst_engine, target, QUOTE[target](view.name), view is zone)
+            if sorted(expected, key=str) != sorted(obtained, key=str):
+                differences[view.name] = (expected, obtained, view.query)
+        assert not differences, differences
+    finally:
+        src_engine.dispose()
+        dst_engine.dispose()
+        _drop_namespace(source, SRC)
+        _drop_namespace(target, DST)
 
 
 def _value_objects(engine_name: str) -> list[str]:
