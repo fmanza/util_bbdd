@@ -40,7 +40,7 @@ _TRANSLATE_RE: Final[re.Pattern[str]] = re.compile(_SKIP + _TRANSLATE, re.DOTALL
 _TRANSLATE_MYSQL_RE: Final[re.Pattern[str]] = re.compile(_SKIP_MYSQL + _TRANSLATE, re.DOTALL)
 _USED_RE: Final[re.Pattern[str]] = re.compile(_SKIP + _USED, re.DOTALL)
 _USED_MYSQL_RE: Final[re.Pattern[str]] = re.compile(_SKIP_MYSQL + _USED, re.DOTALL)
-#: PyMySQL, psycopg y pymssql ponen el valor también dentro de un texto (``INTERVAL '%(n)s' DAY``) o de un comentario.
+#: PyMySQL, psycopg2 y pymssql ponen el valor también dentro de un texto (``INTERVAL '%(n)s' DAY``) o de un comentario.
 _PYFORMAT_ANYWHERE: Final[re.Pattern[str]] = re.compile(r"(?<!%)(?:%%)*%\(([A-Za-z_]\w*)\)s")
 _NO_PYFORMAT: Final[frozenset[str]] = frozenset({"oracle", "sqlite"})
 _POSITIONAL: Final[re.Pattern[str]] = re.compile(r"%s|\?")
