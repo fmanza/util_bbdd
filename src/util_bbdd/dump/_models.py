@@ -419,6 +419,9 @@ class TableDumpResult:
     convertir valores) o ``"rejected_by_engine"``. ``None`` si no se pidió o la tabla no se cargó.
 
     ``source_rows_estimated`` (9.6.0): ``source_rows`` sale de las estadísticas (``row_count_mode="estimate"``).
+
+    ``skipped_columns``: columnas del origen que no se copiaron: las que el destino no tiene y, desde 10.8.0, las que
+    omiten ``unsupported_columns="skip"`` y ``bfile_mode="skip"``.
     """
 
     table_name: str
@@ -591,7 +594,9 @@ class DumpPlanTable:
         in_cycle: ``True`` si está en un ciclo de FK.
         skipped_columns: Columnas del origen que el destino no tiene (no se copian).
         required_target_columns: Columnas del destino sin nulos ni valor por defecto que el origen no tiene.
-        outside_references: Tablas que no se vuelcan y a las que apunta por FK.
+        outside_references: Tablas que no se vuelcan y a las que apunta por FK; con su schema si es otro (10.8.0).
+        columns: Parejas ``(columna del origen, columna del destino)`` que se copian, en el orden del origen (10.8.0). No
+            entran en :meth:`DumpPlan.fingerprint`: compáralas aparte si necesitas detectar que han cambiado.
     """
 
     table_name: str
@@ -601,6 +606,7 @@ class DumpPlanTable:
     skipped_columns: tuple[str, ...] = ()
     required_target_columns: tuple[str, ...] = ()
     outside_references: tuple[str, ...] = ()
+    columns: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -628,7 +634,8 @@ class DumpPlan:
 
         Cubre, por tabla, origen, destino, posición de carga, ciclo, columnas omitidas, obligatorias sin valor y
         referencias fuera del volcado; los ciclos (ordenados), las tablas sin destino y ``constraints_managed``. No
-        cubre los avisos (su texto puede cambiar) ni las filas. Sirve para comprobar, antes de escribir, que el
+        cubre los avisos (su texto puede cambiar), las filas ni las columnas que se copian (``DumpPlanTable.columns``):
+        si el origen gana una columna que el destino ya tenía, la huella es la misma. Sirve para comprobar, antes de escribir, que el
         catálogo no cambió desde la vista previa: compara la huella de un ``plan()`` nuevo con la guardada.
 
         Estable entre versiones menores: solo puede cambiar en una versión mayor.

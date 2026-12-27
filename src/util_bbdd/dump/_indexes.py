@@ -111,11 +111,10 @@ class IndexManager:
                 self._disabled.extend(self._runner().disable(conn, steps))
 
     def rebuild_all(self) -> list[IndexActionResult]:
-        """Reconstruye todos los índices deshabilitados. Retorna resultado por índice."""
+        """Reconstruye todos los índices deshabilitados. Un resultado por índice, también si se pierde la conexión."""
         if not self._disabled:
             return []
-        with self._engine.connect() as conn:
-            return self._runner().restore(conn, self._disabled)
+        return self._runner().restore_all(self._engine, self._disabled)
 
     def _runner(self) -> IndexDdlRunner:
         return IndexDdlRunner(self._dialect, self.logger, commit=True, savepoint=False)

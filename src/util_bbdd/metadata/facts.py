@@ -215,7 +215,7 @@ def temp_tables_privilege(conn: Any, schema: str | None = None) -> bool | None:
 
 
 def can_disable_triggers(conn: Any, schema: str | None, table: str) -> bool:
-    """PostgreSQL: si el usuario puede ``ALTER TABLE … DISABLE TRIGGER ALL`` (superusuario o propietario)."""
+    """PostgreSQL: si el usuario puede ``ALTER TABLE … DISABLE TRIGGER ALL`` (:func:`fetch_can_disable_triggers_sql`)."""
     return bool(conn.execute(text(fetch_can_disable_triggers_sql()), {"schema": schema, "tbl": table}).scalar())
 
 

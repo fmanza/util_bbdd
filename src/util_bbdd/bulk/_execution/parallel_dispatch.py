@@ -151,6 +151,7 @@ class ParallelDispatch:
         # El privilegio TEMP ya comprobado por parallel_plan: el loader no abre otra conexión para consultarlo.
         loader._temp_tables_allowed = temp_tables_allowed  # noqa: SLF001 — mismo paquete (bulk)
         loader._progress = progress  # noqa: SLF001 — ídem: progreso común de las particiones (G1)
+        loader._on_failed_run = self._add_result  # noqa: SLF001 — ídem
         readers = [lambda partition=partition: iter((partition,)) for partition in partitions]
         if operation == "insert":
             result = loader.load(
@@ -205,6 +206,7 @@ class ParallelDispatch:
             progress_scope as progress,
         ):
             loader._progress = progress  # noqa: SLF001 — progreso común de los bloques (G1)
+            loader._on_failed_run = self._add_result  # noqa: SLF001 — si falla el origen, cuenta lo ya confirmado
             self.logger.info(f"▶️  bulk {operation.upper()} por bloques en paralelo → {tabla_destino} ({self.db_info}).")
             result = loader.load_chunks(
                 operation,
@@ -217,6 +219,14 @@ class ParallelDispatch:
             self._record(result, tabla_destino, operation, progress)
         return result.total_rows
 
+    def _add_result(self, result: ParallelLoadResult) -> None:
+        """``last_result`` y contadores de la instancia. También si la carga lanza un error al terminar."""
+        self.last_result = result
+        # G37: cada partición confirmó sus filas en su transacción; cuentan también si otra falló.
+        self._session.rows.record_committed(result.total_rows)
+        self.audit = self.audit + AuditCounters.of(result)
+        self.rows_rejected += result.rows_rejected
+
     def _record(
         self,
         result: ParallelLoadResult,
@@ -226,11 +236,7 @@ class ParallelDispatch:
     ) -> None:
         """Suma el resultado de una carga paralela a los contadores de la instancia; ``ParallelLoadError`` si falló algo."""
         partitions: int = len(result.partition_results)
-        self.last_result = result
-        # G37: cada partición confirmó sus filas en su transacción; cuentan también si otra falló.
-        self._session.rows.record_committed(result.total_rows)
-        self.audit = self.audit + AuditCounters.of(result)
-        self.rows_rejected += result.rows_rejected
+        self._add_result(result)
         if result.partition_errors and progress is not None:
             # G1: si se canceló, las particiones que no terminaron pararon por eso: se informa la cancelación. Si todas
             # terminaron, la carga está completa y no se lanza aunque el token se cancelara al final.

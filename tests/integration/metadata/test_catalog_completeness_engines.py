@@ -12,6 +12,7 @@ import uuid
 
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from pathlib import Path
 
 import pandas as pd
 import pytest
@@ -150,7 +151,7 @@ def test_sqlserver_partition_column_is_not_a_key_column() -> None:
             )  # fmt: skip
 
 
-def test_oracle_invisible_columns_are_read_and_copied() -> None:
+def test_oracle_invisible_columns_are_read_and_copied(tmp_path: Path) -> None:
     password = f"Aa1{secrets.token_hex(10)}"
     with _engine("ORACLE") as (admin, run):
         users = [f"{S}_{side}".upper() for side in "ab"]
@@ -189,7 +190,8 @@ def test_oracle_invisible_columns_are_read_and_copied() -> None:
             crud = BulkCrud(source)
             crud.bulk_insert_from_df(pd.DataFrame({"id": [1], "n": [2]}), "t")  # sin exigir la oculta
             crud.bulk_insert_from_df(pd.DataFrame({"id": [2], "n": [3], "oculta": ["x"]}), "t")
-            result = DumpOrchestrator(DumpConfig(source_engine=source, target_engine=target, tables=["t"])).run()
+            config = DumpConfig(source_engine=source, target_engine=target, tables=["t"], output_dir=tmp_path)
+            result = DumpOrchestrator(config).run()
             assert [(table.status, table.error_msg) for table in result.table_results] == [("success", "")]
             with target.connect() as conn:
                 rows = conn.exec_driver_sql("SELECT id, n, oculta, doble FROM t ORDER BY id").all()

@@ -93,7 +93,7 @@ el DataFrame en particiones disjuntas (por PK en UPDATE y DELETE) y las carga en
 | El plan da un hilo (motor que no gana, volumen pequeño, SQLite) | En serie y atómica, como sin `parallel` |
 | `generar_sql=True` o dentro de `bulk_session()` | Siempre en serie |
 | `*_from_chunks` sin `parallel` | En serie y atómica, aunque la instancia tenga `ParallelOptions` |
-| `*_from_chunks(parallel=ParallelOptions(...))` (9.1.0) | Si el plan da más de un hilo, cada bloque en su hilo y su transacción, como mucho `2 × hilos` bloques en memoria; no es atómica (`ParallelLoadError` si un bloque falla). En UPDATE y DELETE los bloques no deben repetir claves. Si da un hilo, en serie y atómica |
+| `*_from_chunks(parallel=ParallelOptions(...))` (9.1.0) | Si el plan da más de un hilo, cada bloque en su hilo y su transacción, como mucho `2 × hilos` bloques en memoria; no es atómica (`ParallelLoadError` si un bloque falla). Si falla la lectura del origen, sale su error; lo ya guardado está en `crud.last_parallel_result` y en `rows_committed` (10.8.0). En UPDATE y DELETE los bloques no deben repetir claves. Si da un hilo, en serie y atómica |
 
 ```python
 from util_bbdd.bulk import BulkCrud, ParallelOptions
@@ -136,10 +136,25 @@ PostgreSQL no valida lo cargado al reactivar las claves foráneas. Desde 10.6.0,
 `maintenance_scope`: una consulta por clave foránea, el resultado en `constraint_results` y un aviso en el log. Las filas ya están
 guardadas, así que no se borran ni se lanza un error.
 
+Si al terminar no se puede reactivar alguna (por ejemplo, en SQL Server hay una fila que la incumple), las demás se reactivan y se
+lanza `ParallelLoadError` (10.8.0). Las filas ya están guardadas:
+
+```python
+from util_bbdd.dump import restore_constraints
+from util_bbdd.exceptions import ParallelLoadError
+
+try:
+    loader.load("pedidos", readers)
+except ParallelLoadError as exc:
+    print(exc.result.total_rows, "filas guardadas;", exc.__cause__)
+    # corrige las filas y, si usaste constraints_journal, reactívalas con restore_constraints(engine, ruta)
+```
+
 Con una sola `BulkCrud`, el mismo efecto se obtiene con `bulk_session()` + `maintenance_scope("pedidos")`.
 
 Soporte por motor: MariaDB/MySQL (`FOREIGN_KEY_CHECKS`), Oracle (`DISABLE CONSTRAINT` de FK, CHECK y UNIQUE),
-PostgreSQL (`DISABLE TRIGGER ALL`, requiere propietario), SQL Server (`NOCHECK CONSTRAINT ALL`); SQLite no lo admite y
+PostgreSQL (`DISABLE TRIGGER ALL`; requiere superusuario, o propietario si la tabla no tiene claves foráneas ni la referencia
+ninguna), SQL Server (`NOCHECK CONSTRAINT ALL`); SQLite no lo admite y
 carga sin optimización. Las restricciones se restauran siempre al salir, incluso si se produce una excepción.
 
 ## 4. Criterios de Aceptación

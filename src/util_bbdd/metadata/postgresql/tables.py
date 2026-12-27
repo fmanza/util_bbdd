@@ -23,7 +23,8 @@ _FK_RULE_SQL: str = (
 def fetch_can_disable_triggers_sql() -> str:
     """SQL que devuelve si el usuario actual puede ejecutar ``ALTER TABLE … DISABLE TRIGGER ALL`` en una tabla.
 
-    Puede si es superusuario o propietario de la tabla. Lo usan ``BulkCrud.maintenance_scope`` y
+    Puede si es superusuario, o si es propietario y la tabla no tiene triggers internos: los de las claves foráneas (en la
+    tabla que referencia y en la referenciada) y los de las UNIQUE aplazables. Lo usan ``BulkCrud.maintenance_scope`` y
     ``ParallelBulkLoader`` (desactivación previa al pool de workers) para no intentar un DDL que fallaría.
 
     Parámetros: ``:schema`` (``None`` = ``current_schema()``) y ``:tbl``.
@@ -37,6 +38,10 @@ def fetch_can_disable_triggers_sql() -> str:
         "  SELECT 1 FROM pg_tables "
         "  WHERE schemaname = COALESCE(:schema, current_schema()) "
         "  AND tablename = :tbl AND tableowner = current_user"
+        ") AND NOT EXISTS ("
+        "  SELECT 1 FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid "
+        "  JOIN pg_namespace n ON n.oid = c.relnamespace "
+        "  WHERE n.nspname = COALESCE(:schema, current_schema()) AND c.relname = :tbl AND t.tgisinternal"
         ")"
     )
 

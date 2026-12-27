@@ -26,7 +26,7 @@ from ._constraints import _SUPPORTED_DIALECTS as _SUPPORTED_CONSTRAINT_DIALECTS
 from ._engine_warnings import sqlite_source_key
 from ._fk_graph import FkEdges, outside_children, referred_tables
 from ._models import DumpConfig, DumpPlan, DumpPlanTable, DumpPlanWarning
-from ._read_plans import source_raw_types
+from ._read_plans import build_read_plans, source_raw_types
 from ._source_snapshot import snapshot_mode
 from ._sql_utils import quote_identifier, quote_table
 from ._value_policies import is_unsupported, type_warnings
@@ -94,6 +94,7 @@ class PlanBuilder:
         self._target = target
         self._common_columns = common_columns
         self._target_fk_edges = fk_edges
+        self._not_read: dict[str, set[str]] = {}
 
     def build(self, analysis: _Analysis) -> DumpPlan:
         """Plan de ``analysis``."""
@@ -111,6 +112,7 @@ class PlanBuilder:
         try:
             referred = referred_tables(src_tables, self._src_insp, cfg.source_schema)
             inside = {t.lower() for t in src_tables}
+            self._not_read = self._omitted_columns(src_to_dst, effective_src_order)
             tables = tuple(
                 self._plan_table(
                     t, src_to_dst.get(t), position_of.get(t, -1), t in in_cycle, referred.get(t, []), inside, warnings
@@ -221,7 +223,16 @@ class PlanBuilder:
                     "REQUIRED_TARGET_COLUMNS", "required_target_columns", src_table, columns=", ".join(required)
                 )
             )
-        return DumpPlanTable(src_table, dst_table, position, in_cycle, tuple(skipped), required, outside)
+        not_read = self._not_read.get(src_table, set())
+        copied = tuple((name, name_map.get(name, name)) for name in common if name not in not_read)
+        return DumpPlanTable(src_table, dst_table, position, in_cycle, tuple(skipped), required, outside, copied)
+
+    def _omitted_columns(self, src_to_dst: dict[str, str], tables: list[str]) -> dict[str, set[str]]:
+        """Por tabla, columnas que ``unsupported_columns="skip"`` o ``bfile_mode="skip"`` dejan sin leer."""
+        if "skip" not in (self._cfg.unsupported_columns, self._cfg.bfile_mode):
+            return {}
+        plans = build_read_plans(self._cfg, self._source, self._target, src_to_dst, tables)
+        return {table: plan.skip for table, plan in plans.items()}
 
     def _outside_children_warnings(self, analysis: _Analysis) -> list[DumpPlanWarning]:
         """Avisos ``TRUNCATE_OUTSIDE_CHILDREN`` del plan (D-4, 9.6.0)."""

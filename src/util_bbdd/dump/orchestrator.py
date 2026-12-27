@@ -58,7 +58,14 @@ from util_bbdd.bulk.options import (
     RejectOptions,
 )
 
-from .._core.exceptions import AuditError, DumpConstraintError, DumpError, DumpPlanChangedError, DumpReportError
+from .._core.exceptions import (
+    AuditError,
+    DumpConstraintError,
+    DumpError,
+    DumpPlanChangedError,
+    DumpReportError,
+    OperationCancelledError,
+)
 from .._core.i18n import Translator
 from ..bulk._support.secondary_indexes import resolve_index_mode
 from ..connection.performance_advisor import EngineReadinessAdvisor
@@ -645,6 +652,7 @@ class DumpOrchestrator:
                 constraint_reactivation_error=constraint_reactivation_error,
                 engine_readiness=engine_readiness,
                 consistent_read=dump_result.consistent_read,
+                omitted_columns={table: plan.skip for table, plan in self._read_plans.items() if plan.skip},
             )
         except DumpReportError as exc:
             # Sin esto, un fallo del informe perdía el resultado de una carga ya completada.
@@ -762,6 +770,7 @@ class DumpOrchestrator:
         self._source_reads = open_reads(self._cfg, [*effective_src_order, *missing_in_dst])
         consistent_read = self._source_reads.mode
         try:
+            self._limits().check_shared_pool()
             table_results, index_mgr, crud, constraint_mgr = self._execute_load_phases(
                 effective_src_order, effective_dst_order, src_to_dst, cycles, missing_in_dst
             )
@@ -863,6 +872,7 @@ class DumpOrchestrator:
         cfg = self._cfg
         read_plan = getattr(self, "_read_plans", {}).get(src_table)
         if read_plan is not None and read_plan.skip:
+            skipped_cols = [*skipped_cols, *(c for c in common_cols if c in read_plan.skip)]
             common_cols = [c for c in common_cols if c not in read_plan.skip]
 
         if not common_cols:
@@ -902,39 +912,18 @@ class DumpOrchestrator:
                 source_rows_estimated=estimated,
             )
 
-        # bulk_insert_from_df → reflect_table espera nombre lógico sin quoting de dialecto
-        # (schema.tabla o solo tabla). quote_table genera backticks/corchetes que reflect_table
-        # no puede procesar, pues los pasa literalmente a SQLAlchemy Table().
-        dest_table_logical = f"{cfg.target_schema}.{dst_table}" if cfg.target_schema else dst_table
-
-        n_ranges: int = getattr(self, "_effective_pk_ranges", 1)
-        copied = self._copy_in_server(src_table, common_cols, col_name_map, dest_table_logical, crud, source_rows)
-        error_msgs: list[str]
-        if copied:
-            error_msgs, rows_rejected = [], 0
-        elif pk_range_col is not None and n_ranges > 1:
-            error_msgs, rows_rejected = self._load_in_pk_ranges(
-                src_table,
-                common_cols,
-                col_name_map,
-                pk_range_col,
-                dest_table_logical,
-                n_ranges,
-                crud=crud,
-                rows_hint=source_rows,
+        rejected_before: int = crud.rows_rejected
+        try:
+            error_msgs, rows_rejected = self._copy_rows(
+                src_table, dst_table, common_cols, col_name_map, pk_range_col, crud, source_rows
             )
-        else:
-            # La BulkCrud se reutiliza entre las tablas del hilo: sus rechazos de esta tabla, por diferencia.
-            rejected_before: int = crud.rows_rejected
-            error_msgs = self._load_whole_table(
-                src_table,
-                common_cols,
-                col_name_map,
-                dest_table_logical,
-                crud,
-                rows_total=source_rows if source_rows >= 0 else None,
-            )
-            rows_rejected = crud.rows_rejected - rejected_before
+        except OperationCancelledError, MemoryError:
+            raise
+        except Exception as exc:
+            # DP-6 (10.8.0): un error no previsto (p. ej. un valor que el driver no admite) detenía el volcado sin
+            # resultado y con el destino ya vaciado. Es un error de esta tabla; las demás se cargan.
+            self.logger.exception("Error imprevisto cargando '%s'", src_table)
+            error_msgs, rows_rejected = [error_message(exc)], crud.rows_rejected - rejected_before
         if rows_rejected:
             self.logger.warning(
                 "%s: %d filas rechazadas en %s (on_error='isolate')", src_table, rows_rejected, cfg.rejects_csv_path
@@ -969,6 +958,53 @@ class DumpOrchestrator:
                 rows_rejected,
             )
         return result
+
+    def _copy_rows(
+        self,
+        src_table: str,
+        dst_table: str,
+        common_cols: list[str],
+        col_name_map: dict[str, str],
+        pk_range_col: str | None,
+        crud: BulkCrud,
+        source_rows: int,
+    ) -> tuple[list[str], int]:
+        """Copia las filas por la vía que corresponda: en el servidor, por rangos de PK o la tabla entera.
+
+        Devuelve los errores y las filas apartadas al CSV de rechazos.
+        """
+        cfg = self._cfg
+        # bulk_insert_from_df → reflect_table espera nombre lógico sin quoting de dialecto
+        # (schema.tabla o solo tabla). quote_table genera backticks/corchetes que reflect_table
+        # no puede procesar, pues los pasa literalmente a SQLAlchemy Table().
+        dest_table_logical = f"{cfg.target_schema}.{dst_table}" if cfg.target_schema else dst_table
+
+        n_ranges: int = getattr(self, "_effective_pk_ranges", 1)
+        copied = self._copy_in_server(src_table, common_cols, col_name_map, dest_table_logical, crud, source_rows)
+        if copied:
+            return [], 0
+        if pk_range_col is not None and n_ranges > 1:
+            return self._load_in_pk_ranges(
+                src_table,
+                common_cols,
+                col_name_map,
+                pk_range_col,
+                dest_table_logical,
+                n_ranges,
+                crud=crud,
+                rows_hint=source_rows,
+            )
+        # La BulkCrud se reutiliza entre las tablas del hilo: sus rechazos de esta tabla, por diferencia.
+        rejected_before: int = crud.rows_rejected
+        error_msgs = self._load_whole_table(
+            src_table,
+            common_cols,
+            col_name_map,
+            dest_table_logical,
+            crud,
+            rows_total=source_rows if source_rows >= 0 else None,
+        )
+        return error_msgs, crud.rows_rejected - rejected_before
 
     def _select_list(self, src_table: str, common_cols: list[str]) -> str:
         """Columnas del ``SELECT`` del origen: cada una citada o con su proyección (``expr AS columna``, L3.1)."""

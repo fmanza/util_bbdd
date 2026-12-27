@@ -29,7 +29,7 @@ from collections.abc import Callable, Generator, Iterable, Sequence
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, as_completed, wait
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
-from typing import ClassVar, Literal
+from typing import Any, ClassVar, Literal
 
 import pandas as pd
 
@@ -38,7 +38,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from util_bbdd._core.exceptions import InvalidArgumentError
 
-from ..._core.exceptions import OperationCancelledError
+from ..._core.exceptions import OperationCancelledError, ParallelLoadError
 from ..._core.sanitize import sanitize_error_message
 from ...metadata import facts
 from .._audit.counters import AuditCounters
@@ -51,6 +51,7 @@ from .._support.dialect import (
     disable_table_integrity_sql,
     integrity_restore_sql,
     integrity_states,
+    pending_constraints_sql,
     without_already_disabled,
 )
 from .._support.iterables import closing_iterable, skip_rows as skip_leading_rows
@@ -321,6 +322,8 @@ class ParallelBulkLoader:
         self._temp_tables_allowed: bool | None = None
         #: Progreso común de las particiones (G1): lo fija ``BulkCrud`` en su carga paralela y cada worker lo recibe.
         self._progress: BatchProgress | None = None
+        # BulkCrud: recibe el resultado de una carga que termina lanzando un error, para contar lo confirmado.
+        self._on_failed_run: Callable[[ParallelLoadResult], None] | None = None
 
     @property
     def options(self) -> BulkOptions:
@@ -534,8 +537,9 @@ class ParallelBulkLoader:
         if operation != "insert":
             retries = max(retries, self.IDEMPOTENT_MIN_RETRIES)
 
+        restore_errors: list[Exception] = []
         constraint_ctx = (
-            self._hoist_constraints_for_workers(tabla_destino)
+            self._hoist_constraints_for_workers(tabla_destino, restore_errors)
             if self._parallel.disable_constraints and operation == "insert"
             else contextlib.nullcontext(False)
         )
@@ -557,9 +561,18 @@ class ParallelBulkLoader:
                 if pr.error is not None:
                     result.partition_errors.append(pr.error)
 
+        source_errors: list[Exception] = []
+
+        def readers_until_error() -> Generator[PartitionReader]:
+            """Los lectores hasta que falle el origen: lo ya enviado termina y se recoge antes de lanzar su error."""
+            try:
+                yield from partition_readers
+            except Exception as exc:  # noqa: BLE001 — se vuelve a lanzar el mismo al terminar
+                source_errors.append(exc)
+
         with constraint_ctx as skip_maintenance, index_ctx, ThreadPoolExecutor(max_workers=workers) as pool:
             pending: set[Future[PartitionResult]] = set()
-            for index, reader in enumerate(partition_readers):
+            for index, reader in enumerate(readers_until_error()):
                 if len(pending) >= 2 * workers:  # lectores perezosos: memoria acotada (L3.5)
                     done, pending = wait(pending, return_when=FIRST_COMPLETED)
                     collect(done)
@@ -583,10 +596,38 @@ class ParallelBulkLoader:
             result.constraint_results = self._check_fk_orphans(tabla_destino)
         result.elapsed_seconds = time.perf_counter() - t_start
         self._write_load_events(result, tabla_destino, operation)
-        if index_errors:
-            # IndexRebuildError ("all"): tras reactivar las constraints y escribir la auditoría de la carga.
-            raise index_errors[0]
+        # Al final, con las constraints reactivadas y la auditoría escrita: hay filas confirmadas y no se pierde su cuenta.
+        error: Exception | None = None
+        if restore_errors:
+            error = self._restore_error(tabla_destino, result, restore_errors)
+        elif index_errors:
+            error = index_errors[0]  # IndexRebuildError ("all")
+        elif source_errors:
+            error = source_errors[0]
+        if error is not None:
+            if self._on_failed_run is not None:
+                self._on_failed_run(result)
+            raise error
         return result
+
+    def _restore_error(
+        self, tabla_destino: str, result: ParallelLoadResult, errors: Sequence[Exception]
+    ) -> ParallelLoadError:
+        """La carga terminó, pero alguna constraint sigue desactivada: el error, con el resultado de la carga (10.8.0)."""
+        journal = self._parallel.constraints_journal
+        retry = (
+            f" El diario sigue en {journal}: corrige la causa y usa util_bbdd.dump.restore_constraints."
+            if journal is not None
+            else ""
+        )
+        partitions = f" Además, fallaron {len(result.partition_errors)} particiones." if result.partition_errors else ""
+        error = ParallelLoadError(
+            f"Carga paralela de '{tabla_destino}': {result.total_rows} filas quedaron confirmadas, pero hay constraints que "
+            f"no se pudieron reactivar: {'; '.join(sanitize_error_message(exc) for exc in errors)}.{partitions}{retry}",
+            result=result,
+        )
+        error.__cause__ = errors[0]
+        return error
 
     def _write_load_events(self, result: ParallelLoadResult, tabla_destino: str, operation: str) -> None:
         """Eventos ``partition`` (en orden de partición) y ``run`` de la carga en ``audit.sink``; fallo = ERROR."""
@@ -992,7 +1033,9 @@ class ParallelBulkLoader:
         return total
 
     @contextmanager
-    def _hoist_constraints_for_workers(self, tabla_destino: str) -> Generator[bool]:
+    def _hoist_constraints_for_workers(
+        self, tabla_destino: str, errors: list[Exception] | None = None
+    ) -> Generator[bool]:
         """Deshabilita constraints globalmente antes del pool; devuelve si se hizo hoist.
 
         Devuelve ``True`` si los constraints fueron deshabilitados y los workers deben
@@ -1015,10 +1058,13 @@ class ParallelBulkLoader:
           (:meth:`_hoist_oracle_constraints`); por worker fallaban con ORA-00054 (hotfix 2026-10-19).
         - **MySQL/MariaDB** y otros: ``SET SESSION FOREIGN_KEY_CHECKS=0`` es una variable
           de sesión sin lock de tabla — el path per-worker es correcto; devuelve ``False``.
+
+        Al salir intenta restaurarlo todo. Si algo no se puede, deja el error en ``errors`` para que la carga lo lance con
+        su resultado (sin ``errors``, lo lanza aquí) y conserva el diario.
         """
         dialect = self._engine.dialect.name
         if dialect == "oracle":
-            with self._hoist_oracle_constraints(tabla_destino):
+            with self._hoist_oracle_constraints(tabla_destino, errors):
                 yield True
             return
         if dialect not in ("mssql", "postgresql"):
@@ -1035,12 +1081,12 @@ class ParallelBulkLoader:
             with self._engine.begin() as conn:
                 states = integrity_states(conn, self._engine.dialect, tabla)
                 restore_sql = integrity_restore_sql(conn, self._engine.dialect, tabla, states)
-                self._write_constraints_journal(tabla, states=states)
-                conn.execute(text(disable_table_integrity_sql(dialect, quoted)))
+                self._disable_with_journal(conn, tabla, states, disable_table_integrity_sql(dialect, quoted))
             try:
                 yield True
             finally:
-                self._restore_integrity(restore_sql)
+                failed = self._restore_integrity(tabla, restore_sql, states)
+            self._report_restore_errors(failed, errors)
 
         else:  # postgresql
             with self._engine.begin() as conn:
@@ -1048,14 +1094,14 @@ class ParallelBulkLoader:
                 if can_disable:
                     states = integrity_states(conn, self._engine.dialect, tabla)
                     restore_sql = integrity_restore_sql(conn, self._engine.dialect, tabla, states)
-                    self._write_constraints_journal(tabla, states=states)
-                    conn.execute(text(disable_table_integrity_sql(dialect, quoted)))
+                    self._disable_with_journal(conn, tabla, states, disable_table_integrity_sql(dialect, quoted))
             if not can_disable:
                 # Fuera del `with` (auditoría de bulk 2026-09-24): antes se cedía el control dentro de él y esa conexión
                 # quedaba fuera del pool, con una transacción abierta, durante toda la carga de los workers.
                 self.logger.warning(
-                    "PostgreSQL: privilegios insuficientes para deshabilitar triggers "
-                    "en '%s'. Los workers usarán maintenance_scope individual.",
+                    "PostgreSQL: privilegios insuficientes para deshabilitar triggers en '%s' (hace falta ser superusuario, "
+                    "o el propietario si la tabla no tiene claves foráneas ni la referencia ninguna). Las constraints siguen "
+                    "activas durante la carga.",
                     tabla_destino,
                 )
                 yield False
@@ -1063,7 +1109,8 @@ class ParallelBulkLoader:
             try:
                 yield True
             finally:
-                self._restore_integrity(restore_sql)
+                failed = self._restore_integrity(tabla, restore_sql, states)
+            self._report_restore_errors(failed, errors)
 
     def _check_fk_orphans(self, tabla_destino: str) -> list[MaintenanceScopeConstraintResult]:
         """PostgreSQL: filas huérfanas que dejó la carga, como ``maintenance_scope`` (BK-06, 10.6.0).
@@ -1098,12 +1145,57 @@ class ParallelBulkLoader:
         )
         return maintenance, crud.reflect_table(tabla_destino)
 
-    def _restore_integrity(self, restore_sql: Sequence[str]) -> None:
-        """SQL Server y PostgreSQL: deja la integridad de la tabla como estaba y borra el diario."""
-        with self._engine.begin() as conn:
-            for sql in restore_sql:
-                conn.execute(text(sql))
-        self._remove_constraints_journal()
+    def _disable_with_journal(self, conn: Any, tabla: Table, states: Sequence[tuple[str, str]], sql: str) -> None:
+        """SQL Server y PostgreSQL: escribe el diario y desactiva; si no se desactivó nada, el diario se borra."""
+        self._write_constraints_journal(tabla, states=states)
+        try:
+            conn.execute(text(sql))
+        except SQLAlchemyError:
+            self._remove_constraints_journal()  # si se quedara, impediría la carga siguiente
+            raise
+
+    def _restore_integrity(
+        self, tabla: Table, restore_sql: Sequence[str], states: Sequence[tuple[str, str]]
+    ) -> list[Exception]:
+        """SQL Server y PostgreSQL: deja la integridad de la tabla como estaba y borra el diario; devuelve los fallos.
+
+        Cada sentencia va en su transacción. En SQL Server, si falla la que activa varias constraints a la vez, se activan
+        de una en una: solo queda desactivada la que tiene filas que la incumplen. Con algún fallo el diario se conserva.
+        """
+        errors = self._execute_each(tabla, restore_sql)
+        if errors and self._engine.dialect.name == "mssql":
+            try:
+                with self._engine.connect() as conn:
+                    pending = pending_constraints_sql(conn, self._engine.dialect, tabla, states)
+            except SQLAlchemyError as exc:
+                self.logger.warning(
+                    "No se pudo leer qué constraints de '%s' siguen desactivadas: %s", tabla.fullname, exc
+                )
+            else:
+                errors = self._execute_each(tabla, pending)
+        if not errors:
+            self._remove_constraints_journal()
+        return errors
+
+    def _execute_each(self, tabla: Table, statements: Sequence[str]) -> list[Exception]:
+        """Ejecuta cada sentencia en su transacción; un fallo no impide las demás y se devuelve."""
+        errors: list[Exception] = []
+        for sql in statements:
+            try:
+                with self._engine.begin() as conn:
+                    conn.execute(text(sql))
+            except SQLAlchemyError as exc:
+                self.logger.error("No se pudo restaurar la integridad de '%s' (%s): %s", tabla.fullname, sql, exc)
+                errors.append(exc)
+        return errors
+
+    @staticmethod
+    def _report_restore_errors(failed: Sequence[Exception], errors: list[Exception] | None) -> None:
+        """Pasa los fallos al llamador que los recoge; sin él, lanza el primero."""
+        if errors is not None:
+            errors.extend(failed)
+        elif failed:
+            raise failed[0]
 
     def _write_constraints_journal(
         self, tabla: Table, constraints: Sequence[str] = (), states: Sequence[tuple[str, str]] = ()
@@ -1191,8 +1283,7 @@ class ParallelBulkLoader:
             yield
         finally:
             if disabled:
-                with self._engine.connect() as conn:
-                    result.index_results = runner.restore(conn, disabled)
+                result.index_results = runner.restore_all(self._engine, disabled)
         error = rebuild_error(runner, result.index_results, f"ParallelBulkLoader.load('{tabla_destino}')")
         if error is not None:
             if errors is None:
@@ -1200,14 +1291,14 @@ class ParallelBulkLoader:
             errors.append(error)  # load() la lanza después de escribir la auditoría
 
     @contextmanager
-    def _hoist_oracle_constraints(self, tabla_destino: str) -> Generator[None]:
+    def _hoist_oracle_constraints(self, tabla_destino: str, errors: list[Exception] | None = None) -> Generator[None]:
         """Oracle: desactiva una vez, antes del pool, las FK, CHECK con nombre y UNIQUE; las reactiva al terminar.
 
         Hotfix 2026-10-19 (G0 de ``.ai/sessions/2026-10-18b-index-modes-bulk-dump``): cada worker lo hacía en su
         ``maintenance_scope``. Con otro worker insertando, ``DISABLE`` y ``ENABLE VALIDATE CONSTRAINT`` fallaban con
         ORA-00054 (solo un aviso en el log): los workers que no la desactivaron no la reactivaban y la del que sí, fallaba;
         la UNIQUE quedaba ``DISABLED`` y sin índice. Mismas constraints que ``maintenance_scope``. Si alguna no se puede
-        reactivar, se intentan las demás y se propaga el primer error (si la carga no había fallado ya).
+        reactivar, se intentan las demás y los fallos quedan en ``errors`` (sin él, se lanza el primero).
         """
         maintenance, tabla = self._maintenance(tabla_destino)
         names = maintenance._oracle_fetch_constraint_names(tabla)  # noqa: SLF001 — mismo paquete (bulk)
@@ -1225,7 +1316,9 @@ class ParallelBulkLoader:
                 disabled.append(name)
             except SQLAlchemyError as exc:
                 self.logger.warning("No se pudo deshabilitar la constraint '%s' en '%s': %s", name, tabla_destino, exc)
-        errors: list[SQLAlchemyError] = []
+        if names and not disabled:
+            self._remove_constraints_journal()  # si se quedara, impediría la carga siguiente
+        failed: list[Exception] = []
         try:
             yield
         finally:
@@ -1237,10 +1330,10 @@ class ParallelBulkLoader:
                         )
                 except SQLAlchemyError as exc:
                     self.logger.error("No se pudo rehabilitar la constraint '%s' en '%s': %s", name, tabla_destino, exc)
-                    errors.append(exc)
-        if errors:
-            raise errors[0]
-        self._remove_constraints_journal()
+                    failed.append(exc)
+            if disabled and not failed:
+                self._remove_constraints_journal()
+        self._report_restore_errors(failed, errors)
 
     def _resolve_table(self, tabla_destino: str) -> Table:
         """``Table`` reflejada con la misma resolución de nombre que ``BulkCrud`` (mayúsculas y esquema).

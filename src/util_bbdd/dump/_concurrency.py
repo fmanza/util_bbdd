@@ -17,6 +17,7 @@ from util_bbdd.bulk._execution.parallel_planner import SINGLE_WRITER_DIALECTS, P
 from util_bbdd.bulk._support.dialect import MYSQL_FAMILY
 from util_bbdd.bulk.options import ParallelOptions
 
+from .._core.exceptions import DumpError
 from ._models import DumpConfig
 
 # Mismo logger que antes de separar este código de ``orchestrator``: los registros no cambian de nombre.
@@ -48,7 +49,7 @@ class LoadLimits:
     def max_workers(self, requested: int) -> int:
         """Clampa los workers a la capacidad real de pool de ambos engines.
 
-        Devuelve ``min(requested, capacidad_origen, capacidad_destino)``; degrada con
+        Devuelve ``min(requested, capacidad_origen, capacidad_destino)`` (:meth:`_known_pool_capacity`); degrada con
         warning si el pool no alcanza ``requested``. Si la capacidad no es determinable
         (pool sin ``size()``), respeta ``requested``. Con destino SQLite devuelve siempre 1.
         """
@@ -56,22 +57,17 @@ class LoadLimits:
             return 1
         if self._single_writer_target("max_parallel_tables", requested):
             return 1
-        capacities = [
-            self._pool_capacity(self._cfg.source_engine),
-            self._pool_capacity(self._cfg.target_engine),
-        ]
-        known = [c for c in capacities if c is not None and c > 0]
-        if known:
-            cap = min(known)
-            if requested > cap:
-                _log.warning(
-                    "max_parallel_tables=%d excede la capacidad del pool (%d); se degrada a %d. "
-                    "Aumenta pool_size/max_overflow para mayor paralelismo.",
-                    requested,
-                    cap,
-                    cap,
-                )
-                return cap
+        cap = self._known_pool_capacity()
+        if cap is not None and requested > cap:
+            _log.warning(
+                "max_parallel_tables=%d excede la capacidad del pool (%d%s); se degrada a %d. "
+                "Aumenta pool_size/max_overflow para mayor paralelismo.",
+                requested,
+                cap,
+                self._shared_note(),
+                cap,
+            )
+            return cap
         return requested
 
     def range_count(self, requested: int | Literal["auto"], table_workers: int) -> int:
@@ -93,11 +89,12 @@ class LoadLimits:
             allowed = max(1, cap // max(table_workers, 1))
             if requested > allowed:
                 _log.warning(
-                    "parallel_pk_ranges=%d con %d tablas en paralelo excede la capacidad del pool (%d); "
+                    "parallel_pk_ranges=%d con %d tablas en paralelo excede la capacidad del pool (%d%s); "
                     "se degrada a %d rangos.",
                     requested,
                     table_workers,
                     cap,
+                    self._shared_note(),
                     allowed,
                 )
                 return allowed
@@ -118,13 +115,48 @@ class LoadLimits:
         return ceiling if cap is None else max(1, min(ceiling, cap // max(table_workers, 1)))
 
     def _known_pool_capacity(self) -> int | None:
-        """Menor capacidad conocida de los pools de origen y destino (``size + max_overflow``), o ``None``."""
+        """Cargas a la vez que admiten los pools de origen y destino (``size + max_overflow``), o ``None``.
+
+        Cada carga lee con una conexión y escribe con otra: si el pool es el mismo, caben la mitad (10.8.0). Antes se
+        agotaba y las tablas quedaban en error por tiempo de espera, con el destino ya vaciado.
+        """
         capacities = [
             self._pool_capacity(self._cfg.source_engine),
             self._pool_capacity(self._cfg.target_engine),
         ]
         known = [c for c in capacities if c is not None and c > 0]
-        return min(known) if known else None
+        if not known:
+            return None
+        return max(1, min(known) // 2) if self.shares_pool() else min(known)
+
+    def shares_pool(self) -> bool:
+        """``True`` si el origen y el destino sacan las conexiones del mismo pool."""
+        pool = getattr(self._cfg.source_engine, "pool", None)
+        return pool is not None and pool is getattr(self._cfg.target_engine, "pool", None)
+
+    def _shared_note(self) -> str:
+        return ": origen y destino lo comparten y cada carga usa dos conexiones" if self.shares_pool() else ""
+
+    def check_shared_pool(self) -> None:
+        """Con un solo pool, hacen falta al menos dos conexiones: una para leer y otra para escribir.
+
+        No se comprueba con ``server_side_copy="auto"`` (una tabla copiada en el servidor usa una) ni en SQLite, que lee y
+        escribe por la misma.
+
+        Raises:
+            DumpError: ``DUMP_POOL_TOO_SMALL``. No se ha tocado el destino.
+        """
+        cfg = self._cfg
+        if not self.shares_pool() or cfg.server_side_copy == "auto" or cfg.target_engine.dialect.name == "sqlite":
+            return
+        capacity = self._pool_capacity(cfg.target_engine)
+        if capacity is not None and capacity < 2:
+            raise DumpError(
+                "El origen y el destino comparten un pool de una sola conexión libre y cada tabla necesita dos: una para "
+                "leer y otra para escribir. Aumenta pool_size o max_overflow. No se ha tocado el destino.",
+                code="DUMP_POOL_TOO_SMALL",
+                params={"capacity": capacity},
+            )
 
     def plan_pk_ranges(self, src_table: str, rows: int, ceiling: int) -> int:
         """Rangos de PK de una tabla con ``parallel_pk_ranges="auto"`` (``ParallelPlanner``, cada hilo lee del origen).
