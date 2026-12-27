@@ -5,9 +5,9 @@ Todos los cambios notables en este proyecto se documentan en este archivo.
 El formato está basado en [Keep a Changelog](https://keepachangelog.com/),
 y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [11.0.2] - 2026-12-27
 
-PATCH (11.0.2). Tres correcciones, sin cambios incompatibles.
+PATCH. Tres correcciones, sin cambios incompatibles.
 
 ### Security
 
