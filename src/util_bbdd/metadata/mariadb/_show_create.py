@@ -29,6 +29,8 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
+from ._grants import NAME, unquoted
+
 #: Consultas por schema (bind ``:schema``); el orden de columnas es el que espera :func:`build_show_create`.
 TABLES_SQL = (
     "SELECT TABLE_NAME, ENGINE, TABLE_COLLATION, TABLE_COMMENT FROM information_schema.TABLES "
@@ -205,6 +207,23 @@ def build_show_create(server: str, schema: str, table: str, rows: SchemaRows, qu
     return f"CREATE TABLE {quote(table)} (\n" + ",\n".join(lines) + "\n" + options
 
 
+_FK_LINE = re.compile(
+    rf"^\s*CONSTRAINT ({NAME}) FOREIGN KEY \((?:{NAME}|, ?)+\) REFERENCES (?:{NAME})(?:\.(?:{NAME}))? \((?:{NAME}|, ?)+\)(.*)$",
+    re.MULTILINE,
+)
+_FK_ACTION = re.compile(r" ON (DELETE|UPDATE) (CASCADE|SET NULL|SET DEFAULT|NO ACTION|RESTRICT)")
+
+
+def fk_rules_from_ddl(ddl: Any) -> dict[str, tuple[str, str]]:
+    """``{clave foránea: (ON DELETE, ON UPDATE)}`` del ``SHOW CREATE TABLE`` de MariaDB, que omite ``RESTRICT`` (10.8.0)."""
+    text = ddl.decode("utf-8", errors="replace") if isinstance(ddl, bytes | bytearray) else str(ddl)
+    rules: dict[str, tuple[str, str]] = {}
+    for match in _FK_LINE.finditer(text):
+        actions = dict(_FK_ACTION.findall(match.group(2)))
+        rules[unquoted(match.group(1))] = (actions.get("DELETE", "RESTRICT"), actions.get("UPDATE", "RESTRICT"))
+    return rules
+
+
 __all__: list[str] = [
     "COLUMNS_SQL",
     "FK_COLUMNS_SQL",
@@ -212,5 +231,6 @@ __all__: list[str] = [
     "TABLES_SQL",
     "SchemaRows",
     "build_show_create",
+    "fk_rules_from_ddl",
     "statistics_sql",
 ]

@@ -44,7 +44,7 @@ def fetch_unique_nonclustered_index_columns_sql() -> str:
         "JOIN sys.tables t ON t.object_id = i.object_id "
         "JOIN sys.schemas s ON s.schema_id = t.schema_id "
         "JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id "
-        "  AND ic.is_included_column = 0 "
+        "  AND ic.key_ordinal > 0 "
         "JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id "
         "WHERE t.name = :tbl AND s.name = COALESCE(:schema, SCHEMA_NAME()) "
         "  AND i.type_desc = 'NONCLUSTERED' AND i.is_unique = 1 AND i.is_disabled = 0 AND i.name IS NOT NULL "

@@ -212,17 +212,27 @@ def test_mysql_settings(monkeypatch: pytest.MonkeyPatch, settings: list[tuple[st
 
 
 @pytest.mark.parametrize(("engine", "is_mariadb"), [("mariadb", False), ("mysql", True)])
-def test_mariadb_foreign_keys_without_actions(monkeypatch: pytest.MonkeyPatch, engine: str, is_mariadb: bool) -> None:
+@pytest.mark.parametrize(
+    ("grant", "hidden"),
+    [
+        ("SELECT ON `app`.*", ()),  # se leen de SHOW CREATE TABLE (10.8.0)
+        ("SELECT ON `app`.`t`", ()),
+        ("SELECT (`id`) ON `app`.`t`", (("t", "fk2"),)),
+    ],
+)
+def test_mariadb_foreign_keys_without_actions(
+    monkeypatch: pytest.MonkeyPatch, engine: str, is_mariadb: bool, grant: str, hidden: tuple[tuple[str, str], ...]
+) -> None:
     """También con una URL ``mysql+pymysql://`` hacia un MariaDB."""
     answers = {
         "SHOW VARIABLES": [],
-        "SHOW GRANTS": [("GRANT SELECT ON `app`.* TO `u`@`%`",)],
+        "SHOW GRANTS": [(f"GRANT {grant} TO `u`@`%`",)],
         "KEY_COLUMN_USAGE": [("t", "fk1"), ("t", "fk2")],
         "REFERENTIAL_CONSTRAINTS": [("t", "fk1")],
     }
     inspector = _inspector(monkeypatch, engine, answers)
     inspector.dialect.is_mariadb = is_mariadb
-    assert schema_visibility(inspector, "app").hidden_fks == (("t", "fk2"),)
+    assert schema_visibility(inspector, "app").hidden_fks == hidden
 
 
 def test_failure_is_not_taken_as_complete(monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:

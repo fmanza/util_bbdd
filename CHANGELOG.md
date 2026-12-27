@@ -7,6 +7,31 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Cambios de comportamiento
+
+- **Columnas `INVISIBLE` de Oracle 12c o posterior**: ya se leen. Aparecen en `snapshot.columns()` (con `extra="INVISIBLE"` y después de las
+  visibles), en la documentación, en `comparar` y en `migrate`, que las crea visibles. `dump` las copia si el destino las tiene, y
+  `BulkCrud` las admite en el `DataFrame`, sin exigirlas.
+- **Huellas guardadas**: la fórmula no cambia, pero una huella hecha con una versión anterior puede dejar de coincidir si la tabla tiene columnas
+  `INVISIBLE` en Oracle. `BulkPreview.fingerprint()` cambia siempre en esas tablas; `DumpPlan.fingerprint()`, solo si la columna está en
+  un único lado. Solución: repite la vista previa.
+- **Claves foráneas de PostgreSQL hacia una tabla particionada**: se lee una, no una más por partición. Las huellas de `migrate` y los
+  informes de esas tablas cambian.
+- **Recuento de triggers y eventos en MySQL y MariaDB**: `object_counts()` da `None`, y la documentación «desconocido», si el usuario no
+  tiene el privilegio `TRIGGER` o `EVENT` en toda la base. Antes daba `0` o una parte.
+
+### Fixed
+
+- **Acciones de las claves foráneas en MariaDB**: con solo `SELECT`, `ON DELETE` y `ON UPDATE` se leían como `NO ACTION`, sin aviso, y `migrate`
+  perdía `CASCADE` o `SET NULL`. Ahora se leen de `SHOW CREATE TABLE`; si tampoco se puede, un aviso en el log lo dice. `comparar` ya las
+  compara sin el permiso `REFERENCES`.
+- **Oracle, clave foránea hacia una tabla que el usuario no ve**: se omitía sin decirlo. Ahora hay un aviso en el log con su nombre.
+- **SQL Server, tablas particionadas**: la columna de partición que añade el motor ya no sale como parte de la clave del índice.
+- **PostgreSQL 18**: una columna calculada `VIRTUAL` se lee como calculada, no como un `DEFAULT`.
+- **Oracle 11**: si fallaba la primera lectura de la versión, el manager no podía leer columnas hasta crear otro. Ahora se vuelve a
+  leer.
+- **Tablas que solo cambian en mayúsculas** (`Ventas` y `ventas`): la que no tiene índices, claves o restricciones ya no recibe los de la otra.
+
 ## [10.7.0] - 2026-12-27
 
 MINOR. Corrige el script y la comparación de `comparar`, las vistas y claves de `migrate`, y `bulk` y `dump` en Oracle. **Se recomienda

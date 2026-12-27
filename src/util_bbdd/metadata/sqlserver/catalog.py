@@ -308,10 +308,13 @@ class SQLServerCatalog(SchemaObjectsParser):
 
     @staticmethod
     def _parse_indexes(rows: Sequence[Sequence[Any]], schema: str) -> list[IndexMeta]:
-        """Índices con sus columnas ``INCLUDE`` aparte; sin los que no tienen clave (*columnstore*)."""
+        """Índices con sus columnas ``INCLUDE`` aparte; sin los que no tienen clave (*columnstore*).
+
+        En una tabla particionada, SQL Server añade al índice la columna de partición con ``key_ordinal`` 0: no es clave.
+        """
         indexes = []
         for (t, n), g in _grouped(rows).items():
-            keys = [r for r in g if not r[9]]
+            keys = [r for r in g if not r[9] and r[7]]
             if not keys:
                 continue
             indexes.append(

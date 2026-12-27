@@ -120,8 +120,8 @@ class ColumnMeta:
         identity: ``"always"``/``"by default"`` en columnas identidad; ``None`` en el resto.
         generated: Expresión de las columnas calculadas; ``None`` en el resto.
         on_update: Expresión ``ON UPDATE`` de la columna (solo MySQL/MariaDB, p.ej. ``current_timestamp()``).
-        extra: Atributos de MySQL/MariaDB sin campo propio que hay que repetir al redefinir la columna
-            (``INVISIBLE``, ``WITHOUT SYSTEM VERSIONING``); ``None`` si no tiene (9.8.0).
+        extra: Atributos sin campo propio que hay que repetir al redefinir la columna: ``INVISIBLE`` en MariaDB, MySQL y
+            Oracle (10.8.0), ``WITHOUT SYSTEM VERSIONING`` en MariaDB; ``None`` si no tiene (9.8.0).
     """
 
     table: str
@@ -371,6 +371,8 @@ class SchemaSnapshot:
     tables_filter: frozenset[str] | None = None
     _by_table: dict[Kind, dict[str, tuple[Any, ...]]] = field(default_factory=dict, init=False, repr=False)
     _folded: dict[Kind, dict[str, str]] = field(default_factory=dict, init=False, repr=False)
+    # Nombres de tabla o vista que da cada tipo de objeto, tal como los guarda el catálogo
+    _names: list[frozenset[str]] = field(default_factory=list, init=False, repr=False)
     # Parámetros por (nombre, firma) de la routine: antes se recorrían todos en cada routine (F7: 2000 routines, 0,9 s)
     _params_by_routine: dict[tuple[str, str], list[RoutineParameterMeta]] = field(
         default_factory=dict, init=False, repr=False
@@ -382,8 +384,11 @@ class SchemaSnapshot:
                 parameter
             )
         for kind, items in self.data.items():
-            if kind in TABLE_SCOPED_KINDS and kind not in (Kind.TABLES, Kind.VIEWS):
+            if kind in (Kind.TABLES, Kind.VIEWS):
+                self._names.append(frozenset(item.name for item in items))
+            elif kind in TABLE_SCOPED_KINDS:
                 grouped = _group(items, "table")
+                self._names.append(frozenset(grouped))
                 self._by_table[kind] = grouped
                 folded: dict[str, str] = {}
                 for name in grouped:
@@ -410,7 +415,10 @@ class SchemaSnapshot:
         if table in grouped:
             return grouped[table]
         exact = self._folded[kind].get(table.casefold())
-        return grouped[exact] if exact else ()
+        # Si las dos existen, los objetos de «exact» no son de «table» (10.8.0)
+        if not exact or any(table in names and exact in names for names in self._names):
+            return ()
+        return grouped[exact]
 
     # ── listados del schema ──────────────────────────────────────────────────
     # Todos lanzan KindNotLoadedError si su Kind no se cargó.

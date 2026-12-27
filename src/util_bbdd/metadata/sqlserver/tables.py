@@ -76,7 +76,8 @@ def fetch_index_columns_for_schema_sql() -> str:
         "FROM sys.index_columns ic "
         "JOIN sys.tables tab ON tab.object_id = ic.object_id "
         "JOIN sys.columns col ON col.object_id = ic.object_id AND col.column_id = ic.column_id "
-        "WHERE tab.schema_id = SCHEMA_ID(:schema) "
+        # La columna de partición que añade el motor no es clave ni INCLUDE; las de un columnstore son INCLUDE (10.8.0)
+        "WHERE tab.schema_id = SCHEMA_ID(:schema) AND (ic.key_ordinal > 0 OR ic.is_included_column = 1) "
         "ORDER BY tab.name, ic.index_id, ic.key_ordinal"
     )
 

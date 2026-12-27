@@ -120,7 +120,10 @@ _SQL: dict[Kind, tuple[str, bool]] = {
         "JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace "
         "JOIN pg_catalog.pg_class rc ON rc.oid = con.confrelid "
         "JOIN pg_catalog.pg_namespace rn ON rn.oid = rc.relnamespace "
-        "WHERE n.nspname = :schema AND con.contype = 'f'{filter} ORDER BY c.relname, con.conname",
+        # Hacia una tabla particionada, PostgreSQL guarda una copia de la FK por partición en la misma tabla (10.8.0). Con
+        # conparentid = 0 se perderían las que heredan las particiones de la tabla que referencia
+        "WHERE n.nspname = :schema AND con.contype = 'f' AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_constraint pc "
+        "WHERE pc.oid = con.conparentid AND pc.conrelid = con.conrelid){filter} ORDER BY c.relname, con.conname",
         True,
     ),
     Kind.INDEXES: (
@@ -232,6 +235,17 @@ def _type_modifiers(type_oid: int, typmod: int) -> tuple[int | None, int | None,
     return None, None, None
 
 
+#: ``(tabla, FK)`` de las copias que ``Kind.FOREIGN_KEYS`` no lee; la reflexión de SQLAlchemy sí las da
+FK_COPIES_SQL = (
+    "SELECT c.relname, con.conname FROM pg_catalog.pg_constraint con "
+    "JOIN pg_catalog.pg_constraint pc ON pc.oid = con.conparentid AND pc.conrelid = con.conrelid "
+    "JOIN pg_catalog.pg_class c ON c.oid = con.conrelid JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace "
+    "WHERE con.contype = 'f' AND n.nspname = :schema"
+)
+#: ``attgenerated``: ``STORED`` y, desde PostgreSQL 18, ``VIRTUAL``
+_GENERATED = ("s", "v")
+
+
 class PostgreSQLCatalog(SchemaObjectsParser):
     """:class:`~util_bbdd.metadata.contracts.CatalogDialect` de PostgreSQL."""
 
@@ -290,11 +304,11 @@ class PostgreSQLCatalog(SchemaObjectsParser):
                     length=length,
                     precision=precision,
                     scale=scale,
-                    default=None if _char(r[12]) == "s" else _text(r[8]),
+                    default=None if _char(r[12]) in _GENERATED else _text(r[8]),
                     comment=_text(r[9]),
                     collation=_text(r[10]),
                     identity=_IDENTITY.get(_char(r[11])),
-                    generated=_text(r[8]) if _char(r[12]) == "s" else None,
+                    generated=_text(r[8]) if _char(r[12]) in _GENERATED else None,
                 )
             )
         return out
