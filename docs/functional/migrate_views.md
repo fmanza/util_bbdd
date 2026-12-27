@@ -35,7 +35,7 @@ las vistas se copian sin reescribir, como hasta la versión 0.19.0.
 | Funciones con el mismo nombre y otro resultado | `AVG` de un entero y `ROUND(x, n, 1)` (SQL Server), `GREATEST` y `LEAST` con `NULL`, `LENGTH` y `LEN`, `SUBSTR`, `LEFT` y `RIGHT` con posiciones o longitudes 0 o negativas, `INSTR`, `LOCATE` y `CHARINDEX` se reescriben con el resultado del origen (10.8.0) | La vista se crearía, pero con otros datos |
 | `BIT` y booleanos | `flag = 1`, `ISNULL(flag, 0)` o `flag * n` de SQL Server se adaptan al `BOOLEAN` de PostgreSQL, y al revés: `WHERE flag`, `IS TRUE`, `bool_or` y una comparación usada como valor (también las de MySQL, `SUM(a > 0)`) se adaptan a los motores que no la admiten (10.8.0) | La vista fallaría al crearse |
 | Patrones de `LIKE` | `'a\_%'` de PostgreSQL y MySQL lleva `ESCAPE '\'` en SQL Server y Oracle, y `'%[_]%'` de SQL Server pasa a `'%\_%'` (10.8.0) | La vista buscaría la barra o los corchetes y daría otras filas |
-| Textos `CHAR(n)` | Al concatenarlos o medirlos, se completan con espacios o se les quitan según el origen. `CAST(x AS CHAR)` de MySQL, que no corta ni completa, da un texto variable (10.8.0) | La vista daría otro texto u otra longitud |
+| Textos `CHAR(n)` | Al concatenarlos, medirlos, buscarlos con `LIKE` o pasarlos por una función, también desde una subconsulta, se completan con espacios o se les quitan según el origen. Hacia Oracle, también al compararlos con un `VARCHAR`. `CAST(x AS CHAR)` de MySQL, que no corta ni completa, da un texto variable (10.8.0) | La vista daría otro texto u otra longitud |
 | Textos hacia SQL Server | Los literales con letras de fuera del inglés llevan `N'…'` y las conversiones a texto usan `NVARCHAR` (10.8.0) | Se perderían, sin error, los caracteres que no están en la página de códigos del servidor |
 | Mismo número de filas y decimales | `ROWNUM` con agregados, `TOP n PERCENT` y `WITH TIES` no se convierten en un límite normal; un `CAST` a decimal o a entero redondea o trunca como el origen (10.7.0) | La vista devolvería más o menos filas, u otros importes |
 | Sin traducción fiable → sin reescribir | `CONNECT BY` fuera del subconjunto anterior, `ROWNUM` fuera de un límite de filas, funciones y formatos de fecha sin equivalente comprobado (10.7.0) o SQL que sqlglot no entiende se copian tal cual con aviso `WARNING` «VIEW (sin reescribir)» | Hay que adaptar esa vista a mano |
@@ -116,6 +116,9 @@ pasan a ser alias de las columnas del `SELECT`.
   Hacia PostgreSQL, tampoco `&`, `|` y `^` con un `BIT`, ni `ISNULL(activo, 5)`, que en SQL Server da 1
 - Donde un `BIT` se mezcla con números (un `CASE` o un `UNION`), la vista da un número, como en SQL Server. Las vistas suponen que un `BIT`
   se crea en PostgreSQL como `BOOLEAN`: si lo cambias con `type_overrides`, revisa las que lo usan
+- Desde SQL Server y Oracle no se reescribe la vista si concatena o mide la columna de una subconsulta que mezcla un `CHAR(n)` con
+  otros textos (`COALESCE(codigo, '-')`). En Oracle, un `CHAR(n)` con menos de `n` caracteres no es igual al mismo texto en un
+  `VARCHAR2`, ni en `DECODE`; en los demás motores, sí: la vista puede dar más filas
 - Un booleano de otro motor convertido a texto no se reescribe hacia ninguno
 - Una CTE que lee la tabla de su mismo nombre no se reescribe hacia SQL Server ni Oracle, que la toman por recursiva. Hacia ningún
   motor, si la vista lee la tabla donde ya vale la CTE (`WITH e AS (…) SELECT … FROM s.e`). Hacia SQL Server tampoco se

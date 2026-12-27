@@ -448,6 +448,7 @@
   "fragment.view_position_not_integer": "una posición o una longitud que puede no ser un entero",
   "fragment.view_extremes_nulls": "GREATEST o LEAST con más de dos valores que pueden ser NULL",
   "fragment.view_byte_length": "la longitud en bytes de un texto",
+  "fragment.view_mixed_fixed_chars": "una columna que mezcla textos CHAR(n) con otros",
   "fragment.view_substring_regex": "SUBSTRING con una expresión regular",
   "fragment.view_substr_position": "SUBSTR con una posición que puede ser 0 o negativa",
   "fragment.view_instr_occurrence": "INSTR con una ocurrencia distinta de la primera",

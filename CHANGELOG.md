@@ -23,7 +23,9 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
     - `LENGTH` de MySQL con acentos, `LEN` de SQL Server con espacios al final, y `ROUND(x, n, 1)` de SQL Server, que redondeaba en vez de
       truncar;
     - `LIKE 'a\_%'` de PostgreSQL y MySQL en SQL Server y Oracle, y `LIKE '%[_]%'` de SQL Server en los demás;
-    - `CAST(x AS CHAR)` de MySQL en PostgreSQL, que dejaba un solo carácter, y las longitudes y concatenaciones con un `CHAR(n)`;
+    - `CAST(x AS CHAR)` de MySQL en PostgreSQL, que dejaba un solo carácter;
+    - los textos `CHAR(n)`, con sus espacios finales o sin ellos según el origen, en concatenaciones, longitudes, `LIKE` y funciones, y al
+      compararlos en Oracle con un `VARCHAR`, donde se perdían filas;
     - los textos con caracteres de otros alfabetos en SQL Server, y `STDDEV` de Oracle con una sola fila, que da 0;
     - `SUBSTR`, `LEFT` y `RIGHT` con una posición o una longitud 0 o negativa, e `INSTR` de Oracle con cuatro argumentos.
 - **`migrate`, vistas con `BIT` o booleanos**: `flag = 1` e `ISNULL(flag, 0)` de SQL Server fallaban al crearse en PostgreSQL. También

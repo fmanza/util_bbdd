@@ -679,13 +679,26 @@ VALUE_NOT_REWRITTEN = {
 # ─── Funciones, BIT y zonas horarias (sesión 2026-12-26) ─────────────────────────
 
 FUNCTIONS = "zzvw_func"
-FUNCTION_ROWS = [  # id, dept, ent, nul, txt, nt, sal, flag, ini
+FUNCTION_ROWS = [  # id, dept, ent, nul, txt, nt, sal, flag, ini; cod son las 6 primeras letras de txt
     (1, 10, -7, None, "casa azul", None, "2.500", 1, "2024-01-01 23:00:00"),
     (2, 10, 8, 3, "abcde", "x", "-2.500", 0, "2024-07-01 10:15:00"),
     (3, 20, 15, 20, "banana", "yz", "1.249", 1, "2024-03-05 00:30:00"),
     (4, 20, 2, -1, "ab", None, "-1.999", 0, "2024-12-31 23:59:59"),
     (5, 30, 0, 0, "a", "a", "12.345", 1, "2024-05-15 13:30:00"),
 ]
+#: Un ``CHAR(6)`` leído de una subconsulta y dentro de funciones: cada motor lo da con sus espacios finales o sin ellos.
+_CODES = {
+    "codigo": "SELECT f.id AS id, {joined} AS r FROM {{t}} f JOIN (SELECT id, cod AS x FROM {{t}}) q ON q.id = f.id",
+    "codigo_mayus": "SELECT id, {upper} AS r FROM {{t}}",
+    "codigo_fin": "SELECT id, ent AS r FROM {{t}} WHERE cod LIKE '%b'",
+}
+
+
+def _codes(join: str) -> dict[str, str]:
+    values = {"joined": join.format("q.x"), "upper": join.format("UPPER(COALESCE(cod, '-'))")}
+    return {name: sql.format(**values) for name, sql in _CODES.items()}
+
+
 _COMMON_FUNCTIONS = {
     "media": "SELECT dept AS id, AVG(ent) AS r FROM {t} GROUP BY dept",
     "media_div": "SELECT dept AS id, AVG(ent) / 3 AS r FROM {t} GROUP BY dept",
@@ -694,17 +707,22 @@ _COMMON_FUNCTIONS = {
     "mayor": "SELECT id, GREATEST(ent, nul) AS r FROM {t}",
     "menor": "SELECT id, LEAST(nul, 1) AS r FROM {t}",
 }
-_MY_FUNCTIONS = _COMMON_FUNCTIONS | {
-    "desde_final": "SELECT id, SUBSTR(txt, -3, 2) AS r FROM {t}",
-    "posicion_0": "SELECT id, SUBSTR(txt, 0, 3) AS r FROM {t}",
-    "izquierda": "SELECT id, LEFT(txt, LOCATE(' ', txt) - 1) AS r FROM {t}",
-    "junto": "SELECT id, CONCAT(txt, '-', nt) AS r FROM {t}",
-    "condicion": "SELECT dept AS id, SUM(ent > 0) AS r FROM {t} WHERE flag GROUP BY dept",
-}
+_MY_FUNCTIONS = (
+    _COMMON_FUNCTIONS
+    | _codes("CONCAT({}, '|')")
+    | {
+        "desde_final": "SELECT id, SUBSTR(txt, -3, 2) AS r FROM {t}",
+        "posicion_0": "SELECT id, SUBSTR(txt, 0, 3) AS r FROM {t}",
+        "izquierda": "SELECT id, LEFT(txt, LOCATE(' ', txt) - 1) AS r FROM {t}",
+        "junto": "SELECT id, CONCAT(txt, '-', nt) AS r FROM {t}",
+        "condicion": "SELECT dept AS id, SUM(ent > 0) AS r FROM {t} WHERE flag GROUP BY dept",
+    }
+)
 FUNCTION_VIEWS = {
     "mysql": _MY_FUNCTIONS,
     "mariadb": _MY_FUNCTIONS,
     "postgresql": _COMMON_FUNCTIONS
+    | _codes("{} || '|'")
     | {
         "ventana_texto": "SELECT id, substr(txt, -1, 4) AS r FROM {t}",
         "izquierda": "SELECT id, left(txt, -1) AS r FROM {t}",
@@ -713,6 +731,7 @@ FUNCTION_VIEWS = {
         "comparacion": "SELECT dept AS id, MAX(ent) AS r FROM {t} GROUP BY dept HAVING bool_or(ent > 10)",
     },
     "sqlserver": _COMMON_FUNCTIONS
+    | _codes("{} + '|'")
     | {
         "trunca": "SELECT id, ROUND(sal, 1, 1) AS r FROM {t}",
         "largo": "SELECT id, LEN(txt) / 2 AS r FROM {t}",
@@ -723,6 +742,7 @@ FUNCTION_VIEWS = {
         "bit_numero": "SELECT id, flag * ent AS r FROM {t}",
     },
     "oracle": _COMMON_FUNCTIONS
+    | _codes("{} || '|'")
     | {
         "desde_final": "SELECT id, SUBSTR(txt, -3, 2) AS r FROM {t}",
         "posicion_0": "SELECT id, SUBSTR(txt, 0, 3) AS r FROM {t}",
@@ -752,7 +772,7 @@ def _function_objects(engine_name: str) -> list[str]:
     moment = VALUE_TYPES[engine_name][1]
     statements = [
         f"CREATE TABLE {FUNCTIONS} (id {integer} NOT NULL PRIMARY KEY, dept {integer}, ent {integer}, nul {integer}, "
-        f"txt {text_type}, nt {nullable}, sal {number}, flag {flag}, ini {moment})"
+        f"txt {text_type}, nt {nullable}, sal {number}, flag {flag}, ini {moment}, cod CHAR(6))"
     ]
     for key, dept, ent, nul, txt, nt, sal, active, ini in FUNCTION_ROWS:
         boolean = str(bool(active)) if engine_name == "postgresql" else active
@@ -760,7 +780,7 @@ def _function_objects(engine_name: str) -> list[str]:
         maybe = "NULL" if nt is None else f"'{nt}'"
         statements.append(
             f"INSERT INTO {FUNCTIONS} VALUES ({key}, {dept}, {ent}, {'NULL' if nul is None else nul}, '{txt}', "
-            f"{maybe}, {sal}, {boolean}, {when})"
+            f"{maybe}, {sal}, {boolean}, {when}, '{txt[:6]}')"
         )
     views = FUNCTION_VIEWS[engine_name] | ({"zona": ZONE_VIEWS[engine_name]} if engine_name in ZONE_VIEWS else {})
     return statements + [f"CREATE VIEW zzvw_{key} AS {sql.format(t=FUNCTIONS)}" for key, sql in views.items()]

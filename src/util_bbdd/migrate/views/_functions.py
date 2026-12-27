@@ -12,10 +12,10 @@ from typing import Any, cast
 from sqlglot import exp
 
 from ._fidelity import check_text_value
+from ._fixed_chars import BYTE_FUNCTIONS, char_size
 from ._nodes import (
     TEXT_TYPES,
     NotTranslatable,
-    cte_of,
     is_integer,
     is_numeric,
     is_target_sql,
@@ -315,70 +315,6 @@ def statistics(tree: Any, source: str, target: str) -> None:
 
 # ─── Texto ────────────────────────────────────────────────────────────────────────
 
-_TEXT_USES = (exp.Concat, exp.ConcatWs, exp.DPipe, exp.Length, exp.Replace, exp.Right)
-
-
-def fixed_chars(tree: Any, source: str, target: str) -> None:
-    """``CHAR(n)`` más corto que ``n``: SQL Server y Oracle lo completan con espacios al leerlo; los demás los quitan."""
-    padded = ("sqlserver", "oracle")
-    for node in _inside_out(tree, exp.Cast):
-        size = node.to.expressions
-        if source in _MYSQL and node.to.this in _FIXED:
-            # CAST(x AS CHAR(n)) da un VARCHAR; sin longitud, el texto entero
-            node.to.replace(exp.DataType(this=_Type.VARCHAR if size else _Type.TEXT, expressions=[*size]))
-        elif source == "sqlserver" and not size and node.to.this in (*_FIXED, _Type.VARCHAR, _Type.NVARCHAR):
-            node.to.set("expressions", [exp.DataTypeParam(this=exp.Literal.number(_CAST_SIZE))])
-    if (source in padded) == (target in padded):
-        return
-    for node in _inside_out(tree, exp.Column, exp.Cast):
-        parent = node.parent
-        while isinstance(parent, exp.Paren):
-            parent = parent.parent
-        size = _char_size(node) if isinstance(node, exp.Cast) or _is_padded(node, source) else 1
-        to_text = isinstance(parent, exp.Cast) and parent.to.this in TEXT_TYPES and parent.to.this not in _FIXED
-        # octet_length de MariaDB
-        measured = isinstance(parent, exp.Anonymous) and parent.name.upper() in _BYTE_FUNCTIONS
-        if size < 2 or not (to_text or measured or isinstance(parent, _TEXT_USES)):
-            continue
-        kind = "NVARCHAR" if type_of(node) == _Type.NCHAR else "VARCHAR"
-        template = "RTRIM({0})" if target in padded else f"RPAD({{0}}, {size}, ' ')"
-        node.replace(_typed(target_sql(template, node), kind))
-
-
-#: ``CAST(x AS VARCHAR)`` sin longitud, en SQL Server.
-_CAST_SIZE = 30
-
-
-def _is_padded(column: Any, source: str) -> bool:
-    """Una columna ``CHAR`` lo es de verdad, y no un ``CAST(x AS CHAR(n))`` de MySQL, que no completa nada.
-
-    Así llegan la ruta de una jerarquía de Oracle (``cb_path_n``) y, desde MySQL, las columnas de una subconsulta.
-    """
-    if source not in _MYSQL:
-        return not column.name.lower().startswith("cb_")
-    node = column.parent
-    while node is not None:
-        if isinstance(node, exp.Select):
-            joins = [join.this for join in node.args.get("joins") or []]
-            origin = node.args.get("from_")
-            for item in [*([origin.this] if origin is not None else []), *joins]:
-                if item.alias_or_name.lower() == column.table.lower():
-                    return isinstance(item, exp.Table) and cte_of(item) is None
-        node = node.parent
-    return False
-
-
-_FIXED = (_Type.CHAR, _Type.NCHAR, _Type.BPCHAR)
-
-
-def _char_size(node: Any) -> int:
-    kind = node.to if isinstance(node, exp.Cast) else node.type
-    if not isinstance(kind, exp.DataType) or kind.this not in _FIXED or not kind.expressions:
-        return 1
-    size = kind.expressions[0].this
-    return int(size.name) if isinstance(size, exp.Literal) and size.name.isdigit() else 1
-
-
 #: Caracteres de un texto, con los espacios del final.
 _LENGTH = {
     "mysql": "CHAR_LENGTH({0})",
@@ -400,7 +336,6 @@ _BYTES = {
     "postgresql": "OCTET_LENGTH({0})",
     "oracle": "LENGTHB({0})",
 }
-_BYTE_FUNCTIONS = ("LENGTHB", "OCTET_LENGTH", "DATALENGTH")
 #: Longitud que SQL Server entiende como «hasta el final».
 _TO_THE_END = 2147483647
 
@@ -416,13 +351,13 @@ def lengths(tree: Any, source: str, target: str) -> None:
     for node in _inside_out(tree, exp.Length, exp.Anonymous):
         bytes_ = node.args.get("binary")
         if isinstance(node, exp.Anonymous):
-            if is_target_sql(node) or node.name.upper() not in _BYTE_FUNCTIONS or len(node.expressions) != 1:
+            if is_target_sql(node) or node.name.upper() not in BYTE_FUNCTIONS or len(node.expressions) != 1:
                 continue
             bytes_ = True
         value = _without_text_cast(node.expressions[0] if isinstance(node, exp.Anonymous) else node.this, source)
         text = _as_text(value, source, target)
         if bytes_ and (source == "sqlserver" or not is_integer(value)):  # DATALENGTH(12) es 4: los bytes de un INT
-            fixed = _char_size(value) > 1
+            fixed = char_size(value) > 1
             if "sqlserver" in (source, target) or (fixed and source == "postgresql"):  # allí cuenta el relleno
                 raise NotTranslatable("la longitud en bytes de un texto")
             if fixed and target == "postgresql" and source in _MYSQL:
@@ -668,7 +603,6 @@ __all__: list[str] = [
     "concatenations",
     "edges",
     "extremes",
-    "fixed_chars",
     "lengths",
     "national_texts",
     "positions",
