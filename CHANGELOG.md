@@ -5,6 +5,29 @@ Todos los cambios notables en este proyecto se documentan en este archivo.
 El formato está basado en [Keep a Changelog](https://keepachangelog.com/),
 y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+PATCH (11.0.2). Tres correcciones, sin cambios incompatibles.
+
+### Security
+
+- `comparar`, script SQL de PostgreSQL: el nombre de una función o un procedimiento con un paréntesis salía en parte sin citar en su `DROP`, y
+  podía añadir sentencias al script. Ahora se cita entero. **Revisa los scripts generados con versiones anteriores antes de ejecutarlos.**
+- `comparar`, informe Markdown: un comentario del catálogo con llaves (`{onmouseover=…}`) podía acabar como atributo HTML al publicarlo con
+  la extensión `attr_list`. Ahora las llaves se escapan, como en `doc`.
+
+### Fixed
+
+- `ParallelBulkLoader`, y `BulkCrud` con `parallel`: con `max_retries > 0`, si la conexión se perdía durante el COMMIT de un INSERT que el
+  servidor sí había guardado, el reintento duplicaba las filas en las tablas sin PK ni clave única. Ahora no se reintenta y el error dice que
+  el resultado es incierto. UPDATE y DELETE, y los conflictos de serialización y deadlocks, se siguen reintentando.
+
+### Added
+
+- `RoutineDiff.overload_arguments` y `RoutineDiff.base_name`: los argumentos de una sobrecarga de PostgreSQL y el nombre sin ellos. Un diff
+  guardado con una versión anterior no los lleva: para eliminar sobrecargas hay que repetir la comparación, porque su `DROP` no encontraría
+  la función.
+
 ## [11.0.1] - 2026-12-27
 
 PATCH. Cuatro correcciones, sin cambios incompatibles: cancelar una consulta async de SQL Server ya no cierra el proceso y MariaDB no repite una
