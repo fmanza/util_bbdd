@@ -13,7 +13,6 @@ Ante la duda, la lista se da por incompleta.
 from __future__ import annotations
 
 import logging
-import re
 
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
@@ -23,7 +22,7 @@ from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.exc import SQLAlchemyError
 
 from .._core.exceptions import MetadataError
-from .databases import _like
+from .mariadb._grants import COLUMN_PRIVILEGES, SETTINGS_SQL, parse_grants, read_settings
 from .reflection import catalog_source
 
 if TYPE_CHECKING:
@@ -42,7 +41,7 @@ class SchemaVisibility:
         tables: Si ve todas las tablas y vistas.
         routines: Si ve todas las rutinas.
         hidden_fks: ``(tabla, nombre)`` de las claves foráneas que existen pero no se leen enteras: apuntan a una tabla que
-            no ve (SQL Server, Oracle) o no se conocen sus acciones (MariaDB con solo ``SELECT``).
+            no ve (SQL Server, Oracle) o no se conocen sus acciones (MariaDB con ``SELECT`` solo de algunas columnas).
         columns: Si ve todas las columnas de las tablas que ve. MySQL y MariaDB ocultan las que no tienen permiso.
         full_tables: Con ``columns=False``, las tablas de las que sí las ve todas.
         ignore_case: Si ``full_tables`` no distingue mayúsculas.
@@ -146,19 +145,11 @@ def _oracle(source: CatalogSource, schema: str, version: tuple[int, ...], *, for
 
 # ─── MySQL y MariaDB ─────────────────────────────────────────────────────────
 
-_MYSQL_SETTINGS_SQL = "SHOW VARIABLES WHERE Variable_name IN ('partial_revokes', 'lower_case_table_names')"
-#: Con estos se ven las columnas de una tabla; con los demás, solo la tabla
-_MYSQL_COLUMNS = frozenset({"ALL PRIVILEGES", "SELECT", "INSERT", "UPDATE", "REFERENCES"})
-_MYSQL_TABLES = _MYSQL_COLUMNS | {"DELETE", "CREATE", "DROP", "ALTER", "INDEX"}
+_MYSQL_TABLES = COLUMN_PRIVILEGES | {"DELETE", "CREATE", "DROP", "ALTER", "INDEX"}
 _MYSQL_ROUTINES = frozenset({"ALL PRIVILEGES", "EXECUTE", "ALTER ROUTINE", "CREATE ROUTINE", "SHOW CREATE ROUTINE"})
 #: En todo el servidor también enseñan las rutinas
 _MYSQL_ROUTINES_GLOBAL = _MYSQL_ROUTINES | {"SELECT", "SHOW_ROUTINE"}
-_NAME = r"`(?:[^`]|``)+`|\"(?:[^\"]|\"\")+\""
-#: Concesión global (``*.*``), de una base o de una tabla; las de rutinas sueltas no dan la lista completa
-_MYSQL_GRANT = re.compile(rf"(GRANT|REVOKE) (.+?) ON (\*|{_NAME})\.(\*|{_NAME}) (?:TO|FROM) ", re.DOTALL)
-#: ``SELECT (`a`, `b`)``: solo enseña esas columnas
-_MYSQL_COLUMN_GRANT = re.compile(rf"[A-Z ]+ \((?:{_NAME}|[^)`\"])*\)")
-#: MariaDB solo enseña las acciones de una FK con un permiso distinto de ``SELECT``
+#: MariaDB solo enseña aquí las acciones de una FK con un permiso distinto de ``SELECT``
 _MARIADB_FKS_SQL = (
     "SELECT DISTINCT TABLE_NAME, CONSTRAINT_NAME FROM information_schema.KEY_COLUMN_USAGE "
     "WHERE TABLE_SCHEMA = :schema AND REFERENCED_TABLE_NAME IS NOT NULL"
@@ -167,10 +158,6 @@ _MARIADB_READ_FKS_SQL = (
     "SELECT TABLE_NAME, CONSTRAINT_NAME FROM information_schema.REFERENTIAL_CONSTRAINTS "
     "WHERE CONSTRAINT_SCHEMA = :schema"
 )
-
-
-def _unquoted(name: str) -> str:
-    return name[1:-1].replace(name[0] * 2, name[0])
 
 
 def mysql_visibility(
@@ -184,67 +171,29 @@ def mysql_visibility(
         wildcards: Si ``%`` y ``_`` son comodines en el nombre de la base (no lo son con ``partial_revokes``).
         ignore_case: Si el servidor no distingue mayúsculas en los nombres (``lower_case_table_names`` 1 o 2).
     """
-
-    def fold(name: str) -> str:
-        return name.lower() if ignore_case else name
-
-    def is_schema(pattern: str) -> bool:
-        if wildcards:
-            return _like(fold(pattern), fold(schema))
-        return fold(re.sub(r"\\([%_])", r"\1", pattern)) == fold(schema)
-
-    everywhere: set[str] = set()
-    revoked: set[str] = set()
-    by_pattern: dict[str, set[str]] = {}
-    full_tables: set[str] = set()
-    for grant in grants:
-        match = _MYSQL_GRANT.match(grant)
-        if match is None:
-            continue
-        action, listed, database, table = match.groups()
-        privileges = {privilege.strip() for privilege in _MYSQL_COLUMN_GRANT.sub("", listed).split(",")}
-        if database == "*":
-            everywhere |= privileges
-        elif table != "*":
-            if fold(_unquoted(database)) == fold(schema) and privileges & _MYSQL_COLUMNS:
-                full_tables.add(fold(_unquoted(table)))
-        elif is_schema(pattern := _unquoted(database)):
-            (revoked if action == "REVOKE" else by_pattern.setdefault(pattern, set())).update(privileges)
-    if "ALL PRIVILEGES" in revoked:
-        everywhere.clear()
-    elif revoked:
-        everywhere -= {*revoked, "ALL PRIVILEGES"}
-    # Si encajan varias, el servidor aplica solo la más concreta: la que no lleva comodines. Entre las demás no se sabe
-    exact = [p for pattern, p in by_pattern.items() if not re.search(r"(?<!\\)[%_]", pattern)]
-    applied = exact or list(by_pattern.values())
-
-    def sees(own: frozenset[str], server: frozenset[str] | None = None) -> bool:
-        return bool(everywhere & (server or own)) or (bool(applied) and all(p & own for p in applied))
-
-    columns = sees(_MYSQL_COLUMNS)
+    granted = parse_grants(grants, schema, wildcards=wildcards, ignore_case=ignore_case)
+    columns = granted.sees(COLUMN_PRIVILEGES)
     return SchemaVisibility(
-        sees(_MYSQL_TABLES),
-        sees(_MYSQL_ROUTINES, _MYSQL_ROUTINES_GLOBAL),
+        granted.sees(_MYSQL_TABLES),
+        granted.sees(_MYSQL_ROUTINES, _MYSQL_ROUTINES_GLOBAL),
         columns=columns,
-        full_tables=frozenset() if columns else frozenset(full_tables),
+        full_tables=frozenset() if columns else granted.full_tables,
         ignore_case=ignore_case and not columns,
     )
 
 
 def _mysql(source: CatalogSource, schema: str, *, mariadb: bool, foreign_keys: bool) -> SchemaVisibility:
     fetch = source.executor.fetch_all
-    settings = {str(name): str(value).upper() for name, value in fetch(_MYSQL_SETTINGS_SQL, {})}
+    wildcards, ignore_case = read_settings(fetch(SETTINGS_SQL, {}))
     sees = mysql_visibility(
-        (str(row[0]) for row in fetch("SHOW GRANTS", {})),
-        schema,
-        wildcards=settings.get("partial_revokes", "OFF") not in ("ON", "1"),
-        ignore_case=settings.get("lower_case_table_names", "0") != "0",
+        (str(row[0]) for row in fetch("SHOW GRANTS", {})), schema, wildcards=wildcards, ignore_case=ignore_case
     )
     if not (mariadb and foreign_keys):
         return sees
     params = {"schema": schema}
     read = set(_names(fetch(_MARIADB_READ_FKS_SQL, params)))
-    unread = [fk for fk in _names(fetch(_MARIADB_FKS_SQL, params)) if fk not in read]
+    # Con SELECT sobre la tabla, las acciones se leen de SHOW CREATE TABLE (10.8.0)
+    unread = [fk for fk in _names(fetch(_MARIADB_FKS_SQL, params)) if fk not in read and not sees.sees_columns(fk[0])]
     return replace(sees, hidden_fks=tuple(unread))
 
 

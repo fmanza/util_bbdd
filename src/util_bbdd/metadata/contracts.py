@@ -119,6 +119,31 @@ class VersionedCatalogDialect(CatalogDialect, Protocol):
 
 
 @runtime_checkable
+class CompletingCatalogDialect(Protocol):
+    """Dialecto que a veces necesita más consultas para completar lo leído (10.8.0). Opcional.
+
+    MariaDB y MySQL no dicen en ``information_schema`` lo que el usuario no puede ver: devuelven menos filas.
+    """
+
+    def completion(self, kind: Kind, items: Sequence[Any], results: Sequence[Any], schema: str) -> Mapping[str, str]:
+        """Consultas sin parámetros que faltan, por clave; vacío si no falta nada.
+
+        Args:
+            kind: Tipo de objeto leído.
+            items: Lo que devolvió ``parse``.
+            results: Filas de cada consulta de ``query``.
+            schema: Schema leído.
+        """
+        ...
+
+    def complete(
+        self, kind: Kind, items: Sequence[Any], answers: Mapping[str, Sequence[Sequence[Any]]], schema: str
+    ) -> Sequence[Any]:
+        """``items`` con lo que aportan ``answers``. Falta la clave de una consulta que ha fallado."""
+        ...
+
+
+@runtime_checkable
 class ServerInfoCatalogDialect(CatalogDialect, Protocol):
     """``CatalogDialect`` que sabe leer la versión del servidor y los schemas visibles (v4.6.0, G13 y G17).
 

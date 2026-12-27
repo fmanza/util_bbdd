@@ -19,7 +19,7 @@ from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 from .contracts import CatalogDialect
-from .mariadb.common import format_mariadb_default, quote_mariadb_identifier
+from .mariadb.common import format_mariadb_default, quote_mariadb_identifier, show_create_table_sql
 from .model import ColumnMeta, Kind, PrimaryKeyMeta, RoutineMeta, SchemaSnapshot, TableDdlMeta, ViewMeta
 from .source import AsyncCatalogSource, CatalogSource
 
@@ -63,11 +63,6 @@ _PARTIAL_KINDS = frozenset({Kind.COLUMNS, Kind.PRIMARY_KEYS})
 _AUTO_INCREMENT = re.compile(r"^(\)[^'\n]*?ENGINE=\w+) AUTO_INCREMENT=\d+", re.MULTILINE)
 
 
-def _show_create_sql(schema: str, table: str) -> str:
-    """``SHOW CREATE TABLE``; ``\\:`` para que un ``:`` del nombre no se tome por un parámetro."""
-    return f"SHOW CREATE TABLE {quote_mariadb_identifier(schema)}.{quote_mariadb_identifier(table)}"
-
-
 def _shown(table: str, rows: Sequence[Sequence[Any]]) -> TableDdlMeta:
     text = rows[0][1] if rows else ""
     if isinstance(text, (bytes, bytearray)):
@@ -103,7 +98,7 @@ def table_ddl(source: CatalogSource, table: str, schema: str | None = None) -> T
     engine = source.dialect.name
     if engine in _MYSQL:
         try:
-            return _shown(table, source.executor.fetch_all(_show_create_sql(schema, table), {}))
+            return _shown(table, source.executor.fetch_all(show_create_table_sql(schema, table), {}))
         except Exception:  # sin permiso o tabla inexistente: cada driver lanza la suya
             return _partial(table, source.snapshot(schema, kinds=_PARTIAL_KINDS))
     if _from_snapshot(source.dialect):
@@ -121,7 +116,7 @@ async def atable_ddl(source: AsyncCatalogSource, table: str, schema: str | None 
     engine = source.dialect.name
     if engine in _MYSQL:
         try:
-            return _shown(table, await source.executor.fetch_all(_show_create_sql(schema, table), {}))
+            return _shown(table, await source.executor.fetch_all(show_create_table_sql(schema, table), {}))
         except Exception:
             return _partial(table, await source.snapshot(schema, kinds=_PARTIAL_KINDS))
     if _from_snapshot(source.dialect):

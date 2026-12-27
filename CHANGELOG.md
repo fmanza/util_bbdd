@@ -9,6 +9,16 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ### Cambios de comportamiento
 
+- **Columnas `INVISIBLE` de Oracle 12c o posterior**: ya se leen. Aparecen en `snapshot.columns()` (con `extra="INVISIBLE"` y después de las
+  visibles), en la documentación, en `comparar` y en `migrate`, que las crea visibles. `dump` las copia si el destino las tiene, y
+  `BulkCrud` las admite en el `DataFrame`, sin exigirlas.
+- **Huellas guardadas**: la fórmula no cambia, pero una huella hecha con una versión anterior puede dejar de coincidir si la tabla tiene columnas
+  `INVISIBLE` en Oracle. `BulkPreview.fingerprint()` cambia siempre en esas tablas; `DumpPlan.fingerprint()`, solo si la columna está en
+  un único lado. Solución: repite la vista previa.
+- **Claves foráneas de PostgreSQL hacia una tabla particionada**: se lee una, no una más por partición. Las huellas de `migrate` y los
+  informes de esas tablas cambian.
+- **Recuento de triggers y eventos en MySQL y MariaDB**: `object_counts()` da `None`, y la documentación «desconocido», si el usuario no
+  tiene el privilegio `TRIGGER` o `EVENT` en toda la base. Antes daba `0` o una parte.
 - **`migrate`, funciones de las vistas**: más vistas se copian sin reescribir, con el aviso `VIEW_NOT_REWRITTEN`, que dice qué función es.
   Pasa con `ROUND` de un `FLOAT`, `SUBSTR` o `INSTR` con la posición en una columna, la longitud en bytes con SQL Server, una zona horaria
   que no sea UTC con SQL Server, un `LIKE` de SQL Server con un conjunto (`'[0-9]%'`), las matrices de PostgreSQL y las funciones que no
@@ -17,6 +27,15 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Acciones de las claves foráneas en MariaDB**: con solo `SELECT`, `ON DELETE` y `ON UPDATE` se leían como `NO ACTION`, sin aviso, y `migrate`
+  perdía `CASCADE` o `SET NULL`. Ahora se leen de `SHOW CREATE TABLE`; si tampoco se puede, un aviso en el log lo dice. `comparar` ya las
+  compara sin el permiso `REFERENCES`.
+- **Oracle, clave foránea hacia una tabla que el usuario no ve**: se omitía sin decirlo. Ahora hay un aviso en el log con su nombre.
+- **SQL Server, tablas particionadas**: la columna de partición que añade el motor ya no sale como parte de la clave del índice.
+- **PostgreSQL 18**: una columna calculada `VIRTUAL` se lee como calculada, no como un `DEFAULT`.
+- **Oracle 11**: si fallaba la primera lectura de la versión, el manager no podía leer columnas hasta crear otro. Ahora se vuelve a
+  leer.
+- **Tablas que solo cambian en mayúsculas** (`Ventas` y `ventas`): la que no tiene índices, claves o restricciones ya no recibe los de la otra.
 - **`migrate`, funciones de las vistas**: varias daban otros datos en el destino sin avisar. Ahora dan lo mismo que en el origen:
     - `AVG` de un entero, desde o hacia SQL Server, que ganaba o perdía los decimales;
     - `GREATEST` y `LEAST` con algún `NULL`, y las concatenaciones con `NULL` desde o hacia Oracle;

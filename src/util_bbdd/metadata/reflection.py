@@ -30,16 +30,18 @@ from __future__ import annotations
 
 import itertools
 import logging
+import re
 
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Literal, overload
 
 import sqlalchemy
 
 from sqlalchemy import Table, event, inspect, text, types as sqltypes
-from sqlalchemy.engine import Engine
+from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.engine.reflection import ReflectionDefaults
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.util import warn
@@ -53,9 +55,12 @@ from util_bbdd.metadata.mariadb._show_create import (
     TABLES_SQL as _MY_TABLES_SQL,
     SchemaRows,
     build_show_create,
+    fk_rules_from_ddl,
     statistics_sql,
 )
+from util_bbdd.metadata.mariadb.common import show_create_table_sql
 from util_bbdd.metadata.model import UNKNOWN_EXPRESSION, CheckMeta, IndexMeta, Kind, RoutineMeta, SchemaSnapshot
+from util_bbdd.metadata.postgresql.catalog import FK_COPIES_SQL
 from util_bbdd.metadata.source import CatalogSource, SqlAlchemyCatalogExecutor
 from util_bbdd.metadata.sqlserver._definitions import COMPUTED_OR_NULL, DEFAULT_OR_NULL, UNREAD_COLUMNS_SQL
 from util_bbdd.metadata.sqlserver.constraints import fetch_schema_fk_details_sql
@@ -136,8 +141,12 @@ def prefetch_table_metadata(
             prefetched = _mysql_build(kind, inspector, schema, *mysql)
         elif _dialect_name(inspector) == "mssql":
             prefetched = _mssql_prefetch(inspector, kind, schema, names)
+        elif _dialect_name(inspector) == "oracle" and kind == "columns":
+            prefetched = _oracle_columns(inspector, schema, names)
         if prefetched is None:
             prefetched = _multi(inspector, _MULTI_METHODS[kind], schema, names)
+            if kind == "fks" and _dialect_name(inspector) == "postgresql":
+                prefetched = _without_fk_copies(inspector, schema, prefetched)
         if kind == "comments":
             prefetched = {table: _comment_text(comment) for table, comment in prefetched.items()}
         meta.prefetched[kind] = prefetched
@@ -166,6 +175,10 @@ def _get_table_comment(inspector: Inspector, table: str, schema: str | None) -> 
 
 
 def _get_columns(inspector: Inspector, table: str, schema: str | None) -> list[Any]:
+    bind = getattr(inspector, "bind", None)
+    if _dialect_name(inspector) == "oracle" and isinstance(bind, Engine):
+        with bind.connect() as conn, _oracle_invisible_columns(conn):
+            return list(inspect(conn).get_columns(table, schema=schema))
     return list(inspector.get_columns(table, schema=schema))
 
 
@@ -174,7 +187,25 @@ def _get_pk(inspector: Inspector, table: str, schema: str | None) -> Any:
 
 
 def _get_foreign_keys(inspector: Inspector, table: str, schema: str | None) -> list[Any]:
-    return list(inspector.get_foreign_keys(table, schema=schema))
+    found = list(inspector.get_foreign_keys(table, schema=schema))
+    if _dialect_name(inspector) == "postgresql":
+        return list(_without_fk_copies(inspector, schema, {table: found})[table])
+    return found
+
+
+def _without_fk_copies(inspector: Inspector, schema: str | None, fks: dict[str, Any]) -> dict[str, Any]:
+    """``fks`` sin las copias que PostgreSQL guarda, una por partición, de una FK hacia una tabla particionada (10.8.0)."""
+    bind = getattr(inspector, "bind", None)
+    if not isinstance(bind, Engine | Connection) or not any(len(found) > 1 for found in fks.values()):
+        return fks  # una copia siempre acompaña a su original
+    owner = schema or inspector.default_schema_name or ""
+    try:
+        rows = SqlAlchemyCatalogExecutor(bind).fetch_all(FK_COPIES_SQL, {"schema": owner})
+    except SQLAlchemyError as exc:
+        logger.warning("No se pudo comprobar si hay claves foráneas repetidas (%s).", type(exc).__name__)
+        return fks
+    copies = {(str(table), str(name)) for table, name in rows}
+    return {table: [fk for fk in found if (table, fk["name"]) not in copies] for table, found in fks.items()}
 
 
 #: Consulta tabla a tabla de cada tipo de metadato (lo que hacía el comparador antes de la precarga).
@@ -205,6 +236,44 @@ def _multi(inspector: Inspector, method: str, schema: str | None, names: Sequenc
         return {}
     # Claves (schema, tabla): el schema es el pedido (None para el de por defecto); basta el nombre.
     return {key[1]: value for key, value in raw.items() if isinstance(key, tuple) and len(key) == 2}
+
+
+#: Filtro de ``OracleDialect._column_query``, con el alias o el nombre de ``ALL_TAB_COLS``
+_ORACLE_NOT_HIDDEN = re.compile(r"((?:[\w\"]+\.)*)hidden_column = (:\w+)", re.IGNORECASE)
+_ORACLE_COLUMN_ORDER = re.compile(r"((?:[\w\"]+\.)*)column_id\s*\Z", re.IGNORECASE)
+
+
+def _with_invisible(
+    _conn: Any, _cursor: Any, statement: str, parameters: Any, _context: Any, _executemany: bool
+) -> tuple[str, Any]:
+    widened, found = _ORACLE_NOT_HIDDEN.subn(r"(\g<0> OR \1user_generated = 'YES')", statement)
+    # Las ocultas no tienen ``column_id``: sin esto, entre ellas llegaban en cualquier orden
+    return (_ORACLE_COLUMN_ORDER.sub(r"\g<0>, \1internal_column_id", widened) if found else statement), parameters
+
+
+@contextmanager
+def _oracle_invisible_columns(conn: Any) -> Iterator[None]:
+    """La reflexión de columnas sobre ``conn`` incluye las ``INVISIBLE`` de Oracle 12c+, que SQLAlchemy omite (10.8.0).
+
+    Para el motor son columnas ocultas creadas por el usuario; las demás ocultas son internas.
+    """
+    if conn.dialect.name != "oracle" or (conn.dialect.server_version_info or (0,)) < (12,):
+        yield
+        return
+    event.listen(conn, "before_cursor_execute", _with_invisible, retval=True)
+    try:
+        yield
+    finally:
+        event.remove(conn, "before_cursor_execute", _with_invisible)
+
+
+def _oracle_columns(inspector: Inspector, schema: str | None, names: Sequence[str]) -> dict[str, Any] | None:
+    """Columnas de las tablas ``names``, con las ``INVISIBLE``; ``None`` si el ``Inspector`` no tiene ``Engine``."""
+    bind = getattr(inspector, "bind", None)
+    if not isinstance(bind, Engine):
+        return None
+    with bind.connect() as conn, _oracle_invisible_columns(conn):
+        return _multi(inspect(conn), "get_multi_columns", schema, names)
 
 
 def _mssql_prefetch(
@@ -549,10 +618,11 @@ def _mysql_states(
                     _MY_FK_RULES_SQL,
                 )
             ]
+            rows = SchemaRows.from_results(*results)
+            _read_hidden_rules(conn, owner, names, rows)
     except SQLAlchemyError as exc:
         logger.debug("Lectura por schema de MySQL/MariaDB fallida (%s); se refleja tabla a tabla.", exc)
         return None
-    rows = SchemaRows.from_results(*results)
     quote = dialect.identifier_preparer.quote_identifier
     parser = dialect._tabledef_parser  # noqa: SLF001 - el mismo parser que usa la reflexión tabla a tabla
     charset = getattr(dialect, "_connection_charset", None)
@@ -566,6 +636,20 @@ def _mysql_states(
         # Clave de sqlalchemy.engine.reflection.cache: el decorador pasa ``schema`` como argumento con nombre
         cache[("_setup_parser", (name,), (("schema", schema),))] = state
     return states, cache
+
+
+def _read_hidden_rules(conn: Any, schema: str, names: Sequence[str], rows: SchemaRows) -> None:
+    """Completa ``rows.rules`` con ``SHOW CREATE TABLE``: MariaDB no las enseña a quien solo tiene ``SELECT`` (10.8.0)."""
+    for table in names:
+        if all((table, name) in rows.rules for name in rows.fks.get(table, ())):
+            continue
+        try:
+            ddl = SqlAlchemyCatalogExecutor(conn).fetch_all(show_create_table_sql(schema, table), {})[0][1]
+        except SQLAlchemyError as exc:
+            logger.warning("No se pudieron leer las acciones de las FK de %s (%s).", table, type(exc).__name__)
+            continue
+        for name, rule in fk_rules_from_ddl(ddl).items():
+            rows.rules.setdefault((table, name), rule)
 
 
 def _mysql_build(
@@ -786,7 +870,8 @@ def reflect_table(engine: Engine, table: Table, *, foreign_keys: bool = True) ->
                     column["computed"] = {"sqltext": UNKNOWN_EXPRESSION, "persisted": bool(persisted)}
 
             event.listen(table, "column_reflect", mark)
-        insp.reflect_table(table, None, resolve_fks=False)
+        with _oracle_invisible_columns(conn):
+            insp.reflect_table(table, None, resolve_fks=False)
 
 
 def table_names(inspector: Inspector, schema: str | None) -> list[str]:

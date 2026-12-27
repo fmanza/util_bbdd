@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import re
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from typing import Any
 
@@ -33,6 +33,7 @@ from ..model import (
     IdentityMeta,
     IndexMeta,
     Kind,
+    ObjectCountMeta,
     PrimaryKeyMeta,
     RoutineKey,
     RoutineMeta,
@@ -41,7 +42,9 @@ from ..model import (
     UniqueMeta,
     ViewMeta,
 )
-from ._show_create import unescape_expression
+from ._grants import SETTINGS_SQL, parse_grants, read_settings
+from ._show_create import fk_rules_from_ddl, unescape_expression
+from .common import show_create_table_sql
 
 _EXACT = frozenset({"decimal", "numeric"})
 #: DATA_TYPE numéricos: sus defaults literales van sin comillas en MySQL y en MariaDB.
@@ -406,6 +409,51 @@ class MariaDBCatalog(SchemaObjectsParser):
 
     def parse(self, kind: Kind, rows: Sequence[Any], schema: str) -> tuple[Any, ...]:
         return tuple(getattr(self, f"_parse_{kind.value}")(rows, schema))
+
+    # ── lo que information_schema calla por falta de permisos (10.8.0) ───────
+    def completion(self, kind: Kind, items: Sequence[Any], results: Sequence[Any], schema: str) -> dict[str, str]:
+        """``SHOW CREATE TABLE`` de las tablas con FK sin acciones; ``SHOW GRANTS`` si se cuentan triggers y eventos.
+
+        MariaDB no enseña ``REFERENTIAL_CONSTRAINTS`` a quien solo tiene ``SELECT``, pero sí la sentencia de la tabla.
+        """
+        if kind is Kind.OBJECT_COUNTS:
+            return {"grants": "SHOW GRANTS", "settings": SETTINGS_SQL}
+        if kind is not Kind.FOREIGN_KEYS:
+            return {}
+        known = {(str(r[0]), str(r[1])) for r in results[1]}
+        tables = dict.fromkeys(fk.table for fk in items if (fk.table, fk.name) not in known)
+        return {table: show_create_table_sql(schema, table) for table in tables}
+
+    def complete(
+        self, kind: Kind, items: Sequence[Any], answers: Mapping[str, Sequence[Sequence[Any]]], schema: str
+    ) -> tuple[Any, ...]:
+        """``items`` con las acciones de las FK o con ``None`` en los recuentos que el usuario no puede ver."""
+        if kind is Kind.OBJECT_COUNTS:
+            return self._visible_counts(items, answers, schema)
+        rules = {table: fk_rules_from_ddl(rows[0][1]) if rows else {} for table, rows in answers.items()}
+        return tuple(
+            replace(fk, on_delete=found[0], on_update=found[1])
+            if (found := rules.get(fk.table, {}).get(fk.name)) is not None
+            else fk
+            for fk in items
+        )
+
+    @staticmethod
+    def _visible_counts(
+        items: Sequence[ObjectCountMeta], answers: Mapping[str, Sequence[Sequence[Any]]], schema: str
+    ) -> tuple[ObjectCountMeta, ...]:
+        """Sin el privilegio sobre todo el schema, el número de triggers o de eventos no se sabe."""
+        wildcards, ignore_case = read_settings(answers.get("settings", ()))
+        grants = parse_grants(
+            (str(row[0]) for row in answers.get("grants", ())), schema, wildcards=wildcards, ignore_case=ignore_case
+        )
+        needed = {"TRIGGERS": "TRIGGER", "EVENTS": "EVENT"}
+        return tuple(
+            replace(item, count=None)
+            if item.code in needed and not grants.sees(frozenset({"ALL PRIVILEGES", needed[item.code]}))
+            else item
+            for item in items
+        )
 
     # ── parseo por tipo ──────────────────────────────────────────────────────
     @staticmethod

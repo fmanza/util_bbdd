@@ -13,6 +13,11 @@ def quote_mariadb_identifier(identifier: str) -> str:
     return f"`{escaped}`"
 
 
+def show_create_table_sql(schema: str, table: str) -> str:
+    """``SHOW CREATE TABLE`` de ``schema.table``."""
+    return f"SHOW CREATE TABLE {quote_mariadb_identifier(schema)}.{quote_mariadb_identifier(table)}"
+
+
 def format_mariadb_default(default_value: Any) -> str:
     """Renderiza DEFAULT MariaDB preservando expresiones conocidas."""
     raw = str(default_value)
