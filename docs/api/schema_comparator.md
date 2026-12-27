@@ -47,7 +47,7 @@ flowchart TD
 | `ColumnDiff` | `column_name`, `attribute`, `source_value`, `target_value` |
 | `IndexDiff` | `index_name`, `table_name`, `status`, `source_columns`, `target_columns`, `source_unique`, `target_unique`; desde 9.8.0, `*_descending`, `*_definition`, `*_engine_specific` y las propiedades `source_text` / `target_text` |
 | `ViewDiff` | `view_name`, `status`, `source_definition`, `target_definition` |
-| `RoutineDiff` | `routine_name`, `routine_type`, `status`, `source_definition`, `target_definition` |
+| `RoutineDiff` | `routine_name`, `routine_type`, `status`, `source_definition`, `target_definition`, `overload_arguments` (11.0.2); propiedad `base_name` |
 | `ForeignKeyDiff` / `CommentDiff` | Diferencias de FK (con `*_on_delete` y `*_on_update` desde 9.8.0, y `*_referred_schema` desde 10.7.0) y de comentarios dentro de `TableDiff` |
 | `ConstraintDiff` (9.8.0) | `constraint_name`, `constraint_type` (`"CHECK"` o `"PRIMARY KEY"`), `status`, `source_definition`, `target_definition`, `column_name` |
 | `ColumnDefinition` (9.8.0) | Definición completa de una columna en el destino; `TableDiff.target_columns` lleva las de las columnas con diferencias |
@@ -104,7 +104,8 @@ flowchart TD
   (desde 9.8.0 tienen que coincidir la tabla y las columnas, también en `_fkey` y `_ibfk_N`). MySQL/MariaDB nombran el índice como su
   columna, así que no se reconoce como generado.
 - Las sobrecargas de PostgreSQL se emparejan por firma (tipos de los argumentos); `routine_name` lleva la firma solo
-  si hay sobrecargas en ese lado.
+  si hay sobrecargas en ese lado. En ese caso `overload_arguments` lleva los argumentos y `base_name` el nombre solo
+  (11.0.2); si es `None`, `routine_name` es el nombre entero, aunque tenga paréntesis.
 - Definiciones de vistas y routines: las del catálogo, leídas con una consulta por lado y tipo de objeto
   (`metadata.reflection.view_definitions` / `schema_routines`, ADR-003). En MySQL/MariaDB son el `SELECT` de la vista
   (`VIEW_DEFINITION`) y el `CREATE` reconstruido de la routine, sin `DEFINER`; en SQL Server y SQLite, la sentencia

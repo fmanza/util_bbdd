@@ -1162,6 +1162,7 @@ class SchemaComparator:
                     routine_type=cast(_RoutineType, source_routine.get("type", "PROCEDURE")),
                     status="added",
                     source_definition=source_routine.get("definition", ""),
+                    overload_arguments=source_routine.get("overload_arguments"),
                 ),
             )
 
@@ -1173,6 +1174,7 @@ class SchemaComparator:
                     routine_type=cast(_RoutineType, target_routine.get("type", "PROCEDURE")),
                     status="removed",
                     target_definition=target_routine.get("definition", ""),
+                    overload_arguments=target_routine.get("overload_arguments"),
                 ),
             )
 
@@ -1190,6 +1192,7 @@ class SchemaComparator:
                         status="modified",
                         source_definition=s_r.get("definition", ""),
                         target_definition=t_r.get("definition", ""),
+                        overload_arguments=s_r.get("overload_arguments"),
                     ),
                 )
 
@@ -1265,7 +1268,8 @@ class SchemaComparator:
             SchemaComparator._ROUTINE_FETCHERS["midialecto"] = mi_fetcher  # (inspector, schema) -> list[dict]
 
         En PostgreSQL cada routine lleva ``signature`` = ``nombre(argumentos)``, que el comparador usa para emparejar
-        sobrecargas aunque solo un lado las tenga; ``name`` incluye los argumentos solo si hay sobrecargas en ese lado.
+        sobrecargas aunque solo un lado las tenga; ``name`` incluye los argumentos solo si hay sobrecargas en ese lado, y
+        entonces van también aparte, en ``overload_arguments``: el nombre puede llevar paréntesis (11.0.2).
         """
         # inspector.engine es canónico en SA 2.x (el proyecto exige sqlalchemy>=2.0)
         engine: Any | None = getattr(inspector, "engine", None)
@@ -1284,12 +1288,14 @@ class SchemaComparator:
         result: list[dict[str, str]] = []
         for r in routines:
             signature = f"{r.name}({r.signature})"
+            overloaded = overloads[r.name] > 1
             result.append(
                 {
-                    "name": signature if overloads[r.name] > 1 else r.name,
+                    "name": signature if overloaded else r.name,
                     "type": r.routine_type,
                     "definition": r.definition or "",
                     "signature": signature,
+                    **({"overload_arguments": r.signature} if overloaded else {}),
                 }
             )
         return result

@@ -215,12 +215,13 @@ class DefinitionSql:
         new = [rd for rd in routine_diffs if rd.status == "added" and rd.routine_type == "FUNCTION"]
         if not new:
             return []
-        # En PostgreSQL, ``f(integer)`` si hay sobrecargas: una llamada a ``f`` puede ser a cualquiera de ellas
-        names = [rd.routine_name.partition("(")[0].lower() for rd in new]
+        # Una llamada a ``f`` puede ser a cualquiera de sus sobrecargas. Lo anterior al paréntesis, por los diffs guardados
+        # antes de la 11.0.2 (``f(integer)`` sin los argumentos aparte): aquí solo decide el orden
+        names = [{rd.base_name.lower(), rd.base_name.partition("(")[0].lower()} for rd in new]
 
         def used(sql: str, engine: str) -> Iterator[int]:
             calls = _calls(sql, engine)
-            return iter([i for i, name in enumerate(names) if name in calls])
+            return iter([i for i, own in enumerate(names) if own & calls])
 
         found: list[RoutineDiff] = []
         visited: set[int] = set()
@@ -243,7 +244,7 @@ class DefinitionSql:
         rtype: Literal["PROCEDURE", "FUNCTION"] = rd.routine_type  # "PROCEDURE" | "FUNCTION"
 
         if rd.status == "removed":
-            return [drop_tpl.format(rtype=rtype, name=self._sql.quote_routine(rd.routine_name)), ""]
+            return [drop_tpl.format(rtype=rtype, name=self._sql.quote_routine(rd)), ""]
 
         if rd.status == "added" and not rd.source_definition:
             return [
@@ -263,5 +264,5 @@ class DefinitionSql:
         # requieren DROP previo para evitar error si la rutina ya existe en destino.
         lines: list[str] = []
         if rd.status == "modified" and self._sql.dialect in ("mariadb", "mysql", "sqlserver", "generic"):
-            lines.append(drop_tpl.format(rtype=rtype, name=self._sql.quote_routine(rd.routine_name)))
+            lines.append(drop_tpl.format(rtype=rtype, name=self._sql.quote_routine(rd)))
         return [*lines, *self._sql.routine_statement(definition), ""]
