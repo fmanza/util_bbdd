@@ -7,12 +7,12 @@ El detalle exhaustivo de cada cambio vive en el
 [Keep a Changelog](https://keepachangelog.com/) + [SemVer](https://semver.org/)); esta página
 es la vista panorámica.
 
-> **Versión vigente: v10.7.0.** API pública estable bajo SemVer: la raíz `util_bbdd` (13 puntos de entrada) y sus
+> **Versión vigente: v10.8.0.** API pública estable bajo SemVer: la raíz `util_bbdd` (13 puntos de entrada) y sus
 > submódulos públicos solo cambian de forma incompatible en una versión MAJOR. Las series `0.x` eran pre-estables.
 
 ## En curso (`develop`)
 
-Tras v10.7.0, sin trabajo en curso. Lo que se añada a `develop` antes del próximo tag aparecerá en el
+Tras v10.8.0, sin trabajo en curso. Lo que se añada a `develop` antes del próximo tag aparecerá en el
 [CHANGELOG](https://github.com/fmanza/util_bbdd/blob/main/CHANGELOG.md).
 
 ### Limitaciones conocidas de los drivers
@@ -27,10 +27,11 @@ en el driver. Decisiones en [ADR-005](adr/ADR-005-conexiones-multimotor.md).
 
 ## Entregado
 
-### Serie 2.0 – 10.7.0 — Huecos de util_bbdd_web, documentación Markdown y conexiones normalizadas
+### Serie 2.0 – 10.8.0 — Huecos de util_bbdd_web, documentación Markdown y conexiones normalizadas
 
 | Versiones | Fechas | Hito |
 |---|---|---|
+| `v10.8.0` | 2026-12-27 | **MINOR 10.8.0**: lectura del catálogo, parámetros con nombre, cargas y volcados que fallan a medias, script de `comparar` con otras mayúsculas, y tablas y vistas de `migrate` que fallaban o daban otros datos |
 | `v10.7.0` | 2026-12-27 | **MINOR 10.7.0**: `comparar` compara y escribe bien los textos, schemas y claves en su script SQL, `migrate` no crea vistas que den otros datos sin avisar, y `bulk` y `dump` distinguen en Oracle las columnas que solo difieren en mayúsculas |
 | `v10.6.0` | 2026-12-26 | **MINOR 10.6.0**: datos que `dump` y `bulk` perdían o cambiaban sin avisar, y managers y pool: apertura y cierre simultáneos y `read_only` que ya no deshace cambios sin confirmar |
 | `v10.5.0` | 2026-12-25 | **MINOR 10.5.0**: `comparar` ya no da por eliminado, ni borra en el script, lo que el usuario no tiene permiso para ver |

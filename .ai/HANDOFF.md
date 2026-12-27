@@ -8,8 +8,8 @@ Estado de los dos proyectos al traspasarlos y qué queda pendiente. Detalle de c
 | | util_bbdd (librería) | util_bbdd_web (web) |
 |---|---|---|
 | Ruta local | `c:\Desarrollo\python\libs\util_bbdd` | `c:\Desarrollo\python\libs\util_bbdd_web` |
-| Última versión | **10.7.0** (2026-12-27): tag `v10.7.0`; release de GitHub con wheel, `.sha256` y ZIP de documentación | **3.18.6** (2026-12-25): tag `v3.18.6`; fija util_bbdd 10.1.0 |
-| Ramas | `main` y `develop` = 10.7.0 | `main` y `develop` = 3.18.6 |
+| Última versión | **10.8.0** (2026-12-27): tag `v10.8.0`; release de GitHub con wheel, `.sha256` y ZIP de documentación | **3.18.11** (2026-12-27): tag `v3.18.11`; fija util_bbdd 10.7.0 |
+| Ramas | `main` y `develop` = 10.8.0 | `main` y `develop` = 3.18.11 |
 | Trabajo a medias | Ninguno | Ninguno |
 
 **Despliegue local de la web** (equipo con el puerto 8080): 3.18.2 con `docker-compose.yml` del propio repositorio (`UBW_TAG=3.18.2` en `.env`,
@@ -41,8 +41,8 @@ hay que restaurar esa copia con la imagen 3.5.0; cambiar `UBW_TAG` no basta.
 | # | Qué | Repositorio | Estado | Dónde |
 |---|---|---|---|---|
 | 1 | Etiquetas antiguas: `v0.35.3`, `v1.2.0`, `v2.0.0` y `v2.1.0` solo están en local (sus commits sí están en `develop`) | librería | Decidido el 2026-12-24: se quedan en local, sin publicar. Subirlas de una en una crearía releases. La `v0.18.1` local ya coincide con la de GitHub (`3468c104`) | — |
-| 2 | Subir la web a la librería 10.2.0: probarla y revisar los cambios de comportamiento (TLS, `read_only`, `rollback` del pool de SQL Server) | web | Previsto | `CHANGELOG.md`, sección 10.2.0 |
-| 3 | Subir la web a la librería 10.3.0 y retirar sus comprobaciones propias de G106 a G108 | web | Después de la fila 2 | `.ai/sessions/2026-12-25-huecos-web-g106-g108/TRACEABILITY.md` |
+| 2 | Subir la web a la librería 10.8.0 y mostrar los índices que un volcado no reconstruye | web | En preparación | `CHANGELOG.md`, sección 10.8.0 |
+| 3 | Retirar las comprobaciones propias de G106 a G108 | web | Sin empezar | `.ai/sessions/2026-12-25-huecos-web-g106-g108/TRACEABILITY.md` |
 
 **Límite conocido, sin trabajo previsto**: en Oracle RAC, si origen y destino entran por nodos distintos, la protección
 del volcado sobre la misma tabla (`dump/_same_server.py`) no actuaría. Deducido del código, sin probar. El responsable
@@ -54,6 +54,8 @@ DDL, documentación y comparación en Oracle 11 con la imagen `gvenzl/oracle-xe:
 
 **Cerrados desde el traspaso anterior**:
 
+- Catálogo, ejecutores y managers, cargas y volcados que fallan a medias, `comparar`, grafos, documentación, y tablas y vistas de `migrate`:
+  librería 10.8.0 (PR #83 a #88).
 - Script y comparación, vistas y claves de `migrate`, y columnas de Oracle que solo difieren en mayúsculas: librería 10.7.0.
   `.ai/sessions/2026-12-25-plan-script-comparar/`, `.ai/sessions/2026-12-25-plan-vistas-fk-migrate/` y
   `.ai/sessions/2026-12-26-columnas-mayusculas-oracle/`.

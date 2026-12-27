@@ -5,7 +5,11 @@ Todos los cambios notables en este proyecto se documentan en este archivo.
 El formato está basado en [Keep a Changelog](https://keepachangelog.com/),
 y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [10.8.0] - 2026-12-27
+
+MINOR. Corrige fallos en la lectura del catálogo, las consultas con parámetros, `bulk`, `dump`, `comparar`, la
+documentación, los grafos y `migrate`. **Si has migrado vistas con una versión anterior, compáralas con el origen**: algunas funciones, textos
+y booleanos daban otros datos sin avisar. Sin cambios incompatibles en la API.
 
 ### Cambios de comportamiento
 
@@ -35,7 +39,6 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 - **`TableDumpResult.skipped_columns`** incluye las columnas que omiten `unsupported_columns="skip"` y `bfile_mode="skip"`, y el informe Excel lo dice.
 - **Carga paralela con `disable_constraints`**: si alguna constraint no se puede reactivar, se lanza `ParallelLoadError`, con el resultado en
   `result` y el error del motor en `__cause__`. Antes salía el error del motor, sin el resultado ni la auditoría.
-
 - **`comparar`, nombres que solo cambian en mayúsculas**: cada objeto se compara con el de su mismo nombre exacto, y solo si no lo hay, con el
   que cambia en mayúsculas. Si no se sabe cuál es, no se compara y sale una nota `NAME_CASE_COLLISION`, también en columnas, índices,
   claves, vistas y rutinas. Antes se perdía uno sin decirlo.
