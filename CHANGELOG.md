@@ -45,6 +45,8 @@ los certificados TLS que no se usarían dan error, la huella de `dump` cubre las
 
 - SQL Server con pool, `pyodbc` y `mssql_python`: si se corta la conexión en una consulta con `read_only=True`, el pool abre otra en la llamada
   siguiente. Antes seguían fallando.
+- `dump` hacia MariaDB y MySQL: una conexión del mismo Engine que otro hilo sacaba durante el volcado y devolvía después se quedaba con
+  `FOREIGN_KEY_CHECKS = 0` y aceptaba filas huérfanas. Ahora vuelve a comprobar las claves al devolverla.
 
 ## [10.8.0] - 2026-12-27
 

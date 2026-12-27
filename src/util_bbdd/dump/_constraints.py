@@ -47,6 +47,8 @@ _JOURNALED_DIALECTS = frozenset({"mssql", "oracle", "postgresql"})
 JOURNAL_FILENAME = "constraints_journal.json"
 #: ``info`` de una conexión de SQLite con las FK apagadas: cuántas veces la ha sacado del pool cada volcado.
 _SQLITE_FKS_OFF = "util_bbdd.dump.sqlite_fks_off"
+#: ``info`` de una conexión de MariaDB o MySQL que ha salido del pool con ``FOREIGN_KEY_CHECKS = 0``.
+_MARIADB_FKS_OFF = "util_bbdd.dump.mariadb_fks_off"
 
 
 def _sqlite_checkin(dbapi_conn: Any, record: Any) -> None:
@@ -117,9 +119,8 @@ class ConstraintManager:
         self._nocheck_tables: list[str] = []
         #: Lo que ya no estaba en su estado normal antes de desactivar: tabla → [(nombre, estado)] (D-5, 9.6.0).
         self._previous: dict[str, list[tuple[str, str]]] = {}
-        # MariaDB: listeners checkout/checkin almacenados para poder eliminarlos
+        # MariaDB y MySQL: listener ``checkout``; ``None`` si no se ha puesto
         self._mariadb_checkout: Callable[..., None] | None = None
-        self._mariadb_checkin: Callable[..., None] | None = None
         # SQLite: listener ``checkout``; ``None`` si no se ha puesto
         self._sqlite_owner = object()  # identifica este volcado en ``info``; un ``id()`` se podría repetir
         self._sqlite_checkout: Callable[..., None] | None = None
@@ -366,31 +367,36 @@ class ConstraintManager:
         finally:
             cursor.close()
 
+    @staticmethod
+    def _mariadb_checkin(dbapi_conn: Any, record: Any) -> None:
+        """Listener ``checkin``: vuelve a activar las FK de una conexión que salió del pool con ellas apagadas."""
+        if record.info.pop(_MARIADB_FKS_OFF, False):
+            ConstraintManager._exec_session_var(dbapi_conn, "SET SESSION FOREIGN_KEY_CHECKS = 1")
+
     def _disable_mariadb(self) -> None:
-        # Aplicar FK=0 en cada checkout del pool (cubre también conexiones ya creadas,
-        # sin necesidad de reciclar el pool con dispose()) y restaurar FK=1 en cada
-        # checkin, para no dejar conexiones con FK desactivado al devolverlas al pool.
-        # A diferencia de dispose(), no cierra conexiones activas, por lo que es seguro
-        # con un engine compartido entre hilos (paralelización del volcado).
-        def _fk_off(dbapi_conn: Any, _rec: Any, _proxy: Any) -> None:
+        """Apaga las FK de cada conexión al salir del pool y las enciende al volver.
+
+        Vale también para las conexiones ya creadas y, a diferencia de ``dispose()``, no cierra las que estén en uso.
+        """
+
+        def _fk_off(dbapi_conn: Any, record: Any, _proxy: Any) -> None:
+            record.info[_MARIADB_FKS_OFF] = True
             self._exec_session_var(dbapi_conn, "SET SESSION FOREIGN_KEY_CHECKS = 0")
 
-        def _fk_on(dbapi_conn: Any, _rec: Any) -> None:
-            self._exec_session_var(dbapi_conn, "SET SESSION FOREIGN_KEY_CHECKS = 1")
-
         self._mariadb_checkout = _fk_off
-        self._mariadb_checkin = _fk_on
+        if not event.contains(self._engine, "checkin", self._mariadb_checkin):
+            event.listen(self._engine, "checkin", self._mariadb_checkin)
         event.listen(self._engine, "checkout", _fk_off)
-        event.listen(self._engine, "checkin", _fk_on)
 
     def _enable_mariadb(self) -> list[ConstraintResult]:
+        """Deja de apagarlas y comprueba las tablas volcadas.
+
+        El listener de devolución se queda, uno por Engine: otro hilo puede tener una conexión que salió durante el volcado.
+        """
         if self._mariadb_checkout is None:
             return []
         event.remove(self._engine, "checkout", self._mariadb_checkout)
-        if self._mariadb_checkin is not None:
-            event.remove(self._engine, "checkin", self._mariadb_checkin)
         self._mariadb_checkout = None
-        self._mariadb_checkin = None
         if self._validate_fks_after:
             return self._validate_fks_mariadb()
         # MariaDB no valida integridad retroactiva al reactivar FK checks
