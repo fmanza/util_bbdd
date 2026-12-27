@@ -91,7 +91,7 @@ with SyncDatabaseManager('sqlite', {'database': ':memory:'}) as m:
 | PostgreSQL o SQL Server async: la conexión falla a los 10 o 20 s (10.2.0) | El pool conecta con `connect_timeout`; antes, con `pool_timeout` (30 s) | Subir `connect_timeout` |
 | MySQL o MariaDB async: `El servidor no ha completado la conexión en N s (connect_timeout)` | El servidor, o un proxy, acepta la conexión y no contesta a tiempo; antes la espera no tenía límite | Comprobar el servidor o el proxy; si solo es lento, subir `connect_timeout` |
 | Contraseña incorrecta desde 10.2.0 | Se guardó con espacios al principio o al final, que ya no se quitan | Corregir la contraseña guardada |
-| Aviso de `tls_ca`, `tls_cert` o `tls_key` en el log (10.2.0) | El `tls_mode` no usa ese fichero o no valida el servidor | Indicar `verify-ca` o `verify-full` (ver [Guía: Conexión § TLS](connection_guide.md#tls-tls_mode)) |
+| `CONNECTION_TLS_FILES_UNUSED` (11.0.0; antes, un aviso en el log) | El `tls_mode` no usa ese fichero o no valida el servidor | Indicar `verify-ca` o `verify-full` (ver [Guía: Conexión § TLS](connection_guide.md#tls-tls_mode)) |
 | `CONNECTION_PARAM_RENAMED` / `CONNECTION_PARAM_REMOVED` | `conn_params` con nombres de 7.x | `migrate_conn_params` (ver [Migración a la API 8.0](api_8_0_migration.md)) |
 | `CONNECTION_PARAM_UNKNOWN` | Desde 8.0.0 un parámetro que el motor no tiene (una errata, o `encoding_errors` en MariaDB) se rechaza en lugar de descartarse; el mensaje lista los válidos | Corregir el nombre; la lista completa la da `get_connection_spec(db_type)` |
 | `CONNECTION_PARAMS_ONE_OF` (Oracle) | Ninguno o más de uno de `dsn`, `service_name` y `sid` | Dejar exactamente uno |

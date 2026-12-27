@@ -83,9 +83,16 @@ class AsyncSQLAlchemyEngineFactory:
 
         Raises:
             ConnectionError: Si se pide ``oracle_client_mode='thick'`` (Oracle async solo funciona en modo thin).
+            InvalidArgumentError: ``CONNECTION_TLS_FILES_UNUSED`` si ``conn_params`` indica un fichero TLS que su
+                ``tls_mode`` no usa (11.0.0).
         """
         normalized_type: str = db_type.lower().strip()
         AsyncSQLAlchemyEngineFactory.logger.debug(f"🔧 Creando AsyncEngine de SQLAlchemy para {normalized_type}")
+
+        # Fuera del ``try``, que lo convertiría en ``ConnectionError`` y perdería el código.
+        from ..connection._tls import reject_unused_tls_files
+
+        reject_unused_tls_files(normalized_type, conn_params)
 
         # Para Oracle: validar que no se intente usar thick mode con async
         from ..connection.oracle._thick_mode import reject_async_thick_mode

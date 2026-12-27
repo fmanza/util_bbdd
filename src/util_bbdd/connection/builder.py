@@ -7,6 +7,7 @@ from typing import Any
 
 from util_bbdd._core.exceptions import InvalidArgumentError
 
+from ._tls import reject_unused_tls_files
 from .config import (
     HSQLDBConnectionConfig,
     MariaDBConnectionConfig,
@@ -45,7 +46,8 @@ def build_conn_params(db_type: str, **kwargs: Any) -> dict[str, Any]:
     Raises:
         ValueError: Si el tipo de base no es soportado o ``kwargs`` no pasa
             :meth:`~util_bbdd.connection.ConnectionSpec.validate` (8.0.0: un parámetro que el motor no tiene ya no se
-            descarta en silencio, se rechaza con ``CONNECTION_PARAM_UNKNOWN``).
+            descarta en silencio, se rechaza con ``CONNECTION_PARAM_UNKNOWN``), o si indica un fichero TLS que su
+            ``tls_mode`` no usa (11.0.0, ``CONNECTION_TLS_FILES_UNUSED``).
     """
     builders: dict[str, Callable[[dict[str, Any], str], dict[str, Any]]] = {
         "mariadb": _build_mariadb_params,
@@ -68,6 +70,7 @@ def build_conn_params(db_type: str, **kwargs: Any) -> dict[str, Any]:
         )
 
     get_connection_spec(normalized_type).check(kwargs)
+    reject_unused_tls_files(normalized_type, kwargs)
     conn_params = builder(kwargs, normalized_type)
     return _with_declared_optionals(normalized_type, conn_params, kwargs)
 

@@ -191,6 +191,7 @@ Detalles comunes (10.2.0):
 | `InvalidArgumentError` con `code="CONNECTION_PARAM_RENAMED"` | Nombre de parámetro de 7.x (`sslmode`, `sql_server_driver`, `encryption`…) | Usar el nombre que indica `replacement` o pasar el diccionario por `migrate_conn_params` |
 | `InvalidArgumentError` con `code="CONNECTION_PARAMS_ONE_OF"` (Oracle) | Falta el identificador de servicio | Añadir `dsn`, `service_name` o `sid` |
 | `InvalidArgumentError` con `code="CONNECTION_TLS_MODE_UNSUPPORTED"` | El driver no cumple ese `tls_mode` (p. ej. `verify-full` con MariaDB sync o pymssql) | Elegir uno de los modos de `supported` (ver [TLS](#tls-tls_mode)) |
+| `InvalidArgumentError` con `code="CONNECTION_TLS_FILES_UNUSED"` (11.0.0) | Se indica un certificado que el `tls_mode` no usa | Pedir `verify-ca` o `verify-full`, o quitar el certificado (ver [TLS](#tls-tls_mode)) |
 | Error async con HSQLDB | HSQLDB no soporta async | Usar `SyncDatabaseManager` (HSQLDB es solo síncrono) |
 | `Server has gone away` (MariaDB/MySQL) | Conexión caducada en cargas largas | Obtener el engine con `get_sqlalchemy_engine()` (incluye `pool_pre_ping`) |
 | El `schema` PostgreSQL parece ignorado | `schema` no es un parámetro libpq | La librería lo traduce a `options=-c search_path=<schema>` automáticamente |
@@ -228,15 +229,19 @@ oracle = {"host": "ora.example", "port": 2484, "service_name": "VENTAS", "user":
 
 Las rutas de `tls_ca`, `tls_cert` y `tls_key` pueden ser relativas al directorio de trabajo.
 
-**Indicar `tls_ca` no basta para validar el servidor**: hace falta un `tls_mode` que la use. Si no, desde 10.2.0 hay un
-aviso en el log y en el [asesor de motor](performance_readiness_guide.md) (comprobación `tls_files`); en la próxima
-versión MAJOR será un error. Avisa de tres casos:
+**Indicar `tls_ca` no basta para validar el servidor**: hace falta un `tls_mode` que la use. Si no, desde 11.0.0 la
+librería da `InvalidArgumentError` con `code="CONNECTION_TLS_FILES_UNUSED"` antes de conectar. El error cita en `files`
+todos los ficheros afectados y salta igual en `build_conn_params()`, los managers y los Engine. Entre 10.2.0 y 11.0.0 era
+un aviso en el log; el [asesor de motor](performance_readiness_guide.md) lo sigue explicando (comprobación `tls_files`).
+Son tres casos:
 
-| Caso | Qué pasa |
-|---|---|
-| Certificados con `disable`, que es el valor por defecto en MariaDB y Oracle, o con `prefer` en MySQL | No se usan. La conexión puede ir sin cifrar |
-| `tls_ca` con `require` en MySQL y MariaDB, o con `prefer` en PostgreSQL | El servidor puede no ser el que dice ser. En PostgreSQL sync, si la validación falla, la conexión sigue **sin cifrar** |
-| `tls_key` sin `tls_cert` | La clave no se usa |
+| Caso | Por qué se rechaza | Solución |
+|---|---|---|
+| Certificados con `disable`, que es el valor por defecto en MariaDB y Oracle, o con `prefer` en MySQL | No se usarían. La conexión podría ir sin cifrar | `verify-ca` o `verify-full`, según el driver, o quitar los certificados |
+| `tls_ca` con `require` en MySQL y MariaDB, o con `prefer` en PostgreSQL | El servidor podría no ser el que dice ser | Lo mismo. En PostgreSQL vale también `require`, que valida la CA |
+| `tls_key` sin `tls_cert` | La clave no se usaría | Indicar `tls_cert` o quitar `tls_key` |
+
+`tls_cert` y `tls_key` con `require` se aceptan: identifican al cliente, no al servidor.
 
 ### Contraseñas en logs y errores
 

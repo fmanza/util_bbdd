@@ -75,11 +75,18 @@ class SQLAlchemyEngineFactory:
         Raises:
             ImportError: Si SQLAlchemy no está instalado
             ConnectionError: Si hay error creando la Engine
+            InvalidArgumentError: ``CONNECTION_TLS_FILES_UNUSED`` si ``conn_params`` indica un fichero TLS que su
+                ``tls_mode`` no usa (11.0.0)
 
         Note:
             oracle_client_mode: Si es ``thick`` para Oracle, inicializa el cliente en modo thick antes del Engine.
         """
         SQLAlchemyEngineFactory.logger.debug(f"🔧 Creando Engine de SQLAlchemy para {db_type}")
+
+        # Fuera del ``try``, que lo convertiría en ``ConnectionError`` y perdería el código.
+        from ..connection._tls import reject_unused_tls_files
+
+        reject_unused_tls_files(db_type, conn_params)
 
         # Para Oracle: inicializar thick mode ANTES de crear el Engine si está activo
         from ..connection.oracle._thick_mode import init_oracle_thick_mode, wants_thick_mode

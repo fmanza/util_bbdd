@@ -61,13 +61,12 @@ class TestMySQLConnectionConfig:
         [("require", False, False), ("verify-ca", True, False), ("verify-full", True, True)],
     )
     def test_tls_mode_maps_to_pymysql_flags(self, tls_mode: str, verify_cert: bool, verify_identity: bool) -> None:
-        kwargs = MySQLConnectionConfig.from_params(
-            {**BASE, "tls_mode": tls_mode, "tls_ca": "/ca.pem"}
-        ).to_driver_kwargs()
+        ca = {} if tls_mode == "require" else {"tls_ca": "/ca.pem"}  # 11.0.0: ``require`` con CA se rechaza
+        kwargs = MySQLConnectionConfig.from_params({**BASE, "tls_mode": tls_mode, **ca}).to_driver_kwargs()
         assert (kwargs["ssl_verify_cert"], kwargs["ssl_verify_identity"]) == (verify_cert, verify_identity)
 
     def test_prefer_is_the_default_and_leaves_pymysql_preferred_mode(self) -> None:
-        kwargs = MySQLConnectionConfig.from_params({**BASE, "tls_ca": "/ca.pem"}).to_driver_kwargs()
+        kwargs = MySQLConnectionConfig.from_params(BASE).to_driver_kwargs()
         assert not any(key.startswith("ssl") for key in kwargs)
 
     def test_disable_turns_off_pymysql_preferred_tls(self) -> None:

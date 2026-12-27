@@ -25,7 +25,7 @@ import pytest
 from sqlalchemy.engine import make_url
 
 from util_bbdd import AsyncDatabaseManager, SyncDatabaseManager
-from util_bbdd._core.exceptions import DatabaseException
+from util_bbdd._core.exceptions import DatabaseException, InvalidArgumentError
 
 URL_ENV = "UTIL_BBDD_TEST_MARIADB_URL"
 CA = Path(__file__).resolve().parents[2] / "build" / "bench_tls" / "ca.pem"
@@ -124,10 +124,12 @@ def test_async_verify_full_with_own_ca() -> None:
     assert cipher.startswith("TLS")
 
 
-def test_require_encrypts_with_a_foreign_ca() -> None:
-    """``require`` cifra sin validar: una CA ajena no impide conectar (8.0.0)."""
-    certifi = pytest.importorskip("certifi")
-    assert _sync_cipher(_params(tls_mode="require", tls_ca=certifi.where()), use_pool=False).startswith("TLS")
+def test_require_encrypts_without_validating() -> None:
+    """``require`` cifra sin validar (8.0.0); con una CA, que no usaría, se rechaza antes de conectar (11.0.0)."""
+    assert _sync_cipher(_params(tls_mode="require"), use_pool=False).startswith("TLS")
+    with pytest.raises(InvalidArgumentError) as error:
+        _sync_cipher(_params(tls_mode="require", tls_ca=str(CA)), use_pool=False)
+    assert error.value.code == "CONNECTION_TLS_FILES_UNUSED"
 
 
 def test_async_verify_full_without_ca_checks_the_host_name(monkeypatch: pytest.MonkeyPatch) -> None:

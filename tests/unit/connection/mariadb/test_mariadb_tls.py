@@ -30,12 +30,12 @@ def _kwargs(**extra: Any) -> dict[str, Any]:
 
 def test_without_tls_options_driver_kwargs_are_unchanged() -> None:
     assert TLS_KEYS.isdisjoint(_kwargs())
-    assert TLS_KEYS.isdisjoint(_kwargs(tls_mode="disable", tls_ca="ca.pem"))
+    assert TLS_KEYS.isdisjoint(_kwargs(tls_mode="disable"))
 
 
 def test_require_encrypts_without_verification() -> None:
-    kwargs = _kwargs(tls_mode="require", tls_ca="ca.pem")
-    assert (kwargs["ssl"], kwargs["ssl_verify_cert"], kwargs["ssl_ca"]) == (True, False, "ca.pem")
+    kwargs = _kwargs(tls_mode="require")
+    assert (kwargs["ssl"], kwargs["ssl_verify_cert"]) == (True, False)
     assert "ssl_verify_identity" not in kwargs
 
 
