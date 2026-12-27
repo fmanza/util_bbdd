@@ -134,3 +134,11 @@ def test_no_query_reads_a_definition_that_may_be_null() -> None:
         reads = re.findall(r"(\w+\()?\b\w+\.(?:filter_)?definition\b(, N'<expresión>')?", sql)
         assert reads
         assert set(reads) == {("ISNULL(", ", N'<expresión>'")}, sql
+
+
+@pytest.mark.parametrize("method", ["XML", "SPATIAL"])
+def test_xml_and_spatial_indexes_keep_their_column_without_a_position(method: str) -> None:
+    """Su columna lleva ``key_ordinal`` 0, como la de partición que añade el motor a los demás índices."""
+    row = ("t", "ix", False, False, method, None, "doc", 0, False, False)
+    assert [(i.columns, i.method) for i in SS.parse(Kind.INDEXES, [row], "dbo")] == [(("doc",), method)]
+    assert not SS.parse(Kind.INDEXES, [(*row[:4], "NONCLUSTERED", *row[5:])], "dbo")
