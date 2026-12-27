@@ -51,13 +51,36 @@ def target_sql(template: str, *operands: exp.Expr, like: exp.Expr | None = None)
     return node
 
 
+#: Marca de un :func:`target_sql` que es un entero, para conservar el tipo si se vuelven a anotar los tipos.
+_INTEGER_SQL = "util_bbdd_integer_sql"
+
+
+def integer_sql(template: str, *operands: exp.Expr) -> exp.Expr:
+    """:func:`target_sql` que da un entero."""
+    node = target_sql(template, *operands)
+    node.meta[_INTEGER_SQL] = True
+    node.type = exp.DataType.build("INT")
+    return node
+
+
+def is_when(node: exp.Expr) -> bool:
+    """``node`` es un ``WHEN … THEN …`` de un ``CASE``, no un ``IF`` suelto, aunque esté en su ``ELSE``."""
+    return isinstance(node, exp.If) and isinstance(node.parent, exp.Case) and node.arg_key == "ifs"
+
+
+def is_target_sql(node: exp.Expr) -> bool:
+    return isinstance(node, exp.Anonymous) and bool(node.meta.get(_TARGET_SQL))
+
+
 def render_target_sql(tree: exp.Expr, dialect: str) -> exp.Expr:
     """Sustituye cada :func:`target_sql` por su texto en ``dialect``, empezando por los más interiores."""
     for node in reversed(list(tree.find_all(exp.Anonymous))):
         if not node.meta.get(_TARGET_SQL):
             continue
         operands = [item.sql(dialect=dialect, unsupported_level=ErrorLevel.RAISE) for item in node.expressions]
-        node.replace(exp.var(str(node.this).format(*operands)))
+        text = exp.var(str(node.this).format(*operands))
+        text.type = node.type  # sqlglot mira el tipo de los operandos de una división
+        node.replace(text)
     return tree
 
 
@@ -187,6 +210,13 @@ def _decimal_scale(data_type: exp.DataType) -> int | None:
 # ─── Tipos ────────────────────────────────────────────────────────────────────────
 
 
+def source_column_type(type_name: str, length: int | None, precision: int | None) -> str:
+    """Tipo de la columna para reescribir las vistas: añade a ``CHAR`` y ``BIT`` la longitud, que cambia lo que se lee."""
+    size = precision if type_name.upper() == "BIT" else length
+    fixed = type_name.upper() in ("CHAR", "CHARACTER", "NCHAR", "BIT")
+    return f"{type_name}({size})" if fixed and size else type_name
+
+
 def column_type(type_name: str, dialect: str, *, integer: bool = False) -> exp.DataType:
     """Tipo de sqlglot de una columna del origen; ``UNKNOWN`` si no lo conoce.
 
@@ -257,6 +287,11 @@ def annotate(tree: Any, schema: MappingSchema | None, dialect: str) -> Any:
     metadata: dict[Any, Any] = dict(Dialect.get_or_raise(dialect).EXPRESSION_METADATA)
     for cls in (exp.Add, exp.Sub):
         metadata[cls] = {"annotator": _arithmetic_annotator(metadata[cls]["annotator"], dialect)}
+    if dialect == "postgres":
+        metadata[exp.AtTimeZone] = {"annotator": _postgres_zone_annotator}
+    metadata |= {
+        kind: {"annotator": _exact_annotator(metadata.get(kind, {}), dialect)} for kind in (exp.Avg, exp.Div, exp.Round)
+    }
     metadata |= {cls: {"annotator": _number_annotator(dialect)} for cls in _NUMBERS}
     metadata[exp.Anonymous] = {"annotator": _function_annotator(metadata[exp.Anonymous]["annotator"], dialect)}
     if dialect == "oracle":
@@ -380,6 +415,47 @@ def _type_recursive_columns(tree: Any) -> bool:
     return changed
 
 
+def _exact_annotator(spec: Any, dialect: str) -> Any:
+    """``AVG``, ``ROUND`` y ``/`` de números exactos: sqlglot da ``DOUBLE``, y es un decimal.
+
+    ``ROUND`` de un entero da otro entero, salvo en PostgreSQL, y en SQL Server también ``AVG``.
+    """
+
+    def annotator(annotate_with: Any, node: Any) -> Any:
+        if "annotator" in spec:
+            result = spec["annotator"](annotate_with, node)
+        else:
+            result = annotate_with._set_type(node, spec.get("returns", _Type.DOUBLE))
+        value = unparen(node.this)
+        if isinstance(value, exp.Distinct):
+            value = unparen(value.expressions[0])
+        operands = [value, unparen(node.expression)] if isinstance(node, exp.Div) else [value]
+        whole = [is_integer(item) or type_of(item) in exp.DataType.INTEGER_TYPES for item in operands]
+        integer = (
+            isinstance(node, exp.Round) and dialect != "postgres" or isinstance(node, exp.Avg) and dialect == "tsql"
+        )
+        if integer and whole[0]:
+            node.type = exp.DataType.build("BIGINT")
+        elif type_of(node) == _Type.DOUBLE and all(
+            entire or type_of(item) == _Type.DECIMAL or _is_decimal_literal(item)
+            for entire, item in zip(whole, operands, strict=True)
+        ):
+            node.type = exp.DataType.build("DECIMAL")
+        return result
+
+    return annotator
+
+
+def _postgres_zone_annotator(annotate_with: Any, node: Any) -> Any:
+    """``AT TIME ZONE`` quita la zona a una fecha que la tiene y se la pone a la que no."""
+    zoned = is_zoned(unwrap(node.this)) or isinstance(unwrap(node.this), exp.CurrentTimestamp)
+    return annotate_with._set_type(node, _Type.TIMESTAMP if zoned else _Type.TIMESTAMPTZ)
+
+
+def _is_decimal_literal(node: exp.Expr) -> bool:
+    return isinstance(node, exp.Literal) and not node.is_string and "E" not in node.name.upper()
+
+
 def _arithmetic_annotator(default: Any, dialect: str) -> Any:
     def annotator(annotate_with: Any, node: Any) -> Any:
         result = default(annotate_with, node)
@@ -442,7 +518,9 @@ def _function_annotator(default: Any, dialect: str) -> Any:
 
     def annotator(annotate_with: Any, node: Any) -> Any:
         result = default(annotate_with, node)
-        if node.name.upper() in _NUMBER_FUNCTIONS:
+        if node.meta.get(_INTEGER_SQL):
+            node.type = exp.DataType.build("INT")
+        elif node.name.upper() in _NUMBER_FUNCTIONS:
             node.type = exp.DataType.build(_NUMBER_FUNCTIONS[node.name.upper()])
         elif dialect == "oracle" and is_numeric_trunc(node):
             node.type = node.expressions[0].type.copy()
@@ -469,6 +547,9 @@ __all__: list[str] = [
     "is_numeric",
     "is_numeric_trunc",
     "is_oracle_date",
+    "integer_sql",
+    "is_target_sql",
+    "is_when",
     "is_temporal",
     "is_text",
     "is_untyped",

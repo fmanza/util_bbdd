@@ -606,6 +606,7 @@ class MigrationPlanner:
         if self._view_strategy == "passthrough" or not raw_views:
             return list(transformer.transform_views([v for v, keep in zip(raw_views, kept, strict=True) if keep]))
 
+        from .views._nodes import source_column_type
         from .views.transpiler import ViewTranspileContext, transpile_views
 
         max_length: int = getattr(transformer, "MAX_IDENTIFIER_LENGTH", 128)  # sin int(): conserva ByteLimit (A6)
@@ -644,7 +645,11 @@ class MigrationPlanner:
         column_types: dict[str, dict[str, str]] = {}
         integer_columns: dict[str, frozenset[str]] = {}
         for raw_table, new_table in zip(raw_tables, transformed, strict=True):
-            column_types[raw_table.name] = {col.name: col.source_type for col in raw_table.columns if col.source_type}
+            column_types[raw_table.name] = {
+                col.name: source_column_type(col.source_type, col.char_length, col.precision)
+                for col in raw_table.columns
+                if col.source_type
+            }
             integer_columns[raw_table.name] = frozenset(col.name for col in raw_table.columns if col.scale == 0)
             for raw_col, new_col in zip(raw_table.columns, new_table.columns, strict=True):
                 key = raw_col.name.lower()

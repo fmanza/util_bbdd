@@ -10,6 +10,9 @@ Necesita el banco (las URLs no van en el repo)::
     UTIL_BBDD_TEST_MARIADB_URL="mariadb+pymysql://usuario:clave@servidor:3306/basedatos" \\
     UTIL_BBDD_TEST_MYSQL_URL="mysql+pymysql://usuario:clave@servidor:3306/basedatos" \\
     python -m pytest -m integration tests/integration/test_migrate_row_size_e2e.py
+
+``basedatos`` tiene que ser una base de usuario: InnoDB no aplica el límite de página a las tablas de la base interna
+``mysql``, y allí el modelo parecería equivocado.
 """
 
 from __future__ import annotations
@@ -31,6 +34,7 @@ pytestmark = pytest.mark.integration
 URLS = {"mariadb": "UTIL_BBDD_TEST_MARIADB_URL", "mysql": "UTIL_BBDD_TEST_MYSQL_URL"}
 TABLE = "zz_row_size_e2e"
 TRIALS = 40
+SYSTEM_DATABASES = {"mysql", "sys", "information_schema", "performance_schema"}
 
 _PAGE_TYPES: list[Callable[[random.Random], str]] = [
     lambda r: f"VARCHAR({r.randint(1, 70)})",
@@ -55,6 +59,9 @@ def family(request: pytest.FixtureRequest) -> Iterator[tuple[str, sa.Engine]]:
     url = os.environ.get(URLS[request.param])
     if not url:
         pytest.skip(f"{URLS[request.param]} no definida")
+    database = sa.make_url(url).database or ""
+    if database.lower() in SYSTEM_DATABASES:
+        pytest.fail(f"{URLS[request.param]} apunta a la base interna '{database}': usa una base de datos de usuario")
     engine = sa.create_engine(url, isolation_level="AUTOCOMMIT")
     yield request.param, engine
     with engine.connect() as conn:
