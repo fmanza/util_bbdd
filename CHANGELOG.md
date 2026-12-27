@@ -5,6 +5,36 @@ Todos los cambios notables en este proyecto se documentan en este archivo.
 El formato está basado en [Keep a Changelog](https://keepachangelog.com/),
 y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
+## 11.0.0 (borrador, sin publicar)
+
+MAJOR. `execute_custom_*` y `execute_query_*` guardan lo que escriben, los Engine de SQLite comprueban las claves foráneas y los
+certificados TLS que no se usarían dan error.
+
+### Migración
+
+- **Las escrituras con `execute_custom_*` y `execute_query_*` quedan guardadas.** Cada llamada confirma si va bien y deshace si falla, si se
+  agota el plazo o si se cancela. Una transacción abierta por el usuario no se toca. Para agrupar varias: `use_pool=False` y `BEGIN`.
+- **SQL Server con `use_pool=False`** no confirma y avisa en el log: hay que llamar a `commit()` en la conexión.
+- **`SELECT … FOR UPDATE` y `SET LOCAL`** fuera de una transacción propia acaban con la llamada.
+- **SQLite, `BulkCrud`**: borrar un padre con `ON DELETE CASCADE` borra también sus hijas, e insertar una fila huérfana da `IntegrityError`.
+  Un `create_engine()` propio no cambia. Para volver a lo anterior, `PRAGMA foreign_keys = OFF` en cada conexión nueva.
+- **SQLite, `dump`**: una tabla a la que apunta otra que no se vuelca no se vacía y queda en `error`. Cambia la huella de los volcados a
+  SQLite y desaparece su aviso `CONSTRAINTS_NOT_MANAGED`.
+- **TLS**: `tls_ca`, `tls_cert` o `tls_key` con un `tls_mode` que no los usa dan `InvalidArgumentError` con el código
+  `CONNECTION_TLS_FILES_UNUSED`, también en `build_conn_params()`. Desde la 10.2.0 era un aviso en el log.
+- Guía: [Migración a la API 11.0](docs/guides/api_11_0_migration.md).
+
+### Added
+
+- `dump` hacia SQLite: `constraint_results` lleva el resultado de cada clave foránea. Las filas huérfanas se cargan y salen como `failed`.
+- Código de error `CONNECTION_TLS_FILES_UNUSED`.
+
+### Changed
+
+- Una sentencia sin filas con `execute_custom_*` o `execute_query_*` da `[]` o `None` en todos los motores. En varios era un error.
+- Si falla la confirmación, por ejemplo por una clave foránea aplazada, se lanza `DatabaseOperationError`.
+- Los Engine de SQLite, sync y async, activan `PRAGMA foreign_keys`, como los managers. `dump` las apaga para cargar y las enciende al terminar.
+
 ## [Unreleased]
 
 ### Cambios de comportamiento

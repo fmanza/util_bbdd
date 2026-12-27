@@ -57,11 +57,11 @@ motor=sqlite soportado=True dinámico=True error=None
 WARNING  sqlite.journal_mode = delete
 INFO     sqlite.synchronous = FULL
 INFO     sqlite.cache_size = -2000 (2000 KB)
-INFO     sqlite.foreign_keys = 0
+OK       sqlite.foreign_keys = 1
 OK       sqlite.database = carga.db
 OK       sqlite.lock_timeout = 5.0s
 OK       sqlite.query_only = 0
-write: ['sqlite.journal_mode', 'sqlite.synchronous', 'sqlite.foreign_keys']
+write: ['sqlite.journal_mode', 'sqlite.synchronous']
 sqlite.param_value   connection Valores de conn_params con el tipo correcto
 sqlite.database      connection Base de datos en fichero o en memoria
 sqlite.lock_timeout  connection Espera cuando la base de datos está bloqueada

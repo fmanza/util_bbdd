@@ -168,7 +168,7 @@ El INFO de `arraysize`/`prefetchrows` se retiró en 8.0.0: son parámetros del c
 | `synchronous` | Dinámico | OFF/NORMAL/FULL/EXTRA | **NORMAL** en bulk (reduce fsync) |
 | `cache_size` | Dinámico | ≥512 KB | **-65536** (64 MB en KiB negativos) |
 | `temp_store` | Dinámico | FILE/MEMORY | **MEMORY** (acelera temporales) |
-| `foreign_keys` (8.0.0) | Dinámico | 0/1 | **1**: desactivado se informa (INFO), SQLite admite filas huérfanas |
+| `foreign_keys` (8.0.0) | Dinámico | 0/1 | **1**, el valor de los Engine de la librería (11.0.0): desactivado se informa (INFO), SQLite admite filas huérfanas |
 | `query_only` (8.0.0) | Dinámico | 0/1 | **0**: activado es CRITICAL (no se puede escribir) |
 
 Con `database=":memory:"` no se leen los PRAGMA (solo los checks estáticos).
