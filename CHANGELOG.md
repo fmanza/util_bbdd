@@ -7,6 +7,12 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [10.7.0] - 2026-12-27
+
+MINOR. Corrige el script y la comparación de `comparar`, las vistas y claves de `migrate`, y `bulk` y `dump` en Oracle. **Se recomienda
+actualizar, sobre todo si usas Oracle con tablas cuyas columnas solo difieren en mayúsculas**: la 10.6.0 podía guardar valores equivocados
+o borrar otra fila. Sin cambios en las firmas de la API.
+
 ### Cambios de comportamiento
 
 - **`comparar` y las claves foráneas a otro schema**: una clave a `archivo.clientes` ya no es igual a otra a `clientes`. Pueden salir
@@ -42,6 +48,10 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **`BulkCrud` en Oracle con columnas que solo difieren en mayúsculas** (`"Foo"` y `FOO`): cada valor va a su columna. En la 10.6.0, el
+  UPDATE guardaba en las dos el valor de una, sin error; el INSERT también, en tablas con columnas LOB. Si las que difieren son de la
+  clave primaria, el DELETE podía borrar otra fila y `preview` contaba mal.
+  **Si has cargado, actualizado o borrado en una tabla así con la 10.6.0, revisa sus datos.**
 - **`comparar` cambiaba los textos que contienen el nombre del schema**: `DEFAULT 'dbo.example.com'` salía igual a `'example.com'`, y el
   script escribía `'example.com'`. Pasaba en los `DEFAULT`, `CHECK`, columnas calculadas e índices de todos los motores. En MySQL y MariaDB, el
   script podía cambiar el valor al modificar solo el comentario de la columna. **Si has aplicado un script a columnas con textos así,
@@ -49,8 +59,8 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 - **Script de `comparar` en SQL Server**: una columna calculada, un `DEFAULT` o un `CHECK` que llama a una función, y las vistas y funciones
   con `SCHEMABINDING`, ya se crean. Antes la sentencia fallaba cuando el objeto anterior ya se había eliminado.
 - **Script de `comparar` en Oracle**: al cambiar la expresión de una columna calculada, la columna conserva su tipo. Antes Oracle lo
-  volvía a calcular (`VARCHAR2(200)` podía pasar a `VARCHAR2(106)`). Un cambio de tipo ya se
-  aplica, si la expresión se puede escribir; antes daba ORA-54027.
+  volvía a calcular (`VARCHAR2(200)` podía pasar a `VARCHAR2(106)`). Un cambio de tipo ya se aplica, si la expresión se puede escribir;
+  antes daba ORA-54027.
 - **Script de `comparar` con MySQL**: las expresiones que llevan un texto ya no dan el error 1064.
 - **Script de `comparar` con una función nueva**: va antes de la tabla o la vista que la usa, con las otras funciones nuevas a las que
   llama. Antes iba al final, y el `CHECK` o la columna calculada se quitaba y no se podía volver a crear.
@@ -63,10 +73,6 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 - **`DEFAULT` con « on update » dentro de un texto**: ya no se corta.
 - **Textos que terminan en una barra invertida** (`'C:\'`): en SQL Server, Oracle, PostgreSQL y SQLite, un cambio de mayúsculas en el texto
   siguiente ya se detecta.
-- **`BulkCrud` en Oracle con columnas que solo difieren en mayúsculas** (`"Foo"` y `FOO`): cada valor va a su columna. En la 10.6.0, el
-  UPDATE guardaba en las dos el valor de una, sin error; el INSERT también, en tablas con columnas LOB. Si las que difieren son de la
-  clave primaria, el DELETE podía borrar otra fila y `preview` contaba mal.
-  **Si has cargado, actualizado o borrado en una tabla así con la 10.6.0, revisa sus datos.**
 - **`migrate` creaba vistas que devolvían otros datos sin avisar.** Si has migrado vistas con una versión anterior, compáralas con el
   origen, sobre todo si tienen:
     - sumas o restas de horas, minutos o segundos hacia Oracle, que se aplicaban como días;

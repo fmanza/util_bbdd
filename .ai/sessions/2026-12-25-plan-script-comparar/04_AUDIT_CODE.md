@@ -1,7 +1,7 @@
 # AUDIT_CODE: script SQL y comparación (10.7.0)
 
-**Veredicto: APROBADO CON CONDICIONES.** El revisor aprueba el código. La condición es repetir la suite sobre la versión que se
-publique, con el bloque 5 dentro.
+**Veredicto: APROBADO.** La condición, repetir la suite sobre la versión que se publica con los demás cambios de la 10.7.0, está
+cumplida.
 
 ## Revisión independiente
 
@@ -34,7 +34,7 @@ Corregido. Al revisar esos dos últimos arreglos salieron otros tres fallos, tam
 
 | Comprobación | Resultado |
 |---|---|
-| Suite completa sobre la 10.6.0 | 11.314 correctas, 0 fallidas |
+| Suite completa sobre la 10.7.0, con los demás cambios | 11.673 correctas, 0 fallidas |
 | `ruff check`, `ruff format`, `mypy`, `gen_arquitectura_capas.py`, `zensical build --strict` | Limpios |
 | Aplicar el script y volver a comparar (`test_comparar_roundtrip.py`) | Correcto en PostgreSQL 17, MySQL 8.4, MariaDB 11.4, SQL Server 2022 y Oracle 23 |
 | Casos del plan, en los mismos motores | Correctos, salvo los límites que describe la guía |
