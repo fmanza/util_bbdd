@@ -120,10 +120,10 @@ class LoadLimits:
         Cada carga lee con una conexión y escribe con otra: si el pool es el mismo, caben la mitad (10.8.0). Antes se
         agotaba y las tablas quedaban en error por tiempo de espera, con el destino ya vaciado.
         """
-        capacities = [
-            self._pool_capacity(self._cfg.source_engine),
-            self._pool_capacity(self._cfg.target_engine),
-        ]
+        source = self._pool_capacity(self._cfg.source_engine)
+        if source and self._cfg.read_consistency == "snapshot" and self._cfg.source_engine.dialect.name == "postgresql":
+            source = max(1, source - 1)  # la conexión que guarda la foto
+        capacities = [source, source if self.shares_pool() else self._pool_capacity(self._cfg.target_engine)]
         known = [c for c in capacities if c is not None and c > 0]
         if not known:
             return None

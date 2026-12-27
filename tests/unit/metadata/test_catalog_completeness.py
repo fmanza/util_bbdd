@@ -48,7 +48,10 @@ def test_sqlserver_partition_column_is_not_part_of_the_index() -> None:
     rows = [(*head, "fecha", 0, False, False), (*head, "a", 1, False, False), (*head, "b", 0, False, True)]
     (index,) = SQLServerCatalog().parse(Kind.INDEXES, rows, "dbo")
     assert (index.columns, index.include) == (("a",), ("b",))
-    assert "(ic.key_ordinal > 0 OR ic.is_included_column = 1)" in fetch_index_columns_for_schema_sql()
+    assert (
+        "(ic.key_ordinal > 0 OR ic.is_included_column = 1 OR ind.type IN (3, 4))"
+        in fetch_index_columns_for_schema_sql()
+    )
 
 
 # ── Oracle ───────────────────────────────────────────────────────────────────

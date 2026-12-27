@@ -595,7 +595,6 @@ class ParallelBulkLoader:
         if skip_maintenance and self._engine.dialect.name == "postgresql":
             result.constraint_results = self._check_fk_orphans(tabla_destino)
         result.elapsed_seconds = time.perf_counter() - t_start
-        self._write_load_events(result, tabla_destino, operation)
         # Al final, con las constraints reactivadas y la auditoría escrita: hay filas confirmadas y no se pierde su cuenta.
         error: Exception | None = None
         if restore_errors:
@@ -604,6 +603,7 @@ class ParallelBulkLoader:
             error = index_errors[0]  # IndexRebuildError ("all")
         elif source_errors:
             error = source_errors[0]
+        self._write_load_events(result, tabla_destino, operation, error)
         if error is not None:
             if self._on_failed_run is not None:
                 self._on_failed_run(result)
@@ -629,7 +629,9 @@ class ParallelBulkLoader:
         error.__cause__ = errors[0]
         return error
 
-    def _write_load_events(self, result: ParallelLoadResult, tabla_destino: str, operation: str) -> None:
+    def _write_load_events(
+        self, result: ParallelLoadResult, tabla_destino: str, operation: str, error: Exception | None
+    ) -> None:
         """Eventos ``partition`` (en orden de partición) y ``run`` de la carga en ``audit.sink``; fallo = ERROR."""
         sink = self._options.audit.sink
         if sink is None:
@@ -648,7 +650,12 @@ class ParallelBulkLoader:
             )
             events.append(
                 BulkAuditEvents.load(
-                    result, table=tabla_destino, operation=operation, engine=engine, run_id=result.audit_run_id
+                    result,
+                    table=tabla_destino,
+                    operation=operation,
+                    engine=engine,
+                    run_id=result.audit_run_id,
+                    error=None if error is None else sanitize_error_message(error),
                 )
             )
             sink.write(events)
