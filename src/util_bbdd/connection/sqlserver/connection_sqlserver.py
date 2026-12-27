@@ -5,7 +5,7 @@ import threading
 
 from typing import Any, ClassVar
 
-from util_bbdd._core.exceptions import ConnectionError
+from util_bbdd._core.exceptions import ConnectionError, carried_argument
 
 from .._tls import unsupported_tls_mode
 from ..params import ConnectionParamsManager
@@ -72,7 +72,7 @@ class SQLServerConnection:
         except Exception as e:
             SQLServerConnection.logger.exception(f"❌ Error conectando a SQL Server: {e}")
             raise ConnectionError(
-                f"Error conectando a SQL Server: {str(e)}", db_type="sqlserver", details=str(e)
+                f"Error conectando a SQL Server: {str(e)}", db_type="sqlserver", details=str(e), **carried_argument(e)
             ) from e
 
     @staticmethod
@@ -126,7 +126,7 @@ class SQLServerConnection:
         except Exception as e:
             SQLServerConnection.logger.exception(f"❌ Error conectando a SQL Server (pymssql): {e}")
             raise ConnectionError(
-                f"Error conectando a SQL Server: {str(e)}", db_type="sqlserver", details=str(e)
+                f"Error conectando a SQL Server: {str(e)}", db_type="sqlserver", details=str(e), **carried_argument(e)
             ) from e
 
     @staticmethod
@@ -222,7 +222,7 @@ class SQLServerConnection:
         except Exception as e:
             SQLServerConnection.logger.exception(f"❌ Error conectando a SQL Server (pyodbc): {e}")
             raise ConnectionError(
-                f"Error conectando a SQL Server: {str(e)}", db_type="sqlserver", details=str(e)
+                f"Error conectando a SQL Server: {str(e)}", db_type="sqlserver", details=str(e), **carried_argument(e)
             ) from e
 
     @staticmethod
@@ -295,5 +295,5 @@ class SQLServerConnection:
         except Exception as e:
             SQLServerConnection.logger.exception(f"❌ Error conectando a SQL Server (mssql-python): {e}")
             raise ConnectionError(
-                f"Error conectando a SQL Server: {str(e)}", db_type="sqlserver", details=str(e)
+                f"Error conectando a SQL Server: {str(e)}", db_type="sqlserver", details=str(e), **carried_argument(e)
             ) from e

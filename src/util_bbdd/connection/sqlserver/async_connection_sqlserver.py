@@ -7,7 +7,7 @@ import logging
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-from util_bbdd._core.exceptions import ConnectionError
+from util_bbdd._core.exceptions import ConnectionError, carried_argument
 
 from ..params import ConnectionParamsManager
 from ._odbc_driver import resolve_odbc_driver
@@ -100,4 +100,5 @@ class AsyncSQLServerConnection:
                 f"Error conectando a SQL Server async: {str(err)}",
                 db_type="sqlserver",
                 details=str(err),
+                **carried_argument(err),
             ) from err

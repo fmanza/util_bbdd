@@ -8,7 +8,7 @@ import logging
 from typing import Any
 
 from util_bbdd._core.async_cleanup import CLEANUP_TIMEOUT_SECONDS, run_to_completion
-from util_bbdd._core.exceptions import ConnectionError
+from util_bbdd._core.exceptions import ConnectionError, carried_argument
 
 from ...async_utils import maybe_await
 from .._pool_acquire import acquire_within
@@ -73,6 +73,7 @@ class AsyncSQLServerPool:
                 f"Error creando pool SQL Server async: {str(err)}",
                 db_type="sqlserver",
                 details=str(err),
+                **carried_argument(err),
             ) from err
 
     async def acquire(self) -> Any:

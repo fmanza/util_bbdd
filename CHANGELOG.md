@@ -47,6 +47,9 @@ los certificados TLS que no se usarían dan error, la huella de `dump` cubre las
   siguiente. Antes seguían fallando.
 - `dump` hacia MariaDB y MySQL: una conexión del mismo Engine que otro hilo sacaba durante el volcado y devolvía después se quedaba con
   `FOREIGN_KEY_CHECKS = 0` y aceptaba filas huérfanas. Ahora vuelve a comprobar las claves al devolverla.
+- `SQLAlchemyEngineFactory`, `AsyncSQLAlchemyEngineFactory`, `ConnectionFactory` y `PoolFactory`: el `ConnectionError` de un parámetro no
+  válido lleva su código y sus datos (`CONNECTION_PARAM_INVALID` con un `tls_mode` que el motor no admite). Antes, `CONNECTION_ERROR`. La
+  clase no cambia, y los managers ya lo daban bien.
 
 ## [10.8.0] - 2026-12-27
 

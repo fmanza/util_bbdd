@@ -7,7 +7,7 @@ import logging
 
 from typing import Any, ClassVar
 
-from util_bbdd._core.exceptions import ConnectionError
+from util_bbdd._core.exceptions import ConnectionError, carried_argument
 
 from ...async_utils import maybe_await
 from .._aiomysql import open_within_connect_timeout
@@ -71,6 +71,7 @@ class AsyncMariaDBPool:
                 f"Error creando pool MariaDB async: {str(err)}",
                 db_type="mariadb",
                 details=str(err),
+                **carried_argument(err),
             ) from err
 
     async def acquire(self) -> Any:

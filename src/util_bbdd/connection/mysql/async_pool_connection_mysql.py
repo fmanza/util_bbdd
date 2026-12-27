@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Any, ClassVar
 
-from util_bbdd._core.exceptions import ConnectionError
+from util_bbdd._core.exceptions import ConnectionError, carried_argument
 
 from .._aiomysql import open_within_connect_timeout
 from ..mariadb.async_pool_connection_mariadb import AsyncMariaDBPool
@@ -58,4 +58,5 @@ class AsyncMySQLPool(AsyncMariaDBPool):
                 f"Error creando pool MySQL async: {str(err)}",
                 db_type="mysql",
                 details=str(err),
+                **carried_argument(err),
             ) from err

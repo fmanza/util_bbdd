@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 if TYPE_CHECKING:
     from sqlalchemy.engine.base import Engine
 
-from .._core.exceptions import ConnectionError, ValidationError
+from .._core.exceptions import ConnectionError, ValidationError, carried_argument
 from ._pool_policy import enforce_sqlite_foreign_keys, engine_pool_kwargs, sqlite_connect_args
 from ._url import get_test_query, render_url, sanitize_conn_str, server_url, sqlite_url
 
@@ -147,7 +147,7 @@ class SQLAlchemyEngineFactory:
         except Exception as e:
             SQLAlchemyEngineFactory.logger.error(f"❌ Error creando Engine de SQLAlchemy: {e}")
             raise ConnectionError(
-                f"Error creando Engine de SQLAlchemy: {str(e)}", db_type=db_type, details=str(e)
+                f"Error creando Engine de SQLAlchemy: {str(e)}", db_type=db_type, details=str(e), **carried_argument(e)
             ) from e
 
     @staticmethod

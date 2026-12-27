@@ -6,7 +6,7 @@ import logging
 
 from typing import Any
 
-from util_bbdd._core.exceptions import ConnectionError
+from util_bbdd._core.exceptions import ConnectionError, carried_argument
 
 from ...async_utils import maybe_await
 from .._pool_acquire import acquire_within
@@ -99,6 +99,7 @@ class AsyncPostgreSQLPool:
                 f"Error creando pool PostgreSQL async: {str(err)}",
                 db_type="postgresql",
                 details=str(err),
+                **carried_argument(err),
             ) from err
 
     async def acquire(self) -> Any:
