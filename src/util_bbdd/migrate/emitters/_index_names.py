@@ -35,7 +35,9 @@ def unique_foreign_key_names(tables: Sequence[CanonicalTable], target_engine: st
         return
     taken: set[str] = set()
     if target_engine in ("oracle", "sqlserver"):
-        taken = {f"pk_{table.name}".casefold() for table in tables}
+        taken = {
+            truncate_identifier(f"pk_{table.name}", max_length)[0].casefold() for table in tables if table.primary_key
+        }
     if target_engine == "sqlserver":  # las restricciones comparten nombres con las tablas
         taken |= {table.name.casefold() for table in tables}
     reserved = taken | {fk.name.casefold() for table in tables for fk in table.foreign_keys}

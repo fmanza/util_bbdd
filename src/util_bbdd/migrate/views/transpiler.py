@@ -42,12 +42,21 @@ _SIMPLE_IDENTIFIER: re.Pattern[str] = re.compile(r"^[A-Za-z]\w*$", re.ASCII)  # 
 
 #: Cómo guarda cada destino un nombre sin comillas; el resto, tal como se escribe.
 _FOLD: dict[str, Callable[[str], str]] = {"oracle": str.upper, "postgresql": str.lower}
-#: Palabras reservadas de cada motor, en minúsculas: las que SQLAlchemy toma de su documentación.
+#: Las que faltan en la lista de SQLAlchemy: Oracle 23 las rechaza como alias o como ``t.nombre``.
+_MORE_ORACLE_WORDS: frozenset[str] = frozenset(
+    "access add audit column except file immediate increment initial maxextents mlslabel modify noaudit offline online row "
+    "rowid rownum rows session successful sysdate validate whenever".split()
+)
+#: Idem en PostgreSQL 17.
+_MORE_POSTGRESQL_WORDS: frozenset[str] = frozenset(
+    {"collation", "concurrently", "lateral", "system_user", "tablesample"}
+)
+#: Palabras reservadas de cada motor, en minúsculas: las que SQLAlchemy toma de su documentación, y las que le faltan.
 _RESERVED_WORDS: dict[str, frozenset[str]] = {
     "mariadb": frozenset(RESERVED_WORDS_MARIADB),
     "mysql": frozenset(RESERVED_WORDS_MYSQL),
-    "oracle": frozenset(word.lower() for word in _ORACLE_WORDS),
-    "postgresql": frozenset(_POSTGRESQL_WORDS),
+    "oracle": frozenset(word.lower() for word in _ORACLE_WORDS) | _MORE_ORACLE_WORDS,
+    "postgresql": frozenset(_POSTGRESQL_WORDS) | _MORE_POSTGRESQL_WORDS,
     "sqlserver": frozenset(_SQLSERVER_WORDS),
 }
 #: Orígenes en los que dos columnas pueden diferenciarse solo en las mayúsculas y la definición las conserva.
@@ -205,7 +214,10 @@ def _apply_table_names(tree: exp.Expr, ctx: ViewTranspileContext, source_schema:
             continue
         table_idents.add(id(ident))
         if id(table) in cte_references:  # con comillas sería la tabla del plan que se llama igual
-            ident.set("quoted", not _SIMPLE_IDENTIFIER.match(ident.name))
+            reserved = ident.name.lower() in _RESERVED_WORDS[ctx.target_engine]
+            if reserved:  # como la escribe _apply_column_names al definirla
+                ident.set("this", _FOLD.get(ctx.target_engine, str)(ident.name))
+            ident.set("quoted", reserved or not _SIMPLE_IDENTIFIER.match(ident.name))
             continue
         target = ctx.object_names.get(ident.name.lower())
         if target is not None:
@@ -259,7 +271,8 @@ def _apply_header_columns(tree: exp.Expr, view: CanonicalView, source_engine: st
 
     ``view.columns`` trae los del catálogo; desde 10.8.0, en todos los orígenes (Oracle no guarda la cabecera con la
     consulta). Solo se aplican si la consulta tiene exactamente tantas columnas como nombres; en una unión, en la primera
-    rama (la que da nombre a la vista). El ``ORDER BY`` que usaba el alias anterior pasa al nuevo.
+    rama (la que da nombre a la vista). El ``ORDER BY`` que usaba el alias anterior pasa al nuevo; dentro de una
+    expresión, donde PostgreSQL y SQL Server no admiten un alias, a lo que el alias nombra.
     """
     select: Any = tree
     while isinstance(select, (exp.SetOperation, exp.Subquery)):
@@ -269,18 +282,23 @@ def _apply_header_columns(tree: exp.Expr, view: CanonicalView, source_engine: st
     if any(projection.is_star for projection in select.expressions):
         return False
     fold = str if source_engine in _CASE_SENSITIVE_COLUMNS else str.lower
-    renamed: dict[str, str] = {}
+    renamed: dict[str, tuple[str, Any]] = {}
     for projection, name in zip(list(select.expressions), view.columns, strict=True):
         previous = projection.alias_or_name
         if fold(previous) != fold(name):
             base = projection.this if isinstance(projection, exp.Alias) else projection
             projection.replace(exp.alias_(base.copy(), name, quoted=True))
             if isinstance(projection, exp.Alias) or select is not tree:
-                renamed[fold(previous)] = name
+                renamed[fold(previous)] = (name, base.copy())
     order = tree.args.get("order") if renamed else None
-    for column in order.find_all(exp.Column) if order is not None else ():
-        if not column.table and fold(column.name) in renamed:
-            column.set("this", exp.to_identifier(renamed[fold(column.name)], quoted=True))
+    for column in list(order.find_all(exp.Column)) if order is not None else ():
+        if column.table or fold(column.name) not in renamed:
+            continue
+        name, base = renamed[fold(column.name)]
+        if isinstance(column.parent, exp.Ordered) or select is not tree:
+            column.set("this", exp.to_identifier(name, quoted=True))
+        else:
+            column.replace(exp.paren(base.copy()) if isinstance(base, (exp.Binary, exp.Unary)) else base.copy())
     return True
 
 

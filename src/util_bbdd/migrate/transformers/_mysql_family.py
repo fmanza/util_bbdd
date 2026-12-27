@@ -7,12 +7,18 @@ del origen que el destino no tiene, con su sustituto; el aviso va a ``plan.warni
 
 from __future__ import annotations
 
+import re
+
 from copy import deepcopy
 from typing import ClassVar
 
 from .._compat.identifier_rules import MAX_MARIADB_IDENTIFIER_LENGTH, check_identifier
+from .._types.capabilities import type_capabilities
+from .._types.writers._common import fit_decimal
 from ..ir.models import CanonicalColumn, MigrationWarning
 from ._base_transformer import BaseTransformer
+
+_DECIMAL: re.Pattern[str] = re.compile(r"(decimal|numeric)\((\d+)\s*,\s*(\d+)\)(.*)", re.IGNORECASE)
 
 
 class MySQLFamilyTransformer(BaseTransformer):
@@ -47,6 +53,13 @@ class MySQLFamilyTransformer(BaseTransformer):
         override: str | None = self._TYPE_OVERRIDES.get(base)
         if override is None:
             new_col.target_type = source_type
+            if decimal := _DECIMAL.fullmatch(source_type):  # MariaDB admite 38 decimales y MySQL, 30
+                caps = type_capabilities(self._TARGET_DIALECT.lower())
+                keyword, precision, scale, rest = decimal.groups()
+                target, warning = fit_decimal(keyword, int(precision), int(scale), caps, table_name, col)
+                if warning is not None:
+                    new_col.target_type = f"{target}{rest}"
+                    new_col.warnings.append(warning)
             return new_col
 
         new_col.target_type = override

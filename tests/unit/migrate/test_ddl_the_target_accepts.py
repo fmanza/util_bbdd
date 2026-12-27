@@ -287,3 +287,59 @@ def test_emitted_warnings_are_added_once() -> None:
     first = list(plan.warnings)
     plan.emit_statements()
     assert first and plan.warnings == first
+
+
+# ── revisión: ORDER BY con expresiones, palabras reservadas, CTE, MariaDB → MySQL y claves ────────────────────
+
+
+@pytest.mark.parametrize("target", ["postgresql", "sqlserver", "mysql"])
+def test_order_by_with_an_expression_uses_the_column_and_not_the_new_name(target: str) -> None:
+    query = "SELECT C1 FROM T ORDER BY UPPER(C1) FETCH FIRST 5 ROWS ONLY"
+    sql = _view_plan("oracle", target, "VARCHAR2(10)", query, ("X",)).views[0].query or ""
+    order = sql[sql.index("ORDER BY") :]
+    assert "C1" in order and "UPPER(X" not in order and 'UPPER("X' not in order, sql
+
+
+def test_order_by_the_plain_column_uses_the_new_name() -> None:
+    sql = _view_plan("oracle", "postgresql", "INT", "SELECT C1 FROM T ORDER BY C1", ("X",)).views[0].query or ""
+    assert sql.rstrip().endswith(('ORDER BY "X"', "ORDER BY X")), sql
+
+
+@pytest.mark.parametrize("name", ["Column", "Row", "File", "Session"])
+def test_oracle_words_missing_from_sqlalchemy_are_quoted(name: str) -> None:
+    sql = _view_plan("sqlserver", "oracle", "int", f"SELECT C1 AS [{name}] FROM T").views[0].query or ""
+    assert f'AS "{name.upper()}"' in sql, sql
+
+
+@pytest.mark.parametrize(("target", "quoted"), [("sqlserver", "[user]"), ("oracle", '"USER"')])
+def test_cte_with_a_reserved_name_is_quoted_in_both_places(target: str, quoted: str) -> None:
+    sql = _view_plan("mysql", target, "int", "WITH `user` AS (SELECT C1 FROM T) SELECT C1 FROM `user`").views[0]
+    assert f"WITH {quoted}" in (sql.query or "") and f"FROM {quoted}" in (sql.query or ""), sql.query
+
+
+@pytest.mark.parametrize(
+    ("source_type", "expected"),
+    [
+        ("decimal(50,38)", "decimal(42,30)"),
+        ("decimal(38,35) unsigned", "decimal(33,30) unsigned"),
+        ("decimal(65,30)", "decimal(65,30)"),
+    ],
+)
+def test_mariadb_decimals_over_the_mysql_maximum(source_type: str, expected: str) -> None:
+    plan = _column_plan("mariadb", "mysql", source_type)
+    assert plan.tables[0].columns[0].target_type.lower() == expected
+    assert bool([w for w in plan.warnings if w.category == "TYPE"]) == (source_type != expected)
+    back = _column_plan("mysql", "mariadb", source_type)
+    assert back.tables[0].columns[0].target_type == source_type
+
+
+def test_foreign_key_named_like_the_primary_key_that_the_table_does_not_have() -> None:
+    objects = [table("p"), col("p", "id", 1, "integer", nullable=False), pk("p", "id"), table("h1")]
+    plan = _plan("postgresql", "oracle", *objects, col("h1", "p_id", 1, "integer"),
+                 fk("h1", "pk_h1", ("p_id",), "p", ("id",)))  # fmt: skip
+    assert not [w for w in plan.warnings if w.code == "FK_RENAMED"]
+
+
+def test_key_that_undo_could_not_restore_has_an_english_text() -> None:
+    text = "se quitó de la tabla h1 y no se ha podido reponer: sin permiso"
+    assert translate(text, "en").startswith("it was removed from table h1")

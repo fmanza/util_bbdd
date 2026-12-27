@@ -542,5 +542,6 @@
   "undo.other_table": "it is on table {table}, which this run did not create",
   "undo.routine": "routines are not dropped",
   "undo.in_use": "it is used by table {table}, which is not dropped",
-  "undo.lost_keys": "{text_detail}. It has lost its foreign key {items_keys}"
+  "undo.lost_keys": "{text_detail}. It has lost its foreign key {items_keys}",
+  "undo.key_not_restored": "it was removed from table {table} and could not be restored: {text_reason}"
 }

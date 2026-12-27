@@ -542,5 +542,6 @@
   "undo.other_table": "está en la tabla {table}, que no creó esta ejecución",
   "undo.routine": "las rutinas no se borran",
   "undo.in_use": "la usa la tabla {table}, que no se borra",
-  "undo.lost_keys": "{text_detail}. Ha perdido su clave {items_keys}"
+  "undo.lost_keys": "{text_detail}. Ha perdido su clave {items_keys}",
+  "undo.key_not_restored": "se quitó de la tabla {table} y no se ha podido reponer: {text_reason}"
 }

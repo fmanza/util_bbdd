@@ -363,7 +363,9 @@ class PlanUndoer:
         dropped = {item.name for item in self._undone if item.kind == "table"}
         for table in [name for name in self._removed_keys if name not in dropped]:
             for key, reason in self._lost_keys(connection, table):
-                self._keep("foreign_key", key, "error", f"se quitó de {table} y no se ha podido reponer: {reason}")
+                self._keep(
+                    "foreign_key", key, "error", f"se quitó de la tabla {table} y no se ha podido reponer: {reason}"
+                )
 
     def _restore_keys(self, connection: Any, table: str) -> str:
         """Vuelve a poner las claves quitadas a una tabla que al final se queda; devuelve lo que no se pudo."""

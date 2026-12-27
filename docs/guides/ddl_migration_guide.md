@@ -341,6 +341,8 @@ plan.frontier   # tablas de fuera unidas por FK a las del plan: ['AUX_PAIS', ...
   tabla no existe. Lo detecta el modo seco (`plan.validate_views(target)` o `plan.check_target(target, validate_views=True)`).
 - Si no casa ninguna tabla ni vista, `plan()` lanza `ValueError`.
 - `to_dict()`/`from_dict()` conservan el filtro (`plan.table_filter`) y la frontera (`plan.frontier`).
+- Los nombres solo se hacen únicos dentro de cada plan. Si divides el schema en varios y dos tablas de planes distintos tienen una FK con
+  el mismo nombre, fuera de PostgreSQL la segunda falla al crearse: ponlas en el mismo plan.
 
 **Qué se adapta además de los tipos (9.7.0).** Lo que el destino admite se traduce; lo demás se avisa (§4), nunca se
 pierde en silencio:
