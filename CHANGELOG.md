@@ -35,6 +35,11 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 - **`TableDumpResult.skipped_columns`** incluye las columnas que omiten `unsupported_columns="skip"` y `bfile_mode="skip"`, y el informe Excel lo dice.
 - **Carga paralela con `disable_constraints`**: si alguna constraint no se puede reactivar, se lanza `ParallelLoadError`, con el resultado en
   `result` y el error del motor en `__cause__`. Antes salía el error del motor, sin el resultado ni la auditoría.
+- **`migrate`, funciones de las vistas**: más vistas se copian sin reescribir, con el aviso `VIEW_NOT_REWRITTEN`, que dice qué función es.
+  Pasa con `ROUND` de un `FLOAT`, `SUBSTR` o `INSTR` con la posición en una columna, la longitud en bytes con SQL Server, una zona horaria
+  que no sea UTC con SQL Server, un `LIKE` de SQL Server con un conjunto (`'[0-9]%'`), las matrices de PostgreSQL y las funciones que no
+  existen en el destino (`LPAD` en SQL Server, `REGEXP_COUNT` en MySQL). Antes la vista fallaba al crearse o daba otros datos.
+- **`migrate`, planes guardados con `to_dict()`**: conservan sus vistas tal como las tradujo la versión que los creó. Vuelve a planificar.
 
 ### Added
 
@@ -66,6 +71,19 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 - **Oracle 11**: si fallaba la primera lectura de la versión, el manager no podía leer columnas hasta crear otro. Ahora se vuelve a
   leer.
 - **Tablas que solo cambian en mayúsculas** (`Ventas` y `ventas`): la que no tiene índices, claves o restricciones ya no recibe los de la otra.
+- **`migrate`, funciones de las vistas**: varias daban otros datos en el destino sin avisar. Ahora dan lo mismo que en el origen:
+    - `AVG` de un entero, desde o hacia SQL Server, que ganaba o perdía los decimales;
+    - `GREATEST` y `LEAST` con algún `NULL`, y las concatenaciones con `NULL` desde o hacia Oracle;
+    - `LENGTH` de MySQL con acentos, `LEN` de SQL Server con espacios al final, y `ROUND(x, n, 1)` de SQL Server, que redondeaba en vez de
+      truncar;
+    - `LIKE 'a\_%'` de PostgreSQL y MySQL en SQL Server y Oracle, y `LIKE '%[_]%'` de SQL Server en los demás;
+    - `CAST(x AS CHAR)` de MySQL en PostgreSQL, que dejaba un solo carácter;
+    - los textos `CHAR(n)`, con sus espacios finales o sin ellos según el origen, en concatenaciones, longitudes, `LIKE` y funciones, y al
+      compararlos en Oracle con un `VARCHAR`, donde se perdían filas;
+    - los textos con caracteres de otros alfabetos en SQL Server, y `STDDEV` de Oracle con una sola fila, que da 0;
+    - `SUBSTR`, `LEFT` y `RIGHT` con una posición o una longitud 0 o negativa, e `INSTR` de Oracle con cuatro argumentos.
+- **`migrate`, vistas con `BIT` o booleanos**: `flag = 1` e `ISNULL(flag, 0)` de SQL Server fallaban al crearse en PostgreSQL. También
+  `WHERE flag` y `bool_or` de PostgreSQL en SQL Server, y `SUM(a > 0)` y las columnas `BIT(1)` de MySQL en los demás.
 
 ## [10.7.0] - 2026-12-27
 
