@@ -170,5 +170,6 @@ def test_sync_manager_builds_executor_with_mode() -> None:
         manager.db_type = "mariadb"
         manager.conn_params = {**NET, "catalog_charset_mode": "convert"}
         manager.database = "d"
+        manager.use_pool = True
         _ = manager.metadata_source
     assert executor_cls.call_args.kwargs["charset_mode"] == "convert"

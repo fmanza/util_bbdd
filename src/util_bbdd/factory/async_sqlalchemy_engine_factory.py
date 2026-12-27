@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncEngine
 
+from .._core.async_cleanup import run_to_completion
 from .._core.exceptions import ConnectionError, ValidationError
 from ._pool_policy import engine_pool_kwargs, sqlite_connect_args
 from ._url import get_test_query, render_url, sanitize_conn_str, server_url, sqlite_url
@@ -135,8 +136,12 @@ class AsyncSQLAlchemyEngineFactory:
 
             # Verificar que la conexión funciona con query apropiada por motor
             test_query: str = AsyncSQLAlchemyEngineFactory._get_test_query(normalized_type)
-            async with engine.connect() as conn:
-                await conn.execute(text(test_query))
+            try:
+                async with engine.connect() as conn:
+                    await conn.execute(text(test_query))
+            except BaseException:  # también si se cancela: nadie más tiene el Engine
+                await run_to_completion(engine.dispose())
+                raise
 
             AsyncSQLAlchemyEngineFactory.logger.info(
                 "✅ AsyncEngine de SQLAlchemy creado exitosamente para %s",

@@ -339,6 +339,17 @@ class DatabaseConfigurationError(DatabaseException):
     category: ClassVar[ErrorCategory] = "connection"
 
 
+class PoolOpeningError(ConnectionError, DatabaseConfigurationError):
+    """``SyncDatabaseManager`` no ha podido abrir el pool de conexiones (10.8.0).
+
+    Se puede capturar como ``ConnectionError``, igual que con ``use_pool=False``. También sigue siendo
+    ``DatabaseConfigurationError``, la clase que se lanzaba antes, y conserva su código (``DATABASE_CONFIGURATION_ERROR``).
+    El error del driver queda en ``__cause__``.
+    """
+
+    category: ClassVar[ErrorCategory] = "connection"
+
+
 # ============================================================================
 # Categoría 6: Errores de Comparación de Esquemas (módulo comparar/)
 # ============================================================================
@@ -738,6 +749,7 @@ __all__ = [
     # Conexión
     "ConnectionError",
     "PoolConnectionError",
+    "PoolOpeningError",
     "PoolTimeoutError",
     # Query
     "QueryError",

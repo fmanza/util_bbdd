@@ -26,6 +26,7 @@ from .._core.exceptions import (
     DatabaseConfigurationError,
     DatabaseOperationError,
     DriverError,
+    PoolOpeningError,
     QueryError,
     ValidationError,
 )
@@ -65,6 +66,17 @@ from ._manager_session import SyncSessionManager
 from ._manager_shared_mixin import DatabaseManagerSharedMixin
 
 
+def _is_connection_failure(error: BaseException) -> bool:
+    """Si ``error`` es del driver, de la red o de un plazo, y no un fallo de programación (``TypeError``, ``KeyError``…).
+
+    Un error de driver se reconoce por la clase ``Error`` de DB-API o por ``PoolTimeout`` (psycopg) entre sus clases base.
+    """
+    return isinstance(error, OSError) or any(
+        base.__name__ in ("Error", "PoolTimeout") and not base.__module__.startswith("util_bbdd")
+        for base in type(error).__mro__
+    )
+
+
 class SyncDatabaseManager(SyncCatalogFacade, DatabaseManagerSharedMixin):
     """
     Clase para manejar conexiones y operaciones de base de datos.
@@ -102,13 +114,16 @@ class SyncDatabaseManager(SyncCatalogFacade, DatabaseManagerSharedMixin):
             ValidationError: Si la validación de parámetros falla
             DriverError: Si un driver requerido no está disponible
             ConnectionError: Si falla la conexión única (``use_pool=False`` o motor sin pool)
-            DatabaseConfigurationError: Si falla la creación del pool (p. ej. servidor inalcanzable) u otro error
-                inesperado al inicializar
+            PoolOpeningError: Si no se puede abrir el pool (servidor inalcanzable, credenciales…). Es también
+                ``ConnectionError`` y ``DatabaseConfigurationError`` (10.8.0; antes, solo lo segundo)
+            DatabaseConfigurationError: Si hay otro error inesperado al inicializar
         """
         # Turno para crear o retirar el Engine. Reentrante: un manejador de señales puede llamar a close() mientras se crea.
         self._engine_opening = SharedOpening(threading.RLock)
         # Protege solo la asignación de _sqlalchemy_engine frente a un close() que deja de esperar.
         self._engine_guard = threading.RLock()
+        # Turno de la conexión única (``_shared_connection_turn``): dos hilos a la vez compartían su transacción (10.8.0).
+        self._connection_turn = threading.RLock()
 
         # Inicializar logger
         self.logger: logging.Logger = logging.getLogger(__name__)
@@ -182,10 +197,14 @@ class SyncDatabaseManager(SyncCatalogFacade, DatabaseManagerSharedMixin):
             raise ValidationError(str(e), db_type=self.db_type, **carried(e)) from e
         except Exception as e:
             self.logger.error(f"❌ Error inesperado inicializando SyncDatabaseManager: {e}")
+            message = f"Error al inicializar SyncDatabaseManager: {str(e)}"
+            if _is_connection_failure(e):
+                # El código sigue siendo el de DatabaseConfigurationError: hay quien lo compara
+                raise PoolOpeningError(
+                    message, db_type=self.db_type, code=DatabaseConfigurationError.default_code
+                ) from e
             # db_type por nombre: el segundo argumento posicional es operation (el error quedaba en db_type)
-            raise DatabaseConfigurationError(
-                f"Error al inicializar SyncDatabaseManager: {str(e)}", db_type=self.db_type
-            ) from e
+            raise DatabaseConfigurationError(message, db_type=self.db_type) from e
 
     @property
     def db_validator(self) -> DatabaseTypeValidator:
@@ -228,12 +247,13 @@ class SyncDatabaseManager(SyncCatalogFacade, DatabaseManagerSharedMixin):
             # Actualizar session manager con pool
             self.session_manager.pool_connection = self.pool_connection
 
-            # Inicializar ejecutor stateless (cada operación obtiene/libera conexión)
+            # Inicializar ejecutor stateless (cada operación obtiene/libera conexión; en SQLite, siempre la misma)
             self.sync_query_executor = self.session_manager.build_sync_executor(
                 connection_provider=lambda: self.get_connection(),
                 connection_releaser=lambda conn: self.release_connection(conn),
                 registry=self._query_catalog.registry,
                 resolver=self._query_catalog.resolver,
+                connection_turn=self._shared_connection_turn,
             )
 
         except Exception as e:
@@ -268,6 +288,7 @@ class SyncDatabaseManager(SyncCatalogFacade, DatabaseManagerSharedMixin):
                 connection_releaser=lambda _conn: None,
                 registry=self._query_catalog.registry,
                 resolver=self._query_catalog.resolver,
+                connection_turn=self._shared_connection_turn,
             )
         except ConnectionError, ValidationError:
             raise  # un parámetro que no vale llega con su código, como con pool
@@ -276,6 +297,11 @@ class SyncDatabaseManager(SyncCatalogFacade, DatabaseManagerSharedMixin):
             raise ConnectionError(
                 f"Error al conectar a {self.db_type}: {str(e)}", db_type=self.db_type, details=str(e)
             ) from e
+
+    @property
+    def _shared_connection_turn(self) -> threading.RLock | None:
+        """Turno de la conexión si todas las llamadas usan la misma: sin pool, y en SQLite, cuyo pool solo tiene una."""
+        return self._connection_turn if not self.use_pool or self.db_type == "sqlite" else None
 
     @property
     def connection(self) -> Any:
@@ -861,6 +887,7 @@ class SyncDatabaseManager(SyncCatalogFacade, DatabaseManagerSharedMixin):
                     lambda conn: self._get_sync_query_executor().connection_releaser(conn),
                     connection_params=self.conn_params,
                     charset_mode=str(self.conn_params.get("catalog_charset_mode") or "auto").lower(),
+                    connection_turn=self._shared_connection_turn,
                 ),
                 source_id=self._catalog_source_id(),
                 cache=self._catalog_cache(),

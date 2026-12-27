@@ -50,6 +50,7 @@ from ._core.exceptions import (
     OperationCancelledError,
     ParallelLoadError,
     PoolConnectionError,
+    PoolOpeningError,
     PoolTimeoutError,
     QueryError,
     QueryExecutionError,
@@ -68,6 +69,7 @@ __all__: list[str] = [
     # Conexión
     "ConnectionError",
     "PoolConnectionError",
+    "PoolOpeningError",
     "PoolTimeoutError",
     # Query
     "QueryError",

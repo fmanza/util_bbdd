@@ -17,8 +17,8 @@ Importar y usar la jerarquía de excepciones de `util_bbdd` para capturar errore
 ```python
 from util_bbdd.exceptions import (
     DatabaseException,        # Base de todas las excepciones (también en la raíz: from util_bbdd import ...)
-    ConnectionError,          # Falla la conexión única al crear el manager
-    DatabaseConfigurationError,  # Falla la creación del manager (incluido el pool)
+    ConnectionError,          # No se puede conectar al crear el manager (con pool, PoolOpeningError)
+    DatabaseConfigurationError,  # Otro fallo al crear el manager
     PoolTimeoutError,         # Pool agotado durante pool_timeout (sync: en __cause__ del error del manager)
     QueryTimeoutError,        # Query superó el timeout
     QueryNotFoundError,       # Query nombrada no registrada

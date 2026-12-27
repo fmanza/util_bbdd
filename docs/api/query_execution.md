@@ -75,7 +75,7 @@ ejecutores; normalmente se usan a través de `execute_query_*` / `execute_custom
 |---|---|---|---|
 | `query_name` | `str` | Nombre de la query registrada | Debe existir en `QueryRegistry` |
 | `db_type` | `str` | Motor cuya sección del JSON de queries se usa | — |
-| `params` | `dict[str, Any]` | Parámetros nombrados | Claves deben coincidir con `:param` en el SQL |
+| `params` | `dict[str, Any]` | Parámetros nombrados | Claves deben coincidir con `:param` en el SQL (ver [Parámetros con nombre](#parametros-con-nombre)) |
 | `timeout` / `deadline_seconds` | `float \| None` | Máximo en segundos | `None` = sin límite |
 | `sql` | `str` | SQL libre | No vacío |
 
@@ -83,6 +83,8 @@ ejecutores; normalmente se usan a través de `execute_query_*` / `execute_custom
 
 - `execute_*_many`: siempre `list[tuple]`, nunca `None`; lista vacía si no hay filas.
 - `execute_*_one`: `tuple` con valores de la primera fila, o `None` si no hay resultado.
+- Una sentencia que no devuelve filas, como un `INSERT`, da `[]` o `None`. **No confirma los cambios**: ver
+  [Escribir con `execute_*`](#escribir-con-execute_).
 - Los valores de columna son tipos nativos del driver, sin conversión adicional, salvo en Oracle (desde 5.1.0): un
   `NUMBER` con escala da `Decimal`, y uno sin restricción da `int` si es entero y `Decimal` si no, en lugar de
   `float`. `FLOAT` y `BINARY_*` siguen como `float`. El conversor va en el cursor de la consulta (síncrono y
@@ -98,6 +100,52 @@ ejecutores; normalmente se usan a través de `execute_query_*` / `execute_custom
 | `DatabaseOperationError` | Cualquier otro error de ejecución (conexión caída, SQL inválido), con el original en `__cause__` |
 | `DatabaseOperationError` | También si no se puede leer un LOB del resultado (10.4.0); antes la celda llegaba como `""` |
 | `DatabaseOperationError` (`READ_ONLY_PENDING_CHANGES`) | `read_only=True` con cambios sin confirmar en la misma conexión (ver [más abajo](#cambios-sin-confirmar-en-la-misma-conexion)) |
+
+### Parámetros con nombre
+
+Desde 10.8.0, `:nombre` funciona igual en sync y en async con PostgreSQL, MySQL y MariaDB. En sync daba error de sintaxis.
+
+| Motor | Estilos que admite |
+|---|---|
+| PostgreSQL, MySQL, MariaDB | `:nombre` y `%(nombre)s` |
+| Oracle, SQLite | `:nombre` |
+| SQL Server | El del driver: `%(nombre)s` con `pymssql` y `mssql_python` |
+
+- Un `:nombre` dentro de un texto, un nombre entre comillas o un comentario no es un parámetro: `TO_CHAR(d, 'HH24:MI')`.
+- Con `:nombre`, un `%` literal se escribe tal cual: `LIKE 'a%'`. Si el texto usa `%(nombre)s` en `execute_custom_*`, con PostgreSQL y MySQL hay
+  que duplicarlo.
+- Las consultas con nombre (`execute_query_*`) solo envían los parámetros que el SQL usa. Con `%s` o `?`, los envían todos.
+
+### Escribir con `execute_*`
+
+`execute_custom_*` y `execute_query_*` son para consultar. Un `INSERT`, `UPDATE` o `DELETE` se ejecuta, pero nadie lo confirma:
+
+| Motor | Qué pasa con el cambio si no haces `commit()` |
+|---|---|
+| PostgreSQL, MySQL, MariaDB, Oracle, SQL Server | **Se pierde** al devolver la conexión al pool o cerrar el manager |
+| PostgreSQL en async, HSQLDB | Se guarda: cada sentencia se confirma sola |
+| Con `autocommit=True` en `conn_params` (MySQL, MariaDB) | Se guarda |
+
+Desde 10.8.0, un aviso en el log lo dice, una vez por transacción y sin mostrar el SQL. Hasta 10.7.0, en sync con PostgreSQL y MariaDB
+la llamada daba además un error.
+
+Para guardar los cambios:
+
+- Usa [`BulkCrud`](bulk.md) o `get_sqlalchemy_engine()`.
+- O abre el manager con `use_pool=False` y confirma en su conexión:
+
+```python
+with SyncDatabaseManager("postgresql", conn_params, use_pool=False) as manager:
+    manager.execute_custom_many("INSERT INTO clientes (id) VALUES (:id)", {"id": 7})
+    manager.get_connection().commit()
+```
+
+No hay aviso en estos casos:
+
+- Has abierto tú la transacción con `execute_custom_many("BEGIN")` y `use_pool=False`. Al cerrarla con `COMMIT` o `ROLLBACK`, vuelve a haberlo.
+- MySQL, y MariaDB en async: un `INSERT … RETURNING`. El driver no dice que haya escrito.
+- PostgreSQL: un `SELECT` que llama a una función que escribe.
+- SQL Server: un DDL, que ahí también hay que confirmar. Además, tras el primer aviso no se repite, aunque hagas `commit()` en la conexión.
 
 ### Consultas de solo lectura (`read_only`)
 

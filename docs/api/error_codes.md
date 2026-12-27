@@ -282,6 +282,7 @@ Los `raise` sin `code` llevan el de su clase (`default_code`: el nombre en mayú
 | `OPERATION_CANCELLED_ERROR` | `OperationCancelledError` | `other` | Una operación larga se ha parado porque su ``CancellationToken`` se canceló (v4.1.0). |
 | `PARALLEL_LOAD_ERROR` | `ParallelLoadError` | `other` | Alguna partición de una carga paralela de ``BulkCrud`` falló (v3.0.0, ``ParallelOptions``). |
 | `POOL_CONNECTION_ERROR` | `PoolConnectionError` | `connection` | Error obteniendo/devolviendo conexión del pool. |
+| `POOL_OPENING_ERROR` | `PoolOpeningError` | `connection` | ``SyncDatabaseManager`` no ha podido abrir el pool de conexiones (10.8.0). |
 | `POOL_TIMEOUT_ERROR` | `PoolTimeoutError` | `timeout` | Timeout esperando conexión disponible del pool. |
 | `QUERY_ERROR` | `QueryError` | `other` | Error en ejecución de query. |
 | `QUERY_EXECUTION_ERROR` | `QueryExecutionError` | `other` | Error durante ejecución de query. |

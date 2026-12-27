@@ -2,7 +2,6 @@
 
 import asyncio
 import logging
-import re
 import time
 
 from collections.abc import AsyncGenerator, Awaitable, Callable, Coroutine
@@ -21,6 +20,7 @@ from ..query.registry import QueryRegistry
 from ..query.resolver import QueryResolver
 from ..results import CustomQueryResult, ResultNormalizer, RowOrNone, Rows
 from ._oracle_numbers import prepare_query_cursor
+from ._placeholders import PYFORMAT_LITERAL_PERCENT, to_asyncpg, to_pyformat
 from ._read_only import (
     is_server_timeout,
     read_only_statements,
@@ -31,25 +31,15 @@ from ._read_only import (
     validate_max_rows,
 )
 from ._shared import QueryExecutorSharedMixin
-from ._transaction import PENDING_CHANGES_CODE, reject_pending_changes
-
-# ``%`` literales en SQL para drivers pyformat (PyMySQL/aiomysql): todo ``%`` que no sea marcador (``%(nombre)s``) ni esté
-# ya escapado (``%%``) se duplica. ``%s`` no es marcador: los parámetros van por nombre (``DATE_FORMAT(d, '%H:%i:%s')``).
-_PYFORMAT_LITERAL_PERCENT: re.Pattern[str] = re.compile(r"%%|%(?!\([A-Za-z_]\w*\)s)")
-
-# asyncpg no es DB-API: se ejecuta con ``fetch``/``fetchrow`` y parámetros ``$n``. Se traducen los dos estilos con nombre
-# que ya reconoce el ejecutor (``%(nombre)s``, el de psycopg en sync, y ``:nombre``); ``::`` (cast) y ``'10:30'`` no son
-# parámetros. Hotfix A-02 (audit-code 2026-10-15b): literales ``'...'``, identificadores ``"..."`` y comentarios se
-# reconocen antes y se dejan tal cual; sin ello ``SELECT ':id', :id`` enviaba ``'$1'`` y cambiaba el literal.
-_ASYNCPG_PARAM: re.Pattern[str] = re.compile(
-    r"""(?P<skip>'(?:[^']|'')*'|"(?:[^"]|"")*"|--[^\n]*|/\*.*?\*/)"""
-    r"|%\((?P<pyformat>[A-Za-z_]\w*)\)s|(?<![:\w]):(?P<named>[A-Za-z_]\w*)",
-    re.DOTALL,
-)
+from ._transaction import PENDING_CHANGES_CODE, driver_root, reject_pending_changes
+from ._unsaved_changes import UnsavedChangesNotice
 
 
 class AsyncQueryExecutor(QueryExecutorSharedMixin):
-    """Ejecuta queries SQL de forma asincrónica."""
+    """Ejecuta queries SQL de forma asincrónica.
+
+    ``single_connection`` (10.8.0): todas las llamadas usan la misma conexión (``use_pool=False``).
+    """
 
     def __init__(
         self,
@@ -57,6 +47,8 @@ class AsyncQueryExecutor(QueryExecutorSharedMixin):
         connection_releaser: Callable[[Any], Awaitable[None]],
         registry: QueryRegistry | None = None,
         resolver: QueryResolver | None = None,
+        *,
+        single_connection: bool = False,
     ) -> None:
         self.logger: logging.Logger = logging.getLogger(__name__)
         self.connection_provider: Callable[[], Awaitable[Any]] = connection_provider
@@ -65,6 +57,7 @@ class AsyncQueryExecutor(QueryExecutorSharedMixin):
         self.resolver: QueryResolver = resolver or QueryResolver(self.registry)
         self._bound_resolvers: dict[str, QueryResolver] = {}
         self.result_normalizer = ResultNormalizer()
+        self._unsaved_changes = UnsavedChangesNotice(self.logger, single_connection=single_connection)
 
     @asynccontextmanager
     async def _timeout_context(self, timeout_message: str, deadline_seconds: float | None) -> AsyncGenerator[None]:
@@ -103,49 +96,19 @@ class AsyncQueryExecutor(QueryExecutorSharedMixin):
         Solo formatea si recibe parámetros (ver ``SyncQueryExecutor._normalize_sql_for_db``).
         """
         if db_type in ("mariadb", "mysql") and params and AsyncQueryExecutor._sql_uses_bind_params(sql, params):
-            return _PYFORMAT_LITERAL_PERCENT.sub("%%", sql)
+            return PYFORMAT_LITERAL_PERCENT.sub("%%", sql)
         return sql
-
-    def _resolve_execute_params(self, sql: str, params: dict[str, Any]) -> dict[str, Any] | None:
-        if self._sql_uses_bind_params(sql, params):
-            return params
-        return None
 
     @staticmethod
     def _is_asyncpg(conn: Any) -> bool:
         """``True`` con una conexión de asyncpg (también el proxy de su pool): no tiene cursores DB-API."""
         return type(conn).__module__.startswith("asyncpg")
 
-    @staticmethod
-    def _to_asyncpg(sql: str, params: dict[str, Any] | None) -> tuple[str, list[Any]]:
-        """``sql`` con ``%(nombre)s``/``:nombre`` como ``$n`` (en orden de primera aparición) y sus valores."""
-        if not params:
-            return sql, []
-        names: list[str] = []
-        pyformat: bool = False
-
-        def replace(match: re.Match[str]) -> str:
-            nonlocal pyformat
-            if match.group("skip") is not None:
-                return match.group(0)
-            name: str = match.group("pyformat") or match.group("named")
-            if name not in params:
-                return match.group(0)
-            pyformat = pyformat or match.group("pyformat") is not None
-            if name not in names:
-                names.append(name)
-            return f"${names.index(name) + 1}"
-
-        translated: str = _ASYNCPG_PARAM.sub(replace, sql)
-        if pyformat:
-            translated = translated.replace("%%", "%")  # escape de psycopg; con ``$n`` el ``%`` es literal
-        return translated, [params[name] for name in names]
-
     async def _fetch_asyncpg(
         self, conn: Any, sql: str, params: dict[str, Any] | None, expect_one: bool, max_rows: int | None = None
     ) -> tuple[RowOrNone | Rows, int]:
         """Ejecuta ``sql`` con asyncpg (``fetchrow``/``fetch``) y normaliza como la vía de cursor."""
-        driver_sql, args = self._to_asyncpg(sql, params)
+        driver_sql, args = to_asyncpg(sql, params)
         if expect_one:
             record = await conn.fetchrow(driver_sql, *args)
             result_one = self.result_normalizer.normalize_one(None if record is None else tuple(record))
@@ -166,7 +129,7 @@ class AsyncQueryExecutor(QueryExecutorSharedMixin):
 
         Los ``Record`` de asyncpg no dan las columnas si no hay filas: se sacan de la sentencia preparada.
         """
-        driver_sql, args = self._to_asyncpg(sql, params)
+        driver_sql, args = to_asyncpg(sql, params)
         statement = await conn.prepare(driver_sql)
         columns.extend(str(attribute.name) for attribute in statement.get_attributes())
         if max_rows is not None:
@@ -188,6 +151,19 @@ class AsyncQueryExecutor(QueryExecutorSharedMixin):
             await maybe_await(cursor.execute(sql, params))
             return
         await maybe_await(cursor.execute(sql))
+
+    def _notice_unsaved_changes(self, conn: Any, cursor: Any, sql: str) -> None:
+        # Con psycopg async (factoría propia) la comprobación necesitaría un await
+        if driver_root(conn) != "psycopg":
+            self._unsaved_changes.after(conn, sql, has_rows=not self._returned_no_rows(cursor))
+
+    async def _read_result(
+        self, cursor: Any, expect_one: bool, max_rows: int | None = None
+    ) -> tuple[RowOrNone | Rows, int]:
+        """Filas de la sentencia; ``None`` o ``[]`` si no devolvió un conjunto de resultados."""
+        if self._returned_no_rows(cursor):
+            return (None if expect_one else []), 0
+        return await self._fetch_and_normalize(cursor, expect_one, max_rows)
 
     async def _fetch_and_normalize(
         self, cursor: Any, expect_one: bool, max_rows: int | None = None
@@ -234,18 +210,21 @@ class AsyncQueryExecutor(QueryExecutorSharedMixin):
                 deadline_seconds=deadline_seconds,
             ):
                 resolved = self._get_bound_resolver(db_type).resolve(query_name=query_name, params=params)
-                final_sql: str = self._normalize_sql_for_db(resolved.final_sql, db_type, params)
-                self.logger.debug(f"SQL final: {final_sql}")
-
                 conn = await self.connection_provider()
-                execute_params = self._resolve_execute_params(final_sql, params)
+                execute_params = self._resolve_execute_params(resolved.final_sql, params, db_type)
+                final_sql: str = to_pyformat(conn, resolved.final_sql, execute_params)
+                if final_sql == resolved.final_sql:  # si no, ya lleva escapados los ``%`` literales
+                    final_sql = self._normalize_sql_for_db(final_sql, db_type, execute_params)
+                self.logger.debug(f"SQL final: {final_sql}")
                 if self._is_asyncpg(conn):
                     result, result_rows = await self._fetch_asyncpg(conn, final_sql, execute_params, expect_one)
                 else:
+                    self._unsaved_changes.before(conn)
                     cursor, owns_cursor = await self._get_cursor(conn)
                     prepare_query_cursor(conn, cursor)
                     await self._execute_sql_with_optional_params(cursor, final_sql, execute_params)
-                    result, result_rows = await self._fetch_and_normalize(cursor, expect_one)
+                    result, result_rows = await self._read_result(cursor, expect_one)
+                    self._notice_unsaved_changes(conn, cursor, final_sql)
 
             elapsed_ms: float = (time.perf_counter() - start_time) * 1000
             self.logger.debug(
@@ -317,16 +296,16 @@ class AsyncQueryExecutor(QueryExecutorSharedMixin):
                 else:
                     if read_only:
                         await self._start_read_only(conn, prelude + timeout_statements)
+                    else:
+                        self._unsaved_changes.before(conn)
                     cursor, owns_cursor = await self._get_cursor(conn)
                     prepare_query_cursor(conn, cursor)
-                    await self._execute_sql_with_optional_params(cursor, sql, params)
-                    description = getattr(cursor, "description", None)
+                    await self._execute_sql_with_optional_params(cursor, to_pyformat(conn, sql, params), params)
                     if columns is not None:
-                        columns.extend(str(item[0]) for item in description or ())
-                    if columns is not None and description is None:
-                        result, result_rows = [], 0  # sin conjunto de resultados (p. ej. un DML): no hay filas
-                    else:
-                        result, result_rows = await self._fetch_and_normalize(cursor, expect_one, max_rows)
+                        columns.extend(str(item[0]) for item in getattr(cursor, "description", None) or ())
+                    result, result_rows = await self._read_result(cursor, expect_one, max_rows)
+                    if not read_only:
+                        self._notice_unsaved_changes(conn, cursor, sql)
 
             finished = True
             elapsed_ms: float = (time.perf_counter() - start_time) * 1000
