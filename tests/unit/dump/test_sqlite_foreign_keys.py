@@ -329,6 +329,21 @@ def test_an_engine_that_cannot_turn_them_off_is_said(tmp_path: Path, caplog: pyt
     assert "no deja apagar las claves" in caplog.text
 
 
+def test_a_memory_database_already_open_in_the_thread_is_said(caplog: pytest.LogCaptureFixture) -> None:
+    """``SingletonThreadPool`` vuelve a dar la conexión del hilo sin pasar por ``checkout``: no se pueden apagar."""
+    engine = create_engine("sqlite://")
+    ENGINES.append(engine)
+    event.listen(engine, "connect", lambda raw, _record: raw.execute("PRAGMA foreign_keys = ON"))
+    for held in (False, True):
+        conn = engine.connect() if held else None
+        with ConstraintManager(engine, None) as manager:
+            manager.disable_all([])
+            assert any("Ciérrala antes del volcado" in r.getMessage() for r in caplog.records) is held
+        if conn is not None:
+            conn.close()
+    assert _enforced(engine, 1) == {1}
+
+
 @pytest.mark.parametrize("truncate", [False, True])
 def test_an_engine_that_emits_its_own_begin(tmp_path: Path, truncate: bool) -> None:
     """Receta de SQLAlchemy para SQLite: dentro de esa transacción, ``PRAGMA foreign_keys`` no tiene efecto."""

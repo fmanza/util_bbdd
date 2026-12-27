@@ -77,6 +77,9 @@ hacía el manager. Un `create_engine()` propio no cambia.
   declara la clave `DEFERRABLE INITIALLY DEFERRED`.
 - **`dump`**: apaga las claves durante la carga, así que los ciclos y las autorreferencias se siguen cargando en cualquier orden.
   Después las enciende y busca huérfanas. Si una tabla que no se vuelca apunta a otra que se vacía, inclúyela en el volcado.
+- **`dump` con una clave mal definida** (la columna referenciada no es clave primaria ni `UNIQUE`): con `truncate_target=True`, SQLite no deja
+  vaciar la tabla referenciada, que queda en `error` (`foreign key mismatch`). Añade el índice único.
+- **`dump` hacia `:memory:`**: no lo lances con una conexión del mismo Engine abierta en ese hilo. Las claves no se podrían apagar, y se avisa en el log.
 
 Para volver al comportamiento anterior, desactiva las claves en cada conexión nueva:
 

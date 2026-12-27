@@ -619,7 +619,8 @@ class DumpPlan:
         missing_target: Tablas del origen que no existen en el destino.
         tables: Una entrada por tabla, en el orden de ``load_order``.
         warnings: Avisos por tabla y generales.
-        constraints_managed: ``True`` si ``run()`` desactiva las constraints del destino durante la carga.
+        constraints_managed: ``True`` si ``run()`` desactiva las constraints del destino durante la carga (en SQLite, solo
+            si el Engine las comprueba).
     """
 
     load_order: list[str]

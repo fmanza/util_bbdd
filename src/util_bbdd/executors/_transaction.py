@@ -45,13 +45,10 @@ def _opening(begin: str, leading: str = _LEADING) -> re.Pattern[str]:
     return re.compile(rf"{leading}(?:{_OPENS}{begin})\b", re.IGNORECASE)
 
 
-#: ``BEGIN … END`` es un bloque en Oracle y SQL Server, y ``BEGIN NOT ATOMIC``, en MariaDB: no abren transacción.
+#: ``BEGIN … END`` es un bloque en Oracle, y ``BEGIN NOT ATOMIC``, en MariaDB: no abren transacción.
 _OPENING_DEFAULT: Final[re.Pattern[str]] = _opening("|BEGIN")
 _OPENING_MYSQL: Final[re.Pattern[str]] = _opening(r"|BEGIN(?!\s+NOT\b)", _LEADING_MYSQL)
 _OPENING_ORACLE: Final[re.Pattern[str]] = _opening("")
-_OPENING_SQLSERVER: Final[re.Pattern[str]] = _opening(
-    r"|BEGIN\s+(?:DISTRIBUTED\s+)?TRAN(?:SACTION)?|SAVE\s+TRAN(?:SACTION)?"
-)
 #: Palabras de una sentencia que puede escribir. Solo decide un aviso y si se leen los demás resultados.
 _MAY_WRITE: Final[re.Pattern[str]] = re.compile(
     r"\b(?:INSERT|UPDATE|DELETE|MERGE|INTO|CREATE|ALTER|DROP|TRUNCATE|EXEC|EXECUTE|CALL|GRANT|REVOKE)\b", re.IGNORECASE
@@ -162,13 +159,15 @@ def reject_pending_changes(connection: Any) -> None:
 def opens_transaction(root: str, sql: str) -> bool:
     """Si ``sql`` empieza abriendo una transacción (``BEGIN``, ``SAVEPOINT``…), que entonces es del usuario.
 
+    En SQL Server, nunca: su driver ya tiene una abierta, y ``BEGIN TRAN`` y ``COMMIT`` solo cambian el nivel dentro de ella.
+
     Args:
         root: Driver (:func:`driver_root`): ``BEGIN`` no significa lo mismo en todos los motores.
         sql: Texto que se va a ejecutar.
     """
     if root in _SQLSERVER_DRIVERS:
-        pattern = _OPENING_SQLSERVER
-    elif root == "oracledb":
+        return False
+    if root == "oracledb":
         pattern = _OPENING_ORACLE
     else:
         pattern = _OPENING_MYSQL if root in _MYSQL_DRIVERS else _OPENING_DEFAULT
@@ -195,14 +194,16 @@ class CallTransaction:
 
     * Sin transacción abierta, la llamada confirma si va bien, también una lectura: si no, en PostgreSQL y MariaDB la
       transacción seguiría abierta y la escritura siguiente parecería del usuario. Si falla, la deshace.
-    * Con una abierta, o si la sentencia la abre, es del usuario y no se toca.
+    * Con una abierta, o si la sentencia la abre, es del usuario y no se toca. Con pool nadie puede continuarla: si el
+      texto escribe y no la termina, los cambios se pierden al devolver la conexión, y se avisa.
     * Si el driver no lo dice (SQL Server), con pool la conexión es solo de esta llamada y se cierra. Sin pool podría
       tener cambios del usuario: no se confirma, y ``unconfirmed`` pide un aviso.
     * asyncpg, SQLite sin ``isolation_level`` y las conexiones con autocommit confirman solas.
 
     Attributes:
         owned: La llamada tiene que confirmar o deshacer. ``False`` cuando ya lo ha hecho.
-        unconfirmed: La sentencia puede escribir y nadie la va a confirmar.
+        unconfirmed: La sentencia puede escribir y nadie la va a confirmar, salvo que su propio texto lo haga.
+        opened: La sentencia abre una transacción.
         committing: Se está confirmando: un error ahora es del ``commit()``.
         root: Driver de la conexión.
         may_write: La sentencia puede escribir.
@@ -210,6 +211,7 @@ class CallTransaction:
 
     owned: bool = False
     unconfirmed: bool = False
+    opened: bool = False
     committing: bool = False
     root: str = ""
     may_write: bool = False
@@ -219,9 +221,12 @@ class CallTransaction:
         """Lo decide antes de ejecutar ``sql``; ``pooled``: la conexión es de un pool."""
         root = driver_root(connection)
         call = cls(root=root, may_write=_may_write(root, sql))
-        if root == "asyncpg" or (root in _SQLITE_DRIVERS and getattr(connection, "isolation_level", None) is None):
-            return call
         if opens_transaction(root, sql):
+            call.opened = True
+            # El pool de SQLite tiene una sola conexión: la transacción sigue abierta en la llamada siguiente
+            call.unconfirmed = pooled and call.may_write and root not in _SQLITE_DRIVERS
+            return call
+        if root == "asyncpg" or (root in _SQLITE_DRIVERS and getattr(connection, "isolation_level", None) is None):
             return call
         status = in_transaction(connection)
         if status is not None:
@@ -234,6 +239,10 @@ class CallTransaction:
     def pending(self, connection: Any) -> bool:
         """Si hay que llamar a ``commit()``; ``False`` solo si el driver asegura que no queda nada."""
         return self.owned and not (self.root in _EXACT_STATUS_DRIVERS and in_transaction(connection) is False)
+
+    def loses_changes(self, connection: Any) -> bool:
+        """Si, ya ejecutada la sentencia, hay que avisar de que sus cambios quedan sin confirmar."""
+        return self.unconfirmed and in_transaction(connection) is not False
 
     def has_more_results(self, cursor: Any) -> bool:
         """Si antes de confirmar hay que recorrer los demás resultados, dentro del plazo, por si uno trae un error.

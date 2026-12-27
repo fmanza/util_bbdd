@@ -327,7 +327,34 @@ def test_a_transaction_opened_with_sql_groups_the_calls(
     assert b.saved() == [*kept, 3]
 
 
+@pytest.mark.parametrize("ending", ["", "; COMMIT"])
+def test_with_a_pool_an_unfinished_transaction_warns(
+    ending: str, bench: Make, caplog: pytest.LogCaptureFixture
+) -> None:
+    b = bench("postgresql", "sync")
+    manager = b.manager(pool=True)
+    with caplog.at_level(logging.WARNING, logger="util_bbdd.executors"):
+        for begin in ("BEGIN", "SET TRANSACTION ISOLATION LEVEL SERIALIZABLE"):
+            b.run(manager.execute_custom_many(f"{begin}; INSERT INTO {b.table} VALUES (1){ending}"))
+    assert sum("use_pool=False" in record.getMessage() for record in caplog.records) == (0 if ending else 2)
+    assert b.saved() == ([1, 1] if ending else [])
+
+
 # --- SQL Server -----------------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("kind", SQLSERVER)
+@pytest.mark.parametrize(
+    "text",
+    [
+        "SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED; INSERT INTO {t} VALUES (1)",
+        "BEGIN TRAN; INSERT INTO {t} VALUES (1); COMMIT",
+    ],
+)
+def test_sqlserver_with_a_pool_saves_a_text_that_starts_a_transaction(kind: str, text: str, bench: Make) -> None:
+    b = bench(kind, "async" if kind == "aioodbc" else "sync")
+    b.run(b.manager(pool=True).execute_custom_many(text.format(t=b.table)))
+    assert b.saved() == [1]
 
 
 @pytest.mark.parametrize("kind", SQLSERVER)

@@ -30,7 +30,7 @@ from ._read_only import (
     set_multi_statements,
     validate_max_rows,
 )
-from ._shared import UNCONFIRMED_WARNING, QueryExecutorSharedMixin
+from ._shared import OPENED_WARNING, UNCONFIRMED_WARNING, QueryExecutorSharedMixin
 from ._transaction import PENDING_CHANGES_CODE, CallTransaction, reject_pending_changes
 
 
@@ -336,8 +336,8 @@ class AsyncQueryExecutor(QueryExecutorSharedMixin):
         Interrumpir un ``commit()`` no dice si ha guardado. Tras una cancelación se espera como mucho
         ``CLEANUP_TIMEOUT_SECONDS``, por si se ha perdido la conexión.
         """
-        if call.unconfirmed:
-            self.logger.warning(UNCONFIRMED_WARNING)
+        if call.loses_changes(conn):
+            self.logger.warning(OPENED_WARNING if call.opened else UNCONFIRMED_WARNING)
         if not call.owned:
             return
         call.committing = True

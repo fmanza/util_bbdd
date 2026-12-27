@@ -63,9 +63,8 @@
 │
 │    executors/                      ⚡ Ejecución de queries
 │    ├── base.py
-│    ├── _transaction.py             # Si la conexión tiene cambios sin confirmar (10.6.0)
+│    ├── _transaction.py             # Cambios sin confirmar (10.6.0) y quién cierra la transacción de una llamada (11.0.0)
 │    ├── _placeholders.py            # Parámetros con nombre: cuáles usa el SQL y cómo los recibe cada driver (10.8.0)
-│    ├── _unsaved_changes.py         # Aviso de los cambios que se perderían sin commit() (10.8.0)
 │    ├── sync_query_executor.py
 │    └── async_query_executor.py
 │

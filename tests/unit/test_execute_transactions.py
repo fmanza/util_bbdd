@@ -9,6 +9,7 @@ import asyncio
 import json
 import logging
 import sqlite3
+import threading
 import time
 
 from concurrent.futures import ThreadPoolExecutor
@@ -136,9 +137,8 @@ both = pytest.mark.parametrize("mode", ["sync", "async"])
         ("oracledb", "SET TRANSACTION READ WRITE", True),
         ("pyodbc", "BEGIN INSERT INTO t VALUES (1) END", False),
         ("pymssql", "BEGIN TRY SELECT 1 END TRY BEGIN CATCH END CATCH", False),
-        ("pymssql", "BEGIN TRAN", True),
-        ("aioodbc", "begin distributed transaction x", True),
-        ("mssql_python", "SAVE TRAN x", True),
+        ("pymssql", "BEGIN TRAN", False),
+        ("pyodbc", "SET TRANSACTION ISOLATION LEVEL SNAPSHOT", False),
         ("psycopg", "-- begin de la carga\nINSERT INTO t VALUES (1)", False),
         ("mariadb", "--START TRANSACTION no\nINSERT INTO t VALUES (1)", False),
         ("oracledb", "-- savepoint x", False),
@@ -150,6 +150,63 @@ both = pytest.mark.parametrize("mode", ["sync", "async"])
 )
 def test_opens_transaction(driver: str, sql: str, opens: bool) -> None:
     assert opens_transaction(driver, sql) is opens
+
+
+@both
+@pytest.mark.parametrize(
+    "sql", ["SET TRANSACTION ISOLATION LEVEL SNAPSHOT; UPDATE t SET a = 1", "BEGIN TRAN; UPDATE t SET a = 1; COMMIT"]
+)
+def test_sqlserver_saves_a_text_that_starts_a_transaction(
+    mode: str, sql: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    conn = connection("pyodbc", status=None)
+    run(conn, mode, sql, pooled=True)
+    assert "commit" in conn.calls and caplog.records == []
+    conn = connection("pyodbc", status=None)
+    run(conn, mode, sql, pooled=False)
+    assert "commit" not in conn.calls
+    assert ["sin pool" in record.getMessage() for record in caplog.records] == [True]
+
+
+@both
+@pytest.mark.parametrize(("ends", "pooled", "warns"), [(False, True, 1), (True, True, 0), (False, False, 0)])
+def test_with_a_pool_an_unfinished_transaction_warns(
+    mode: str, ends: bool, pooled: bool, warns: int, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Con pool nadie puede continuarla: se pierde al devolver la conexión. Si el texto acaba en ``COMMIT``, no."""
+
+    class _Text(FakeConnection):
+        in_transaction = False
+
+        def cursor(self) -> FakeCursor:
+            cursor = FakeCursor(self)
+            execute = cursor.execute
+
+            def _execute(sql: str, *_: Any) -> None:
+                execute(sql)
+                self.in_transaction = not ends
+
+            cursor.execute = _execute  # type: ignore[method-assign]
+            return cursor
+
+    _Text.__module__ = "psycopg"
+    conn = _Text()
+    run(conn, mode, "BEGIN; INSERT INTO t VALUES (1)" + ("; COMMIT" if ends else ""), pooled=pooled)
+    assert not {"commit", "rollback"} & set(conn.calls)
+    assert sum("use_pool=False" in record.getMessage() for record in caplog.records) == warns
+
+
+def test_interrupting_the_rollback_gives_the_connection_back() -> None:
+    conn = connection("pymysql.connections")
+    conn.rollback = lambda: (_ for _ in ()).throw(KeyboardInterrupt)
+    released: list[Any] = []
+    turn = threading.RLock()
+    executor = SyncQueryExecutor(lambda: conn, released.append, connection_turn=turn)
+    with pytest.raises(KeyboardInterrupt):
+        executor.execute_custom_many("BAD")
+    assert released == [conn]
+    with ThreadPoolExecutor(1) as other:
+        assert other.submit(turn.acquire, timeout=1).result()
 
 
 def test_a_long_comment_is_read_in_linear_time() -> None:

@@ -443,6 +443,13 @@ class ConstraintManager:
         if not event.contains(self._engine, "checkin", _sqlite_checkin):
             event.listen(self._engine, "checkin", _sqlite_checkin)
         event.listen(self._engine, "checkout", _fk_off)
+        with self._engine.connect() as conn:
+            if foreign_keys_enforced(conn.connection):
+                # Con ``:memory:``, un hilo que ya tiene la conexión fuera la recibe otra vez sin pasar por ``checkout``
+                self.logger.warning(
+                    "Este hilo ya tenía abierta una conexión del Engine de SQLite: las claves foráneas se comprueban durante la carga. "
+                    "Ciérrala antes del volcado"
+                )
 
     def _enable_sqlite(self) -> list[ConstraintResult]:
         """Deja de apagarlas y busca filas huérfanas en las tablas volcadas (``PRAGMA foreign_key_check``).

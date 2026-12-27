@@ -65,6 +65,7 @@ sequenceDiagram
 | `connection_releaser` | `Callable[[Any], None]` | Libera la conexión | Requerido |
 | `registry` | `QueryRegistry \| None` | Registro de queries nombradas | Crea uno por defecto si `None` |
 | `resolver` | `QueryResolver \| None` | Resolución del SQL de las queries nombradas | Crea uno sobre `registry` si `None` |
+| `pooled` | `bool` | Si `connection_provider` da a cada llamada una conexión solo para ella, como un pool (11.0.0) | `False` por defecto. Sin él, SQL Server no confirma |
 
 En `AsyncQueryExecutor`, `connection_provider` y `connection_releaser` son corrutinas. Los managers construyen sus
 ejecutores; normalmente se usan a través de `execute_query_*` / `execute_custom_*` del manager.
@@ -110,9 +111,10 @@ falla, si se agota el plazo o si se cancela. Lo que ya estuviera abierto en la c
 |---|---|
 | No había transacción abierta | `commit()` al terminar; `rollback()` si hay un error |
 | Había una transacción abierta (tuya) | Nada: la cierras tú con `commit()` o `rollback()` |
-| La sentencia es `BEGIN`, `START TRANSACTION`, `SAVEPOINT`… | Nada: la transacción queda abierta para las llamadas siguientes |
+| La sentencia es `BEGIN`, `START TRANSACTION`, `SAVEPOINT`… | Con `use_pool=False`, nada: queda abierta para las llamadas siguientes. Con pool no hay siguiente: si el texto escribe y no acaba en `COMMIT`, los cambios se pierden, con un aviso en el log |
 | `read_only=True` | `rollback()`, como antes |
 | La conexión está en `autocommit`, y siempre en HSQLDB | Nada: ya confirma cada sentencia |
+| SQL Server con pool | `commit()` al terminar, también si el texto lleva `SET TRANSACTION` o `BEGIN TRAN … COMMIT` |
 | SQL Server con `use_pool=False` | **No confirma** y avisa en el log: su driver no dice si había una transacción tuya |
 
 Una sentencia que no devuelve filas da `[]` (`_many`), `None` (`_one`) o un resultado sin columnas (`_result`).

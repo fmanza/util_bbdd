@@ -120,7 +120,7 @@ Si falla la introspección lanza `DumpError`.
 | `missing_target` | `list[str]` | Tablas del origen que no existen en el destino |
 | `tables` | `tuple[DumpPlanTable, ...]` | Por tabla, en el orden de carga: `table_name`, `target_table` (nombre en el destino o `None`), `load_order_position` (`-1` sin destino), `in_cycle`, `skipped_columns`, `required_target_columns` (del destino, sin nulos ni valor por defecto y que el origen no tiene) `outside_references` (tablas que no se vuelcan y a las que apunta por FK; con su schema si es otro, 10.8.0) y `columns` (10.8.0: parejas `(origen, destino)` de las columnas que se copian; entran en la huella desde 11.0.0) |
 | `warnings` | `tuple[DumpPlanWarning, ...]` | `code`, `message` (en español), `table` (`None` si es general), `key` y `params` (10.0.0). `localized(locale)` da el texto en `"es"` o `"en"` |
-| `constraints_managed` | `bool` | `True` si `run()` desactiva las constraints del destino durante la carga |
+| `constraints_managed` | `bool` | `True` si `run()` desactiva las constraints del destino durante la carga. En SQLite es siempre `True`, pero solo actúa si el Engine las comprueba |
 
 Códigos de `DumpPlanWarning.code` (`DumpWarningCode`): `MISSING_TARGET`, `NO_COMMON_COLUMNS`, `SKIPPED_COLUMNS`,
 `REQUIRED_TARGET_COLUMNS` (la carga de la tabla fallará), `GENERATED_TARGET_COLUMNS` (9.1.0: columnas que calcula el

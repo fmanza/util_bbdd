@@ -28,7 +28,7 @@ from ._read_only import (
     single_statement,
     validate_max_rows,
 )
-from ._shared import UNCONFIRMED_WARNING, QueryExecutorSharedMixin
+from ._shared import OPENED_WARNING, UNCONFIRMED_WARNING, QueryExecutorSharedMixin
 from ._transaction import PENDING_CHANGES_CODE, CallTransaction, reject_pending_changes
 
 
@@ -390,8 +390,10 @@ class SyncQueryExecutor(QueryExecutorSharedMixin):
             self.logger.error(msg, exc_info=True)
             raise DatabaseOperationError(msg, "SELECT", db_type=db_type) from err
         finally:
-            self._rollback_own(call, conn, cursor)
-            self._cleanup_cursor_and_connection(cursor, conn)
+            try:
+                self._rollback_own(call, conn, cursor)
+            finally:  # también con Ctrl-C: si no, la conexión y el turno no se devolverían
+                self._cleanup_cursor_and_connection(cursor, conn)
 
     def _execute_custom(
         self,
@@ -489,15 +491,17 @@ class SyncQueryExecutor(QueryExecutorSharedMixin):
             self.logger.error(msg, exc_info=True)
             raise DatabaseOperationError(msg, "CUSTOM", db_type="unknown") from err
         finally:
-            if started:  # si no llegó a empezar, un rollback se llevaría los cambios del usuario
-                self._end_read_only(conn, epilogue)
-            self._rollback_own(call, conn, cursor)
-            self._cleanup_cursor_and_connection(cursor, conn)
+            try:
+                if started:  # si no llegó a empezar, un rollback se llevaría los cambios del usuario
+                    self._end_read_only(conn, epilogue)
+                self._rollback_own(call, conn, cursor)
+            finally:
+                self._cleanup_cursor_and_connection(cursor, conn)
 
     def _commit_own(self, call: CallTransaction, conn: Any) -> None:
         """Confirma la transacción que ha abierto la llamada. El plazo ya no cuenta: a medias no se sabría si guardó."""
-        if call.unconfirmed:
-            self.logger.warning(UNCONFIRMED_WARNING)
+        if call.loses_changes(conn):
+            self.logger.warning(OPENED_WARNING if call.opened else UNCONFIRMED_WARNING)
         if not call.owned:
             return
         call.committing = True
