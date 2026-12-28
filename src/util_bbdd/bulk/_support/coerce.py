@@ -5,8 +5,8 @@ columnas. Aquí el destino decide el tipo: ``"01234"`` sigue siendo texto en un 
 Solo cambia el **texto** que va a una columna numérica, lógica o de fecha y que se convierte sin pérdida; lo demás se
 envía como está y decide el motor. Los valores que ya llegan con su tipo no se tocan, salvo tres casos: las fechas con
 zona hacia una columna que no la guarda, los enteros mezclados con ``float`` en una columna ``FLOAT`` y, desde 11.2.0,
-los números de una columna de objetos (las celdas de un Excel) hacia una de texto: Oracle y SQL Server rechazaban el
-lote si llevaba números y textos.
+los números y lógicos de una columna de objetos (las celdas de un Excel) hacia una de texto: Oracle y SQL Server
+rechazaban el lote si los llevaba junto con textos, o cambiaban los textos.
 """
 
 from __future__ import annotations
@@ -157,6 +157,7 @@ class TableCoercer:
             los valores sin normalizar.
         dialect_name: Motor del destino; sin él, las claves no se ajustan a su columna (:meth:`matching_keys`).
         driver_name: Driver: el texto con el que se guarda un número depende de él en SQL Server.
+        native_boolean: ``Dialect.supports_native_boolean``: el texto con el que Oracle guarda un lógico (11.2.1).
     """
 
     def __init__(
@@ -169,10 +170,12 @@ class TableCoercer:
         strip_strings: bool = True,
         dialect_name: str = "",
         driver_name: str = "",
+        native_boolean: bool = True,
     ) -> None:
         self._table = table
         self._dialect = dialect_name
         self._driver = driver_name
+        self._native_boolean = native_boolean
         self._kinds: dict[str, _Kind] = {}
         for column in table.columns:
             kind = _column_kind(column.type)
@@ -189,7 +192,10 @@ class TableCoercer:
     def values(self, name: str, values: list[Any]) -> list[Any]:
         """Valores ya normalizados de la columna ``name``, convertidos."""
         if name in self._texts:
-            return [as_stored_text(value, self._dialect, self._driver) for value in values]
+            return [
+                as_stored_text(value, self._dialect, self._driver, native_boolean=self._native_boolean)
+                for value in values
+            ]
         kind = self._kinds.get(name)
         if kind is None or not (self._coerce or (self._utc and kind == "datetime")):
             return values

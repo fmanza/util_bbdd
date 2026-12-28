@@ -1473,6 +1473,7 @@ class BulkCrud:
             strip_strings=options.strip_strings,
             dialect_name=self.engine.dialect.name,
             driver_name=self.engine.dialect.driver,
+            native_boolean=self.engine.dialect.supports_native_boolean,
         )
 
     def __warn_nanoseconds(self, df: pd.DataFrame, tabla: Table) -> bool:

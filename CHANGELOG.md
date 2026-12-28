@@ -5,6 +5,24 @@ Todos los cambios notables en este proyecto se documentan en este archivo.
 El formato está basado en [Keep a Changelog](https://keepachangelog.com/),
 y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
+## [11.2.1] - 2026-12-28
+
+PATCH. Cargas de `bulk` en las que un número, un lógico o una fecha cambiaba los demás valores de su columna de texto. Afecta a las columnas con
+celdas de varios tipos, como las de un Excel.
+
+### Fixed
+
+- `bulk_insert_from_df` hacia SQL Server con `pymssql` o `mssql-python`: si una columna de texto llevaba textos y un número con exponente
+  (`1e-7`, `1e16`), el servidor convertía a número todo el bloque: **`01234` se guardaba como `1234`, sin error**. Con `mssql-python` pasaba
+  también con otros números de más de seis cifras (`1234567.5`).
+- `bulk_insert_from_df` hacia SQL Server con `mssql-python`: junto a una fecha, un texto como `20240102` se guardaba como
+  `2024-01-02 00:00:00.0000000`, y otros textos daban error.
+- `bulk` hacia Oracle: si una columna de texto empezaba por un lógico, **todos los valores se guardaban como `TRUE` o `FALSE`, sin error**. Si el
+  lógico iba después de un texto o de un número, la carga fallaba con `DPY-3013`.
+
+Los números, los lógicos y las fechas se guardan con el mismo texto que antes. **Las filas ya cargadas no se corrigen solas:** si una columna de
+texto mezclaba estos valores, compárala con el fichero de origen y vuelve a cargarla.
+
 ## [11.2.0] - 2026-12-28
 
 MINOR. Corrige scripts de comparación que no se podían ejecutar enteros, constraints que el volcado dejaba desactivadas y otros errores

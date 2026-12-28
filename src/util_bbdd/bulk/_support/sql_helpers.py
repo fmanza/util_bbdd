@@ -329,13 +329,13 @@ def _text_literal_value(value: Any, dialect: Any) -> Any:
     Con el tipo ``String`` de la columna no hay literal (``CompileError``). Van como texto, salvo un número
     cuyo texto depende del motor (``1e16``) y las fechas de Oracle (dependen de la sesión): literal de su propio tipo.
     """
+    text = as_stored_text(value, dialect.name, dialect.driver, native_boolean=dialect.supports_native_boolean)
+    if isinstance(text, str):
+        return text
     if isinstance(value, bool):
-        if dialect.name == "oracle" and dialect.supports_native_boolean:  # 23 o posterior; antes, 1 y 0
-            return str(value).upper()
         return ("f", "t")[value] if dialect.name == "postgresql" else str(int(value))
     if isinstance(value, (int, float, Decimal)):
-        text = as_stored_text(value, dialect.name, dialect.driver)
-        return text if isinstance(text, str) else literal(value)
+        return literal(value)
     if isinstance(value, (date, datetime, time)):
         return literal(value) if dialect.name == "oracle" else str(value)
     return value
