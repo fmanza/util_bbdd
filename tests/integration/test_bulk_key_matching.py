@@ -185,8 +185,18 @@ def test_text_that_is_not_a_number(engine: Engine, make_table: Any, key: str) ->
 
 def test_mixed_cells_to_text_match_the_dry_run_script(engine: Engine, make_table: Any, tmp_path: Path) -> None:
     """G104 de util_bbdd_web (11.2.0): números y textos en la misma columna, y la clave encuentra después su fila."""
-    table = make_table(String(10), [])
     keys = pd.DataFrame({"k": ["x", 7, 1.5, Decimal("2.10"), Decimal("3")], "b": 1, "v": [1, "y", 0.5, None, 28001]})
+    _check_script_and_load(engine, make_table(String(10), []), keys, tmp_path)
+
+
+def test_booleans_to_text_match_the_dry_run_script(engine: Engine, make_table: Any, tmp_path: Path) -> None:
+    """Oracle anterior a 23 guarda ``1`` y ``0``; desde 23, ``TRUE`` y ``FALSE``."""
+    keys = pd.DataFrame({"k": ["a", "b"], "b": 1, "v": [True, False]})
+    _check_script_and_load(engine, make_table(String(10), []), keys, tmp_path)
+
+
+def _check_script_and_load(engine: Engine, table: Table, keys: pd.DataFrame, tmp_path: Path) -> None:
+    """La carga y el SQL del modo seco dejan las mismas filas, y el borrado por clave las encuentra."""
     crud = BulkCrud(engine)
     query = select(table.c.k, table.c.v).order_by(table.c.k)
 

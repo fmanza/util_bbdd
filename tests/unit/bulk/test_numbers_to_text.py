@@ -80,6 +80,15 @@ def test_other_values_use_the_literal_of_their_type(dialect: str, value: Any) ->
     assert all(("2024-01-02" in line) or ("1e+16" in line) or ("10000000000000000" in line) for line in lines)
 
 
+def test_oracle_before_23_stores_booleans_as_numbers() -> None:
+    dialect: Any = oracle.dialect()
+    dialect.supports_native_boolean = False  # lo pone SQLAlchemy al conectar con un servidor anterior
+
+    lines = generate_insert_sql(insert(TABLE), [{"id": 1, "a": True}, {"id": 2, "a": False}], dialect)
+
+    assert ["(1, '1')" in lines[0], "(2, '0')" in lines[1]] == [True, True]
+
+
 def test_update_literal() -> None:
     lines = generate_update_sql(
         table=TABLE,

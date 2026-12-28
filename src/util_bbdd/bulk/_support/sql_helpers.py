@@ -330,7 +330,7 @@ def _text_literal_value(value: Any, dialect: Any) -> Any:
     cuyo texto depende del motor (``1e16``) y las fechas de Oracle (dependen de la sesión): literal de su propio tipo.
     """
     if isinstance(value, bool):
-        if dialect.name == "oracle":
+        if dialect.name == "oracle" and dialect.supports_native_boolean:  # 23 o posterior; antes, 1 y 0
             return str(value).upper()
         return ("f", "t")[value] if dialect.name == "postgresql" else str(int(value))
     if isinstance(value, (int, float, Decimal)):
