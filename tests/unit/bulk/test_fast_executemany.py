@@ -12,14 +12,18 @@ Los engines se crean con un DBAPI simulado: no hace falta pyodbc ni servidor.
 from __future__ import annotations
 
 import logging
+import uuid
 
+from decimal import Decimal
+from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
 
-from sqlalchemy import Column, DateTime, Engine, Integer, MetaData, Table, create_engine, event, insert
+from sqlalchemy import Column, DateTime, Engine, Integer, MetaData, String, Table, create_engine, event, insert
 from sqlalchemy.dialects.mssql.pyodbc import MSDialect_pyodbc
 
+from util_bbdd.bulk._execution._driver_quirks import _unlimited_text_sizes
 from util_bbdd.bulk._execution.batch import BatchStatementExecutor
 
 pytestmark = pytest.mark.unit
@@ -104,3 +108,47 @@ def test_pyodbc_engine_does_not_log_the_recommendation(pyodbc_engine: Engine, ca
         BulkCrud(pyodbc_engine)
 
     assert not any("mssql+pyodbc con ODBC" in r.getMessage() for r in caplog.records)
+
+
+TEXTS = Table("x", MetaData(), Column("id", Integer, primary_key=True, autoincrement=False), Column("v", String(60)))
+
+
+def _sizes(engine: Engine, rows: list[dict[str, Any]]) -> list[Any]:
+    """Lo que recibe ``cursor.setinputsizes()`` al insertar ``rows``; vacío si no se llama."""
+    dbapi: Any = engine.dialect.dbapi
+    dbapi.SQL_VARCHAR, dbapi.SQL_WVARCHAR = 12, -9
+    dbapi.Error = Exception
+    dialect: Any = engine.dialect
+    dialect.initialize = lambda _connection: None  # sin servidor no hay versión que leer
+    cursor = dbapi.connect.return_value.cursor.return_value
+    cursor.reset_mock()
+    with engine.connect() as conn:
+        conn.execute(insert(TEXTS), rows)
+    calls = cursor.setinputsizes.call_args_list
+    return calls[-1].args[0] if calls else []
+
+
+@pytest.mark.parametrize("fast", [True, False])
+@pytest.mark.parametrize("value", [1.5e300, Decimal("1E-20"), uuid.UUID(int=5)])
+def test_a_single_number_to_text_is_not_cut(pyodbc_engine: Engine, fast: bool, value: Any) -> None:
+    """11.2.1: sin tamaño, pyodbc recortaba el texto del valor (``1.5000000000000``)."""
+    BatchStatementExecutor(engine=pyodbc_engine, chunk_size=10, enable_fast_executemany=fast)
+
+    assert _sizes(pyodbc_engine, [{"id": 1, "v": value}])[-1] == (12, 0, 0)
+
+
+def test_other_values_keep_the_size_of_sqlalchemy(pyodbc_engine: Engine) -> None:
+    BatchStatementExecutor(engine=pyodbc_engine, chunk_size=10)
+
+    assert _sizes(pyodbc_engine, [{"id": 1, "v": "x"}])[-1] == (12, None, None)
+    assert _sizes(pyodbc_engine, [{"id": 1, "v": 1.5}, {"id": 2, "v": 2.5}]) == []  # fast_executemany
+
+
+def test_text_sizes_are_registered_once_per_engine() -> None:
+    """La marca va en el dialecto: ``event.contains`` podía dar por registrado un engine nuevo."""
+    for _ in range(3):
+        engine = _engine("mssql+pyodbc://u:p@servidor/db?driver=x")
+        for _ in range(2):
+            BatchStatementExecutor(engine=engine, chunk_size=10)
+        dispatch: Any = engine.dialect.dispatch
+        assert list(dispatch.do_setinputsizes).count(_unlimited_text_sizes) == 1

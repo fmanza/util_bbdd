@@ -239,6 +239,29 @@ def test_a_value_does_not_change_the_others_of_its_column(
     assert all(value == cell for value, cell in zip(expected, cells, strict=True) if isinstance(cell, str))
 
 
+@pytest.mark.parametrize("coerce", [True, False])
+@pytest.mark.parametrize("fast", [True, False])
+@pytest.mark.parametrize(
+    "value", [1.5e300, 0.1 + 0.2, 0.0931234567890123, 1234567890123456.0, Decimal("12345678901234567.123456")], ids=str
+)
+def test_one_row_stores_the_same_text_as_several(
+    engine: Engine, make_table: Any, value: Any, fast: bool, coerce: bool
+) -> None:
+    """11.2.1: con pyodbc, el texto de un número se recortaba si la carga era de una fila."""
+    if engine.dialect.driver == "pyodbc" and isinstance(value, Decimal) and fast and not coerce:
+        pytest.skip("fast_executemany no admite Decimal hacia texto sin coerce_to_table")
+    table = make_table(String(10), [], text_length=400)
+    crud = BulkCrud(engine, execution=ExecutionOptions(fast_executemany=fast, coerce_to_table=coerce))
+    crud.bulk_insert_from_df(pd.DataFrame({"k": ["a", "b"], "b": 1, "v": [value, value]}), table.name)
+    crud.bulk_insert_from_df(pd.DataFrame({"k": ["c"], "b": 1, "v": [value]}), table.name)
+
+    with engine.connect() as conn:
+        stored = set(conn.execute(select(table.c.v)).scalars())
+    assert len(stored) == 1
+    if engine.dialect.driver == "pyodbc":
+        assert type(value)(stored.pop()) == value
+
+
 def _check_script_and_load(engine: Engine, table: Table, keys: pd.DataFrame, tmp_path: Path) -> None:
     """La carga y el SQL del modo seco dejan las mismas filas, y el borrado por clave las encuentra."""
     crud = BulkCrud(engine)

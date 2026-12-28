@@ -7,12 +7,14 @@ from __future__ import annotations
 
 import contextlib
 import decimal
+import uuid
 
 from collections.abc import Mapping, Sequence
 from typing import Any
 
 from sqlalchemy import (
     Engine,
+    event,
 )
 from sqlalchemy.exc import DBAPIError, StatementError
 
@@ -44,6 +46,41 @@ def _register_fast_executemany(engine: Engine) -> None:
         return
     dialect.fast_executemany = True
     dialect.use_insertmanyvalues_wo_returning = False
+
+
+#: Valores a los que pyodbc reserva menos caracteres de los que ocupa su texto (:func:`_register_text_sizes`).
+_CUT_AS_TEXT = (float, decimal.Decimal, uuid.UUID)
+_TEXT_SIZES_MARK = "_util_bbdd_text_sizes"
+
+
+def _register_text_sizes(engine: Engine) -> None:
+    """Con pyodbc, un número hacia una columna de texto se guarda entero también en una carga de una fila (11.2.1).
+
+    SQLAlchemy indica el tipo del parámetro sin su tamaño, y pyodbc lo toma del valor: 15 caracteres para un ``float``. El
+    driver recortaba ``1.5000000000000001E+300`` a ``1.5000000000000`` sin error. Con ``fast_executemany`` y varias filas
+    no se indica el tipo y no pasa; con una sola, o sin ``fast_executemany``, sí. El tamaño ``0`` es «sin límite».
+
+    Afecta a todo el engine, como :func:`_register_fast_executemany`. Idempotente.
+    """
+    # La marca va en el dialecto: event.contains() identifica el engine por su id(), que Python reutiliza al destruirlo.
+    if isinstance(engine, Engine) and not getattr(engine.dialect, _TEXT_SIZES_MARK, False):
+        event.listen(engine, "do_setinputsizes", _unlimited_text_sizes)
+        setattr(engine.dialect, _TEXT_SIZES_MARK, True)
+
+
+def _unlimited_text_sizes(
+    inputsizes: dict[Any, Any], _cursor: Any, _statement: str, _parameters: Any, context: Any
+) -> None:
+    """Listener ``do_setinputsizes``: tamaño ``0`` en los parámetros de texto que llevan algún ``_CUT_AS_TEXT``."""
+    if context.executemany and context.dialect.fast_executemany:
+        return  # SQLAlchemy no llama a setinputsizes
+    driver = context.dialect.dbapi
+    text_types = (driver.SQL_VARCHAR, driver.SQL_WVARCHAR)
+    names = context.compiled.bind_names
+    for parameter, dbtype in inputsizes.items():
+        name = names.get(parameter)
+        if dbtype in text_types and any(isinstance(row.get(name), _CUT_AS_TEXT) for row in context.compiled_parameters):
+            inputsizes[parameter] = (dbtype, 0, 0)
 
 
 # Precisión máxima de DECIMAL/NUMERIC en SQL Server.

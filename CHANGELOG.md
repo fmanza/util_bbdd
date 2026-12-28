@@ -7,8 +7,8 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 ## [11.2.1] - 2026-12-28
 
-PATCH. Cargas de `bulk` en las que un número, un lógico o una fecha cambiaba los demás valores de su columna de texto. Afecta a las columnas con
-celdas de varios tipos, como las de un Excel.
+PATCH. Cargas de `bulk` que guardaban otro valor en columnas de texto, sin error: las que mezclan celdas de varios tipos, como las de un Excel, y
+las de números con `pyodbc`.
 
 ### Fixed
 
@@ -19,9 +19,12 @@ celdas de varios tipos, como las de un Excel.
   `2024-01-02 00:00:00.0000000`, y otros textos daban error.
 - `bulk` hacia Oracle: si una columna de texto empezaba por un lógico, **todos los valores se guardaban como `TRUE` o `FALSE`, sin error**. Si el
   lógico iba después de un texto o de un número, la carga fallaba con `DPY-3013`.
+- `bulk` y `dump` hacia SQL Server con `pyodbc`: un número hacia una columna de texto se recortaba a unos 15 caracteres si el lote era de una
+  sola fila, o en todas con `fast_executemany=False`: **`1.5e300` se guardaba como `1.5000000000000` y `1234567890123456` como
+  `123456789012345`, sin error**. Un `Decimal` largo también se recortaba, o daba error. Ahora se guarda el mismo texto que con varias filas.
 
-Los números, los lógicos y las fechas se guardan con el mismo texto que antes. **Las filas ya cargadas no se corrigen solas:** si una columna de
-texto mezclaba estos valores, compárala con el fichero de origen y vuelve a cargarla.
+Los demás números, los lógicos y las fechas se guardan con el mismo texto que antes. **Las filas ya cargadas no se corrigen solas:** si una columna
+de texto mezclaba estos valores, o recibió números con `pyodbc`, compárala con el origen y vuelve a cargarla.
 
 ## [11.2.0] - 2026-12-28
 
