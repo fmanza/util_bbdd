@@ -62,7 +62,7 @@ def sha256_text(text: str | None) -> str | None:
     """``sha256:<hex>`` de un texto (``None`` si no hay texto)."""
     if text is None:
         return None
-    return f"sha256:{hashlib.sha256(text.encode('utf-8')).hexdigest()}"
+    return f"sha256:{hashlib.sha256(text.encode('utf-8', 'replace')).hexdigest()}"
 
 
 class ObjectRecords:

@@ -126,7 +126,7 @@ class CollectionPages:
                 headers=headers,
                 rows=rows,
             )
-            output_file.write_text(rendered, encoding="utf-8")
+            output_file.write_text(rendered, encoding="utf-8", errors="replace")
             collection_links[key] = str(rel_path).replace("\\", "/")
         return collection_links
 

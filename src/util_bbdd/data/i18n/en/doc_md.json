@@ -170,6 +170,7 @@
   "changes.status.modified": "Modified",
   "changes.view_modified": "The definition or the columns have changed (the catalog only keeps their hash).",
   "changes.section.columns": "Columns",
+  "changes.section.primary_key": "Primary key order",
   "changes.section.indices": "Indexes",
   "changes.section.fks": "Foreign keys",
   "changes.section.comments": "Comments",

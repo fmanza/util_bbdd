@@ -33,6 +33,20 @@ class TestSafeValue:
     def test_removes_control_characters_and_keeps_tab_and_newline(self) -> None:
         assert safe_value("a\x00b\x0bc\x1bd\te\nf") == "abcd\te\nf"
 
+    @pytest.mark.parametrize("char", ["\ufffe", "\uffff", "\ud800", "\udfff"])
+    def test_other_characters_that_xml_does_not_allow_do_not_stop_word_or_excel(
+        self, char: str, tmp_path: Path
+    ) -> None:
+        wb = SafeWorkbook()
+        cast(Any, wb.active)["A1"] = f"a{char}b\U0001f600"
+        wb.save(tmp_path / "x.xlsx")  # openpyxl no lo comprobaba al asignar: fallaba aquí
+        document = docx.Document()
+        document.add_paragraph(safe_text(f"a{char}b\U0001f600"))
+        document.save(str(tmp_path / "x.docx"))
+
+        assert [cell.value for cell in _all_cells(tmp_path / "x.xlsx")] == ["ab\U0001f600"]
+        assert docx.Document(str(tmp_path / "x.docx")).paragraphs[0].text == "ab\U0001f600"
+
     @pytest.mark.parametrize("value", [None, 3, 2.5, True])
     def test_non_strings_are_returned_unchanged(self, value: object) -> None:
         assert safe_value(value) is value

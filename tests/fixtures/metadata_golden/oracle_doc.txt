@@ -349,9 +349,9 @@ Página 1/1
 Siguiente
 Esquema (3)
 Triggers
-No se encontraron triggers.
+No hay triggers visibles para el usuario de la conexión: el motor solo enseña aquellos sobre los que tiene permiso.
 Secuencias
-No se encontraron secuencias.
+No hay secuencias visibles para el usuario de la conexión: el motor solo enseña aquellas sobre las que tiene permiso.
 Qué no incluye este documento
 No se ha encontrado nada más en el esquema entre los tipos de objeto que se comprueban. Nunca se recogen usuarios, permisos ni datos de las tablas.
 Rutina - ZZ_GOLD_F | ZZ_GOLD_DOC
@@ -404,12 +404,12 @@ Esquema - Secuencias | ZZ_GOLD_DOC
 Esquema: Secuencias
 Generado: <fecha>
 Base de datos: ZZ_GOLD_DOC
-No se encontraron secuencias.
+No hay secuencias visibles para el usuario de la conexión: el motor solo enseña aquellas sobre las que tiene permiso.
 Esquema - Triggers | ZZ_GOLD_DOC
 Esquema: Triggers
 Generado: <fecha>
 Base de datos: ZZ_GOLD_DOC
-No se encontraron triggers.
+No hay triggers visibles para el usuario de la conexión: el motor solo enseña aquellos sobre los que tiene permiso.
 Tabla - ZZ_GOLD_CHILD | ZZ_GOLD_DOC
 Tabla: ZZ_GOLD_CHILD
 Generado: <fecha>

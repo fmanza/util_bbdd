@@ -571,6 +571,8 @@ class DocumentationOrchestrator:
         self._planner = planner
         self._renderer_registry = renderer_registry
         self._graph_generator_factory = graph_generator_factory
+        #: Ficheros de otra generación que siguen en la carpeta (ver ``DocumentationResult.stale_files``)
+        self.stale_files: list[Path] = []
 
     def generate_documents(self) -> dict[str, Path]:
         """Ejecuta la generación documental completa para la sesión activa y devuelve la salida de cada formato.
@@ -634,6 +636,7 @@ class DocumentationOrchestrator:
                 plan.output_path,
                 **renderer_kwargs,
             )
+            self._note_stale_files(plan.output_format, tuple(getattr(renderer, "stale_files", ())))
         except DatabaseException:
             raise  # errores de la base de datos (o ya documentales): con su propia clase
         except Exception as error:  # noqa: BLE001 - frontera del renderer: se traduce a la jerarquía de la librería
@@ -642,6 +645,16 @@ class DocumentationOrchestrator:
                 f"Error generando la documentación {plan.output_format} en {plan.output_path}: {error}",
                 operation="DOCUMENTATION",
             ) from error
+
+    def _note_stale_files(self, output_format: str, files: tuple[Path, ...]) -> None:
+        if not files:
+            return
+        self.stale_files.extend(files)
+        shown = ", ".join(file.name for file in files[:5]) + (", …" if len(files) > 5 else "")
+        self._session.logger.warning(
+            f"⚠️ En la carpeta {output_format} hay {len(files)} ficheros que esta generación no ha escrito ({shown}). "
+            "Si son de una anterior, bórralos: no se borran solos"
+        )
 
 
 __all__: list[str] = [

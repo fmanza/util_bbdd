@@ -3,6 +3,7 @@ Módulo para generación de documentación en formato Word
 """
 
 import logging
+import re
 
 from pathlib import Path
 from typing import Any, ClassVar, cast
@@ -127,6 +128,8 @@ class WordGenerator:
         self.table_style: str = table_style
         # (documento, estilo resuelto): el estilo de tabla se resuelve una vez por documento (P-02)
         self._table_style_cache: tuple[Document, str | None] | None = None
+        #: Documentos que ya estaban en la carpeta y esta generación no ha escrito
+        self.stale_files: tuple[Path, ...] = ()
         self._table_progress: TableProgress = TableProgress(None, "word", 0)
         self._diagrams = TableDiagramPages(self._tr)
         self._routines = RoutineSections(
@@ -240,6 +243,7 @@ class WordGenerator:
                     graph_generator=resolved_graph_generator,
                 )
 
+            self.stale_files = self._find_stale_files(output_target, total_chunks)
             self.logger.info(f"✅ Generación Word finalizada: {total_chunks} documento(s)")
         finally:
             self._table_style_cache = None
@@ -521,6 +525,17 @@ class WordGenerator:
         if total_chunks <= 1:
             return output_file
         return output_file.with_name(f"{output_file.stem}_part{chunk_index}{output_file.suffix}")
+
+    def _find_stale_files(self, output_file: Path, total_chunks: int) -> tuple[Path, ...]:
+        """Documentos con el nombre de este (``<nombre>.docx``, ``<nombre>_partN.docx``) que no se han escrito ahora.
+
+        No se borran: nada dice si los generó la librería o los guardó alguien.
+        """
+        written = {self._build_output_file_for_chunk(output_file, i, total_chunks) for i in range(1, total_chunks + 1)}
+        name = re.compile(rf"{re.escape(output_file.stem)}(_part\d+)?{re.escape(output_file.suffix)}")
+        return tuple(
+            sorted(file for file in output_file.parent.iterdir() if name.fullmatch(file.name) and file not in written)
+        )
 
     def _add_table_section(
         self,

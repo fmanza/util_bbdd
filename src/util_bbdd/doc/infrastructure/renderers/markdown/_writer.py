@@ -109,7 +109,7 @@ class StagedWriter:
     def write(self, relative: str, text: str) -> None:
         """Escribe ``text`` (UTF-8, saltos ``\\n``) en ``relative`` dentro del staging, sin salir de él."""
         target = self._target(relative)
-        data = text.encode("utf-8")
+        data = text.encode("utf-8", "replace")  # un sustituto UTF-16 suelto no se puede escribir en UTF-8
         target.write_bytes(data)
         self._hashes[Path(relative).as_posix()] = f"sha256:{hashlib.sha256(data).hexdigest()}"
 
@@ -292,7 +292,7 @@ class TextStream:
         self._on_close = on_close
 
     def write(self, text: str) -> None:
-        data = text.encode("utf-8")
+        data = text.encode("utf-8", "replace")  # un sustituto UTF-16 suelto no se puede escribir en UTF-8
         self._digest.update(data)
         self._handle.write(data)
 

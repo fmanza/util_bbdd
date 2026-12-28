@@ -354,7 +354,7 @@ Esquema (3)
 Triggers
 No se encontraron triggers.
 Secuencias
-No se encontraron secuencias.
+No hay secuencias visibles para el usuario de la conexión: el motor solo enseña aquellas sobre las que tiene permiso.
 Qué no incluye este documento
 No se ha encontrado nada más en el esquema entre los tipos de objeto que se comprueban. Nunca se recogen usuarios, permisos ni datos de las tablas.
 Rutina - zz_gold_f | zz_util_bbdd_gold
@@ -416,7 +416,7 @@ Esquema - Secuencias | zz_util_bbdd_gold
 Esquema: Secuencias
 Generado: <fecha>
 Base de datos: zz_util_bbdd_gold
-No se encontraron secuencias.
+No hay secuencias visibles para el usuario de la conexión: el motor solo enseña aquellas sobre las que tiene permiso.
 Esquema - Triggers | zz_util_bbdd_gold
 Esquema: Triggers
 Generado: <fecha>

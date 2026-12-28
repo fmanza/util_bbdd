@@ -22,6 +22,11 @@ from .catalog_rows import CatalogRows, Row
 #: Motores que no tienen secuencias: no hay apartado que mostrar
 _WITHOUT_SEQUENCES: frozenset[str] = frozenset({"mysql", "sqlite"})
 
+#: Motores cuyo catálogo solo enseña los objetos sobre los que el usuario tiene permiso, sin decir que hay más
+_HIDES_OBJECTS: frozenset[str] = frozenset({"mysql", "mariadb", "sqlserver", "oracle", "hsqldb"})
+#: Motores en los que el recuento de triggers dice si se ven todos: con un número, sí
+_COUNTS_ALL_TRIGGERS: frozenset[str] = frozenset({"mysql", "mariadb"})
+
 
 @dataclass(slots=True, frozen=True)
 class SchemaInventory:
@@ -138,6 +143,16 @@ class SchemaSectionsBuilder:
             return [], (self._t("unread", error=sanitize_error_message(error)),)
         return rows, () if rows else (self._t(empty),)
 
+    def _count_is_unknown(self, code: str) -> bool | None:
+        """Si el catálogo dice que no puede contar los objetos ``code``; ``None`` si el recuento no se pudo leer."""
+        if not self._available(Kind.OBJECT_COUNTS):
+            return None
+        try:
+            counts = {item.code: item.count for item in self.catalog.object_counts()}
+        except DatabaseException:
+            return None
+        return counts[code] is None if code in counts else None
+
     def _documented(self) -> set[str] | None:
         """Tablas y vistas documentadas si hay filtro (sus triggers); ``None`` = todas."""
         if not self.inventory.filtered:
@@ -155,14 +170,19 @@ class SchemaSectionsBuilder:
                 if documented is None or t.table.casefold() in documented
             ]
 
-        rows, notices = self._read(Kind.TRIGGERS, load, "triggers.empty")
+        hidden = self._count_is_unknown("TRIGGERS")
+        complete = self.db_type not in _HIDES_OBJECTS or (hidden is False and self.db_type in _COUNTS_ALL_TRIGGERS)
+        rows, notices = self._read(Kind.TRIGGERS, load, "triggers.empty" if complete else "triggers.none_visible")
+        not_all = (self._t("triggers.not_all_visible"),) if hidden else ()
+        if not_all and notices == (self._t("triggers.none_visible"),):
+            notices = ()  # lo dice mejor el otro aviso
         code: tuple[tuple[str, str], ...] = ()
         if rows and self._flag("triggers", "cuerpo"):
             code, notices = self._trigger_code(documented)
         elif rows:
             notices = (self._t("triggers.without_code"),)
         headers = self._headers("table", "trigger", "timing", "events", "enabled")
-        return SchemaSection("triggers", self.title("triggers"), headers, tuple(rows), notices, code)
+        return SchemaSection("triggers", self.title("triggers"), headers, tuple(rows), (*not_all, *notices), code)
 
     def _trigger_code(self, documented: set[str] | None) -> tuple[tuple[tuple[str, str], ...], tuple[str, ...]]:
         try:
@@ -191,7 +211,8 @@ class SchemaSectionsBuilder:
                 for s in self.catalog.sequences()
             ]
 
-        rows, notices = self._read(Kind.SEQUENCES, load, "sequences.empty")
+        empty = "sequences.none_visible" if self.db_type in _HIDES_OBJECTS else "sequences.empty"
+        rows, notices = self._read(Kind.SEQUENCES, load, empty)
         headers = self._headers("sequence", "start", "increment", "type", "owned_by")
         return SchemaSection("sequences", self.title("sequences"), headers, tuple(rows), notices)
 
@@ -246,7 +267,8 @@ class SchemaSectionsBuilder:
         for item in self.catalog.object_counts():
             label = self._t(f"object.{item.code}")
             if item.count is None:
-                rows.append((label, self._t("unknown"), self._t("reason.not_readable")))
+                reason = "reason.not_readable" if item.code == "CHECKS" else "reason.not_visible"
+                rows.append((label, self._t("unknown"), self._t(reason)))
             elif item.count and item.code in ("TRIGGERS", "SEQUENCES"):
                 if item.code.lower() not in shown:
                     rows.append((label, str(item.count), self._t("reason.not_requested")))
