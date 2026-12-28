@@ -157,7 +157,8 @@ RFC 4122 (el de `SYS_GUID()` y el de `uuid.UUID(bytes=…)`).
 `n` es la longitud de cada columna: la declarada (`NVARCHAR(3000)`) o, en un `ENUM`, la de su valor más largo. La
 alternativa `... CHECK` de un `ENUM` (9.2.0) añade `CHECK (columna IN (...))` con sus valores, que rechaza cualquier otro;
 `CanonicalColumn.enum_values` guarda los valores del origen y `check_values` los del `CHECK`. `SET` no tiene elección (un
-`CHECK` de conjuntos no es fiable) y sigue como texto.
+`CHECK` de conjuntos no es fiable) y sigue como texto. Hacia SQL Server y Oracle, el texto de 255 crece si el valor más
+largo no cabe (en un `SET`, todos sus valores separados por comas); si pasa de 4000, es `NVARCHAR(MAX)` o `CLOB` (11.2.0).
 
 Los `proposals` de los avisos que no están en la tabla piden trabajo manual (`CHECK`, `CREATE TYPE … AS ENUM`, tipos
 espaciales) o ya se aplican solos según la longitud (`VARBINARY` > 2000): siguen siendo solo texto del
@@ -355,6 +356,8 @@ pierde en silencio:
 | Índice que empieza por la columna `AUTO_INCREMENT` (10.7.0) | MySQL y MariaDB: dentro del `CREATE TABLE`, que no se crea sin él | Se añade una clave sobre esa columna |
 | Nombre de FK repetido en dos tablas (10.8.0) | PostgreSQL | En los demás, la segunda pasa a llamarse `<tabla>_<nombre>`, con el aviso `FK_RENAMED` |
 | `DEFAULT` con la fecha y hora actuales en una columna `DATE` (10.8.0) | Oracle: `TRUNC(SYSDATE)`, para no guardar la hora. MySQL: `(CURRENT_DATE)` | — |
+| `DEFAULT` con la hora actual, o con la fecha y hora actuales en una columna `TIME` o de texto (11.2.0) | MySQL: entre paréntesis, `(CURRENT_TIME(6))` o `(CURRENT_TIMESTAMP)` | — |
+| `ON DELETE` y `ON UPDATE` que llegan más de una vez a la misma tabla (11.2.0) | Todos menos SQL Server | SQL Server: la FK se crea sin la acción que cierra el ciclo o repite la tabla, con aviso |
 | Columnas `INCLUDE` | PostgreSQL y SQL Server | Se quitan |
 | Índice `FULLTEXT`, `GIN`, `BITMAP`… o con prefijo (`c(10)`) | — | Índice normal sobre la columna entera |
 | Inicio e incremento del autoincremental | Todos; MySQL y MariaDB, solo el inicio | Incremento 1 |
@@ -636,11 +639,12 @@ Cada aviso (`MigrationWarning`) indica **qué** es con `category` y, cuando trat
 |---|---|---|
 | `COLUMN_OMITTED` | `TYPE` | Columna sin equivalente en el destino (`ROWID`), omitida |
 | `AUTO_INCREMENT_NO_SEQUENCE` | `AUTO_INCREMENT` | Oracle destino sin `SEQUENCE`/`TRIGGER` para el autoincremental |
+| `AUTO_INCREMENT_LOST` | `AUTO_INCREMENT` | Columnas autoincrementales que pasan a columnas normales, porque MySQL, MariaDB, SQL Server y Oracle (con `oracle_identity_mode="identity_by_default_on_null"`) solo admiten una por tabla. Se queda la de la clave primaria o, si no hay, la primera; a las demás tiene que darles valor el `INSERT` (`WARNING`, 11.2.0) |
 | `FK_DEFERRED` | `FOREIGN_KEY` | FK de un ciclo, añadida con `ALTER TABLE` al final |
 | `FK_OUTSIDE_FILTER` | `FOREIGN_KEY` | FK hacia una tabla que `table_filter` deja fuera del plan, añadida con `ALTER TABLE` al final; la tabla debe existir en el destino (`target_type` = esa tabla, 5.9.0) |
 | `FK_RENAMED` | `FOREIGN_KEY` | FK con otro nombre, porque en el destino ya lo usa otra restricción (`WARNING`, 10.8.0). `target_type` es el nombre nuevo |
-| `FK_ON_UPDATE_IGNORED` | `FOREIGN_KEY` | `ON UPDATE` sin equivalente en Oracle |
-| `FK_ON_DELETE_IGNORED` | `FOREIGN_KEY` | `ON DELETE SET DEFAULT` no existe en Oracle: la cláusula se omite y no se puede borrar una fila que tenga hijas (`WARNING`, 11.1.0) |
+| `FK_ON_UPDATE_IGNORED` | `FOREIGN_KEY` | `ON UPDATE` sin equivalente en Oracle o, desde 11.2.0, que SQL Server rechazaría porque la cascada llega más de una vez a la misma tabla (error 1785): la cláusula se omite |
+| `FK_ON_DELETE_IGNORED` | `FOREIGN_KEY` | `ON DELETE SET DEFAULT` no existe en Oracle: la cláusula se omite y no se puede borrar una fila que tenga hijas (`WARNING`, 11.1.0). Desde 11.2.0, también el `ON DELETE` que SQL Server rechazaría (error 1785); el mensaje nombra la FK y las tablas |
 | `FK_TYPE_ALIGNED` | `FOREIGN_KEY` | La columna FK toma el tipo destino de la columna que referencia (`INFO`, 4.3.0) |
 | `FK_TYPE_UNRESOLVED` | `FOREIGN_KEY` | La columna FK no puede tomar ese tipo: referenciada inexistente u omitida, o dos FK hacia tipos distintos (`ERROR`, 4.3.0) |
 | `FK_TARGET_NOT_UNIQUE` | `FOREIGN_KEY` | La FK de MySQL o MariaDB apunta a columnas que no son clave primaria ni única; solo MariaDB la admite y el destino rechazaría la tabla (`ERROR`, 10.7.0) |
@@ -667,6 +671,7 @@ Cada aviso (`MigrationWarning`) indica **qué** es con `category` y, cuando trat
 | `VIEW_COMMENT_UNSUPPORTED` | `COMMENT` | Comentario de vista que MySQL/MariaDB no guardan |
 | `TABLE_NO_COLUMNS` | `TABLE` | Tabla sin columnas activas (`ERROR`) |
 | `CHECK_SKIPPED` | `TABLE` | `CHECK` sin traducción, que no se crean |
+| `CONSTRAINT_DISABLED_IN_SOURCE` | `TABLE` | `CHECK` y claves foráneas desactivadas en SQL Server u Oracle: se crean activas y la carga falla con los datos que no las cumplen (11.2.0) |
 | `GENERATED_COLUMN_FLATTENED` | `TABLE` | Columnas calculadas que pasan a columnas normales |
 | `COLLATION_LOST` | `TABLE` | Columnas con intercalación propia, que toman la del destino |
 | `IDENTITY_SEED_LOST` | `AUTO_INCREMENT` | Inicio menor que 1 o incremento distinto de 1 hacia MySQL/MariaDB |
@@ -678,7 +683,7 @@ Cada aviso (`MigrationWarning`) indica **qué** es con `category` y, cuando trat
 | `INDEX_PREFIX_LOST` | `INDEX` | Prefijo de MySQL/MariaDB que pasa a la columna entera |
 | `INDEX_INCLUDE_LOST` | `INDEX` | Columnas `INCLUDE` en un destino que no las tiene |
 | `TEXT_KEY_UNSUPPORTED` | `TYPE` | Clave o índice sobre un tipo que el destino no admite en ellos: esa sentencia fallará. MariaDB solo los rechaza en claves primarias y foráneas. Elige un tipo con longitud con `column_overrides` |
-| `TIME_RANGE_REDUCED` | `TYPE` | `TIME` de MySQL/MariaDB (de −838 a 838 horas) hacia una hora del día |
+| `TIME_RANGE_REDUCED` | `TYPE` | `TIME` de MySQL/MariaDB (de −838 a 838 horas) hacia una hora del día. Desde 11.2.0, también `TIME(1)` a `TIME(6)` hacia el `VARCHAR2` de Oracle, donde no caben las horas negativas o de 100 en adelante: elige `INTERVAL DAY TO SECOND` con `column_overrides` |
 
 Los códigos de la 9.7.0 (de `CHECK_SKIPPED` en adelante) salen una vez por tabla, con `column=None` y todos los elementos
 afectados en `proposals`. Son `WARNING`, salvo el indicado: no impiden `execute()`.

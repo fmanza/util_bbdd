@@ -167,8 +167,9 @@ def test_the_bench_user_can_only_create_some_names(engine_name: str) -> None:
     engine = create_engine(_url(engine_name))
     try:
         assert database_creation_options(engine).can_create is None
-        with pytest.raises(DatabaseOperationError) as raised:
-            create_database(engine, "migd_sin_permiso")
-        assert raised.value.code == "MIGRATE_DATABASE_NOT_ALLOWED"
+        for name in ("migd_sin_permiso", "migd-1007"):  # 1007: el código de «ya existe», aquí en el nombre
+            with pytest.raises(DatabaseOperationError) as raised:
+                create_database(engine, name)
+            assert raised.value.code == "MIGRATE_DATABASE_NOT_ALLOWED"
     finally:
         engine.dispose()

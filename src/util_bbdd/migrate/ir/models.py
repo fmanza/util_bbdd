@@ -110,6 +110,8 @@ WarningCode = Literal[
     "TEXT_KEY_UNSUPPORTED",
     "TIME_RANGE_REDUCED",
     "PRECISION_REDUCED",
+    "AUTO_INCREMENT_LOST",
+    "CONSTRAINT_DISABLED_IN_SOURCE",
 ]
 """Subtipo estable de un aviso dentro de su categoría (0.22.0, E1).
 
@@ -124,8 +126,10 @@ salvo los de las categorías ``TYPE``, ``DEFAULT``, ``IDENTIFIER``, ``IDENTIFIER
 - ``FK_OUTSIDE_FILTER`` (``FOREIGN_KEY``): FK hacia una tabla que ``table_filter`` deja fuera del plan, añadida con
   ``ALTER TABLE`` al final; la tabla referenciada debe existir ya en el destino (``target_type`` = esa tabla; 5.9.0).
 - ``FK_RENAMED`` (``FOREIGN_KEY``): FK con otro nombre, porque en el destino ya lo usa otra restricción (10.8.0).
-- ``FK_ON_UPDATE_IGNORED`` (``FOREIGN_KEY``): ``ON UPDATE`` sin equivalente en Oracle.
-- ``FK_ON_DELETE_IGNORED`` (``FOREIGN_KEY``): ``ON DELETE SET DEFAULT`` sin equivalente en Oracle (11.1.0).
+- ``FK_ON_UPDATE_IGNORED`` (``FOREIGN_KEY``): ``ON UPDATE`` sin equivalente en Oracle o, en SQL Server, que cerraría un
+  ciclo o repetiría una tabla en la cascada (error 1785; 11.2.0).
+- ``FK_ON_DELETE_IGNORED`` (``FOREIGN_KEY``): ``ON DELETE SET DEFAULT`` sin equivalente en Oracle (11.1.0) o, en SQL
+  Server, ``ON DELETE`` que cerraría un ciclo o repetiría una tabla en la cascada (error 1785; 11.2.0).
 - ``FK_TYPE_ALIGNED`` (``FOREIGN_KEY``, ``INFO``): la columna FK toma el tipo destino de la columna que referencia
   (``target_type`` = ese tipo; 4.3.0).
 - ``FK_TYPE_UNRESOLVED`` (``FOREIGN_KEY``, ``ERROR``): la columna FK no puede tomar el tipo de la referenciada
@@ -168,6 +172,9 @@ afectados van en ``proposals``:
 - ``GENERATED_COLUMN_FLATTENED`` (``TABLE``): columnas calculadas cuya fórmula no se traduce y que pasan a columnas
   normales.
 - ``COLLATION_LOST`` (``TABLE``): intercalación propia de una columna; toma la del destino.
+- ``AUTO_INCREMENT_LOST`` (``AUTO_INCREMENT``): autoincremental que pasa a columna normal porque el destino solo admite uno
+  por tabla (11.2.0).
+- ``CONSTRAINT_DISABLED_IN_SOURCE`` (``TABLE``): ``CHECK`` y FK desactivadas en el origen que se crean activas (11.2.0).
 - ``IDENTITY_SEED_LOST`` (``AUTO_INCREMENT``): inicio o incremento que MySQL/MariaDB no admiten.
 - ``ON_UPDATE_LOST`` (``DEFAULT``): ``ON UPDATE CURRENT_TIMESTAMP`` de MySQL/MariaDB.
 - ``PRECISION_REDUCED`` (``TYPE``): columnas con menos fracciones de segundo o menos cifras en el destino (11.1.0).
@@ -180,7 +187,8 @@ afectados van en ``proposals``:
 - ``INDEX_INCLUDE_LOST`` (``INDEX``): columnas ``INCLUDE`` en un destino que no las tiene.
 - ``TEXT_KEY_UNSUPPORTED`` (``TYPE``): texto largo, binario largo, JSON o XML en una clave o un índice, que el destino
   no admite: esa sentencia fallará.
-- ``TIME_RANGE_REDUCED`` (``TYPE``): ``TIME`` de MySQL/MariaDB (de -838 a 838 horas) hacia una hora del día.
+- ``TIME_RANGE_REDUCED`` (``TYPE``): ``TIME`` de MySQL/MariaDB (de -838 a 838 horas) hacia una hora del día o, con
+  fracciones de segundo, hacia un texto de Oracle donde no caben todos los valores (11.2.0).
 """
 
 
@@ -302,6 +310,8 @@ class CanonicalCheck:
     target_expression: str | None = None
     #: Nombre en el destino; ``None``: lo pone el motor (el del origen se repite en el plan o es automático).
     target_name: str | None = None
+    #: Desactivada en el origen (SQL Server, Oracle): en el destino se crea activa, con aviso (11.2.0).
+    disabled: bool = False
 
 
 @dataclass(slots=True)
@@ -342,6 +352,8 @@ class CanonicalFK:
     outside_filter: bool = False
     #: Schema de la tabla referenciada en el origen; no va en el SQL. ``None`` en planes anteriores a 10.0.0.
     ref_schema: str | None = None
+    #: Desactivada en el origen (SQL Server, Oracle): en el destino se crea activa, con aviso (11.2.0).
+    disabled: bool = False
 
 
 @dataclass(slots=True)

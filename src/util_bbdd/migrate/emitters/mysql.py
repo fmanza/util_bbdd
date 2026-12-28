@@ -22,6 +22,8 @@ _INT_DISPLAY_WIDTH: re.Pattern[str] = re.compile(
 )
 
 
+_CURRENT_TIME: re.Pattern[str] = re.compile(r"CURRENT_TIME\b")
+_TIME_TYPE: re.Pattern[str] = re.compile(r"TIME\s*(\(\s*\d\s*\))?")
 _LONG_TYPE: re.Pattern[str] = re.compile(r"^(TINY|MEDIUM|LONG)?(TEXT|BLOB)\b|^JSON\b", re.IGNORECASE)
 
 
@@ -51,14 +53,23 @@ class MySQLDDLEmitter(MariaDBDDLEmitter):
     """
 
     def _long_type_default(self, default_val: str, column_type: str) -> str:
-        """MySQL solo admite como expresión, entre paréntesis, el DEFAULT de ``TEXT``/``BLOB``/``JSON`` y la fecha."""
+        """DEFAULT que MySQL solo admite como expresión, entre paréntesis.
+
+        Los de ``TEXT``/``BLOB``/``JSON``, la fecha, la hora y la fecha y hora actuales en una columna que no sea
+        ``DATETIME`` ni ``TIMESTAMP``.
+        """
         if default_val == "NULL" or default_val.startswith("("):
             return default_val
-        if _LONG_TYPE.match(column_type.strip()) or default_val.upper() in ("CURRENT_DATE", "CURRENT_DATE()"):
+        kind, default = column_type.strip().upper(), default_val.upper()
+        if _LONG_TYPE.match(kind) or default in ("CURRENT_DATE", "CURRENT_DATE()") or _CURRENT_TIME.match(default):
             return f"({default_val})"
-        if column_type.strip().upper() == "DATE" and default_val.upper().startswith("CURRENT_TIMESTAMP"):
+        if not default.startswith(("CURRENT_TIMESTAMP", "NOW(")) or kind.startswith(("DATETIME", "TIMESTAMP")):
+            return default_val
+        if kind == "DATE":
             return "(CURRENT_DATE)"  # MySQL rechaza la hora actual en una columna DATE (10.8.0)
-        return default_val
+        if time := _TIME_TYPE.fullmatch(kind):  # y en una TIME o de texto (11.2.0)
+            return f"(CURRENT_TIME{time[1] or ''})"
+        return f"({default_val})"
 
     def _emit_column(self, col: CanonicalColumn, table_name: str) -> str:
         line = super()._emit_column(col, table_name)

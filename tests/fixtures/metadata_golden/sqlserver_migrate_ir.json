@@ -719,6 +719,7 @@
       "columns": [
        "tid"
       ],
+      "disabled": false,
       "is_external": false,
       "name": "fk_mt_child",
       "on_delete": "SET NULL",
@@ -856,6 +857,7 @@
        "b",
        "a"
       ],
+      "disabled": false,
       "is_external": false,
       "name": "fk_mt_grand",
       "on_delete": "NO ACTION",
@@ -2049,6 +2051,7 @@
       "columns": [
        "ext_id"
       ],
+      "disabled": false,
       "is_external": true,
       "name": "fk_mt_ext",
       "on_delete": "NO ACTION",

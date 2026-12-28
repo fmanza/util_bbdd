@@ -154,6 +154,7 @@ class SnapshotSchemaExtractor:
                             on_update=fk.on_update,
                             is_external=(fk.ref_schema or schema).upper() != schema.upper(),
                             ref_schema=fk.ref_schema or schema,
+                            disabled=fk.disabled,
                         )
                         for fk in snapshot.foreign_keys(table.name)
                     ],
@@ -175,7 +176,11 @@ class SnapshotSchemaExtractor:
 
     @staticmethod
     def _checks(checks: tuple[CheckMeta, ...]) -> list[CanonicalCheck]:
-        return [CanonicalCheck(c.name, c.expression) for c in checks if not _JSON_VALID.fullmatch(c.expression)]
+        return [
+            CanonicalCheck(c.name, c.expression, disabled=c.disabled)
+            for c in checks
+            if not _JSON_VALID.fullmatch(c.expression)
+        ]
 
     def _column(self, col: ColumnMeta) -> CanonicalColumn:
         raise NotImplementedError

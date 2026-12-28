@@ -3790,7 +3790,7 @@
    ]
   },
   "postgresql>mariadb": {
-   "fingerprint": "28270640392d2c04bac8b1d7de264c4c8f6ea91540d5071f3a8fd2c57d13d009",
+   "fingerprint": "4f690fd81f696042f0d589c0ed746f3d861da4947afcf2c3ecf2bdde2c86ef52",
    "warnings": [
     {
      "category": "INDEX",
@@ -3813,6 +3813,21 @@
      "source_type": null,
      "table": "zz_mt_types",
      "target_type": "ALTER TABLE (al final)"
+    },
+    {
+     "category": "AUTO_INCREMENT",
+     "code": "AUTO_INCREMENT_LOST",
+     "column": null,
+     "message": "Columnas autoincrementales que pasan a columnas normales, porque el destino solo admite una por tabla; los INSERT tendrán que darles valor: big, ident, idd",
+     "proposals": [
+      "big",
+      "ident",
+      "idd"
+     ],
+     "severity": "WARNING",
+     "source_type": null,
+     "table": "zz_mt_types",
+     "target_type": "(columna normal)"
     },
     {
      "category": "INDEX",
@@ -4184,7 +4199,7 @@
    ]
   },
   "postgresql>mysql": {
-   "fingerprint": "bb0fa8383de348c00b0a818a71bdea63d45678a67fbd8fc8c3abff30e65616c2",
+   "fingerprint": "c75e95156687d53b8147c42e193301de26ea1f42cce7643e5b9568313b009a63",
    "warnings": [
     {
      "category": "INDEX",
@@ -4207,6 +4222,21 @@
      "source_type": null,
      "table": "zz_mt_types",
      "target_type": "ALTER TABLE (al final)"
+    },
+    {
+     "category": "AUTO_INCREMENT",
+     "code": "AUTO_INCREMENT_LOST",
+     "column": null,
+     "message": "Columnas autoincrementales que pasan a columnas normales, porque el destino solo admite una por tabla; los INSERT tendrán que darles valor: big, ident, idd",
+     "proposals": [
+      "big",
+      "ident",
+      "idd"
+     ],
+     "severity": "WARNING",
+     "source_type": null,
+     "table": "zz_mt_types",
+     "target_type": "(columna normal)"
     },
     {
      "category": "INDEX",
@@ -5090,7 +5120,7 @@
    ]
   },
   "postgresql>sqlserver": {
-   "fingerprint": "d228ac0179bbcad01572c97979ff2ebbb79d02deeed5ab56d13c0cf6b9cd962a",
+   "fingerprint": "18f06425074f7ac5105f4b36be4abed003030749c9cd274dbe89d1cbbd139b4f",
    "warnings": [
     {
      "category": "INDEX",
@@ -5113,6 +5143,21 @@
      "source_type": null,
      "table": "zz_mt_types",
      "target_type": "ALTER TABLE (al final)"
+    },
+    {
+     "category": "AUTO_INCREMENT",
+     "code": "AUTO_INCREMENT_LOST",
+     "column": null,
+     "message": "Columnas autoincrementales que pasan a columnas normales, porque el destino solo admite una por tabla; los INSERT tendrán que darles valor: big, ident, idd",
+     "proposals": [
+      "big",
+      "ident",
+      "idd"
+     ],
+     "severity": "WARNING",
+     "source_type": null,
+     "table": "zz_mt_types",
+     "target_type": "(columna normal)"
     },
     {
      "category": "INDEX",

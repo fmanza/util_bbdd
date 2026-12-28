@@ -12,7 +12,7 @@ from __future__ import annotations
 import re
 
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from ...ir.models import CanonicalColumn, MigrationWarning, WarningCode, WarningSeverity
 from ..capabilities import TypeCapabilities
@@ -209,6 +209,36 @@ def omitted(message: Message, column: CanonicalColumn, table: str) -> ColumnType
     return ColumnType(target_type="", ddl_comment=message.ddl_comment, warnings=warnings, omit=True)
 
 
+#: Longitud del texto al que van ``ENUM`` y ``SET``, y la que citan sus avisos.
+_VALUES_LENGTH = 255
+
+
+def values_length(column: CanonicalColumn) -> int:
+    """Longitud del texto para los valores de un ``ENUM`` o ``SET``: 255, o la del valor más largo si no cabe (11.2.0).
+
+    El valor más largo de un ``SET`` es el que los tiene todos, separados por comas.
+    """
+    lengths = [len(value) for value in column.enum_values or ()]
+    if not lengths:
+        return _VALUES_LENGTH
+    is_set = column.source_type.strip().upper().startswith("SET")
+    return max(_VALUES_LENGTH, sum(lengths) + len(lengths) - 1 if is_set else max(lengths))
+
+
+def with_length(message: Message, length: int) -> Message:
+    """``message`` de un ``ENUM`` o ``SET`` con ``length`` en lugar de 255 en sus textos."""
+
+    def resized(text: str) -> str:
+        return text.replace(f"({_VALUES_LENGTH})", f"({length})")
+
+    return replace(
+        message,
+        warning=message.warning and resized(message.warning),
+        proposals=tuple(resized(proposal) for proposal in message.proposals),
+        ddl_comment=message.ddl_comment and resized(message.ddl_comment),
+    )
+
+
 def with_message(
     message: Message,
     column: CanonicalColumn,
@@ -253,5 +283,7 @@ __all__: list[str] = [
     "type_base",
     "type_warning",
     "unknown",
+    "values_length",
+    "with_length",
     "with_message",
 ]

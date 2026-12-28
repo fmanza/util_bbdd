@@ -2281,7 +2281,7 @@
    "ref": "9845ed356249"
   },
   "mariadb>oracle (huella)": {
-   "ref": "1e5a26636114"
+   "ref": "2b8dd68c0325"
   },
   "mariadb>oracle T_BIGINT {'is_primary_key': True, 'precision': 19, 'scale': 0}": {
    "ref": "48c04aabdfd3"
@@ -3508,7 +3508,7 @@
    "ref": "04a01d2047e9"
   },
   "mariadb>oracle T_ENUM {'enum_values': ['xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'], 'char_length': 300}": {
-   "ref": "fc5cb7ec5bcc"
+   "ref": "46b4613aacce"
   },
   "mariadb>oracle T_FLOAT {'check_values': ['0', '1']}": {
    "ref": "f762e60476d7"
@@ -4372,7 +4372,7 @@
    "ref": "8c77cde76dd4"
   },
   "mariadb>oracle T_SET {'enum_values': ['xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'], 'char_length': 300}": {
-   "ref": "21da568c33cf"
+   "ref": "5c5ae85779a9"
   },
   "mariadb>oracle T_SMALLINT {'precision': 5, 'scale': 0, 'display_width': 6}": {
    "ref": "27b141103d12"
@@ -6841,7 +6841,7 @@
    "ref": "a824d2e664c4"
   },
   "mariadb>sqlserver (huella)": {
-   "ref": "a1c9bbc45f66"
+   "ref": "c8abbe8ff0ad"
   },
   "mariadb>sqlserver T_BIGINT {'is_primary_key': True, 'precision': 19, 'scale': 0}": {
    "ref": "6ca312a9533a"
@@ -8068,7 +8068,7 @@
    "ref": "dbb842ddf49d"
   },
   "mariadb>sqlserver T_ENUM {'enum_values': ['xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'], 'char_length': 300}": {
-   "ref": "1cda871a9366"
+   "ref": "988801ec4fbf"
   },
   "mariadb>sqlserver T_FLOAT {'check_values': ['0', '1']}": {
    "ref": "43c2cf822d95"
@@ -8932,7 +8932,7 @@
    "ref": "9d99182e4fd3"
   },
   "mariadb>sqlserver T_SET {'enum_values': ['xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'], 'char_length': 300}": {
-   "ref": "29b13eaa2507"
+   "ref": "366841f846d8"
   },
   "mariadb>sqlserver T_SMALLINT {'precision': 5, 'scale': 0, 'display_width': 6}": {
    "ref": "3236f42fd269"
@@ -11401,7 +11401,7 @@
    "ref": "9845ed356249"
   },
   "mysql>oracle (huella)": {
-   "ref": "1e5a26636114"
+   "ref": "2b8dd68c0325"
   },
   "mysql>oracle T_BIGINT {'is_primary_key': True, 'precision': 19, 'scale': 0}": {
    "ref": "48c04aabdfd3"
@@ -12628,7 +12628,7 @@
    "ref": "04a01d2047e9"
   },
   "mysql>oracle T_ENUM {'enum_values': ['xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'], 'char_length': 300}": {
-   "ref": "fc5cb7ec5bcc"
+   "ref": "46b4613aacce"
   },
   "mysql>oracle T_FLOAT {'check_values': ['0', '1']}": {
    "ref": "f762e60476d7"
@@ -13492,7 +13492,7 @@
    "ref": "8c77cde76dd4"
   },
   "mysql>oracle T_SET {'enum_values': ['xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'], 'char_length': 300}": {
-   "ref": "21da568c33cf"
+   "ref": "5c5ae85779a9"
   },
   "mysql>oracle T_SMALLINT {'precision': 5, 'scale': 0, 'display_width': 6}": {
    "ref": "27b141103d12"
@@ -15961,7 +15961,7 @@
    "ref": "a824d2e664c4"
   },
   "mysql>sqlserver (huella)": {
-   "ref": "a1c9bbc45f66"
+   "ref": "c8abbe8ff0ad"
   },
   "mysql>sqlserver T_BIGINT {'is_primary_key': True, 'precision': 19, 'scale': 0}": {
    "ref": "6ca312a9533a"
@@ -17188,7 +17188,7 @@
    "ref": "dbb842ddf49d"
   },
   "mysql>sqlserver T_ENUM {'enum_values': ['xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'], 'char_length': 300}": {
-   "ref": "1cda871a9366"
+   "ref": "988801ec4fbf"
   },
   "mysql>sqlserver T_FLOAT {'check_values': ['0', '1']}": {
    "ref": "43c2cf822d95"
@@ -18052,7 +18052,7 @@
    "ref": "9d99182e4fd3"
   },
   "mysql>sqlserver T_SET {'enum_values': ['xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'], 'char_length': 300}": {
-   "ref": "29b13eaa2507"
+   "ref": "366841f846d8"
   },
   "mysql>sqlserver T_SMALLINT {'precision': 5, 'scale': 0, 'display_width': 6}": {
    "ref": "3236f42fd269"
@@ -38680,38 +38680,6 @@
     }
    ]
   },
-  "1cda871a9366": {
-   "ddl_comment": "-- AVISO: ENUM → NVARCHAR(255); añadir CHECK constraint para restricción de dominio",
-   "omit": false,
-   "target_type": "NVARCHAR(255)",
-   "warnings": [
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C078",
-     "message": "ENUM mapeado a NVARCHAR(255); añadir CHECK constraint manualmente",
-     "proposals": [],
-     "severity": "WARNING",
-     "source_type": "ENUM",
-     "table": "T_ENUM",
-     "target_type": "NVARCHAR(255)"
-    },
-    {
-     "category": "TYPE",
-     "code": "TYPE_CHOICE_AVAILABLE",
-     "column": "C078",
-     "message": "ENUM admite otro tipo destino con column_overrides (ENUM de MariaDB/MySQL solo admite sus valores; el destino no tiene ENUM: texto sin restricción (por defecto) o texto del largo del valor más largo con CHECK (columna IN (...)), que rechaza otro valor)",
-     "proposals": [
-      "NVARCHAR(255)",
-      "NVARCHAR(n) CHECK"
-     ],
-     "severity": "INFO",
-     "source_type": "ENUM",
-     "table": "T_ENUM",
-     "target_type": "NVARCHAR(255)"
-    }
-   ]
-  },
   "1d16c9245820": {
    "ddl_comment": null,
    "omit": false,
@@ -38886,7 +38854,6 @@
     }
    ]
   },
-  "1e5a26636114": "e93d193c55d9465b8302f117219766f2a93d3875b828b932ff3635e756ab19f5",
   "1e6079654e7c": {
    "ddl_comment": null,
    "omit": false,
@@ -39447,27 +39414,6 @@
      "source_type": "VARCHAR",
      "table": "T_VARCHAR",
      "target_type": "NVARCHAR(255)"
-    }
-   ]
-  },
-  "21da568c33cf": {
-   "ddl_comment": "-- AVISO: SET → VARCHAR2(255); semántica de conjunto no preservada",
-   "omit": false,
-   "target_type": "VARCHAR2(255 CHAR)",
-   "warnings": [
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C078",
-     "message": "SET (múltiples valores) mapeado a VARCHAR2(255); semántica de conjunto no preservada",
-     "proposals": [
-      "VARCHAR2(255)",
-      "CLOB -- si valores muy largos"
-     ],
-     "severity": "WARNING",
-     "source_type": "SET",
-     "table": "T_SET",
-     "target_type": "VARCHAR2(255 CHAR)"
     }
    ]
   },
@@ -40826,24 +40772,6 @@
     }
    ]
   },
-  "29b13eaa2507": {
-   "ddl_comment": "-- AVISO: SET → NVARCHAR(255); semántica de conjunto no preservada",
-   "omit": false,
-   "target_type": "NVARCHAR(255)",
-   "warnings": [
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C078",
-     "message": "SET mapeado a NVARCHAR(255); semántica de conjunto no preservada",
-     "proposals": [],
-     "severity": "WARNING",
-     "source_type": "SET",
-     "table": "T_SET",
-     "target_type": "NVARCHAR(255)"
-    }
-   ]
-  },
   "29e09e8d33e7": {
    "ddl_comment": null,
    "omit": false,
@@ -41263,6 +41191,7 @@
     }
    ]
   },
+  "2b8dd68c0325": "3fae667d30bf519ea33764934b221e60dcbe9be98b29e3f465edb7db58a8d590",
   "2bb85e1efc89": {
    "ddl_comment": "-- AVISO: INTERVAL DAY TO SECOND → BIGINT µs [A] | VARCHAR(30) [B]",
    "omit": false,
@@ -42787,6 +42716,24 @@
    "omit": false,
    "target_type": "DECIMAL(32,0)",
    "warnings": []
+  },
+  "366841f846d8": {
+   "ddl_comment": "-- AVISO: SET → NVARCHAR(300); semántica de conjunto no preservada",
+   "omit": false,
+   "target_type": "NVARCHAR(300)",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C078",
+     "message": "SET mapeado a NVARCHAR(300); semántica de conjunto no preservada",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "SET",
+     "table": "T_SET",
+     "target_type": "NVARCHAR(300)"
+    }
+   ]
   },
   "367bee34aade": {
    "ddl_comment": null,
@@ -45209,6 +45156,41 @@
      "source_type": "VARBINARY",
      "table": "T_VARBINARY",
      "target_type": "RAW(1)"
+    }
+   ]
+  },
+  "46b4613aacce": {
+   "ddl_comment": "-- AVISO: ENUM → VARCHAR2(300); añadir CHECK constraint para restricción de dominio",
+   "omit": false,
+   "target_type": "VARCHAR2(300 CHAR)",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C078",
+     "message": "ENUM mapeado a VARCHAR2(300); añadir CHECK constraint manualmente para restricción de dominio",
+     "proposals": [
+      "VARCHAR2(300)",
+      "CHECK (col IN ('v1','v2',...))"
+     ],
+     "severity": "WARNING",
+     "source_type": "ENUM",
+     "table": "T_ENUM",
+     "target_type": "VARCHAR2(300 CHAR)"
+    },
+    {
+     "category": "TYPE",
+     "code": "TYPE_CHOICE_AVAILABLE",
+     "column": "C078",
+     "message": "ENUM admite otro tipo destino con column_overrides (ENUM de MariaDB/MySQL solo admite sus valores; el destino no tiene ENUM: texto sin restricción (por defecto) o texto del largo del valor más largo con CHECK (columna IN (...)), que rechaza otro valor)",
+     "proposals": [
+      "VARCHAR2(255 CHAR)",
+      "VARCHAR2(n CHAR) CHECK"
+     ],
+     "severity": "INFO",
+     "source_type": "ENUM",
+     "table": "T_ENUM",
+     "target_type": "VARCHAR2(300 CHAR)"
     }
    ]
   },
@@ -48014,6 +47996,27 @@
      "source_type": "BIT VARYING",
      "table": "T_BIT_VARYING",
      "target_type": "VARCHAR(MAX)"
+    }
+   ]
+  },
+  "5c5ae85779a9": {
+   "ddl_comment": "-- AVISO: SET → VARCHAR2(300); semántica de conjunto no preservada",
+   "omit": false,
+   "target_type": "VARCHAR2(300 CHAR)",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C078",
+     "message": "SET (múltiples valores) mapeado a VARCHAR2(300); semántica de conjunto no preservada",
+     "proposals": [
+      "VARCHAR2(300)",
+      "CLOB -- si valores muy largos"
+     ],
+     "severity": "WARNING",
+     "source_type": "SET",
+     "table": "T_SET",
+     "target_type": "VARCHAR2(300 CHAR)"
     }
    ]
   },
@@ -57040,6 +57043,38 @@
     }
    ]
   },
+  "988801ec4fbf": {
+   "ddl_comment": "-- AVISO: ENUM → NVARCHAR(300); añadir CHECK constraint para restricción de dominio",
+   "omit": false,
+   "target_type": "NVARCHAR(300)",
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C078",
+     "message": "ENUM mapeado a NVARCHAR(300); añadir CHECK constraint manualmente",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "ENUM",
+     "table": "T_ENUM",
+     "target_type": "NVARCHAR(300)"
+    },
+    {
+     "category": "TYPE",
+     "code": "TYPE_CHOICE_AVAILABLE",
+     "column": "C078",
+     "message": "ENUM admite otro tipo destino con column_overrides (ENUM de MariaDB/MySQL solo admite sus valores; el destino no tiene ENUM: texto sin restricción (por defecto) o texto del largo del valor más largo con CHECK (columna IN (...)), que rechaza otro valor)",
+     "proposals": [
+      "NVARCHAR(255)",
+      "NVARCHAR(n) CHECK"
+     ],
+     "severity": "INFO",
+     "source_type": "ENUM",
+     "table": "T_ENUM",
+     "target_type": "NVARCHAR(300)"
+    }
+   ]
+  },
   "98925e249982": {
    "ddl_comment": null,
    "omit": false,
@@ -58434,7 +58469,6 @@
     }
    ]
   },
-  "a1c9bbc45f66": "a1f9529247204180bad28fe1a747b171995b65c173f724d7cdaa42ab94e4d7e9",
   "a1cbca7a27c8": {
    "ddl_comment": "-- ERROR: CIRCLE → VARCHAR2(100)",
    "omit": false,
@@ -64101,6 +64135,7 @@
     }
    ]
   },
+  "c8abbe8ff0ad": "0cad6fc7ef352dab9c1e14cdc30cdc3e172cd2cfa48c22982f8884f11c319307",
   "c912ddc1c047": {
    "ddl_comment": "-- AVISO: CIDR → VARCHAR(45); sin validación de rango CIDR en MariaDB",
    "omit": false,
@@ -70886,41 +70921,6 @@
      "source_type": "DECIMAL(126,0)",
      "table": "T_DECIMAL",
      "target_type": "DECIMAL(65,0)"
-    }
-   ]
-  },
-  "fc5cb7ec5bcc": {
-   "ddl_comment": "-- AVISO: ENUM → VARCHAR2(255); añadir CHECK constraint para restricción de dominio",
-   "omit": false,
-   "target_type": "VARCHAR2(255 CHAR)",
-   "warnings": [
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C078",
-     "message": "ENUM mapeado a VARCHAR2(255); añadir CHECK constraint manualmente para restricción de dominio",
-     "proposals": [
-      "VARCHAR2(255)",
-      "CHECK (col IN ('v1','v2',...))"
-     ],
-     "severity": "WARNING",
-     "source_type": "ENUM",
-     "table": "T_ENUM",
-     "target_type": "VARCHAR2(255 CHAR)"
-    },
-    {
-     "category": "TYPE",
-     "code": "TYPE_CHOICE_AVAILABLE",
-     "column": "C078",
-     "message": "ENUM admite otro tipo destino con column_overrides (ENUM de MariaDB/MySQL solo admite sus valores; el destino no tiene ENUM: texto sin restricción (por defecto) o texto del largo del valor más largo con CHECK (columna IN (...)), que rechaza otro valor)",
-     "proposals": [
-      "VARCHAR2(255 CHAR)",
-      "VARCHAR2(n CHAR) CHECK"
-     ],
-     "severity": "INFO",
-     "source_type": "ENUM",
-     "table": "T_ENUM",
-     "target_type": "VARCHAR2(255 CHAR)"
     }
    ]
   },

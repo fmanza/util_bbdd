@@ -625,6 +625,7 @@
       "columns": [
        "tid"
       ],
+      "disabled": false,
       "is_external": false,
       "name": "fk_mt_child",
       "on_delete": "SET NULL",
@@ -1807,6 +1808,7 @@
       "columns": [
        "tid"
       ],
+      "disabled": false,
       "is_external": false,
       "name": "fk_mt_child",
       "on_delete": "SET NULL",

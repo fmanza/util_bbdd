@@ -729,6 +729,7 @@
       "columns": [
        "TID"
       ],
+      "disabled": false,
       "is_external": false,
       "name": "FK_ZZ_MT_CHILD",
       "on_delete": "SET NULL",
@@ -866,6 +867,7 @@
        "A",
        "B"
       ],
+      "disabled": false,
       "is_external": false,
       "name": "FK_ZZ_MT_GRAND",
       "on_delete": "NO ACTION",

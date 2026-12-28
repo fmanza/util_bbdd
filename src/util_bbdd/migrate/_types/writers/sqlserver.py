@@ -25,6 +25,8 @@ from ._common import (
     too_long,
     type_warning,
     unknown,
+    values_length,
+    with_length,
     with_message,
 )
 from ._messages_sqlserver import MESSAGES
@@ -53,9 +55,6 @@ _BY_NAME: dict[tuple[str, str], str] = {
     # Familia BLOB de MariaDB: siempre (MAX) y sin el aviso de longitud que lleva un VARBINARY(n) que no cabe.
     ("mariadb", "BLOB"): _MAX_BINARY,
     ("mariadb", "MEDIUMBLOB"): _MAX_BINARY,
-    # ENUM y SET van a texto de 255 (también un ENUM sin valores, que el lector no puede leer como ENUM).
-    ("mariadb", "ENUM"): "NVARCHAR(255)",
-    ("mariadb", "SET"): "NVARCHAR(255)",
     # Red y geometría de PostgreSQL: texto con la longitud de su representación (SOURCE_DISTINCTIONS).
     ("postgresql", "INET"): "VARCHAR(45)",
     ("postgresql", "CIDR"): "VARCHAR(45)",
@@ -64,6 +63,8 @@ _BY_NAME: dict[tuple[str, str], str] = {
     **{("postgresql", name): "VARCHAR(100)" for name in ("POINT", "LINE", "LSEG", "BOX", "CIRCLE")},
     **{("postgresql", name): "VARCHAR(200)" for name in ("PATH", "POLYGON")},
 }
+#: ``ENUM`` y ``SET`` van a texto de 255, o más si no caben (también sin valores: el lector no puede leerlos como tales).
+_TEXT_VALUES = frozenset({("mariadb", "ENUM"), ("mariadb", "SET")})
 _FIXED: dict[TypeKind, str] = {
     TypeKind.BOOLEAN: "BIT",
     TypeKind.MONEY: "MONEY",
@@ -121,7 +122,20 @@ def write(
     if canonical.kind is TypeKind.BITS and canonical.fixed and (canonical.length or 1) == 1:
         return ColumnType(target_type="BIT")  # BIT(1) es exacto en SQL Server: sin aviso (D-5, 9.3.0)
     named = _BY_NAME.get((family, base))
-    decision = _Decision(named) if named else _by_kind(canonical, column, caps, options, family, base, table)
+    if (family, base) in _TEXT_VALUES:
+        length, limit = values_length(column), caps.nvarchar_max
+        assert limit is not None  # SQL Server siempre tiene límite
+        message = with_length(message, length)
+        fits = length <= limit
+        decision = (
+            _Decision(f"NVARCHAR({length})")
+            if fits
+            else _too_long(table, column.name, f"{base}({length})", _MAX_TEXT, limit)
+        )
+    elif named:
+        decision = _Decision(named)
+    else:
+        decision = _by_kind(canonical, column, caps, options, family, base, table)
     if named is None and canonical.kind is TypeKind.INTEGER and canonical.unsigned:
         wider = _UNSIGNED_WIDER.get(canonical.byte_size or 0)
         if wider is not None:

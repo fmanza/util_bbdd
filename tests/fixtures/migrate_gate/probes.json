@@ -67,67 +67,67 @@
    "ref": "613f34a90e0d"
   },
   "mariadb>oracle charset=latin1": {
-   "ref": "1f149bde5e61"
+   "ref": "983d426d702a"
   },
   "mariadb>oracle charset=latin1 gemelas": {
    "ref": "c15c234f73f6"
   },
   "mariadb>oracle default": {
-   "ref": "1f149bde5e61"
+   "ref": "983d426d702a"
   },
   "mariadb>oracle default gemelas": {
    "ref": "c15c234f73f6"
   },
   "mariadb>oracle int_display_width=0": {
-   "ref": "1f149bde5e61"
+   "ref": "983d426d702a"
   },
   "mariadb>oracle int_display_width=0 gemelas": {
    "ref": "c15c234f73f6"
   },
   "mariadb>oracle mariadb_row_size=fit": {
-   "ref": "1f149bde5e61"
+   "ref": "983d426d702a"
   },
   "mariadb>oracle mariadb_row_size=fit gemelas": {
    "ref": "c15c234f73f6"
   },
   "mariadb>oracle number_fallback=DECIMAL(18,4)": {
-   "ref": "1f149bde5e61"
+   "ref": "983d426d702a"
   },
   "mariadb>oracle number_fallback=DECIMAL(18,4) gemelas": {
    "ref": "c15c234f73f6"
   },
   "mariadb>oracle number_fallback=DECIMAL(38,10)": {
-   "ref": "1f149bde5e61"
+   "ref": "983d426d702a"
   },
   "mariadb>oracle number_fallback=DECIMAL(38,10) gemelas": {
    "ref": "c15c234f73f6"
   },
   "mariadb>oracle number_fallback=NUMERIC": {
-   "ref": "1f149bde5e61"
+   "ref": "983d426d702a"
   },
   "mariadb>oracle number_fallback=NUMERIC gemelas": {
    "ref": "c15c234f73f6"
   },
   "mariadb>oracle numeric_fallback=DOUBLE": {
-   "ref": "1f149bde5e61"
+   "ref": "983d426d702a"
   },
   "mariadb>oracle numeric_fallback=DOUBLE gemelas": {
    "ref": "c15c234f73f6"
   },
   "mariadb>oracle numeric_fallback=NUMERIC": {
-   "ref": "1f149bde5e61"
+   "ref": "983d426d702a"
   },
   "mariadb>oracle numeric_fallback=NUMERIC gemelas": {
    "ref": "c15c234f73f6"
   },
   "mariadb>oracle oracle_length_semantics=BYTE": {
-   "ref": "731b6582aa06"
+   "ref": "761363d3ecd4"
   },
   "mariadb>oracle oracle_length_semantics=BYTE gemelas": {
    "ref": "ba81e76076e8"
   },
   "mariadb>oracle oracle_max_string_size=32767": {
-   "ref": "ddb658b200ab"
+   "ref": "7529de01a536"
   },
   "mariadb>oracle oracle_max_string_size=32767 gemelas": {
    "ref": "c15c234f73f6"
@@ -331,67 +331,67 @@
    "ref": "0fa018897b3e"
   },
   "mysql>oracle charset=latin1": {
-   "ref": "1f149bde5e61"
+   "ref": "983d426d702a"
   },
   "mysql>oracle charset=latin1 gemelas": {
    "ref": "c15c234f73f6"
   },
   "mysql>oracle default": {
-   "ref": "1f149bde5e61"
+   "ref": "983d426d702a"
   },
   "mysql>oracle default gemelas": {
    "ref": "c15c234f73f6"
   },
   "mysql>oracle int_display_width=0": {
-   "ref": "1f149bde5e61"
+   "ref": "983d426d702a"
   },
   "mysql>oracle int_display_width=0 gemelas": {
    "ref": "c15c234f73f6"
   },
   "mysql>oracle mariadb_row_size=fit": {
-   "ref": "1f149bde5e61"
+   "ref": "983d426d702a"
   },
   "mysql>oracle mariadb_row_size=fit gemelas": {
    "ref": "c15c234f73f6"
   },
   "mysql>oracle number_fallback=DECIMAL(18,4)": {
-   "ref": "1f149bde5e61"
+   "ref": "983d426d702a"
   },
   "mysql>oracle number_fallback=DECIMAL(18,4) gemelas": {
    "ref": "c15c234f73f6"
   },
   "mysql>oracle number_fallback=DECIMAL(38,10)": {
-   "ref": "1f149bde5e61"
+   "ref": "983d426d702a"
   },
   "mysql>oracle number_fallback=DECIMAL(38,10) gemelas": {
    "ref": "c15c234f73f6"
   },
   "mysql>oracle number_fallback=NUMERIC": {
-   "ref": "1f149bde5e61"
+   "ref": "983d426d702a"
   },
   "mysql>oracle number_fallback=NUMERIC gemelas": {
    "ref": "c15c234f73f6"
   },
   "mysql>oracle numeric_fallback=DOUBLE": {
-   "ref": "1f149bde5e61"
+   "ref": "983d426d702a"
   },
   "mysql>oracle numeric_fallback=DOUBLE gemelas": {
    "ref": "c15c234f73f6"
   },
   "mysql>oracle numeric_fallback=NUMERIC": {
-   "ref": "1f149bde5e61"
+   "ref": "983d426d702a"
   },
   "mysql>oracle numeric_fallback=NUMERIC gemelas": {
    "ref": "c15c234f73f6"
   },
   "mysql>oracle oracle_length_semantics=BYTE": {
-   "ref": "731b6582aa06"
+   "ref": "761363d3ecd4"
   },
   "mysql>oracle oracle_length_semantics=BYTE gemelas": {
    "ref": "ba81e76076e8"
   },
   "mysql>oracle oracle_max_string_size=32767": {
-   "ref": "ddb658b200ab"
+   "ref": "7529de01a536"
   },
   "mysql>oracle oracle_max_string_size=32767 gemelas": {
    "ref": "c15c234f73f6"
@@ -3417,715 +3417,6 @@
      "severity": "ERROR",
      "source_type": "GEOGRAPHY",
      "table": "GEMELAS",
-     "target_type": "CLOB"
-    }
-   ]
-  },
-  "1f149bde5e61": {
-   "columns": {
-    "C001 texto variable: VARCHAR (char_length=100)": "VARCHAR2(100 CHAR)",
-    "C002 texto variable: VARCHAR (char_length=1500)": "VARCHAR2(1500 CHAR)",
-    "C003 texto variable: VARCHAR (char_length=5000)": "CLOB",
-    "C004 texto variable: VARCHAR (char_length=16383)": "CLOB",
-    "C005 texto variable: VARCHAR (char_length=20000)": "CLOB",
-    "C006 texto sin límite: TEXT (char_length=65535)": "CLOB",
-    "C007 texto sin límite: MEDIUMTEXT": "CLOB",
-    "C008 texto sin límite: LONGTEXT (char_length=4294967295)": "CLOB",
-    "C009 texto fijo: CHAR (char_length=1)": "CHAR(1)",
-    "C010 texto fijo: CHAR (char_length=10)": "CHAR(10)",
-    "C011 texto fijo: CHAR (char_length=255)": "CHAR(255)",
-    "C012 binario variable: VARBINARY (char_length=16)": "RAW(16)",
-    "C013 binario variable: VARBINARY (char_length=3000)": "BLOB",
-    "C014 binario variable: VARBINARY (char_length=9000)": "BLOB",
-    "C015 binario fijo: BINARY (char_length=16)": "RAW(16)",
-    "C016 binario fijo: BINARY (char_length=255)": "RAW(255)",
-    "C017 binario sin límite: BLOB (char_length=65535)": "BLOB",
-    "C018 binario sin límite: LONGBLOB (char_length=4294967295)": "BLOB",
-    "C019 entero: TINYINT (precision=3,display_width=4)": "NUMBER(3,0)",
-    "C020 entero: TINYINT (precision=3,display_width=4,unsigned=True)": "NUMBER(3,0)",
-    "C021 entero: SMALLINT (precision=5,display_width=6)": "NUMBER(5,0)",
-    "C022 entero: SMALLINT (precision=5,display_width=6,unsigned=True)": "NUMBER(5,0)",
-    "C023 entero: MEDIUMINT (precision=7,display_width=9)": "NUMBER(7,0)",
-    "C024 entero: MEDIUMINT (precision=7,display_width=9,unsigned=True)": "NUMBER(8,0)",
-    "C025 entero: INT (precision=10,display_width=11)": "NUMBER(10,0)",
-    "C026 entero: INT (precision=10,display_width=11,unsigned=True)": "NUMBER(10,0)",
-    "C027 entero: BIGINT (precision=19,display_width=20)": "NUMBER(19,0)",
-    "C028 entero: BIGINT (precision=19,display_width=20,unsigned=True)": "NUMBER(20,0)",
-    "C029 entero: INT (precision=10,display_width=11,auto_increment=True)": "NUMBER(10,0)",
-    "C030 decimal: DECIMAL (precision=12,scale=2)": "NUMBER(12,2)",
-    "C031 decimal: DECIMAL (precision=65,scale=30)": "NUMBER(38,3)",
-    "C032 decimal: DECIMAL (precision=12,scale=2,unsigned=True)": "NUMBER(12,2)",
-    "C033 decimal: DECIMAL": "NUMBER(18,0)",
-    "C034 coma flotante: FLOAT (precision=12)": "BINARY_FLOAT",
-    "C035 coma flotante: DOUBLE (precision=22)": "BINARY_DOUBLE",
-    "C036 booleano: TINYINT (precision=3,display_width=1)": "NUMBER(3,0)",
-    "C037 fecha: DATE": "DATE",
-    "C038 fecha con hora: DATETIME": "DATE",
-    "C039 fecha con hora: DATETIME (fractional_precision=0)": "DATE",
-    "C040 fecha con hora: DATETIME (fractional_precision=3)": "TIMESTAMP(3)",
-    "C041 fecha con hora: DATETIME (fractional_precision=6)": "TIMESTAMP(6)",
-    "C042 fecha con hora y zona: TIMESTAMP": "TIMESTAMP",
-    "C043 fecha con hora y zona: TIMESTAMP (fractional_precision=6)": "TIMESTAMP(6)",
-    "C044 hora: TIME": "VARCHAR2(15)",
-    "C045 hora: TIME (fractional_precision=3)": "VARCHAR2(15)",
-    "C046 hora: TIME (fractional_precision=6)": "VARCHAR2(15)",
-    "C047 año: YEAR": "NUMBER(4,0)",
-    "C048 UUID: UUID": "CHAR(36)",
-    "C049 JSON: JSON": "CLOB",
-    "C050 ENUM y SET: ENUM (enum_values=['a', 'b'])": "VARCHAR2(255 CHAR)",
-    "C051 ENUM y SET: SET (enum_values=['x', 'y'])": "VARCHAR2(255 CHAR)",
-    "C052 cadena de bits: BIT (precision=1)": "NUMBER(1,0)",
-    "C053 cadena de bits: BIT (precision=3)": "CHAR(3)",
-    "C054 cadena de bits: BIT (precision=64)": "CHAR(64)",
-    "C055 red y otros: GEOMETRY": "CLOB",
-    "C056 red y otros: FOO": "CLOB"
-   },
-   "fingerprint": "54893496cc86cc9239a245797b78ca38dc9900c91d8a1a95edef66aac5763bee",
-   "statements": [
-    "CREATE TABLE \"SONDAS\" (\n    \"C001\" VARCHAR2(100 CHAR),\n    \"C002\" VARCHAR2(1500 CHAR),\n    \"C003\" CLOB, -- AVISO: VARCHAR(5000) → CLOB (supera límite VARCHAR2 Oracle 4000)\n    \"C004\" CLOB, -- AVISO: VARCHAR(16383) → CLOB (supera límite VARCHAR2 Oracle 4000)\n    \"C005\" CLOB, -- AVISO: VARCHAR(20000) → CLOB (supera límite VARCHAR2 Oracle 4000)\n    \"C006\" CLOB,\n    \"C007\" CLOB,\n    \"C008\" CLOB,\n    \"C009\" CHAR(1),\n    \"C010\" CHAR(10),\n    \"C011\" CHAR(255),\n    \"C012\" RAW(16), -- AVISO: VARBINARY → RAW (máx 2000 bytes Oracle); usar BLOB si n>2000\n    \"C013\" BLOB, -- AVISO: VARBINARY(3000) → BLOB (supera límite RAW Oracle 2000)\n    \"C014\" BLOB, -- AVISO: VARBINARY(9000) → BLOB (supera límite RAW Oracle 2000)\n    \"C015\" RAW(16),\n    \"C016\" RAW(255),\n    \"C017\" BLOB,\n    \"C018\" BLOB,\n    \"C019\" NUMBER(3,0),\n    \"C020\" NUMBER(3,0),\n    \"C021\" NUMBER(5,0),\n    \"C022\" NUMBER(5,0),\n    \"C023\" NUMBER(7,0),\n    \"C024\" NUMBER(8,0),\n    \"C025\" NUMBER(10,0),\n    \"C026\" NUMBER(10,0),\n    \"C027\" NUMBER(19,0),\n    \"C028\" NUMBER(20,0),\n    \"C029\" NUMBER(10,0) NOT NULL,\n    \"C030\" NUMBER(12,2),\n    \"C031\" NUMBER(38,3),\n    \"C032\" NUMBER(12,2),\n    \"C033\" NUMBER(18,0),\n    \"C034\" BINARY_FLOAT,\n    \"C035\" BINARY_DOUBLE,\n    \"C036\" NUMBER(3,0),\n    \"C037\" DATE,\n    \"C038\" DATE,\n    \"C039\" DATE,\n    \"C040\" TIMESTAMP(3),\n    \"C041\" TIMESTAMP(6),\n    \"C042\" TIMESTAMP, -- AVISO: TIMESTAMP MariaDB → TIMESTAMP Oracle; zona horaria no preservada\n    \"C043\" TIMESTAMP(6), -- AVISO: TIMESTAMP MariaDB → TIMESTAMP Oracle; zona horaria no preservada\n    \"C044\" VARCHAR2(15), -- AVISO: TIME → VARCHAR2(15) [A] | INTERVAL DAY TO SECOND [B]\n    \"C045\" VARCHAR2(15), -- AVISO: TIME → VARCHAR2(15) [A] | INTERVAL DAY TO SECOND [B]\n    \"C046\" VARCHAR2(15), -- AVISO: TIME → VARCHAR2(15) [A] | INTERVAL DAY TO SECOND [B]\n    \"C047\" NUMBER(4,0),\n    \"C048\" CHAR(36),\n    \"C049\" CLOB, -- AVISO: JSON → CLOB [A] | JSON Oracle 21c+ [B]\n    \"C050\" VARCHAR2(255 CHAR), -- AVISO: ENUM → VARCHAR2(255); añadir CHECK constraint para restricción de dominio\n    \"C051\" VARCHAR2(255 CHAR), -- AVISO: SET → VARCHAR2(255); semántica de conjunto no preservada\n    \"C052\" NUMBER(1,0),\n    \"C053\" CHAR(3), -- AVISO: BIT(n) → CHAR(n); almacena representación textual de bits\n    \"C054\" CHAR(64), -- AVISO: BIT(n) → CHAR(n); almacena representación textual de bits\n    \"C055\" CLOB, -- AVISO: GEOMETRY → CLOB [A] | SDO_GEOMETRY Oracle Spatial [B]; requiere revisión\n    \"C056\" CLOB, -- AVISO: tipo MariaDB 'FOO' desconocido → CLOB\n    CONSTRAINT \"PK_SONDAS\" PRIMARY KEY (\"C029\")\n)",
-    "CREATE SEQUENCE \"SONDAS_SEQ\"\n  START WITH 1\n  INCREMENT BY 1\n  NOCACHE\n  NOCYCLE",
-    "CREATE OR REPLACE TRIGGER \"TRG_SONDAS\"\n  BEFORE INSERT ON \"SONDAS\"\n  FOR EACH ROW\nBEGIN\n  IF :NEW.\"C029\" IS NULL THEN\n    SELECT \"SONDAS_SEQ\".NEXTVAL INTO :NEW.\"C029\" FROM DUAL;\n  END IF;\nEND;"
-   ],
-   "warnings": [
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C002",
-     "message": "VARCHAR2(1500 CHAR): con MAX_STRING_SIZE=STANDARD un valor no puede pasar de 4000 bytes; con texto multibyte caben menos de 1500 caracteres",
-     "proposals": [],
-     "severity": "INFO",
-     "source_type": "VARCHAR",
-     "table": "SONDAS",
-     "target_type": "VARCHAR2(1500 CHAR)"
-    },
-    {
-     "category": "TYPE",
-     "code": "ORACLE_LENGTH_EXCEEDED",
-     "column": "C003",
-     "message": "VARCHAR(5000) supera límite VARCHAR2 Oracle (4000); mapeado a CLOB",
-     "proposals": [
-      "VARCHAR2(5000 CHAR)"
-     ],
-     "severity": "WARNING",
-     "source_type": "VARCHAR(5000)",
-     "table": "SONDAS",
-     "target_type": "CLOB"
-    },
-    {
-     "category": "TYPE",
-     "code": "ORACLE_LENGTH_EXCEEDED",
-     "column": "C004",
-     "message": "VARCHAR(16383) supera límite VARCHAR2 Oracle (4000); mapeado a CLOB",
-     "proposals": [
-      "VARCHAR2(16383 CHAR)"
-     ],
-     "severity": "WARNING",
-     "source_type": "VARCHAR(16383)",
-     "table": "SONDAS",
-     "target_type": "CLOB"
-    },
-    {
-     "category": "TYPE",
-     "code": "ORACLE_LENGTH_EXCEEDED",
-     "column": "C005",
-     "message": "VARCHAR(20000) supera límite VARCHAR2 Oracle (4000); mapeado a CLOB",
-     "proposals": [
-      "VARCHAR2(20000 CHAR)"
-     ],
-     "severity": "WARNING",
-     "source_type": "VARCHAR(20000)",
-     "table": "SONDAS",
-     "target_type": "CLOB"
-    },
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C006",
-     "message": "TEXT mapeado a CLOB en Oracle",
-     "proposals": [],
-     "severity": "INFO",
-     "source_type": "TEXT",
-     "table": "SONDAS",
-     "target_type": "CLOB"
-    },
-    {
-     "category": "TYPE",
-     "code": "TYPE_CHOICE_AVAILABLE",
-     "column": "C006",
-     "message": "TEXT admite otro tipo destino con column_overrides (CLOB no admite =, GROUP BY, DISTINCT ni índice B-tree y es más lento de leer y escribir; VARCHAR2(4000 CHAR) solo si todos los valores caben en 4000 caracteres; VARCHAR2(32767 CHAR) solo con MAX_STRING_SIZE=EXTENDED (oracle_max_string_size=32767))",
-     "proposals": [
-      "CLOB",
-      "VARCHAR2(4000 CHAR)"
-     ],
-     "severity": "INFO",
-     "source_type": "TEXT",
-     "table": "SONDAS",
-     "target_type": "CLOB"
-    },
-    {
-     "category": "TYPE",
-     "code": "TYPE_CHOICE_AVAILABLE",
-     "column": "C007",
-     "message": "MEDIUMTEXT admite otro tipo destino con column_overrides (CLOB no admite =, GROUP BY, DISTINCT ni índice B-tree y es más lento de leer y escribir; VARCHAR2(4000 CHAR) solo si todos los valores caben en 4000 caracteres; VARCHAR2(32767 CHAR) solo con MAX_STRING_SIZE=EXTENDED (oracle_max_string_size=32767))",
-     "proposals": [
-      "CLOB",
-      "VARCHAR2(4000 CHAR)"
-     ],
-     "severity": "INFO",
-     "source_type": "MEDIUMTEXT",
-     "table": "SONDAS",
-     "target_type": "CLOB"
-    },
-    {
-     "category": "TYPE",
-     "code": "TYPE_CHOICE_AVAILABLE",
-     "column": "C008",
-     "message": "LONGTEXT admite otro tipo destino con column_overrides (CLOB no admite =, GROUP BY, DISTINCT ni índice B-tree y es más lento de leer y escribir; VARCHAR2(4000 CHAR) solo si todos los valores caben en 4000 caracteres; VARCHAR2(32767 CHAR) solo con MAX_STRING_SIZE=EXTENDED (oracle_max_string_size=32767))",
-     "proposals": [
-      "CLOB",
-      "VARCHAR2(4000 CHAR)"
-     ],
-     "severity": "INFO",
-     "source_type": "LONGTEXT",
-     "table": "SONDAS",
-     "target_type": "CLOB"
-    },
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C012",
-     "message": "VARBINARY mapeado a RAW; Oracle RAW tiene límite de 2000 bytes — usar BLOB si n>2000",
-     "proposals": [
-      "RAW(n) si n<=2000",
-      "BLOB si n>2000"
-     ],
-     "severity": "WARNING",
-     "source_type": "VARBINARY",
-     "table": "SONDAS",
-     "target_type": "RAW(16)"
-    },
-    {
-     "category": "TYPE",
-     "code": "ORACLE_LENGTH_EXCEEDED",
-     "column": "C013",
-     "message": "VARBINARY(3000) supera límite RAW Oracle (2000); mapeado a BLOB",
-     "proposals": [
-      "RAW(3000)"
-     ],
-     "severity": "WARNING",
-     "source_type": "VARBINARY(3000)",
-     "table": "SONDAS",
-     "target_type": "BLOB"
-    },
-    {
-     "category": "TYPE",
-     "code": "ORACLE_LENGTH_EXCEEDED",
-     "column": "C014",
-     "message": "VARBINARY(9000) supera límite RAW Oracle (2000); mapeado a BLOB",
-     "proposals": [
-      "RAW(9000)"
-     ],
-     "severity": "WARNING",
-     "source_type": "VARBINARY(9000)",
-     "table": "SONDAS",
-     "target_type": "BLOB"
-    },
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C024",
-     "message": "MEDIUMINT UNSIGNED → NUMBER(8,0): cubre el rango sin signo (en lugar de NUMBER(7,0))",
-     "proposals": [],
-     "severity": "INFO",
-     "source_type": "MEDIUMINT UNSIGNED",
-     "table": "SONDAS",
-     "target_type": "NUMBER(8,0)"
-    },
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C028",
-     "message": "BIGINT UNSIGNED → NUMBER(20,0): cubre el rango sin signo (en lugar de NUMBER(19,0))",
-     "proposals": [],
-     "severity": "INFO",
-     "source_type": "BIGINT UNSIGNED",
-     "table": "SONDAS",
-     "target_type": "NUMBER(20,0)"
-    },
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C031",
-     "message": "DECIMAL(65,30) supera los decimales de Oracle; ajustado a NUMBER(38,3): los decimales que no caben se redondean",
-     "proposals": [],
-     "severity": "WARNING",
-     "source_type": "DECIMAL(65,30)",
-     "table": "SONDAS",
-     "target_type": "NUMBER(38,3)"
-    },
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C034",
-     "message": "FLOAT mapeado a BINARY_FLOAT (IEEE 754 single ~7 dígitos); posible diferencia de precisión",
-     "proposals": [],
-     "severity": "INFO",
-     "source_type": "FLOAT",
-     "table": "SONDAS",
-     "target_type": "BINARY_FLOAT"
-    },
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C035",
-     "message": "DOUBLE mapeado a BINARY_DOUBLE (IEEE 754 double)",
-     "proposals": [],
-     "severity": "INFO",
-     "source_type": "DOUBLE",
-     "table": "SONDAS",
-     "target_type": "BINARY_DOUBLE"
-    },
-    {
-     "category": "TYPE",
-     "code": "TYPE_CHOICE_AVAILABLE",
-     "column": "C036",
-     "message": "TINYINT admite otro tipo destino con column_overrides (TINYINT(1) es el booleano de MariaDB/MySQL: el tipo lógico del destino solo si la columna guarda 0 y 1 (otro valor falla o se convierte en verdadero); CHAR(1) con '1'/'0', la convención de Oracle anterior a 23ai; al copiar, el booleano se convierte)",
-     "proposals": [
-      "NUMBER(3,0)",
-      "NUMBER(1,0)",
-      "BOOLEAN",
-      "CHAR(1)"
-     ],
-     "severity": "INFO",
-     "source_type": "TINYINT",
-     "table": "SONDAS",
-     "target_type": "NUMBER(3,0)"
-    },
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C037",
-     "message": "DATE MariaDB (solo fecha) → DATE Oracle (incluye hora); hora será 00:00:00",
-     "proposals": [],
-     "severity": "INFO",
-     "source_type": "DATE",
-     "table": "SONDAS",
-     "target_type": "DATE"
-    },
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C038",
-     "message": "DATETIME mapeado a DATE Oracle; DATETIME(n) con fracciones de segundo, a TIMESTAMP(n) (hasta 5.10.0, DATE: las perdía)",
-     "proposals": [],
-     "severity": "INFO",
-     "source_type": "DATETIME",
-     "table": "SONDAS",
-     "target_type": "DATE"
-    },
-    {
-     "category": "TYPE",
-     "code": "TYPE_CHOICE_AVAILABLE",
-     "column": "C038",
-     "message": "DATETIME admite otro tipo destino con column_overrides (DATE de Oracle no guarda fracciones de segundo: por defecto DATE si la columna no las tiene y TIMESTAMP(n) si las tiene (DATETIME(n)))",
-     "proposals": [
-      "DATE",
-      "TIMESTAMP"
-     ],
-     "severity": "INFO",
-     "source_type": "DATETIME",
-     "table": "SONDAS",
-     "target_type": "DATE"
-    },
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C039",
-     "message": "DATETIME mapeado a DATE Oracle; DATETIME(n) con fracciones de segundo, a TIMESTAMP(n) (hasta 5.10.0, DATE: las perdía)",
-     "proposals": [],
-     "severity": "INFO",
-     "source_type": "DATETIME",
-     "table": "SONDAS",
-     "target_type": "DATE"
-    },
-    {
-     "category": "TYPE",
-     "code": "TYPE_CHOICE_AVAILABLE",
-     "column": "C039",
-     "message": "DATETIME admite otro tipo destino con column_overrides (DATE de Oracle no guarda fracciones de segundo: por defecto DATE si la columna no las tiene y TIMESTAMP(n) si las tiene (DATETIME(n)))",
-     "proposals": [
-      "DATE",
-      "TIMESTAMP"
-     ],
-     "severity": "INFO",
-     "source_type": "DATETIME",
-     "table": "SONDAS",
-     "target_type": "DATE"
-    },
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C040",
-     "message": "DATETIME mapeado a TIMESTAMP(3)",
-     "proposals": [],
-     "severity": "INFO",
-     "source_type": "DATETIME",
-     "table": "SONDAS",
-     "target_type": "TIMESTAMP(3)"
-    },
-    {
-     "category": "TYPE",
-     "code": "TYPE_CHOICE_AVAILABLE",
-     "column": "C040",
-     "message": "DATETIME admite otro tipo destino con column_overrides (DATE de Oracle no guarda fracciones de segundo: por defecto DATE si la columna no las tiene y TIMESTAMP(n) si las tiene (DATETIME(n)))",
-     "proposals": [
-      "DATE",
-      "TIMESTAMP"
-     ],
-     "severity": "INFO",
-     "source_type": "DATETIME",
-     "table": "SONDAS",
-     "target_type": "TIMESTAMP(3)"
-    },
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C041",
-     "message": "DATETIME mapeado a TIMESTAMP(6)",
-     "proposals": [],
-     "severity": "INFO",
-     "source_type": "DATETIME",
-     "table": "SONDAS",
-     "target_type": "TIMESTAMP(6)"
-    },
-    {
-     "category": "TYPE",
-     "code": "TYPE_CHOICE_AVAILABLE",
-     "column": "C041",
-     "message": "DATETIME admite otro tipo destino con column_overrides (DATE de Oracle no guarda fracciones de segundo: por defecto DATE si la columna no las tiene y TIMESTAMP(n) si las tiene (DATETIME(n)))",
-     "proposals": [
-      "DATE",
-      "TIMESTAMP"
-     ],
-     "severity": "INFO",
-     "source_type": "DATETIME",
-     "table": "SONDAS",
-     "target_type": "TIMESTAMP(6)"
-    },
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C042",
-     "message": "TIMESTAMP MariaDB (UTC internamente) → TIMESTAMP Oracle (sin zona); revisar comportamiento TZ",
-     "proposals": [],
-     "severity": "WARNING",
-     "source_type": "TIMESTAMP",
-     "table": "SONDAS",
-     "target_type": "TIMESTAMP"
-    },
-    {
-     "category": "TYPE",
-     "code": "TYPE_CHOICE_AVAILABLE",
-     "column": "C042",
-     "message": "TIMESTAMP admite otro tipo destino con column_overrides (TIMESTAMP de MariaDB/MySQL se guarda en UTC; WITH LOCAL TIME ZONE conserva ese comportamiento)",
-     "proposals": [
-      "TIMESTAMP",
-      "TIMESTAMP WITH LOCAL TIME ZONE"
-     ],
-     "severity": "INFO",
-     "source_type": "TIMESTAMP",
-     "table": "SONDAS",
-     "target_type": "TIMESTAMP"
-    },
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C043",
-     "message": "TIMESTAMP MariaDB (UTC internamente) → TIMESTAMP Oracle (sin zona); revisar comportamiento TZ",
-     "proposals": [],
-     "severity": "WARNING",
-     "source_type": "TIMESTAMP",
-     "table": "SONDAS",
-     "target_type": "TIMESTAMP(6)"
-    },
-    {
-     "category": "TYPE",
-     "code": "TYPE_CHOICE_AVAILABLE",
-     "column": "C043",
-     "message": "TIMESTAMP admite otro tipo destino con column_overrides (TIMESTAMP de MariaDB/MySQL se guarda en UTC; WITH LOCAL TIME ZONE conserva ese comportamiento)",
-     "proposals": [
-      "TIMESTAMP",
-      "TIMESTAMP WITH LOCAL TIME ZONE"
-     ],
-     "severity": "INFO",
-     "source_type": "TIMESTAMP",
-     "table": "SONDAS",
-     "target_type": "TIMESTAMP(6)"
-    },
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C044",
-     "message": "TIME sin equivalente directo en Oracle; mapeado a VARCHAR2(15) (propuesta A)",
-     "proposals": [
-      "VARCHAR2(15)",
-      "INTERVAL DAY TO SECOND"
-     ],
-     "severity": "WARNING",
-     "source_type": "TIME",
-     "table": "SONDAS",
-     "target_type": "VARCHAR2(15)"
-    },
-    {
-     "category": "TYPE",
-     "code": "TYPE_CHOICE_AVAILABLE",
-     "column": "C044",
-     "message": "TIME admite otro tipo destino con column_overrides (Oracle no tiene tipo de hora: texto o intervalo)",
-     "proposals": [
-      "VARCHAR2(15)",
-      "INTERVAL DAY TO SECOND"
-     ],
-     "severity": "INFO",
-     "source_type": "TIME",
-     "table": "SONDAS",
-     "target_type": "VARCHAR2(15)"
-    },
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C045",
-     "message": "TIME sin equivalente directo en Oracle; mapeado a VARCHAR2(15) (propuesta A)",
-     "proposals": [
-      "VARCHAR2(15)",
-      "INTERVAL DAY TO SECOND"
-     ],
-     "severity": "WARNING",
-     "source_type": "TIME",
-     "table": "SONDAS",
-     "target_type": "VARCHAR2(15)"
-    },
-    {
-     "category": "TYPE",
-     "code": "TYPE_CHOICE_AVAILABLE",
-     "column": "C045",
-     "message": "TIME admite otro tipo destino con column_overrides (Oracle no tiene tipo de hora: texto o intervalo)",
-     "proposals": [
-      "VARCHAR2(15)",
-      "INTERVAL DAY TO SECOND"
-     ],
-     "severity": "INFO",
-     "source_type": "TIME",
-     "table": "SONDAS",
-     "target_type": "VARCHAR2(15)"
-    },
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C046",
-     "message": "TIME sin equivalente directo en Oracle; mapeado a VARCHAR2(15) (propuesta A)",
-     "proposals": [
-      "VARCHAR2(15)",
-      "INTERVAL DAY TO SECOND"
-     ],
-     "severity": "WARNING",
-     "source_type": "TIME",
-     "table": "SONDAS",
-     "target_type": "VARCHAR2(15)"
-    },
-    {
-     "category": "TYPE",
-     "code": "TYPE_CHOICE_AVAILABLE",
-     "column": "C046",
-     "message": "TIME admite otro tipo destino con column_overrides (Oracle no tiene tipo de hora: texto o intervalo)",
-     "proposals": [
-      "VARCHAR2(15)",
-      "INTERVAL DAY TO SECOND"
-     ],
-     "severity": "INFO",
-     "source_type": "TIME",
-     "table": "SONDAS",
-     "target_type": "VARCHAR2(15)"
-    },
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C047",
-     "message": "YEAR MariaDB (1901-2155) mapeado a NUMBER(4,0)",
-     "proposals": [],
-     "severity": "INFO",
-     "source_type": "YEAR",
-     "table": "SONDAS",
-     "target_type": "NUMBER(4,0)"
-    },
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C048",
-     "message": "UUID MariaDB mapeado a CHAR(36) Oracle (formato 8-4-4-4-12); RAW(16) es alternativa compacta",
-     "proposals": [
-      "CHAR(36)",
-      "RAW(16)"
-     ],
-     "severity": "INFO",
-     "source_type": "UUID",
-     "table": "SONDAS",
-     "target_type": "CHAR(36)"
-    },
-    {
-     "category": "TYPE",
-     "code": "TYPE_CHOICE_AVAILABLE",
-     "column": "C048",
-     "message": "UUID admite otro tipo destino con column_overrides (RAW(16) ocupa 16 bytes en lugar de 36; al copiar, el UUID se convierte a bytes (orden RFC 4122))",
-     "proposals": [
-      "CHAR(36)",
-      "RAW(16)"
-     ],
-     "severity": "INFO",
-     "source_type": "UUID",
-     "table": "SONDAS",
-     "target_type": "CHAR(36)"
-    },
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C049",
-     "message": "JSON mapeado a CLOB; Oracle 21c+ soporta tipo JSON nativo (propuesta B)",
-     "proposals": [
-      "CLOB",
-      "JSON -- Oracle 21c+"
-     ],
-     "severity": "WARNING",
-     "source_type": "JSON",
-     "table": "SONDAS",
-     "target_type": "CLOB"
-    },
-    {
-     "category": "TYPE",
-     "code": "TYPE_CHOICE_AVAILABLE",
-     "column": "C049",
-     "message": "JSON admite otro tipo destino con column_overrides (Oracle 21c+ tiene tipo JSON nativo; CLOB en versiones anteriores)",
-     "proposals": [
-      "CLOB",
-      "JSON"
-     ],
-     "severity": "INFO",
-     "source_type": "JSON",
-     "table": "SONDAS",
-     "target_type": "CLOB"
-    },
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C050",
-     "message": "ENUM mapeado a VARCHAR2(255); añadir CHECK constraint manualmente para restricción de dominio",
-     "proposals": [
-      "VARCHAR2(255)",
-      "CHECK (col IN ('v1','v2',...))"
-     ],
-     "severity": "WARNING",
-     "source_type": "ENUM",
-     "table": "SONDAS",
-     "target_type": "VARCHAR2(255 CHAR)"
-    },
-    {
-     "category": "TYPE",
-     "code": "TYPE_CHOICE_AVAILABLE",
-     "column": "C050",
-     "message": "ENUM admite otro tipo destino con column_overrides (ENUM de MariaDB/MySQL solo admite sus valores; el destino no tiene ENUM: texto sin restricción (por defecto) o texto del largo del valor más largo con CHECK (columna IN (...)), que rechaza otro valor)",
-     "proposals": [
-      "VARCHAR2(255 CHAR)",
-      "VARCHAR2(n CHAR) CHECK"
-     ],
-     "severity": "INFO",
-     "source_type": "ENUM",
-     "table": "SONDAS",
-     "target_type": "VARCHAR2(255 CHAR)"
-    },
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C051",
-     "message": "SET (múltiples valores) mapeado a VARCHAR2(255); semántica de conjunto no preservada",
-     "proposals": [
-      "VARCHAR2(255)",
-      "CLOB -- si valores muy largos"
-     ],
-     "severity": "WARNING",
-     "source_type": "SET",
-     "table": "SONDAS",
-     "target_type": "VARCHAR2(255 CHAR)"
-    },
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C052",
-     "message": "BIT mapeado a NUMBER(1,0)",
-     "proposals": [],
-     "severity": "WARNING",
-     "source_type": "BIT",
-     "table": "SONDAS",
-     "target_type": "NUMBER(1,0)"
-    },
-    {
-     "category": "TYPE",
-     "code": "TYPE_CHOICE_AVAILABLE",
-     "column": "C052",
-     "message": "BIT admite otro tipo destino con column_overrides (BIT(1) suele ser el booleano de MariaDB/MySQL (Hibernate y JPA lo usan para boolean): NUMBER(1,0) o BOOLEAN; CHAR(1) guarda el bit como '0'/'1'. Al copiar, el bit se convierte según el tipo elegido)",
-     "proposals": [
-      "NUMBER(1,0)",
-      "BOOLEAN",
-      "CHAR(1)"
-     ],
-     "severity": "INFO",
-     "source_type": "BIT",
-     "table": "SONDAS",
-     "target_type": "NUMBER(1,0)"
-    },
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C053",
-     "message": "BIT(n) MariaDB (cadena de bits) mapeado a CHAR(n) Oracle; almacena representación '0'/'1'",
-     "proposals": [],
-     "severity": "WARNING",
-     "source_type": "BIT",
-     "table": "SONDAS",
-     "target_type": "CHAR(3)"
-    },
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C054",
-     "message": "BIT(n) MariaDB (cadena de bits) mapeado a CHAR(n) Oracle; almacena representación '0'/'1'",
-     "proposals": [],
-     "severity": "WARNING",
-     "source_type": "BIT",
-     "table": "SONDAS",
-     "target_type": "CHAR(64)"
-    },
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C055",
-     "message": "GEOMETRY sin equivalente directo; mapeado a CLOB. Oracle usa SDO_GEOMETRY (Oracle Spatial)",
-     "proposals": [
-      "CLOB",
-      "SDO_GEOMETRY -- Oracle Spatial"
-     ],
-     "severity": "ERROR",
-     "source_type": "GEOMETRY",
-     "table": "SONDAS",
-     "target_type": "CLOB"
-    },
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C056",
-     "message": "Tipo MariaDB 'FOO' no reconocido; mapeado a CLOB",
-     "proposals": [],
-     "severity": "WARNING",
-     "source_type": "FOO",
-     "table": "SONDAS",
      "target_type": "CLOB"
     }
    ]
@@ -16649,7 +15940,707 @@
     }
    ]
   },
-  "731b6582aa06": {
+  "7529de01a536": {
+   "columns": {
+    "C001 texto variable: VARCHAR (char_length=100)": "VARCHAR2(100 CHAR)",
+    "C002 texto variable: VARCHAR (char_length=1500)": "VARCHAR2(1500 CHAR)",
+    "C003 texto variable: VARCHAR (char_length=5000)": "VARCHAR2(5000 CHAR)",
+    "C004 texto variable: VARCHAR (char_length=16383)": "VARCHAR2(16383 CHAR)",
+    "C005 texto variable: VARCHAR (char_length=20000)": "VARCHAR2(20000 CHAR)",
+    "C006 texto sin límite: TEXT (char_length=65535)": "CLOB",
+    "C007 texto sin límite: MEDIUMTEXT": "CLOB",
+    "C008 texto sin límite: LONGTEXT (char_length=4294967295)": "CLOB",
+    "C009 texto fijo: CHAR (char_length=1)": "CHAR(1)",
+    "C010 texto fijo: CHAR (char_length=10)": "CHAR(10)",
+    "C011 texto fijo: CHAR (char_length=255)": "CHAR(255)",
+    "C012 binario variable: VARBINARY (char_length=16)": "RAW(16)",
+    "C013 binario variable: VARBINARY (char_length=3000)": "RAW(3000)",
+    "C014 binario variable: VARBINARY (char_length=9000)": "RAW(9000)",
+    "C015 binario fijo: BINARY (char_length=16)": "RAW(16)",
+    "C016 binario fijo: BINARY (char_length=255)": "RAW(255)",
+    "C017 binario sin límite: BLOB (char_length=65535)": "BLOB",
+    "C018 binario sin límite: LONGBLOB (char_length=4294967295)": "BLOB",
+    "C019 entero: TINYINT (precision=3,display_width=4)": "NUMBER(3,0)",
+    "C020 entero: TINYINT (precision=3,display_width=4,unsigned=True)": "NUMBER(3,0)",
+    "C021 entero: SMALLINT (precision=5,display_width=6)": "NUMBER(5,0)",
+    "C022 entero: SMALLINT (precision=5,display_width=6,unsigned=True)": "NUMBER(5,0)",
+    "C023 entero: MEDIUMINT (precision=7,display_width=9)": "NUMBER(7,0)",
+    "C024 entero: MEDIUMINT (precision=7,display_width=9,unsigned=True)": "NUMBER(8,0)",
+    "C025 entero: INT (precision=10,display_width=11)": "NUMBER(10,0)",
+    "C026 entero: INT (precision=10,display_width=11,unsigned=True)": "NUMBER(10,0)",
+    "C027 entero: BIGINT (precision=19,display_width=20)": "NUMBER(19,0)",
+    "C028 entero: BIGINT (precision=19,display_width=20,unsigned=True)": "NUMBER(20,0)",
+    "C029 entero: INT (precision=10,display_width=11,auto_increment=True)": "NUMBER(10,0)",
+    "C030 decimal: DECIMAL (precision=12,scale=2)": "NUMBER(12,2)",
+    "C031 decimal: DECIMAL (precision=65,scale=30)": "NUMBER(38,3)",
+    "C032 decimal: DECIMAL (precision=12,scale=2,unsigned=True)": "NUMBER(12,2)",
+    "C033 decimal: DECIMAL": "NUMBER(18,0)",
+    "C034 coma flotante: FLOAT (precision=12)": "BINARY_FLOAT",
+    "C035 coma flotante: DOUBLE (precision=22)": "BINARY_DOUBLE",
+    "C036 booleano: TINYINT (precision=3,display_width=1)": "NUMBER(3,0)",
+    "C037 fecha: DATE": "DATE",
+    "C038 fecha con hora: DATETIME": "DATE",
+    "C039 fecha con hora: DATETIME (fractional_precision=0)": "DATE",
+    "C040 fecha con hora: DATETIME (fractional_precision=3)": "TIMESTAMP(3)",
+    "C041 fecha con hora: DATETIME (fractional_precision=6)": "TIMESTAMP(6)",
+    "C042 fecha con hora y zona: TIMESTAMP": "TIMESTAMP",
+    "C043 fecha con hora y zona: TIMESTAMP (fractional_precision=6)": "TIMESTAMP(6)",
+    "C044 hora: TIME": "VARCHAR2(15)",
+    "C045 hora: TIME (fractional_precision=3)": "VARCHAR2(15)",
+    "C046 hora: TIME (fractional_precision=6)": "VARCHAR2(15)",
+    "C047 año: YEAR": "NUMBER(4,0)",
+    "C048 UUID: UUID": "CHAR(36)",
+    "C049 JSON: JSON": "CLOB",
+    "C050 ENUM y SET: ENUM (enum_values=['a', 'b'])": "VARCHAR2(255 CHAR)",
+    "C051 ENUM y SET: SET (enum_values=['x', 'y'])": "VARCHAR2(255 CHAR)",
+    "C052 cadena de bits: BIT (precision=1)": "NUMBER(1,0)",
+    "C053 cadena de bits: BIT (precision=3)": "CHAR(3)",
+    "C054 cadena de bits: BIT (precision=64)": "CHAR(64)",
+    "C055 red y otros: GEOMETRY": "CLOB",
+    "C056 red y otros: FOO": "CLOB"
+   },
+   "fingerprint": "846392bfdd38590371c19500216714526dd935a8cbcf2cddfbe5cd674874efe0",
+   "statements": [
+    "CREATE TABLE \"SONDAS\" (\n    \"C001\" VARCHAR2(100 CHAR),\n    \"C002\" VARCHAR2(1500 CHAR),\n    \"C003\" VARCHAR2(5000 CHAR),\n    \"C004\" VARCHAR2(16383 CHAR),\n    \"C005\" VARCHAR2(20000 CHAR),\n    \"C006\" CLOB,\n    \"C007\" CLOB,\n    \"C008\" CLOB,\n    \"C009\" CHAR(1),\n    \"C010\" CHAR(10),\n    \"C011\" CHAR(255),\n    \"C012\" RAW(16), -- AVISO: VARBINARY → RAW (máx 2000 bytes Oracle); usar BLOB si n>2000\n    \"C013\" RAW(3000), -- AVISO: VARBINARY → RAW (máx 2000 bytes Oracle); usar BLOB si n>2000\n    \"C014\" RAW(9000), -- AVISO: VARBINARY → RAW (máx 2000 bytes Oracle); usar BLOB si n>2000\n    \"C015\" RAW(16),\n    \"C016\" RAW(255),\n    \"C017\" BLOB,\n    \"C018\" BLOB,\n    \"C019\" NUMBER(3,0),\n    \"C020\" NUMBER(3,0),\n    \"C021\" NUMBER(5,0),\n    \"C022\" NUMBER(5,0),\n    \"C023\" NUMBER(7,0),\n    \"C024\" NUMBER(8,0),\n    \"C025\" NUMBER(10,0),\n    \"C026\" NUMBER(10,0),\n    \"C027\" NUMBER(19,0),\n    \"C028\" NUMBER(20,0),\n    \"C029\" NUMBER(10,0) NOT NULL,\n    \"C030\" NUMBER(12,2),\n    \"C031\" NUMBER(38,3),\n    \"C032\" NUMBER(12,2),\n    \"C033\" NUMBER(18,0),\n    \"C034\" BINARY_FLOAT,\n    \"C035\" BINARY_DOUBLE,\n    \"C036\" NUMBER(3,0),\n    \"C037\" DATE,\n    \"C038\" DATE,\n    \"C039\" DATE,\n    \"C040\" TIMESTAMP(3),\n    \"C041\" TIMESTAMP(6),\n    \"C042\" TIMESTAMP, -- AVISO: TIMESTAMP MariaDB → TIMESTAMP Oracle; zona horaria no preservada\n    \"C043\" TIMESTAMP(6), -- AVISO: TIMESTAMP MariaDB → TIMESTAMP Oracle; zona horaria no preservada\n    \"C044\" VARCHAR2(15), -- AVISO: TIME → VARCHAR2(15) [A] | INTERVAL DAY TO SECOND [B]\n    \"C045\" VARCHAR2(15), -- AVISO: TIME → VARCHAR2(15) [A] | INTERVAL DAY TO SECOND [B]\n    \"C046\" VARCHAR2(15), -- AVISO: TIME → VARCHAR2(15) [A] | INTERVAL DAY TO SECOND [B]\n    \"C047\" NUMBER(4,0),\n    \"C048\" CHAR(36),\n    \"C049\" CLOB, -- AVISO: JSON → CLOB [A] | JSON Oracle 21c+ [B]\n    \"C050\" VARCHAR2(255 CHAR), -- AVISO: ENUM → VARCHAR2(255); añadir CHECK constraint para restricción de dominio\n    \"C051\" VARCHAR2(255 CHAR), -- AVISO: SET → VARCHAR2(255); semántica de conjunto no preservada\n    \"C052\" NUMBER(1,0),\n    \"C053\" CHAR(3), -- AVISO: BIT(n) → CHAR(n); almacena representación textual de bits\n    \"C054\" CHAR(64), -- AVISO: BIT(n) → CHAR(n); almacena representación textual de bits\n    \"C055\" CLOB, -- AVISO: GEOMETRY → CLOB [A] | SDO_GEOMETRY Oracle Spatial [B]; requiere revisión\n    \"C056\" CLOB, -- AVISO: tipo MariaDB 'FOO' desconocido → CLOB\n    CONSTRAINT \"PK_SONDAS\" PRIMARY KEY (\"C029\")\n)",
+    "CREATE SEQUENCE \"SONDAS_SEQ\"\n  START WITH 1\n  INCREMENT BY 1\n  NOCACHE\n  NOCYCLE",
+    "CREATE OR REPLACE TRIGGER \"TRG_SONDAS\"\n  BEFORE INSERT ON \"SONDAS\"\n  FOR EACH ROW\nBEGIN\n  IF :NEW.\"C029\" IS NULL THEN\n    SELECT \"SONDAS_SEQ\".NEXTVAL INTO :NEW.\"C029\" FROM DUAL;\n  END IF;\nEND;"
+   ],
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": "TIME_RANGE_REDUCED",
+     "column": null,
+     "message": "TIME de MySQL/MariaDB con fracciones de segundo en un texto de Oracle donde no caben las horas negativas o de 100 en adelante (-10:00:00.000000). La carga falla con ellas; INTERVAL DAY TO SECOND las guarda: C045, C046",
+     "proposals": [
+      "C045",
+      "C046"
+     ],
+     "severity": "WARNING",
+     "source_type": null,
+     "table": "SONDAS",
+     "target_type": "VARCHAR2"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C004",
+     "message": "VARCHAR2(16383 CHAR): con MAX_STRING_SIZE=EXTENDED un valor no puede pasar de 32767 bytes; con texto multibyte caben menos de 16383 caracteres",
+     "proposals": [],
+     "severity": "INFO",
+     "source_type": "VARCHAR",
+     "table": "SONDAS",
+     "target_type": "VARCHAR2(16383 CHAR)"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C005",
+     "message": "VARCHAR2(20000 CHAR): con MAX_STRING_SIZE=EXTENDED un valor no puede pasar de 32767 bytes; con texto multibyte caben menos de 20000 caracteres",
+     "proposals": [],
+     "severity": "INFO",
+     "source_type": "VARCHAR",
+     "table": "SONDAS",
+     "target_type": "VARCHAR2(20000 CHAR)"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C006",
+     "message": "TEXT mapeado a CLOB en Oracle",
+     "proposals": [],
+     "severity": "INFO",
+     "source_type": "TEXT",
+     "table": "SONDAS",
+     "target_type": "CLOB"
+    },
+    {
+     "category": "TYPE",
+     "code": "TYPE_CHOICE_AVAILABLE",
+     "column": "C006",
+     "message": "TEXT admite otro tipo destino con column_overrides (CLOB no admite =, GROUP BY, DISTINCT ni índice B-tree y es más lento de leer y escribir; VARCHAR2(4000 CHAR) solo si todos los valores caben en 4000 caracteres; VARCHAR2(32767 CHAR) solo con MAX_STRING_SIZE=EXTENDED (oracle_max_string_size=32767))",
+     "proposals": [
+      "CLOB",
+      "VARCHAR2(4000 CHAR)",
+      "VARCHAR2(32767 CHAR)"
+     ],
+     "severity": "INFO",
+     "source_type": "TEXT",
+     "table": "SONDAS",
+     "target_type": "CLOB"
+    },
+    {
+     "category": "TYPE",
+     "code": "TYPE_CHOICE_AVAILABLE",
+     "column": "C007",
+     "message": "MEDIUMTEXT admite otro tipo destino con column_overrides (CLOB no admite =, GROUP BY, DISTINCT ni índice B-tree y es más lento de leer y escribir; VARCHAR2(4000 CHAR) solo si todos los valores caben en 4000 caracteres; VARCHAR2(32767 CHAR) solo con MAX_STRING_SIZE=EXTENDED (oracle_max_string_size=32767))",
+     "proposals": [
+      "CLOB",
+      "VARCHAR2(4000 CHAR)",
+      "VARCHAR2(32767 CHAR)"
+     ],
+     "severity": "INFO",
+     "source_type": "MEDIUMTEXT",
+     "table": "SONDAS",
+     "target_type": "CLOB"
+    },
+    {
+     "category": "TYPE",
+     "code": "TYPE_CHOICE_AVAILABLE",
+     "column": "C008",
+     "message": "LONGTEXT admite otro tipo destino con column_overrides (CLOB no admite =, GROUP BY, DISTINCT ni índice B-tree y es más lento de leer y escribir; VARCHAR2(4000 CHAR) solo si todos los valores caben en 4000 caracteres; VARCHAR2(32767 CHAR) solo con MAX_STRING_SIZE=EXTENDED (oracle_max_string_size=32767))",
+     "proposals": [
+      "CLOB",
+      "VARCHAR2(4000 CHAR)",
+      "VARCHAR2(32767 CHAR)"
+     ],
+     "severity": "INFO",
+     "source_type": "LONGTEXT",
+     "table": "SONDAS",
+     "target_type": "CLOB"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C012",
+     "message": "VARBINARY mapeado a RAW; Oracle RAW tiene límite de 2000 bytes — usar BLOB si n>2000",
+     "proposals": [
+      "RAW(n) si n<=2000",
+      "BLOB si n>2000"
+     ],
+     "severity": "WARNING",
+     "source_type": "VARBINARY",
+     "table": "SONDAS",
+     "target_type": "RAW(16)"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C013",
+     "message": "VARBINARY mapeado a RAW; Oracle RAW tiene límite de 2000 bytes — usar BLOB si n>2000",
+     "proposals": [
+      "RAW(n) si n<=2000",
+      "BLOB si n>2000"
+     ],
+     "severity": "WARNING",
+     "source_type": "VARBINARY",
+     "table": "SONDAS",
+     "target_type": "RAW(3000)"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C014",
+     "message": "VARBINARY mapeado a RAW; Oracle RAW tiene límite de 2000 bytes — usar BLOB si n>2000",
+     "proposals": [
+      "RAW(n) si n<=2000",
+      "BLOB si n>2000"
+     ],
+     "severity": "WARNING",
+     "source_type": "VARBINARY",
+     "table": "SONDAS",
+     "target_type": "RAW(9000)"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C024",
+     "message": "MEDIUMINT UNSIGNED → NUMBER(8,0): cubre el rango sin signo (en lugar de NUMBER(7,0))",
+     "proposals": [],
+     "severity": "INFO",
+     "source_type": "MEDIUMINT UNSIGNED",
+     "table": "SONDAS",
+     "target_type": "NUMBER(8,0)"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C028",
+     "message": "BIGINT UNSIGNED → NUMBER(20,0): cubre el rango sin signo (en lugar de NUMBER(19,0))",
+     "proposals": [],
+     "severity": "INFO",
+     "source_type": "BIGINT UNSIGNED",
+     "table": "SONDAS",
+     "target_type": "NUMBER(20,0)"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C031",
+     "message": "DECIMAL(65,30) supera los decimales de Oracle; ajustado a NUMBER(38,3): los decimales que no caben se redondean",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "DECIMAL(65,30)",
+     "table": "SONDAS",
+     "target_type": "NUMBER(38,3)"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C034",
+     "message": "FLOAT mapeado a BINARY_FLOAT (IEEE 754 single ~7 dígitos); posible diferencia de precisión",
+     "proposals": [],
+     "severity": "INFO",
+     "source_type": "FLOAT",
+     "table": "SONDAS",
+     "target_type": "BINARY_FLOAT"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C035",
+     "message": "DOUBLE mapeado a BINARY_DOUBLE (IEEE 754 double)",
+     "proposals": [],
+     "severity": "INFO",
+     "source_type": "DOUBLE",
+     "table": "SONDAS",
+     "target_type": "BINARY_DOUBLE"
+    },
+    {
+     "category": "TYPE",
+     "code": "TYPE_CHOICE_AVAILABLE",
+     "column": "C036",
+     "message": "TINYINT admite otro tipo destino con column_overrides (TINYINT(1) es el booleano de MariaDB/MySQL: el tipo lógico del destino solo si la columna guarda 0 y 1 (otro valor falla o se convierte en verdadero); CHAR(1) con '1'/'0', la convención de Oracle anterior a 23ai; al copiar, el booleano se convierte)",
+     "proposals": [
+      "NUMBER(3,0)",
+      "NUMBER(1,0)",
+      "BOOLEAN",
+      "CHAR(1)"
+     ],
+     "severity": "INFO",
+     "source_type": "TINYINT",
+     "table": "SONDAS",
+     "target_type": "NUMBER(3,0)"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C037",
+     "message": "DATE MariaDB (solo fecha) → DATE Oracle (incluye hora); hora será 00:00:00",
+     "proposals": [],
+     "severity": "INFO",
+     "source_type": "DATE",
+     "table": "SONDAS",
+     "target_type": "DATE"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C038",
+     "message": "DATETIME mapeado a DATE Oracle; DATETIME(n) con fracciones de segundo, a TIMESTAMP(n) (hasta 5.10.0, DATE: las perdía)",
+     "proposals": [],
+     "severity": "INFO",
+     "source_type": "DATETIME",
+     "table": "SONDAS",
+     "target_type": "DATE"
+    },
+    {
+     "category": "TYPE",
+     "code": "TYPE_CHOICE_AVAILABLE",
+     "column": "C038",
+     "message": "DATETIME admite otro tipo destino con column_overrides (DATE de Oracle no guarda fracciones de segundo: por defecto DATE si la columna no las tiene y TIMESTAMP(n) si las tiene (DATETIME(n)))",
+     "proposals": [
+      "DATE",
+      "TIMESTAMP"
+     ],
+     "severity": "INFO",
+     "source_type": "DATETIME",
+     "table": "SONDAS",
+     "target_type": "DATE"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C039",
+     "message": "DATETIME mapeado a DATE Oracle; DATETIME(n) con fracciones de segundo, a TIMESTAMP(n) (hasta 5.10.0, DATE: las perdía)",
+     "proposals": [],
+     "severity": "INFO",
+     "source_type": "DATETIME",
+     "table": "SONDAS",
+     "target_type": "DATE"
+    },
+    {
+     "category": "TYPE",
+     "code": "TYPE_CHOICE_AVAILABLE",
+     "column": "C039",
+     "message": "DATETIME admite otro tipo destino con column_overrides (DATE de Oracle no guarda fracciones de segundo: por defecto DATE si la columna no las tiene y TIMESTAMP(n) si las tiene (DATETIME(n)))",
+     "proposals": [
+      "DATE",
+      "TIMESTAMP"
+     ],
+     "severity": "INFO",
+     "source_type": "DATETIME",
+     "table": "SONDAS",
+     "target_type": "DATE"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C040",
+     "message": "DATETIME mapeado a TIMESTAMP(3)",
+     "proposals": [],
+     "severity": "INFO",
+     "source_type": "DATETIME",
+     "table": "SONDAS",
+     "target_type": "TIMESTAMP(3)"
+    },
+    {
+     "category": "TYPE",
+     "code": "TYPE_CHOICE_AVAILABLE",
+     "column": "C040",
+     "message": "DATETIME admite otro tipo destino con column_overrides (DATE de Oracle no guarda fracciones de segundo: por defecto DATE si la columna no las tiene y TIMESTAMP(n) si las tiene (DATETIME(n)))",
+     "proposals": [
+      "DATE",
+      "TIMESTAMP"
+     ],
+     "severity": "INFO",
+     "source_type": "DATETIME",
+     "table": "SONDAS",
+     "target_type": "TIMESTAMP(3)"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C041",
+     "message": "DATETIME mapeado a TIMESTAMP(6)",
+     "proposals": [],
+     "severity": "INFO",
+     "source_type": "DATETIME",
+     "table": "SONDAS",
+     "target_type": "TIMESTAMP(6)"
+    },
+    {
+     "category": "TYPE",
+     "code": "TYPE_CHOICE_AVAILABLE",
+     "column": "C041",
+     "message": "DATETIME admite otro tipo destino con column_overrides (DATE de Oracle no guarda fracciones de segundo: por defecto DATE si la columna no las tiene y TIMESTAMP(n) si las tiene (DATETIME(n)))",
+     "proposals": [
+      "DATE",
+      "TIMESTAMP"
+     ],
+     "severity": "INFO",
+     "source_type": "DATETIME",
+     "table": "SONDAS",
+     "target_type": "TIMESTAMP(6)"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C042",
+     "message": "TIMESTAMP MariaDB (UTC internamente) → TIMESTAMP Oracle (sin zona); revisar comportamiento TZ",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "TIMESTAMP",
+     "table": "SONDAS",
+     "target_type": "TIMESTAMP"
+    },
+    {
+     "category": "TYPE",
+     "code": "TYPE_CHOICE_AVAILABLE",
+     "column": "C042",
+     "message": "TIMESTAMP admite otro tipo destino con column_overrides (TIMESTAMP de MariaDB/MySQL se guarda en UTC; WITH LOCAL TIME ZONE conserva ese comportamiento)",
+     "proposals": [
+      "TIMESTAMP",
+      "TIMESTAMP WITH LOCAL TIME ZONE"
+     ],
+     "severity": "INFO",
+     "source_type": "TIMESTAMP",
+     "table": "SONDAS",
+     "target_type": "TIMESTAMP"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C043",
+     "message": "TIMESTAMP MariaDB (UTC internamente) → TIMESTAMP Oracle (sin zona); revisar comportamiento TZ",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "TIMESTAMP",
+     "table": "SONDAS",
+     "target_type": "TIMESTAMP(6)"
+    },
+    {
+     "category": "TYPE",
+     "code": "TYPE_CHOICE_AVAILABLE",
+     "column": "C043",
+     "message": "TIMESTAMP admite otro tipo destino con column_overrides (TIMESTAMP de MariaDB/MySQL se guarda en UTC; WITH LOCAL TIME ZONE conserva ese comportamiento)",
+     "proposals": [
+      "TIMESTAMP",
+      "TIMESTAMP WITH LOCAL TIME ZONE"
+     ],
+     "severity": "INFO",
+     "source_type": "TIMESTAMP",
+     "table": "SONDAS",
+     "target_type": "TIMESTAMP(6)"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C044",
+     "message": "TIME sin equivalente directo en Oracle; mapeado a VARCHAR2(15) (propuesta A)",
+     "proposals": [
+      "VARCHAR2(15)",
+      "INTERVAL DAY TO SECOND"
+     ],
+     "severity": "WARNING",
+     "source_type": "TIME",
+     "table": "SONDAS",
+     "target_type": "VARCHAR2(15)"
+    },
+    {
+     "category": "TYPE",
+     "code": "TYPE_CHOICE_AVAILABLE",
+     "column": "C044",
+     "message": "TIME admite otro tipo destino con column_overrides (Oracle no tiene tipo de hora: texto o intervalo)",
+     "proposals": [
+      "VARCHAR2(15)",
+      "INTERVAL DAY TO SECOND"
+     ],
+     "severity": "INFO",
+     "source_type": "TIME",
+     "table": "SONDAS",
+     "target_type": "VARCHAR2(15)"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C045",
+     "message": "TIME sin equivalente directo en Oracle; mapeado a VARCHAR2(15) (propuesta A)",
+     "proposals": [
+      "VARCHAR2(15)",
+      "INTERVAL DAY TO SECOND"
+     ],
+     "severity": "WARNING",
+     "source_type": "TIME",
+     "table": "SONDAS",
+     "target_type": "VARCHAR2(15)"
+    },
+    {
+     "category": "TYPE",
+     "code": "TYPE_CHOICE_AVAILABLE",
+     "column": "C045",
+     "message": "TIME admite otro tipo destino con column_overrides (Oracle no tiene tipo de hora: texto o intervalo)",
+     "proposals": [
+      "VARCHAR2(15)",
+      "INTERVAL DAY TO SECOND"
+     ],
+     "severity": "INFO",
+     "source_type": "TIME",
+     "table": "SONDAS",
+     "target_type": "VARCHAR2(15)"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C046",
+     "message": "TIME sin equivalente directo en Oracle; mapeado a VARCHAR2(15) (propuesta A)",
+     "proposals": [
+      "VARCHAR2(15)",
+      "INTERVAL DAY TO SECOND"
+     ],
+     "severity": "WARNING",
+     "source_type": "TIME",
+     "table": "SONDAS",
+     "target_type": "VARCHAR2(15)"
+    },
+    {
+     "category": "TYPE",
+     "code": "TYPE_CHOICE_AVAILABLE",
+     "column": "C046",
+     "message": "TIME admite otro tipo destino con column_overrides (Oracle no tiene tipo de hora: texto o intervalo)",
+     "proposals": [
+      "VARCHAR2(15)",
+      "INTERVAL DAY TO SECOND"
+     ],
+     "severity": "INFO",
+     "source_type": "TIME",
+     "table": "SONDAS",
+     "target_type": "VARCHAR2(15)"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C047",
+     "message": "YEAR MariaDB (1901-2155) mapeado a NUMBER(4,0)",
+     "proposals": [],
+     "severity": "INFO",
+     "source_type": "YEAR",
+     "table": "SONDAS",
+     "target_type": "NUMBER(4,0)"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C048",
+     "message": "UUID MariaDB mapeado a CHAR(36) Oracle (formato 8-4-4-4-12); RAW(16) es alternativa compacta",
+     "proposals": [
+      "CHAR(36)",
+      "RAW(16)"
+     ],
+     "severity": "INFO",
+     "source_type": "UUID",
+     "table": "SONDAS",
+     "target_type": "CHAR(36)"
+    },
+    {
+     "category": "TYPE",
+     "code": "TYPE_CHOICE_AVAILABLE",
+     "column": "C048",
+     "message": "UUID admite otro tipo destino con column_overrides (RAW(16) ocupa 16 bytes en lugar de 36; al copiar, el UUID se convierte a bytes (orden RFC 4122))",
+     "proposals": [
+      "CHAR(36)",
+      "RAW(16)"
+     ],
+     "severity": "INFO",
+     "source_type": "UUID",
+     "table": "SONDAS",
+     "target_type": "CHAR(36)"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C049",
+     "message": "JSON mapeado a CLOB; Oracle 21c+ soporta tipo JSON nativo (propuesta B)",
+     "proposals": [
+      "CLOB",
+      "JSON -- Oracle 21c+"
+     ],
+     "severity": "WARNING",
+     "source_type": "JSON",
+     "table": "SONDAS",
+     "target_type": "CLOB"
+    },
+    {
+     "category": "TYPE",
+     "code": "TYPE_CHOICE_AVAILABLE",
+     "column": "C049",
+     "message": "JSON admite otro tipo destino con column_overrides (Oracle 21c+ tiene tipo JSON nativo; CLOB en versiones anteriores)",
+     "proposals": [
+      "CLOB",
+      "JSON"
+     ],
+     "severity": "INFO",
+     "source_type": "JSON",
+     "table": "SONDAS",
+     "target_type": "CLOB"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C050",
+     "message": "ENUM mapeado a VARCHAR2(255); añadir CHECK constraint manualmente para restricción de dominio",
+     "proposals": [
+      "VARCHAR2(255)",
+      "CHECK (col IN ('v1','v2',...))"
+     ],
+     "severity": "WARNING",
+     "source_type": "ENUM",
+     "table": "SONDAS",
+     "target_type": "VARCHAR2(255 CHAR)"
+    },
+    {
+     "category": "TYPE",
+     "code": "TYPE_CHOICE_AVAILABLE",
+     "column": "C050",
+     "message": "ENUM admite otro tipo destino con column_overrides (ENUM de MariaDB/MySQL solo admite sus valores; el destino no tiene ENUM: texto sin restricción (por defecto) o texto del largo del valor más largo con CHECK (columna IN (...)), que rechaza otro valor)",
+     "proposals": [
+      "VARCHAR2(255 CHAR)",
+      "VARCHAR2(n CHAR) CHECK"
+     ],
+     "severity": "INFO",
+     "source_type": "ENUM",
+     "table": "SONDAS",
+     "target_type": "VARCHAR2(255 CHAR)"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C051",
+     "message": "SET (múltiples valores) mapeado a VARCHAR2(255); semántica de conjunto no preservada",
+     "proposals": [
+      "VARCHAR2(255)",
+      "CLOB -- si valores muy largos"
+     ],
+     "severity": "WARNING",
+     "source_type": "SET",
+     "table": "SONDAS",
+     "target_type": "VARCHAR2(255 CHAR)"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C052",
+     "message": "BIT mapeado a NUMBER(1,0)",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "BIT",
+     "table": "SONDAS",
+     "target_type": "NUMBER(1,0)"
+    },
+    {
+     "category": "TYPE",
+     "code": "TYPE_CHOICE_AVAILABLE",
+     "column": "C052",
+     "message": "BIT admite otro tipo destino con column_overrides (BIT(1) suele ser el booleano de MariaDB/MySQL (Hibernate y JPA lo usan para boolean): NUMBER(1,0) o BOOLEAN; CHAR(1) guarda el bit como '0'/'1'. Al copiar, el bit se convierte según el tipo elegido)",
+     "proposals": [
+      "NUMBER(1,0)",
+      "BOOLEAN",
+      "CHAR(1)"
+     ],
+     "severity": "INFO",
+     "source_type": "BIT",
+     "table": "SONDAS",
+     "target_type": "NUMBER(1,0)"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C053",
+     "message": "BIT(n) MariaDB (cadena de bits) mapeado a CHAR(n) Oracle; almacena representación '0'/'1'",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "BIT",
+     "table": "SONDAS",
+     "target_type": "CHAR(3)"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C054",
+     "message": "BIT(n) MariaDB (cadena de bits) mapeado a CHAR(n) Oracle; almacena representación '0'/'1'",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "BIT",
+     "table": "SONDAS",
+     "target_type": "CHAR(64)"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C055",
+     "message": "GEOMETRY sin equivalente directo; mapeado a CLOB. Oracle usa SDO_GEOMETRY (Oracle Spatial)",
+     "proposals": [
+      "CLOB",
+      "SDO_GEOMETRY -- Oracle Spatial"
+     ],
+     "severity": "ERROR",
+     "source_type": "GEOMETRY",
+     "table": "SONDAS",
+     "target_type": "CLOB"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C056",
+     "message": "Tipo MariaDB 'FOO' no reconocido; mapeado a CLOB",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "FOO",
+     "table": "SONDAS",
+     "target_type": "CLOB"
+    }
+   ]
+  },
+  "761363d3ecd4": {
    "columns": {
     "C001 texto variable: VARCHAR (char_length=100)": "VARCHAR2(100)",
     "C002 texto variable: VARCHAR (char_length=1500)": "VARCHAR2(1500)",
@@ -16715,6 +16706,20 @@
     "CREATE OR REPLACE TRIGGER \"TRG_SONDAS\"\n  BEFORE INSERT ON \"SONDAS\"\n  FOR EACH ROW\nBEGIN\n  IF :NEW.\"C029\" IS NULL THEN\n    SELECT \"SONDAS_SEQ\".NEXTVAL INTO :NEW.\"C029\" FROM DUAL;\n  END IF;\nEND;"
    ],
    "warnings": [
+    {
+     "category": "TYPE",
+     "code": "TIME_RANGE_REDUCED",
+     "column": null,
+     "message": "TIME de MySQL/MariaDB con fracciones de segundo en un texto de Oracle donde no caben las horas negativas o de 100 en adelante (-10:00:00.000000). La carga falla con ellas; INTERVAL DAY TO SECOND las guarda: C045, C046",
+     "proposals": [
+      "C045",
+      "C046"
+     ],
+     "severity": "WARNING",
+     "source_type": null,
+     "table": "SONDAS",
+     "target_type": "VARCHAR2"
+    },
     {
      "category": "TYPE",
      "code": "ORACLE_LENGTH_EXCEEDED",
@@ -19133,6 +19138,729 @@
      "source_type": "GEOGRAPHY",
      "table": "GEMELAS",
      "target_type": "GEOMETRY"
+    }
+   ]
+  },
+  "983d426d702a": {
+   "columns": {
+    "C001 texto variable: VARCHAR (char_length=100)": "VARCHAR2(100 CHAR)",
+    "C002 texto variable: VARCHAR (char_length=1500)": "VARCHAR2(1500 CHAR)",
+    "C003 texto variable: VARCHAR (char_length=5000)": "CLOB",
+    "C004 texto variable: VARCHAR (char_length=16383)": "CLOB",
+    "C005 texto variable: VARCHAR (char_length=20000)": "CLOB",
+    "C006 texto sin límite: TEXT (char_length=65535)": "CLOB",
+    "C007 texto sin límite: MEDIUMTEXT": "CLOB",
+    "C008 texto sin límite: LONGTEXT (char_length=4294967295)": "CLOB",
+    "C009 texto fijo: CHAR (char_length=1)": "CHAR(1)",
+    "C010 texto fijo: CHAR (char_length=10)": "CHAR(10)",
+    "C011 texto fijo: CHAR (char_length=255)": "CHAR(255)",
+    "C012 binario variable: VARBINARY (char_length=16)": "RAW(16)",
+    "C013 binario variable: VARBINARY (char_length=3000)": "BLOB",
+    "C014 binario variable: VARBINARY (char_length=9000)": "BLOB",
+    "C015 binario fijo: BINARY (char_length=16)": "RAW(16)",
+    "C016 binario fijo: BINARY (char_length=255)": "RAW(255)",
+    "C017 binario sin límite: BLOB (char_length=65535)": "BLOB",
+    "C018 binario sin límite: LONGBLOB (char_length=4294967295)": "BLOB",
+    "C019 entero: TINYINT (precision=3,display_width=4)": "NUMBER(3,0)",
+    "C020 entero: TINYINT (precision=3,display_width=4,unsigned=True)": "NUMBER(3,0)",
+    "C021 entero: SMALLINT (precision=5,display_width=6)": "NUMBER(5,0)",
+    "C022 entero: SMALLINT (precision=5,display_width=6,unsigned=True)": "NUMBER(5,0)",
+    "C023 entero: MEDIUMINT (precision=7,display_width=9)": "NUMBER(7,0)",
+    "C024 entero: MEDIUMINT (precision=7,display_width=9,unsigned=True)": "NUMBER(8,0)",
+    "C025 entero: INT (precision=10,display_width=11)": "NUMBER(10,0)",
+    "C026 entero: INT (precision=10,display_width=11,unsigned=True)": "NUMBER(10,0)",
+    "C027 entero: BIGINT (precision=19,display_width=20)": "NUMBER(19,0)",
+    "C028 entero: BIGINT (precision=19,display_width=20,unsigned=True)": "NUMBER(20,0)",
+    "C029 entero: INT (precision=10,display_width=11,auto_increment=True)": "NUMBER(10,0)",
+    "C030 decimal: DECIMAL (precision=12,scale=2)": "NUMBER(12,2)",
+    "C031 decimal: DECIMAL (precision=65,scale=30)": "NUMBER(38,3)",
+    "C032 decimal: DECIMAL (precision=12,scale=2,unsigned=True)": "NUMBER(12,2)",
+    "C033 decimal: DECIMAL": "NUMBER(18,0)",
+    "C034 coma flotante: FLOAT (precision=12)": "BINARY_FLOAT",
+    "C035 coma flotante: DOUBLE (precision=22)": "BINARY_DOUBLE",
+    "C036 booleano: TINYINT (precision=3,display_width=1)": "NUMBER(3,0)",
+    "C037 fecha: DATE": "DATE",
+    "C038 fecha con hora: DATETIME": "DATE",
+    "C039 fecha con hora: DATETIME (fractional_precision=0)": "DATE",
+    "C040 fecha con hora: DATETIME (fractional_precision=3)": "TIMESTAMP(3)",
+    "C041 fecha con hora: DATETIME (fractional_precision=6)": "TIMESTAMP(6)",
+    "C042 fecha con hora y zona: TIMESTAMP": "TIMESTAMP",
+    "C043 fecha con hora y zona: TIMESTAMP (fractional_precision=6)": "TIMESTAMP(6)",
+    "C044 hora: TIME": "VARCHAR2(15)",
+    "C045 hora: TIME (fractional_precision=3)": "VARCHAR2(15)",
+    "C046 hora: TIME (fractional_precision=6)": "VARCHAR2(15)",
+    "C047 año: YEAR": "NUMBER(4,0)",
+    "C048 UUID: UUID": "CHAR(36)",
+    "C049 JSON: JSON": "CLOB",
+    "C050 ENUM y SET: ENUM (enum_values=['a', 'b'])": "VARCHAR2(255 CHAR)",
+    "C051 ENUM y SET: SET (enum_values=['x', 'y'])": "VARCHAR2(255 CHAR)",
+    "C052 cadena de bits: BIT (precision=1)": "NUMBER(1,0)",
+    "C053 cadena de bits: BIT (precision=3)": "CHAR(3)",
+    "C054 cadena de bits: BIT (precision=64)": "CHAR(64)",
+    "C055 red y otros: GEOMETRY": "CLOB",
+    "C056 red y otros: FOO": "CLOB"
+   },
+   "fingerprint": "54893496cc86cc9239a245797b78ca38dc9900c91d8a1a95edef66aac5763bee",
+   "statements": [
+    "CREATE TABLE \"SONDAS\" (\n    \"C001\" VARCHAR2(100 CHAR),\n    \"C002\" VARCHAR2(1500 CHAR),\n    \"C003\" CLOB, -- AVISO: VARCHAR(5000) → CLOB (supera límite VARCHAR2 Oracle 4000)\n    \"C004\" CLOB, -- AVISO: VARCHAR(16383) → CLOB (supera límite VARCHAR2 Oracle 4000)\n    \"C005\" CLOB, -- AVISO: VARCHAR(20000) → CLOB (supera límite VARCHAR2 Oracle 4000)\n    \"C006\" CLOB,\n    \"C007\" CLOB,\n    \"C008\" CLOB,\n    \"C009\" CHAR(1),\n    \"C010\" CHAR(10),\n    \"C011\" CHAR(255),\n    \"C012\" RAW(16), -- AVISO: VARBINARY → RAW (máx 2000 bytes Oracle); usar BLOB si n>2000\n    \"C013\" BLOB, -- AVISO: VARBINARY(3000) → BLOB (supera límite RAW Oracle 2000)\n    \"C014\" BLOB, -- AVISO: VARBINARY(9000) → BLOB (supera límite RAW Oracle 2000)\n    \"C015\" RAW(16),\n    \"C016\" RAW(255),\n    \"C017\" BLOB,\n    \"C018\" BLOB,\n    \"C019\" NUMBER(3,0),\n    \"C020\" NUMBER(3,0),\n    \"C021\" NUMBER(5,0),\n    \"C022\" NUMBER(5,0),\n    \"C023\" NUMBER(7,0),\n    \"C024\" NUMBER(8,0),\n    \"C025\" NUMBER(10,0),\n    \"C026\" NUMBER(10,0),\n    \"C027\" NUMBER(19,0),\n    \"C028\" NUMBER(20,0),\n    \"C029\" NUMBER(10,0) NOT NULL,\n    \"C030\" NUMBER(12,2),\n    \"C031\" NUMBER(38,3),\n    \"C032\" NUMBER(12,2),\n    \"C033\" NUMBER(18,0),\n    \"C034\" BINARY_FLOAT,\n    \"C035\" BINARY_DOUBLE,\n    \"C036\" NUMBER(3,0),\n    \"C037\" DATE,\n    \"C038\" DATE,\n    \"C039\" DATE,\n    \"C040\" TIMESTAMP(3),\n    \"C041\" TIMESTAMP(6),\n    \"C042\" TIMESTAMP, -- AVISO: TIMESTAMP MariaDB → TIMESTAMP Oracle; zona horaria no preservada\n    \"C043\" TIMESTAMP(6), -- AVISO: TIMESTAMP MariaDB → TIMESTAMP Oracle; zona horaria no preservada\n    \"C044\" VARCHAR2(15), -- AVISO: TIME → VARCHAR2(15) [A] | INTERVAL DAY TO SECOND [B]\n    \"C045\" VARCHAR2(15), -- AVISO: TIME → VARCHAR2(15) [A] | INTERVAL DAY TO SECOND [B]\n    \"C046\" VARCHAR2(15), -- AVISO: TIME → VARCHAR2(15) [A] | INTERVAL DAY TO SECOND [B]\n    \"C047\" NUMBER(4,0),\n    \"C048\" CHAR(36),\n    \"C049\" CLOB, -- AVISO: JSON → CLOB [A] | JSON Oracle 21c+ [B]\n    \"C050\" VARCHAR2(255 CHAR), -- AVISO: ENUM → VARCHAR2(255); añadir CHECK constraint para restricción de dominio\n    \"C051\" VARCHAR2(255 CHAR), -- AVISO: SET → VARCHAR2(255); semántica de conjunto no preservada\n    \"C052\" NUMBER(1,0),\n    \"C053\" CHAR(3), -- AVISO: BIT(n) → CHAR(n); almacena representación textual de bits\n    \"C054\" CHAR(64), -- AVISO: BIT(n) → CHAR(n); almacena representación textual de bits\n    \"C055\" CLOB, -- AVISO: GEOMETRY → CLOB [A] | SDO_GEOMETRY Oracle Spatial [B]; requiere revisión\n    \"C056\" CLOB, -- AVISO: tipo MariaDB 'FOO' desconocido → CLOB\n    CONSTRAINT \"PK_SONDAS\" PRIMARY KEY (\"C029\")\n)",
+    "CREATE SEQUENCE \"SONDAS_SEQ\"\n  START WITH 1\n  INCREMENT BY 1\n  NOCACHE\n  NOCYCLE",
+    "CREATE OR REPLACE TRIGGER \"TRG_SONDAS\"\n  BEFORE INSERT ON \"SONDAS\"\n  FOR EACH ROW\nBEGIN\n  IF :NEW.\"C029\" IS NULL THEN\n    SELECT \"SONDAS_SEQ\".NEXTVAL INTO :NEW.\"C029\" FROM DUAL;\n  END IF;\nEND;"
+   ],
+   "warnings": [
+    {
+     "category": "TYPE",
+     "code": "TIME_RANGE_REDUCED",
+     "column": null,
+     "message": "TIME de MySQL/MariaDB con fracciones de segundo en un texto de Oracle donde no caben las horas negativas o de 100 en adelante (-10:00:00.000000). La carga falla con ellas; INTERVAL DAY TO SECOND las guarda: C045, C046",
+     "proposals": [
+      "C045",
+      "C046"
+     ],
+     "severity": "WARNING",
+     "source_type": null,
+     "table": "SONDAS",
+     "target_type": "VARCHAR2"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C002",
+     "message": "VARCHAR2(1500 CHAR): con MAX_STRING_SIZE=STANDARD un valor no puede pasar de 4000 bytes; con texto multibyte caben menos de 1500 caracteres",
+     "proposals": [],
+     "severity": "INFO",
+     "source_type": "VARCHAR",
+     "table": "SONDAS",
+     "target_type": "VARCHAR2(1500 CHAR)"
+    },
+    {
+     "category": "TYPE",
+     "code": "ORACLE_LENGTH_EXCEEDED",
+     "column": "C003",
+     "message": "VARCHAR(5000) supera límite VARCHAR2 Oracle (4000); mapeado a CLOB",
+     "proposals": [
+      "VARCHAR2(5000 CHAR)"
+     ],
+     "severity": "WARNING",
+     "source_type": "VARCHAR(5000)",
+     "table": "SONDAS",
+     "target_type": "CLOB"
+    },
+    {
+     "category": "TYPE",
+     "code": "ORACLE_LENGTH_EXCEEDED",
+     "column": "C004",
+     "message": "VARCHAR(16383) supera límite VARCHAR2 Oracle (4000); mapeado a CLOB",
+     "proposals": [
+      "VARCHAR2(16383 CHAR)"
+     ],
+     "severity": "WARNING",
+     "source_type": "VARCHAR(16383)",
+     "table": "SONDAS",
+     "target_type": "CLOB"
+    },
+    {
+     "category": "TYPE",
+     "code": "ORACLE_LENGTH_EXCEEDED",
+     "column": "C005",
+     "message": "VARCHAR(20000) supera límite VARCHAR2 Oracle (4000); mapeado a CLOB",
+     "proposals": [
+      "VARCHAR2(20000 CHAR)"
+     ],
+     "severity": "WARNING",
+     "source_type": "VARCHAR(20000)",
+     "table": "SONDAS",
+     "target_type": "CLOB"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C006",
+     "message": "TEXT mapeado a CLOB en Oracle",
+     "proposals": [],
+     "severity": "INFO",
+     "source_type": "TEXT",
+     "table": "SONDAS",
+     "target_type": "CLOB"
+    },
+    {
+     "category": "TYPE",
+     "code": "TYPE_CHOICE_AVAILABLE",
+     "column": "C006",
+     "message": "TEXT admite otro tipo destino con column_overrides (CLOB no admite =, GROUP BY, DISTINCT ni índice B-tree y es más lento de leer y escribir; VARCHAR2(4000 CHAR) solo si todos los valores caben en 4000 caracteres; VARCHAR2(32767 CHAR) solo con MAX_STRING_SIZE=EXTENDED (oracle_max_string_size=32767))",
+     "proposals": [
+      "CLOB",
+      "VARCHAR2(4000 CHAR)"
+     ],
+     "severity": "INFO",
+     "source_type": "TEXT",
+     "table": "SONDAS",
+     "target_type": "CLOB"
+    },
+    {
+     "category": "TYPE",
+     "code": "TYPE_CHOICE_AVAILABLE",
+     "column": "C007",
+     "message": "MEDIUMTEXT admite otro tipo destino con column_overrides (CLOB no admite =, GROUP BY, DISTINCT ni índice B-tree y es más lento de leer y escribir; VARCHAR2(4000 CHAR) solo si todos los valores caben en 4000 caracteres; VARCHAR2(32767 CHAR) solo con MAX_STRING_SIZE=EXTENDED (oracle_max_string_size=32767))",
+     "proposals": [
+      "CLOB",
+      "VARCHAR2(4000 CHAR)"
+     ],
+     "severity": "INFO",
+     "source_type": "MEDIUMTEXT",
+     "table": "SONDAS",
+     "target_type": "CLOB"
+    },
+    {
+     "category": "TYPE",
+     "code": "TYPE_CHOICE_AVAILABLE",
+     "column": "C008",
+     "message": "LONGTEXT admite otro tipo destino con column_overrides (CLOB no admite =, GROUP BY, DISTINCT ni índice B-tree y es más lento de leer y escribir; VARCHAR2(4000 CHAR) solo si todos los valores caben en 4000 caracteres; VARCHAR2(32767 CHAR) solo con MAX_STRING_SIZE=EXTENDED (oracle_max_string_size=32767))",
+     "proposals": [
+      "CLOB",
+      "VARCHAR2(4000 CHAR)"
+     ],
+     "severity": "INFO",
+     "source_type": "LONGTEXT",
+     "table": "SONDAS",
+     "target_type": "CLOB"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C012",
+     "message": "VARBINARY mapeado a RAW; Oracle RAW tiene límite de 2000 bytes — usar BLOB si n>2000",
+     "proposals": [
+      "RAW(n) si n<=2000",
+      "BLOB si n>2000"
+     ],
+     "severity": "WARNING",
+     "source_type": "VARBINARY",
+     "table": "SONDAS",
+     "target_type": "RAW(16)"
+    },
+    {
+     "category": "TYPE",
+     "code": "ORACLE_LENGTH_EXCEEDED",
+     "column": "C013",
+     "message": "VARBINARY(3000) supera límite RAW Oracle (2000); mapeado a BLOB",
+     "proposals": [
+      "RAW(3000)"
+     ],
+     "severity": "WARNING",
+     "source_type": "VARBINARY(3000)",
+     "table": "SONDAS",
+     "target_type": "BLOB"
+    },
+    {
+     "category": "TYPE",
+     "code": "ORACLE_LENGTH_EXCEEDED",
+     "column": "C014",
+     "message": "VARBINARY(9000) supera límite RAW Oracle (2000); mapeado a BLOB",
+     "proposals": [
+      "RAW(9000)"
+     ],
+     "severity": "WARNING",
+     "source_type": "VARBINARY(9000)",
+     "table": "SONDAS",
+     "target_type": "BLOB"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C024",
+     "message": "MEDIUMINT UNSIGNED → NUMBER(8,0): cubre el rango sin signo (en lugar de NUMBER(7,0))",
+     "proposals": [],
+     "severity": "INFO",
+     "source_type": "MEDIUMINT UNSIGNED",
+     "table": "SONDAS",
+     "target_type": "NUMBER(8,0)"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C028",
+     "message": "BIGINT UNSIGNED → NUMBER(20,0): cubre el rango sin signo (en lugar de NUMBER(19,0))",
+     "proposals": [],
+     "severity": "INFO",
+     "source_type": "BIGINT UNSIGNED",
+     "table": "SONDAS",
+     "target_type": "NUMBER(20,0)"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C031",
+     "message": "DECIMAL(65,30) supera los decimales de Oracle; ajustado a NUMBER(38,3): los decimales que no caben se redondean",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "DECIMAL(65,30)",
+     "table": "SONDAS",
+     "target_type": "NUMBER(38,3)"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C034",
+     "message": "FLOAT mapeado a BINARY_FLOAT (IEEE 754 single ~7 dígitos); posible diferencia de precisión",
+     "proposals": [],
+     "severity": "INFO",
+     "source_type": "FLOAT",
+     "table": "SONDAS",
+     "target_type": "BINARY_FLOAT"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C035",
+     "message": "DOUBLE mapeado a BINARY_DOUBLE (IEEE 754 double)",
+     "proposals": [],
+     "severity": "INFO",
+     "source_type": "DOUBLE",
+     "table": "SONDAS",
+     "target_type": "BINARY_DOUBLE"
+    },
+    {
+     "category": "TYPE",
+     "code": "TYPE_CHOICE_AVAILABLE",
+     "column": "C036",
+     "message": "TINYINT admite otro tipo destino con column_overrides (TINYINT(1) es el booleano de MariaDB/MySQL: el tipo lógico del destino solo si la columna guarda 0 y 1 (otro valor falla o se convierte en verdadero); CHAR(1) con '1'/'0', la convención de Oracle anterior a 23ai; al copiar, el booleano se convierte)",
+     "proposals": [
+      "NUMBER(3,0)",
+      "NUMBER(1,0)",
+      "BOOLEAN",
+      "CHAR(1)"
+     ],
+     "severity": "INFO",
+     "source_type": "TINYINT",
+     "table": "SONDAS",
+     "target_type": "NUMBER(3,0)"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C037",
+     "message": "DATE MariaDB (solo fecha) → DATE Oracle (incluye hora); hora será 00:00:00",
+     "proposals": [],
+     "severity": "INFO",
+     "source_type": "DATE",
+     "table": "SONDAS",
+     "target_type": "DATE"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C038",
+     "message": "DATETIME mapeado a DATE Oracle; DATETIME(n) con fracciones de segundo, a TIMESTAMP(n) (hasta 5.10.0, DATE: las perdía)",
+     "proposals": [],
+     "severity": "INFO",
+     "source_type": "DATETIME",
+     "table": "SONDAS",
+     "target_type": "DATE"
+    },
+    {
+     "category": "TYPE",
+     "code": "TYPE_CHOICE_AVAILABLE",
+     "column": "C038",
+     "message": "DATETIME admite otro tipo destino con column_overrides (DATE de Oracle no guarda fracciones de segundo: por defecto DATE si la columna no las tiene y TIMESTAMP(n) si las tiene (DATETIME(n)))",
+     "proposals": [
+      "DATE",
+      "TIMESTAMP"
+     ],
+     "severity": "INFO",
+     "source_type": "DATETIME",
+     "table": "SONDAS",
+     "target_type": "DATE"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C039",
+     "message": "DATETIME mapeado a DATE Oracle; DATETIME(n) con fracciones de segundo, a TIMESTAMP(n) (hasta 5.10.0, DATE: las perdía)",
+     "proposals": [],
+     "severity": "INFO",
+     "source_type": "DATETIME",
+     "table": "SONDAS",
+     "target_type": "DATE"
+    },
+    {
+     "category": "TYPE",
+     "code": "TYPE_CHOICE_AVAILABLE",
+     "column": "C039",
+     "message": "DATETIME admite otro tipo destino con column_overrides (DATE de Oracle no guarda fracciones de segundo: por defecto DATE si la columna no las tiene y TIMESTAMP(n) si las tiene (DATETIME(n)))",
+     "proposals": [
+      "DATE",
+      "TIMESTAMP"
+     ],
+     "severity": "INFO",
+     "source_type": "DATETIME",
+     "table": "SONDAS",
+     "target_type": "DATE"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C040",
+     "message": "DATETIME mapeado a TIMESTAMP(3)",
+     "proposals": [],
+     "severity": "INFO",
+     "source_type": "DATETIME",
+     "table": "SONDAS",
+     "target_type": "TIMESTAMP(3)"
+    },
+    {
+     "category": "TYPE",
+     "code": "TYPE_CHOICE_AVAILABLE",
+     "column": "C040",
+     "message": "DATETIME admite otro tipo destino con column_overrides (DATE de Oracle no guarda fracciones de segundo: por defecto DATE si la columna no las tiene y TIMESTAMP(n) si las tiene (DATETIME(n)))",
+     "proposals": [
+      "DATE",
+      "TIMESTAMP"
+     ],
+     "severity": "INFO",
+     "source_type": "DATETIME",
+     "table": "SONDAS",
+     "target_type": "TIMESTAMP(3)"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C041",
+     "message": "DATETIME mapeado a TIMESTAMP(6)",
+     "proposals": [],
+     "severity": "INFO",
+     "source_type": "DATETIME",
+     "table": "SONDAS",
+     "target_type": "TIMESTAMP(6)"
+    },
+    {
+     "category": "TYPE",
+     "code": "TYPE_CHOICE_AVAILABLE",
+     "column": "C041",
+     "message": "DATETIME admite otro tipo destino con column_overrides (DATE de Oracle no guarda fracciones de segundo: por defecto DATE si la columna no las tiene y TIMESTAMP(n) si las tiene (DATETIME(n)))",
+     "proposals": [
+      "DATE",
+      "TIMESTAMP"
+     ],
+     "severity": "INFO",
+     "source_type": "DATETIME",
+     "table": "SONDAS",
+     "target_type": "TIMESTAMP(6)"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C042",
+     "message": "TIMESTAMP MariaDB (UTC internamente) → TIMESTAMP Oracle (sin zona); revisar comportamiento TZ",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "TIMESTAMP",
+     "table": "SONDAS",
+     "target_type": "TIMESTAMP"
+    },
+    {
+     "category": "TYPE",
+     "code": "TYPE_CHOICE_AVAILABLE",
+     "column": "C042",
+     "message": "TIMESTAMP admite otro tipo destino con column_overrides (TIMESTAMP de MariaDB/MySQL se guarda en UTC; WITH LOCAL TIME ZONE conserva ese comportamiento)",
+     "proposals": [
+      "TIMESTAMP",
+      "TIMESTAMP WITH LOCAL TIME ZONE"
+     ],
+     "severity": "INFO",
+     "source_type": "TIMESTAMP",
+     "table": "SONDAS",
+     "target_type": "TIMESTAMP"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C043",
+     "message": "TIMESTAMP MariaDB (UTC internamente) → TIMESTAMP Oracle (sin zona); revisar comportamiento TZ",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "TIMESTAMP",
+     "table": "SONDAS",
+     "target_type": "TIMESTAMP(6)"
+    },
+    {
+     "category": "TYPE",
+     "code": "TYPE_CHOICE_AVAILABLE",
+     "column": "C043",
+     "message": "TIMESTAMP admite otro tipo destino con column_overrides (TIMESTAMP de MariaDB/MySQL se guarda en UTC; WITH LOCAL TIME ZONE conserva ese comportamiento)",
+     "proposals": [
+      "TIMESTAMP",
+      "TIMESTAMP WITH LOCAL TIME ZONE"
+     ],
+     "severity": "INFO",
+     "source_type": "TIMESTAMP",
+     "table": "SONDAS",
+     "target_type": "TIMESTAMP(6)"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C044",
+     "message": "TIME sin equivalente directo en Oracle; mapeado a VARCHAR2(15) (propuesta A)",
+     "proposals": [
+      "VARCHAR2(15)",
+      "INTERVAL DAY TO SECOND"
+     ],
+     "severity": "WARNING",
+     "source_type": "TIME",
+     "table": "SONDAS",
+     "target_type": "VARCHAR2(15)"
+    },
+    {
+     "category": "TYPE",
+     "code": "TYPE_CHOICE_AVAILABLE",
+     "column": "C044",
+     "message": "TIME admite otro tipo destino con column_overrides (Oracle no tiene tipo de hora: texto o intervalo)",
+     "proposals": [
+      "VARCHAR2(15)",
+      "INTERVAL DAY TO SECOND"
+     ],
+     "severity": "INFO",
+     "source_type": "TIME",
+     "table": "SONDAS",
+     "target_type": "VARCHAR2(15)"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C045",
+     "message": "TIME sin equivalente directo en Oracle; mapeado a VARCHAR2(15) (propuesta A)",
+     "proposals": [
+      "VARCHAR2(15)",
+      "INTERVAL DAY TO SECOND"
+     ],
+     "severity": "WARNING",
+     "source_type": "TIME",
+     "table": "SONDAS",
+     "target_type": "VARCHAR2(15)"
+    },
+    {
+     "category": "TYPE",
+     "code": "TYPE_CHOICE_AVAILABLE",
+     "column": "C045",
+     "message": "TIME admite otro tipo destino con column_overrides (Oracle no tiene tipo de hora: texto o intervalo)",
+     "proposals": [
+      "VARCHAR2(15)",
+      "INTERVAL DAY TO SECOND"
+     ],
+     "severity": "INFO",
+     "source_type": "TIME",
+     "table": "SONDAS",
+     "target_type": "VARCHAR2(15)"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C046",
+     "message": "TIME sin equivalente directo en Oracle; mapeado a VARCHAR2(15) (propuesta A)",
+     "proposals": [
+      "VARCHAR2(15)",
+      "INTERVAL DAY TO SECOND"
+     ],
+     "severity": "WARNING",
+     "source_type": "TIME",
+     "table": "SONDAS",
+     "target_type": "VARCHAR2(15)"
+    },
+    {
+     "category": "TYPE",
+     "code": "TYPE_CHOICE_AVAILABLE",
+     "column": "C046",
+     "message": "TIME admite otro tipo destino con column_overrides (Oracle no tiene tipo de hora: texto o intervalo)",
+     "proposals": [
+      "VARCHAR2(15)",
+      "INTERVAL DAY TO SECOND"
+     ],
+     "severity": "INFO",
+     "source_type": "TIME",
+     "table": "SONDAS",
+     "target_type": "VARCHAR2(15)"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C047",
+     "message": "YEAR MariaDB (1901-2155) mapeado a NUMBER(4,0)",
+     "proposals": [],
+     "severity": "INFO",
+     "source_type": "YEAR",
+     "table": "SONDAS",
+     "target_type": "NUMBER(4,0)"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C048",
+     "message": "UUID MariaDB mapeado a CHAR(36) Oracle (formato 8-4-4-4-12); RAW(16) es alternativa compacta",
+     "proposals": [
+      "CHAR(36)",
+      "RAW(16)"
+     ],
+     "severity": "INFO",
+     "source_type": "UUID",
+     "table": "SONDAS",
+     "target_type": "CHAR(36)"
+    },
+    {
+     "category": "TYPE",
+     "code": "TYPE_CHOICE_AVAILABLE",
+     "column": "C048",
+     "message": "UUID admite otro tipo destino con column_overrides (RAW(16) ocupa 16 bytes en lugar de 36; al copiar, el UUID se convierte a bytes (orden RFC 4122))",
+     "proposals": [
+      "CHAR(36)",
+      "RAW(16)"
+     ],
+     "severity": "INFO",
+     "source_type": "UUID",
+     "table": "SONDAS",
+     "target_type": "CHAR(36)"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C049",
+     "message": "JSON mapeado a CLOB; Oracle 21c+ soporta tipo JSON nativo (propuesta B)",
+     "proposals": [
+      "CLOB",
+      "JSON -- Oracle 21c+"
+     ],
+     "severity": "WARNING",
+     "source_type": "JSON",
+     "table": "SONDAS",
+     "target_type": "CLOB"
+    },
+    {
+     "category": "TYPE",
+     "code": "TYPE_CHOICE_AVAILABLE",
+     "column": "C049",
+     "message": "JSON admite otro tipo destino con column_overrides (Oracle 21c+ tiene tipo JSON nativo; CLOB en versiones anteriores)",
+     "proposals": [
+      "CLOB",
+      "JSON"
+     ],
+     "severity": "INFO",
+     "source_type": "JSON",
+     "table": "SONDAS",
+     "target_type": "CLOB"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C050",
+     "message": "ENUM mapeado a VARCHAR2(255); añadir CHECK constraint manualmente para restricción de dominio",
+     "proposals": [
+      "VARCHAR2(255)",
+      "CHECK (col IN ('v1','v2',...))"
+     ],
+     "severity": "WARNING",
+     "source_type": "ENUM",
+     "table": "SONDAS",
+     "target_type": "VARCHAR2(255 CHAR)"
+    },
+    {
+     "category": "TYPE",
+     "code": "TYPE_CHOICE_AVAILABLE",
+     "column": "C050",
+     "message": "ENUM admite otro tipo destino con column_overrides (ENUM de MariaDB/MySQL solo admite sus valores; el destino no tiene ENUM: texto sin restricción (por defecto) o texto del largo del valor más largo con CHECK (columna IN (...)), que rechaza otro valor)",
+     "proposals": [
+      "VARCHAR2(255 CHAR)",
+      "VARCHAR2(n CHAR) CHECK"
+     ],
+     "severity": "INFO",
+     "source_type": "ENUM",
+     "table": "SONDAS",
+     "target_type": "VARCHAR2(255 CHAR)"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C051",
+     "message": "SET (múltiples valores) mapeado a VARCHAR2(255); semántica de conjunto no preservada",
+     "proposals": [
+      "VARCHAR2(255)",
+      "CLOB -- si valores muy largos"
+     ],
+     "severity": "WARNING",
+     "source_type": "SET",
+     "table": "SONDAS",
+     "target_type": "VARCHAR2(255 CHAR)"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C052",
+     "message": "BIT mapeado a NUMBER(1,0)",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "BIT",
+     "table": "SONDAS",
+     "target_type": "NUMBER(1,0)"
+    },
+    {
+     "category": "TYPE",
+     "code": "TYPE_CHOICE_AVAILABLE",
+     "column": "C052",
+     "message": "BIT admite otro tipo destino con column_overrides (BIT(1) suele ser el booleano de MariaDB/MySQL (Hibernate y JPA lo usan para boolean): NUMBER(1,0) o BOOLEAN; CHAR(1) guarda el bit como '0'/'1'. Al copiar, el bit se convierte según el tipo elegido)",
+     "proposals": [
+      "NUMBER(1,0)",
+      "BOOLEAN",
+      "CHAR(1)"
+     ],
+     "severity": "INFO",
+     "source_type": "BIT",
+     "table": "SONDAS",
+     "target_type": "NUMBER(1,0)"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C053",
+     "message": "BIT(n) MariaDB (cadena de bits) mapeado a CHAR(n) Oracle; almacena representación '0'/'1'",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "BIT",
+     "table": "SONDAS",
+     "target_type": "CHAR(3)"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C054",
+     "message": "BIT(n) MariaDB (cadena de bits) mapeado a CHAR(n) Oracle; almacena representación '0'/'1'",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "BIT",
+     "table": "SONDAS",
+     "target_type": "CHAR(64)"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C055",
+     "message": "GEOMETRY sin equivalente directo; mapeado a CLOB. Oracle usa SDO_GEOMETRY (Oracle Spatial)",
+     "proposals": [
+      "CLOB",
+      "SDO_GEOMETRY -- Oracle Spatial"
+     ],
+     "severity": "ERROR",
+     "source_type": "GEOMETRY",
+     "table": "SONDAS",
+     "target_type": "CLOB"
+    },
+    {
+     "category": "TYPE",
+     "code": null,
+     "column": "C056",
+     "message": "Tipo MariaDB 'FOO' no reconocido; mapeado a CLOB",
+     "proposals": [],
+     "severity": "WARNING",
+     "source_type": "FOO",
+     "table": "SONDAS",
+     "target_type": "CLOB"
     }
    ]
   },
@@ -25768,692 +26496,6 @@
      "source_type": "SDO_GEOMETRY",
      "table": "SONDAS",
      "target_type": "LONGTEXT"
-    }
-   ]
-  },
-  "ddb658b200ab": {
-   "columns": {
-    "C001 texto variable: VARCHAR (char_length=100)": "VARCHAR2(100 CHAR)",
-    "C002 texto variable: VARCHAR (char_length=1500)": "VARCHAR2(1500 CHAR)",
-    "C003 texto variable: VARCHAR (char_length=5000)": "VARCHAR2(5000 CHAR)",
-    "C004 texto variable: VARCHAR (char_length=16383)": "VARCHAR2(16383 CHAR)",
-    "C005 texto variable: VARCHAR (char_length=20000)": "VARCHAR2(20000 CHAR)",
-    "C006 texto sin límite: TEXT (char_length=65535)": "CLOB",
-    "C007 texto sin límite: MEDIUMTEXT": "CLOB",
-    "C008 texto sin límite: LONGTEXT (char_length=4294967295)": "CLOB",
-    "C009 texto fijo: CHAR (char_length=1)": "CHAR(1)",
-    "C010 texto fijo: CHAR (char_length=10)": "CHAR(10)",
-    "C011 texto fijo: CHAR (char_length=255)": "CHAR(255)",
-    "C012 binario variable: VARBINARY (char_length=16)": "RAW(16)",
-    "C013 binario variable: VARBINARY (char_length=3000)": "RAW(3000)",
-    "C014 binario variable: VARBINARY (char_length=9000)": "RAW(9000)",
-    "C015 binario fijo: BINARY (char_length=16)": "RAW(16)",
-    "C016 binario fijo: BINARY (char_length=255)": "RAW(255)",
-    "C017 binario sin límite: BLOB (char_length=65535)": "BLOB",
-    "C018 binario sin límite: LONGBLOB (char_length=4294967295)": "BLOB",
-    "C019 entero: TINYINT (precision=3,display_width=4)": "NUMBER(3,0)",
-    "C020 entero: TINYINT (precision=3,display_width=4,unsigned=True)": "NUMBER(3,0)",
-    "C021 entero: SMALLINT (precision=5,display_width=6)": "NUMBER(5,0)",
-    "C022 entero: SMALLINT (precision=5,display_width=6,unsigned=True)": "NUMBER(5,0)",
-    "C023 entero: MEDIUMINT (precision=7,display_width=9)": "NUMBER(7,0)",
-    "C024 entero: MEDIUMINT (precision=7,display_width=9,unsigned=True)": "NUMBER(8,0)",
-    "C025 entero: INT (precision=10,display_width=11)": "NUMBER(10,0)",
-    "C026 entero: INT (precision=10,display_width=11,unsigned=True)": "NUMBER(10,0)",
-    "C027 entero: BIGINT (precision=19,display_width=20)": "NUMBER(19,0)",
-    "C028 entero: BIGINT (precision=19,display_width=20,unsigned=True)": "NUMBER(20,0)",
-    "C029 entero: INT (precision=10,display_width=11,auto_increment=True)": "NUMBER(10,0)",
-    "C030 decimal: DECIMAL (precision=12,scale=2)": "NUMBER(12,2)",
-    "C031 decimal: DECIMAL (precision=65,scale=30)": "NUMBER(38,3)",
-    "C032 decimal: DECIMAL (precision=12,scale=2,unsigned=True)": "NUMBER(12,2)",
-    "C033 decimal: DECIMAL": "NUMBER(18,0)",
-    "C034 coma flotante: FLOAT (precision=12)": "BINARY_FLOAT",
-    "C035 coma flotante: DOUBLE (precision=22)": "BINARY_DOUBLE",
-    "C036 booleano: TINYINT (precision=3,display_width=1)": "NUMBER(3,0)",
-    "C037 fecha: DATE": "DATE",
-    "C038 fecha con hora: DATETIME": "DATE",
-    "C039 fecha con hora: DATETIME (fractional_precision=0)": "DATE",
-    "C040 fecha con hora: DATETIME (fractional_precision=3)": "TIMESTAMP(3)",
-    "C041 fecha con hora: DATETIME (fractional_precision=6)": "TIMESTAMP(6)",
-    "C042 fecha con hora y zona: TIMESTAMP": "TIMESTAMP",
-    "C043 fecha con hora y zona: TIMESTAMP (fractional_precision=6)": "TIMESTAMP(6)",
-    "C044 hora: TIME": "VARCHAR2(15)",
-    "C045 hora: TIME (fractional_precision=3)": "VARCHAR2(15)",
-    "C046 hora: TIME (fractional_precision=6)": "VARCHAR2(15)",
-    "C047 año: YEAR": "NUMBER(4,0)",
-    "C048 UUID: UUID": "CHAR(36)",
-    "C049 JSON: JSON": "CLOB",
-    "C050 ENUM y SET: ENUM (enum_values=['a', 'b'])": "VARCHAR2(255 CHAR)",
-    "C051 ENUM y SET: SET (enum_values=['x', 'y'])": "VARCHAR2(255 CHAR)",
-    "C052 cadena de bits: BIT (precision=1)": "NUMBER(1,0)",
-    "C053 cadena de bits: BIT (precision=3)": "CHAR(3)",
-    "C054 cadena de bits: BIT (precision=64)": "CHAR(64)",
-    "C055 red y otros: GEOMETRY": "CLOB",
-    "C056 red y otros: FOO": "CLOB"
-   },
-   "fingerprint": "846392bfdd38590371c19500216714526dd935a8cbcf2cddfbe5cd674874efe0",
-   "statements": [
-    "CREATE TABLE \"SONDAS\" (\n    \"C001\" VARCHAR2(100 CHAR),\n    \"C002\" VARCHAR2(1500 CHAR),\n    \"C003\" VARCHAR2(5000 CHAR),\n    \"C004\" VARCHAR2(16383 CHAR),\n    \"C005\" VARCHAR2(20000 CHAR),\n    \"C006\" CLOB,\n    \"C007\" CLOB,\n    \"C008\" CLOB,\n    \"C009\" CHAR(1),\n    \"C010\" CHAR(10),\n    \"C011\" CHAR(255),\n    \"C012\" RAW(16), -- AVISO: VARBINARY → RAW (máx 2000 bytes Oracle); usar BLOB si n>2000\n    \"C013\" RAW(3000), -- AVISO: VARBINARY → RAW (máx 2000 bytes Oracle); usar BLOB si n>2000\n    \"C014\" RAW(9000), -- AVISO: VARBINARY → RAW (máx 2000 bytes Oracle); usar BLOB si n>2000\n    \"C015\" RAW(16),\n    \"C016\" RAW(255),\n    \"C017\" BLOB,\n    \"C018\" BLOB,\n    \"C019\" NUMBER(3,0),\n    \"C020\" NUMBER(3,0),\n    \"C021\" NUMBER(5,0),\n    \"C022\" NUMBER(5,0),\n    \"C023\" NUMBER(7,0),\n    \"C024\" NUMBER(8,0),\n    \"C025\" NUMBER(10,0),\n    \"C026\" NUMBER(10,0),\n    \"C027\" NUMBER(19,0),\n    \"C028\" NUMBER(20,0),\n    \"C029\" NUMBER(10,0) NOT NULL,\n    \"C030\" NUMBER(12,2),\n    \"C031\" NUMBER(38,3),\n    \"C032\" NUMBER(12,2),\n    \"C033\" NUMBER(18,0),\n    \"C034\" BINARY_FLOAT,\n    \"C035\" BINARY_DOUBLE,\n    \"C036\" NUMBER(3,0),\n    \"C037\" DATE,\n    \"C038\" DATE,\n    \"C039\" DATE,\n    \"C040\" TIMESTAMP(3),\n    \"C041\" TIMESTAMP(6),\n    \"C042\" TIMESTAMP, -- AVISO: TIMESTAMP MariaDB → TIMESTAMP Oracle; zona horaria no preservada\n    \"C043\" TIMESTAMP(6), -- AVISO: TIMESTAMP MariaDB → TIMESTAMP Oracle; zona horaria no preservada\n    \"C044\" VARCHAR2(15), -- AVISO: TIME → VARCHAR2(15) [A] | INTERVAL DAY TO SECOND [B]\n    \"C045\" VARCHAR2(15), -- AVISO: TIME → VARCHAR2(15) [A] | INTERVAL DAY TO SECOND [B]\n    \"C046\" VARCHAR2(15), -- AVISO: TIME → VARCHAR2(15) [A] | INTERVAL DAY TO SECOND [B]\n    \"C047\" NUMBER(4,0),\n    \"C048\" CHAR(36),\n    \"C049\" CLOB, -- AVISO: JSON → CLOB [A] | JSON Oracle 21c+ [B]\n    \"C050\" VARCHAR2(255 CHAR), -- AVISO: ENUM → VARCHAR2(255); añadir CHECK constraint para restricción de dominio\n    \"C051\" VARCHAR2(255 CHAR), -- AVISO: SET → VARCHAR2(255); semántica de conjunto no preservada\n    \"C052\" NUMBER(1,0),\n    \"C053\" CHAR(3), -- AVISO: BIT(n) → CHAR(n); almacena representación textual de bits\n    \"C054\" CHAR(64), -- AVISO: BIT(n) → CHAR(n); almacena representación textual de bits\n    \"C055\" CLOB, -- AVISO: GEOMETRY → CLOB [A] | SDO_GEOMETRY Oracle Spatial [B]; requiere revisión\n    \"C056\" CLOB, -- AVISO: tipo MariaDB 'FOO' desconocido → CLOB\n    CONSTRAINT \"PK_SONDAS\" PRIMARY KEY (\"C029\")\n)",
-    "CREATE SEQUENCE \"SONDAS_SEQ\"\n  START WITH 1\n  INCREMENT BY 1\n  NOCACHE\n  NOCYCLE",
-    "CREATE OR REPLACE TRIGGER \"TRG_SONDAS\"\n  BEFORE INSERT ON \"SONDAS\"\n  FOR EACH ROW\nBEGIN\n  IF :NEW.\"C029\" IS NULL THEN\n    SELECT \"SONDAS_SEQ\".NEXTVAL INTO :NEW.\"C029\" FROM DUAL;\n  END IF;\nEND;"
-   ],
-   "warnings": [
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C004",
-     "message": "VARCHAR2(16383 CHAR): con MAX_STRING_SIZE=EXTENDED un valor no puede pasar de 32767 bytes; con texto multibyte caben menos de 16383 caracteres",
-     "proposals": [],
-     "severity": "INFO",
-     "source_type": "VARCHAR",
-     "table": "SONDAS",
-     "target_type": "VARCHAR2(16383 CHAR)"
-    },
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C005",
-     "message": "VARCHAR2(20000 CHAR): con MAX_STRING_SIZE=EXTENDED un valor no puede pasar de 32767 bytes; con texto multibyte caben menos de 20000 caracteres",
-     "proposals": [],
-     "severity": "INFO",
-     "source_type": "VARCHAR",
-     "table": "SONDAS",
-     "target_type": "VARCHAR2(20000 CHAR)"
-    },
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C006",
-     "message": "TEXT mapeado a CLOB en Oracle",
-     "proposals": [],
-     "severity": "INFO",
-     "source_type": "TEXT",
-     "table": "SONDAS",
-     "target_type": "CLOB"
-    },
-    {
-     "category": "TYPE",
-     "code": "TYPE_CHOICE_AVAILABLE",
-     "column": "C006",
-     "message": "TEXT admite otro tipo destino con column_overrides (CLOB no admite =, GROUP BY, DISTINCT ni índice B-tree y es más lento de leer y escribir; VARCHAR2(4000 CHAR) solo si todos los valores caben en 4000 caracteres; VARCHAR2(32767 CHAR) solo con MAX_STRING_SIZE=EXTENDED (oracle_max_string_size=32767))",
-     "proposals": [
-      "CLOB",
-      "VARCHAR2(4000 CHAR)",
-      "VARCHAR2(32767 CHAR)"
-     ],
-     "severity": "INFO",
-     "source_type": "TEXT",
-     "table": "SONDAS",
-     "target_type": "CLOB"
-    },
-    {
-     "category": "TYPE",
-     "code": "TYPE_CHOICE_AVAILABLE",
-     "column": "C007",
-     "message": "MEDIUMTEXT admite otro tipo destino con column_overrides (CLOB no admite =, GROUP BY, DISTINCT ni índice B-tree y es más lento de leer y escribir; VARCHAR2(4000 CHAR) solo si todos los valores caben en 4000 caracteres; VARCHAR2(32767 CHAR) solo con MAX_STRING_SIZE=EXTENDED (oracle_max_string_size=32767))",
-     "proposals": [
-      "CLOB",
-      "VARCHAR2(4000 CHAR)",
-      "VARCHAR2(32767 CHAR)"
-     ],
-     "severity": "INFO",
-     "source_type": "MEDIUMTEXT",
-     "table": "SONDAS",
-     "target_type": "CLOB"
-    },
-    {
-     "category": "TYPE",
-     "code": "TYPE_CHOICE_AVAILABLE",
-     "column": "C008",
-     "message": "LONGTEXT admite otro tipo destino con column_overrides (CLOB no admite =, GROUP BY, DISTINCT ni índice B-tree y es más lento de leer y escribir; VARCHAR2(4000 CHAR) solo si todos los valores caben en 4000 caracteres; VARCHAR2(32767 CHAR) solo con MAX_STRING_SIZE=EXTENDED (oracle_max_string_size=32767))",
-     "proposals": [
-      "CLOB",
-      "VARCHAR2(4000 CHAR)",
-      "VARCHAR2(32767 CHAR)"
-     ],
-     "severity": "INFO",
-     "source_type": "LONGTEXT",
-     "table": "SONDAS",
-     "target_type": "CLOB"
-    },
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C012",
-     "message": "VARBINARY mapeado a RAW; Oracle RAW tiene límite de 2000 bytes — usar BLOB si n>2000",
-     "proposals": [
-      "RAW(n) si n<=2000",
-      "BLOB si n>2000"
-     ],
-     "severity": "WARNING",
-     "source_type": "VARBINARY",
-     "table": "SONDAS",
-     "target_type": "RAW(16)"
-    },
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C013",
-     "message": "VARBINARY mapeado a RAW; Oracle RAW tiene límite de 2000 bytes — usar BLOB si n>2000",
-     "proposals": [
-      "RAW(n) si n<=2000",
-      "BLOB si n>2000"
-     ],
-     "severity": "WARNING",
-     "source_type": "VARBINARY",
-     "table": "SONDAS",
-     "target_type": "RAW(3000)"
-    },
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C014",
-     "message": "VARBINARY mapeado a RAW; Oracle RAW tiene límite de 2000 bytes — usar BLOB si n>2000",
-     "proposals": [
-      "RAW(n) si n<=2000",
-      "BLOB si n>2000"
-     ],
-     "severity": "WARNING",
-     "source_type": "VARBINARY",
-     "table": "SONDAS",
-     "target_type": "RAW(9000)"
-    },
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C024",
-     "message": "MEDIUMINT UNSIGNED → NUMBER(8,0): cubre el rango sin signo (en lugar de NUMBER(7,0))",
-     "proposals": [],
-     "severity": "INFO",
-     "source_type": "MEDIUMINT UNSIGNED",
-     "table": "SONDAS",
-     "target_type": "NUMBER(8,0)"
-    },
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C028",
-     "message": "BIGINT UNSIGNED → NUMBER(20,0): cubre el rango sin signo (en lugar de NUMBER(19,0))",
-     "proposals": [],
-     "severity": "INFO",
-     "source_type": "BIGINT UNSIGNED",
-     "table": "SONDAS",
-     "target_type": "NUMBER(20,0)"
-    },
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C031",
-     "message": "DECIMAL(65,30) supera los decimales de Oracle; ajustado a NUMBER(38,3): los decimales que no caben se redondean",
-     "proposals": [],
-     "severity": "WARNING",
-     "source_type": "DECIMAL(65,30)",
-     "table": "SONDAS",
-     "target_type": "NUMBER(38,3)"
-    },
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C034",
-     "message": "FLOAT mapeado a BINARY_FLOAT (IEEE 754 single ~7 dígitos); posible diferencia de precisión",
-     "proposals": [],
-     "severity": "INFO",
-     "source_type": "FLOAT",
-     "table": "SONDAS",
-     "target_type": "BINARY_FLOAT"
-    },
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C035",
-     "message": "DOUBLE mapeado a BINARY_DOUBLE (IEEE 754 double)",
-     "proposals": [],
-     "severity": "INFO",
-     "source_type": "DOUBLE",
-     "table": "SONDAS",
-     "target_type": "BINARY_DOUBLE"
-    },
-    {
-     "category": "TYPE",
-     "code": "TYPE_CHOICE_AVAILABLE",
-     "column": "C036",
-     "message": "TINYINT admite otro tipo destino con column_overrides (TINYINT(1) es el booleano de MariaDB/MySQL: el tipo lógico del destino solo si la columna guarda 0 y 1 (otro valor falla o se convierte en verdadero); CHAR(1) con '1'/'0', la convención de Oracle anterior a 23ai; al copiar, el booleano se convierte)",
-     "proposals": [
-      "NUMBER(3,0)",
-      "NUMBER(1,0)",
-      "BOOLEAN",
-      "CHAR(1)"
-     ],
-     "severity": "INFO",
-     "source_type": "TINYINT",
-     "table": "SONDAS",
-     "target_type": "NUMBER(3,0)"
-    },
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C037",
-     "message": "DATE MariaDB (solo fecha) → DATE Oracle (incluye hora); hora será 00:00:00",
-     "proposals": [],
-     "severity": "INFO",
-     "source_type": "DATE",
-     "table": "SONDAS",
-     "target_type": "DATE"
-    },
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C038",
-     "message": "DATETIME mapeado a DATE Oracle; DATETIME(n) con fracciones de segundo, a TIMESTAMP(n) (hasta 5.10.0, DATE: las perdía)",
-     "proposals": [],
-     "severity": "INFO",
-     "source_type": "DATETIME",
-     "table": "SONDAS",
-     "target_type": "DATE"
-    },
-    {
-     "category": "TYPE",
-     "code": "TYPE_CHOICE_AVAILABLE",
-     "column": "C038",
-     "message": "DATETIME admite otro tipo destino con column_overrides (DATE de Oracle no guarda fracciones de segundo: por defecto DATE si la columna no las tiene y TIMESTAMP(n) si las tiene (DATETIME(n)))",
-     "proposals": [
-      "DATE",
-      "TIMESTAMP"
-     ],
-     "severity": "INFO",
-     "source_type": "DATETIME",
-     "table": "SONDAS",
-     "target_type": "DATE"
-    },
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C039",
-     "message": "DATETIME mapeado a DATE Oracle; DATETIME(n) con fracciones de segundo, a TIMESTAMP(n) (hasta 5.10.0, DATE: las perdía)",
-     "proposals": [],
-     "severity": "INFO",
-     "source_type": "DATETIME",
-     "table": "SONDAS",
-     "target_type": "DATE"
-    },
-    {
-     "category": "TYPE",
-     "code": "TYPE_CHOICE_AVAILABLE",
-     "column": "C039",
-     "message": "DATETIME admite otro tipo destino con column_overrides (DATE de Oracle no guarda fracciones de segundo: por defecto DATE si la columna no las tiene y TIMESTAMP(n) si las tiene (DATETIME(n)))",
-     "proposals": [
-      "DATE",
-      "TIMESTAMP"
-     ],
-     "severity": "INFO",
-     "source_type": "DATETIME",
-     "table": "SONDAS",
-     "target_type": "DATE"
-    },
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C040",
-     "message": "DATETIME mapeado a TIMESTAMP(3)",
-     "proposals": [],
-     "severity": "INFO",
-     "source_type": "DATETIME",
-     "table": "SONDAS",
-     "target_type": "TIMESTAMP(3)"
-    },
-    {
-     "category": "TYPE",
-     "code": "TYPE_CHOICE_AVAILABLE",
-     "column": "C040",
-     "message": "DATETIME admite otro tipo destino con column_overrides (DATE de Oracle no guarda fracciones de segundo: por defecto DATE si la columna no las tiene y TIMESTAMP(n) si las tiene (DATETIME(n)))",
-     "proposals": [
-      "DATE",
-      "TIMESTAMP"
-     ],
-     "severity": "INFO",
-     "source_type": "DATETIME",
-     "table": "SONDAS",
-     "target_type": "TIMESTAMP(3)"
-    },
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C041",
-     "message": "DATETIME mapeado a TIMESTAMP(6)",
-     "proposals": [],
-     "severity": "INFO",
-     "source_type": "DATETIME",
-     "table": "SONDAS",
-     "target_type": "TIMESTAMP(6)"
-    },
-    {
-     "category": "TYPE",
-     "code": "TYPE_CHOICE_AVAILABLE",
-     "column": "C041",
-     "message": "DATETIME admite otro tipo destino con column_overrides (DATE de Oracle no guarda fracciones de segundo: por defecto DATE si la columna no las tiene y TIMESTAMP(n) si las tiene (DATETIME(n)))",
-     "proposals": [
-      "DATE",
-      "TIMESTAMP"
-     ],
-     "severity": "INFO",
-     "source_type": "DATETIME",
-     "table": "SONDAS",
-     "target_type": "TIMESTAMP(6)"
-    },
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C042",
-     "message": "TIMESTAMP MariaDB (UTC internamente) → TIMESTAMP Oracle (sin zona); revisar comportamiento TZ",
-     "proposals": [],
-     "severity": "WARNING",
-     "source_type": "TIMESTAMP",
-     "table": "SONDAS",
-     "target_type": "TIMESTAMP"
-    },
-    {
-     "category": "TYPE",
-     "code": "TYPE_CHOICE_AVAILABLE",
-     "column": "C042",
-     "message": "TIMESTAMP admite otro tipo destino con column_overrides (TIMESTAMP de MariaDB/MySQL se guarda en UTC; WITH LOCAL TIME ZONE conserva ese comportamiento)",
-     "proposals": [
-      "TIMESTAMP",
-      "TIMESTAMP WITH LOCAL TIME ZONE"
-     ],
-     "severity": "INFO",
-     "source_type": "TIMESTAMP",
-     "table": "SONDAS",
-     "target_type": "TIMESTAMP"
-    },
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C043",
-     "message": "TIMESTAMP MariaDB (UTC internamente) → TIMESTAMP Oracle (sin zona); revisar comportamiento TZ",
-     "proposals": [],
-     "severity": "WARNING",
-     "source_type": "TIMESTAMP",
-     "table": "SONDAS",
-     "target_type": "TIMESTAMP(6)"
-    },
-    {
-     "category": "TYPE",
-     "code": "TYPE_CHOICE_AVAILABLE",
-     "column": "C043",
-     "message": "TIMESTAMP admite otro tipo destino con column_overrides (TIMESTAMP de MariaDB/MySQL se guarda en UTC; WITH LOCAL TIME ZONE conserva ese comportamiento)",
-     "proposals": [
-      "TIMESTAMP",
-      "TIMESTAMP WITH LOCAL TIME ZONE"
-     ],
-     "severity": "INFO",
-     "source_type": "TIMESTAMP",
-     "table": "SONDAS",
-     "target_type": "TIMESTAMP(6)"
-    },
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C044",
-     "message": "TIME sin equivalente directo en Oracle; mapeado a VARCHAR2(15) (propuesta A)",
-     "proposals": [
-      "VARCHAR2(15)",
-      "INTERVAL DAY TO SECOND"
-     ],
-     "severity": "WARNING",
-     "source_type": "TIME",
-     "table": "SONDAS",
-     "target_type": "VARCHAR2(15)"
-    },
-    {
-     "category": "TYPE",
-     "code": "TYPE_CHOICE_AVAILABLE",
-     "column": "C044",
-     "message": "TIME admite otro tipo destino con column_overrides (Oracle no tiene tipo de hora: texto o intervalo)",
-     "proposals": [
-      "VARCHAR2(15)",
-      "INTERVAL DAY TO SECOND"
-     ],
-     "severity": "INFO",
-     "source_type": "TIME",
-     "table": "SONDAS",
-     "target_type": "VARCHAR2(15)"
-    },
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C045",
-     "message": "TIME sin equivalente directo en Oracle; mapeado a VARCHAR2(15) (propuesta A)",
-     "proposals": [
-      "VARCHAR2(15)",
-      "INTERVAL DAY TO SECOND"
-     ],
-     "severity": "WARNING",
-     "source_type": "TIME",
-     "table": "SONDAS",
-     "target_type": "VARCHAR2(15)"
-    },
-    {
-     "category": "TYPE",
-     "code": "TYPE_CHOICE_AVAILABLE",
-     "column": "C045",
-     "message": "TIME admite otro tipo destino con column_overrides (Oracle no tiene tipo de hora: texto o intervalo)",
-     "proposals": [
-      "VARCHAR2(15)",
-      "INTERVAL DAY TO SECOND"
-     ],
-     "severity": "INFO",
-     "source_type": "TIME",
-     "table": "SONDAS",
-     "target_type": "VARCHAR2(15)"
-    },
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C046",
-     "message": "TIME sin equivalente directo en Oracle; mapeado a VARCHAR2(15) (propuesta A)",
-     "proposals": [
-      "VARCHAR2(15)",
-      "INTERVAL DAY TO SECOND"
-     ],
-     "severity": "WARNING",
-     "source_type": "TIME",
-     "table": "SONDAS",
-     "target_type": "VARCHAR2(15)"
-    },
-    {
-     "category": "TYPE",
-     "code": "TYPE_CHOICE_AVAILABLE",
-     "column": "C046",
-     "message": "TIME admite otro tipo destino con column_overrides (Oracle no tiene tipo de hora: texto o intervalo)",
-     "proposals": [
-      "VARCHAR2(15)",
-      "INTERVAL DAY TO SECOND"
-     ],
-     "severity": "INFO",
-     "source_type": "TIME",
-     "table": "SONDAS",
-     "target_type": "VARCHAR2(15)"
-    },
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C047",
-     "message": "YEAR MariaDB (1901-2155) mapeado a NUMBER(4,0)",
-     "proposals": [],
-     "severity": "INFO",
-     "source_type": "YEAR",
-     "table": "SONDAS",
-     "target_type": "NUMBER(4,0)"
-    },
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C048",
-     "message": "UUID MariaDB mapeado a CHAR(36) Oracle (formato 8-4-4-4-12); RAW(16) es alternativa compacta",
-     "proposals": [
-      "CHAR(36)",
-      "RAW(16)"
-     ],
-     "severity": "INFO",
-     "source_type": "UUID",
-     "table": "SONDAS",
-     "target_type": "CHAR(36)"
-    },
-    {
-     "category": "TYPE",
-     "code": "TYPE_CHOICE_AVAILABLE",
-     "column": "C048",
-     "message": "UUID admite otro tipo destino con column_overrides (RAW(16) ocupa 16 bytes en lugar de 36; al copiar, el UUID se convierte a bytes (orden RFC 4122))",
-     "proposals": [
-      "CHAR(36)",
-      "RAW(16)"
-     ],
-     "severity": "INFO",
-     "source_type": "UUID",
-     "table": "SONDAS",
-     "target_type": "CHAR(36)"
-    },
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C049",
-     "message": "JSON mapeado a CLOB; Oracle 21c+ soporta tipo JSON nativo (propuesta B)",
-     "proposals": [
-      "CLOB",
-      "JSON -- Oracle 21c+"
-     ],
-     "severity": "WARNING",
-     "source_type": "JSON",
-     "table": "SONDAS",
-     "target_type": "CLOB"
-    },
-    {
-     "category": "TYPE",
-     "code": "TYPE_CHOICE_AVAILABLE",
-     "column": "C049",
-     "message": "JSON admite otro tipo destino con column_overrides (Oracle 21c+ tiene tipo JSON nativo; CLOB en versiones anteriores)",
-     "proposals": [
-      "CLOB",
-      "JSON"
-     ],
-     "severity": "INFO",
-     "source_type": "JSON",
-     "table": "SONDAS",
-     "target_type": "CLOB"
-    },
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C050",
-     "message": "ENUM mapeado a VARCHAR2(255); añadir CHECK constraint manualmente para restricción de dominio",
-     "proposals": [
-      "VARCHAR2(255)",
-      "CHECK (col IN ('v1','v2',...))"
-     ],
-     "severity": "WARNING",
-     "source_type": "ENUM",
-     "table": "SONDAS",
-     "target_type": "VARCHAR2(255 CHAR)"
-    },
-    {
-     "category": "TYPE",
-     "code": "TYPE_CHOICE_AVAILABLE",
-     "column": "C050",
-     "message": "ENUM admite otro tipo destino con column_overrides (ENUM de MariaDB/MySQL solo admite sus valores; el destino no tiene ENUM: texto sin restricción (por defecto) o texto del largo del valor más largo con CHECK (columna IN (...)), que rechaza otro valor)",
-     "proposals": [
-      "VARCHAR2(255 CHAR)",
-      "VARCHAR2(n CHAR) CHECK"
-     ],
-     "severity": "INFO",
-     "source_type": "ENUM",
-     "table": "SONDAS",
-     "target_type": "VARCHAR2(255 CHAR)"
-    },
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C051",
-     "message": "SET (múltiples valores) mapeado a VARCHAR2(255); semántica de conjunto no preservada",
-     "proposals": [
-      "VARCHAR2(255)",
-      "CLOB -- si valores muy largos"
-     ],
-     "severity": "WARNING",
-     "source_type": "SET",
-     "table": "SONDAS",
-     "target_type": "VARCHAR2(255 CHAR)"
-    },
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C052",
-     "message": "BIT mapeado a NUMBER(1,0)",
-     "proposals": [],
-     "severity": "WARNING",
-     "source_type": "BIT",
-     "table": "SONDAS",
-     "target_type": "NUMBER(1,0)"
-    },
-    {
-     "category": "TYPE",
-     "code": "TYPE_CHOICE_AVAILABLE",
-     "column": "C052",
-     "message": "BIT admite otro tipo destino con column_overrides (BIT(1) suele ser el booleano de MariaDB/MySQL (Hibernate y JPA lo usan para boolean): NUMBER(1,0) o BOOLEAN; CHAR(1) guarda el bit como '0'/'1'. Al copiar, el bit se convierte según el tipo elegido)",
-     "proposals": [
-      "NUMBER(1,0)",
-      "BOOLEAN",
-      "CHAR(1)"
-     ],
-     "severity": "INFO",
-     "source_type": "BIT",
-     "table": "SONDAS",
-     "target_type": "NUMBER(1,0)"
-    },
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C053",
-     "message": "BIT(n) MariaDB (cadena de bits) mapeado a CHAR(n) Oracle; almacena representación '0'/'1'",
-     "proposals": [],
-     "severity": "WARNING",
-     "source_type": "BIT",
-     "table": "SONDAS",
-     "target_type": "CHAR(3)"
-    },
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C054",
-     "message": "BIT(n) MariaDB (cadena de bits) mapeado a CHAR(n) Oracle; almacena representación '0'/'1'",
-     "proposals": [],
-     "severity": "WARNING",
-     "source_type": "BIT",
-     "table": "SONDAS",
-     "target_type": "CHAR(64)"
-    },
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C055",
-     "message": "GEOMETRY sin equivalente directo; mapeado a CLOB. Oracle usa SDO_GEOMETRY (Oracle Spatial)",
-     "proposals": [
-      "CLOB",
-      "SDO_GEOMETRY -- Oracle Spatial"
-     ],
-     "severity": "ERROR",
-     "source_type": "GEOMETRY",
-     "table": "SONDAS",
-     "target_type": "CLOB"
-    },
-    {
-     "category": "TYPE",
-     "code": null,
-     "column": "C056",
-     "message": "Tipo MariaDB 'FOO' no reconocido; mapeado a CLOB",
-     "proposals": [],
-     "severity": "WARNING",
-     "source_type": "FOO",
-     "table": "SONDAS",
-     "target_type": "CLOB"
     }
    ]
   },

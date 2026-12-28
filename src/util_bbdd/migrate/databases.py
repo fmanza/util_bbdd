@@ -249,17 +249,32 @@ def _raise_not_allowed(name: str, cause: Exception | None = None) -> NoReturn:
     ) from cause
 
 
+def _server_code(original: Any, name: str, engine: str) -> str:
+    """Código de error del servidor; si el driver no lo da aparte, su mensaje sin el nombre de la base (11.2.0).
+
+    El mensaje cita el nombre: un 1044 (sin permiso) sobre ``ventas-1007`` parecía un 1007 (ya existe).
+    """
+    if engine == "postgresql":
+        code = getattr(original, "sqlstate", None) or getattr(original, "pgcode", None)
+        return str(code) if code else str(original).replace(name, "")
+    first = original.args[0] if getattr(original, "args", None) else None  # PyMySQL y pymssql
+    for code in (getattr(original, "errno", None), getattr(original, "native_error", None), first):
+        if isinstance(code, int):
+            return str(code)
+    return str(original).replace(name, "")
+
+
 def _raise_failure(name: str, engine: str, error: Exception) -> NoReturn:
     original = getattr(error, "orig", None) or error
-    text = f"{getattr(original, 'sqlstate', '')} {getattr(original, 'errno', '')} {original}"
-    if _EXISTS[engine].search(text):
+    server_code = _server_code(original, name, engine)
+    if _EXISTS[engine].search(server_code):
         raise DatabaseOperationError(
             f"La base de datos {name} ya existe; no se ha tocado",
             operation="create_database",
             code="MIGRATE_DATABASE_EXISTS",
             params={"name": name},
         ) from error
-    if _NOT_ALLOWED[engine].search(text):
+    if _NOT_ALLOWED[engine].search(server_code):
         _raise_not_allowed(name, error)
     raise DatabaseOperationError(
         f"El servidor no ha creado la base de datos {name}: {' '.join(str(original).split())[:300]}",

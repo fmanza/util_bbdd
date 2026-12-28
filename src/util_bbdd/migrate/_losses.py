@@ -13,7 +13,11 @@ import re
 from collections.abc import Iterable
 from typing import Protocol
 
-from ._compat.identifier_rules import MAX_POSTGRESQL_IDENTIFIER_LENGTH, check_identifier
+from ._compat.identifier_rules import (
+    MAX_ORACLE_IDENTIFIER_LENGTH,
+    MAX_POSTGRESQL_IDENTIFIER_LENGTH,
+    check_identifier,
+)
 from ._compat.source_types import source_base_type
 from ._compat.type_choices import family
 from ._predicates import is_numeric, translate_expression
@@ -31,7 +35,8 @@ from .ir.models import (
 _PARTIAL_INDEX_ENGINES = frozenset({"postgresql", "sqlserver"})
 #: Métodos de índice que el ``CREATE INDEX`` normal del destino conserva.
 _PLAIN_METHODS = frozenset({"BTREE", "CLUSTERED", "NONCLUSTERED", "NORMAL", "FUNCTION-BASED NORMAL", "IOT - TOP"})
-#: El menor límite de los destinos (PostgreSQL, 63 bytes): un nombre más largo lo pone el motor.
+#: El menor límite de los destinos (PostgreSQL, 63 bytes): un nombre más largo lo pone el motor. Hacia Oracle se acorta
+#: a 30 bytes, como los demás nombres.
 _CONSTRAINT_NAME_LENGTH = MAX_POSTGRESQL_IDENTIFIER_LENGTH
 #: Elementos que se citan en el mensaje; el resto se cuenta (la lista entera va en ``proposals``).
 _SHOWN = 10
@@ -79,6 +84,30 @@ def _table_warning(
     )
 
 
+# ── autoincrementales ────────────────────────────────────────────────────────
+
+
+def _keep_one_auto_increment(raw: CanonicalTable, table: CanonicalTable) -> None:
+    """Deja un autoincremental, el de la clave primaria si lo hay: el motor rechaza la tabla con dos (11.2.0)."""
+    columns = [column for column in table.columns if column.auto_increment and not column.omit]
+    if len(columns) < 2:
+        return
+    kept = next((column for column in columns if column.name in table.primary_key), columns[0])
+    lost = [column for column in columns if column is not kept]
+    for column in lost:
+        column.auto_increment, column.default = False, None
+    _table_warning(
+        table,
+        raw,
+        "AUTO_INCREMENT",
+        (column.original_name for column in lost),
+        "(columna normal)",
+        "Columnas autoincrementales que pasan a columnas normales, porque el destino solo admite una por tabla; los "
+        "INSERT tendrán que darles valor",
+        code="AUTO_INCREMENT_LOST",
+    )
+
+
 # ── CHECK y columnas calculadas ──────────────────────────────────────────────
 
 #: Nombres que pone el motor (Oracle): el destino pone el suyo.
@@ -93,9 +122,18 @@ def _translate_expressions(
     for check in table.checks:
         check.target_expression = translate_expression(check.expression, source_engine, target_engine, columns, "check")
         name, too_long = check_identifier(check.name, _CONSTRAINT_NAME_LENGTH)
+        shortened = None
+        if family(target_engine) == "oracle":
+            too_long, (name, shortened) = None, check_identifier(check.name, MAX_ORACLE_IDENTIFIER_LENGTH)
         if too_long is None and not _SYSTEM_NAME.fullmatch(name) and name.casefold() not in taken:
             check.target_name = name
             taken.add(name.casefold())
+            if shortened is not None and check.target_expression is not None:
+                table.warnings.append(
+                    MigrationWarning(
+                        table=raw.name, column=None, category="IDENTIFIER", target_type=name, message=shortened
+                    )
+                )
     # Una columna calculada no puede usar otra calculada ni un autoincremental, ni ser clave en todos los destinos
     keys = set(table.primary_key) | {name for fk in table.foreign_keys for name in fk.columns}
     plain = {name: c for name, c in columns.items() if not c.generated and not c.auto_increment}
@@ -120,6 +158,19 @@ def _column_losses(raw: CanonicalTable, table: CanonicalTable, source: str, targ
         "(no migrado)",
         "Restricciones CHECK sin traducción; el destino admitirá valores que el origen rechaza",
         code="CHECK_SKIPPED",
+    )
+    _table_warning(
+        table,
+        raw,
+        "TABLE",
+        [
+            *(f"CHECK {c.name}" for c in table.checks if c.disabled and c.target_expression is not None),
+            *(f"FK {fk.original_name}" for fk in table.foreign_keys if fk.disabled),
+        ],
+        "(activa)",
+        "Restricciones desactivadas en el origen que se crean activas en el destino; la carga falla con los datos que no "
+        "las cumplen",
+        code="CONSTRAINT_DISABLED_IN_SOURCE",
     )
     _table_warning(
         table,
@@ -164,6 +215,16 @@ def _column_losses(raw: CanonicalTable, table: CanonicalTable, source: str, targ
             table,
             raw,
             "TYPE",
+            (c.original_name for c in active if source == "mariadb" and _is_time_in_short_text(c)),
+            "VARCHAR2",
+            "TIME de MySQL/MariaDB con fracciones de segundo en un texto de Oracle donde no caben las horas negativas o de "
+            "100 en adelante (-10:00:00.000000). La carga falla con ellas; INTERVAL DAY TO SECOND las guarda",
+            code="TIME_RANGE_REDUCED",
+        )
+        _table_warning(
+            table,
+            raw,
+            "TYPE",
             _reduced_precision(raw, table, source, target),
             "(menos precisión)",
             "Columnas que guardan menos cifras en el destino: los valores que no caben se redondean o se recortan",
@@ -183,6 +244,17 @@ def _column_losses(raw: CanonicalTable, table: CanonicalTable, source: str, targ
             "MySQL/MariaDB no admiten por tabla un incremento distinto de 1 ni un inicio menor que 1",
             code="IDENTITY_SEED_LOST",
         )
+
+
+#: ``-838:59:58.999999``: el valor más largo de un ``TIME`` con fracciones, como lo escribe el volcado.
+_LONGEST_TIME_TEXT = 17
+_VARCHAR2 = re.compile(r"VARCHAR2\s*\(\s*(\d+)", re.IGNORECASE)
+
+
+def _is_time_in_short_text(column: CanonicalColumn) -> bool:
+    match = _VARCHAR2.match(column.target_type)
+    fractions = source_base_type(column.source_type) == "TIME" and column.fractional_precision
+    return bool(fractions and match and int(match[1]) < _LONGEST_TIME_TEXT)
 
 
 def _is_time(column: CanonicalColumn) -> bool:
@@ -374,8 +446,12 @@ def adapt_to_target(
     source_engine: str,
     target_engine: str,
     emitter: DefaultFormatter,
+    *,
+    one_auto_increment: bool = False,
 ) -> None:
     """Adapta ``transformed`` (en el orden de ``raw_tables``) y añade los avisos de lo que se pierde.
+
+    ``one_auto_increment``: el destino solo admite una columna autoincremental por tabla.
 
     Va cuando los tipos del destino ya son definitivos: de ellos dependen los DEFAULT, las condiciones y las claves.
     """
@@ -383,6 +459,8 @@ def adapt_to_target(
     taken = {fk.name.casefold() for table in transformed for fk in table.foreign_keys}
     taken |= {f"pk_{table.name}".casefold() for table in transformed} | {t.name.casefold() for t in transformed}
     for raw, table in zip(raw_tables, transformed, strict=True):
+        if one_auto_increment:
+            _keep_one_auto_increment(raw, table)
         _translate_expressions(raw, table, source_engine, target_engine, taken)
         _column_losses(raw, table, source, target)
         _defaults(raw, table, emitter)
