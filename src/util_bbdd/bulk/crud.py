@@ -696,6 +696,7 @@ class BulkCrud:
         tabla: Table = self.reflect_table(tabla_destino)
         total: int = 0
         resolved: tuple[Any, list[str]] | None = None
+        nanoseconds_reported: bool = False
         self._session.rows.start_operation()  # B-11: last_operation_rows_committed cuenta todo el stream
         self._last_maintenance_result = None
 
@@ -721,6 +722,8 @@ class BulkCrud:
                         exclude_autoincrement_pk=exclude_autoincrement_pk,
                     )
                 stmt, insert_cols = resolved
+                if not nanoseconds_reported:  # un aviso por carga, no por chunk (11.1.0)
+                    nanoseconds_reported = self.__warn_nanoseconds(working_df[insert_cols], tabla)
 
                 numero_registros: int = len(working_df)
                 isolated.rows = total + numero_registros  # B-4: filas recibidas, también si este chunk falla
@@ -1472,8 +1475,11 @@ class BulkCrud:
             driver_name=self.engine.dialect.driver,
         )
 
-    def __warn_nanoseconds(self, df: pd.DataFrame, tabla: Table) -> None:
-        """Avisa si se truncan nanosegundos: ``datetime`` de Python y las columnas llegan a microsegundos (B-5)."""
+    def __warn_nanoseconds(self, df: pd.DataFrame, tabla: Table) -> bool:
+        """Avisa si se truncan nanosegundos: ``datetime`` de Python y las columnas llegan a microsegundos (B-5).
+
+        Devuelve si ha avisado.
+        """
         truncated = [
             str(name)
             for name, dtype in df.dtypes.items()
@@ -1485,6 +1491,7 @@ class BulkCrud:
             self.logger.warning(
                 f"⚠️ {tabla.fullname}: se truncan a microsegundos las fechas con nanosegundos de {', '.join(truncated)}."
             )
+        return bool(truncated)
 
     def __record_blocks(self, df: pd.DataFrame, tabla: Table, size: int) -> Iterator[list[dict[str, Any]]]:
         """Registros de ``chunk_size`` en ``chunk_size`` filas, el lote del ejecutor (P-07).

@@ -280,7 +280,10 @@ En PostgreSQL con `psycopg` pasa lo mismo con un `Decimal` escrito con exponente
 - `bulk_insert_from_chunks` retorna `int` (filas insertadas); `bulk_update_from_chunks` y `bulk_delete_from_chunks`, las filas enviadas.
 - El error de un lote lleva una nota (`exc.__notes__`) con la operación, la tabla, el lote (y el chunk en `*_from_chunks`) y las filas de la entrada: `bulk UPDATE en 'items': falló el lote 1 del chunk 3 (filas 4005–4009 de la entrada, base 0)`. El tipo y el mensaje de la excepción no cambian.
 - `sync_pk_sequences` retorna `list[PKSyncResult]`; errores capturados en `PKSyncResult.status="error"`, nunca propagados.
-- Si una columna `datetime64[ns]` tiene nanosegundos, se truncan a microsegundos con un WARNING (9.5.0).
+- Si una columna `datetime64[ns]` tiene nanosegundos, se truncan a microsegundos con un WARNING (9.5.0). También en
+  `bulk_insert_from_chunks` (11.1.0): un solo aviso, con las columnas del primer bloque que los tenga; en paralelo, uno por bloque.
+- Un booleano en una columna de un carácter se guarda como `1` o `0`, tenga nulos la columna o no. Hasta la 11.0.2, en PostgreSQL una
+  columna `bool` sin nulos se guardaba como `t` o `f`.
 - Un nombre con punto se busca como `esquema.tabla` y, si no existe, como una tabla con ese nombre entero (9.5.0).
 - Efectos secundarios: filas modificadas en BD, fichero `.sql` opcional, entrada en CSV de auditoría.
 - Auditoría y transacciones: fuera de `bulk_session` cada operación se anota al terminar, con sus datos ya confirmados. Dentro de `bulk_session` (y en `bulk_insert_from_chunks`, que abre la suya) se anota cuando un commit la confirma: al salir del bloque o, con `commit_every_n_chunks`, en el commit periódico. Si la sesión acaba en rollback no queda ninguna fila de auditoría de lo deshecho (se avisa con un WARNING), y reintentar la sesión no la duplica. Con `commit_every_n_chunks`, una operación que falla con parte de sus lotes ya confirmados no se anota; `rows_committed` da esas filas. Las operaciones con `generar_sql=True` no tocan la BD y se anotan al momento.
