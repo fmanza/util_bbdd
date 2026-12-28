@@ -7,12 +7,12 @@ El detalle exhaustivo de cada cambio vive en el
 [Keep a Changelog](https://keepachangelog.com/) + [SemVer](https://semver.org/)); esta página
 es la vista panorámica.
 
-> **Versión vigente: v11.2.1.** API pública estable bajo SemVer: la raíz `util_bbdd` (13 puntos de entrada) y sus
+> **Versión vigente: v11.2.2.** API pública estable bajo SemVer: la raíz `util_bbdd` (13 puntos de entrada) y sus
 > submódulos públicos solo cambian de forma incompatible en una versión MAJOR. Las series `0.x` eran pre-estables.
 
 ## En curso (`develop`)
 
-Tras v11.2.1, sin trabajo en curso. Lo que se añada a `develop` antes del próximo tag aparecerá en el
+Tras v11.2.2, sin trabajo en curso. Lo que se añada a `develop` antes del próximo tag aparecerá en el
 [CHANGELOG](https://github.com/fmanza/util_bbdd/blob/main/CHANGELOG.md).
 
 ### Limitaciones conocidas de los drivers
@@ -27,10 +27,11 @@ en el driver. Decisiones en [ADR-005](adr/ADR-005-conexiones-multimotor.md).
 
 ## Entregado
 
-### Serie 2.0 – 11.2.1 — Huecos de util_bbdd_web, documentación Markdown y conexiones normalizadas
+### Serie 2.0 – 11.2.2 — Huecos de util_bbdd_web, documentación Markdown y conexiones normalizadas
 
 | Versiones | Fechas | Hito |
 |---|---|---|
+| `v11.2.2` | 2026-12-29 | **PATCH 11.2.2**: `validate_read_only` lee los comentarios como Oracle, MySQL y SQLite |
 | `v11.2.1` | 2026-12-28 | **PATCH 11.2.1**: cargas de `bulk` en las que un número, un lógico o una fecha cambiaba los demás valores de su columna de texto en SQL Server y Oracle, y `validate_read_only` más estricto |
 | `v11.2.0` | 2026-12-28 | **MINOR 11.2.0**: scripts de `comparar` que no se podían ejecutar enteros, constraints que `dump` dejaba desactivadas, tablas de `migrate` que el destino rechazaba y errores menores en `metadata`, `doc`, `bulk`, `analysis` y el núcleo |
 | `v11.1.0` | 2026-12-28 | **MINOR 11.1.0**: once fallos que perdían datos o el estado del destino sin avisar, corregidos en `doc`, `dump`, `bulk`, `metadata` y `migrate` |
