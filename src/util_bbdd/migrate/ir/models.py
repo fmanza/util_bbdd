@@ -335,6 +335,8 @@ class CanonicalIndex:
     prefix_lengths: list[int] = field(default_factory=list)
     #: No se crea: el índice único parcial sin condición equivalente sale comentado en el script (9.7.0).
     skipped: bool = False
+    #: ``False``: lo mantiene una ``UNIQUE`` de Oracle que no ha comprobado las filas que ya había (11.2.0).
+    validated: bool = True
 
 
 @dataclass(slots=True)

@@ -653,7 +653,8 @@
       "predicate": null,
       "prefix_lengths": [],
       "skipped": false,
-      "unique": false
+      "unique": false,
+      "validated": true
      }
     ],
     "name": "zz_mt_child",
@@ -1619,7 +1620,8 @@
       "predicate": null,
       "prefix_lengths": [],
       "skipped": false,
-      "unique": false
+      "unique": false,
+      "validated": true
      },
      {
       "columns": [
@@ -1634,7 +1636,8 @@
       "predicate": null,
       "prefix_lengths": [],
       "skipped": false,
-      "unique": false
+      "unique": false,
+      "validated": true
      },
      {
       "columns": [
@@ -1650,7 +1653,8 @@
        10
       ],
       "skipped": false,
-      "unique": false
+      "unique": false,
+      "validated": true
      },
      {
       "columns": [
@@ -1664,7 +1668,8 @@
       "predicate": null,
       "prefix_lengths": [],
       "skipped": false,
-      "unique": true
+      "unique": true,
+      "validated": true
      }
     ],
     "name": "zz_mt_types",
@@ -1841,7 +1846,8 @@
       "predicate": null,
       "prefix_lengths": [],
       "skipped": false,
-      "unique": false
+      "unique": false,
+      "validated": true
      }
     ],
     "name": "zz_mt_child",
@@ -2807,7 +2813,8 @@
       "predicate": null,
       "prefix_lengths": [],
       "skipped": false,
-      "unique": false
+      "unique": false,
+      "validated": true
      },
      {
       "columns": [
@@ -2822,7 +2829,8 @@
       "predicate": null,
       "prefix_lengths": [],
       "skipped": false,
-      "unique": false
+      "unique": false,
+      "validated": true
      },
      {
       "columns": [
@@ -2838,7 +2846,8 @@
        10
       ],
       "skipped": false,
-      "unique": false
+      "unique": false,
+      "validated": true
      },
      {
       "columns": [
@@ -2852,7 +2861,8 @@
       "predicate": null,
       "prefix_lengths": [],
       "skipped": false,
-      "unique": true
+      "unique": true,
+      "validated": true
      }
     ],
     "name": "zz_mt_types",

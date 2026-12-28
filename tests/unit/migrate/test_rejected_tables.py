@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from util_bbdd.metadata.model import CheckMeta
+from util_bbdd.metadata.model import CheckMeta, IndexMeta, UniqueMeta
 from util_bbdd.migrate import MigrationPlan, MigrationPlanner
 from util_bbdd.migrate._warning_texts import translate
 
@@ -154,6 +154,34 @@ def test_a_postgresql_check_that_is_not_validated_is_translated(ending: str) -> 
 def test_the_current_moment_does_not_depend_on_the_oracle_session(data_type: str, default: str, expected: str) -> None:
     column = replace(col("t", "a", 1, data_type), default=default)
     assert f"DEFAULT {expected}" in _plan("mariadb", "oracle", table("t"), column).emit_ddl()
+
+
+# ── UNIQUE de Oracle sobre un índice no único ───────────────────────────────────
+
+
+@pytest.mark.parametrize("target", ["postgresql", "mysql", "mariadb", "sqlserver"])
+@pytest.mark.parametrize(
+    ("index", "unique", "expected"),
+    [
+        (("A",), {}, ["UQ_T"]),  # DEFERRABLE
+        (("A",), {"validated": False}, ["UQ_T"]),
+        (("A",), {"disabled": True, "validated": False}, []),  # tampoco se comprueba en el origen
+        (("A", "B"), {}, ["UQ_T_UQ"]),  # aprovecha un índice con más columnas
+        (None, {}, ["UQ_T"]),
+    ],
+)
+def test_an_oracle_unique_on_a_plain_index_stays_unique(
+    target: str, index: tuple[str, ...] | None, unique: dict[str, bool], expected: list[str]
+) -> None:
+    objects = [table("T"), *(col("T", name, i, "NUMBER(5)", "NUMBER") for i, name in enumerate("AB", 1))]
+    if index:
+        objects.append(IndexMeta("T", "UQ_T", index, unique=False))
+    plan = _plan("oracle", target, *objects, UniqueMeta("T", "UQ_T", ("A",), **unique))
+    found = [i for i in plan.tables[0].indexes if i.unique]
+    assert [(i.original_name, i.columns) for i in found] == [(name, ["A"]) for name in expected]
+    assert len(re.findall(r"\bUNIQUE\b", plan.emit_ddl())) == len(expected)
+    warned = [w.proposals for w in _codes(plan, "CONSTRAINT_DISABLED_IN_SOURCE")]
+    assert warned == ([("UNIQUE UQ_T",)] if unique == {"validated": False} else [])
 
 
 # ── nombre de CHECK en Oracle ───────────────────────────────────────────────────

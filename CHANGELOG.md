@@ -27,9 +27,9 @@ menores. Sin cambios incompatibles en la API; estos comportamientos cambian:
   tabla que ya no existe. También se avisa en el log. No se borran: revísalos antes de publicar la carpeta.
 - `GraphvizRelationshipGraphExt.RENDER_TIMEOUT_SECONDS`.
 - `migrate`, aviso `AUTO_INCREMENT_LOST`: columnas autoincrementales que pasan a columnas normales.
-- `migrate`, aviso `CONSTRAINT_DISABLED_IN_SOURCE`: `CHECK`, claves foráneas y, en Oracle, claves primarias que el origen tiene desactivadas o sin
-  validar (`NOT ENFORCED`, `NOT VALID`, `WITH NOCHECK`, `NOVALIDATE`). Se siguen creando activas.
-- `CheckMeta`, `ForeignKeyMeta` y `PrimaryKeyMeta`: campos `disabled` (la restricción está desactivada en el origen) y `validated` (`False`: el
+- `migrate`, aviso `CONSTRAINT_DISABLED_IN_SOURCE`: `CHECK`, claves foráneas y, en Oracle, claves primarias y únicas que el origen tiene
+  desactivadas o sin validar (`NOT ENFORCED`, `NOT VALID`, `WITH NOCHECK`, `NOVALIDATE`). Se siguen creando activas.
+- `CheckMeta`, `ForeignKeyMeta`, `PrimaryKeyMeta` y `UniqueMeta`: campos `disabled` (la restricción está desactivada en el origen) y `validated` (`False`: el
   motor no ha comprobado las filas que ya había).
 
 ### Fixed
@@ -87,6 +87,8 @@ menores. Sin cambios incompatibles en la API; estos comportamientos cambian:
   columna `TIME` o de texto.
 - `migrate` hacia Oracle: la fecha actual como valor por defecto de una columna de texto se guardaba con el formato de la sesión. Ahora se
   guarda como `2026-12-28 13:45:00`.
+- `migrate` desde Oracle: una `UNIQUE` diferible (`DEFERRABLE`), sin validar o apoyada en un índice que no es único se creaba como un índice
+  normal, sin aviso, y el destino admitía duplicados.
 - `migrate` desde PostgreSQL: una `CHECK` creada con `NOT VALID` no se migraba, aunque se pudiera traducir.
 - `migrate` hacia Oracle: los nombres largos de `CHECK` no se acortaban.
 - `migrate` hacia Oracle y SQL Server: los `ENUM` y `SET` con valores de más de 255 caracteres no cabían en la columna.

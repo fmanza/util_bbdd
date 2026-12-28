@@ -530,8 +530,10 @@
    "columns": [
     "code"
    ],
+   "disabled": false,
    "name": "sqlite_autoindex_zz_gold_parent_1",
-   "table": "zz_gold_parent"
+   "table": "zz_gold_parent",
+   "validated": true
   }
  ],
  "views": [

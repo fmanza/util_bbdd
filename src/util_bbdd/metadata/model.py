@@ -161,6 +161,9 @@ class UniqueMeta:
     table: str
     name: str
     columns: tuple[str, ...]
+    #: Como en :class:`PrimaryKeyMeta`: solo Oracle (11.2.0).
+    disabled: bool = False
+    validated: bool = True
 
 
 @dataclass(frozen=True, slots=True)

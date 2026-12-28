@@ -122,7 +122,8 @@ def test_disabled_and_not_validated_keys_are_marked() -> None:
     fks = [(f"C{i}", "FK", "A", "S", "P", "X", None, 1, *state) for i, state in enumerate(states)]
     assert [(k.disabled, k.validated) for k in ORA.parse(Kind.FOREIGN_KEYS, fks, "S")] == expected
     pks = [(f"C{i}", "PK", "A", 1, *state) for i, state in enumerate(states)]
-    assert [(k.disabled, k.validated) for k in ORA.parse(Kind.PRIMARY_KEYS, pks, "S")] == expected
+    for kind in (Kind.PRIMARY_KEYS, Kind.UNIQUES):
+        assert [(k.disabled, k.validated) for k in ORA.parse(kind, pks, "S")] == expected
 
 
 def test_function_based_index_uses_the_expression() -> None:

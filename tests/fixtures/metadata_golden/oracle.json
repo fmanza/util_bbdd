@@ -152,7 +152,8 @@
       "predicate": null,
       "prefix_lengths": [],
       "skipped": false,
-      "unique": false
+      "unique": false,
+      "validated": true
      },
      {
       "columns": [
@@ -166,7 +167,8 @@
       "predicate": null,
       "prefix_lengths": [],
       "skipped": false,
-      "unique": true
+      "unique": true,
+      "validated": true
      }
     ],
     "name": "ZZ_GOLD_CHILD",
@@ -286,7 +288,8 @@
       "predicate": null,
       "prefix_lengths": [],
       "skipped": false,
-      "unique": true
+      "unique": true,
+      "validated": true
      }
     ],
     "name": "ZZ_GOLD_COMPOSITE",
@@ -377,7 +380,8 @@
       "predicate": null,
       "prefix_lengths": [],
       "skipped": false,
-      "unique": true
+      "unique": true,
+      "validated": true
      }
     ],
     "name": "ZZ_GOLD_IDENTITY",
@@ -554,7 +558,8 @@
       "predicate": null,
       "prefix_lengths": [],
       "skipped": false,
-      "unique": true
+      "unique": true,
+      "validated": true
      },
      {
       "columns": [
@@ -568,7 +573,8 @@
       "predicate": null,
       "prefix_lengths": [],
       "skipped": false,
-      "unique": true
+      "unique": true,
+      "validated": true
      }
     ],
     "name": "ZZ_GOLD_PARENT",
@@ -708,7 +714,8 @@
       "predicate": null,
       "prefix_lengths": [],
       "skipped": false,
-      "unique": true
+      "unique": true,
+      "validated": true
      }
     ],
     "name": "ZZ_GOLD_REF_COMPOSITE",
@@ -1193,8 +1200,10 @@
       "columns": [
        "CODE"
       ],
+      "disabled": false,
       "name": "UK_ZZ_GOLD_PARENT_CODE",
-      "table": "ZZ_GOLD_PARENT"
+      "table": "ZZ_GOLD_PARENT",
+      "validated": true
      }
     ]
    },

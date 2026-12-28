@@ -246,3 +246,31 @@ def test_the_current_moment_in_an_oracle_text(pair: tuple[str, str]) -> None:  #
     assert abs(dt.datetime.strptime(a, "%Y-%m-%d %H:%M:%S") - now) < dt.timedelta(minutes=1)
     assert a[:10] == b
     assert abs(dt.datetime.strptime(c, "%Y-%m-%d %H:%M:%S") - now) < dt.timedelta(minutes=1)
+
+
+@pytest.mark.parametrize(
+    "pair", [("oracle", t) for t in ("postgresql", "mysql", "mariadb", "sqlserver")], indirect=True
+)
+def test_oracle_uniques_on_a_plain_index(pair: tuple[str, str]) -> None:  # noqa: F811
+    """``DEFERRABLE``, ``NOVALIDATE`` y la que aprovecha un índice con más columnas; una FK apunta a la primera."""
+    source, target = pair
+    plan = _migrate(
+        source,
+        target,
+        [
+            "CREATE TABLE zzvw_u (id NUMBER(5) PRIMARY KEY, a NUMBER(5) CONSTRAINT zzvw_ua UNIQUE DEFERRABLE, "
+            "b NUMBER(5), c NUMBER(5), d NUMBER(5))",
+            "CREATE INDEX zzvw_ub ON zzvw_u (b)",
+            "ALTER TABLE zzvw_u ADD CONSTRAINT zzvw_ub UNIQUE (b) USING INDEX zzvw_ub ENABLE NOVALIDATE",
+            "CREATE INDEX zzvw_uc ON zzvw_u (c, d)",
+            "ALTER TABLE zzvw_u ADD CONSTRAINT zzvw_uc UNIQUE (c) USING INDEX zzvw_uc",
+            "CREATE TABLE zzvw_uh (id NUMBER(5) PRIMARY KEY, a NUMBER(5) REFERENCES zzvw_u (a))",
+        ],
+    )
+    assert _warned(plan, "CONSTRAINT_DISABLED_IN_SOURCE") == [("UNIQUE ZZVW_UB",)]
+    name = '"ZZVW_U"' if target == "postgresql" else "ZZVW_U"
+    columns = '("A", "B", "C", "D")' if target == "postgresql" else "(A, B, C, D)"
+    insert = f"INSERT INTO {name} {columns} VALUES "
+    for repeated in ("(1, 6, 7, 8)", "(5, 2, 7, 8)", "(5, 6, 3, 8)"):
+        with pytest.raises(Exception, match="(?i)duplicate"):
+            _query(target, "SELECT 1", f"{insert}(1, 2, 3, 4)", insert + repeated)

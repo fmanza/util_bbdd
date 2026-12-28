@@ -26,6 +26,7 @@ from ...metadata.model import (
     Kind,
     RoutineMeta,
     SchemaSnapshot,
+    UniqueMeta,
     ViewMeta,
 )
 from ..ir.models import (
@@ -104,6 +105,7 @@ class SnapshotSchemaExtractor:
     #: Precisión fraccionaria de los tipos de fecha y hora sin ``(n)`` en el catálogo (por ``base_type`` en
     #: minúsculas; el resto, 0). 6.0.0.
     _FSP_DEFAULTS: ClassVar[dict[str, int]] = {}
+    _TABLE_KINDS: ClassVar[frozenset[Kind]] = TABLE_KINDS
     #: ``base_type`` (minúsculas) que contienen «date»/«time» pero no son de fecha y hora (``timestamp`` de SQL Server).
     _NOT_TEMPORAL: ClassVar[frozenset[str]] = frozenset()
 
@@ -124,7 +126,7 @@ class SnapshotSchemaExtractor:
     # ── tablas ───────────────────────────────────────────────────────────────
     def extract(self, schema: str) -> list[CanonicalTable]:
         """Extrae todas las tablas del schema como IR canónico (columnas, PK, FK e índices)."""
-        snapshot = self._snapshot(schema, TABLE_KINDS)
+        snapshot = self._snapshot(schema, self._TABLE_KINDS)
         tables: list[CanonicalTable] = []
         for table in snapshot.tables():
             pk = snapshot.primary_key(table.name)
@@ -137,6 +139,8 @@ class SnapshotSchemaExtractor:
             self._identity_options(columns, snapshot.identity(table.name))
             warnings: list[MigrationWarning] = []
             indexes = self._indexes(table.name, snapshot.indexes(table.name), columns, warnings)
+            if Kind.UNIQUES in self._TABLE_KINDS:
+                self._keep_uniques(indexes, snapshot.uniques(table.name))
             tables.append(
                 CanonicalTable(
                     name=table.name,
@@ -269,6 +273,9 @@ class SnapshotSchemaExtractor:
                 )
             )
         return result
+
+    def _keep_uniques(self, indexes: list[CanonicalIndex], uniques: tuple[UniqueMeta, ...]) -> None:
+        """Restricciones ``UNIQUE`` que no mantiene un índice único; solo las hay en Oracle."""
 
     @staticmethod
     def _index_column(column: str) -> str:

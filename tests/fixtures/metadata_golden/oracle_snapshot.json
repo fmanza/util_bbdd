@@ -607,8 +607,10 @@
    "columns": [
     "CODE"
    ],
+   "disabled": false,
    "name": "UK_ZZ_GOLD_PARENT_CODE",
-   "table": "ZZ_GOLD_PARENT"
+   "table": "ZZ_GOLD_PARENT",
+   "validated": true
   }
  ],
  "views": [

@@ -672,7 +672,7 @@ Cada aviso (`MigrationWarning`) indica **qué** es con `category` y, cuando trat
 | `VIEW_COMMENT_UNSUPPORTED` | `COMMENT` | Comentario de vista que MySQL/MariaDB no guardan |
 | `TABLE_NO_COLUMNS` | `TABLE` | Tabla sin columnas activas (`ERROR`) |
 | `CHECK_SKIPPED` | `TABLE` | `CHECK` sin traducción, que no se crean |
-| `CONSTRAINT_DISABLED_IN_SOURCE` | `TABLE` | `CHECK`, claves foráneas y, en Oracle, claves primarias que el origen tiene desactivadas o sin validar: `NOT ENFORCED` en MySQL, `NOT VALID` en PostgreSQL, `NOCHECK` en SQL Server, `DISABLE` o `NOVALIDATE` en Oracle. Se crean activas y la carga falla con los datos que no las cumplen. Una `UNIQUE` desactivada en Oracle no se crea (11.2.0) |
+| `CONSTRAINT_DISABLED_IN_SOURCE` | `TABLE` | `CHECK`, claves foráneas y, en Oracle, claves primarias y únicas que el origen tiene desactivadas o sin validar: `NOT ENFORCED` en MySQL, `NOT VALID` en PostgreSQL, `NOCHECK` en SQL Server, `DISABLE` o `NOVALIDATE` en Oracle. Se crean activas y la carga falla con los datos que no las cumplen. Una `UNIQUE` desactivada en Oracle no se crea. Una diferible (`DEFERRABLE`) se crea única, pero el destino la comprueba en cada sentencia (11.2.0) |
 | `GENERATED_COLUMN_FLATTENED` | `TABLE` | Columnas calculadas que pasan a columnas normales |
 | `COLLATION_LOST` | `TABLE` | Columnas con intercalación propia, que toman la del destino |
 | `IDENTITY_SEED_LOST` | `AUTO_INCREMENT` | Inicio menor que 1 o incremento distinto de 1 hacia MySQL/MariaDB |

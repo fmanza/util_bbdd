@@ -152,7 +152,8 @@
       "predicate": null,
       "prefix_lengths": [],
       "skipped": false,
-      "unique": false
+      "unique": false,
+      "validated": true
      }
     ],
     "name": "zz_gold_child",
@@ -509,7 +510,8 @@
       "predicate": null,
       "prefix_lengths": [],
       "skipped": false,
-      "unique": true
+      "unique": true,
+      "validated": true
      }
     ],
     "name": "zz_gold_parent",
@@ -1119,8 +1121,10 @@
       "columns": [
        "code"
       ],
+      "disabled": false,
       "name": "uk_zz_gold_parent_code",
-      "table": "zz_gold_parent"
+      "table": "zz_gold_parent",
+      "validated": true
      }
     ]
    },

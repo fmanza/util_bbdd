@@ -92,7 +92,8 @@ _SQL: dict[Kind, tuple[str, str | None]] = {
         _CON_TABLE_NAME,
     ),
     Kind.UNIQUES: (
-        "SELECT con.table_name, con.constraint_name, cc.column_name, cc.position FROM all_constraints con "
+        "SELECT con.table_name, con.constraint_name, cc.column_name, cc.position, con.status, con.validated "
+        "FROM all_constraints con "
         "JOIN all_cons_columns cc ON cc.owner = con.owner AND cc.constraint_name = con.constraint_name "
         "AND cc.table_name = con.table_name "
         "WHERE con.owner = :schema AND con.constraint_type = 'U' AND con.table_name NOT LIKE 'BIN$%'{filter} "
@@ -356,7 +357,10 @@ class OracleCatalog(SchemaObjectsParser):
 
     @staticmethod
     def _parse_uniques(rows: Sequence[Sequence[Any]], schema: str) -> list[UniqueMeta]:
-        return [UniqueMeta(t, n, tuple(str(r[2]) for r in g)) for (t, n), g in _grouped(rows).items()]
+        return [
+            UniqueMeta(t, n, tuple(str(r[2]) for r in g), *_state(g[0][4], g[0][5]))
+            for (t, n), g in _grouped(rows).items()
+        ]
 
     @staticmethod
     def _parse_checks(rows: Sequence[Sequence[Any]], schema: str) -> list[CheckMeta]:

@@ -172,6 +172,7 @@ def _column_losses(raw: CanonicalTable, table: CanonicalTable, source: str, targ
         "TABLE",
         [
             *(["PRIMARY KEY"] if raw.primary_key_disabled or not raw.primary_key_validated else []),
+            *(f"UNIQUE {i.original_name}" for i in raw.indexes if not i.validated),
             *(f"CHECK {c.name}" for c in table.checks if _unchecked(c) and c.target_expression is not None),
             *(f"FK {fk.original_name}" for fk in table.foreign_keys if _unchecked(fk)),
         ],
