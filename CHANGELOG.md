@@ -27,8 +27,10 @@ menores. Sin cambios incompatibles en la API; estos comportamientos cambian:
   tabla que ya no existe. También se avisa en el log. No se borran: revísalos antes de publicar la carpeta.
 - `GraphvizRelationshipGraphExt.RENDER_TIMEOUT_SECONDS`.
 - `migrate`, aviso `AUTO_INCREMENT_LOST`: columnas autoincrementales que pasan a columnas normales.
-- `migrate`, aviso `CONSTRAINT_DISABLED_IN_SOURCE`: `CHECK` y claves foráneas desactivadas en SQL Server u Oracle. Se siguen creando activas.
-- `CheckMeta.disabled` y `ForeignKeyMeta.disabled`: la restricción está desactivada en el origen (SQL Server y Oracle).
+- `migrate`, aviso `CONSTRAINT_DISABLED_IN_SOURCE`: `CHECK`, claves foráneas y, en Oracle, claves primarias que el origen tiene desactivadas o sin
+  validar (`NOT ENFORCED`, `NOT VALID`, `WITH NOCHECK`, `NOVALIDATE`). Se siguen creando activas.
+- `CheckMeta`, `ForeignKeyMeta` y `PrimaryKeyMeta`: campos `disabled` (la restricción está desactivada en el origen) y `validated` (`False`: el
+  motor no ha comprobado las filas que ya había).
 
 ### Fixed
 
@@ -57,6 +59,9 @@ menores. Sin cambios incompatibles en la API; estos comportamientos cambian:
   reintenta en la siguiente llamada. El DDL parcial escribía las expresiones de `DEFAULT` como si fueran texto.
 - `metadata`, MySQL: un índice único sobre una expresión salía como una restricción de la columna «None», y un valor por defecto con comillas
   las perdía.
+- `metadata`, PostgreSQL y SQL Server: el DDL de una tabla con una clave foránea a sí misma sobre un índice único no se podía ejecutar, porque la
+  clave iba antes que el índice.
+- `metadata`, MySQL: el DDL parcial cambiaba los valores por defecto que llevan una barra invertida.
 - `metadata`, MariaDB: el `ON UPDATE` de una columna `INVISIBLE` llevaba una coma de más.
 - `metadata`, SQLite: una base adjunta mostraba los triggers de la principal, y un índice se tomaba por único si su nombre contenía «unique».
 - `metadata`, `catalog_charset_mode="convert"`: un fallo de la consulta quedaba oculto por un `AssertionError`.
@@ -80,6 +85,9 @@ menores. Sin cambios incompatibles en la API; estos comportamientos cambian:
   a medias. Se omiten, con un aviso `FK_ON_DELETE_IGNORED` o `FK_ON_UPDATE_IGNORED` que nombra las tablas.
 - `migrate` hacia MySQL: el servidor rechazaba la hora actual como valor por defecto de una columna `TIME`, y la fecha y hora actuales en una
   columna `TIME` o de texto.
+- `migrate` hacia Oracle: la fecha actual como valor por defecto de una columna de texto se guardaba con el formato de la sesión. Ahora se
+  guarda como `2026-12-28 13:45:00`.
+- `migrate` desde PostgreSQL: una `CHECK` creada con `NOT VALID` no se migraba, aunque se pudiera traducir.
 - `migrate` hacia Oracle: los nombres largos de `CHECK` no se acortaban.
 - `migrate` hacia Oracle y SQL Server: los `ENUM` y `SET` con valores de más de 255 caracteres no cabían en la columna.
 - `migrate` hacia Oracle: `TIME_RANGE_REDUCED` avisa también de los `TIME` con fracciones de segundo, porque las horas negativas o de 100 en
