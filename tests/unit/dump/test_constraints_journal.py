@@ -119,9 +119,10 @@ def test_oracle_journal_lists_each_constraint(tmp_path: Path) -> None:
     executed.clear()
     results = restore_constraints(_engine("oracle", executed), str(journal))
 
+    # Al revés que al desactivar: una UNIQUE tiene que estar activa antes que las FK que la usan (11.2.0)
     assert executed == [
-        "ALTER TABLE padre ENABLE VALIDATE CONSTRAINT fk_padre",
         "ALTER TABLE padre ENABLE VALIDATE CONSTRAINT ck_padre",
+        "ALTER TABLE padre ENABLE VALIDATE CONSTRAINT fk_padre",
     ]
     assert [(r.constraint_name, r.status) for r in results] == [("fk_padre", "enabled"), ("ck_padre", "enabled")]
     assert not journal.exists()

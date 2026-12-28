@@ -10,7 +10,7 @@ import re
 
 from typing import Any
 
-from sqlalchemy import Inspector, literal, select, text
+from sqlalchemy import Inspector, literal, select
 from sqlalchemy.exc import SQLAlchemyError
 
 from ..connection.sqlite._foreign_keys import defer_foreign_keys, set_foreign_keys
@@ -19,7 +19,7 @@ from ..metadata.reflection import table_names
 from ._constraints import reactivate_sqlite_foreign_keys
 from ._fk_graph import FkEdges, cycle_groups, outside_children, referred_tables
 from ._models import DumpConfig
-from ._sql_utils import error_message, quote_table
+from ._sql_utils import error_message, plain_text, quote_table
 
 # Mismo logger que antes de separar este código de ``orchestrator``: los registros no cambian de nombre.
 _log = logging.getLogger("util_bbdd.dump.orchestrator")
@@ -121,7 +121,7 @@ class TargetCleaner:
     def _has_rows(conn: Any, quoted: str) -> bool:
         """Si la tabla tiene filas; ``True`` si no se puede leer."""
         try:
-            return conn.execute(select(literal(1)).select_from(text(quoted)).limit(1)).first() is not None
+            return conn.execute(select(literal(1)).select_from(plain_text(quoted)).limit(1)).first() is not None
         except SQLAlchemyError:
             return True
         finally:
@@ -266,7 +266,7 @@ class TargetCleaner:
                 defer_foreign_keys(raw)
             for table in group:
                 conn.execute(
-                    text(f"DELETE FROM {quote_table(table, self._cfg.target_schema, self._cfg.target_engine)}")
+                    plain_text(f"DELETE FROM {quote_table(table, self._cfg.target_schema, self._cfg.target_engine)}")
                 )
             if restricted and self._orphans(conn, others) != orphans:
                 return False
@@ -296,7 +296,7 @@ class TargetCleaner:
         target = self._cfg.target_engine
         quoted = ", ".join(quote_table(t, self._cfg.target_schema, target) for t in tables)
         try:
-            conn.execute(text(f"TRUNCATE TABLE {quoted}"))
+            conn.execute(plain_text(f"TRUNCATE TABLE {quoted}"))
             conn.commit()
             _log.debug("Limpiadas %d tablas con un único TRUNCATE.", len(tables))
             return True
@@ -320,7 +320,7 @@ class TargetCleaner:
             return
         sql = f"DELETE FROM {quoted}" if use_delete else f"TRUNCATE TABLE {quoted}"
         try:
-            conn.execute(text(sql))
+            conn.execute(plain_text(sql))
             conn.commit()
             _log.debug("Limpiada tabla '%s' (%s).", table, "DELETE" if use_delete else "TRUNCATE")
         except SQLAlchemyError as exc:
@@ -344,7 +344,7 @@ class TargetCleaner:
             self._not_emptied(conn, table, quoted, reason)
             return
         try:
-            conn.execute(text(f"DELETE FROM {quoted}"))
+            conn.execute(plain_text(f"DELETE FROM {quoted}"))
             conn.commit()
             _log.debug("Limpiada tabla '%s' (DELETE fallback).", table)
         except SQLAlchemyError as exc:

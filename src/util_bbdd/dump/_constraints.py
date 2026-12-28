@@ -31,6 +31,7 @@ from ..bulk._support.dialect import (
     disable_table_integrity_sql,
     integrity_restore_sql,
     integrity_states,
+    pending_constraints,
 )
 from ..bulk._support.fk_orphans import orphan_check_sql
 from ..connection.sqlite._foreign_keys import foreign_keys_enforced, set_foreign_keys
@@ -38,7 +39,7 @@ from ..metadata import facts
 from ..metadata.model import Kind, SchemaSnapshot
 from ..metadata.source import CatalogSource
 from ._models import ConstraintResult
-from ._sql_utils import error_message, quote_identifier, quote_table
+from ._sql_utils import error_message, plain_text, quote_identifier, quote_table
 
 _SUPPORTED_DIALECTS = frozenset({"mssql", "mariadb", "mysql", "oracle", "postgresql", "sqlite"})
 #: Motores en los que lo desactivado sobrevive al proceso (catálogo) y que, por tanto, llevan diario.
@@ -351,7 +352,7 @@ class ConstraintManager:
         """Devuelve la integridad de ``table`` a como estaba antes del volcado."""
         states = self._previous.get(table, [])
         for sql in integrity_restore_sql(conn, self._engine.dialect, self._table(table), states):
-            conn.execute(text(sql))
+            conn.execute(plain_text(sql))
 
     def _unvalidated_before(self, table: str) -> list[ConstraintResult]:
         """Constraints que ya estaban sin validar: siguen así y no cuentan como fallo."""
@@ -548,7 +549,7 @@ class ConstraintManager:
         self._write_journal(tables=tables)
         with self._engine.begin() as conn:
             for table in tables:
-                conn.execute(text(disable_table_integrity_sql("mssql", self._qt(table))))
+                conn.execute(plain_text(disable_table_integrity_sql("mssql", self._qt(table))))
 
     def _enable_sqlserver(self) -> list[ConstraintResult]:
         results: list[ConstraintResult] = []
@@ -567,17 +568,37 @@ class ConstraintManager:
                     )
                     results.extend(self._unvalidated_before(table))
                 except SQLAlchemyError as exc:
-                    conn.rollback()
-                    results.append(
-                        ConstraintResult(
-                            table_name=table,
-                            constraint_name="ALL",
-                            dialect=self._dialect,
-                            status="failed",
-                            error_msg=error_message(exc),
-                        ),
-                    )
+                    self._rollback_quietly(conn)
+                    results.extend(self._enable_one_by_one(conn, table, error_message(exc)))
         return results
+
+    def _enable_one_by_one(self, conn: Any, table: str, error: str) -> list[ConstraintResult]:
+        """SQL Server: activa por separado las constraints de ``table`` cuando ha fallado activarlas juntas (11.2.0).
+
+        Una fila que incumple una sola las dejaba todas desactivadas. Si no se puede leer cuáles son, el fallo es de ``ALL``.
+        """
+        failed_all = [ConstraintResult(table, "ALL", self._dialect, "failed", error)]
+        try:
+            pending = pending_constraints(conn, self._engine.dialect, self._table(table), self._previous.get(table, []))
+        except SQLAlchemyError as exc:
+            self._rollback_quietly(conn)
+            self.logger.warning("'%s': no se pudo leer qué constraints siguen desactivadas: %s", table, exc)
+            return failed_all
+        results: list[ConstraintResult] = []
+        for name, sql in pending:
+            try:
+                conn.execute(plain_text(sql))
+                conn.commit()
+            except SQLAlchemyError as exc:
+                self._rollback_quietly(conn)
+                results.append(ConstraintResult(table, name, self._dialect, "failed", error_message(exc)))
+            else:
+                results.append(ConstraintResult(table, name, self._dialect, "enabled"))
+        if not results:
+            return failed_all
+        unvalidated = self._unvalidated_before(table)
+        names = {r.constraint_name for r in unvalidated}
+        return [r for r in results if r.status == "failed" or r.constraint_name not in names] + unvalidated
 
     # ------------------------------------------------------------------
     # PostgreSQL  (DISABLE TRIGGER ALL — catalog-level, requiere OWNER)
@@ -592,7 +613,7 @@ class ConstraintManager:
         with self._engine.connect() as conn:
             for table in tables:
                 try:
-                    conn.execute(text(disable_table_integrity_sql("postgresql", self._qt(table))))
+                    conn.execute(plain_text(disable_table_integrity_sql("postgresql", self._qt(table))))
                     conn.commit()
                     self._disabled_pg.append(table)
                 except SQLAlchemyError as exc:
@@ -655,7 +676,7 @@ class ConstraintManager:
             try:
                 conn.execute(text("SAVEPOINT sp_validate"))
                 conn.execute(
-                    text(f"ALTER TABLE {self._qt(table)} VALIDATE CONSTRAINT {self._qi(fk_name)}"),
+                    plain_text(f"ALTER TABLE {self._qt(table)} VALIDATE CONSTRAINT {self._qi(fk_name)}"),
                 )
                 orphan_msg = self._find_fk_orphan_pg(conn, table, fk_name)
                 conn.execute(text("RELEASE SAVEPOINT sp_validate"))
@@ -705,7 +726,7 @@ class ConstraintManager:
         not_null = " AND ".join(f"c.{col} IS NOT NULL" for col in child_cols)
         match = " AND ".join(f"p.{pcol} = c.{ccol}" for ccol, pcol in zip(child_cols, parent_cols, strict=True))
         orphan = conn.execute(
-            text(
+            plain_text(
                 f"SELECT 1 FROM {self._qt(table)} c WHERE {not_null} "
                 f"AND NOT EXISTS (SELECT 1 FROM {parent} p WHERE {match}) LIMIT 1"
             )
@@ -746,7 +767,7 @@ class ConstraintManager:
         with self._engine.connect() as conn:
             for table, name in planned:
                 try:
-                    conn.execute(text(f"ALTER TABLE {self._qt(table)} DISABLE CONSTRAINT {self._qi(name)}"))
+                    conn.execute(plain_text(f"ALTER TABLE {self._qt(table)} DISABLE CONSTRAINT {self._qi(name)}"))
                     self._disabled.append((table, name))
                 except SQLAlchemyError as exc:
                     self.logger.warning("No se pudo deshabilitar '%s.%s': %s", table, name, exc)
@@ -782,12 +803,16 @@ class ConstraintManager:
     def _enable_oracle(self) -> list[ConstraintResult]:
         results: list[ConstraintResult] = []
         with self._engine.connect() as conn:
-            for table, constraint_name in self._disabled:
+            # Al revés que al desactivar: una UNIQUE solo se pudo desactivar después de las FK que la usan, y esas no se
+            # pueden reactivar antes que ella (11.2.0). Vale también para los diarios de versiones anteriores.
+            for table, constraint_name in reversed(self._disabled):
                 unvalidated = (constraint_name, "N") in self._previous.get(table, [])
                 mode = "NOVALIDATE" if unvalidated else "VALIDATE"
                 try:
                     conn.execute(
-                        text(f"ALTER TABLE {self._qt(table)} ENABLE {mode} CONSTRAINT {self._qi(constraint_name)}"),
+                        plain_text(
+                            f"ALTER TABLE {self._qt(table)} ENABLE {mode} CONSTRAINT {self._qi(constraint_name)}"
+                        ),
                     )
                     conn.commit()
                     if unvalidated:
@@ -814,6 +839,7 @@ class ConstraintManager:
                             error_msg=error_message(exc),
                         ),
                     )
+        results.reverse()
         return results
 
     def _validate_fks_mariadb(self) -> list[ConstraintResult]:
@@ -839,7 +865,7 @@ class ConstraintManager:
                         continue
                     name = fk.name or "?"
                     try:
-                        orphan = conn.execute(text(sql)).first()
+                        orphan = conn.execute(plain_text(sql)).first()
                     except SQLAlchemyError as exc:
                         results.append(
                             ConstraintResult(table, name, self._dialect, "unverified", self._orphan_check_error(exc))

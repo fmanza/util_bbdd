@@ -198,7 +198,8 @@ entrega en un formato que el destino acepte: `money` de PostgreSQL (`::numeric`)
 bits; desde 9.3.0 también `BIT(1)`), `INTERVAL YEAR TO MONTH` de Oracle (`'1 years 2 months'`), `XMLTYPE` de Oracle
 (`XMLSERIALIZE`) y `sql_variant` de SQL Server (texto según el tipo de cada valor, sin perder precisión desde 9.6.0).
 Antes esas tablas fallaban. Desde 9.6.0 también `json`/`jsonb` (texto: Python perdía dígitos) e `interval` de PostgreSQL
-hacia `INTERVAL` o texto (por partes: `timedelta` no tiene meses; en texto, `P1M2DT3H0M0S`). Una tabla con valores que
+hacia `INTERVAL` o texto (por partes: `timedelta` no tiene meses; en texto, `P1M2DT3H0M0S`). Un `TIME` de MySQL o MariaDB hacia texto queda
+como lo escribe el servidor, `01:30:00` (11.2.0; antes, `P0DT1H30M0S`). Una tabla con valores que
 convertir no usa `server_side_copy`; si la proyección solo evita que Python altere el valor y el tipo es el mismo, sí.
 
 Desde 10.6.0, una columna `DOMAIN` de PostgreSQL se lee como su tipo base. Antes, un `DOMAIN` sobre `interval` guardaba
@@ -325,6 +326,10 @@ diario.
 - En PostgreSQL, si no se pueden leer las FK para validarlas, los triggers quedan activos, cada tabla sale como
   `unverified` en `constraint_results` y el diario se conserva para repetir la validación (11.1.0). Hasta que se restaure o se
   borre, otro `run()` con ese `output_dir` no empieza.
+- Oracle: las constraints se reactivan en el orden contrario al que se desactivaron, para que una `UNIQUE` lo esté antes que las
+  claves foráneas que la usan; también con diarios de versiones anteriores (11.2.0).
+- SQL Server: si una tabla tiene una constraint que los datos incumplen, las demás se reactivan una a una. `constraint_results`
+  lleva entonces una fila por constraint, en lugar de una con `ALL` (11.2.0).
 - El diario anota el servidor y la base de datos (11.1.0). Con un engine de otra base, `restore_constraints` lanza
   `InvalidArgumentError` (`DUMP_JOURNAL_DATABASE_MISMATCH`) y no cambia nada: antes no encontraba nada que reactivar, borraba
   el diario y la base del volcado se quedaba con las constraints desactivadas. Si es la misma base con otro nombre o en otro

@@ -10,7 +10,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from sqlalchemy import Inspector, text
+from sqlalchemy import Inspector
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.sql import sqltypes
 
@@ -29,7 +29,7 @@ from ._fk_graph import FkEdges, outside_children, referred_tables
 from ._models import DumpConfig, DumpPlan, DumpPlanTable, DumpPlanWarning
 from ._read_plans import build_read_plans, source_raw_types
 from ._source_snapshot import snapshot_mode
-from ._sql_utils import quote_identifier, quote_table
+from ._sql_utils import plain_text, quote_identifier, quote_table
 from ._value_policies import is_unsupported, type_warnings
 
 
@@ -318,7 +318,7 @@ class PlanBuilder:
         sql = f"SELECT MAX({fn}({quoted})) FROM {quote_table(src_table, cfg.source_schema, cfg.source_engine)}"
         try:
             with cfg.source_engine.connect() as conn:
-                longest = conn.execute(text(sql)).scalar()
+                longest = conn.execute(plain_text(sql)).scalar()
         except SQLAlchemyError:
             return False
         return longest is None or int(longest) <= int(length)
