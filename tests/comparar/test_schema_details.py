@@ -473,3 +473,13 @@ def test_every_not_compared_code_has_text() -> None:
 
 def test_new_fields_survive_json() -> None:
     assert SchemaDiff.from_dict(REPORT.to_dict()) == REPORT
+
+
+def test_a_foreign_key_that_changes_its_referenced_column_shows_it() -> None:
+    """Los informes mostraban ``cod → p`` en los dos lados (11.2.0)."""
+    sides = {"source_referred_table": "p", "target_referred_table": "p"}
+    changed = ForeignKeyDiff("f", "h", "modified", source_referred_columns="id", target_referred_columns="cod", **sides)
+    same = ForeignKeyDiff("f", "h", "modified", source_referred_columns="id", target_referred_columns="id", **sides)
+
+    assert (changed.source_reference, changed.target_reference) == ("p (id)", "p (cod)")
+    assert (same.source_reference, same.target_reference) == ("p", "p")

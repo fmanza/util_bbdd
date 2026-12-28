@@ -190,7 +190,7 @@ class SourceSchema:
         referred = fk["referred_table"]
         if fk.get("referred_schema") or not referred:
             return fk
-        columns = [self.names.columns(referred, c) for c in fk.get("referred_columns") or []]
+        columns = [self.names.column(referred, c) for c in fk.get("referred_columns") or []]
         return {**fk, "referred_table": self.names.table(referred), "referred_columns": columns}
 
     def fetch_source_indexes(self, table_name: str) -> list[ReflectedIndex]:

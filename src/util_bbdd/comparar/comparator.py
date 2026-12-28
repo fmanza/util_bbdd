@@ -24,6 +24,7 @@ from ..metadata.reflection import (
 )
 from ..metadata.visibility import schema_visibility
 from ..progress import CancellationToken, ProgressCallback, ProgressReporter
+from ._column_list import join_columns, split_columns
 from ._columns import column_definition, default_text, generated_text, is_unread, same_type, type_text, unqualify
 from ._constraints import column_checks, compare_checks, compare_primary_key_order
 from ._ddl import DdlNormalizer
@@ -35,7 +36,6 @@ from ._matching import (
     fk_structure,
     is_generated_fk_name,
     is_generated_index_name,
-    join_columns,
     match_by_structure,
     pair_by_name,
     routine_key,
@@ -846,6 +846,7 @@ class SchemaComparator:
             source_engine_specific=s.engine_specific,
             target_engine_specific=t.engine_specific,
             target_constraint=t.constraint,
+            source_constraint=s.constraint,
         )
 
     # ------------------------------------------------------------------
@@ -889,7 +890,7 @@ class SchemaComparator:
                 return False
             # El nombre que genera el motor cambia entre schemas: no se sabe cuál de las ocultas es
             added = diff.status == "added"
-            columns = (diff.source_columns if added else diff.target_columns).split(",")
+            columns = split_columns(diff.source_columns if added else diff.target_columns)
             own, other = (src_table, tgt_table) if added else (tgt_table, src_table)
             return self._is_generated_fk_name(_named_fk(diff.fk_name, columns), own) and any(
                 self._is_generated_fk_name(_named_fk(name), other) for name in (in_target if added else in_source)

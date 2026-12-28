@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any
 
 from util_bbdd._core.names import by_any_case, named
 
+from ._column_list import join_columns
 from ._columns import is_unread, unqualify
 from ._ddl import MYSQL_ENGINES, DdlNormalizer
 
@@ -39,7 +40,7 @@ class IndexInfo:
     """Un índice listo para comparar y para escribir.
 
     Attributes:
-        columns: Nombres de columna separados por comas; vacío en la parte que sea una expresión.
+        columns: Nombres de columna separados por comas (``_column_list``); vacío en la parte que sea una expresión.
         descending: Las de ``columns`` en orden descendente.
         definition: ``CREATE INDEX`` completo de un índice propio del motor; vacío si no se puede escribir.
         engine_specific: Tiene expresiones, predicado, ``INCLUDE``, prefijos o método propio.
@@ -103,7 +104,7 @@ def index_info(
     raw: list[str | None] = list(index.get("column_names") or [])
     if meta is None or (not meta.columns and not meta.definition):
         features = frozenset({"expression"}) if None in raw else frozenset[str]()
-        return IndexInfo(name, unique, _join(raw), engine_specific=bool(features), features=features,
+        return IndexInfo(name, unique, join_columns(raw), engine_specific=bool(features), features=features,
                          constraint=constraint)  # fmt: skip
     if not meta.columns:  # SQLite: solo la sentencia original
         return _from_statement(name, unique, raw, index, unqualify(meta.definition or "", schema, engine))
@@ -115,8 +116,8 @@ def index_info(
     info = IndexInfo(
         name,
         unique,
-        _join(keys),
-        _join([k if d else None for k, d in zip(keys, flags, strict=False)]),
+        join_columns(keys),
+        join_columns([k if d else None for k, d in zip(keys, flags, strict=False)]),
         engine_specific=bool(features),
         features=features,
         constraint=constraint,
@@ -126,10 +127,6 @@ def index_info(
     definition = _definition(info, meta, keys, table=table, engine=engine, schema=schema, quote=quote)
     predicate = unqualify(meta.predicate or "", schema, engine) if engine != "postgresql" else ""
     return replace(info, definition=definition, predicate=predicate, engine=engine)
-
-
-def _join(names: list[str | None]) -> str:
-    return ",".join(n for n in names if n)
 
 
 def _bare(part: str) -> str:
@@ -172,11 +169,11 @@ def _from_statement(
         features.add("predicate")
     if not features:
         descending = [c for c in raw if c and re.search(rf'\b{re.escape(c)}\b["`\]]?\s+DESC\b', statement, re.I)]
-        return IndexInfo(name, unique, _join(raw), ",".join(descending))
+        return IndexInfo(name, unique, join_columns(raw), join_columns(descending))
     return IndexInfo(
         name,
         unique,
-        _join(raw),
+        join_columns(raw),
         definition=statement,
         engine_specific=True,
         features=frozenset(features),
