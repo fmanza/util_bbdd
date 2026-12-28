@@ -166,7 +166,9 @@ Con `coerce_to_table=True` (por defecto) el tipo lo decide la tabla destino, no 
 | `"2024-01-02"`, `"2024-01-02T03:04:05.123456+02:00"` | `DATE`, `DATETIME`, `TIMESTAMP` | la fecha |
 | `"1,5"`, `"03/04/2024"`, `"5.5"` hacia `INTEGER` | — | como está: no es exacto o es ambiguo, y decide el motor |
 
-Los valores que ya llegan con su tipo no cambian. Con `coerce_to_table=False`, el texto se envía como hasta 9.4.0.
+Los valores que ya llegan con su tipo no cambian, con una excepción desde 11.2.0: los números de una columna `object` del
+DataFrame (las celdas de un Excel) se envían como texto si la columna es de texto. Antes, Oracle y SQL Server rechazaban una
+columna con números y textos. Con `coerce_to_table=False`, los valores se envían como hasta 9.4.0.
 
 `read_tabular` e `iter_tabular` leen un CSV (o una hoja de Excel, solo `read_tabular`) sin deducir tipos: `pandas.read_csv`
 convierte `01234` en `1234` y `NA` en nulo antes de que la tabla pueda decidir. Solo la celda vacía es nula.
@@ -179,7 +181,11 @@ crud = BulkCrud(engine, execution=ExecutionOptions(null_markers=DEFAULT_NULL_MAR
 crud.bulk_insert_from_chunks(iter_tabular("clientes.csv", delimiter=";"), "clientes")
 ```
 
-No validan el fichero (tamaño, codificación, separador): si viene de un tercero, compruébalo antes.
+Si las filas del CSV tienen más campos que la cabecera, se lanza `InvalidArgumentError` (`TABULAR_EXTRA_FIELDS`) o
+`ParserError`, ambos `ValueError`. Hasta 11.1.0, si era la primera fila, los valores quedaban bajo otra columna sin avisar.
+También cuenta un separador al final de línea que la cabecera no lleva.
+
+No validan nada más del fichero (tamaño, codificación, separador): si viene de un tercero, compruébalo antes.
 
 ### Emparejado de columnas
 

@@ -18,6 +18,8 @@ menores. Sin cambios incompatibles en la API; estos comportamientos cambian:
 - `dump` de MySQL o MariaDB: un `TIME` hacia una columna de texto se guarda como `01:30:00`. **Lo cargado antes sigue como `P0DT1H30M0S`.**
 - `analysis`: Graphviz tiene un límite de 600 segundos por proceso; antes podía no acabar nunca. `RENDER_TIMEOUT_SECONDS = None` lo quita.
 - `query`: en Oracle se admiten nombres de hasta 128 caracteres (antes 30). En Oracle 12.1 o anterior, los más largos los rechaza el servidor.
+- `read_tabular` e `iter_tabular`: un CSV cuya primera fila tiene más campos que la cabecera se rechaza con `InvalidArgumentError`
+  (`TABULAR_EXTRA_FIELDS`), también si solo sobra un separador al final de la línea. **Antes los valores se cargaban en otra columna.**
 - `migrate`: los planes llevan avisos nuevos, y el DDL cambia en tablas que el destino rechazaba y en los `ENUM` y `SET` de más de 255 caracteres.
 
 ### Added
@@ -44,6 +46,11 @@ menores. Sin cambios incompatibles en la API; estos comportamientos cambian:
 - `dump` y `bulk`: fallaban con nombres de tabla o columna que llevan dos puntos, como `"imp :eur"`.
 - `dump`: una tabla que depende de un ciclo de claves foráneas ya no se cuenta como parte de él, y se carga después.
 - `dump` con varias tablas a la vez: al cancelar o fallar una, las que ya habían terminado no salían en el progreso ni en la auditoría.
+- `bulk`, modo seco: el SQL de un INSERT o un UPDATE con números, lógicos o fechas hacia una columna de texto fallaba con `CompileError`.
+- `bulk` hacia Oracle y SQL Server: fallaba una columna con números y textos (las celdas de un Excel) hacia una de texto.
+- `bulk` hacia SQL Server: varios `Decimal` con distintos decimales hacia una columna de texto se guardaban todos con los mismos (`2` como
+  `2.00`), y una actualización o un borrado posterior por esa clave no encontraba la fila.
+- `bulk` en SQLite: un `Decimal` hacia una columna de texto fallaba.
 - `bulk`, auditoría en CSV: una tabla llamada `NA`, `null` o `None` se leía como un valor vacío.
 - `bulk` hacia PostgreSQL con `override_identity=True`: fallaba con columnas cuyo nombre lleva espacios u otros signos.
 - `bulk`: `sync_pk_sequences()` dentro de `bulk_session()` avisa en el log de que no ve las filas sin confirmar.
