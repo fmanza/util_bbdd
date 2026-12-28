@@ -19,8 +19,9 @@ from util_bbdd._core.exceptions import InvalidArgumentError
 from .._core.exceptions import QueryNotFoundError
 from ..models import QueryDefinition
 
-# Patrón regex para encontrar placeholders en templates SQL
-PARAMETER_PATTERN = r"\{(\w+)\}"
+# Patrón regex para encontrar placeholders en templates SQL. ``{{4}}`` es el texto ``{4}`` (como en ``str.format``) y no
+# un parámetro; ``{{{x}}}`` es el parámetro ``x`` entre llaves.
+PARAMETER_PATTERN = r"(?<!\{)(?:\{\{)*\{(\w+)\}"
 
 
 class QueryRegistry:

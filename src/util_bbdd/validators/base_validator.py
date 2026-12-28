@@ -23,13 +23,36 @@ _IDENTIFIER_RE = re.compile(r"^[A-Za-z0-9_$#]+$")
 _INTERPOLATED_RE = re.compile(r"^[A-Za-z0-9_$#@]+$")
 
 
+#: Parámetros que la plantilla usa como *bind*: ``:nombre`` y ``%(nombre)s``.
+_BIND_RE = re.compile(r"(?<!:):(\w+)|%\((\w+)\)s")
+
+
 def _interpolated_fields(template: str) -> set[str]:
-    """Nombres de los campos ``{nombre}`` de ``template`` (``{a.b}`` y ``{a[0]}`` cuentan como ``a``)."""
+    """Nombres de los campos ``{nombre}`` de ``template``.
+
+    ``{a.b}`` y ``{a[0]}`` cuentan como ``a``; en ``{a:{b}}``, ``str.format`` interpola también ``b``.
+    """
     fields: set[str] = set()
-    for _literal, field_name, _spec, _conversion in string.Formatter().parse(template):
+    for _literal, field_name, spec, _conversion in string.Formatter().parse(template):
         if field_name:
             fields.add(re.split(r"[.\[]", field_name, maxsplit=1)[0])
+        if spec:
+            fields |= _interpolated_fields(spec)
     return fields
+
+
+def without_bind_values(template: str, params: dict[str, Any]) -> dict[str, Any]:
+    """``params`` sin los que ``template`` solo usa como *bind*.
+
+    Un parámetro que se llama ``tabla`` o ``schema`` y va como ``:tabla`` es un valor, no un nombre: no entra en el texto
+    del SQL y puede llevar cualquier carácter. Si la plantilla también lo interpola, o no se puede analizar, se queda.
+    """
+    try:
+        interpolated: set[str] = _interpolated_fields(template)
+    except ValueError:
+        return params
+    binds: set[str] = {name for match in _BIND_RE.findall(template) for name in match if name} - interpolated
+    return {name: value for name, value in params.items() if name not in binds}
 
 
 def check_interpolated_params(template: str, params: dict[str, Any]) -> list[str]:
@@ -99,7 +122,7 @@ class QueryParameterValidator(ABC):
         Args:
             value: Valor a validar.
             label: Nombre legible del parámetro, usado en el mensaje de error.
-            max_length: Longitud máxima opcional (p. ej. 30 para identificadores Oracle).
+            max_length: Longitud máxima opcional (p. ej. 128 para identificadores Oracle).
 
         Returns:
             (is_valid, warnings_list)

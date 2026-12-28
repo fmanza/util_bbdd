@@ -7,7 +7,7 @@ import logging
 from typing import Any
 
 from ..models import QueryDefinition
-from .base_validator import QueryParameterValidator
+from .base_validator import QueryParameterValidator, without_bind_values
 
 
 class SQLiteValidator(QueryParameterValidator):
@@ -51,6 +51,7 @@ class SQLiteValidator(QueryParameterValidator):
             if not isinstance(db_file, str) or len(db_file.strip()) == 0:
                 warnings.append("database_file parameter should be a valid path")
 
+        params = without_bind_values(query_def.sql_template, params)
         identifier_check = self._check_optional_identifiers(params, self._COMMON_IDENTIFIER_SPECS)
         if identifier_check is not None:
             return identifier_check

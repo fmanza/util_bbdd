@@ -8,7 +8,10 @@ import re
 from typing import Any
 
 from ..models import QueryDefinition
-from .base_validator import QueryParameterValidator
+from .base_validator import QueryParameterValidator, without_bind_values
+
+#: Longitud máxima de un nombre desde Oracle 12.2. Hasta 12.1 son 30 y los más largos los rechaza el servidor.
+_MAX_IDENTIFIER_LENGTH: int = 128
 
 
 class OracleValidator(QueryParameterValidator):
@@ -30,8 +33,8 @@ class OracleValidator(QueryParameterValidator):
         if not isinstance(value, str) or len(value.strip()) == 0:
             return False, [f"{label} cannot be empty"]
 
-        if len(value) > 30:
-            msg = f"Oracle {label.lower()} cannot exceed 30 characters (got {len(value)})"
+        if len(value) > _MAX_IDENTIFIER_LENGTH:
+            msg = f"Oracle {label.lower()} cannot exceed {_MAX_IDENTIFIER_LENGTH} characters (got {len(value)})"
             return False, [msg]
 
         if not re.match(r"^[A-Za-z0-9_$#]+$", value):
@@ -64,6 +67,8 @@ class OracleValidator(QueryParameterValidator):
         if required_check is not None:
             self.logger.debug(f"❌ Validation failed: {required_check[1][0]}")
             return required_check
+
+        params = without_bind_values(query_def.sql_template, params)
 
         # Oracle templates reales usan "esquema", pero se mantiene compatibilidad con "schema".
         schema_value = params.get("esquema", params.get("schema"))

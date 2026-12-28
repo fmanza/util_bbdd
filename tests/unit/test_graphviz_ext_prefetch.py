@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import subprocess
 import threading
 
 from pathlib import Path
@@ -74,6 +75,7 @@ def _generator(workers: int) -> GraphvizRelationshipGraphExt:
     graph._file_stems_by_context = {}
     graph.schema = None
     graph.db_manager = FakeCatalogManager()
+    graph._pipe_dot = lambda dot, format: dot.pipe(format)  # type: ignore[method-assign]
     return graph
 
 
@@ -236,3 +238,21 @@ def test_interrupted_batch_still_resolves_its_futures(monkeypatch: pytest.Monkey
         graph.prefetch(render, ["a"])
 
     assert _all_resolved(graph)
+
+
+def test_batch_that_times_out_keeps_what_is_complete(monkeypatch: pytest.MonkeyPatch) -> None:
+    def _slow(command: list[str], cwd: str, timeout: float | None = None, **_: Any) -> None:
+        assert timeout is not None
+        for name in command[4:6]:  # el segundo se queda a medias y el tercero no empieza
+            Path(cwd, f"{name}.svg").write_bytes(f"svg:{Path(cwd, name).read_text(encoding='utf-8')}".encode())
+        raise subprocess.TimeoutExpired(command, timeout)
+
+    monkeypatch.setattr(module.subprocess, "run", _slow)
+    graph = _generator(workers=1)
+    pipes: dict[str, int] = {}
+    render = _render_factory(graph, pipes)
+
+    graph.prefetch(render, ["a", "b", "c"])
+
+    assert [render(name) for name in "abc"] == [b"svg:digraph a", b"svg:digraph b", b"svg:digraph c"]
+    assert pipes == {"digraph b": 1, "digraph c": 1}

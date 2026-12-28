@@ -9,7 +9,7 @@ Cubre tanto flujos síncronos (aplicaciones estándar, scripts, tests) como así
 **Precondiciones:**
 
 - Un gestor de BD (síncrono o asíncrono) configurado y conectado
-- Para consultas por nombre: un fichero de queries propio (`queries_file` del gestor síncrono; el asíncrono no lo acepta); la librería no trae consultas registradas
+- Para consultas por nombre: un fichero de queries propio (`queries_file` del gestor síncrono o, desde 9.0.0, del asíncrono); la librería no trae consultas registradas
 - Los parámetros deben ser diccionario clave-valor o nulos; no se aceptan listas posicionales
 - Timeout expresado en segundos o nulo para sin límite
 
