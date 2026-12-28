@@ -124,6 +124,7 @@
       "columns": [
        "parent_id"
       ],
+      "disabled": false,
       "is_external": false,
       "name": "fk_zz_gold_child_parent",
       "on_delete": "CASCADE",
@@ -610,6 +611,7 @@
        "a",
        "b"
       ],
+      "disabled": false,
       "is_external": false,
       "name": "fk_zz_gold_ref_composite",
       "on_delete": "NO ACTION",
@@ -750,6 +752,7 @@
       "columns": [
        "parent_id"
       ],
+      "disabled": false,
       "name": "fk_zz_gold_child_parent",
       "on_delete": "CASCADE",
       "on_update": "NO ACTION",
@@ -1164,6 +1167,7 @@
        "a",
        "b"
       ],
+      "disabled": false,
       "name": "fk_zz_gold_ref_composite",
       "on_delete": "NO ACTION",
       "on_update": "NO ACTION",

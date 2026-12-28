@@ -99,14 +99,14 @@ _SQL: dict[Kind, tuple[str, str | None]] = {
         _CON_TABLE_NAME,
     ),
     Kind.CHECKS: (
-        "SELECT con.table_name, con.constraint_name, con.search_condition, con.generated FROM all_constraints con "
+        "SELECT con.table_name, con.constraint_name, con.search_condition, con.generated, con.status FROM all_constraints con "
         "WHERE con.owner = :schema AND con.constraint_type = 'C' AND con.table_name NOT LIKE 'BIN$%'{filter} "
         "ORDER BY con.table_name, con.constraint_name",
         _CON_TABLE_NAME,
     ),
     Kind.FOREIGN_KEYS: (
         "SELECT con.table_name, con.constraint_name, cc.column_name, rcon.owner, rcon.table_name, rcc.column_name, "
-        "con.delete_rule, cc.position "
+        "con.delete_rule, cc.position, con.status "
         "FROM all_constraints con "
         "JOIN all_cons_columns cc ON cc.owner = con.owner AND cc.constraint_name = con.constraint_name "
         # LEFT: una FK hacia una tabla que el usuario no ve también sale, para poder avisar (10.8.0)
@@ -352,7 +352,7 @@ class OracleCatalog(SchemaObjectsParser):
     def _parse_checks(rows: Sequence[Sequence[Any]], schema: str) -> list[CheckMeta]:
         """Sin los ``NOT NULL`` que Oracle guarda como CHECK con nombre generado (ya están en ``nullable``)."""
         return [
-            CheckMeta(str(r[0]), str(r[1]), str(r[2]).strip())
+            CheckMeta(str(r[0]), str(r[1]), str(r[2]).strip(), disabled=str(r[4]) == "DISABLED")
             for r in rows
             if not (str(r[3]) == "GENERATED NAME" and _NOT_NULL_CHECK.match(str(r[2] or "")))
         ]
@@ -378,6 +378,7 @@ class OracleCatalog(SchemaObjectsParser):
                 ref_columns=tuple(str(r[5]) for r in g),
                 on_delete=str(g[0][6]) if g[0][6] else _NO_ACTION,
                 on_update=_NO_ACTION,  # Oracle no tiene ON UPDATE
+                disabled=str(g[0][8]) == "DISABLED",
             )
             for (t, n), g in groups.items()
             if g[0][4] is not None

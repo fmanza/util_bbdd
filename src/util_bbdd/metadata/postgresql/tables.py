@@ -131,7 +131,7 @@ def fetch_unique_indexes_sql() -> str:
         "  AND con.contype IN ('p', 'u') "
         "WHERE tc.relname = :tbl AND n.nspname = COALESCE(:schema, current_schema()) "
         "  AND i.indisunique AND i.indisvalid "
-        "  AND NOT EXISTS (SELECT 1 FROM pg_constraint x WHERE x.conindid = i.indexrelid AND x.contype NOT IN ('p', 'u') "
+        "  AND NOT EXISTS (SELECT 1 FROM pg_constraint x WHERE x.conindid = i.indexrelid AND x.contype = 'x' "
         "                  AND x.conrelid = i.indrelid) "
         "ORDER BY ic.relname"
     )

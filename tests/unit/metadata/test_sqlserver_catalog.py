@@ -69,11 +69,18 @@ def test_parse_identity_default_computed_and_comment() -> None:
 
 def test_parse_foreign_keys_rules_and_column_order() -> None:
     rows = [
-        ("c", "fk", "a", "dbo", "p", "x", "CASCADE", "SET_NULL", 1),
-        ("c", "fk", "b", "dbo", "p", "y", "CASCADE", "SET_NULL", 2),
+        ("c", "fk", "a", "dbo", "p", "x", "CASCADE", "SET_NULL", 1, False),
+        ("c", "fk", "b", "dbo", "p", "y", "CASCADE", "SET_NULL", 2, False),
     ]
     fk = SS.parse(Kind.FOREIGN_KEYS, rows, "dbo")[0]
     assert (fk.columns, fk.ref_columns, fk.on_delete, fk.on_update) == (("a", "b"), ("x", "y"), "CASCADE", "SET NULL")
+
+
+def test_disabled_constraints_are_marked() -> None:
+    fks = [(f"c{i}", "fk", "a", "dbo", "p", "x", "NO_ACTION", "NO_ACTION", 1, bool(i)) for i in range(2)]
+    checks = [("c", f"ck{i}", "([a]>(0))", bool(i)) for i in range(2)]
+    assert [fk.disabled for fk in SS.parse(Kind.FOREIGN_KEYS, fks, "dbo")] == [False, True]
+    assert [check.disabled for check in SS.parse(Kind.CHECKS, checks, "dbo")] == [False, True]
 
 
 def test_parse_indexes_and_key_constraints() -> None:

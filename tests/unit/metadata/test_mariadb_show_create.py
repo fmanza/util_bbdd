@@ -101,17 +101,13 @@ def test_keys_in_show_create_order_with_prefix_desc_and_expression() -> None:
         ("t", "uk", 0, "v", None, "A", "BTREE", None),
     )
     lines = _lines("mysql", _rows(_column("id", "int"), indexes=indexes))
-    assert (
-        lines[2:-1]
-        == [
-            "  PRIMARY KEY (`id`),",
-            "  UNIQUE KEY `uk` (`v`),",
-            "  KEY `fx` ((lower(`v`))),",
-            "  KEY `ix` (`i` DESC,`v`(10)),",
-            "  FULLTEXT KEY `ft` (`tx`)",
-        ]
-        or lines
-    )
+    assert lines[2:-1] == [
+        "  PRIMARY KEY (`id`),",
+        "  UNIQUE KEY `uk` (`v`),",
+        "  KEY `ix` (`i` DESC,`v`(10)),",
+        "  KEY `fx` ((lower(`v`))),",
+        "  FULLTEXT KEY `ft` (`tx`)",
+    ]
 
 
 @pytest.mark.parametrize(

@@ -124,6 +124,7 @@
       "columns": [
        "PARENT_ID"
       ],
+      "disabled": false,
       "is_external": false,
       "name": "FK_ZZ_GOLD_CHILD_PARENT",
       "on_delete": "CASCADE",
@@ -669,6 +670,7 @@
        "A",
        "B"
       ],
+      "disabled": false,
       "is_external": false,
       "name": "FK_ZZ_GOLD_REF_COMPOSITE",
       "on_delete": "NO ACTION",
@@ -824,6 +826,7 @@
       "columns": [
        "PARENT_ID"
       ],
+      "disabled": false,
       "name": "FK_ZZ_GOLD_CHILD_PARENT",
       "on_delete": "CASCADE",
       "on_update": "NO ACTION",
@@ -1238,6 +1241,7 @@
        "A",
        "B"
       ],
+      "disabled": false,
       "name": "FK_ZZ_GOLD_REF_COMPOSITE",
       "on_delete": "NO ACTION",
       "on_update": "NO ACTION",

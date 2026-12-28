@@ -231,7 +231,8 @@ def _type_modifiers(type_oid: int, typmod: int) -> tuple[int | None, int | None,
         return typmod, None, None
     if type_oid == 1700:  # numeric
         mod = typmod - 4
-        return None, (mod >> 16) & 0xFFFF, mod & 0xFFFF
+        # Escala: 11 bits con signo, negativa desde PostgreSQL 15 (``numeric(5,-2)``)
+        return None, (mod >> 16) & 0xFFFF, ((mod & 0x7FF) ^ 1024) - 1024
     return None, None, None
 
 

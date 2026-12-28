@@ -39,6 +39,8 @@ _MS_TRIGGER_FROM = (
     "ON s.schema_id = o.schema_id WHERE s.name = :schema AND tr.is_ms_shipped = 0 ORDER BY o.name, tr.name"
 )
 _IS_TRIGGERS = "FROM information_schema.TRIGGERS WHERE EVENT_OBJECT_SCHEMA = :schema"
+# Solo se lee ``main``, como en ``sqlite/catalog.py``: los de una base adjunta no son los suyos (11.2.0)
+_LITE_TRIGGERS = "FROM sqlite_master WHERE type = 'trigger' AND :schema = 'main'"
 _HS_TRIGGERS = "FROM INFORMATION_SCHEMA.TRIGGERS WHERE EVENT_OBJECT_SCHEMA = :schema"
 
 TRIGGERS_SQL: dict[str, str] = {
@@ -61,7 +63,7 @@ TRIGGERS_SQL: dict[str, str] = {
         "FROM all_triggers WHERE table_owner = :schema AND base_object_type IN ('TABLE', 'VIEW') "
         "AND trigger_name NOT LIKE 'BIN$%' ORDER BY table_name, trigger_name"
     ),
-    "sqlite": "SELECT tbl_name, name, NULL, sql, 1 FROM sqlite_master WHERE type = 'trigger' ORDER BY tbl_name, name",
+    "sqlite": f"SELECT tbl_name, name, NULL, sql, 1 {_LITE_TRIGGERS} ORDER BY tbl_name, name",
     "hsqldb": (
         "SELECT EVENT_OBJECT_TABLE, TRIGGER_NAME, ACTION_TIMING, EVENT_MANIPULATION, 1 "
         f"{_HS_TRIGGERS} ORDER BY EVENT_OBJECT_TABLE, TRIGGER_NAME"
@@ -80,7 +82,7 @@ TRIGGER_SOURCES_SQL: dict[str, str] = {
         "SELECT table_name, trigger_name, trigger_body FROM all_triggers WHERE table_owner = :schema "
         "AND base_object_type IN ('TABLE', 'VIEW') AND trigger_name NOT LIKE 'BIN$%' ORDER BY table_name, trigger_name"
     ),
-    "sqlite": "SELECT tbl_name, name, sql FROM sqlite_master WHERE type = 'trigger' ORDER BY tbl_name, name",
+    "sqlite": f"SELECT tbl_name, name, sql {_LITE_TRIGGERS} ORDER BY tbl_name, name",
     "hsqldb": (
         "SELECT EVENT_OBJECT_TABLE, TRIGGER_NAME, ACTION_STATEMENT "
         f"{_HS_TRIGGERS} ORDER BY EVENT_OBJECT_TABLE, TRIGGER_NAME"
@@ -172,10 +174,10 @@ OBJECT_COUNTS_SQL: dict[str, str] = {
             "ROW_POLICIES": "all_policies WHERE object_owner = :schema",
         }.items()
     ),
-    # SQLite no expone los CHECK: solo se sabe que alguna tabla parece tenerlos
+    # SQLite no expone los CHECK: solo se sabe que alguna tabla parece tenerlos. De una base adjunta no se lee nada
     "sqlite": (
-        "SELECT 'TRIGGERS', count(*) FROM sqlite_master WHERE type = 'trigger' UNION ALL "
-        "SELECT 'CHECKS', NULL WHERE EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' "
+        "SELECT 'TRIGGERS', CASE WHEN :schema = 'main' THEN count(*) END FROM sqlite_master WHERE type = 'trigger' "
+        "UNION ALL SELECT 'CHECKS', NULL WHERE :schema = 'main' AND EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' "
         "AND upper(sql) LIKE '%CHECK%(%')"
     ),
     "hsqldb": _counts(

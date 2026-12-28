@@ -331,6 +331,7 @@
    "columns": [
     "parent_id"
    ],
+   "disabled": false,
    "name": "fk_zz_gold_child_parent",
    "on_delete": "CASCADE",
    "on_update": "RESTRICT",
@@ -346,6 +347,7 @@
     "a",
     "b"
    ],
+   "disabled": false,
    "name": "fk_zz_gold_ref_composite",
    "on_delete": "RESTRICT",
    "on_update": "RESTRICT",

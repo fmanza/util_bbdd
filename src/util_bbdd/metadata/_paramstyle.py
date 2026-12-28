@@ -8,7 +8,7 @@ El SQL de ``metadata/<motor>/catalog.py`` se escribe siempre con ``:nombre``. Qu
 Antes de ADR-003 el SQL se escribía en el estilo de cada driver (``%(schema)s``, ``:owner``) o se interpolaba con
 ``str.format`` (H-12/H-13); en Oracle eso último costaba un *hard parse* por tabla.
 
-Reglas del análisis: los literales entre comillas simples o dobles no se tocan (salvo escapar ``%`` en los estilos de
+Reglas del análisis: los literales entre comillas simples o dobles y los nombres entre backticks no se tocan (salvo escapar ``%`` en los estilos de
 porcentaje), ``::`` (cast de PostgreSQL) no es un parámetro, y un parámetro con lista o tupla se expande a
 ``:p_0, :p_1, …`` para usarlo dentro de ``IN (...)`` (lista vacía → ``NULL``, que no coincide con nada).
 """
@@ -24,7 +24,7 @@ from typing import Any, Literal
 ParamStyle = Literal["named", "pyformat", "format", "qmark", "numeric", "dollar"]
 
 _TOKEN = re.compile(
-    r"(?P<literal>'(?:[^']|'')*'|\"(?:[^\"]|\"\")*\")"
+    r"(?P<literal>'(?:[^']|'')*'|\"(?:[^\"]|\"\")*\"|`(?:[^`]|``)*`)"
     r"|(?P<cast>::)"
     r"|(?<![\w:]):(?P<param>[A-Za-z_]\w*)"
     r"|(?P<percent>%)"
@@ -52,6 +52,16 @@ def expand_lists(sql: str, params: Mapping[str, Any]) -> tuple[str, dict[str, An
         return ", ".join(f":{name}_{i}" for i in range(len(values)))
 
     return _TOKEN.sub(replace, sql), out
+
+
+def escape_quoted_names(sql: str) -> str:
+    """``sql`` para ``text()`` de SQLAlchemy, que busca ``:nombre`` también dentro de un nombre entre backticks."""
+
+    def replace(match: re.Match[str]) -> str:
+        token = match.group(0)
+        return token.replace(":", "\\:") if token.startswith("`") else token
+
+    return _TOKEN.sub(replace, sql)
 
 
 def _verbatim_token(match: re.Match[str], percent_style: bool) -> str | None:
@@ -124,4 +134,4 @@ def placeholders(sql: str) -> Sequence[str]:
     return [m.group("param") for m in _TOKEN.finditer(sql) if m.group("param")]
 
 
-__all__: list[str] = ["ParamStyle", "expand_lists", "placeholders", "to_driver"]
+__all__: list[str] = ["ParamStyle", "escape_quoted_names", "expand_lists", "placeholders", "to_driver"]

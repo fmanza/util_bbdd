@@ -91,7 +91,10 @@ def test_oracle_reflection_filter_includes_invisible_columns() -> None:
 
 
 def test_oracle_foreign_key_to_a_table_out_of_sight_is_reported(caplog: pytest.LogCaptureFixture) -> None:
-    rows = [("H", "FK1", "P_ID", "S", "P", "ID", "CASCADE", 1), ("H", "FK2", "Z_ID", None, None, None, None, 1)]
+    rows = [
+        ("H", "FK1", "P_ID", "S", "P", "ID", "CASCADE", 1, "ENABLED"),
+        ("H", "FK2", "Z_ID", None, None, None, None, 1, "ENABLED"),
+    ]
     with caplog.at_level(logging.WARNING):
         (fk,) = OracleCatalog().parse(Kind.FOREIGN_KEYS, rows, "S")
     assert fk.name == "FK1"
@@ -104,8 +107,8 @@ def test_sqlserver_foreign_key_to_a_table_out_of_sight_is_reported(caplog: pytes
     assert query is not None
     assert query.sql.count("LEFT JOIN") == 3
     rows = [
-        ("h", "fk1", "p_id", "dbo", "p", "id", "CASCADE", "NO_ACTION", 1),
-        ("h", "fk2", "z_id", None, None, None, "NO_ACTION", "NO_ACTION", 1),
+        ("h", "fk1", "p_id", "dbo", "p", "id", "CASCADE", "NO_ACTION", 1, False),
+        ("h", "fk2", "z_id", None, None, None, "NO_ACTION", "NO_ACTION", 1, False),
     ]
     with caplog.at_level(logging.WARNING):
         (fk,) = SQLServerCatalog().parse(Kind.FOREIGN_KEYS, rows, "dbo")

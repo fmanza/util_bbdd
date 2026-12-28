@@ -97,7 +97,10 @@ def test_constraints_are_grouped_by_name_in_column_order() -> None:
     assert [(p.name, p.columns) for p in pk] == [("PK_T", ("A", "B"))]
     fk = ORA.parse(
         Kind.FOREIGN_KEYS,
-        [("C", "FK", "A", "S", "P", "X", "CASCADE", 1), ("C", "FK", "B", "S", "P", "Y", "CASCADE", 2)],
+        [
+            ("C", "FK", "A", "S", "P", "X", "CASCADE", 1, "ENABLED"),
+            ("C", "FK", "B", "S", "P", "Y", "CASCADE", 2, "ENABLED"),
+        ],
         "S",
     )[0]
     assert (fk.columns, fk.ref_columns, fk.on_delete, fk.on_update) == (("A", "B"), ("X", "Y"), "CASCADE", "NO ACTION")
@@ -105,11 +108,17 @@ def test_constraints_are_grouped_by_name_in_column_order() -> None:
 
 def test_generated_not_null_checks_are_skipped() -> None:
     rows = [
-        ("T", "SYS_C001", '"ID" IS NOT NULL', "GENERATED NAME"),
-        ("T", "CK_POS", "amount > 0", "USER NAME"),
-        ("T", "SYS_C002", "amount < 100", "GENERATED NAME"),
+        ("T", "SYS_C001", '"ID" IS NOT NULL', "GENERATED NAME", "ENABLED"),
+        ("T", "CK_POS", "amount > 0", "USER NAME", "DISABLED"),
+        ("T", "SYS_C002", "amount < 100", "GENERATED NAME", "ENABLED"),
     ]
-    assert [c.name for c in ORA.parse(Kind.CHECKS, rows, "S")] == ["CK_POS", "SYS_C002"]
+    checks = ORA.parse(Kind.CHECKS, rows, "S")
+    assert [(c.name, c.disabled) for c in checks] == [("CK_POS", True), ("SYS_C002", False)]
+
+
+def test_disabled_foreign_keys_are_marked() -> None:
+    rows = [(f"C{i}", "FK", "A", "S", "P", "X", None, 1, status) for i, status in enumerate(("ENABLED", "DISABLED"))]
+    assert [fk.disabled for fk in ORA.parse(Kind.FOREIGN_KEYS, rows, "S")] == [False, True]
 
 
 def test_function_based_index_uses_the_expression() -> None:

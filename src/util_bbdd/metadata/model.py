@@ -167,6 +167,8 @@ class CheckMeta:
     table: str
     name: str
     expression: str
+    #: Desactivada en el origen: el motor no la comprueba. Solo lo leen SQL Server y Oracle (11.2.0).
+    disabled: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -181,6 +183,8 @@ class ForeignKeyMeta:
     ref_columns: tuple[str, ...]
     on_delete: str = "NO ACTION"
     on_update: str = "NO ACTION"
+    #: Como :attr:`CheckMeta.disabled` (11.2.0).
+    disabled: bool = False
 
 
 @dataclass(frozen=True, slots=True)

@@ -86,6 +86,9 @@ POSTGRESQL_SQL = (
     f"|| pg_catalog.pg_get_constraintdef(con.oid), {_NULLS} "
     f"{_PG_FROM}JOIN pg_catalog.pg_constraint con ON con.conrelid = c.oid {_PG_WHERE}"
     "AND con.contype IN ('p', 'u', 'c', 'f', 'x') AND (con.conislocal OR NOT c.relispartition) "
+    # Copias de una FK hacia una tabla particionada, una por partición, como en ``Kind.FOREIGN_KEYS`` (11.2.0)
+    "AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_constraint pc WHERE pc.oid = con.conparentid "
+    "AND pc.conrelid = con.conrelid) "
     "UNION ALL "
     f"SELECT c.relname::text, {_SUFFIX}, '', 0, CASE WHEN c.relkind = 'p' THEN ' PARTITION BY ' "
     "|| pg_catalog.pg_get_partkeydef(c.oid) ELSE '' END "
@@ -95,7 +98,9 @@ POSTGRESQL_SQL = (
     f"SELECT c.relname::text, {_AFTER}, ic.relname::text, 0, pg_catalog.pg_get_indexdef(i.indexrelid) || ';', "
     f"{_NULLS} {_PG_FROM}JOIN pg_catalog.pg_index i ON i.indrelid = c.oid "
     f"JOIN pg_catalog.pg_class ic ON ic.oid = i.indexrelid {_PG_WHERE}AND NOT ic.relispartition "
-    "AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_constraint x WHERE x.conindid = i.indexrelid AND x.conrelid = c.oid)"
+    # ``conindid`` de una FK es el índice de la clave a la que apunta: con una FK a la propia tabla, no es suyo
+    "AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_constraint x WHERE x.conindid = i.indexrelid AND x.conrelid = c.oid "
+    "AND x.contype IN ('p', 'u', 'x'))"
 )
 
 

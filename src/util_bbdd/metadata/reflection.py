@@ -722,7 +722,7 @@ def _sqlite_details(inspector: Inspector, kind: Kind, names: Iterable[str]) -> t
         )
     sql = "SELECT name, tbl_name, sql FROM sqlite_master WHERE type = 'index' AND sql IS NOT NULL"
     return tuple(
-        IndexMeta(str(row[1]), str(row[0]), (), "UNIQUE" in str(row[2]).split("(")[0].upper(), definition=str(row[2]))
+        IndexMeta(str(row[1]), str(row[0]), (), str(row[2]).upper().split()[1] == "UNIQUE", definition=str(row[2]))
         for row in SqlAlchemyCatalogExecutor(inspector.bind).fetch_all(sql, {})
     )
 

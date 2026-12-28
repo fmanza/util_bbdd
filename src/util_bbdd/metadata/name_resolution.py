@@ -20,6 +20,11 @@ def _fetch(source: Any, sql: str, params: dict[str, Any] | None = None) -> list[
     return [] if executor is None else executor.fetch_all(sql, params or {})
 
 
+def _server_version(source: Any) -> tuple[int, ...] | None:
+    read = getattr(source, "server_version_info", None)
+    return None if read is None or getattr(source, "executor", None) is None else read()
+
+
 def other_visible_schemas(source: Any, engine: str, schema: str) -> list[str]:
     """Schemas, aparte de ``schema``, donde el servidor busca una tabla escrita sin calificar.
 
@@ -94,7 +99,12 @@ def default_collation(source: Any, charset: str) -> str | None:
 
 
 def current_database(source: Any, engine: str) -> str | None:
-    """Base de datos de la conexión; ``None`` si no se sabe."""
+    """Base de datos de la conexión; ``None`` si no se sabe.
+
+    Oracle: el contenedor. Antes de la 12c no hay: pedir ``CON_NAME`` da ``ORA-02003``, y se devuelve ``None`` (11.2.0).
+    """
+    if engine == "oracle" and (version := _server_version(source)) and version < (12,):
+        return None
     sql = {
         "postgresql": "SELECT current_database()",
         "sqlserver": "SELECT DB_NAME()",

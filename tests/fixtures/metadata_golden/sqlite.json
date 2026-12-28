@@ -65,6 +65,7 @@
       "columns": [
        "parent_id"
       ],
+      "disabled": false,
       "name": "",
       "on_delete": "CASCADE",
       "on_update": "NO ACTION",
@@ -433,6 +434,7 @@
        "a",
        "b"
       ],
+      "disabled": false,
       "name": "",
       "on_delete": "NO ACTION",
       "on_update": "NO ACTION",
