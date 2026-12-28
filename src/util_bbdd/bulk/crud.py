@@ -2226,6 +2226,9 @@ class BulkCrud:
         Debe llamarse **después** de haber insertado los datos, cuando los contadores
         de sequence/identity/auto_increment han quedado por detrás del MAX real de la tabla.
 
+        Llámalo fuera de ``bulk_session()``: usa otra conexión y no ve lo que la sesión aún no ha confirmado. Dentro de
+        una, el contador puede quedar atrás; se avisa en el log (11.2.0).
+
         Desde 9.5.0 el contador **solo avanza**: con la tabla vacía no se toca y, si ya va por delante del máximo, se
         deja (retrocederlo volvería a dar ids de filas borradas).
 
@@ -2257,5 +2260,10 @@ class BulkCrud:
         if not table_objects:
             return []
 
+        if self._session.active:
+            self.logger.warning(
+                "sync_pk_sequences() dentro de bulk_session() no ve las filas sin confirmar: el contador puede quedar por "
+                "detrás. Llámalo al salir de la sesión."
+            )
         syncer = PKSequenceSyncer(self.engine, allow_rewind=allow_rewind)
         return syncer.sync_all(table_objects)

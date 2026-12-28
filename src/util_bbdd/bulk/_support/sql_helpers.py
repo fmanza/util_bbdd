@@ -41,6 +41,7 @@ from sqlalchemy.types import TypeDecorator, TypeEngine
 from util_bbdd._core.exceptions import InvalidArgumentError
 
 from ..normalize import ColumnTarget
+from .sql_quoting import escape_colons
 
 SqlRecord = dict[str, Any]
 
@@ -596,11 +597,15 @@ def build_override_identity_text_stmt(table: Table, columns: Sequence[str], dial
     preparer = dialect.identifier_preparer
     quoted_table: str = preparer.format_table(table)
     quoted_cols: list[str] = [preparer.quote(col) for col in columns]
-    params: list[str] = [f":{col}" for col in columns]
-    sql: str = (
-        f"INSERT INTO {quoted_table} ({', '.join(quoted_cols)}) OVERRIDING SYSTEM VALUE VALUES ({', '.join(params)})"
-    )
-    return text(sql)
+    # text() solo admite letras, cifras y _ en el nombre de un parámetro: los demás van numerados (11.2.0)
+    numbered = {f"p{i}": col for i, col in enumerate(columns)} if any(re.search(r"\W", c) for c in columns) else {}
+    params: list[str] = [f":{name}" for name in numbered or columns]
+    target = escape_colons(f"{quoted_table} ({', '.join(quoted_cols)})")
+    stmt = text(f"INSERT INTO {target} OVERRIDING SYSTEM VALUE VALUES ({', '.join(params)})")
+    if not numbered:
+        return stmt
+    stmt._bindparams = {name: bindparam(col) for name, col in numbered.items()}  # cada uno toma el valor de su columna
+    return stmt
 
 
 def should_wrap_identity_insert(table: Table, insert_cols: Sequence[str], dialect: Any) -> bool:

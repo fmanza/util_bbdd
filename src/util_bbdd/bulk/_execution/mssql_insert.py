@@ -16,9 +16,10 @@ import threading
 from collections.abc import Mapping, Sequence
 from typing import Any, ClassVar
 
-from sqlalchemy import Table, text
+from sqlalchemy import Table
 from sqlalchemy.sql.dml import Insert
 
+from .._support.sql_quoting import text_with_params
 from .delete_strategies import MSSQLOpenJsonDeleteStrategy
 from .mssql_update import _json_column, _with_type, legacy_datetimes_as_driver
 
@@ -65,7 +66,7 @@ class MSSQLOpenJsonInsertStrategy:
                 connection.execute(stmt, part)
             return
         table, cols, data = payload
-        connection.execute(text(self._statement(table, cols, connection.dialect)), {"j": data})
+        connection.execute(text_with_params(self._statement(table, cols, connection.dialect)), {"j": data})
 
     @classmethod
     def _byte_bounded(cls, records: Sequence[Mapping[str, Any]]) -> list[list[Mapping[str, Any]]]:

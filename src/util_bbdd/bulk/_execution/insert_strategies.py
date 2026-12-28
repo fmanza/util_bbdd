@@ -16,7 +16,6 @@ from typing import Any, ClassVar, Literal, Protocol
 from sqlalchemy import (
     Insert,
     Table,
-    text,
     types as sqltypes,
 )
 from sqlalchemy.dialects.oracle import types as oracle_types
@@ -27,6 +26,7 @@ from ...metadata.column_types import pg_type_oids
 from .._support import oracle_batch_errors
 from .._support.dialect import MYSQL_FAMILY
 from .._support.sql_helpers import SqlColumns
+from .._support.sql_quoting import text_with_params
 from ._driver_quirks import _MYSQL_MAX_STATEMENT_PARAMS, _begin_if_needed, _wrap_driver_error
 from .mssql_datetime import legacy_datetimes_as_driver
 from .mssql_insert import MSSQLOpenJsonInsertStrategy
@@ -509,7 +509,7 @@ class MySQLMultiRowInsertStrategy(_RawInsertStrategy):
                     bind_name: str = f"p{row_index}_{col_index}"
                     params[bind_name] = record[col]
 
-            connection.execute(text(template_sql), params)
+            connection.execute(text_with_params(template_sql), params)
 
 
 class MySQLDriverExecutemanyStrategy(_RawInsertStrategy):

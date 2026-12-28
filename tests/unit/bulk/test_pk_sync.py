@@ -6,6 +6,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from sqlalchemy import create_engine
 from sqlalchemy.sql.elements import TextClause
 
 from util_bbdd.bulk._models import PKSyncResult
@@ -622,3 +623,21 @@ class TestSyncAll:
 
         syncer = PKSequenceSyncer(engine)
         assert syncer.sync_all([table]) == []
+
+
+def test_sync_inside_a_session_warns_that_it_does_not_see_pending_rows(caplog: pytest.LogCaptureFixture) -> None:
+    """Usa otra conexión: dentro de ``bulk_session()`` el contador puede quedar por detrás (11.2.0)."""
+    from sqlalchemy.pool import StaticPool
+
+    from util_bbdd.bulk import BulkCrud
+
+    engine = create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
+    with engine.begin() as conn:
+        conn.exec_driver_sql("CREATE TABLE t (id INTEGER PRIMARY KEY)")
+    crud = BulkCrud(engine)
+
+    crud.sync_pk_sequences(["t"])
+    assert "bulk_session" not in caplog.text
+    with crud.bulk_session():
+        crud.sync_pk_sequences(["t"])
+    assert "no ve las filas sin confirmar" in caplog.text
