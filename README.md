@@ -348,7 +348,7 @@ pruebas (`scripts/bench_env.example.sh`). Flujo con asistentes de IA (Claude Cod
 [Semantic Versioning](https://semver.org/): desde 1.0.0, la API pública (la raíz y los submódulos públicos listados
 arriba) solo cambia de forma incompatible en una versión MAJOR.
 
-**Current Version: v11.2.1** (PATCH: cargas de `bulk` en las que un número, un lógico o una fecha cambiaba los demás valores de su columna de texto en SQL Server y Oracle)
+**Current Version: v11.2.1** (PATCH: cargas de `bulk` en las que un número, un lógico o una fecha cambiaba los demás valores de su columna de texto en SQL Server y Oracle, y `validate_read_only` más estricto)
 
 Historial completo: [CHANGELOG.md](CHANGELOG.md) · Hoja de ruta: [docs/roadmap.md](docs/roadmap.md).
 

@@ -31,7 +31,7 @@ en el driver. Decisiones en [ADR-005](adr/ADR-005-conexiones-multimotor.md).
 
 | Versiones | Fechas | Hito |
 |---|---|---|
-| `v11.2.1` | 2026-12-28 | **PATCH 11.2.1**: cargas de `bulk` en las que un número, un lógico o una fecha cambiaba los demás valores de su columna de texto en SQL Server y Oracle |
+| `v11.2.1` | 2026-12-28 | **PATCH 11.2.1**: cargas de `bulk` en las que un número, un lógico o una fecha cambiaba los demás valores de su columna de texto en SQL Server y Oracle, y `validate_read_only` más estricto |
 | `v11.2.0` | 2026-12-28 | **MINOR 11.2.0**: scripts de `comparar` que no se podían ejecutar enteros, constraints que `dump` dejaba desactivadas, tablas de `migrate` que el destino rechazaba y errores menores en `metadata`, `doc`, `bulk`, `analysis` y el núcleo |
 | `v11.1.0` | 2026-12-28 | **MINOR 11.1.0**: once fallos que perdían datos o el estado del destino sin avisar, corregidos en `doc`, `dump`, `bulk`, `metadata` y `migrate` |
 | `v11.0.2` | 2026-12-27 | **PATCH 11.0.2**: el script de `comparar` cita entero el nombre de las funciones de PostgreSQL, el informe Markdown escapa las llaves de los comentarios y `bulk` no repite un INSERT si la conexión se pierde durante el COMMIT |

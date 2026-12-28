@@ -8,7 +8,17 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 ## [11.2.1] - 2026-12-28
 
 PATCH. Cargas de `bulk` que guardaban otro valor en columnas de texto, sin error: las que mezclan celdas de varios tipos, como las de un Excel, y
-las de números con `pyodbc`.
+las de números con `pyodbc`. También refuerza `validate_read_only` y mejora el contraste del informe HTML de `comparar`.
+
+### Security
+
+- `validate_read_only` da el mismo resultado con cualquier `sql_mode` de MySQL y MariaDB, y con `standard_conforming_strings` activado o no en
+  PostgreSQL. Antes daba por hecha la configuración predeterminada: con otra, una consulta podía escribir o leer un fichero del servidor si el
+  usuario tenía permiso.
+- `validate_read_only` rechaza además `LOAD_FILE` en MySQL y MariaDB; en SQL Server, las funciones que leen ficheros del servidor, las tablas de
+  un servidor vinculado y `NEXT VALUE FOR`; en Oracle, `NEXTVAL`. Las secuencias avanzaban aunque la transacción se deshiciera.
+
+Si validas SQL de otras personas, actualiza. Un usuario sin permisos de escritura ni sobre ficheros sigue siendo necesario.
 
 ### Fixed
 
@@ -22,6 +32,9 @@ las de números con `pyodbc`.
 - `bulk` y `dump` hacia SQL Server con `pyodbc`: un número hacia una columna de texto se recortaba a unos 15 caracteres si el lote era de una
   sola fila, o en todas con `fast_executemany=False`: **`1.5e300` se guardaba como `1.5000000000000` y `1234567890123456` como
   `123456789012345`, sin error**. Un `Decimal` largo también se recortaba, o daba error. Ahora se guarda el mismo texto que con varias filas.
+- `validate_read_only` admite `OPTION (USE HINT ('…'))` en SQL Server; antes daba un error de análisis.
+- `comparar`, informe HTML: los textos llegan al contraste mínimo de WCAG 2.2 AA (4,5 a 1). Un filtro desactivado se muestra tachado y con el
+  borde discontinuo en lugar de transparente.
 
 Los demás números, los lógicos y las fechas se guardan con el mismo texto que antes. **Las filas ya cargadas no se corrigen solas:** si una columna
 de texto mezclaba estos valores, o recibió números con `pyodbc`, compárala con el origen y vuelve a cargarla.
