@@ -59,6 +59,7 @@ def read_tabular(
 
     Raises:
         ValueError: Si ``kind`` no es ``"csv"`` ni ``"excel"``, o el fichero no se puede interpretar.
+        InvalidArgumentError: ``TABULAR_EXTRA_FIELDS``: las filas del CSV tienen más campos que la cabecera (11.2.0).
 
     Example:
         >>> df = read_tabular("clientes.csv", delimiter=";")  # doctest: +SKIP
@@ -82,7 +83,7 @@ def read_tabular(
             params={"option": "kind", "value": repr(kind), "supported": ["excel"]},
         )
     frame: pd.DataFrame = pd.read_csv(path, nrows=nrows, **_csv_options(delimiter, encoding, compression))
-    return frame
+    return _same_fields(frame)
 
 
 def iter_tabular(
@@ -101,11 +102,31 @@ def iter_tabular(
 
     Raises:
         ValueError: Si ``kind`` no es ``"csv"`` o el fichero no se puede interpretar.
+        InvalidArgumentError: ``TABULAR_EXTRA_FIELDS``, como :func:`read_tabular`.
     """
     _check_csv(kind)
     options = _csv_options(delimiter, encoding, compression)
     with pd.read_csv(path, chunksize=chunk_rows, **options) as reader:
-        yield from reader
+        for frame in reader:
+            yield _same_fields(frame)
+
+
+def _same_fields(frame: pd.DataFrame) -> pd.DataFrame:
+    """``frame`` si sus filas no tienen más campos que la cabecera (G105 de util_bbdd_web, 11.2.0).
+
+    Si los tiene la primera fila, pandas toma las primeras columnas por el índice y los demás valores quedan bajo el nombre
+    de otra columna. ``index_col=False`` descartaría los que sobran. En las filas siguientes ya es un ``ParserError``.
+    """
+    if len(frame) and not isinstance(frame.index, pd.RangeIndex):
+        header = len(frame.columns)
+        fields = header + frame.index.nlevels
+        raise InvalidArgumentError(
+            f"La primera fila del CSV tiene {fields} campos y la cabecera, {header}: revisa el separador, las comillas y "
+            "los separadores al final de línea",
+            code="TABULAR_EXTRA_FIELDS",
+            params={"header": header, "fields": fields},
+        )
+    return frame
 
 
 def _check_csv(kind: str) -> None:

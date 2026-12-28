@@ -13,6 +13,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.pool import StaticPool
 
 from util_bbdd.bulk import BulkCrud, iter_tabular, read_tabular
+from util_bbdd.exceptions import InvalidArgumentError
 
 pytestmark = pytest.mark.unit
 
@@ -103,3 +104,34 @@ def test_the_preview_without_chunks_reports_that_there_is_nothing_to_load() -> N
         conn.exec_driver_sql("CREATE TABLE t (id INTEGER PRIMARY KEY)")
     preview = BulkCrud(engine).preview_from_chunks([], "t", operation="insert")
     assert (preview.rows, [issue.code for issue in preview.issues]) == (0, ["BULK_PREVIEW_NO_COLUMNS"])
+
+
+@pytest.mark.parametrize("rows", ["1,10,50\n2,20,60\n", "1,10,\n2,20,\n", "\n1,10,50\n", "1,10,50,60\n"])
+def test_a_first_row_with_more_fields_than_the_header_is_rejected(tmp_path: Path, rows: str) -> None:
+    """G105 de util_bbdd_web (11.2.0): pandas tomaba la primera columna por el índice y ``id`` valía ``10``."""
+    path = tmp_path / "x.csv"
+    path.write_text(f"id,importe\n{rows}", encoding="utf-8")
+
+    with pytest.raises(InvalidArgumentError, match="cabecera") as error:
+        read_tabular(path)
+    assert error.value.code == "TABULAR_EXTRA_FIELDS"
+    with pytest.raises(InvalidArgumentError):
+        list(iter_tabular(path, chunk_rows=1))
+
+
+@pytest.mark.parametrize("chunk_rows", [1, 10])
+def test_a_later_row_with_more_fields_is_a_read_error(tmp_path: Path, chunk_rows: int) -> None:
+    path = tmp_path / "x.csv"
+    path.write_text("id,importe\n1,10\n2,20,30\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="Expected 2 fields"):
+        list(iter_tabular(path, chunk_rows=chunk_rows))
+
+
+def test_fewer_fields_and_header_only_are_read(tmp_path: Path) -> None:
+    path = tmp_path / "x.csv"
+    path.write_text("id,importe\n1\n2,20\n", encoding="utf-8")
+    assert read_tabular(path)["id"].tolist() == ["1", "2"]
+
+    path.write_text("id,importe\n", encoding="utf-8")
+    assert list(read_tabular(path).columns) == ["id", "importe"]
