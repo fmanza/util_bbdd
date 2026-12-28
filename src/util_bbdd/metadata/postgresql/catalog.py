@@ -101,7 +101,7 @@ _SQL: dict[Kind, tuple[str, bool]] = {
     Kind.PRIMARY_KEYS: (_constraints_sql("p") + "{filter} ORDER BY c.relname", True),
     Kind.UNIQUES: (_constraints_sql("u") + "{filter} ORDER BY c.relname, con.conname", True),
     Kind.CHECKS: (
-        "SELECT c.relname, con.conname, pg_catalog.pg_get_constraintdef(con.oid) "
+        "SELECT c.relname, con.conname, pg_catalog.pg_get_constraintdef(con.oid), con.convalidated "
         "FROM pg_catalog.pg_constraint con JOIN pg_catalog.pg_class c ON c.oid = con.conrelid "
         "JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace "
         "WHERE n.nspname = :schema AND con.contype = 'c'{filter} ORDER BY c.relname, con.conname",
@@ -114,7 +114,7 @@ _SQL: dict[Kind, tuple[str, bool]] = {
         "rn.nspname, rc.relname, "
         "ARRAY(SELECT a.attname FROM unnest(con.confkey) WITH ORDINALITY AS k(attnum, ord) "
         "JOIN pg_catalog.pg_attribute a ON a.attrelid = con.confrelid AND a.attnum = k.attnum ORDER BY k.ord), "
-        "con.confdeltype, con.confupdtype "
+        "con.confdeltype, con.confupdtype, con.convalidated "
         "FROM pg_catalog.pg_constraint con "
         "JOIN pg_catalog.pg_class c ON c.oid = con.conrelid "
         "JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace "
@@ -324,7 +324,7 @@ class PostgreSQLCatalog(SchemaObjectsParser):
 
     @staticmethod
     def _parse_checks(rows: Sequence[Sequence[Any]], schema: str) -> list[CheckMeta]:
-        return [CheckMeta(str(r[0]), str(r[1]), str(r[2])) for r in rows]
+        return [CheckMeta(str(r[0]), str(r[1]), str(r[2]), validated=bool(r[3])) for r in rows]
 
     @staticmethod
     def _parse_foreign_keys(rows: Sequence[Sequence[Any]], schema: str) -> list[ForeignKeyMeta]:
@@ -338,6 +338,7 @@ class PostgreSQLCatalog(SchemaObjectsParser):
                 ref_columns=_names(r[5]),
                 on_delete=_FK_RULES.get(_char(r[6]), _NO_ACTION),
                 on_update=_FK_RULES.get(_char(r[7]), _NO_ACTION),
+                validated=bool(r[8]),
             )
             for r in rows
         ]

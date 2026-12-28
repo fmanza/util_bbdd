@@ -78,8 +78,10 @@ def test_parse_indexes_uniques_and_primary() -> None:
 
 def test_mysql_checks_take_the_table_from_table_constraints() -> None:
     checks = [("ck_pos", "(`amount` > 0)"), ("ck_orphan", "(1)")]
-    tables = [("t", "ck_pos")]
+    tables = [("t", "ck_pos", "YES")]
     (check,) = MY.parse(Kind.CHECKS, [checks, tables], "s")
+    assert not check.disabled
+    assert MY.parse(Kind.CHECKS, [checks, [("t", "ck_pos", "NO")]], "s")[0].disabled
     assert (check.table, check.name, check.expression) == ("t", "ck_pos", "(`amount` > 0)")
     assert MARIA.parse(Kind.CHECKS, [("t", "ck", "`a` > 0")], "s")[0].table == "t"
 
@@ -177,7 +179,7 @@ def test_a_plain_expression_is_not_unescaped(plain: str) -> None:
 def test_mysql_expressions_are_read_unescaped() -> None:
     """``information_schema`` de MySQL las da con apóstrofos y barras escapados; MariaDB, no."""
     escaped, plain = r"(`a` <> _utf8mb4\'it\\\'s\')", r"(`a` <> _utf8mb4'it\'s')"
-    rows = ([("ck", escaped)], [("t", "ck")])
+    rows = ([("ck", escaped)], [("t", "ck", "YES")])
     assert MY._parse_checks(rows, "s")[0].expression == plain
 
     index = ("t", "i", 1, "BTREE", None, escaped, "A", "A", None)

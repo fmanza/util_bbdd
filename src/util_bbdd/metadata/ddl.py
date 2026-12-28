@@ -72,16 +72,21 @@ def routine_ddl(routine: RoutineMeta | None) -> str:
     return (routine.definition or "").strip() if routine else ""
 
 
-def mysql_table_ddl(table: str, columns: Sequence[ColumnMeta], primary_key: PrimaryKeyMeta | None) -> str:
+def mysql_table_ddl(
+    table: str, columns: Sequence[ColumnMeta], primary_key: PrimaryKeyMeta | None, *, engine: str = "mariadb"
+) -> str:
     """``CREATE TABLE`` de MySQL/MariaDB con columnas (tipo, nulabilidad, default, ``AUTO_INCREMENT``,
     ``ON UPDATE``) y clave primaria; ``""`` si la tabla no tiene columnas.
 
     No incluye índices, claves foráneas, ``CHECK``, columnas calculadas ni opciones de tabla: para el DDL completo,
     :func:`table_ddl`, que solo recurre a esta función si no puede ejecutar ``SHOW CREATE TABLE``.
+
+    ``engine`` es el motor del que salen las columnas: MariaDB da los textos por defecto con la barra invertida ya
+    duplicada y MySQL no (11.2.0).
     """
     if not columns:
         return ""
-    definitions = [_mysql_column(column) for column in columns]
+    definitions = [_mysql_column(column, engine) for column in columns]
     if primary_key and primary_key.columns:
         definitions.append(f"  PRIMARY KEY ({', '.join(quote_mariadb_identifier(c) for c in primary_key.columns)})")
     body = ",\n".join(definitions)
@@ -109,8 +114,9 @@ def _warn_partial(table: str, exc: Exception) -> None:
     )
 
 
-def _partial(table: str, snapshot: SchemaSnapshot) -> TableDdlMeta:
-    return TableDdlMeta(table, mysql_table_ddl(table, snapshot.columns(table), snapshot.primary_key(table)), "partial")
+def _partial(table: str, snapshot: SchemaSnapshot, engine: str) -> TableDdlMeta:
+    text = mysql_table_ddl(table, snapshot.columns(table), snapshot.primary_key(table), engine=engine)
+    return TableDdlMeta(table, text, "partial")
 
 
 def _from_snapshot(dialect: CatalogDialect) -> bool:
@@ -140,7 +146,7 @@ def table_ddl(source: CatalogSource, table: str, schema: str | None = None) -> T
             return _shown(table, source.executor.fetch_all(show_create_table_sql(schema, table), {}))
         except Exception as exc:  # sin permiso o tabla inexistente: cada driver lanza la suya
             _warn_partial(table, exc)
-            return _partial(table, source.snapshot(schema, kinds=_PARTIAL_KINDS))
+            return _partial(table, source.snapshot(schema, kinds=_PARTIAL_KINDS), engine)
     if _from_snapshot(source.dialect):
         found = source.snapshot(schema, kinds={Kind.TABLE_DDL}, tables=[table]).table_ddl(table)
         return found or TableDdlMeta(table, "", "rebuilt")
@@ -159,7 +165,7 @@ async def atable_ddl(source: AsyncCatalogSource, table: str, schema: str | None 
             return _shown(table, await source.executor.fetch_all(show_create_table_sql(schema, table), {}))
         except Exception as exc:
             _warn_partial(table, exc)
-            return _partial(table, await source.snapshot(schema, kinds=_PARTIAL_KINDS))
+            return _partial(table, await source.snapshot(schema, kinds=_PARTIAL_KINDS), engine)
     if _from_snapshot(source.dialect):
         found = (await source.snapshot(schema, kinds={Kind.TABLE_DDL}, tables=[table])).table_ddl(table)
         return found or TableDdlMeta(table, "", "rebuilt")
@@ -168,10 +174,13 @@ async def atable_ddl(source: AsyncCatalogSource, table: str, schema: str | None 
     return _native(engine, table, await source.executor.fetch_all(sql, params) if sql else ())
 
 
-def _mysql_column(column: ColumnMeta) -> str:
+def _mysql_column(column: ColumnMeta, engine: str) -> str:
     parts = [quote_mariadb_identifier(column.name), column.data_type, "NULL" if column.nullable else "NOT NULL"]
     if column.default is not None:
-        parts.append(f"DEFAULT {format_mariadb_default(column.default)}")
+        default = format_mariadb_default(column.default)
+        if engine == "mysql" and default.startswith("'"):
+            default = default.replace("\\", "\\\\")
+        parts.append(f"DEFAULT {default}")
     if column.identity:
         parts.append("auto_increment")
     if column.on_update:

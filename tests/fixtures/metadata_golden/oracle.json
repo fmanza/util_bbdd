@@ -135,7 +135,8 @@
        "ID"
       ],
       "ref_schema": "BENCH",
-      "ref_table": "ZZ_GOLD_PARENT"
+      "ref_table": "ZZ_GOLD_PARENT",
+      "validated": true
      }
     ],
     "indexes": [
@@ -173,6 +174,8 @@
     "primary_key": [
      "ID"
     ],
+    "primary_key_disabled": false,
+    "primary_key_validated": true,
     "schema": "BENCH",
     "warnings": []
    },
@@ -292,6 +295,8 @@
      "A",
      "B"
     ],
+    "primary_key_disabled": false,
+    "primary_key_validated": true,
     "schema": "BENCH",
     "warnings": []
    },
@@ -380,6 +385,8 @@
     "primary_key": [
      "ID"
     ],
+    "primary_key_disabled": false,
+    "primary_key_validated": true,
     "schema": "BENCH",
     "warnings": []
    },
@@ -569,6 +576,8 @@
     "primary_key": [
      "ID"
     ],
+    "primary_key_disabled": false,
+    "primary_key_validated": true,
     "schema": "BENCH",
     "warnings": []
    },
@@ -682,7 +691,8 @@
        "B"
       ],
       "ref_schema": "BENCH",
-      "ref_table": "ZZ_GOLD_COMPOSITE"
+      "ref_table": "ZZ_GOLD_COMPOSITE",
+      "validated": true
      }
     ],
     "indexes": [
@@ -706,6 +716,8 @@
     "primary_key": [
      "ID"
     ],
+    "primary_key_disabled": false,
+    "primary_key_validated": true,
     "schema": "BENCH",
     "warnings": []
    }
@@ -835,7 +847,8 @@
       ],
       "ref_schema": "BENCH",
       "ref_table": "ZZ_GOLD_PARENT",
-      "table": "ZZ_GOLD_CHILD"
+      "table": "ZZ_GOLD_CHILD",
+      "validated": true
      }
     ],
     "indices": [
@@ -874,8 +887,10 @@
      "columns": [
       "ID"
      ],
+     "disabled": false,
      "name": "PK_ZZ_GOLD_CHILD",
-     "table": "ZZ_GOLD_CHILD"
+     "table": "ZZ_GOLD_CHILD",
+     "validated": true
     },
     "uk": []
    },
@@ -961,8 +976,10 @@
       "A",
       "B"
      ],
+     "disabled": false,
      "name": "PK_ZZ_GOLD_COMPOSITE",
-     "table": "ZZ_GOLD_COMPOSITE"
+     "table": "ZZ_GOLD_COMPOSITE",
+     "validated": true
     },
     "uk": []
    },
@@ -1028,8 +1045,10 @@
      "columns": [
       "ID"
      ],
+     "disabled": false,
      "name": "PK_ZZ_GOLD_IDENTITY",
-     "table": "ZZ_GOLD_IDENTITY"
+     "table": "ZZ_GOLD_IDENTITY",
+     "validated": true
     },
     "uk": []
    },
@@ -1164,8 +1183,10 @@
      "columns": [
       "ID"
      ],
+     "disabled": false,
      "name": "PK_ZZ_GOLD_PARENT",
-     "table": "ZZ_GOLD_PARENT"
+     "table": "ZZ_GOLD_PARENT",
+     "validated": true
     },
     "uk": [
      {
@@ -1251,7 +1272,8 @@
       ],
       "ref_schema": "BENCH",
       "ref_table": "ZZ_GOLD_COMPOSITE",
-      "table": "ZZ_GOLD_REF_COMPOSITE"
+      "table": "ZZ_GOLD_REF_COMPOSITE",
+      "validated": true
      }
     ],
     "indices": [
@@ -1275,8 +1297,10 @@
      "columns": [
       "ID"
      ],
+     "disabled": false,
      "name": "PK_ZZ_GOLD_REF_COMPOSITE",
-     "table": "ZZ_GOLD_REF_COMPOSITE"
+     "table": "ZZ_GOLD_REF_COMPOSITE",
+     "validated": true
     },
     "uk": []
    }

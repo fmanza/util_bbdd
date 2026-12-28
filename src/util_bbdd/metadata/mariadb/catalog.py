@@ -225,7 +225,7 @@ _MYSQL: dict[Kind, tuple[str, str | None, tuple[str, ...]]] = {
         "WHERE CONSTRAINT_SCHEMA = :schema ORDER BY CONSTRAINT_NAME",
         "TABLE_NAME",
         (
-            "SELECT TABLE_NAME, CONSTRAINT_NAME FROM information_schema.TABLE_CONSTRAINTS "
+            "SELECT TABLE_NAME, CONSTRAINT_NAME, ENFORCED FROM information_schema.TABLE_CONSTRAINTS "
             "WHERE CONSTRAINT_SCHEMA = :schema AND CONSTRAINT_TYPE = 'CHECK'{filter}",
         ),
     ),
@@ -623,8 +623,11 @@ class MySQLCatalog(MariaDBCatalog):
     def _parse_checks(rows: Sequence[Any], schema: str) -> list[CheckMeta]:
         checks, tables = rows
         table_of = {str(r[1]): str(r[0]) for r in tables}
+        disabled = {str(r[1]) for r in tables if str(_text(r[2])).upper() == "NO"}
         return [
-            CheckMeta(table_of[str(r[0])], str(r[0]), unescape_expression(str(_text(r[1]))))
+            CheckMeta(
+                table_of[str(r[0])], str(r[0]), unescape_expression(str(_text(r[1]))), disabled=str(r[0]) in disabled
+            )
             for r in checks
             if str(r[0]) in table_of
         ]

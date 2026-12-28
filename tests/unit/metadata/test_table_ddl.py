@@ -168,3 +168,17 @@ def test_a_foreign_key_to_a_table_out_of_sight_is_reported(caplog: pytest.LogCap
 
     assert "[fk_a]" in ddl.text and "fk_c" in ddl.text and "fk_b" not in ddl.text
     assert "1 claves foráneas" in caplog.text and "h.fk_b" in caplog.text
+
+
+def test_a_key_to_a_unique_index_of_the_same_table_goes_after_the_index() -> None:
+    rows = [
+        ("t", 9, "fk", 1, "CONSTRAINT fk FOREIGN KEY", "r", " REFERENCES t", "k", ""),
+        ("t", 1, "", 0, "CREATE TABLE t", None, None, None, None),
+        ("t", 2, "", 1, "k int", None, None, None, None),
+        ("t", 8, "uq", 1, "CREATE UNIQUE INDEX uq ON t (k);", None, None, None, None),
+    ]
+    (ddl,) = assemble(rows)
+    assert ddl.text.splitlines()[-2:] == [
+        "CREATE UNIQUE INDEX uq ON t (k);",
+        "ALTER TABLE t ADD CONSTRAINT fk FOREIGN KEY (r) REFERENCES t (k);",
+    ]

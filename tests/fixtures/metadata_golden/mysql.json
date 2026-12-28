@@ -135,7 +135,8 @@
        "id"
       ],
       "ref_schema": "zz_util_bbdd_gold",
-      "ref_table": "zz_gold_parent"
+      "ref_table": "zz_gold_parent",
+      "validated": true
      }
     ],
     "indexes": [
@@ -173,6 +174,8 @@
     "primary_key": [
      "id"
     ],
+    "primary_key_disabled": false,
+    "primary_key_validated": true,
     "schema": "zz_util_bbdd_gold",
     "warnings": []
    },
@@ -276,6 +279,8 @@
      "a",
      "b"
     ],
+    "primary_key_disabled": false,
+    "primary_key_validated": true,
     "schema": "zz_util_bbdd_gold",
     "warnings": []
    },
@@ -349,6 +354,8 @@
     "primary_key": [
      "id"
     ],
+    "primary_key_disabled": false,
+    "primary_key_validated": true,
     "schema": "zz_util_bbdd_gold",
     "warnings": []
    },
@@ -524,6 +531,8 @@
     "primary_key": [
      "id"
     ],
+    "primary_key_disabled": false,
+    "primary_key_validated": true,
     "schema": "zz_util_bbdd_gold",
     "warnings": []
    },
@@ -637,7 +646,8 @@
        "b"
       ],
       "ref_schema": "zz_util_bbdd_gold",
-      "ref_table": "zz_gold_composite"
+      "ref_table": "zz_gold_composite",
+      "validated": true
      }
     ],
     "indexes": [
@@ -662,6 +672,8 @@
     "primary_key": [
      "id"
     ],
+    "primary_key_disabled": false,
+    "primary_key_validated": true,
     "schema": "zz_util_bbdd_gold",
     "warnings": []
    }
@@ -791,7 +803,8 @@
       ],
       "ref_schema": "zz_util_bbdd_gold",
       "ref_table": "zz_gold_parent",
-      "table": "zz_gold_child"
+      "table": "zz_gold_child",
+      "validated": true
      }
     ],
     "indices": [
@@ -845,8 +858,10 @@
      "columns": [
       "id"
      ],
+     "disabled": false,
      "name": "PRIMARY",
-     "table": "zz_gold_child"
+     "table": "zz_gold_child",
+     "validated": true
     },
     "uk": []
    },
@@ -932,8 +947,10 @@
       "a",
       "b"
      ],
+     "disabled": false,
      "name": "PRIMARY",
-     "table": "zz_gold_composite"
+     "table": "zz_gold_composite",
+     "validated": true
     },
     "uk": []
    },
@@ -999,8 +1016,10 @@
      "columns": [
       "id"
      ],
+     "disabled": false,
      "name": "PRIMARY",
-     "table": "zz_gold_identity"
+     "table": "zz_gold_identity",
+     "validated": true
     },
     "uk": []
    },
@@ -1135,8 +1154,10 @@
      "columns": [
       "id"
      ],
+     "disabled": false,
      "name": "PRIMARY",
-     "table": "zz_gold_parent"
+     "table": "zz_gold_parent",
+     "validated": true
     },
     "uk": [
      {
@@ -1222,7 +1243,8 @@
       ],
       "ref_schema": "zz_util_bbdd_gold",
       "ref_table": "zz_gold_composite",
-      "table": "zz_gold_ref_composite"
+      "table": "zz_gold_ref_composite",
+      "validated": true
      }
     ],
     "indices": [
@@ -1262,8 +1284,10 @@
      "columns": [
       "id"
      ],
+     "disabled": false,
      "name": "PRIMARY",
-     "table": "zz_gold_ref_composite"
+     "table": "zz_gold_ref_composite",
+     "validated": true
     },
     "uk": []
    }

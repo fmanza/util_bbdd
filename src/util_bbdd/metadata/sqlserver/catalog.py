@@ -98,7 +98,7 @@ _SQL: dict[Kind, tuple[str, str | None]] = {
     Kind.PRIMARY_KEYS: (_key_constraints_sql("PK"), _T_NAME),
     Kind.UNIQUES: (_key_constraints_sql("UQ"), _T_NAME),
     Kind.CHECKS: (
-        f"SELECT t.name, ck.name, {CHECK_TEXT}, ck.is_disabled FROM sys.check_constraints ck "
+        f"SELECT t.name, ck.name, {CHECK_TEXT}, ck.is_disabled, ck.is_not_trusted FROM sys.check_constraints ck "
         "JOIN sys.tables t ON t.object_id = ck.parent_object_id "
         "JOIN sys.schemas s ON s.schema_id = t.schema_id "
         "WHERE s.name = :schema{filter} ORDER BY t.name, ck.name",
@@ -106,7 +106,7 @@ _SQL: dict[Kind, tuple[str, str | None]] = {
     ),
     Kind.FOREIGN_KEYS: (
         "SELECT t.name, fk.name, pc.name, rs.name, rt.name, rc.name, fk.delete_referential_action_desc, "
-        "fk.update_referential_action_desc, fkc.constraint_column_id, fk.is_disabled "
+        "fk.update_referential_action_desc, fkc.constraint_column_id, fk.is_disabled, fk.is_not_trusted "
         "FROM sys.foreign_keys fk "
         "JOIN sys.tables t ON t.object_id = fk.parent_object_id "
         "JOIN sys.schemas s ON s.schema_id = t.schema_id "
@@ -293,7 +293,7 @@ class SQLServerCatalog(SchemaObjectsParser):
 
     @staticmethod
     def _parse_checks(rows: Sequence[Sequence[Any]], schema: str) -> list[CheckMeta]:
-        return [CheckMeta(str(r[0]), str(r[1]), str(r[2]), disabled=bool(r[3])) for r in rows]
+        return [CheckMeta(str(r[0]), str(r[1]), str(r[2]), disabled=bool(r[3]), validated=not r[4]) for r in rows]
 
     @staticmethod
     def _parse_foreign_keys(rows: Sequence[Sequence[Any]], schema: str) -> list[ForeignKeyMeta]:
@@ -317,6 +317,7 @@ class SQLServerCatalog(SchemaObjectsParser):
                 on_delete=_rule(g[0][6]),
                 on_update=_rule(g[0][7]),
                 disabled=bool(g[0][9]),
+                validated=not g[0][10],
             )
             for (t, n), g in groups.items()
             if g[0][4] is not None

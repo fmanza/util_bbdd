@@ -340,7 +340,8 @@
    ],
    "ref_schema": "main",
    "ref_table": "zz_gold_parent",
-   "table": "zz_gold_child"
+   "table": "zz_gold_child",
+   "validated": true
   },
   {
    "columns": [
@@ -357,7 +358,8 @@
    ],
    "ref_schema": "main",
    "ref_table": "zz_gold_composite",
-   "table": "zz_gold_ref_composite"
+   "table": "zz_gold_ref_composite",
+   "validated": true
   }
  ],
  "identity": [
@@ -451,37 +453,47 @@
    "columns": [
     "id"
    ],
+   "disabled": false,
    "name": "",
-   "table": "zz_gold_child"
+   "table": "zz_gold_child",
+   "validated": true
   },
   {
    "columns": [
     "a",
     "b"
    ],
+   "disabled": false,
    "name": "",
-   "table": "zz_gold_composite"
+   "table": "zz_gold_composite",
+   "validated": true
   },
   {
    "columns": [
     "id"
    ],
+   "disabled": false,
    "name": "",
-   "table": "zz_gold_identity"
+   "table": "zz_gold_identity",
+   "validated": true
   },
   {
    "columns": [
     "id"
    ],
+   "disabled": false,
    "name": "",
-   "table": "zz_gold_parent"
+   "table": "zz_gold_parent",
+   "validated": true
   },
   {
    "columns": [
     "id"
    ],
+   "disabled": false,
    "name": "",
-   "table": "zz_gold_ref_composite"
+   "table": "zz_gold_ref_composite",
+   "validated": true
   }
  ],
  "routine_parameters": [],

@@ -24,12 +24,18 @@ from .sqlserver._definitions import CHECK_TEXT, COMPUTED_TEXT, DEFAULT_TEXT, HAS
 logger: logging.Logger = logging.getLogger(__name__)
 
 # Secciones de una tabla, en el orden de la sentencia
-_BEFORE, _HEADER, _COLUMN, _PK, _UNIQUE, _CHECK, _FK, _SUFFIX, _AFTER = range(9)
+_BEFORE, _HEADER, _COLUMN, _PK, _UNIQUE, _CHECK, _FK, _SUFFIX, _AFTER, _LAST = range(10)
 
 _PG_FROM = "FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace "
 _PG_WHERE = "WHERE n.nspname = :schema AND c.relkind IN ('r', 'p'){filter} "
 _PG_NAME = "quote_ident(n.nspname) || '.' || quote_ident(c.relname)"
 _NULLS = "NULL::text, NULL::text, NULL::text, NULL::text"
+
+#: FK a la propia tabla sobre un índice único sin restricción: solo se puede crear después del índice (11.2.0)
+_PG_LATE = (
+    "con.confrelid = con.conrelid AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_constraint k "
+    "WHERE k.conindid = con.conindid AND k.contype IN ('p', 'u'))"
+)
 
 _PG_SERIAL = (
     f"{_PG_FROM}JOIN pg_catalog.pg_depend dep ON dep.refobjid = c.oid AND dep.deptype = 'a' "
@@ -81,7 +87,8 @@ POSTGRESQL_SQL = (
     f"LEFT JOIN pg_catalog.pg_attrdef ad ON ad.adrelid = c.oid AND ad.adnum = a.attnum {_PG_WHERE}"
     "AND NOT c.relispartition "
     "UNION ALL "
-    f"SELECT c.relname::text, CASE con.contype WHEN 'p' THEN {_PK} WHEN 'f' THEN {_FK} WHEN 'c' THEN {_CHECK} "
+    f"SELECT c.relname::text, CASE con.contype WHEN 'p' THEN {_PK} WHEN 'f' THEN "
+    f"CASE WHEN {_PG_LATE} THEN {_LAST} ELSE {_FK} END WHEN 'c' THEN {_CHECK} "
     f"ELSE {_UNIQUE} END, con.conname::text, 0, 'CONSTRAINT ' || quote_ident(con.conname) || ' ' "
     f"|| pg_catalog.pg_get_constraintdef(con.oid), {_NULLS} "
     f"{_PG_FROM}JOIN pg_catalog.pg_constraint con ON con.conrelid = c.oid {_PG_WHERE}"
@@ -185,7 +192,10 @@ SQLSERVER_SQL = (
     + _MS_WHERE
     + "UNION ALL "
     + _ms_row(
-        _FK,
+        # Como ``_PG_LATE``: ``key_index_id`` es el índice de la clave referenciada
+        "CASE WHEN fk.referenced_object_id = fk.parent_object_id AND EXISTS (SELECT 1 FROM sys.indexes ki "
+        "WHERE ki.object_id = fk.referenced_object_id AND ki.index_id = fk.key_index_id "
+        f"AND ki.is_primary_key = 0 AND ki.is_unique_constraint = 0) THEN {_LAST} ELSE {_FK} END",
         "fk.name",
         "fkc.constraint_column_id",
         "'CONSTRAINT ' + QUOTENAME(fk.name) + ' FOREIGN KEY'",
@@ -253,7 +263,9 @@ def _table_text(rows: list[Sequence[Any]]) -> str:
     body = [line for section in range(_COLUMN, _SUFFIX) for line in sections[section]]
     columns = " (\n" + ",\n".join(f"    {line}" for line in body) + "\n)" if body else "" if bound else " ()"
     create = f"{sections[_HEADER][0]}{columns}{bound}{''.join(sections[_SUFFIX])};"
-    return "\n".join([*sections[_BEFORE], create, *sections[_AFTER]])
+    name = sections[_HEADER][0].split("TABLE ", 1)[1]
+    late = [f"ALTER TABLE {name} ADD {line};" for line in sections[_LAST]]
+    return "\n".join([*sections[_BEFORE], create, *sections[_AFTER], *late])
 
 
 def assemble(rows: Sequence[Sequence[Any]]) -> list[TableDdlMeta]:
@@ -262,7 +274,7 @@ def assemble(rows: Sequence[Sequence[Any]]) -> list[TableDdlMeta]:
     hidden: dict[str, None] = {}
     for row in rows:
         # FK de SQL Server (con pieza: las de PostgreSQL llegan enteras) sin tabla referenciada
-        if int(row[1]) == _FK and row[5] is not None and row[6] is None:
+        if int(row[1]) in (_FK, _LAST) and row[5] is not None and row[6] is None:
             hidden[f"{row[0]}.{row[2]}"] = None
             continue
         tables[str(row[0])].append(row)

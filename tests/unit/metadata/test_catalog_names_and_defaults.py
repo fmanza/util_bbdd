@@ -17,11 +17,11 @@ from util_bbdd.managers._catalog_facade import AsyncCatalogFacade, SyncCatalogFa
 from util_bbdd.metadata import CatalogSource, Kind, SchemaSnapshot, get_catalog_dialect
 from util_bbdd.metadata._adaptive_executor import AdaptiveCatalogExecutor
 from util_bbdd.metadata._table_ddl import POSTGRESQL_SQL
-from util_bbdd.metadata.ddl import view_ddl
+from util_bbdd.metadata.ddl import mysql_table_ddl, view_ddl
 from util_bbdd.metadata.mariadb._show_create import SchemaRows, build_show_create
 from util_bbdd.metadata.mariadb.catalog import MariaDBCatalog, MySQLCatalog
 from util_bbdd.metadata.mariadb.common import format_mariadb_default, show_create_table_sql
-from util_bbdd.metadata.model import IndexMeta, RoutineMeta, TableDdlMeta, ViewMeta
+from util_bbdd.metadata.model import ColumnMeta, IndexMeta, RoutineMeta, TableDdlMeta, ViewMeta
 from util_bbdd.metadata.name_resolution import current_database
 from util_bbdd.metadata.postgresql.catalog import PostgreSQLCatalog
 from util_bbdd.metadata.postgresql.tables import fetch_unique_indexes_sql
@@ -333,3 +333,12 @@ def test_sqlite_filter_ignores_case_like_the_engine(sqlite_engine: Any, cached: 
     if cached:
         source.snapshot(kinds={Kind.COLUMNS})
     assert len(source.snapshot(kinds={Kind.COLUMNS}, tables=["CLIENTES"]).columns("CLIENTES")) == 2
+
+
+@pytest.mark.parametrize(("engine", "default"), [("mysql", r"'a\b'"), ("mariadb", r"'a\\b'")])
+def test_partial_ddl_keeps_a_backslash(engine: str, default: str) -> None:
+    """MySQL da el texto sin escapar y MariaDB escapado; en la sentencia hace falta escapado."""
+    column = ColumnMeta(
+        table="t", name="a", ordinal=1, data_type="varchar(9)", base_type="varchar", nullable=True, default=default
+    )
+    assert r"DEFAULT 'a\\b'" in mysql_table_ddl("t", [column], None, engine=engine)

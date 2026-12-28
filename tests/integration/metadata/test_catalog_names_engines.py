@@ -141,7 +141,7 @@ def test_mysql_colon_in_the_name_and_partial_ddl_with_the_same_defaults(name: st
             f"CREATE TABLE `{table}` (id int PRIMARY KEY, "
             "a datetime(6) DEFAULT current_timestamp(6) ON UPDATE current_timestamp(6), "
             "b date DEFAULT (curdate() + interval 1 day), c char(36) DEFAULT (uuid()), "
-            "d varchar(9) DEFAULT '''x''', e bit(3) DEFAULT b'101', f varchar(9) DEFAULT 'a (b)', "
+            "d varchar(9) DEFAULT '''x''', e bit(3) DEFAULT b'101', f varchar(9) DEFAULT 'a (b)', h varchar(9) DEFAULT 'a\\\\b', "
             "g timestamp NULL DEFAULT current_timestamp ON UPDATE current_timestamp INVISIBLE)",
         )
         try:
@@ -150,7 +150,9 @@ def test_mysql_colon_in_the_name_and_partial_ddl_with_the_same_defaults(name: st
             with _manager(engine, name.lower()) as manager:
                 assert manager.get_table_ddl(table).origin == "engine"
             snapshot = source.snapshot(kinds={Kind.COLUMNS, Kind.PRIMARY_KEYS})
-            _run(engine, mysql_table_ddl(copy, snapshot.columns(table), snapshot.primary_key(table)))
+            _run(
+                engine, mysql_table_ddl(copy, snapshot.columns(table), snapshot.primary_key(table), engine=name.lower())
+            )
             again = CatalogSource.from_engine(engine).snapshot(kinds={Kind.COLUMNS})
             assert [(c.name, c.default, c.on_update) for c in again.columns(copy)] == [
                 (c.name, c.default, c.on_update) for c in snapshot.columns(table)
@@ -188,3 +190,24 @@ def test_oracle_target_can_be_checked_in_any_version() -> None:
             check = plan.check_target(manager, schema=user, validate_objects=True)
     assert (check.database is None) == (version < (12,))
     assert check.objects == ()
+
+
+@pytest.mark.parametrize("name", ["POSTGRESQL", "MSSQL"])
+def test_the_ddl_of_a_key_to_a_unique_index_of_its_table_can_be_run(name: str) -> None:
+    table = f"{S}_propia"
+    with _engine(name) as engine:
+        _run(
+            engine,
+            f"CREATE TABLE {table} (id int NOT NULL PRIMARY KEY, k int NOT NULL, r int)",
+            f"CREATE UNIQUE INDEX {table}_k ON {table} (k)",
+            f"ALTER TABLE {table} ADD CONSTRAINT {table}_r FOREIGN KEY (r) REFERENCES {table} (k)",
+            f"ALTER TABLE {table} ADD CONSTRAINT {table}_i FOREIGN KEY (r) REFERENCES {table} (id)",
+        )
+        try:
+            ddl = table_ddl(CatalogSource.from_engine(engine), table)
+            _run(engine, f"DROP TABLE {table}", ddl.text)
+            assert table_ddl(CatalogSource.from_engine(engine), table) == ddl
+            keys = CatalogSource.from_engine(engine).snapshot(kinds={Kind.FOREIGN_KEYS}).foreign_keys(table)
+            assert {fk.name for fk in keys} == {f"{table}_r", f"{table}_i"}
+        finally:
+            _run(engine, f"DROP TABLE IF EXISTS {table}")
