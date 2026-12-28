@@ -1,0 +1,135 @@
+"""Números hacia columnas de texto: el modo seco escribe lo que guarda la carga (G104 de util_bbdd_web, 11.2.0)."""
+
+from __future__ import annotations
+
+import datetime as dt
+
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+
+import pandas as pd
+import pytest
+
+from sqlalchemy import Column, Engine, Integer, MetaData, String, Table, create_engine, insert
+from sqlalchemy.dialects import mssql, mysql, oracle, postgresql, sqlite
+from sqlalchemy.pool import StaticPool
+
+from util_bbdd.bulk import BulkCrud
+from util_bbdd.bulk._support.coerce import TableCoercer
+from util_bbdd.bulk._support.sql_helpers import generate_insert_sql, generate_update_sql
+from util_bbdd.bulk.options import ExecutionOptions
+
+pytestmark = pytest.mark.unit
+
+TABLE = Table("t", MetaData(), Column("id", Integer, primary_key=True), Column("a", String(40)))
+DIALECTS: dict[str, Any] = {
+    "sqlite": sqlite.dialect(),
+    "postgresql": postgresql.dialect(),
+    "mysql": mysql.dialect(),
+    "mssql": mssql.dialect(),
+    "oracle": oracle.dialect(),
+}
+
+
+@pytest.fixture
+def engine() -> Engine:
+    engine = create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
+    with engine.begin() as conn:
+        conn.exec_driver_sql("CREATE TABLE t (id INTEGER PRIMARY KEY, a VARCHAR(40))")
+    return engine
+
+
+def _rows(engine: Engine) -> list[Any]:
+    with engine.connect() as conn:
+        return [row[0] for row in conn.exec_driver_sql("SELECT a FROM t ORDER BY id")]
+
+
+@pytest.mark.parametrize("dialect", DIALECTS)
+@pytest.mark.parametrize(
+    ("value", "expected", "other"),
+    [
+        (28001, "'28001'", {}),
+        (0.5, "'0.5'", {"oracle": "'.5'"}),
+        (28001.0, "'28001.0'", {"oracle": "'28001'", "mysql": "'28001'"}),
+        (Decimal("1.10"), "'1.10'", {"oracle": "'1.1'"}),
+        (True, "'1'", {"oracle": "'TRUE'", "postgresql": "'t'"}),
+        ("01", "'01'", {}),
+        (None, "NULL", {}),
+    ],
+)
+def test_the_literal_is_the_text_the_engine_stores(
+    dialect: str, value: Any, expected: str, other: dict[str, str]
+) -> None:
+    wanted = other.get(dialect, expected)
+    # La segunda fila tiene otras claves: va por el camino por fila.
+    records: list[dict[str, Any]] = [{"id": 1, "a": value}, {"a": value}]
+
+    lines = generate_insert_sql(insert(TABLE), records, DIALECTS[dialect])
+
+    assert f"(1, {wanted})" in lines[0].replace("N'", "'")
+    assert f"({wanted})" in lines[1].replace("N'", "'")
+
+
+@pytest.mark.parametrize("dialect", DIALECTS)
+@pytest.mark.parametrize("value", [1e16, dt.date(2024, 1, 2), dt.datetime(2024, 1, 2, 3, 4, 5)])
+def test_other_values_use_the_literal_of_their_type(dialect: str, value: Any) -> None:
+    lines = generate_insert_sql(insert(TABLE), [{"id": 1, "a": value}, {"a": value}], DIALECTS[dialect])
+
+    assert len(lines) == 2
+    assert all(("2024-01-02" in line) or ("1e+16" in line) or ("10000000000000000" in line) for line in lines)
+
+
+def test_update_literal() -> None:
+    lines = generate_update_sql(
+        table=TABLE,
+        records=[{"id": 1, "a": 7}, {"id": None, "a": 7}],  # con la clave nula va por el camino por fila
+        update_cols=["a"],
+        pk_param_map={"id": "id"},
+        pk_cols=["id"],
+        dialect=DIALECTS["postgresql"],
+    )
+
+    assert all("a='7'" in line for line in lines)
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        [28001, 5],
+        [0.5, 2.0],
+        [1.5, None],
+        [True, False],
+        ["x", 7],
+        [Decimal("1.10"), Decimal("2")],
+        [dt.date(2024, 1, 2)] * 2,
+        [dt.datetime(2024, 1, 2, 3, 4, 5)] * 2,
+    ],
+)
+def test_the_dry_run_script_stores_the_same_as_the_load(engine: Engine, tmp_path: Path, values: list[Any]) -> None:
+    df = pd.DataFrame({"id": [1, 2], "a": values})
+    crud = BulkCrud(engine)
+    crud.bulk_insert_from_df(df, "t", dry_run=False)
+    loaded = _rows(engine)
+    crud.bulk_insert_from_df(df, "t", dry_run=True, path_sql=tmp_path)
+    script = next(tmp_path.rglob("*.sql")).read_text(encoding="utf-8")
+    with engine.begin() as conn:
+        conn.exec_driver_sql("DELETE FROM t")
+        for line in script.splitlines():
+            if line.startswith("INSERT"):
+                conn.exec_driver_sql(line)
+
+    assert _rows(engine) == loaded
+    assert all(value is None or isinstance(value, str) for value in loaded)
+
+
+def test_mixed_cells_become_text_only_with_coerce_to_table() -> None:
+    df = pd.DataFrame({"a": ["x", 7, None, 1.5]}, dtype=object)
+    cells: list[Any] = ["x", 7, None, 1.5]
+
+    def sent(coerce: bool) -> list[Any]:
+        return TableCoercer(TABLE, coerce=coerce, dialect_name="mssql").frame_columns(df, [cells])[0]
+
+    assert ExecutionOptions().coerce_to_table
+    assert sent(True) == ["x", "7", None, "1.5"]
+    assert sent(False) == cells

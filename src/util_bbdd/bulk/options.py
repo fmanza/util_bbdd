@@ -180,8 +180,9 @@ class ExecutionOptions:
             ``DumpConfig.nan_policy="keep"``. El motor destino debe admitir ``NaN`` en la columna (``float``).
         coerce_to_table: Convierte el **texto** que va a una columna numérica, lógica o de fecha al tipo de la columna,
             si es exacto (9.5.0): ``"1234"`` → entero, ``"1.50"`` → ``Decimal``, ``"true"`` → booleano, fechas ISO
-            completas. El resto del texto se envía como está. No cambia los valores que ya tienen su tipo ni las
-            columnas de texto. Igual en INSERT, UPDATE, DELETE, vista previa y carga paralela. ``dump`` lo desactiva.
+            completas. El resto del texto se envía como está. No cambia los valores que ya tienen su tipo ni los
+            textos que van a columnas de texto; los números de una columna de objetos van a ellas como texto (11.2.0).
+            Igual en INSERT, UPDATE, DELETE, vista previa y carga paralela. ``dump`` lo desactiva.
             Default ``True``.
         null_markers: Textos que son NULL en una columna numérica, lógica o de fecha (9.5.0), con ``coerce_to_table``;
             en las de texto se guardan tal cual. Para un fichero, ``DEFAULT_NULL_MARKERS``. Default ``()``.
