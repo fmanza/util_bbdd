@@ -10,7 +10,7 @@ Estado de los dos proyectos al traspasarlos y qué queda pendiente. Detalle de c
 | Ruta local | `c:\Desarrollo\python\libs\util_bbdd` | `c:\Desarrollo\python\libs\util_bbdd_web` |
 | Última versión | **11.0.2** (2026-12-27): tag `v11.0.2`; release de GitHub con wheel, `.sha256` y ZIP de documentación | **4.0.0** (2026-12-27): tag `v4.0.0`; fija util_bbdd 11.0.0 |
 | Ramas | `main` y `develop` = 11.0.2 | `main` y `develop` = 4.0.0 |
-| Trabajo a medias | Ninguno | Ninguno |
+| Trabajo a medias | 11.1.0 preparada en la rama local `fix/fallos-silenciosos`, sin publicar | Ninguno |
 
 **Despliegue local de la web** (equipo con el puerto 8080): 3.18.2 con `docker-compose.yml` del propio repositorio (`UBW_TAG=3.18.2` en `.env`,
 contenedores `util_bbdd_web-web-1` y `util_bbdd_web-worker-1`), en `http://127.0.0.1:8080`, con Oracle thick y la BD en

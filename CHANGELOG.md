@@ -5,6 +5,48 @@ Todos los cambios notables en este proyecto se documentan en este archivo.
 El formato está basado en [Keep a Changelog](https://keepachangelog.com/),
 y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
+## [11.1.0] - 2026-12-28
+
+MINOR. Corrige casos en los que se perdían datos, o el destino quedaba a medias, sin ningún aviso. Sin cambios incompatibles en la API; tres
+comportamientos cambian:
+
+- `restore_constraints()` con el engine de otra base de datos da error en lugar de borrar el diario.
+- En PostgreSQL, `bulk` guarda los booleanos en una columna de un carácter como `1` y `0`, también en las columnas `bool` sin nulos, que se
+  guardaban como `t` y `f`. **Si ya cargaste datos así, la columna puede tener las dos formas**, y un UPDATE o DELETE que la use como clave no
+  encontrará las filas antiguas.
+- Los planes de `migrate` llevan avisos nuevos. El DDL solo cambia en los casos de abajo.
+
+### Added
+
+- `restore_constraints(…, check_database=True)`: el diario de constraints anota el servidor y la base de datos. Con el engine de otra base lanza
+  `InvalidArgumentError` (`DUMP_JOURNAL_DATABASE_MISMATCH`) sin cambiar nada; `check_database=False` lo permite. Los diarios anteriores se
+  aceptan como hasta ahora.
+- `migrate`, aviso `PRECISION_REDUCED`: columnas de fecha y hora que guardan menos fracciones de segundo en el destino, y `FLOAT` de Oracle de
+  más de 53 bits. No cubre las que pasan a texto, a `INTERVAL`, a `DATE` ni a `DATETIME2`.
+- `migrate`, aviso `FK_ON_DELETE_IGNORED`: `ON DELETE SET DEFAULT`, que Oracle no tiene, se omitía sin decirlo.
+- `dump`, aviso `TRUNCATE_CHILDREN_UNKNOWN` del plan: en MariaDB y MySQL, el usuario no ve todas las tablas del destino y vaciar una puede dejar
+  huérfanas las filas de otra.
+
+### Fixed
+
+- `doc`, Markdown: regenerar la documentación borraba lo que el usuario hubiera escrito en una página. Ahora la versión anterior se guarda en
+  `bak/`, fuera de `docs/`, para que no se publique.
+- `dump`, diario de constraints: restaurarlo en otra base con las mismas tablas no reactivaba nada, borraba el diario y dejaba la primera base con
+  las constraints desactivadas.
+- `dump` hacia PostgreSQL: si no se podían leer las claves foráneas al reactivarlas, no se validaban y el diario se borraba. Ahora las tablas
+  salen como `unverified` y el diario se conserva: hasta restaurarlo o borrarlo, otro volcado con el mismo `output_dir` no empieza.
+- `dump`: si no se podía comprobar que origen y destino no son la misma tabla, solo quedaba en el log de depuración. Ahora es un `WARNING`.
+- `dump`, `TRUNCATE_OUTSIDE_CHILDREN`: en MariaDB no salía si el usuario solo tenía `SELECT` sobre las tablas hijas.
+- `dump`, `server_side_copy="auto"`: si no se podía leer en qué base está el origen, la copia podía leer una tabla del mismo nombre de la base de
+  destino. Ahora se copia por la vía normal.
+- `metadata`, SQL Server: una clave foránea hacia una tabla que el usuario no ve desaparecía. Sigue sin incluirse, pero un aviso en el log da su
+  nombre, como en Oracle. También en el `CREATE TABLE`.
+- `migrate` hacia Oracle: el valor por defecto de una columna de hora (`now()`, `CURTIME()`, `GETDATE()`…) guardaba la fecha o `NULL`, y
+  con `INTERVAL` no se podía crear la tabla. Ahora guarda la hora.
+- `migrate`, `type_overrides` y `column_overrides`: la precisión escrita en el tipo elegido (`DATETIME(6)`) se perdía o la sustituía la del origen.
+  Ahora manda la escrita.
+- `bulk_insert_from_chunks`: recortaba los nanosegundos sin el aviso de los demás métodos.
+
 ## [11.0.2] - 2026-12-27
 
 PATCH. Tres correcciones, sin cambios incompatibles.
