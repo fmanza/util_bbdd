@@ -8,6 +8,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Literal, cast
 
 from util_bbdd._core.names import named
+from util_bbdd.comparar._column_list import join_columns, split_columns
 from util_bbdd.comparar._columns import is_unread, render_definition
 from util_bbdd.comparar._constraints import column_checks
 from util_bbdd.comparar._ddl import MYSQL_ENGINES, DdlNormalizer
@@ -47,16 +48,16 @@ class TableSql:
         El DDL incluye:
         - Definiciones de columna (tipo, NOT NULL, DEFAULT).
         - Restricción PRIMARY KEY.
-        - Restricciones FOREIGN KEY (con nombre de constraint si disponible).
+        - En SQLite, restricciones FOREIGN KEY (con nombre de constraint si disponible); en el resto, las escribe
+          :meth:`new_table_fks` al final del script, cuando existen todas las tablas, columnas y claves (11.2.0).
         - ``CREATE INDEX`` / ``CREATE UNIQUE INDEX`` para índices secundarios
           (emitidos tras el cierre de paréntesis de la tabla).
 
         Si el Inspector no retorna columnas (error o tabla vacía), delega a
         ``render_added_table_placeholder``.
 
-        Nota: las FKs referencian tablas que deben existir en el momento de
-        ejecución. ``SqlDiffReporter._render_added_tables`` ordena las tablas nuevas por sus FKs;
-        con un ciclo de FKs entre tablas nuevas emite un aviso ``-- ⚠``.
+        SQLite no comprueba que exista la tabla referenciada al crear la FK. ``SqlDiffReporter._render_added_tables``
+        ordena igualmente las tablas nuevas por sus FKs.
         """
         cols: list[ReflectedColumn] = self._src.fetch_source_columns(table_name)
         if not cols:
@@ -64,7 +65,8 @@ class TableSql:
             return self.render_added_table_placeholder(table_name, reason=reason)
 
         pk_cols: list[str] = self._src.fetch_pk_columns(table_name)
-        fks: list[ReflectedForeignKeyConstraint] = self._src.fetch_source_foreign_keys(table_name)
+        inline_fks = self._sql.dialect == "sqlite"  # no tiene ADD CONSTRAINT
+        fks = self._src.fetch_source_foreign_keys(table_name) if inline_fks else []
         indexes: list[ReflectedIndex] = self._src.fetch_source_indexes(table_name)
         prefix: str = SqlSyntax.CREATE_TABLE_PREFIX.get(self._sql.dialect, SqlSyntax.CREATE_TABLE_PREFIX["generic"])
 
@@ -95,10 +97,23 @@ class TableSql:
             self._sql.mark_unread(table_name)
         return [*warnings, *fk_notes, *check_notes, *written]
 
+    def new_table_fks(self, table: str) -> list[str]:
+        """``ALTER TABLE … ADD FOREIGN KEY`` de una tabla nueva; comentadas si usan algo que el script no crea (11.2.0)."""
+        if self._sql.dialect == "sqlite":
+            return []
+        lines: list[str] = []
+        for fk in self._src.fetch_source_foreign_keys(table):
+            definitions, notes = self._build_fk_definitions([fk])
+            add = [*notes, *(self._sql.alter_table_sql(table, f"ADD {text.strip()}") for text in definitions)]
+            if self._sql.is_unread_table(table) or self._references_unread(table, [fk]):
+                add = self._sql.comment_dependent(table, add)
+            lines += add
+        return lines
+
     def _references_unread(self, table: str, fks: list[ReflectedForeignKeyConstraint]) -> bool:
         """Si alguna clave foránea de la tabla nueva va a una tabla o columna que el script no crea."""
         return any(
-            self._sql.fk_uses_unread(table, "", ref, ",".join(fk.get("referred_columns") or []))
+            self._sql.fk_uses_unread(table, "", ref, join_columns(fk.get("referred_columns")))
             for fk in fks
             if not fk.get("referred_schema") and (ref := fk.get("referred_table") or "").lower() != table.lower()
         )
@@ -202,6 +217,7 @@ class TableSql:
                 source_descending=info.descending,
                 source_definition=info.definition,
                 source_engine_specific=info.engine_specific,
+                source_constraint=info.constraint,
             )
             statement = self.index_statement(diff, table_name)
             done = DdlNormalizer.terminated(statement, self._sql.dialect) if statement else ""
@@ -242,12 +258,24 @@ class TableSql:
         if not idx.source_columns:
             return ""  # diff sin las expresiones (de una versión anterior): se crearía otro índice
         unique: Literal["UNIQUE ", ""] = "UNIQUE " if idx.source_unique else ""
-        descending = {c.strip() for c in idx.source_descending.split(",")}
+        descending = split_columns(idx.source_descending)
         cols = ", ".join(
-            f"{self._sql.quote(c.strip())}{' DESC' if c.strip() in descending else ''}"
-            for c in idx.source_columns.split(",")
+            f"{self._sql.quote(c)}{' DESC' if c in descending else ''}" for c in split_columns(idx.source_columns)
         )
+        if unique and not descending and self._as_constraint(idx):
+            clause = f"ADD {self._sql.constraint_prefix(idx.index_name)}UNIQUE ({cols})"
+            return self._sql.alter_table_sql(table, clause).removesuffix(";")
         return f"CREATE {unique}INDEX {self._sql.quote(idx.index_name)} ON {self._sql.quote(table)} ({cols})"
+
+    def _as_constraint(self, idx: IndexDiff) -> bool:
+        """Si el índice único se crea como restricción: en Oracle, una clave foránea no puede apuntar a un índice (11.2.0).
+
+        En MySQL y MariaDB una clave única y un índice único son lo mismo.
+        """
+        source = self._src.source
+        return self._sql.dialect == "oracle" and (
+            idx.source_constraint or (source is not None and source.engine in MYSQL_ENGINES)
+        )
 
     def index_uses_unread(self, idx: IndexDiff, table: str) -> bool:
         """Si el índice del origen usa una columna cuyo cambio ha quedado comentado."""

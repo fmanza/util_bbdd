@@ -40,7 +40,7 @@ flowchart TD
 | `maintenance_scope` | `(tabla_destino, disable_constraints=True, disable_indexes=False, require_optimization=False, validate_fks_after=True)` | Context manager que deshabilita FKs/triggers e índices para cargas >1 M filas; restaura siempre al salir. Requiere `bulk_session` activo. Con `require_optimization=True`, `RuntimeError` si no puede desactivar nada (p. ej. PostgreSQL sin ser superusuario, en una tabla ajena o con claves foráneas). En Oracle, `DISABLE`/`ENABLE CONSTRAINT` confirman la transacción de la sesión; si el bloque falla, las constraints se reactivan tras el rollback de la sesión. `disable_indexes=True` (o `"secondary"`, v3.2.0) desactiva los índices secundarios no únicos y los reconstruye al salir, con la misma estrategia que `DumpConfig.manage_indexes`: SQL Server `DISABLE`→`REBUILD`, Oracle `UNUSABLE`→`REBUILD`, PostgreSQL `DROP`→recreación (en la transacción de la sesión), MyISAM/Aria `DISABLE KEYS`; en InnoDB solo con `commit_every_n_chunks` (en la sesión atómica se omite: su DDL confirmaría lo pendiente). Nunca PK, UNIQUE ni el clustered. `"all"` (v3.3.0): también índices únicos y PK/UNIQUE con sus FK entrantes, sin control de duplicados durante la carga (solo datos validados); exige `disable_constraints=True`, no admite `on_error="isolate"` y, si un único no se reconstruye, lanza `IndexRebuildError` con las claves repetidas (en PostgreSQL y SQL Server la sesión deshace también la carga). `validate_fks_after` (v3.3.0, MariaDB/MySQL; activado por defecto desde v3.4.0): comprueba huérfanos por FK al reactivar `FOREIGN_KEY_CHECKS` (~1 % de la carga); `False` devuelve la fila única `"unverified"` de antes. Qué hace por motor: [guía de constraints](../guides/performance_audit_constraints_guide.md#referencia-rapida-por-motor) | `MaintenanceScopeResult` (`optimization_applied`; `constraint_results` e `index_results` al salir del bloque) |
 | `preview` | `(df, tabla_destino, *, operation, mapping?, override_identity?, exclude_autoincrement_pk?, count_matches?)` | Vista previa sin escribir (7.1.0): mapeo, problemas y filas coincidentes; ver [Vista previa](#vista-previa-sin-escribir-710) | `BulkPreview` |
 | `reflect_table` | `(tabla_destino)` | Refleja tabla SQLAlchemy (con caché interno) | `Table` |
-| `sync_pk_sequences` | `(tables=None, *, allow_rewind=False)` | Pone los contadores PK por delante del `MAX` actual. Desde 9.5.0 **solo avanzan**: si ya van por delante (se borraron las últimas filas) o la tabla está vacía, no se tocan, para no volver a dar ids usados. `allow_rewind=True` los iguala al máximo; `dump` lo usa con `truncate_target=True` | `list[PKSyncResult]` |
+| `sync_pk_sequences` | `(tables=None, *, allow_rewind=False)` | Pone los contadores PK por delante del `MAX` actual. Desde 9.5.0 **solo avanzan**: si ya van por delante (se borraron las últimas filas) o la tabla está vacía, no se tocan, para no volver a dar ids usados. `allow_rewind=True` los iguala al máximo; `dump` lo usa con `truncate_target=True`. Llámalo fuera de `bulk_session()`: usa otra conexión y no ve lo que la sesión no ha confirmado; dentro de una avisa en el log (11.2.0) | `list[PKSyncResult]` |
 | `audit_failures` | propiedad | Registros de auditoría que no se pudieron escribir en el CSV (con `audit.strict=False`). Este y el resto de contadores de auditoría, y `rows_rejected`, incluyen los de las cargas paralelas de la instancia | `int` |
 | `audited_rows` | propiedad | Filas de los registros escritos en el CSV de auditoría (incluye `generar_sql=True`) | `int` |
 | `unaudited_committed_rows` | propiedad | Con `commit_every_n_chunks`: filas confirmadas por commits periódicos que no constan en el CSV porque la sesión falló antes de confirmar entera su operación | `int` |
@@ -166,7 +166,9 @@ Con `coerce_to_table=True` (por defecto) el tipo lo decide la tabla destino, no 
 | `"2024-01-02"`, `"2024-01-02T03:04:05.123456+02:00"` | `DATE`, `DATETIME`, `TIMESTAMP` | la fecha |
 | `"1,5"`, `"03/04/2024"`, `"5.5"` hacia `INTEGER` | — | como está: no es exacto o es ambiguo, y decide el motor |
 
-Los valores que ya llegan con su tipo no cambian. Con `coerce_to_table=False`, el texto se envía como hasta 9.4.0.
+Los valores que ya llegan con su tipo no cambian, con una excepción desde 11.2.0: los números de una columna `object` del
+DataFrame (las celdas de un Excel) se envían como texto si la columna es de texto. Antes, Oracle y SQL Server rechazaban una
+columna con números y textos. Con `coerce_to_table=False`, los valores se envían como hasta 9.4.0.
 
 `read_tabular` e `iter_tabular` leen un CSV (o una hoja de Excel, solo `read_tabular`) sin deducir tipos: `pandas.read_csv`
 convierte `01234` en `1234` y `NA` en nulo antes de que la tabla pueda decidir. Solo la celda vacía es nula.
@@ -179,7 +181,15 @@ crud = BulkCrud(engine, execution=ExecutionOptions(null_markers=DEFAULT_NULL_MAR
 crud.bulk_insert_from_chunks(iter_tabular("clientes.csv", delimiter=";"), "clientes")
 ```
 
-No validan el fichero (tamaño, codificación, separador): si viene de un tercero, compruébalo antes.
+Si las filas del CSV tienen más campos que la cabecera, se lanza `InvalidArgumentError` (`TABULAR_EXTRA_FIELDS`) o
+`ParserError`, ambos `ValueError`. Hasta 11.1.0, si era la primera fila, los valores quedaban bajo otra columna sin avisar.
+También cuenta un separador al final de línea que la cabecera no lleva.
+
+Si la cabecera repite un nombre (`id,nombre,nombre`), el DataFrame también lo repite (11.2.0), y la carga falla con
+`BULK_REPEATED_TARGET` si esa columna va a la tabla. Hasta 11.1.0 la segunda se llamaba `nombre.1`, como en pandas, y se
+ignoraba sin avisar. Para cargar solo una, cambia antes los nombres: `df.columns = ["id", "nombre", "otro"]`.
+
+No validan nada más del fichero (tamaño, codificación, separador): si viene de un tercero, compruébalo antes.
 
 ### Emparejado de columnas
 
@@ -280,7 +290,10 @@ En PostgreSQL con `psycopg` pasa lo mismo con un `Decimal` escrito con exponente
 - `bulk_insert_from_chunks` retorna `int` (filas insertadas); `bulk_update_from_chunks` y `bulk_delete_from_chunks`, las filas enviadas.
 - El error de un lote lleva una nota (`exc.__notes__`) con la operación, la tabla, el lote (y el chunk en `*_from_chunks`) y las filas de la entrada: `bulk UPDATE en 'items': falló el lote 1 del chunk 3 (filas 4005–4009 de la entrada, base 0)`. El tipo y el mensaje de la excepción no cambian.
 - `sync_pk_sequences` retorna `list[PKSyncResult]`; errores capturados en `PKSyncResult.status="error"`, nunca propagados.
-- Si una columna `datetime64[ns]` tiene nanosegundos, se truncan a microsegundos con un WARNING (9.5.0).
+- Si una columna `datetime64[ns]` tiene nanosegundos, se truncan a microsegundos con un WARNING (9.5.0). También en
+  `bulk_insert_from_chunks` (11.1.0): un solo aviso, con las columnas del primer bloque que los tenga; en paralelo, uno por bloque.
+- Un booleano en una columna de un carácter se guarda como `1` o `0`, tenga nulos la columna o no. Hasta la 11.0.2, en PostgreSQL una
+  columna `bool` sin nulos se guardaba como `t` o `f`.
 - Un nombre con punto se busca como `esquema.tabla` y, si no existe, como una tabla con ese nombre entero (9.5.0).
 - Efectos secundarios: filas modificadas en BD, fichero `.sql` opcional, entrada en CSV de auditoría.
 - Auditoría y transacciones: fuera de `bulk_session` cada operación se anota al terminar, con sus datos ya confirmados. Dentro de `bulk_session` (y en `bulk_insert_from_chunks`, que abre la suya) se anota cuando un commit la confirma: al salir del bloque o, con `commit_every_n_chunks`, en el commit periódico. Si la sesión acaba en rollback no queda ninguna fila de auditoría de lo deshecho (se avisa con un WARNING), y reintentar la sesión no la duplica. Con `commit_every_n_chunks`, una operación que falla con parte de sus lotes ya confirmados no se anota; `rows_committed` da esas filas. Las operaciones con `generar_sql=True` no tocan la BD y se anotan al momento.

@@ -696,6 +696,7 @@ class BulkCrud:
         tabla: Table = self.reflect_table(tabla_destino)
         total: int = 0
         resolved: tuple[Any, list[str]] | None = None
+        nanoseconds_reported: bool = False
         self._session.rows.start_operation()  # B-11: last_operation_rows_committed cuenta todo el stream
         self._last_maintenance_result = None
 
@@ -721,6 +722,8 @@ class BulkCrud:
                         exclude_autoincrement_pk=exclude_autoincrement_pk,
                     )
                 stmt, insert_cols = resolved
+                if not nanoseconds_reported:  # un aviso por carga, no por chunk (11.1.0)
+                    nanoseconds_reported = self.__warn_nanoseconds(working_df[insert_cols], tabla)
 
                 numero_registros: int = len(working_df)
                 isolated.rows = total + numero_registros  # B-4: filas recibidas, también si este chunk falla
@@ -1472,8 +1475,11 @@ class BulkCrud:
             driver_name=self.engine.dialect.driver,
         )
 
-    def __warn_nanoseconds(self, df: pd.DataFrame, tabla: Table) -> None:
-        """Avisa si se truncan nanosegundos: ``datetime`` de Python y las columnas llegan a microsegundos (B-5)."""
+    def __warn_nanoseconds(self, df: pd.DataFrame, tabla: Table) -> bool:
+        """Avisa si se truncan nanosegundos: ``datetime`` de Python y las columnas llegan a microsegundos (B-5).
+
+        Devuelve si ha avisado.
+        """
         truncated = [
             str(name)
             for name, dtype in df.dtypes.items()
@@ -1485,6 +1491,7 @@ class BulkCrud:
             self.logger.warning(
                 f"⚠️ {tabla.fullname}: se truncan a microsegundos las fechas con nanosegundos de {', '.join(truncated)}."
             )
+        return bool(truncated)
 
     def __record_blocks(self, df: pd.DataFrame, tabla: Table, size: int) -> Iterator[list[dict[str, Any]]]:
         """Registros de ``chunk_size`` en ``chunk_size`` filas, el lote del ejecutor (P-07).
@@ -2219,6 +2226,9 @@ class BulkCrud:
         Debe llamarse **después** de haber insertado los datos, cuando los contadores
         de sequence/identity/auto_increment han quedado por detrás del MAX real de la tabla.
 
+        Llámalo fuera de ``bulk_session()``: usa otra conexión y no ve lo que la sesión aún no ha confirmado. Dentro de
+        una, el contador puede quedar atrás; se avisa en el log (11.2.0).
+
         Desde 9.5.0 el contador **solo avanza**: con la tabla vacía no se toca y, si ya va por delante del máximo, se
         deja (retrocederlo volvería a dar ids de filas borradas).
 
@@ -2250,5 +2260,10 @@ class BulkCrud:
         if not table_objects:
             return []
 
+        if self._session.active:
+            self.logger.warning(
+                "sync_pk_sequences() dentro de bulk_session() no ve las filas sin confirmar: el contador puede quedar por "
+                "detrás. Llámalo al salir de la sesión."
+            )
         syncer = PKSequenceSyncer(self.engine, allow_rewind=allow_rewind)
         return syncer.sync_all(table_objects)

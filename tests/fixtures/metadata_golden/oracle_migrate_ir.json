@@ -103,6 +103,7 @@
     "None:ZZ_MT_TYPES:TLZ",
     "None:ZZ_MT_TYPES:TZ",
     "None:ZZ_MT_TYPES:VIRT",
+    "PRECISION_REDUCED:ZZ_MT_TYPES:None",
     "ROUTINE_PACKAGE_MEMBER:F1:None",
     "ROUTINE_PACKAGE_MEMBER:P1:None",
     "ROUTINE_PACKAGE_MEMBER:ZZ_MT_PKG:None",
@@ -226,6 +227,7 @@
     "None:ZZ_MT_TYPES:TLZ",
     "None:ZZ_MT_TYPES:TZ",
     "None:ZZ_MT_TYPES:VIRT",
+    "PRECISION_REDUCED:ZZ_MT_TYPES:None",
     "ROUTINE_PACKAGE_MEMBER:F1:None",
     "ROUTINE_PACKAGE_MEMBER:P1:None",
     "ROUTINE_PACKAGE_MEMBER:ZZ_MT_PKG:None",
@@ -354,6 +356,7 @@
     "None:ZZ_MT_TYPES:TLZ",
     "None:ZZ_MT_TYPES:TZ",
     "None:ZZ_MT_TYPES:VIRT",
+    "PRECISION_REDUCED:ZZ_MT_TYPES:None",
     "ROUTINE_PACKAGE_MEMBER:F1:None",
     "ROUTINE_PACKAGE_MEMBER:P1:None",
     "ROUTINE_PACKAGE_MEMBER:ZZ_MT_PKG:None",
@@ -483,6 +486,7 @@
     "None:ZZ_MT_TYPES:VC",
     "None:ZZ_MT_TYPES:VIRT",
     "None:ZZ_MT_TYPES:VQ",
+    "PRECISION_REDUCED:ZZ_MT_TYPES:None",
     "ROUTINE_PACKAGE_MEMBER:F1:None",
     "ROUTINE_PACKAGE_MEMBER:P1:None",
     "ROUTINE_PACKAGE_MEMBER:ZZ_MT_PKG:None",
@@ -725,6 +729,7 @@
       "columns": [
        "TID"
       ],
+      "disabled": false,
       "is_external": false,
       "name": "FK_ZZ_MT_CHILD",
       "on_delete": "SET NULL",
@@ -735,7 +740,8 @@
        "ID"
       ],
       "ref_schema": "BENCH",
-      "ref_table": "ZZ_MT_TYPES"
+      "ref_table": "ZZ_MT_TYPES",
+      "validated": true
      }
     ],
     "indexes": [
@@ -752,7 +758,8 @@
       "predicate": null,
       "prefix_lengths": [],
       "skipped": false,
-      "unique": true
+      "unique": true,
+      "validated": true
      }
     ],
     "name": "ZZ_MT_CHILD",
@@ -761,6 +768,8 @@
      "A",
      "B"
     ],
+    "primary_key_disabled": false,
+    "primary_key_validated": true,
     "schema": "BENCH",
     "warnings": []
    },
@@ -862,6 +871,7 @@
        "A",
        "B"
       ],
+      "disabled": false,
       "is_external": false,
       "name": "FK_ZZ_MT_GRAND",
       "on_delete": "NO ACTION",
@@ -873,7 +883,8 @@
        "B"
       ],
       "ref_schema": "BENCH",
-      "ref_table": "ZZ_MT_CHILD"
+      "ref_table": "ZZ_MT_CHILD",
+      "validated": true
      }
     ],
     "indexes": [
@@ -889,7 +900,8 @@
       "predicate": null,
       "prefix_lengths": [],
       "skipped": false,
-      "unique": true
+      "unique": true,
+      "validated": true
      }
     ],
     "name": "ZZ_MT_GRAND",
@@ -897,6 +909,8 @@
     "primary_key": [
      "ID"
     ],
+    "primary_key_disabled": false,
+    "primary_key_validated": true,
     "schema": "BENCH",
     "warnings": []
    },
@@ -1706,7 +1720,8 @@
       "predicate": null,
       "prefix_lengths": [],
       "skipped": false,
-      "unique": false
+      "unique": false,
+      "validated": true
      },
      {
       "columns": [
@@ -1720,7 +1735,8 @@
       "predicate": null,
       "prefix_lengths": [],
       "skipped": false,
-      "unique": true
+      "unique": true,
+      "validated": true
      },
      {
       "columns": [
@@ -1734,7 +1750,8 @@
       "predicate": null,
       "prefix_lengths": [],
       "skipped": false,
-      "unique": true
+      "unique": true,
+      "validated": true
      }
     ],
     "name": "ZZ_MT_TYPES",
@@ -1742,6 +1759,8 @@
     "primary_key": [
      "ID"
     ],
+    "primary_key_disabled": false,
+    "primary_key_validated": true,
     "schema": "BENCH",
     "warnings": [
      {

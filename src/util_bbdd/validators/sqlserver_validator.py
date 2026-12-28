@@ -8,7 +8,7 @@ import re
 from typing import Any
 
 from ..models import QueryDefinition
-from .base_validator import QueryParameterValidator
+from .base_validator import QueryParameterValidator, without_bind_values
 
 
 class SQLServerValidator(QueryParameterValidator):
@@ -54,6 +54,8 @@ class SQLServerValidator(QueryParameterValidator):
         if required_check is not None:
             self.logger.debug(f"❌ Validation failed: {required_check[1][0]}")
             return required_check
+
+        params = without_bind_values(query_def.sql_template, params)
 
         # SQL Server templates pueden usar "esquema" o "schema".
         schema_value = params.get("esquema", params.get("schema"))

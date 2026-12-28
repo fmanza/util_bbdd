@@ -15,6 +15,7 @@ from sqlalchemy.exc import IntegrityError
 from util_bbdd.bulk._audit.record import AuditRecord
 from util_bbdd.bulk._support.rejects import RejectsWriter
 from util_bbdd.bulk.audit import AuditManager
+from util_bbdd.dump import _audit_summary
 
 FIXTURES = Path(__file__).resolve().parents[2] / "fixtures" / "audit"
 
@@ -54,3 +55,13 @@ def test_lectura_del_csv_de_referencia() -> None:
     assert list(frame.columns) == ["timestamp", "tabla", "motor", "operacion", "total_filas", "tiempo_seg", "sql"]
     assert frame["tiempo_seg"].tolist() == [0.42, 0.0, 12.346]
     assert frame["sql"].tolist() == ["No", "No", "Sí"]
+
+
+def test_una_tabla_llamada_como_un_nulo_de_pandas_se_lee_por_su_nombre(tmp_path: Path) -> None:
+    path = tmp_path / "auditoria.csv"
+    manager = AuditManager(path, cache_enabled=False)
+    names = ["NA", "null", "None", "nan"]
+    manager._registrar_lote([AuditRecord(n, "sqlite", "INSERT", 1, 0.1, False, datetime(2026, 1, 1)) for n in names])
+
+    assert manager.leer_auditoria()["tabla"].tolist() == names
+    assert _audit_summary.read_audit_csv(path, None)["tabla"].tolist() == names

@@ -3,8 +3,10 @@
 Un ``DataFrame`` leído de un fichero sin interpretar (:func:`util_bbdd.bulk.read_tabular`) lleva texto en todas las
 columnas. Aquí el destino decide el tipo: ``"01234"`` sigue siendo texto en un ``VARCHAR`` y es ``1234`` en un ``INT``.
 Solo cambia el **texto** que va a una columna numérica, lógica o de fecha y que se convierte sin pérdida; lo demás se
-envía como está y decide el motor. Los valores que ya llegan con su tipo no se tocan, salvo dos casos: las fechas con
-zona hacia una columna que no la guarda y los enteros mezclados con ``float`` en una columna ``FLOAT``.
+envía como está y decide el motor. Los valores que ya llegan con su tipo no se tocan, salvo tres casos: las fechas con
+zona hacia una columna que no la guarda, los enteros mezclados con ``float`` en una columna ``FLOAT`` y, desde 11.2.0,
+los números de una columna de objetos (las celdas de un Excel) hacia una de texto: Oracle y SQL Server rechazaban el
+lote si llevaba números y textos.
 """
 
 from __future__ import annotations
@@ -28,7 +30,9 @@ from ..._core.exceptions import InvalidArgumentError
 from ..normalize import key_column_as_inserted
 from .key_values import (
     NUMBER as _NUMBER,
+    as_stored_text,
     is_not_a_number,
+    is_text_key,
     matching_floats,
     matching_values,
     needs_check,
@@ -174,6 +178,9 @@ class TableCoercer:
             kind = _column_kind(column.type)
             if kind is not None:
                 self._kinds[column.name] = kind
+        self._texts: frozenset[str] = frozenset(
+            column.name for column in table.columns if coerce and is_text_key(column.type)
+        )
         self._coerce = coerce
         self._null_markers: frozenset[str] = frozenset(null_markers)
         self._utc = timezone_policy == "utc"
@@ -181,6 +188,8 @@ class TableCoercer:
 
     def values(self, name: str, values: list[Any]) -> list[Any]:
         """Valores ya normalizados de la columna ``name``, convertidos."""
+        if name in self._texts:
+            return [as_stored_text(value, self._dialect, self._driver) for value in values]
         kind = self._kinds.get(name)
         if kind is None or not (self._coerce or (self._utc and kind == "datetime")):
             return values

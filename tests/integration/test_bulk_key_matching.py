@@ -11,6 +11,7 @@ import uuid
 
 from collections.abc import Callable, Iterator
 from decimal import Decimal
+from pathlib import Path
 from typing import Any
 
 import pandas as pd
@@ -56,8 +57,9 @@ def make_table(engine: Engine) -> Iterator[MakeTable]:
         )
         table.create(engine)
         created.append(table)
-        with engine.begin() as conn:
-            conn.execute(table.insert(), [{"k": key, "b": 1, "v": "x"} for key in keys])
+        if keys:
+            with engine.begin() as conn:
+                conn.execute(table.insert(), [{"k": key, "b": 1, "v": "x"} for key in keys])
         return table
 
     yield build  # type: ignore[misc]
@@ -179,3 +181,38 @@ def test_text_that_is_not_a_number(engine: Engine, make_table: Any, key: str) ->
         assert isinstance(info.value, InvalidArgumentError)
         assert BulkCrud(engine).preview(pd.DataFrame({"k": [key]}), table.name, operation="delete").matches == 0
     assert _left(engine, table) == {"0", "1234"}
+
+
+def test_mixed_cells_to_text_match_the_dry_run_script(engine: Engine, make_table: Any, tmp_path: Path) -> None:
+    """G104 de util_bbdd_web (11.2.0): números y textos en la misma columna, y la clave encuentra después su fila."""
+    keys = pd.DataFrame({"k": ["x", 7, 1.5, Decimal("2.10"), Decimal("3")], "b": 1, "v": [1, "y", 0.5, None, 28001]})
+    _check_script_and_load(engine, make_table(String(10), []), keys, tmp_path)
+
+
+def test_booleans_to_text_match_the_dry_run_script(engine: Engine, make_table: Any, tmp_path: Path) -> None:
+    """Oracle anterior a 23 guarda ``1`` y ``0``; desde 23, ``TRUE`` y ``FALSE``."""
+    keys = pd.DataFrame({"k": ["a", "b"], "b": 1, "v": [True, False]})
+    _check_script_and_load(engine, make_table(String(10), []), keys, tmp_path)
+
+
+def _check_script_and_load(engine: Engine, table: Table, keys: pd.DataFrame, tmp_path: Path) -> None:
+    """La carga y el SQL del modo seco dejan las mismas filas, y el borrado por clave las encuentra."""
+    crud = BulkCrud(engine)
+    query = select(table.c.k, table.c.v).order_by(table.c.k)
+
+    crud.bulk_insert_from_df(keys, table.name)
+    with engine.connect() as conn:
+        loaded = list(map(tuple, conn.execute(query)))
+    assert len(loaded) == len(keys)
+    assert crud.preview(keys[["k"]], table.name, operation="delete").matches == len(keys)
+    crud.bulk_delete_from_df(keys[["k"]], table.name)
+    assert _left(engine, table) == set()
+
+    crud.bulk_insert_from_df(keys, table.name, dry_run=True, path_sql=tmp_path)
+    script = next(tmp_path.rglob("*.sql")).read_text(encoding="utf-8")
+    with engine.begin() as conn:
+        for line in script.splitlines():
+            if line.startswith("INSERT"):
+                conn.exec_driver_sql(line.removesuffix(";"))
+    with engine.connect() as conn:
+        assert list(map(tuple, conn.execute(query))) == loaded

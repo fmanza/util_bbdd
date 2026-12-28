@@ -10,6 +10,8 @@ from typing import Any, ClassVar, Literal, Self
 
 from util_bbdd._core.exceptions import SchemaDiffValidationError
 
+from ._column_list import join_columns, split_columns
+
 
 @dataclass(frozen=True)
 class ColumnDiff:
@@ -60,6 +62,9 @@ class IndexDiff:
     ``*_definition`` la sentencia ``CREATE INDEX`` completa de los índices con elementos propios de un motor
     (``*_engine_specific``: expresiones, predicado, ``INCLUDE``, prefijos o método). Un índice propio de un motor sin
     ``definition`` no se puede escribir entero: el script SQL lo deja comentado.
+
+    Desde 11.2.0, en las listas de columnas (también las de ``ForeignKeyDiff``) un nombre que contiene una coma va entre
+    comillas dobles: ``"a,b",c`` son dos columnas.
     """
 
     index_name: str
@@ -77,6 +82,9 @@ class IndexDiff:
     target_engine_specific: bool = False
     #: El índice del destino lo mantiene una restricción ``UNIQUE``: se quita con ``DROP CONSTRAINT``.
     target_constraint: bool = False
+    #: El índice del origen lo mantiene una restricción ``UNIQUE`` (11.2.0). En Oracle se crea como restricción: una clave
+    #: foránea no puede apuntar a un índice único.
+    source_constraint: bool = False
 
     @property
     def source_text(self) -> str:
@@ -91,8 +99,9 @@ class IndexDiff:
     def _text(self, columns: str, descending: str, definition: str, unique: bool) -> str:
         if definition:
             return definition
-        desc = descending.split(",")
-        text = ",".join(f"{c} DESC" if c in desc else c for c in columns.split(",")) if descending else columns
+        desc = split_columns(descending)
+        parts = [f"{join_columns([c])}{' DESC' if c in desc else ''}" for c in split_columns(columns)]
+        text = ",".join(parts) if descending else columns
         only_unique = self.status == "modified" and self.source_unique != self.target_unique
         return f"{text} (UNIQUE)" if unique and only_unique else text
 
@@ -123,18 +132,22 @@ class ForeignKeyDiff:
 
     @property
     def source_reference(self) -> str:
-        """Tabla referenciada en el origen, con su schema si es otro y las acciones (``s.p ON DELETE CASCADE``)."""
+        """Tabla referenciada en el origen, con su schema si es otro y las acciones (``s.p ON DELETE CASCADE``).
+
+        Si las columnas referenciadas no son las mismas en los dos lados, también van: ``p (codigo)`` (11.2.0).
+        """
         table = ".".join(filter(None, (self.source_referred_schema, self.source_referred_table)))
-        return self._reference(table, self.source_on_delete, self.source_on_update)
+        return self._reference(table, self.source_referred_columns, self.source_on_delete, self.source_on_update)
 
     @property
     def target_reference(self) -> str:
         """Tabla referenciada en el destino; ver ``source_reference``."""
         table = ".".join(filter(None, (self.target_referred_schema, self.target_referred_table)))
-        return self._reference(table, self.target_on_delete, self.target_on_update)
+        return self._reference(table, self.target_referred_columns, self.target_on_delete, self.target_on_update)
 
-    @staticmethod
-    def _reference(table: str, on_delete: str, on_update: str) -> str:
+    def _reference(self, table: str, columns: str, on_delete: str, on_update: str) -> str:
+        if self.status == "modified" and columns and self.source_referred_columns != self.target_referred_columns:
+            table = f"{table} ({columns})"
         actions = (f"ON {event} {action}" for event, action in (("DELETE", on_delete), ("UPDATE", on_update)) if action)
         return " ".join((table, *actions))
 

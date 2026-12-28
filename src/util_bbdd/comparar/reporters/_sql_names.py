@@ -10,6 +10,7 @@ import re
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
+from util_bbdd.comparar._column_list import join_columns, split_columns
 from util_bbdd.comparar._ddl import DdlNormalizer
 
 if TYPE_CHECKING:
@@ -54,7 +55,11 @@ class TargetNames:
 
     def columns(self, table: str, joined: str) -> str:
         """Nombres en el destino de unas columnas, separadas por comas, de una tabla del origen."""
-        return ",".join(self._target.get(("COLUMN", table, name.strip()), name) for name in joined.split(","))
+        return join_columns(self.column(table, name) for name in split_columns(joined))
+
+    def column(self, table: str, name: str) -> str:
+        """Nombre en el destino de una columna de una tabla del origen."""
+        return self._target.get(("COLUMN", table, name), name)
 
     def source_table(self, name: str) -> str:
         """Nombre en el origen de una tabla escrita con el del destino."""

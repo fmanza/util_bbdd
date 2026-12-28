@@ -35,13 +35,14 @@ import uuid
 from collections.abc import Callable, Sequence
 from typing import Any, Final
 
-from sqlalchemy import Column, ColumnElement, Connection, Engine, Table, and_, func, literal, or_, select, text, tuple_
+from sqlalchemy import Column, ColumnElement, Connection, Engine, Table, and_, func, literal, or_, select, tuple_
 from sqlalchemy.sql import operators
 from sqlalchemy.types import CHAR, Float, Integer, Numeric, String, Unicode
 
 from .._support.dialect import MYSQL_FAMILY
 from .._support.key_values import is_not_a_number, is_text_key, matching_values, pg_key_type
 from .._support.sql_helpers import case_repeated_params
+from .._support.sql_quoting import text_with_params
 from .delete_strategies import MSSQLOpenJsonDeleteStrategy, _openjson_payload, _sql_type
 
 #: Claves por consulta en la vía de 7.1.0 (``IN`` con PK simple; ``OR`` de ``AND`` con PK compuesta).
@@ -223,7 +224,7 @@ def _count_postgresql(connection: Connection, table: Table, columns: list[Column
             f"JOIN {preparer.format_table(table)} AS _bulk_cnt_t ON {condition}"
         )
     params = {f"k{i}": values for i, values in enumerate(arrays)}
-    return int(connection.execute(text(sql), params).scalar_one())
+    return int(connection.execute(text_with_params(sql), params).scalar_one())
 
 
 def _count_mssql(connection: Connection, table: Table, columns: list[Column[Any]], keys: list[Key]) -> int | None:
@@ -250,7 +251,7 @@ def _count_mssql(connection: Connection, table: Table, columns: list[Column[Any]
             f"SELECT count(*) FROM {preparer.format_table(table)} AS _bulk_cnt_t "
             f"JOIN OPENJSON(:keys_json) WITH ({with_clause}) AS _bulk_cnt_k ON {condition}"
         )
-    return int(connection.execute(text(sql), {"keys_json": payload}).scalar_one())
+    return int(connection.execute(text_with_params(sql), {"keys_json": payload}).scalar_one())
 
 
 def _oracle_collection_type(column: Column[Any], values: list[Any]) -> str | None:
@@ -303,7 +304,7 @@ def _count_oracle(connection: Connection, table: Table, columns: list[Column[Any
         f"SELECT count(*) FROM {preparer.format_table(table)} WHERE {preparer.quote(columns[0].name)} IN "
         f"(SELECT {element} FROM TABLE(:keys))"
     )
-    return int(connection.execute(text(sql), {"keys": collection}).scalar_one())
+    return int(connection.execute(text_with_params(sql), {"keys": collection}).scalar_one())
 
 
 __all__: list[str] = ["count_pk_matches"]

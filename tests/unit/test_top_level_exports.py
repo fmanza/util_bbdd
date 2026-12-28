@@ -166,6 +166,11 @@ def test_subpackages_resolve_by_attribute_without_explicit_import() -> None:
     assert out == "DumpOrchestrator util_bbdd.audit"
 
 
+def test_progress_is_available_without_importing_it() -> None:
+    out = _run("import sys, util_bbdd; print(util_bbdd.progress.CancellationToken.__name__)")
+    assert out == "CancellationToken"
+
+
 def test_library_loads_without_deprecation_warnings() -> None:
     """Cargar todos los subpaquetes y los 13 símbolos de la raíz no emite ``DeprecationWarning``."""
     code = (

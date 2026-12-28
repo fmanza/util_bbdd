@@ -121,6 +121,7 @@ faltar en uno de ellos: compruébala con `exc.params.get(...)`).
 | `DUMP_EMPTY_STRING_POLICY_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.dump._models` |
 | `DUMP_EMPTY_STRING_TO_ORACLE` | `DumpError` | `column`, `table` | `util_bbdd.dump._value_policies` |
 | `DUMP_INFINITY_VALUE` | `DumpError` | `column`, `table` | `util_bbdd.dump._value_policies` |
+| `DUMP_JOURNAL_DATABASE_MISMATCH` | `InvalidArgumentError` | `engine_database`, `engine_server`, `journal`, `journal_database`, `journal_server` | `util_bbdd.dump._constraints` |
 | `DUMP_JOURNAL_ENGINE_MISMATCH` | `InvalidArgumentError` | `engine_dialect`, `journal`, `journal_dialect` | `util_bbdd.dump._constraints` |
 | `DUMP_JOURNAL_INVALID` | `InvalidArgumentError` | `error`, `journal` | `util_bbdd.dump._constraints` |
 | `DUMP_MANAGE_INDEXES_ALL_NEEDS_TRUNCATE` | `InvalidArgumentError` | — | `util_bbdd.dump._models` |
@@ -220,6 +221,7 @@ faltar en uno de ellos: compruébala con `exc.params.get(...)`).
 | `TABLE_FILTER_PATTERN_INVALID` | `InvalidArgumentError` | `key`, `max_length`, `value` | `util_bbdd.metadata.table_filter` |
 | `TABLE_FILTER_PATTERN_NOT_TEXT` | `InvalidArgumentError` | `key`, `value` | `util_bbdd.metadata.table_filter` |
 | `TABLE_FILTER_TOO_MANY_PATTERNS` | `InvalidArgumentError` | `key`, `max` | `util_bbdd.metadata.table_filter` |
+| `TABULAR_EXTRA_FIELDS` | `InvalidArgumentError` | `fields`, `header` | `util_bbdd.bulk.tabular` |
 | `TLS_VALIDATION_DRIVER_DEFINED` | `InvalidArgumentError` | `db_type`, `issues`, `param`, `replacement` | `util_bbdd.connection.migrate_params` |
 | `VALIDATOR_DB_TYPE_UNSUPPORTED` | `InvalidArgumentError` | `db_type` | `util_bbdd.validators` |
 

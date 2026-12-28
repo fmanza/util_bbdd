@@ -131,7 +131,10 @@ zensical build --strict     # o: zensical serve
    mismas opciones; solo cambia la fecha de `manifest.json`.
 3. Ficheros sobrantes: al regenerar se borran solo los ficheros que generó la vez anterior, que ya no se producen y
    que nadie ha modificado (por ejemplo, la página de una tabla eliminada). Tus propios ficheros dentro de la carpeta,
-   y los generados que hayas editado, se conservan.
+   y los generados que hayas editado, se conservan. Si uno de ellos tiene el nombre de un fichero que se vuelve a generar
+   (`README.md`, `zensical.toml`, `docs/index.md`…), se guarda antes en `bak/`, con la misma ruta y terminado en `.bak`
+   (`bak/docs/index.md.bak`; `.bak2`, `.bak3`… si ya hay otra copia), y el log lo avisa con un `WARNING` (desde 11.1.0;
+   antes se sobrescribía). `bak/` queda fuera de `docs/`, así que Zensical no la publica.
 4. Cancelaciones y errores: la generación se escribe en una carpeta temporal y se publica al final. Si se cancela
    (`cancel_token`) o falla, la versión anterior queda intacta.
 
@@ -287,7 +290,7 @@ cd <directorio_salida>/<nombre>/MARKDOWN && zensical build --strict
 | `DocumentationConfigError: ... la generación anterior es de otro motor` | `previous` apunta a una documentación de otro motor | Compara solo generaciones del mismo motor; entre motores, usa `SchemaComparator` |
 | Una tabla cambió y no aparece en `changes.md` | Solo cambiaron restricciones únicas, identidad o columnas calculadas: el modelo `SchemaDiff` no las recoge | Revisa el `hash` de la tabla en `catalog.json` o la página de la tabla |
 | Cambió un `CHECK` o la condición de un índice y `hash` es el mismo | Esos datos están en `catalog.json` (9.9.0), pero fuera del `hash` | Compara `checks` e `indexes` de los dos `catalog.json` |
-| Una FK aparece «modificada» con las mismas columnas | Cambió solo `ON DELETE`/`ON UPDATE` (el modelo no tiene esos campos) | La página de la tabla muestra las acciones actuales |
+| Una FK aparece «modificada» con las mismas columnas | Cambió solo `ON DELETE`/`ON UPDATE` | Desde 11.2.0, `changes.md` y `changes.json` llevan las acciones de antes y de ahora. Antes salían las dos columnas iguales |
 | Un `PACKAGE` de Oracle aparece en `changes.md` pero no en `changes.json` | `SchemaDiff` solo admite `PROCEDURE` y `FUNCTION` | Comportamiento esperado |
 | `changes.md` dice que no se sabe si unas rutinas han cambiado | Son sobrecargas (`f(a integer)`) o rutinas con el mismo nombre salvo mayúsculas, y la generación anterior es de la 10.3.0 o anterior, que no guardaba sus datos por separado | Pasa solo en la primera comparación; revísalas a mano si te hace falta |
 | `changes.md` dice que no se sabe si unos valores por defecto, vistas o rutinas han cambiado | SQL Server: alguna de las dos generaciones se hizo sin permiso `VIEW DEFINITION` | Con el permiso concedido, el aviso desaparece a partir de la segunda generación |

@@ -13,7 +13,7 @@ from collections.abc import Callable, Generator
 from contextlib import contextmanager, nullcontext
 from typing import Any
 
-from sqlalchemy import Engine, Table, literal, select, text
+from sqlalchemy import Engine, Table, literal, select
 from sqlalchemy.exc import SQLAlchemyError
 
 from ..._core.sanitize import sanitize_error_message
@@ -36,6 +36,7 @@ from .._support.secondary_indexes import (
     SecondaryIndexPlanner,
     rebuild_error,
 )
+from .._support.sql_quoting import plain_text
 from .session import CommitCadence, SessionScope
 
 
@@ -226,12 +227,12 @@ class TableMaintenance:
             de las constraints desactivadas de Oracle.
         """
         if dialect in MYSQL_FAMILY:
-            conn.execute(text("SET SESSION FOREIGN_KEY_CHECKS=0"))
+            conn.execute(plain_text("SET SESSION FOREIGN_KEY_CHECKS=0"))
             return None, []
         if dialect == "postgresql":
             if can_disable_pg_triggers(conn, tabla):
                 restore_sql = integrity_restore_sql(conn, self.engine.dialect, tabla)
-                conn.execute(text(disable_table_integrity_sql(dialect, quoted_name)))
+                conn.execute(plain_text(disable_table_integrity_sql(dialect, quoted_name)))
                 return restore_sql, []
             msg = (
                 f"⚠️ El usuario actual no tiene privilegios suficientes en PostgreSQL "
@@ -244,7 +245,7 @@ class TableMaintenance:
             return None, []
         if dialect == "mssql":
             restore_sql = integrity_restore_sql(conn, self.engine.dialect, tabla)
-            conn.execute(text(disable_table_integrity_sql(dialect, quoted_name)))
+            conn.execute(plain_text(disable_table_integrity_sql(dialect, quoted_name)))
             return restore_sql, []
         if dialect == "oracle":
             all_names = without_already_disabled(
@@ -254,7 +255,9 @@ class TableMaintenance:
             prep = self.engine.dialect.identifier_preparer
             for name in all_names:
                 try:
-                    conn.execute(text(f"ALTER TABLE {quoted_name} DISABLE CONSTRAINT {prep.quote_identifier(name)}"))
+                    conn.execute(
+                        plain_text(f"ALTER TABLE {quoted_name} DISABLE CONSTRAINT {prep.quote_identifier(name)}")
+                    )
                     disabled.append(name)
                 except SQLAlchemyError as exc:
                     self.logger.warning(f"⚠️ No se pudo deshabilitar constraint '{name}' en {tabla_destino}: {exc}")
@@ -317,7 +320,7 @@ class TableMaintenance:
     ) -> list[MaintenanceScopeConstraintResult]:
         """Restaura constraints deshabilitadas por motor; retorna resultado por constraint."""
         if dialect in MYSQL_FAMILY:
-            conn.execute(text("SET SESSION FOREIGN_KEY_CHECKS=1"))
+            conn.execute(plain_text("SET SESSION FOREIGN_KEY_CHECKS=1"))
             if self.validate_fks_after:
                 return self.check_fk_orphans(conn, tabla, quoted_name)
             return [
@@ -328,7 +331,7 @@ class TableMaintenance:
                 )
             ]
         for sql in restore_sql or ():
-            conn.execute(text(sql))
+            conn.execute(plain_text(sql))
         if dialect == "postgresql" and restore_sql is not None:
             return self.check_fk_orphans(conn, tabla, quoted_name)
         if dialect == "mssql" and restore_sql is not None:
@@ -339,7 +342,9 @@ class TableMaintenance:
             for name in oracle_disabled:
                 try:
                     conn.execute(
-                        text(f"ALTER TABLE {quoted_name} ENABLE VALIDATE CONSTRAINT {prep.quote_identifier(name)}")
+                        plain_text(
+                            f"ALTER TABLE {quoted_name} ENABLE VALIDATE CONSTRAINT {prep.quote_identifier(name)}"
+                        )
                     )
                     results.append(MaintenanceScopeConstraintResult(constraint_name=name, status="enabled"))
                 except SQLAlchemyError as exc:
@@ -393,7 +398,7 @@ class TableMaintenance:
             fk_name = fk.get("name") or "?"
             try:
                 with conn.begin_nested() if savepoint else nullcontext():
-                    orphan = conn.execute(text(sql)).first()
+                    orphan = conn.execute(plain_text(sql)).first()
             except SQLAlchemyError as exc:
                 error = sanitize_error_message(exc)
                 self.logger.warning(

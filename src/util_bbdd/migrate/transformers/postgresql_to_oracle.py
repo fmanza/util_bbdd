@@ -21,9 +21,9 @@ from .._types.writers import WriterOptions
 from ..ir.models import (
     CanonicalFK,
     CanonicalTable,
-    MigrationWarning,
 )
 from ._base_transformer import BaseTransformer
+from ._oracle_foreign_keys import oracle_fk_warnings
 from ._oracle_strings import OracleTextMixin
 
 
@@ -49,21 +49,7 @@ class PostgreSQLToOracleTransformer(OracleTextMixin, BaseTransformer):
         return replace(super()._writer_options(), numeric_fallback=self._numeric_fallback)
 
     def _extra_fk_warnings(self, table_name: str, fk: CanonicalFK, target_table: CanonicalTable) -> None:
-        if fk.on_update and fk.on_update.upper() not in ("NO ACTION", "RESTRICT", ""):
-            target_table.warnings.append(
-                MigrationWarning(
-                    table=table_name,
-                    column=None,
-                    category="FOREIGN_KEY",
-                    target_type="FK (ON UPDATE ignorado)",
-                    code="FK_ON_UPDATE_IGNORED",
-                    message=(
-                        f"FK '{fk.name}': ON UPDATE {fk.on_update} no soportado en Oracle; "
-                        "la cláusula será omitida — Oracle solo soporta ON DELETE CASCADE/SET NULL"
-                    ),
-                    severity="WARNING",
-                )
-            )
+        target_table.warnings.extend(oracle_fk_warnings(table_name, fk))
 
 
 __all__: list[str] = ["PostgreSQLToOracleTransformer"]

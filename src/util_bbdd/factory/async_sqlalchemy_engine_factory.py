@@ -161,7 +161,7 @@ class AsyncSQLAlchemyEngineFactory:
         except ImportError as err:
             AsyncSQLAlchemyEngineFactory.logger.error("❌ SQLAlchemy async no está disponible")
             raise ConnectionError(
-                "SQLAlchemy async no disponible. Instala con: pip install sqlalchemy",
+                'SQLAlchemy async no disponible. Instala con: pip install "sqlalchemy[asyncio]"',  # trae greenlet
                 db_type=normalized_type,
                 details=str(err),
             ) from err

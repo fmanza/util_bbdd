@@ -6,7 +6,7 @@ import re
 
 from typing import Any
 
-PARAMETER_PATTERN = r"\{(\w+)\}"
+from .registry import PARAMETER_PATTERN
 
 
 def build_query_info(*, db_type: str, queries: dict[str, str]) -> dict[str, Any]:

@@ -96,7 +96,7 @@ class TestOracleAdvancedValidator:
         assert is_valid is False
 
     def test_oracle_schema_name_max_length(self):
-        """Oracle schema names cannot exceed 30 characters"""
+        """Oracle schema names cannot exceed 128 characters"""
         validator = OracleValidator()
         query_def = QueryDefinition(
             name="test",
@@ -105,14 +105,14 @@ class TestOracleAdvancedValidator:
             required_params=["schema"],
         )
 
-        # Valid: exactly 30 chars
-        is_valid, _ = validator.validate_parameters(query_def, {"schema": "A" * 30})
+        # Valid: exactly 128 chars
+        is_valid, _ = validator.validate_parameters(query_def, {"schema": "A" * 128})
         assert is_valid is True
 
-        # Invalid: 31 chars
-        is_valid, _ = validator.validate_parameters(query_def, {"schema": "A" * 31})
+        # Invalid: 129 chars
+        is_valid, _ = validator.validate_parameters(query_def, {"schema": "A" * 129})
         assert is_valid is False
-        assert any("30" in w for w in _)
+        assert any("128" in w for w in _)
 
     def test_oracle_schema_name_allowed_characters(self):
         """Oracle schema names allow alphanumeric, underscore, $, #"""

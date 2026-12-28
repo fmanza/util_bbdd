@@ -46,7 +46,7 @@ class OracleVariableValidator:
                 )
 
         if max_lifetime is not None:
-            if max_lifetime < 600:
+            if 0 <= max_lifetime < 600:  # -1: sin límite
                 findings.append(
                     AdvisoryFinding(
                         level="WARNING",

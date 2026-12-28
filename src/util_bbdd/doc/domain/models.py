@@ -94,12 +94,15 @@ class DocumentationResult:
 
     Attributes:
         outputs: Ruta de cada formato generado: el ``.docx`` (con varios documentos Word, el nombre base al que se
-            añade ``_parte_N``), el ``.xlsx`` o la carpeta del sitio HTML.
+            añade ``_partN``), el ``.xlsx`` o la carpeta del sitio HTML.
         tables: Tablas documentadas (las que deja ``imprimir["filtro"]``, si lo hay).
         views: Vistas documentadas.
         routines: Procedimientos y funciones.
         frontier: Tablas de la frontera del filtro (5.5.0): vecinas por FK de las documentadas que quedan fuera y no
             están excluidas expresamente; vacío sin filtro o con ``filtro.frontera = False``.
+        stale_files: Ficheros de Word y HTML que ya estaban en la carpeta de salida con un nombre como los de la librería
+            y que esta generación no ha escrito (11.2.0): lo normal es que sean de una anterior (una tabla que ya no
+            existe, menos partes). No se borran: no se puede saber si alguien los ha puesto o cambiado.
 
     Examples:
         >>> result = DatabaseDocumentation(manager, Path("out"), formatos=["html"]).generate()
@@ -114,3 +117,4 @@ class DocumentationResult:
     views: int
     routines: int
     frontier: tuple[str, ...] = ()
+    stale_files: tuple[Path, ...] = ()

@@ -26,6 +26,8 @@ from ._common import (
     source_family,
     type_warning,
     unknown,
+    values_length,
+    with_length,
     with_message,
 )
 from ._messages_oracle import MESSAGES
@@ -59,8 +61,8 @@ _BY_NAME: dict[tuple[str, str], str] = {
     **{("postgresql", name): "VARCHAR2(100)" for name in ("POINT", "LINE", "LSEG", "BOX", "CIRCLE")},
     **{("postgresql", name): "VARCHAR2(200)" for name in ("PATH", "POLYGON")},
 }
-#: ``ENUM`` y ``SET`` van a ``VARCHAR2(255)`` también sin valores (el lector no puede leerlos como ``ENUM``).
-_VARCHAR2_255 = frozenset({("mariadb", "ENUM"), ("mariadb", "SET")})
+#: ``ENUM`` y ``SET`` van a ``VARCHAR2(255)``, o más si no caben, también sin valores (el lector no puede leerlos como ``ENUM``).
+_TEXT_VALUES = frozenset({("mariadb", "ENUM"), ("mariadb", "SET")})
 _FIXED: dict[TypeKind, str] = {
     TypeKind.BOOLEAN: "NUMBER(1,0)",
     TypeKind.DATE: "DATE",
@@ -131,8 +133,15 @@ def write(
     named = _BY_NAME.get((family, base))
     if named:
         decision = _Decision(named)
-    elif (family, base) in _VARCHAR2_255:
-        decision = _varchar2(255, column, limits, table)
+    elif (family, base) in _TEXT_VALUES:
+        length = values_length(column)
+        message = with_length(message, length)
+        if length > limits.varchar2:
+            decision = _lob_overflow(
+                f"{base}({length})", "CLOB", "VARCHAR2 Oracle", limits.varchar2, column, limits, table, length=length
+            )
+        else:
+            decision = _varchar2(length, column, limits, table)
     else:
         decision = _by_kind(canonical, column, caps, limits, options, family, base, table)
     if named is None and family == "mariadb" and canonical.kind is TypeKind.INTEGER and canonical.unsigned:

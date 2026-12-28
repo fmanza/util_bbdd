@@ -86,6 +86,22 @@ def test_split_relations_for_visualization_keeps_order_and_balances_chunks() -> 
     assert merged == relations
 
 
+def test_split_relations_keeps_the_columns_of_a_composite_foreign_key_together() -> None:
+    graph = DatabaseRelationshipGraphBase(cast(SyncDatabaseManager, _FakeDbManager("postgresql", [], {})))
+    composite = [TableRelation("t", "p", "fk_p", column, column) for column in "abc"]
+    single = TableRelation("t", "q", "fk_q", "q", "id")
+
+    assert graph._split_relations_for_visualization([*composite, single], max_subnodes=2) == [composite, [single]]
+    assert graph._split_relations_for_visualization([single, *composite], max_subnodes=2) == [[single], composite]
+
+
+def test_split_relations_accepts_a_maximum_below_one() -> None:
+    graph = DatabaseRelationshipGraphBase(cast(SyncDatabaseManager, _FakeDbManager("postgresql", [], {})))
+    relations = [TableRelation("t0", f"t{idx}", f"fk_{idx}", "id", "id") for idx in range(2)]
+
+    assert graph._split_relations_for_visualization(relations, max_subnodes=0) == [[relations[0]], [relations[1]]]
+
+
 def test_generate_relationship_report_returns_expected_counts_and_metadata() -> None:
     manager = _FakeDbManager(
         db_type="postgresql",

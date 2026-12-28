@@ -214,6 +214,19 @@ def test_truncated_nanoseconds_are_reported(crud: BulkCrud, caplog: pytest.LogCa
     assert "nanosegundos de ts" in caplog.text
 
 
+def test_truncated_nanoseconds_are_reported_once_per_stream(crud: BulkCrud, caplog: pytest.LogCaptureFixture) -> None:
+    """B-5 (11.1.0): ``bulk_insert_from_chunks`` los recortaba sin avisar."""
+    chunks = [
+        pd.DataFrame({"id": [i], "ts": pd.to_datetime([f"2024-01-01 00:00:00.00000100{i % 3}"]).as_unit("ns")})
+        for i in range(6)  # el primero no pierde nada; el segundo, el tercero y otros dos, sí
+    ]
+
+    with caplog.at_level(logging.WARNING):
+        assert crud.bulk_insert_from_chunks(chunks, "t") == 6
+
+    assert caplog.text.count("nanosegundos de ts") == 1
+
+
 def test_row_update_leaves_the_key_out_of_the_set(crud: BulkCrud) -> None:
     """B-12: la PK en el SET falla con IDENTITY y cambia la clave si la intercalación no distingue mayúsculas."""
     from sqlalchemy import event

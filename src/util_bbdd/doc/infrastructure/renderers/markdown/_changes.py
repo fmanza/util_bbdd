@@ -23,6 +23,7 @@ from ....._core.exceptions import DocumentationConfigError
 from ....._core.i18n import Translator
 from ....._core.markdown import code_span
 from .....comparar._columns import is_unread
+from .....comparar._constraints import compare_primary_key_order
 from .....comparar.models import (
     ColumnDiff,
     CommentDiff,
@@ -360,16 +361,21 @@ def _table_diff(name: str, status: Status, old: dict[str, Any] | None, new: dict
         index_diffs=tuple(_index_diffs(name, old, new)),
         fk_diffs=tuple(_fk_diffs(name, old, new)),
         comment_diffs=tuple(_comment_diffs(name, old, new)),
+        constraint_diffs=tuple(compare_primary_key_order(name, _pk_columns(old), _pk_columns(new))),
     )
     # Cambió el hash pero nada de lo que recoge el modelo (p. ej. identidad o columna calculada): sin entrada
-    if not (diff.column_diffs or diff.index_diffs or diff.fk_diffs or diff.comment_diffs):
+    if not (diff.column_diffs or diff.index_diffs or diff.fk_diffs or diff.comment_diffs or diff.constraint_diffs):
         return None
     return diff
 
 
-def _pk(obj: dict[str, Any]) -> set[str]:
+def _pk_columns(obj: dict[str, Any]) -> list[str]:
     pk = obj.get("pk") or {}
-    return {str(c).lower() for c in pk.get("columns", [])} if isinstance(pk, dict) else set()
+    return [str(c) for c in pk.get("columns", [])] if isinstance(pk, dict) else []
+
+
+def _pk(obj: dict[str, Any]) -> set[str]:
+    return {column.lower() for column in _pk_columns(obj)}
 
 
 def _columns(obj: dict[str, Any]) -> dict[str, dict[str, Any]]:
@@ -453,6 +459,12 @@ def _ref_table(fk: dict[str, Any]) -> str:
     return ref.split(":", 1)[-1].split(".", 1)[-1]
 
 
+def _fk_action(fk: dict[str, Any], event: Literal["on_delete", "on_update"]) -> str:
+    """Acción de la FK como en ``ForeignKeyDiff``: vacía si es la de por defecto (``NO ACTION``)."""
+    action = str(fk.get(event) or "").upper()
+    return "" if action == "NO ACTION" else action
+
+
 def _fk_diffs(table: str, old: dict[str, Any], new: dict[str, Any]) -> list[ForeignKeyDiff]:
     before = {_fk_key(fk): fk for fk in old.get("fk_out", [])}
     after = {_fk_key(fk): fk for fk in new.get("fk_out", [])}
@@ -473,6 +485,10 @@ def _fk_diffs(table: str, old: dict[str, Any], new: dict[str, Any]) -> list[Fore
                 target_referred_table=_ref_table(t) if t else "",
                 source_referred_columns=", ".join(s.get("ref_columns", [])),
                 target_referred_columns=", ".join(t.get("ref_columns", [])),
+                source_on_delete=_fk_action(s, "on_delete"),
+                target_on_delete=_fk_action(t, "on_delete"),
+                source_on_update=_fk_action(s, "on_update"),
+                target_on_update=_fk_action(t, "on_update"),
             )
         )
     return diffs
@@ -596,6 +612,14 @@ def _table_details(table: TableDiff, tr: Translator) -> list[str]:
             *md_table([t("col.column"), t("col.change"), before, after], rows, cell_renderers=_CODE_COLS),
             "",
         ]
+    if table.constraint_diffs:  # solo el orden de la clave primaria
+        rows = [[k.source_definition, k.target_definition] for k in table.constraint_diffs]
+        lines += [
+            f"### {t('changes.section.primary_key')}",
+            "",
+            *md_table([before, after], rows, cell_renderers={0: _cell, 1: _cell}),
+            "",
+        ]
     if table.index_diffs:
         rows = [[i.index_name, _status(i.status, tr), i.source_columns, i.target_columns] for i in table.index_diffs]
         lines += [
@@ -609,8 +633,20 @@ def _table_details(table: TableDiff, tr: Translator) -> list[str]:
             [
                 f.fk_name,
                 _status(f.status, tr),
-                _fk_text(f.source_columns, f.source_referred_table, f.source_referred_columns),
-                _fk_text(f.target_columns, f.target_referred_table, f.target_referred_columns),
+                _fk_text(
+                    f.source_columns,
+                    f.source_referred_table,
+                    f.source_referred_columns,
+                    f.source_on_delete,
+                    f.source_on_update,
+                ),
+                _fk_text(
+                    f.target_columns,
+                    f.target_referred_table,
+                    f.target_referred_columns,
+                    f.target_on_delete,
+                    f.target_on_update,
+                ),
             ]
             for f in table.fk_diffs
         ]
@@ -629,8 +665,11 @@ def _table_details(table: TableDiff, tr: Translator) -> list[str]:
     return lines
 
 
-def _fk_text(columns: str, table: str, ref_columns: str) -> str:
-    return f"({columns}) → {table}({ref_columns})" if columns or table else ""
+def _fk_text(columns: str, table: str, ref_columns: str, on_delete: str, on_update: str) -> str:
+    if not columns and not table:
+        return ""
+    actions = (f" ON {event} {action}" for event, action in (("DELETE", on_delete), ("UPDATE", on_update)) if action)
+    return f"({columns}) → {table}({ref_columns}){''.join(actions)}"
 
 
 #: Columnas de las tablas de detalle que se muestran como código (nombres y valores del catálogo)

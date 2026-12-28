@@ -115,15 +115,21 @@ def fetch_table_fk_columns_sql() -> str:
 def fetch_schema_fk_edges_sql() -> str:
     """SQL con las tablas que referencian por FK a las de una base de datos, desde cualquier otra (9.6.0). También MySQL.
 
+    Las dos vistas: MariaDB no enseña ``REFERENTIAL_CONSTRAINTS`` a quien solo tiene ``SELECT`` (11.1.0).
+
     Parámetro: ``:schema`` (``None`` = ``DATABASE()``), la de las tablas referenciadas.
 
     Returns:
         str: SQL para (child_schema, child_table, parent_table).
     """
     return (
-        "SELECT DISTINCT CONSTRAINT_SCHEMA, TABLE_NAME, REFERENCED_TABLE_NAME "
+        "SELECT CONSTRAINT_SCHEMA, TABLE_NAME, REFERENCED_TABLE_NAME "
         "FROM information_schema.REFERENTIAL_CONSTRAINTS "
-        "WHERE UNIQUE_CONSTRAINT_SCHEMA = COALESCE(:schema, DATABASE())"
+        "WHERE UNIQUE_CONSTRAINT_SCHEMA = COALESCE(:schema, DATABASE()) "
+        "UNION "
+        "SELECT TABLE_SCHEMA, TABLE_NAME, REFERENCED_TABLE_NAME "
+        "FROM information_schema.KEY_COLUMN_USAGE "
+        "WHERE REFERENCED_TABLE_SCHEMA = COALESCE(:schema, DATABASE())"
     )
 
 

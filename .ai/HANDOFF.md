@@ -1,4 +1,4 @@
-# Traspaso — util_bbdd y util_bbdd_web (2026-12-25)
+# Traspaso — util_bbdd y util_bbdd_web (2026-12-28)
 
 Estado de los dos proyectos al traspasarlos y qué queda pendiente. Detalle de cada trabajo: su sesión en
 `.ai/sessions/` (índice en `.ai/sessions/INDEX.md`). Este documento no contiene credenciales.
@@ -8,11 +8,11 @@ Estado de los dos proyectos al traspasarlos y qué queda pendiente. Detalle de c
 | | util_bbdd (librería) | util_bbdd_web (web) |
 |---|---|---|
 | Ruta local | `c:\Desarrollo\python\libs\util_bbdd` | `c:\Desarrollo\python\libs\util_bbdd_web` |
-| Última versión | **11.0.2** (2026-12-27): tag `v11.0.2`; release de GitHub con wheel, `.sha256` y ZIP de documentación | **4.0.0** (2026-12-27): tag `v4.0.0`; fija util_bbdd 11.0.0 |
-| Ramas | `main` y `develop` = 11.0.2 | `main` y `develop` = 4.0.0 |
-| Trabajo a medias | Ninguno | Ninguno |
+| Última versión | **11.0.2** (2026-12-27): tag `v11.0.2`; release de GitHub con wheel, `.sha256` y ZIP de documentación | **4.0.2** (2026-12-28): tag `v4.0.2`; fija util_bbdd 11.0.2 |
+| Ramas | `main` y `develop` = 11.0.2 | `main` = 4.0.2; `develop` lleva después la PR 104, solo de pruebas |
+| Trabajo a medias | 11.1.0 (rama local `fix/fallos-silenciosos`) y 11.2.0, que la incluye (rama local `fix/pendientes-11-2`), sin publicar | Ninguno |
 
-**Despliegue local de la web** (equipo con el puerto 8080): 3.18.2 con `docker-compose.yml` del propio repositorio (`UBW_TAG=3.18.2` en `.env`,
+**Despliegue local de la web** (equipo con el puerto 8080, a 2026-12-25): 3.18.2 con `docker-compose.yml` del propio repositorio (`UBW_TAG=3.18.2` en `.env`,
 contenedores `util_bbdd_web-web-1` y `util_bbdd_web-worker-1`), en `http://127.0.0.1:8080`, con Oracle thick y la BD en
 la revisión `0023`. Topes de memoria: `web` 2 GB y `worker` 4 GB.
 
@@ -23,7 +23,7 @@ Vuelta atrás: de la 3.13.1 a la 3.18.2 no hay migraciones, así que basta `UBW_
 
 `/data/backups` guarda 3 copias (de la 3.17.0, la 3.18.0 y la 3.18.1) y ocupa 13G (2026-12-24): no se borran solas; revísalas antes de borrar.
 
-**Equipo con el puerto 8081**: desplegada la 3.18.5 (revisión `0023`, Oracle thick). Copia previa, de la 3.5.0 (revisión
+**Equipo con el puerto 8081**: desplegada la 4.0.2 (2026-12-28; el 2026-12-25 era la 3.18.5, revisión `0023`, Oracle thick). Copia previa, de la 3.5.0 (revisión
 `0019`): `/data/backups/ubw-backup-20261225T142308Z`, verificada. Entre esas versiones sí hay migraciones: para volver atrás
 hay que restaurar esa copia con la imagen 3.5.0; cambiar `UBW_TAG` no basta.
 
@@ -41,8 +41,9 @@ hay que restaurar esa copia con la imagen 3.5.0; cambiar `UBW_TAG` no basta.
 | # | Qué | Repositorio | Estado | Dónde |
 |---|---|---|---|---|
 | 1 | Etiquetas antiguas: `v0.35.3`, `v1.2.0`, `v2.0.0` y `v2.1.0` solo están en local (sus commits sí están en `develop`) | librería | Decidido el 2026-12-24: se quedan en local, sin publicar. Subirlas de una en una crearía releases. La `v0.18.1` local ya coincide con la de GitHub (`3468c104`) | — |
-| 2 | Subir la web a la librería 11.0.2 | web | Pendiente | `CHANGELOG.md`, sección 11.0.2 |
-| 3 | Retirar las comprobaciones propias de G106 a G108 | web | Sin empezar | `.ai/sessions/2026-12-25-huecos-web-g106-g108/TRACEABILITY.md` |
+| 2 | Publicar la 11.1.0 y la 11.2.0 | librería | Terminadas en la rama local `fix/pendientes-11-2`; falta la confirmación del responsable | `CHANGELOG.md` |
+| 3 | Subir la web a la librería 11.2.0 y añadir los textos de `AUTO_INCREMENT_LOST` y `CONSTRAINT_DISABLED_IN_SOURCE` | web | Cuando se publique | `CHANGELOG.md`, sección 11.2.0 |
+| 4 | Retirar los rodeos propios de G104 y G105 (`_texts` y `_csv_fields`) | web | Con la 11.2.0. La librería guarda `28001.0` donde la web quitaba el `.0`: decidir antes si se conserva. Además, una cabecera repetida ya no llega como `nombre.1`, sino con el nombre repetido: revisar la pantalla de asignación de columnas | `CHANGELOG.md`, sección 11.2.0 |
 
 **Límite conocido, sin trabajo previsto**: en Oracle RAC, si origen y destino entran por nodos distintos, la protección
 del volcado sobre la misma tabla (`dump/_same_server.py`) no actuaría. Deducido del código, sin probar. El responsable
@@ -54,6 +55,8 @@ DDL, documentación y comparación en Oracle 11 con la imagen `gvenzl/oracle-xe:
 
 **Cerrados desde el traspaso anterior**:
 
+- Huecos G104 (números hacia columnas de texto) y G105 (CSV con más campos que la cabecera) que pedía la web: librería 11.2.0, sin publicar.
+- Subir la web a la 11.0.2 (web 4.0.2) y revisar G106 a G108: se retiró el rodeo de G108; los otros dos siguen como segunda comprobación.
 - Cancelar en SQL Server async, `INSERT … RETURNING` repetido en MariaDB, claves foráneas tras `dump` y código de `tls_mode`: librería 11.0.1.
 - Nombres de rutina con paréntesis en el script de `comparar`, llaves en su informe Markdown e INSERT repetido tras un COMMIT perdido: librería 11.0.2.
 - Escrituras de `execute_*`, claves de SQLite, ficheros TLS, huella de `dump` y `PoolOpeningError`: librería 11.0.0 (PR #90).

@@ -3,7 +3,8 @@
 Soporta MariaDB, MySQL, Oracle, PostgreSQL, SQLite, SQL Server y HSQLDB.
 
 La raíz exporta solo los puntos de entrada y sus resultados (API 1.0). El resto vive en submódulos públicos estables:
-``util_bbdd.exceptions``, ``.audit``, ``.metadata``, ``.connection``, ``.factory``, ``.analysis`` y ``.async_utils``.
+``util_bbdd.exceptions``, ``.audit``, ``.metadata``, ``.connection``, ``.factory``, ``.analysis``,
+``.progress`` y ``.async_utils``.
 
 Los puntos de entrada que dependen de pandas, openpyxl, python-docx o jinja2 (``BulkCrud``, ``SchemaComparator``,
 ``DumpOrchestrator``, ``MigrationPlanner``, ``DatabaseDocumentation``…) se cargan al usarlos por primera vez, de modo
@@ -86,6 +87,7 @@ _SUBMODULES: frozenset[str] = frozenset(
         "managers",
         "metadata",
         "migrate",
+        "progress",
     }
 )
 

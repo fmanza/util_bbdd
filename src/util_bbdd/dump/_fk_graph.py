@@ -116,8 +116,8 @@ def topological_sort(
     """Ordena tablas respetando dependencias FK usando el algoritmo de Kahn.
 
     Returns:
-        (ordered_tables, cycles) — las tablas en ciclos se añaden al final
-        de ``ordered_tables`` y se listan en ``cycles``.
+        (ordered_tables, cycles) — los ciclos van al final de ``ordered_tables``, cada uno antes que las tablas que
+        dependen de él, y se listan en ``cycles``.
     """
     dependents, in_degree = build_fk_graph(tables, inspector, schema)
 
@@ -132,66 +132,36 @@ def topological_sort(
             if in_degree[dep] == 0:
                 queue.append(dep)
 
-    cycle_tables = [t for t in tables if t not in set(ordered)]
-    if not cycle_tables:
+    done = set(ordered)
+    rest = [t for t in tables if t not in done]
+    if not rest:
         return ordered, []
-
-    cycles = find_cycle_components(cycle_tables, dependents)
-    return ordered + cycle_tables, cycles
-
-
-def find_cycle_components(
-    cycle_tables: list[str],
-    dependents: dict[str, set[str]],
-) -> list[list[str]]:
-    """Agrupa nodos en ciclo FK en componentes conexas mediante BFS no dirigido."""
-    adj = build_cycle_adj(cycle_tables, dependents)
-    visited: set[str] = set()
-    cycles: list[list[str]] = []
-    for start in cycle_tables:
-        if start not in visited:
-            component = bfs_component(start, adj, visited)
-            cycles.append(component)
-    return cycles
+    # Lo que queda no es todo de un ciclo: también están las tablas que dependen de uno, que van detrás (11.2.0)
+    groups = _load_groups(rest, dependents)
+    return ordered + [t for group in groups for t in group], [group for group in groups if len(group) > 1]
 
 
-def build_cycle_adj(
-    cycle_tables: list[str],
-    dependents: dict[str, set[str]],
-) -> dict[str, set[str]]:
-    """Construye grafo de adyacencia no dirigido restringido a los nodos en ciclo."""
-    cycle_set = set(cycle_tables)
-    adj: dict[str, set[str]] = {t: set() for t in cycle_tables}
-    for node, deps in dependents.items():
-        if node not in cycle_set:
-            continue
-        for dep in deps:
-            if dep in cycle_set:
-                adj[node].add(dep)
-                adj[dep].add(node)
-    return adj
-
-
-def bfs_component(
-    start: str,
-    adj: dict[str, set[str]],
-    visited: set[str],
-) -> list[str]:
-    """Retorna todos los nodos alcanzables desde ``start`` mediante BFS.
-
-    Los vecinos se recorren ordenados (G47 de util_bbdd_web, U-10.2): desde el ``set`` el orden de la componente
-    dependía de ``PYTHONHASHSEED`` y cambiaba entre procesos.
-    """
-    component: list[str] = []
-    queue: deque[str] = deque([start])
-    while queue:
-        node = queue.popleft()
-        if node in visited:
-            continue
-        visited.add(node)
-        component.append(node)
-        queue.extend(n for n in sorted(adj[node]) if n not in visited)
-    return component
+def _load_groups(tables: list[str], dependents: dict[str, set[str]]) -> list[list[str]]:
+    """``tables`` en orden de carga: cada ciclo de FK es un grupo y una tabla sin ciclo, un grupo de una."""
+    number = {table: str(i) for i, table in enumerate(tables)}  # ``cycle_groups`` no distingue mayúsculas
+    edges = [(number[child], number[parent]) for parent in tables for child in dependents[parent] if child in number]
+    group_of: dict[str, int] = {}
+    groups = [[tables[int(n)] for n in group] for group in cycle_groups(list(number.values()), edges)]
+    for i, group in enumerate(groups):
+        group_of.update(dict.fromkeys(group, i))
+    waits: list[set[int]] = [set() for _ in groups]
+    for parent in tables:
+        for child in dependents[parent]:
+            if child in group_of and group_of[child] != group_of[parent]:
+                waits[group_of[child]].add(group_of[parent])
+    ordered: list[int] = []
+    pending = list(range(len(groups)))
+    while pending:
+        loaded = set(ordered)
+        ready = [i for i in pending if waits[i] <= loaded]
+        ordered += ready
+        pending = [i for i in pending if i not in set(ready)]
+    return [groups[i] for i in ordered]
 
 
 def cycle_groups(tables: Sequence[str], edges: Iterable[tuple[str, str]]) -> list[list[str]]:

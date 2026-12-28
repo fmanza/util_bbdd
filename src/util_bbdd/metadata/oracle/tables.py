@@ -126,7 +126,14 @@ def fetch_fk_delete_rules_sql() -> str:
     )
 
 
+def fetch_unique_name_sql(*, container: bool) -> str:
+    """SQL con ``(DB_UNIQUE_NAME, contenedor)`` de la conexión; el contenedor, ``NULL`` si no se pide (< 12c)."""
+    name = "SYS_CONTEXT('USERENV', 'CON_NAME')" if container else "NULL"
+    return f"SELECT SYS_CONTEXT('USERENV', 'DB_UNIQUE_NAME'), {name} FROM DUAL"
+
+
 __all__: list[str] = [
+    "fetch_unique_name_sql",
     "fetch_disabled_constraints_sql",
     "fetch_identity_generation_sql",
     "fetch_identity_sequence_bound_sql",

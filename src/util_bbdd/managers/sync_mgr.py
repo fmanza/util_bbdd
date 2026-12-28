@@ -135,7 +135,7 @@ class SyncDatabaseManager(SyncCatalogFacade, DatabaseManagerSharedMixin):
         self._db_validator: DatabaseTypeValidator | None = None
 
         # Normalizar tipo de BD
-        normalized_db_type: str = db_type.lower()
+        normalized_db_type: str = db_type.lower().strip()
         self._default_close_timeout_seconds: float | None = parse_close_timeout(conn_params.get("close_timeout", 10))
 
         try:

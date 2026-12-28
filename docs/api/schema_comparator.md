@@ -113,7 +113,15 @@ flowchart TD
   routine en dos schemas no es una diferencia. Los textos y los comentarios no se tocan (10.7.0): `'app.example.com'` y
   `'example.com'` son distintos.
 - `ForeignKeyDiff.source_referred_schema` / `target_referred_schema` (10.7.0) — schema de la tabla referenciada; vacío si es el
-  comparado en ese lado o, en el origen, el del destino. `source_reference` y `target_reference` lo incluyen (`archivo.clientes ON DELETE CASCADE`).
+  comparado en ese lado o, en el origen, el del destino. `source_reference` y `target_reference` lo incluyen
+  (`archivo.clientes ON DELETE CASCADE`). Si las columnas referenciadas no son las mismas en los dos lados, también las
+  llevan: `clientes (codigo)` (11.2.0).
+- Listas de columnas (`source_columns`, `source_referred_columns`…): nombres separados por comas. Uno que lleve una coma, empiece por
+  comillas o tenga espacios en los extremos va entre comillas dobles: `"a,b",c` son dos columnas (11.2.0).
+- Script SQL, claves foráneas de tablas nuevas (11.2.0): van con `ALTER TABLE` al final, después de los cambios en las demás tablas,
+  porque pueden apuntar a una columna o a un índice que crea el mismo script. En SQLite siguen dentro del `CREATE TABLE`.
+- `IndexDiff.source_constraint` (11.2.0): el índice del origen lo mantiene una restricción `UNIQUE`. El script de Oracle la crea como
+  restricción, porque una clave foránea no puede apuntar a un índice único.
 - `SchemaDiff.target_schema` (10.7.0) — schema del destino. El script de SQL Server lo escribe donde la definición lleva el schema
   origen; si falta, porque el diff se guardó con una versión anterior, el nombre va sin schema.
 - `NUMBER` de Oracle frente a otro motor (10.7.0) — `NUMBER(p,0)` equivale a un entero y a un decimal sin decimales de la misma

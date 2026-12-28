@@ -55,6 +55,15 @@ CASES: list[tuple[str, str, dict[str, object], str, str]] = [
         "emptying it would change rows in those tables, it is neither emptied nor loaded.",
     ),
     (
+        "TRUNCATE_CHILDREN_UNKNOWN",
+        "truncate_children_unknown",
+        {},
+        "El usuario no ve todas las tablas de la base de destino: si alguna que no ve depende por FK de una que se vacía, "
+        "sus filas quedan huérfanas y este plan no lo dice.",
+        "The user cannot see every table in the target database: if one it cannot see depends through an FK on a table "
+        "that is emptied, its rows are orphaned and this plan does not say so.",
+    ),
+    (
         "TYPE_UNSUPPORTED_SOURCE",
         "unsupported_source",
         {"column": "c", "policy": "error"},

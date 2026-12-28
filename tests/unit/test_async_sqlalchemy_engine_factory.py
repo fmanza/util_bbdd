@@ -44,6 +44,16 @@ class _FakeEngine:
         return _FakeConnectContext(self.conn)
 
 
+def test_the_message_without_greenlet_installs_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    def _no_greenlet(*_: Any, **__: Any) -> None:
+        raise ImportError("requires that the Python 'greenlet' library is installed")
+
+    monkeypatch.setattr("sqlalchemy.ext.asyncio.create_async_engine", _no_greenlet)
+
+    with pytest.raises(ConnectionError, match=r'pip install "sqlalchemy\[asyncio\]"'):
+        asyncio.run(AsyncSQLAlchemyEngineFactory.create_engine("sqlite", {"database": ":memory:"}))
+
+
 def test_async_sqlalchemy_engine_factory_no_pool_uses_nullpool(monkeypatch) -> None:
     captured: dict[str, Any] = {}
 

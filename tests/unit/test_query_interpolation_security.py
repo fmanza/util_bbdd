@@ -55,6 +55,51 @@ def test_only_fields_of_the_template_are_checked() -> None:
     assert check_interpolated_params("SELECT {obj.attr}, {arr[0]}", {"obj": "a b", "arr": "ok"})[0].startswith(
         "Parameter 'obj'"
     )
+    assert check_interpolated_params("SELECT {a:{b}}", {"a": 1, "b": "a b"})[0].startswith("Parameter 'b'")
+
+
+def _resolver(tmp_path: Path, db_type: str, template: str) -> QueryResolver:
+    path = tmp_path / "queries.json"
+    path.write_text(json.dumps({db_type: {"q": template}}), encoding="utf-8")
+    return QueryResolver(QueryRegistry(path), db_type=db_type)
+
+
+@pytest.mark.parametrize(
+    ("db_type", "name"),
+    [
+        ("mariadb", "database"),
+        ("mysql", "tabla"),
+        ("postgresql", "schema"),
+        ("oracle", "esquema"),
+        ("sqlserver", "schema"),
+        ("hsqldb", "tabla"),
+        ("sqlite", "table"),
+    ],
+)
+def test_a_reserved_name_used_as_bind_is_a_value(tmp_path: Path, db_type: str, name: str) -> None:
+    """``:tabla`` no entra en el texto del SQL: se rechazaba por no ser un identificador."""
+    template = f"SELECT * FROM log WHERE objeto = :{name}"
+    assert _resolver(tmp_path, db_type, template).resolve("q", {name: "mis datos; --"}).final_sql == template
+
+
+@pytest.mark.parametrize(
+    "template",
+    [
+        "SELECT * FROM {tabla} WHERE objeto = :tabla",
+        "SELECT * FROM {tabla!s} WHERE objeto = %(tabla)s",
+        "SELECT * FROM {tabla.x} WHERE objeto = :tabla",
+        "SELECT {n:{tabla}} WHERE objeto = :tabla",
+    ],
+)
+@pytest.mark.parametrize("db_type", ["mariadb", "mysql", "postgresql", "oracle", "sqlserver", "hsqldb", "sqlite"])
+def test_a_name_that_is_also_interpolated_is_still_checked(tmp_path: Path, db_type: str, template: str) -> None:
+    with pytest.raises(QueryValidationError):
+        _resolver(tmp_path, db_type, template).resolve("q", {"n": 1, "tabla": "x; DROP TABLE y"})
+
+
+def test_the_error_says_why(tmp_path: Path) -> None:
+    with pytest.raises(QueryValidationError, match="Missing required parameter 'tabla'"):
+        _resolver(tmp_path, "sqlite", "SELECT * FROM {tabla}").resolve("q", {})
 
 
 def test_missing_parameter_keeps_its_error(resolver: QueryResolver) -> None:

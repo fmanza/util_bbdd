@@ -23,6 +23,7 @@ from util_bbdd.metadata.model import (
     RoutineMeta,
     SchemaSnapshot,
     TableMeta,
+    UniqueMeta,
     ViewMeta,
 )
 
@@ -33,6 +34,7 @@ _KIND_OF: dict[type, Kind] = {
     PrimaryKeyMeta: Kind.PRIMARY_KEYS,
     ForeignKeyMeta: Kind.FOREIGN_KEYS,
     IndexMeta: Kind.INDEXES,
+    UniqueMeta: Kind.UNIQUES,
     CheckMeta: Kind.CHECKS,
     IdentityMeta: Kind.IDENTITY,
     RoutineMeta: Kind.ROUTINES,

@@ -10,8 +10,8 @@ el esquema **origen**, siguiendo la semántica de ``SchemaDiff``:
 Cuando se proporciona un ``source_inspector`` (``sqlalchemy.engine.Inspector``),
 el script emite SQL completo y ejecutable:
 
-- Tablas ``added``        → ``CREATE TABLE`` con columnas, tipos, NOT NULL, DEFAULT, PK,
-                            FOREIGN KEY constraints e índices secundarios.
+- Tablas ``added``        → ``CREATE TABLE`` con columnas, tipos, NOT NULL, DEFAULT, PK e índices secundarios; sus
+                            FOREIGN KEY, con ``ALTER TABLE`` al final (en SQLite, dentro del ``CREATE``).
 - Columnas ``added``      → ``ALTER TABLE … ADD COLUMN col TIPO [NOT NULL] [DEFAULT val]``.
 - Cambios de columna      → en MariaDB/MySQL, un solo ``MODIFY COLUMN`` por columna con su definición completa: la del
                             destino (``TableDiff.target_columns``) con los cambios encima. En SQL Server,
@@ -32,7 +32,7 @@ El orden de las secciones garantiza la viabilidad de ejecución secuencial:
 2. DROP de tablas eliminadas, primero las que referencian a otras.
 3. CREATE de tablas añadidas.
 4. Tablas modificadas: DROP de FKs; índices y ``CHECK`` que sobran, columnas, ``CHECK``, índices y comentarios; y ADD de
-   FKs al final, cuando existen todas las columnas y claves.
+   FKs al final, cuando existen todas las columnas y claves; después, las de las tablas nuevas (11.2.0).
 5. Vistas, primero las que usan otras.
 6. Rutinas. Una función nueva que usa una tabla o una vista va antes que ella (10.7.0).
 
@@ -217,6 +217,11 @@ class SqlDiffReporter:
             tables.extend(self._section(self._sql.t("sql.section.modified")))
             tables.extend(self._render_modified_tables(modified))
 
+        if self._src.source_inspector is not None:
+            for td in added:
+                fks = self._table_sql.new_table_fks(td.table_name)
+                tables.extend(self._table_block(td, [("section.foreign_keys", fks)]))
+
         views: list[str] = []
         if other_views:
             views.extend(self._section(self._sql.t("sql.section.views")))
@@ -298,17 +303,17 @@ class SqlDiffReporter:
         """Genera SQL para tablas nuevas.
 
         Con ``source_inspector`` disponible emite ``CREATE TABLE`` completo
-        (columnas, PK, FK inline, e índices secundarios post-tabla).
+        (columnas, PK e índices secundarios post-tabla; las FK van al final del script salvo en SQLite).
         Sin inspector emite un bloque de comentario ``-- ⚠`` con instrucciones
         y la causa del fallback para facilitar el diagnóstico.
 
         Con inspector, las tablas se crean después de las tablas nuevas a las que referencian sus FKs
-        (:meth:`_order_by_foreign_keys`); las que forman un ciclo van al final con un aviso.
+        (:meth:`_order_by_foreign_keys`); las que forman un ciclo van al final (en SQLite, con un aviso).
         """
         lines: list[str] = []
         if self._src.source_inspector is not None:
             tables, cyclic = self._order_by_foreign_keys(tables)
-            if cyclic:
+            if cyclic and self._sql.dialect == "sqlite":
                 lines.append(f"-- {self._sql.t('sql.fk_cycle', tables=', '.join(cyclic))}")
         for td in tables:
             if self._src.source_inspector is not None:

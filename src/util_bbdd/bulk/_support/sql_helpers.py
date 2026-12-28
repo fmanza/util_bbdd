@@ -41,6 +41,8 @@ from sqlalchemy.types import TypeDecorator, TypeEngine
 from util_bbdd._core.exceptions import InvalidArgumentError
 
 from ..normalize import ColumnTarget
+from .key_values import as_stored_text, is_text_key
+from .sql_quoting import escape_colons
 
 SqlRecord = dict[str, Any]
 
@@ -321,12 +323,37 @@ _BINARY_LITERAL_FORMATS: dict[str, str] = {
 _BYTES_TYPES = (bytes, bytearray, memoryview)  # sin anotar: mypy acota el tipo en isinstance
 
 
+def _text_literal_value(value: Any, dialect: Any) -> Any:
+    """Un número, un lógico o una fecha hacia una columna de texto, como lo guardaría la carga (G104, 11.2.0).
+
+    Con el tipo ``String`` de la columna no hay literal (``CompileError``). Van como texto, salvo un número
+    cuyo texto depende del motor (``1e16``) y las fechas de Oracle (dependen de la sesión): literal de su propio tipo.
+    """
+    if isinstance(value, bool):
+        if dialect.name == "oracle" and dialect.supports_native_boolean:  # 23 o posterior; antes, 1 y 0
+            return str(value).upper()
+        return ("f", "t")[value] if dialect.name == "postgresql" else str(int(value))
+    if isinstance(value, (int, float, Decimal)):
+        text = as_stored_text(value, dialect.name, dialect.driver)
+        return text if isinstance(text, str) else literal(value)
+    if isinstance(value, (date, datetime, time)):
+        return literal(value) if dialect.name == "oracle" else str(value)
+    return value
+
+
 def _binary_or_value(column_type: TypeEngine[Any], value: Any, dialect: Any) -> Any:
     """En el camino por fila: el valor binario como ``literal_column`` con su literal del dialecto (C-1), o el valor."""
     literal_format: str | None = _BINARY_LITERAL_FORMATS.get(dialect.name)
     if literal_format is None or not isinstance(column_type, _Binary) or not isinstance(value, _BYTES_TYPES):
         return value
     return literal_column(literal_format.format(value.hex().upper()))
+
+
+def _row_value(column_type: TypeEngine[Any], value: Any, dialect: Any) -> Any:
+    """Valor de VALUES o SET en el camino por fila, si su columna no tiene literal para él."""
+    if is_text_key(column_type):
+        return _text_literal_value(value, dialect)
+    return _binary_or_value(column_type, value, dialect)
 
 
 _MARKER: str = "__util_bbdd_literal_{}__"
@@ -403,6 +430,8 @@ class _LiteralTemplate:
         literal_format: str | None = _BINARY_LITERAL_FORMATS.get(dialect.name)
         if literal_format is not None and isinstance(slot.type, _Binary):
             return self._binary_processor(slot, type_, literal_format)
+        if type_ is not None and is_text_key(slot.type):
+            return self._text_processor(type_, dialect, direct=direct)
         if type_ is not None and isinstance(slot.type, _TEMPORAL_TYPES):
             return self._temporal_processor(type_, dialect, direct=direct)
         if type_ is None:
@@ -431,6 +460,22 @@ class _LiteralTemplate:
             return render(value, type_ if type_ is not None else column_type.coerce_compared_value(operators.eq, value))
 
         return binary_literal
+
+    def _text_processor(self, type_: TypeEngine[Any], dialect: Any, *, direct: bool) -> Callable[[Any], str]:
+        """Literal de un hueco de texto en VALUES/SET: lo que no es texto, como en :func:`_text_literal_value`."""
+        render: Callable[[Any, TypeEngine[Any]], str] = self._compiler.render_literal_value
+        processor: Callable[[Any], str] | None = (
+            type_.dialect_impl(dialect).literal_processor(dialect) if direct else None
+        )
+
+        def text_literal(value: Any) -> str:
+            if not isinstance(value, str):
+                value = _text_literal_value(value, dialect)
+                if isinstance(value, BindParameter):
+                    return render(value.value, value.type)
+            return processor(value) if processor is not None else render(value, type_)
+
+        return text_literal
 
     def _temporal_processor(self, type_: TypeEngine[Any], dialect: Any, *, direct: bool) -> Callable[[Any], str]:
         """Literal de un hueco temporal en VALUES/SET: un ``str`` como cadena, sin interpretarlo; el resto, por su tipo."""
@@ -560,7 +605,7 @@ def _generate_insert_lines(stmt: Insert, records: Sequence[SqlRecord], dialect: 
 
     def per_row(record: SqlRecord) -> str:
         values: SqlRecord = {
-            name: _binary_or_value(table.c[name].type, value, dialect) if name in table.c else value
+            name: _row_value(table.c[name].type, value, dialect) if name in table.c else value
             for name, value in _json_as_string_literals(table, record).items()
         }
         sql = compile_stmt_with_binary_support(inline_stmt.values(values), dialect)
@@ -596,11 +641,15 @@ def build_override_identity_text_stmt(table: Table, columns: Sequence[str], dial
     preparer = dialect.identifier_preparer
     quoted_table: str = preparer.format_table(table)
     quoted_cols: list[str] = [preparer.quote(col) for col in columns]
-    params: list[str] = [f":{col}" for col in columns]
-    sql: str = (
-        f"INSERT INTO {quoted_table} ({', '.join(quoted_cols)}) OVERRIDING SYSTEM VALUE VALUES ({', '.join(params)})"
-    )
-    return text(sql)
+    # text() solo admite letras, cifras y _ en el nombre de un parámetro: los demás van numerados (11.2.0)
+    numbered = {f"p{i}": col for i, col in enumerate(columns)} if any(re.search(r"\W", c) for c in columns) else {}
+    params: list[str] = [f":{name}" for name in numbered or columns]
+    target = escape_colons(f"{quoted_table} ({', '.join(quoted_cols)})")
+    stmt = text(f"INSERT INTO {target} OVERRIDING SYSTEM VALUE VALUES ({', '.join(params)})")
+    if not numbered:
+        return stmt
+    stmt._bindparams = {name: bindparam(col) for name, col in numbered.items()}  # cada uno toma el valor de su columna
+    return stmt
 
 
 def should_wrap_identity_insert(table: Table, insert_cols: Sequence[str], dialect: Any) -> bool:
@@ -641,7 +690,7 @@ def generate_update_sql(
 
     def per_row(record: SqlRecord) -> str:
         update_values: dict[str, Any] = {
-            column: _binary_or_value(table.c[column].type, value, dialect)
+            column: _row_value(table.c[column].type, value, dialect)
             for column, value in _json_as_string_literals(
                 table, {column: record[column] for column in update_cols}
             ).items()

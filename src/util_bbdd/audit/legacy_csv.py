@@ -21,7 +21,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import TextIO
+from typing import Any, TextIO
 
 import pandas as pd
 
@@ -35,6 +35,9 @@ AUDIT_OPERATIONS: tuple[str, ...] = ("INSERT", "UPDATE", "DELETE")
 #: Columnas del CSV, en orden.
 AUDIT_COLUMNS: tuple[str, ...] = ("timestamp", "tabla", "motor", "operacion", "total_filas", "tiempo_seg", "sql")
 
+#: Solo un campo vacío es nulo: pandas toma también por nulos los textos ``NA``, ``null`` o ``None``, y una tabla puede
+#: llamarse así (11.2.0).
+_CSV_NULLS: dict[str, Any] = {"keep_default_na": False, "na_values": [""]}
 _ERR_NO_CSV_PATH = "❌ 'audit_csv_path' no está establecido."
 
 
@@ -268,7 +271,9 @@ class AuditCsvRepository:
         # La firma se toma antes de leer: una escritura durante la lectura la cambia y fuerza releer la próxima vez.
         firma: tuple[int, int] | None = self._firma_fichero()
         try:
-            dataframe: pd.DataFrame = self.parse_frame(pd.read_csv(str(self.audit_csv_path), delimiter="\t"))
+            dataframe: pd.DataFrame = self.parse_frame(
+                pd.read_csv(str(self.audit_csv_path), delimiter="\t", **_CSV_NULLS)
+            )
 
             if self.cache_enabled:
                 self._cache_df = dataframe.copy()
@@ -315,7 +320,7 @@ class AuditCsvRepository:
             if fh.read(1) != b"\n":  # empezó a mitad de una fila (escritura de otro proceso): salta a la siguiente
                 fh.readline()
             tail = fh.read()
-        df = pd.read_csv(io.BytesIO(header + tail), delimiter="\t", encoding="utf-8")
+        df = pd.read_csv(io.BytesIO(header + tail), delimiter="\t", encoding="utf-8", **_CSV_NULLS)
         return cls.parse_frame(df)
 
     @classmethod

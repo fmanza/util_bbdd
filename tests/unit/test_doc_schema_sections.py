@@ -122,6 +122,49 @@ def test_what_cannot_be_read_is_never_none() -> None:
     assert "No se pudo comprobar" in builder.build("scope").notices[0]
 
 
+def _with(monkeypatch: pytest.MonkeyPatch, kind: Kind, *items: Any) -> None:
+    monkeypatch.setitem(DATA, kind, items)
+
+
+@pytest.mark.parametrize("db_type", ["mysql", "mariadb"])
+def test_triggers_that_the_user_cannot_see_are_not_reported_as_missing(
+    monkeypatch: pytest.MonkeyPatch, db_type: str
+) -> None:
+    _with(monkeypatch, Kind.OBJECT_COUNTS, ObjectCountMeta("TRIGGERS", None), ObjectCountMeta("EVENTS", None))
+    builder = _builder(TABLAS, db_type=db_type)
+    warning = "Con esta conexión no se pueden ver todos los triggers del esquema"
+
+    some = builder.build("triggers")
+    assert len(some.rows) == 2 and some.notices[0].startswith(warning)  # ve los de algunas tablas
+    assert [row[2] for row in builder.build("scope").rows if row[0] in ("Triggers", "Eventos programados")] == [
+        "Con esta conexión no se pueden ver todos: puede haber alguno"
+    ] * 2
+
+    _with(monkeypatch, Kind.TRIGGERS)
+    (notice,) = _builder(TABLAS, db_type=db_type).build("triggers").notices
+    assert notice.startswith(warning)
+
+    _with(monkeypatch, Kind.OBJECT_COUNTS, ObjectCountMeta("TRIGGERS", 0))
+    assert _builder(TABLAS, db_type=db_type).build("triggers").notices == ("No se encontraron triggers.",)
+
+
+@pytest.mark.parametrize("db_type", ["sqlserver", "oracle", "postgresql"])
+def test_empty_sections_only_say_that_there_is_nothing_if_the_engine_shows_everything(
+    monkeypatch: pytest.MonkeyPatch, db_type: str
+) -> None:
+    for kind in (Kind.TRIGGERS, Kind.SEQUENCES):
+        _with(monkeypatch, kind)
+    _with(monkeypatch, Kind.OBJECT_COUNTS, ObjectCountMeta("TRIGGERS", 0), ObjectCountMeta("SEQUENCES", 0))
+    builder = _builder(TABLAS, db_type=db_type)
+
+    for section, name in (("triggers", "triggers"), ("sequences", "secuencias")):
+        (notice,) = builder.build(section).notices
+        if db_type == "postgresql":
+            assert notice == f"No se encontraron {name}."
+        else:
+            assert notice.startswith(f"No hay {name} visibles para el usuario de la conexión")
+
+
 def test_sqlite_checks_are_not_reported_as_missing() -> None:
     sqlite = _builder(TABLAS, db_type="sqlite")
     assert sqlite.build("scope").rows[-1][1] == "no se sabe"

@@ -31,6 +31,11 @@ from util_bbdd._core.exceptions import InvalidArgumentError, InvalidArgumentType
 _MAX_FSP: dict[str, int] = {"oracle": 9, "mariadb": 6, "postgresql": 6, "sqlserver": 7}
 
 _PARAMS = re.compile(r"\(\s*\d+\s*(?:,\s*\d+\s*)?\)")
+#: Tipos destino con precisión fraccionaria, y la precisión escrita en uno (``TIMESTAMP(3) WITH TIME ZONE``).
+_FRACTIONAL = re.compile(r"(?:DATETIME2?|DATETIMEOFFSET|TIMESTAMP(?:TZ)?|TIME)\b")
+_WRITTEN_FRACTIONS = re.compile(
+    r"\b(?:DATETIME2?|DATETIMEOFFSET|TIMESTAMP(?:TZ)?|TIME|SECOND)\s*\(\s*(\d+)\s*\)", re.IGNORECASE
+)
 #: Marca de la longitud de la columna origen en una plantilla (9.2.0).
 _LENGTH = "{n}"
 #: Clave por desbordamiento: ``TIPO(>N)``, columnas de más de ``N`` (9.2.0).
@@ -110,6 +115,12 @@ class TypeChoice:
             if char_length is None:
                 return self.default
             return by_length[0].replace(_LENGTH, str(max(char_length, 1)))
+        wanted = normalize_type(target_type)
+        # La precisión escrita (``DATETIME(3)``) manda; sin ella, la de la columna, como sin elegir tipo (11.1.0)
+        written = _WRITTEN_FRACTIONS.search(target_type)
+        precision = fractional_precision if written is None else int(written[1])
+        if wanted == normalize_type(self.default) and _FRACTIONAL.match(wanted):
+            return self.default if precision is None else _with_fractions(wanted, precision, target_family)
         # Primero con sus parámetros: ``NUMBER(3,0)`` y ``NUMBER(1,0)`` son opciones distintas (10.8.0)
         exact = _compact(target_type)
         if exact == _compact(self.default):
@@ -117,16 +128,22 @@ class TypeChoice:
         for alternative, template in zip(self.alternatives, self._templates, strict=True):
             if exact == _compact(alternative) and "{p}" not in template:
                 return template
-        wanted = normalize_type(target_type)
         for alternative, template in zip(self.alternatives, self._templates, strict=True):
             if wanted == normalize_type(alternative):
                 if "{p}" not in template:
                     return template
-                precision = (
-                    "" if fractional_precision is None else f"({min(fractional_precision, _MAX_FSP[target_family])})"
-                )
-                return template.replace("{p}", precision)
+                suffix = "" if precision is None else f"({min(precision, _MAX_FSP[target_family])})"
+                return template.replace("{p}", suffix)
         return self.default
+
+
+def _with_fractions(target_type: str, precision: int, target_family: str) -> str:
+    """``target_type`` (sin parámetros) con la precisión, acotada al máximo del destino."""
+    digits = min(precision, _MAX_FSP[target_family])
+    if digits == 0 and target_family == "mariadb":
+        return target_type  # su precisión por defecto
+    name, *rest = target_type.split(" ", 1)
+    return " ".join([f"{name}({digits})", *rest])
 
 
 def _compact(value: str) -> str:

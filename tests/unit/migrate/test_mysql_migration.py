@@ -78,7 +78,7 @@ class TestQuoteLiteralDefault:
             ("x", "varchar", "", "'x'"),
             ("5", "varchar", "", "'5'"),
             ("it's", "varchar", "", "'it''s'"),
-            ("'ya'", "varchar", "", "'ya'"),
+            ("'ya'", "varchar", "", "'''ya'''"),
             ("0.00", "decimal", "", "0.00"),
             ("1", "tinyint", "", "1"),
             ("CURRENT_TIMESTAMP", "datetime", "DEFAULT_GENERATED", "CURRENT_TIMESTAMP"),

@@ -5,7 +5,8 @@ todos los motores, en lugar de tuplas con forma distinta por motor leídas con u
 objeto se lee una vez para todo el schema (``get_schema_metadata``) y se sirve desde la caché del manager hasta
 ``clear_cache()``.
 
-Los nombres de tabla, vista y routine se buscan sin distinguir mayúsculas (Oracle ``EMP`` frente a ``emp``).
+Los nombres de tabla, vista y routine se buscan sin distinguir mayúsculas (Oracle ``EMP`` frente a ``emp``); si hay dos
+que solo difieren en eso, manda el exacto.
 """
 
 from __future__ import annotations
@@ -36,12 +37,14 @@ from ..metadata.storage import aread_storage_inventory, read_storage_inventory, 
 def _routines(snapshot: SchemaSnapshot, name: str, routine_type: str) -> list[RoutineMeta]:
     wanted_type = str(routine_type or "").upper()
     folded = name.casefold()
-    return [r for r in snapshot.routines() if r.name.casefold() == folded and r.routine_type == wanted_type]
+    found = [r for r in snapshot.routines() if r.name.casefold() == folded and r.routine_type == wanted_type]
+    return [r for r in found if r.name == name] or found
 
 
 def _view(snapshot: SchemaSnapshot, name: str) -> ViewMeta | None:
     folded = name.casefold()
-    return next((v for v in snapshot.views() if v.name.casefold() == folded), None)
+    found = [v for v in snapshot.views() if v.name.casefold() == folded]
+    return next((v for v in found if v.name == name), found[0] if found else None)
 
 
 _MYSQL = frozenset({"mysql", "mariadb"})
@@ -60,6 +63,11 @@ def _columns_charset(engine: str, columns: tuple[ColumnMeta, ...]) -> list[tuple
 def _ddl_cache(manager: Any) -> dict[tuple[str, str], TableDdlMeta]:
     cache: dict[tuple[str, str], TableDdlMeta] = manager.__dict__.setdefault("_table_ddl_cache", {})
     return cache
+
+
+def _cacheable(engine: str, ddl: TableDdlMeta) -> bool:
+    """El DDL parcial de MySQL y MariaDB sale de un fallo, que puede ser puntual: no se guarda (11.2.0)."""
+    return engine not in _MYSQL or ddl.origin != "partial"
 
 
 def _storage_sql(engine: str, query_name: str) -> str:
@@ -119,7 +127,7 @@ class SyncCatalogFacade:
 
     def get_view_ddl(self, vista: str) -> str:
         """``CREATE VIEW`` de la vista (``""`` si no existe o no se puede leer su definición)."""
-        return view_ddl(_view(self._snapshot(Kind.VIEWS), vista), vista)
+        return view_ddl(_view(self._snapshot(Kind.VIEWS), vista), vista, self.db_type)
 
     def get_routine_ddl(self, rutina: str, tipo_rutina: str) -> str:
         """Definición completa de la routine; con sobrecargas, la primera."""
@@ -165,9 +173,12 @@ class SyncCatalogFacade:
         source = self.metadata_source
         schema = source.dialect.normalize_name(schema) if schema else source.current_schema()
         cache = _ddl_cache(self)
-        if (schema, tabla) not in cache:
-            cache[(schema, tabla)] = table_ddl(source, tabla, schema)
-        return cache[(schema, tabla)]
+        found = cache.get((schema, tabla))
+        if found is None:
+            found = table_ddl(source, tabla, schema)
+            if _cacheable(source.dialect.name, found):
+                cache[(schema, tabla)] = found
+        return found
 
     def get_columns_charset_collation(
         self, tabla: str, *, schema: str | None = None
@@ -245,7 +256,7 @@ class AsyncCatalogFacade:
 
     async def get_view_ddl(self, vista: str) -> str:
         """Ver :meth:`SyncCatalogFacade.get_view_ddl`."""
-        return view_ddl(_view(await self._snapshot(Kind.VIEWS), vista), vista)
+        return view_ddl(_view(await self._snapshot(Kind.VIEWS), vista), vista, self.db_type)
 
     async def get_routine_ddl(self, rutina: str, tipo_rutina: str) -> str:
         """Ver :meth:`SyncCatalogFacade.get_routine_ddl`."""
@@ -279,9 +290,12 @@ class AsyncCatalogFacade:
         source = self.metadata_source
         schema = source.dialect.normalize_name(schema) if schema else await source.current_schema()
         cache = _ddl_cache(self)
-        if (schema, tabla) not in cache:
-            cache[(schema, tabla)] = await atable_ddl(source, tabla, schema)
-        return cache[(schema, tabla)]
+        found = cache.get((schema, tabla))
+        if found is None:
+            found = await atable_ddl(source, tabla, schema)
+            if _cacheable(source.dialect.name, found):
+                cache[(schema, tabla)] = found
+        return found
 
     async def get_columns_charset_collation(
         self, tabla: str, *, schema: str | None = None

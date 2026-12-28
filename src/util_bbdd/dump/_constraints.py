@@ -31,6 +31,7 @@ from ..bulk._support.dialect import (
     disable_table_integrity_sql,
     integrity_restore_sql,
     integrity_states,
+    pending_constraints,
 )
 from ..bulk._support.fk_orphans import orphan_check_sql
 from ..connection.sqlite._foreign_keys import foreign_keys_enforced, set_foreign_keys
@@ -38,7 +39,7 @@ from ..metadata import facts
 from ..metadata.model import Kind, SchemaSnapshot
 from ..metadata.source import CatalogSource
 from ._models import ConstraintResult
-from ._sql_utils import error_message, quote_identifier, quote_table
+from ._sql_utils import error_message, plain_text, quote_identifier, quote_table
 
 _SUPPORTED_DIALECTS = frozenset({"mssql", "mariadb", "mysql", "oracle", "postgresql", "sqlite"})
 #: Motores en los que lo desactivado sobrevive al proceso (catálogo) y que, por tanto, llevan diario.
@@ -119,6 +120,8 @@ class ConstraintManager:
         self._nocheck_tables: list[str] = []
         #: Lo que ya no estaba en su estado normal antes de desactivar: tabla → [(nombre, estado)] (D-5, 9.6.0).
         self._previous: dict[str, list[tuple[str, str]]] = {}
+        #: PostgreSQL: no se pudieron leer las FK al reactivar, así que no se han validado (DP-11, 11.1.0).
+        self._fks_unread = False
         # MariaDB y MySQL: listener ``checkout``; ``None`` si no se ha puesto
         self._mariadb_checkout: Callable[..., None] | None = None
         # SQLite: listener ``checkout``; ``None`` si no se ha puesto
@@ -194,8 +197,8 @@ class ConstraintManager:
         `ConstraintResult` correspondiente (status="failed"); un fallo real no
         recuperable se relanza como `DumpConstraintError`.
 
-        Con diario, lo borra si ninguna queda ``"failed"``; si alguna falla (o se lanza), el diario sigue para
-        reintentar con :func:`restore_constraints`.
+        Con diario, lo borra si ninguna queda ``"failed"`` y, en PostgreSQL, se han podido leer las FK para validarlas
+        (11.1.0); si no (o si se lanza), el diario sigue para reintentar con :func:`restore_constraints`.
 
         Raises:
             DumpConstraintError: Si falla la reactivación de forma no recuperable.
@@ -217,7 +220,7 @@ class ConstraintManager:
                 results = self._enable_oracle()
         except SQLAlchemyError as exc:
             raise DumpConstraintError(f"Error reactivando constraints en destino ({dialect}): {exc}") from exc
-        if self.journal_path is not None and not any(r.status == "failed" for r in results):
+        if self.journal_path is not None and not self._fks_unread and not any(r.status == "failed" for r in results):
             self.journal_path.unlink(missing_ok=True)
         return results
 
@@ -230,6 +233,7 @@ class ConstraintManager:
         path = self.journal_path
         if path is None or self._dialect not in _JOURNALED_DIALECTS:
             return
+        server, database = self._server_identity()
         try:
             write_constraints_journal(
                 path,
@@ -238,16 +242,53 @@ class ConstraintManager:
                 tables=tables,
                 constraints=constraints,
                 previous_states=[(t, name, state) for t, states in self._previous.items() for name, state in states],
+                server=server,
+                database=database,
             )
         except OSError as exc:
             raise DumpConstraintError(f"No se pudo escribir el diario de constraints {path}: {exc}") from exc
 
+    def _server_identity(self) -> tuple[str | None, str | None]:
+        """``(servidor, base de datos)`` del destino; ``None`` lo que no se pueda saber."""
+        try:
+            with self._engine.connect() as conn:
+                return facts.server_identity(conn)
+        except SQLAlchemyError as exc:
+            self.logger.warning("No se pudo leer en qué servidor y base están las constraints: %s", error_message(exc))
+            return None, None
+
+    def _check_same_database(self, data: Mapping[str, Any], journal: Path) -> None:
+        """El diario se escribió en la base de datos del engine (DP-12, 11.1.0); lo que no se sepa no se compara.
+
+        En otra base con las mismas tablas, restaurar no haría nada y borraría el diario: la primera se quedaría con las
+        constraints desactivadas.
+        """
+        expected = (data.get("server"), data.get("database"))
+        if expected == (None, None):
+            return  # diario anterior a la 11.1.0
+        current = self._server_identity()
+        if all(a is None or b is None or a == b for a, b in zip(expected, current, strict=True)):
+            return
+        raise InvalidArgumentError(
+            f"El diario {journal} es de la base {expected[1]} ({expected[0]}) y el engine está en {current[1]} "
+            f"({current[0]}): no se ha cambiado nada. Si es la misma con otro nombre, usa check_database=False",
+            code="DUMP_JOURNAL_DATABASE_MISMATCH",
+            params={
+                "journal": str(journal),
+                "journal_server": expected[0],
+                "journal_database": expected[1],
+                "engine_server": current[0],
+                "engine_database": current[1],
+            },
+        )
+
     @classmethod
-    def from_journal(cls, engine: Engine, journal: Path) -> ConstraintManager:
+    def from_journal(cls, engine: Engine, journal: Path, *, check_database: bool = True) -> ConstraintManager:
         """Gestor con el estado de un diario, listo para :meth:`enable_all` (lo usa :func:`restore_constraints`).
 
         Raises:
-            ValueError: Si el fichero no es un diario válido o es de otro motor que ``engine``.
+            ValueError: Si el fichero no es un diario válido, es de otro motor que ``engine`` o, con ``check_database``,
+                de otra base de datos.
             OSError: Si no se puede leer.
         """
         try:
@@ -266,6 +307,8 @@ class ConstraintManager:
                 params={"journal": str(journal), "journal_dialect": dialect, "engine_dialect": engine.dialect.name},
             )
         manager = cls(engine, schema, journal_path=journal)
+        if check_database:
+            manager._check_same_database(data, journal)
         manager._tables = tables
         manager._nocheck_tables = tables if dialect == "mssql" else []
         manager._disabled_pg = tables if dialect == "postgresql" else []
@@ -309,7 +352,7 @@ class ConstraintManager:
         """Devuelve la integridad de ``table`` a como estaba antes del volcado."""
         states = self._previous.get(table, [])
         for sql in integrity_restore_sql(conn, self._engine.dialect, self._table(table), states):
-            conn.execute(text(sql))
+            conn.execute(plain_text(sql))
 
     def _unvalidated_before(self, table: str) -> list[ConstraintResult]:
         """Constraints que ya estaban sin validar: siguen así y no cuentan como fallo."""
@@ -506,7 +549,7 @@ class ConstraintManager:
         self._write_journal(tables=tables)
         with self._engine.begin() as conn:
             for table in tables:
-                conn.execute(text(disable_table_integrity_sql("mssql", self._qt(table))))
+                conn.execute(plain_text(disable_table_integrity_sql("mssql", self._qt(table))))
 
     def _enable_sqlserver(self) -> list[ConstraintResult]:
         results: list[ConstraintResult] = []
@@ -525,17 +568,37 @@ class ConstraintManager:
                     )
                     results.extend(self._unvalidated_before(table))
                 except SQLAlchemyError as exc:
-                    conn.rollback()
-                    results.append(
-                        ConstraintResult(
-                            table_name=table,
-                            constraint_name="ALL",
-                            dialect=self._dialect,
-                            status="failed",
-                            error_msg=error_message(exc),
-                        ),
-                    )
+                    self._rollback_quietly(conn)
+                    results.extend(self._enable_one_by_one(conn, table, error_message(exc)))
         return results
+
+    def _enable_one_by_one(self, conn: Any, table: str, error: str) -> list[ConstraintResult]:
+        """SQL Server: activa por separado las constraints de ``table`` cuando ha fallado activarlas juntas (11.2.0).
+
+        Una fila que incumple una sola las dejaba todas desactivadas. Si no se puede leer cuáles son, el fallo es de ``ALL``.
+        """
+        failed_all = [ConstraintResult(table, "ALL", self._dialect, "failed", error)]
+        try:
+            pending = pending_constraints(conn, self._engine.dialect, self._table(table), self._previous.get(table, []))
+        except SQLAlchemyError as exc:
+            self._rollback_quietly(conn)
+            self.logger.warning("'%s': no se pudo leer qué constraints siguen desactivadas: %s", table, exc)
+            return failed_all
+        results: list[ConstraintResult] = []
+        for name, sql in pending:
+            try:
+                conn.execute(plain_text(sql))
+                conn.commit()
+            except SQLAlchemyError as exc:
+                self._rollback_quietly(conn)
+                results.append(ConstraintResult(table, name, self._dialect, "failed", error_message(exc)))
+            else:
+                results.append(ConstraintResult(table, name, self._dialect, "enabled"))
+        if not results:
+            return failed_all
+        unvalidated = self._unvalidated_before(table)
+        names = {r.constraint_name for r in unvalidated}
+        return [r for r in results if r.status == "failed" or r.constraint_name not in names] + unvalidated
 
     # ------------------------------------------------------------------
     # PostgreSQL  (DISABLE TRIGGER ALL — catalog-level, requiere OWNER)
@@ -550,7 +613,7 @@ class ConstraintManager:
         with self._engine.connect() as conn:
             for table in tables:
                 try:
-                    conn.execute(text(disable_table_integrity_sql("postgresql", self._qt(table))))
+                    conn.execute(plain_text(disable_table_integrity_sql("postgresql", self._qt(table))))
                     conn.commit()
                     self._disabled_pg.append(table)
                 except SQLAlchemyError as exc:
@@ -561,7 +624,8 @@ class ConstraintManager:
         results: list[ConstraintResult] = []
         # Usar solo las tablas que fueron desactivadas (no todas las del schema)
         tables = list(self._disabled_pg)
-        snapshot = self._snapshot({Kind.FOREIGN_KEYS}, tables)
+        snapshot = self._snapshot({Kind.FOREIGN_KEYS}, tables) if tables else None
+        self._fks_unread = bool(tables) and snapshot is None
         # Tablas donde ENABLE TRIGGER falló — no intentar VALIDATE CONSTRAINT en ellas (C3)
         failed_trigger: set[str] = set()
 
@@ -583,6 +647,11 @@ class ConstraintManager:
                 if table in failed_trigger:
                     continue
                 if snapshot is None:
+                    results.append(
+                        ConstraintResult(
+                            table, "FOREIGN KEYS", self._dialect, "unverified", "No se pudieron leer las FK."
+                        )
+                    )
                     continue
                 unvalidated = self._unvalidated_before(table)
                 results.extend(unvalidated)
@@ -607,7 +676,7 @@ class ConstraintManager:
             try:
                 conn.execute(text("SAVEPOINT sp_validate"))
                 conn.execute(
-                    text(f"ALTER TABLE {self._qt(table)} VALIDATE CONSTRAINT {self._qi(fk_name)}"),
+                    plain_text(f"ALTER TABLE {self._qt(table)} VALIDATE CONSTRAINT {self._qi(fk_name)}"),
                 )
                 orphan_msg = self._find_fk_orphan_pg(conn, table, fk_name)
                 conn.execute(text("RELEASE SAVEPOINT sp_validate"))
@@ -657,7 +726,7 @@ class ConstraintManager:
         not_null = " AND ".join(f"c.{col} IS NOT NULL" for col in child_cols)
         match = " AND ".join(f"p.{pcol} = c.{ccol}" for ccol, pcol in zip(child_cols, parent_cols, strict=True))
         orphan = conn.execute(
-            text(
+            plain_text(
                 f"SELECT 1 FROM {self._qt(table)} c WHERE {not_null} "
                 f"AND NOT EXISTS (SELECT 1 FROM {parent} p WHERE {match}) LIMIT 1"
             )
@@ -698,7 +767,7 @@ class ConstraintManager:
         with self._engine.connect() as conn:
             for table, name in planned:
                 try:
-                    conn.execute(text(f"ALTER TABLE {self._qt(table)} DISABLE CONSTRAINT {self._qi(name)}"))
+                    conn.execute(plain_text(f"ALTER TABLE {self._qt(table)} DISABLE CONSTRAINT {self._qi(name)}"))
                     self._disabled.append((table, name))
                 except SQLAlchemyError as exc:
                     self.logger.warning("No se pudo deshabilitar '%s.%s': %s", table, name, exc)
@@ -734,12 +803,16 @@ class ConstraintManager:
     def _enable_oracle(self) -> list[ConstraintResult]:
         results: list[ConstraintResult] = []
         with self._engine.connect() as conn:
-            for table, constraint_name in self._disabled:
+            # Al revés que al desactivar: una UNIQUE solo se pudo desactivar después de las FK que la usan, y esas no se
+            # pueden reactivar antes que ella (11.2.0). Vale también para los diarios de versiones anteriores.
+            for table, constraint_name in reversed(self._disabled):
                 unvalidated = (constraint_name, "N") in self._previous.get(table, [])
                 mode = "NOVALIDATE" if unvalidated else "VALIDATE"
                 try:
                     conn.execute(
-                        text(f"ALTER TABLE {self._qt(table)} ENABLE {mode} CONSTRAINT {self._qi(constraint_name)}"),
+                        plain_text(
+                            f"ALTER TABLE {self._qt(table)} ENABLE {mode} CONSTRAINT {self._qi(constraint_name)}"
+                        ),
                     )
                     conn.commit()
                     if unvalidated:
@@ -766,6 +839,7 @@ class ConstraintManager:
                             error_msg=error_message(exc),
                         ),
                     )
+        results.reverse()
         return results
 
     def _validate_fks_mariadb(self) -> list[ConstraintResult]:
@@ -791,7 +865,7 @@ class ConstraintManager:
                         continue
                     name = fk.name or "?"
                     try:
-                        orphan = conn.execute(text(sql)).first()
+                        orphan = conn.execute(plain_text(sql)).first()
                     except SQLAlchemyError as exc:
                         results.append(
                             ConstraintResult(table, name, self._dialect, "unverified", self._orphan_check_error(exc))
@@ -847,7 +921,9 @@ class ConstraintManager:
         return quote_table(table, self._schema, self._engine)
 
 
-def restore_constraints(engine: Engine, journal: str | os.PathLike[str]) -> list[ConstraintResult]:
+def restore_constraints(
+    engine: Engine, journal: str | os.PathLike[str], *, check_database: bool = True
+) -> list[ConstraintResult]:
     """Reactiva lo que dejó desactivado un volcado interrumpido, a partir de su diario (G31 de util_bbdd_web, 4.4.0).
 
     Si el proceso de ``DumpOrchestrator.run()`` muere con las constraints desactivadas (SQL Server, PostgreSQL, Oracle),
@@ -858,13 +934,18 @@ def restore_constraints(engine: Engine, journal: str | os.PathLike[str]) -> list
     Args:
         engine: Engine del destino del volcado (mismo motor que el diario).
         journal: Ruta del diario.
+        check_database: Comprueba que ``engine`` está en el servidor y la base donde se escribió el diario (11.1.0).
+            ``False`` si es la misma base y ha cambiado de nombre o de servidor. Un diario anterior a la 11.1.0 no lo
+            lleva anotado y no se comprueba.
 
     Returns:
         Resultado por tabla o constraint; las ``"failed"`` (p. ej. filas que incumplen una FK) dejan el diario para
-        reintentar tras corregir los datos.
+        reintentar tras corregir los datos. En PostgreSQL también lo dejan las ``"unverified"`` de ``FOREIGN KEYS``: los
+        triggers están activos, pero no se pudieron leer las FK para validarlas.
 
     Raises:
-        ValueError: Si el fichero no es un diario válido o es de otro motor.
+        ValueError: Si el fichero no es un diario válido, es de otro motor o de otra base de datos
+            (``DUMP_JOURNAL_DATABASE_MISMATCH``); no se cambia nada.
         DumpConstraintError: Si falla la reactivación de forma no recuperable (p. ej. conexión perdida).
 
     Example:
@@ -876,4 +957,4 @@ def restore_constraints(engine: Engine, journal: str | os.PathLike[str]) -> list
     path = Path(journal)
     if not path.exists():
         return []
-    return ConstraintManager.from_journal(engine, path).enable_all()
+    return ConstraintManager.from_journal(engine, path, check_database=check_database).enable_all()

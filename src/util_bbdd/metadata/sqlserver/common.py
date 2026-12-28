@@ -31,3 +31,8 @@ def fetch_log_space_sql() -> str:
         "(SELECT MAX(CAST(f.is_percent_growth AS INT)) FROM sys.database_files AS f WHERE f.type = 1) "
         "FROM sys.dm_db_log_space_usage AS u"
     )
+
+
+def fetch_server_and_database_sql() -> str:
+    """SQL con ``(equipo\\instancia, base de datos)`` de la conexión."""
+    return "SELECT CAST(SERVERPROPERTY('ServerName') AS NVARCHAR(256)), DB_NAME()"

@@ -20,7 +20,6 @@ from sqlalchemy import (
     Table,
     and_,
     insert,
-    text,
     update,
 )
 from sqlalchemy.exc import DBAPIError, SQLAlchemyError
@@ -29,6 +28,7 @@ from ...metadata import facts
 from .._models import BulkUpdateStrategy
 from .._support.dialect import MYSQL_FAMILY
 from .._support.sql_helpers import json_passthrough_binds
+from .._support.sql_quoting import plain_text
 from .delete_strategies import MSSQLOpenJsonDeleteStrategy
 from .insert_strategies import InsertExecutionStrategyProtocol
 from .row_update import row_update_params, warn_colliding_keys
@@ -193,9 +193,9 @@ class StagingUpdateStrategy:
             # No ocultar el error original si la limpieza también falla (en PostgreSQL la transacción queda abortada y
             # su rollback borra la temporal).
             with contextlib.suppress(Exception):
-                connection.execute(text(drop_sql))
+                connection.execute(plain_text(drop_sql))
             raise
-        connection.execute(text(drop_sql))
+        connection.execute(plain_text(drop_sql))
 
     def _create_staging(self, connection: Any, staging: Table, cols: Sequence[str]) -> bool:
         """Crea la temporal; ``False`` si MySQL/MariaDB la deniega por privilegio (y entonces queda ``staging_denied``)."""
@@ -203,7 +203,7 @@ class StagingUpdateStrategy:
         if connection.dialect.name == "postgresql":
             quoted_cols: str = ", ".join(preparer.quote(c) for c in cols)
             connection.execute(
-                text(
+                plain_text(
                     f"CREATE TEMPORARY TABLE {preparer.format_table(staging)} AS SELECT {quoted_cols} "
                     f"FROM {preparer.format_table(self._table)} WITH NO DATA"
                 )

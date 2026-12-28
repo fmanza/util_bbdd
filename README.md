@@ -4,7 +4,7 @@ Librería Python para **operaciones de base de datos** en MariaDB, MySQL, Oracle
 async) y HSQLDB (sync): conexiones con pool, carga masiva desde DataFrames, volcado entre motores, migración DDL,
 comparación de esquemas y documentación de la base de datos.
 
-**Version:** 11.0.2 | **Status:** ✅ Estable | **Python:** 3.15+
+**Version:** 11.2.0 | **Status:** ✅ Estable | **Python:** 3.15+
 
 ---
 
@@ -29,11 +29,11 @@ comparación de esquemas y documentación de la base de datos.
 `util_bbdd` no está publicado en PyPI: se instala desde el repositorio, fijando la versión con su tag.
 
 ```bash
-pip install "util_bbdd @ git+https://github.com/fmanza/util_bbdd.git@v11.0.2"
+pip install "util_bbdd @ git+https://github.com/fmanza/util_bbdd.git@v11.2.0"
 
 # Con los drivers de un motor (extras: postgresql, mariadb, mysql, oracle, sqlserver, sqlserver-odbc,
 # sqlserver-mssql-python, hsqldb, sqlite-async; se combinan con comas)
-pip install "util_bbdd[postgresql] @ git+https://github.com/fmanza/util_bbdd.git@v11.0.2"
+pip install "util_bbdd[postgresql] @ git+https://github.com/fmanza/util_bbdd.git@v11.2.0"
 ```
 
 La documentación de BD (`openpyxl`, `python-docx`, `jinja2`) y pandas van en la instalación base; los drivers de
@@ -348,7 +348,7 @@ pruebas (`scripts/bench_env.example.sh`). Flujo con asistentes de IA (Claude Cod
 [Semantic Versioning](https://semver.org/): desde 1.0.0, la API pública (la raíz y los submódulos públicos listados
 arriba) solo cambia de forma incompatible en una versión MAJOR.
 
-**Current Version: v11.0.2** (PATCH: el script de `comparar` cita entero el nombre de las funciones de PostgreSQL, el informe Markdown escapa las llaves de los comentarios y `bulk` no repite un INSERT si la conexión se pierde durante el COMMIT)
+**Current Version: v11.2.0** (MINOR: scripts de `comparar` que se ejecutan enteros, constraints que `dump` dejaba desactivadas, tablas de `migrate` que el destino rechazaba y errores menores en el resto de módulos)
 
 Historial completo: [CHANGELOG.md](CHANGELOG.md) · Hoja de ruta: [docs/roadmap.md](docs/roadmap.md).
 

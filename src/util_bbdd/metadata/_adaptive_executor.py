@@ -175,14 +175,14 @@ class AdaptiveCatalogExecutor:
             return [tuple(row) for row in cursor.fetchall()]
         except SystemError as exc:
             # Si falla CONVERT, reportar diagnóstico detallado y fallar
-            assert self.diagnosis is not None, "diagnosis should be set by _detect_charset_state"
-            diagnosis_msg = (
-                f"CONVERT strategy failed: {exc}\n"
-                f"Diagnosis: {self.diagnosis.state.value}\n"
-                f"Server: {self.diagnosis.server_charset}, DB: {self.diagnosis.database_charset}, "
-                f"Connection: {self.diagnosis.connection_charset}\n"
-                f"Recommendation: {self.diagnosis.recommendation()}"
-            )
+            diagnosis_msg = f"CONVERT strategy failed: {exc}"
+            if self.diagnosis is not None:  # con mode="convert" no se diagnostica
+                diagnosis_msg += (
+                    f"\nDiagnosis: {self.diagnosis.state.value}\n"
+                    f"Server: {self.diagnosis.server_charset}, DB: {self.diagnosis.database_charset}, "
+                    f"Connection: {self.diagnosis.connection_charset}\n"
+                    f"Recommendation: {self.diagnosis.recommendation()}"
+                )
             logger.error(diagnosis_msg)
             raise SystemError(diagnosis_msg) from exc
         finally:

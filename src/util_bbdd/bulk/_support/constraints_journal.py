@@ -25,11 +25,16 @@ def write_constraints_journal(
     tables: Sequence[str] = (),
     constraints: Sequence[tuple[str, str]] = (),
     previous_states: Sequence[tuple[str, str, str]] = (),
+    server: str | None = None,
+    database: str | None = None,
 ) -> None:
     """Escribe el diario (atómico: fichero temporal + ``os.replace``) **antes** de desactivar nada.
 
     ``previous_states`` (9.6.0): ``(tabla, nombre, estado)`` de lo que ya no estaba en su estado normal
     (``dialect.integrity_states``), para no activarlo al restaurar. Una versión anterior ignora esta clave.
+
+    ``server`` y ``database`` (11.1.0): dónde se desactivó (``metadata.facts.server_identity``), para no restaurar en otra
+    base; ``None`` si no se sabe. Una versión anterior ignora estas claves.
 
     Raises:
         OSError: Si no se puede escribir.
@@ -39,6 +44,8 @@ def write_constraints_journal(
         "format_version": JOURNAL_FORMAT_VERSION,
         "dialect": dialect,
         "schema": schema,
+        "server": server,
+        "database": database,
         "created_at": datetime.now(UTC).isoformat(),
         "tables": list(tables),
         "constraints": [list(pair) for pair in constraints],

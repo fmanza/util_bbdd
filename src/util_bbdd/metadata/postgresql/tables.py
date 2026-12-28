@@ -131,7 +131,7 @@ def fetch_unique_indexes_sql() -> str:
         "  AND con.contype IN ('p', 'u') "
         "WHERE tc.relname = :tbl AND n.nspname = COALESCE(:schema, current_schema()) "
         "  AND i.indisunique AND i.indisvalid "
-        "  AND NOT EXISTS (SELECT 1 FROM pg_constraint x WHERE x.conindid = i.indexrelid AND x.contype NOT IN ('p', 'u') "
+        "  AND NOT EXISTS (SELECT 1 FROM pg_constraint x WHERE x.conindid = i.indexrelid AND x.contype = 'x' "
         "                  AND x.conrelid = i.indrelid) "
         "ORDER BY ic.relname"
     )
@@ -229,7 +229,22 @@ def fetch_fk_definition_sql() -> str:
     """
 
 
+def fetch_database_and_control_access_sql() -> str:
+    """SQL con ``(base de datos, si el usuario puede ejecutar pg_control_system())``; ``NULL`` si no existe (< 9.6)."""
+    return (
+        "SELECT current_database(), "
+        "has_function_privilege(CAST(to_regprocedure('pg_catalog.pg_control_system()') AS oid), 'EXECUTE')"
+    )
+
+
+def fetch_system_identifier_sql() -> str:
+    """SQL con el identificador del clúster, distinto en cada ``initdb``."""
+    return "SELECT CAST(system_identifier AS text) FROM pg_catalog.pg_control_system()"
+
+
 __all__: list[str] = [
+    "fetch_database_and_control_access_sql",
+    "fetch_system_identifier_sql",
     "fetch_non_default_triggers_sql",
     "fetch_can_disable_triggers_sql",
     "fetch_secondary_nonunique_indexes_sql",

@@ -23,7 +23,8 @@ flowchart TD
 
 ### `get_*` de los managers
 
-Leen el snapshot del schema del contexto (el mismo para todas las tablas) y buscan el objeto sin distinguir mayúsculas.
+Leen el snapshot del schema del contexto (el mismo para todas las tablas) y buscan el objeto sin distinguir mayúsculas; si hay
+dos que solo difieren en eso, manda el nombre exacto.
 La primera llamada de cada tipo cuesta una consulta; el resto sale de la caché del manager hasta `clear_cache()`. En
 `AsyncDatabaseManager` son corrutinas con la misma firma.
 
@@ -37,14 +38,14 @@ La primera llamada de cada tipo cuesta una consulta; el resto sale de la caché 
 | `get_foreign_keys(tabla)` | `list[ForeignKeyMeta]` (columnas emparejadas por posición) |
 | `get_unique_constraints(tabla)` | `list[UniqueMeta]` |
 | `get_indices(tabla)` | `list[IndexMeta]` (incluido el de la PK, con `primary=True`) |
-| `get_view_ddl(vista)` | `str`: `CREATE VIEW … AS` + definición (`""` si no existe o no es legible) |
+| `get_view_ddl(vista)` | `str`: `CREATE VIEW … AS` + definición (`""` si no existe o no es legible). El nombre va entre comillas solo si el motor lo necesita |
 | `get_routine_ddl(rutina, tipo)` | `str`: definición completa (con sobrecargas, la primera) |
 | `get_routine_parameters(rutina, tipo)` | `list[RoutineParameterMeta]` (de todas las sobrecargas) |
 | `get_database_metadata()` | `DatabaseMeta \| None` (versión, charset, collation) |
 | `get_database_version()` | `str` (`"Unknown"` si no se puede leer) |
 | `get_database_charset_collation()` | `dict` con `charset`/`collation` cuando el motor los da |
 | `get_columns_charset_collation(tabla, *, schema=None)` | `list[tuple]`: `(columna, charset, collation)` de las columnas con collation distinta de la de la base (charset solo en MySQL/MariaDB, prefijo de la collation) |
-| `get_ddl(tabla, *, schema=None)` | `str`: `CREATE TABLE`: el del motor (`DBMS_METADATA` en Oracle, `SHOW CREATE TABLE` en MySQL y MariaDB, el guardado en SQLite) o, en PostgreSQL y SQL Server, reconstruido con columnas, claves, `CHECK` e índices; en HSQLDB, solo columnas y clave primaria. Una consulta por tabla (en PostgreSQL y SQL Server también se puede leer por schema), cacheada hasta `clear_cache()` |
+| `get_ddl(tabla, *, schema=None)` | `str`: `CREATE TABLE`: el del motor (`DBMS_METADATA` en Oracle, `SHOW CREATE TABLE` en MySQL y MariaDB, el guardado en SQLite) o, en PostgreSQL y SQL Server, reconstruido con columnas, claves, `CHECK` e índices; en HSQLDB, solo columnas y clave primaria. Una consulta por tabla (en PostgreSQL y SQL Server también se puede leer por schema), cacheada hasta `clear_cache()`, salvo el DDL parcial de MySQL y MariaDB |
 | `get_table_ddl(tabla, *, schema=None)` | `TableDdlMeta` (9.9.0): el mismo texto en `text` y su procedencia en `origin`: `engine`, `rebuilt` o `partial` |
 | `get_storage_rows(query_name, **params)` | `list[tuple]`: filas de una consulta de almacenamiento de `metadata.storage` (`schema` por defecto, el del contexto); `QueryNotFoundError` si el motor no la tiene |
 | `get_storage_inventory(tablespace=None)` | `dict` con el inventario de almacenamiento (`metadata.storage.read_storage_inventory`); `ValueError` sin `tablespace` en Oracle o PostgreSQL |
@@ -83,7 +84,7 @@ por su nombre:
 | Fallo de conexión o de permisos al leer el catálogo | Desde un manager: `MetadataError` (tras los reintentos), con el error del driver en `__cause__`. Desde `CatalogSource.from_engine`: el error de SQLAlchemy |
 | MySQL o MariaDB sin el privilegio `TRIGGER` o `EVENT` en toda la base (10.8.0) | `object_counts()` da `None` en triggers o eventos: el motor solo enseña los permitidos |
 | MariaDB con solo `SELECT` (10.8.0) | Las acciones de las claves foráneas se leen de `SHOW CREATE TABLE`, tabla a tabla. Si falla, quedan en `NO ACTION` y se avisa en el log |
-| Oracle, clave foránea hacia una tabla que el usuario no ve (10.8.0) | No se incluye; un aviso en el log da su nombre |
+| Oracle (10.8.0) y SQL Server (11.1.0), clave foránea hacia una tabla que el usuario no ve | No se incluye, tampoco en el DDL de la tabla de SQL Server; un aviso en el log da su nombre |
 | SQL Server sin permiso `VIEW DEFINITION` (p. ej. un usuario `db_datareader`) | Los DEFAULT, las columnas calculadas, los CHECK y la condición de los índices filtrados salen como `<expresión>` (`util_bbdd.metadata.model.UNKNOWN_EXPRESSION`): existen, pero no se puede leer su texto. También salen en `get_ddl()`, y esa sentencia no se puede ejecutar sin completarla. Las vistas, y las rutinas que el usuario puede ver, salen sin definición. Solución: `GRANT VIEW DEFINITION ON SCHEMA::dbo TO usuario` |
 | DEFAULT enlazado con `sp_bindefault` en SQL Server | Sale como `<expresión>` con cualquier usuario |
 | Snapshot sin un `Kind` pedido | `KindNotLoadedError` (solo si se usa `SchemaSnapshot` a mano con `kinds=` parciales) |

@@ -8,7 +8,7 @@ import re
 from typing import Any
 
 from ..models import QueryDefinition
-from .base_validator import QueryParameterValidator
+from .base_validator import QueryParameterValidator, without_bind_values
 
 
 class HSQLDBValidator(QueryParameterValidator):
@@ -56,6 +56,8 @@ class HSQLDBValidator(QueryParameterValidator):
         if required_check is not None:
             self.logger.debug(f"❌ Validation failed: {required_check[1][0]}")
             return required_check
+
+        params = without_bind_values(query_def.sql_template, params)
 
         # Plantillas usan "tabla", pero se mantiene alias legacy "table" (regla propia de HSQLDB,
         # más permisiva que la allowlist compartida: admite guion).

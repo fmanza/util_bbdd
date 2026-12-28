@@ -268,7 +268,7 @@ def test_foreign_key_of_another_table_to_an_unread_column(tmp_path: Path) -> Non
     assert all(line.startswith("-- ALTER") for line in lines)
 
 
-def test_new_table_that_references_an_unread_one_is_commented_out(
+def test_foreign_key_of_a_new_table_to_an_unread_one_is_commented_out(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     columns = {"p": [{"name": "id", "type": sqltypes.Integer(), "nullable": False, "default": UNREAD}]}
@@ -287,7 +287,9 @@ def test_new_table_that_references_an_unread_one_is_commented_out(
     diff = SchemaDiff("a", "b", (*(TableDiff(name, "added") for name in ("free", "p", "t")), changed))
     SqlDiffReporter(dialect="sqlserver", source_inspector=inspector).render(diff, output)
     executable = [line for line in output.read_text(encoding="utf-8").splitlines() if not line.startswith("--")]
-    assert [line for line in executable if "CREATE TABLE" in line] == ["CREATE TABLE free ("]
+    # La tabla se crea: su clave foránea va aparte, al final del script (11.2.0)
+    assert [line for line in executable if "CREATE TABLE" in line] == ["CREATE TABLE free (", "CREATE TABLE t ("]
+    assert not any("FOREIGN KEY" in line for line in executable)
     assert not any("fk_z" in line for line in executable)
 
 

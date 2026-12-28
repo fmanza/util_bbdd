@@ -558,6 +558,7 @@
     "None:zz_mt_types:ty",
     "None:zz_mt_types:u",
     "None:zz_mt_types:x",
+    "PRECISION_REDUCED:zz_mt_types:None",
     "ROUTINE_PASSTHROUGH:zz_mt_f:None",
     "ROUTINE_PASSTHROUGH:zz_mt_itvf:None",
     "ROUTINE_PASSTHROUGH:zz_mt_mtvf:None",
@@ -718,6 +719,7 @@
       "columns": [
        "tid"
       ],
+      "disabled": false,
       "is_external": false,
       "name": "fk_mt_child",
       "on_delete": "SET NULL",
@@ -728,7 +730,8 @@
        "id"
       ],
       "ref_schema": "zz_mt",
-      "ref_table": "zz_mt_types"
+      "ref_table": "zz_mt_types",
+      "validated": true
      }
     ],
     "indexes": [
@@ -745,7 +748,8 @@
       "predicate": null,
       "prefix_lengths": [],
       "skipped": false,
-      "unique": true
+      "unique": true,
+      "validated": true
      }
     ],
     "name": "zz_mt_child",
@@ -754,6 +758,8 @@
      "a",
      "b"
     ],
+    "primary_key_disabled": false,
+    "primary_key_validated": true,
     "schema": "zz_mt",
     "warnings": []
    },
@@ -855,6 +861,7 @@
        "b",
        "a"
       ],
+      "disabled": false,
       "is_external": false,
       "name": "fk_mt_grand",
       "on_delete": "NO ACTION",
@@ -866,7 +873,8 @@
        "a"
       ],
       "ref_schema": "zz_mt",
-      "ref_table": "zz_mt_child"
+      "ref_table": "zz_mt_child",
+      "validated": true
      }
     ],
     "indexes": [],
@@ -875,6 +883,8 @@
     "primary_key": [
      "id"
     ],
+    "primary_key_disabled": false,
+    "primary_key_validated": true,
     "schema": "zz_mt",
     "warnings": []
    },
@@ -2048,6 +2058,7 @@
       "columns": [
        "ext_id"
       ],
+      "disabled": false,
       "is_external": true,
       "name": "fk_mt_ext",
       "on_delete": "NO ACTION",
@@ -2058,7 +2069,8 @@
        "id"
       ],
       "ref_schema": "zz_mt_ext",
-      "ref_table": "zz_mt_ext"
+      "ref_table": "zz_mt_ext",
+      "validated": true
      }
     ],
     "indexes": [
@@ -2074,7 +2086,8 @@
       "predicate": "([b]=(1))",
       "prefix_lengths": [],
       "skipped": false,
-      "unique": false
+      "unique": false,
+      "validated": true
      },
      {
       "columns": [
@@ -2094,7 +2107,8 @@
       "predicate": null,
       "prefix_lengths": [],
       "skipped": false,
-      "unique": false
+      "unique": false,
+      "validated": true
      },
      {
       "columns": [
@@ -2108,7 +2122,8 @@
       "predicate": null,
       "prefix_lengths": [],
       "skipped": false,
-      "unique": true
+      "unique": true,
+      "validated": true
      }
     ],
     "name": "zz_mt_types",
@@ -2116,6 +2131,8 @@
     "primary_key": [
      "id"
     ],
+    "primary_key_disabled": false,
+    "primary_key_validated": true,
     "schema": "zz_mt",
     "warnings": []
    }

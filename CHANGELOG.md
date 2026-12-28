@@ -5,6 +5,148 @@ Todos los cambios notables en este proyecto se documentan en este archivo.
 El formato está basado en [Keep a Changelog](https://keepachangelog.com/),
 y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
+## [11.2.0] - 2026-12-28
+
+MINOR. Corrige scripts de comparación que no se podían ejecutar enteros, constraints que el volcado dejaba desactivadas y otros errores
+menores. Sin cambios incompatibles en la API; estos comportamientos cambian:
+
+- `comparar`, script SQL: las claves foráneas de las tablas nuevas van al final, después de los cambios en las demás tablas. En SQLite siguen
+  dentro del `CREATE TABLE`.
+- `comparar`, script de Oracle: una `UNIQUE` del origen se crea como restricción y no como índice único.
+- `dump` hacia SQL Server: si una tabla tiene una constraint que los datos incumplen, `constraint_results` lleva una fila por constraint en lugar
+  de una con `ALL`.
+- `dump` de MySQL o MariaDB: un `TIME` hacia una columna de texto se guarda como `01:30:00`. **Lo cargado antes sigue como `P0DT1H30M0S`.**
+- `analysis`: Graphviz tiene un límite de 600 segundos por proceso; antes podía no acabar nunca. `RENDER_TIMEOUT_SECONDS = None` lo quita.
+- `query`: en Oracle se admiten nombres de hasta 128 caracteres (antes 30). En Oracle 12.1 o anterior, los más largos los rechaza el servidor.
+- `read_tabular` e `iter_tabular`: un CSV cuya primera fila tiene más campos que la cabecera se rechaza con `InvalidArgumentError`
+  (`TABULAR_EXTRA_FIELDS`), también si solo sobra un separador al final de la línea. **Antes los valores se cargaban en otra columna.**
+- `read_tabular` e `iter_tabular`: si la cabecera repite un nombre, el DataFrame también lo repite, y `BulkCrud` rechaza la carga con
+  `BULK_REPEATED_TARGET` si esa columna va a la tabla. **Antes la segunda se llamaba `nombre.1` y se ignoraba sin avisar.**
+- `migrate`: los planes llevan avisos nuevos, y el DDL cambia en tablas que el destino rechazaba y en los `ENUM` y `SET` de más de 255 caracteres.
+
+### Added
+
+- `IndexDiff.source_constraint`: el índice del origen lo mantiene una restricción `UNIQUE`.
+- `DocumentationResult.stale_files`: ficheros de Word y HTML que ya estaban en la carpeta y esta generación no ha escrito, como la página de una
+  tabla que ya no existe. También se avisa en el log. No se borran: revísalos antes de publicar la carpeta.
+- `GraphvizRelationshipGraphExt.RENDER_TIMEOUT_SECONDS`.
+- `migrate`, aviso `AUTO_INCREMENT_LOST`: columnas autoincrementales que pasan a columnas normales.
+- `migrate`, aviso `CONSTRAINT_DISABLED_IN_SOURCE`: `CHECK`, claves foráneas y, en Oracle, claves primarias y únicas que el origen tiene
+  desactivadas o sin validar (`NOT ENFORCED`, `NOT VALID`, `WITH NOCHECK`, `NOVALIDATE`). Se siguen creando activas.
+- `CheckMeta`, `ForeignKeyMeta`, `PrimaryKeyMeta` y `UniqueMeta`: campos `disabled` (la restricción está desactivada en el origen) y `validated` (`False`: el
+  motor no ha comprobado las filas que ya había).
+
+### Fixed
+
+- `comparar`, script SQL: una clave foránea de una tabla nueva hacia una columna o una clave única que crea el mismo script fallaba, porque iba
+  antes. En Oracle fallaba también si la clave única era un índice (`ORA-02270`).
+- `comparar`: un nombre de columna con una coma se tomaba por dos columnas en índices y claves foráneas.
+- `comparar`, informes: si solo cambiaban las columnas referenciadas de una clave foránea, los dos lados se veían iguales.
+- `dump` hacia Oracle: una clave foránea que apunta a una `UNIQUE` se quedaba desactivada, porque se reactivaba antes que ella. Los diarios
+  anteriores también se restauran bien.
+- `dump` hacia SQL Server: una sola constraint incumplida dejaba desactivadas todas las de la tabla.
+- `dump` y `bulk`: fallaban con nombres de tabla o columna que llevan dos puntos, como `"imp :eur"`.
+- `dump`: una tabla que depende de un ciclo de claves foráneas ya no se cuenta como parte de él, y se carga después.
+- `dump` con varias tablas a la vez: al cancelar o fallar una, las que ya habían terminado no salían en el progreso ni en la auditoría.
+- `bulk`, modo seco: el SQL de un INSERT o un UPDATE con números, lógicos o fechas hacia una columna de texto fallaba con `CompileError`.
+- `bulk` hacia Oracle y SQL Server: fallaba una columna con números y textos (las celdas de un Excel) hacia una de texto.
+- `bulk` hacia SQL Server: varios `Decimal` con distintos decimales hacia una columna de texto se guardaban todos con los mismos (`2` como
+  `2.00`), y una actualización o un borrado posterior por esa clave no encontraba la fila.
+- `bulk` en SQLite: un `Decimal` hacia una columna de texto fallaba.
+- `bulk`, auditoría en CSV: una tabla llamada `NA`, `null` o `None` se leía como un valor vacío.
+- `bulk` hacia PostgreSQL con `override_identity=True`: fallaba con columnas cuyo nombre lleva espacios u otros signos.
+- `bulk`: `sync_pk_sequences()` dentro de `bulk_session()` avisa en el log de que no ve las filas sin confirmar.
+- `metadata`: `check_target(validate_objects=True)` fallaba en Oracle 11. El nombre de la base queda sin indicar.
+- `metadata`: `get_view_ddl()`, `get_routine_ddl()` y `get_routine_parameters()` podían devolver otro objeto si había dos que solo se diferencian en
+  las mayúsculas. El nombre de la vista va entre comillas cuando el motor lo necesita.
+- `metadata`: leer solo unas tablas (`tables=`) daba resultados distintos con y sin caché si el nombre se escribía con otras mayúsculas. En
+  SQLite no encontraba la tabla.
+- `metadata`, PostgreSQL: el DDL de una tabla con una clave foránea hacia una tabla particionada repetía la clave por cada partición, y las
+  escalas negativas (`numeric(5,-2)`) se leían mal.
+- `metadata`, PostgreSQL: en una tabla con una clave foránea a sí misma, el DDL y `disable_indexes="all"` omitían los índices únicos.
+- `metadata`, MySQL y MariaDB: el DDL completo fallaba con nombres que llevan dos puntos. Si no se puede leer, ahora se avisa en el log y se
+  reintenta en la siguiente llamada. El DDL parcial escribía las expresiones de `DEFAULT` como si fueran texto.
+- `metadata`, MySQL: un índice único sobre una expresión salía como una restricción de la columna «None», y un valor por defecto con comillas
+  las perdía.
+- `metadata`, PostgreSQL y SQL Server: el DDL de una tabla con una clave foránea a sí misma sobre un índice único no se podía ejecutar, porque la
+  clave iba antes que el índice.
+- `metadata`, MySQL: el DDL parcial cambiaba los valores por defecto que llevan una barra invertida.
+- `metadata`, MariaDB: el `ON UPDATE` de una columna `INVISIBLE` llevaba una coma de más.
+- `metadata`, SQLite: una base adjunta mostraba los triggers de la principal, y un índice se tomaba por único si su nombre contenía «unique».
+- `metadata`, `catalog_charset_mode="convert"`: un fallo de la consulta quedaba oculto por un `AssertionError`.
+- `doc`: decía que no había triggers o secuencias cuando el usuario de la conexión no podía verlos. Ahora dice que no hay ninguno visible.
+- `doc`, cambios en Markdown: faltaban los de `ON DELETE` y `ON UPDATE` y los del orden de la clave primaria.
+- `doc`: un carácter que XML o UTF-8 no admiten en un comentario impedía generar Word, Excel, HTML o Markdown.
+- `doc`, HTML: fallaba si la carpeta de los diagramas estaba fuera de la del sitio.
+- `doc`: el DDL de una vista no llevaba el nombre entre comillas cuando el motor lo necesita.
+- `analysis`: una clave foránea compuesta se podía repartir entre dos páginas, `max_subnodes=0` y los nombres con `$` fallaban, y una tabla cuyos
+  metadatos no se podían leer desaparecía del resultado. Ahora sale con estado de error.
+- `connection`: Oracle no admitía `pool_recycle=-1` (sin límite), como los demás motores.
+- `query`: `{{4}}` se tomaba por un parámetro. Un parámetro llamado `tabla` o `schema` que va como `:tabla` se validaba como un nombre y no como
+  un valor. El error de validación dice ahora el motivo. En `{a:{b}}` también se valida `b`.
+- `SyncDatabaseManager` no admitía espacios alrededor de `db_type`; `AsyncDatabaseManager`, sí.
+- Cambiar el diccionario que devuelve `get_db_type_info_static()` alteraba la librería.
+- `util_bbdd.progress` fallaba después de un simple `import util_bbdd`.
+- Sin `greenlet`, el mensaje recomendaba un paquete que no lo instala. Ahora recomienda `pip install "sqlalchemy[asyncio]"`.
+- `migrate`: MySQL, MariaDB, SQL Server y Oracle con identidades rechazaban una tabla con varias columnas autoincrementales. Se conserva la de la
+  clave primaria o, si no hay, la primera.
+- `migrate` hacia SQL Server: las acciones `ON DELETE` y `ON UPDATE` que llegan más de una vez a la misma tabla (error 1785) detenían la migración
+  a medias. Se omiten, con un aviso `FK_ON_DELETE_IGNORED` o `FK_ON_UPDATE_IGNORED` que nombra las tablas.
+- `migrate` hacia MySQL: el servidor rechazaba la hora actual como valor por defecto de una columna `TIME`, y la fecha y hora actuales en una
+  columna `TIME` o de texto.
+- `migrate` hacia Oracle: la fecha actual como valor por defecto de una columna de texto se guardaba con el formato de la sesión. Ahora se
+  guarda como `2026-12-28 13:45:00`.
+- `migrate` desde Oracle: una `UNIQUE` diferible (`DEFERRABLE`), sin validar o apoyada en un índice que no es único se creaba como un índice
+  normal, sin aviso, y el destino admitía duplicados.
+- `migrate` desde PostgreSQL: una `CHECK` creada con `NOT VALID` no se migraba, aunque se pudiera traducir.
+- `migrate` hacia Oracle: los nombres largos de `CHECK` no se acortaban.
+- `migrate` hacia Oracle y SQL Server: los `ENUM` y `SET` con valores de más de 255 caracteres no cabían en la columna.
+- `migrate` hacia Oracle: `TIME_RANGE_REDUCED` avisa también de los `TIME` con fracciones de segundo, porque las horas negativas o de 100 en
+  adelante no caben en el texto.
+- `create_database`: decía que la base ya existía cuando faltaba el permiso y el nombre contenía el número del error.
+
+## [11.1.0] - 2026-12-28
+
+MINOR. Corrige casos en los que se perdían datos, o el destino quedaba a medias, sin ningún aviso. Sin cambios incompatibles en la API; tres
+comportamientos cambian:
+
+- `restore_constraints()` con el engine de otra base de datos da error en lugar de borrar el diario.
+- En PostgreSQL, `bulk` guarda los booleanos en una columna de un carácter como `1` y `0`, también en las columnas `bool` sin nulos, que se
+  guardaban como `t` y `f`. **Si ya cargaste datos así, la columna puede tener las dos formas**, y un UPDATE o DELETE que la use como clave no
+  encontrará las filas antiguas.
+- Los planes de `migrate` llevan avisos nuevos. El DDL solo cambia en los casos de abajo.
+
+### Added
+
+- `restore_constraints(…, check_database=True)`: el diario de constraints anota el servidor y la base de datos. Con el engine de otra base lanza
+  `InvalidArgumentError` (`DUMP_JOURNAL_DATABASE_MISMATCH`) sin cambiar nada; `check_database=False` lo permite. Los diarios anteriores se
+  aceptan como hasta ahora.
+- `migrate`, aviso `PRECISION_REDUCED`: columnas de fecha y hora que guardan menos fracciones de segundo en el destino, y `FLOAT` de Oracle de
+  más de 53 bits. No cubre las que pasan a texto, a `INTERVAL`, a `DATE` ni a `DATETIME2`.
+- `migrate`, aviso `FK_ON_DELETE_IGNORED`: `ON DELETE SET DEFAULT`, que Oracle no tiene, se omitía sin decirlo.
+- `dump`, aviso `TRUNCATE_CHILDREN_UNKNOWN` del plan: en MariaDB y MySQL, el usuario no ve todas las tablas del destino y vaciar una puede dejar
+  huérfanas las filas de otra.
+
+### Fixed
+
+- `doc`, Markdown: regenerar la documentación borraba lo que el usuario hubiera escrito en una página. Ahora la versión anterior se guarda en
+  `bak/`, fuera de `docs/`, para que no se publique.
+- `dump`, diario de constraints: restaurarlo en otra base con las mismas tablas no reactivaba nada, borraba el diario y dejaba la primera base con
+  las constraints desactivadas.
+- `dump` hacia PostgreSQL: si no se podían leer las claves foráneas al reactivarlas, no se validaban y el diario se borraba. Ahora las tablas
+  salen como `unverified` y el diario se conserva: hasta restaurarlo o borrarlo, otro volcado con el mismo `output_dir` no empieza.
+- `dump`: si no se podía comprobar que origen y destino no son la misma tabla, solo quedaba en el log de depuración. Ahora es un `WARNING`.
+- `dump`, `TRUNCATE_OUTSIDE_CHILDREN`: en MariaDB no salía si el usuario solo tenía `SELECT` sobre las tablas hijas.
+- `dump`, `server_side_copy="auto"`: si no se podía leer en qué base está el origen, la copia podía leer una tabla del mismo nombre de la base de
+  destino. Ahora se copia por la vía normal.
+- `metadata`, SQL Server: una clave foránea hacia una tabla que el usuario no ve desaparecía. Sigue sin incluirse, pero un aviso en el log da su
+  nombre, como en Oracle. También en el `CREATE TABLE`.
+- `migrate` hacia Oracle: el valor por defecto de una columna de hora (`now()`, `CURTIME()`, `GETDATE()`…) guardaba la fecha o `NULL`, y
+  con `INTERVAL` no se podía crear la tabla. Ahora guarda la hora.
+- `migrate`, `type_overrides` y `column_overrides`: la precisión escrita en el tipo elegido (`DATETIME(6)`) se perdía o la sustituía la del origen.
+  Ahora manda la escrita.
+- `bulk_insert_from_chunks`: recortaba los nanosegundos sin el aviso de los demás métodos.
+
 ## [11.0.2] - 2026-12-27
 
 PATCH. Tres correcciones, sin cambios incompatibles.

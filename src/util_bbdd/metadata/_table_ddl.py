@@ -12,6 +12,8 @@ Forma de cada fila: ``(tabla, sección, nombre, orden, cabeza, pieza, medio, pie
 
 from __future__ import annotations
 
+import logging
+
 from collections import defaultdict
 from collections.abc import Sequence
 from typing import Any
@@ -19,13 +21,21 @@ from typing import Any
 from .model import TableDdlMeta
 from .sqlserver._definitions import CHECK_TEXT, COMPUTED_TEXT, DEFAULT_TEXT, HAS_DEFAULT, IS_COMPUTED, filter_or_null
 
+logger: logging.Logger = logging.getLogger(__name__)
+
 # Secciones de una tabla, en el orden de la sentencia
-_BEFORE, _HEADER, _COLUMN, _PK, _UNIQUE, _CHECK, _FK, _SUFFIX, _AFTER = range(9)
+_BEFORE, _HEADER, _COLUMN, _PK, _UNIQUE, _CHECK, _FK, _SUFFIX, _AFTER, _LAST = range(10)
 
 _PG_FROM = "FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace "
 _PG_WHERE = "WHERE n.nspname = :schema AND c.relkind IN ('r', 'p'){filter} "
 _PG_NAME = "quote_ident(n.nspname) || '.' || quote_ident(c.relname)"
 _NULLS = "NULL::text, NULL::text, NULL::text, NULL::text"
+
+#: FK a la propia tabla sobre un índice único sin restricción: solo se puede crear después del índice (11.2.0)
+_PG_LATE = (
+    "con.confrelid = con.conrelid AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_constraint k "
+    "WHERE k.conindid = con.conindid AND k.contype IN ('p', 'u'))"
+)
 
 _PG_SERIAL = (
     f"{_PG_FROM}JOIN pg_catalog.pg_depend dep ON dep.refobjid = c.oid AND dep.deptype = 'a' "
@@ -77,11 +87,15 @@ POSTGRESQL_SQL = (
     f"LEFT JOIN pg_catalog.pg_attrdef ad ON ad.adrelid = c.oid AND ad.adnum = a.attnum {_PG_WHERE}"
     "AND NOT c.relispartition "
     "UNION ALL "
-    f"SELECT c.relname::text, CASE con.contype WHEN 'p' THEN {_PK} WHEN 'f' THEN {_FK} WHEN 'c' THEN {_CHECK} "
+    f"SELECT c.relname::text, CASE con.contype WHEN 'p' THEN {_PK} WHEN 'f' THEN "
+    f"CASE WHEN {_PG_LATE} THEN {_LAST} ELSE {_FK} END WHEN 'c' THEN {_CHECK} "
     f"ELSE {_UNIQUE} END, con.conname::text, 0, 'CONSTRAINT ' || quote_ident(con.conname) || ' ' "
     f"|| pg_catalog.pg_get_constraintdef(con.oid), {_NULLS} "
     f"{_PG_FROM}JOIN pg_catalog.pg_constraint con ON con.conrelid = c.oid {_PG_WHERE}"
     "AND con.contype IN ('p', 'u', 'c', 'f', 'x') AND (con.conislocal OR NOT c.relispartition) "
+    # Copias de una FK hacia una tabla particionada, una por partición, como en ``Kind.FOREIGN_KEYS`` (11.2.0)
+    "AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_constraint pc WHERE pc.oid = con.conparentid "
+    "AND pc.conrelid = con.conrelid) "
     "UNION ALL "
     f"SELECT c.relname::text, {_SUFFIX}, '', 0, CASE WHEN c.relkind = 'p' THEN ' PARTITION BY ' "
     "|| pg_catalog.pg_get_partkeydef(c.oid) ELSE '' END "
@@ -91,7 +105,9 @@ POSTGRESQL_SQL = (
     f"SELECT c.relname::text, {_AFTER}, ic.relname::text, 0, pg_catalog.pg_get_indexdef(i.indexrelid) || ';', "
     f"{_NULLS} {_PG_FROM}JOIN pg_catalog.pg_index i ON i.indrelid = c.oid "
     f"JOIN pg_catalog.pg_class ic ON ic.oid = i.indexrelid {_PG_WHERE}AND NOT ic.relispartition "
-    "AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_constraint x WHERE x.conindid = i.indexrelid AND x.conrelid = c.oid)"
+    # ``conindid`` de una FK es el índice de la clave a la que apunta: con una FK a la propia tabla, no es suyo
+    "AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_constraint x WHERE x.conindid = i.indexrelid AND x.conrelid = c.oid "
+    "AND x.contype IN ('p', 'u', 'x'))"
 )
 
 
@@ -176,7 +192,10 @@ SQLSERVER_SQL = (
     + _MS_WHERE
     + "UNION ALL "
     + _ms_row(
-        _FK,
+        # Como ``_PG_LATE``: ``key_index_id`` es el índice de la clave referenciada
+        "CASE WHEN fk.referenced_object_id = fk.parent_object_id AND EXISTS (SELECT 1 FROM sys.indexes ki "
+        "WHERE ki.object_id = fk.referenced_object_id AND ki.index_id = fk.key_index_id "
+        f"AND ki.is_primary_key = 0 AND ki.is_unique_constraint = 0) THEN {_LAST} ELSE {_FK} END",
         "fk.name",
         "fkc.constraint_column_id",
         "'CONSTRAINT ' + QUOTENAME(fk.name) + ' FOREIGN KEY'",
@@ -189,8 +208,10 @@ SQLSERVER_SQL = (
     + "JOIN sys.foreign_keys fk ON fk.parent_object_id = t.object_id "
     "JOIN sys.foreign_key_columns fkc ON fkc.constraint_object_id = fk.object_id "
     "JOIN sys.columns pc ON pc.object_id = fkc.parent_object_id AND pc.column_id = fkc.parent_column_id "
-    "JOIN sys.tables rt ON rt.object_id = fk.referenced_object_id JOIN sys.schemas rs ON rs.schema_id = rt.schema_id "
-    "JOIN sys.columns rc ON rc.object_id = fkc.referenced_object_id AND rc.column_id = fkc.referenced_column_id "
+    # LEFT: la tabla referenciada puede no verse; :func:`assemble` quita esa FK y avisa (11.1.0)
+    "LEFT JOIN sys.tables rt ON rt.object_id = fk.referenced_object_id "
+    "LEFT JOIN sys.schemas rs ON rs.schema_id = rt.schema_id "
+    "LEFT JOIN sys.columns rc ON rc.object_id = fkc.referenced_object_id AND rc.column_id = fkc.referenced_column_id "
     + _MS_WHERE
     + "UNION ALL "
     + _ms_row(
@@ -242,14 +263,27 @@ def _table_text(rows: list[Sequence[Any]]) -> str:
     body = [line for section in range(_COLUMN, _SUFFIX) for line in sections[section]]
     columns = " (\n" + ",\n".join(f"    {line}" for line in body) + "\n)" if body else "" if bound else " ()"
     create = f"{sections[_HEADER][0]}{columns}{bound}{''.join(sections[_SUFFIX])};"
-    return "\n".join([*sections[_BEFORE], create, *sections[_AFTER]])
+    name = sections[_HEADER][0].split("TABLE ", 1)[1]
+    late = [f"ALTER TABLE {name} ADD {line};" for line in sections[_LAST]]
+    return "\n".join([*sections[_BEFORE], create, *sections[_AFTER], *late])
 
 
 def assemble(rows: Sequence[Sequence[Any]]) -> list[TableDdlMeta]:
     """Filas de ``POSTGRESQL_SQL`` o ``SQLSERVER_SQL`` → un ``CREATE TABLE`` por tabla."""
     tables: dict[str, list[Sequence[Any]]] = defaultdict(list)
+    hidden: dict[str, None] = {}
     for row in rows:
+        # FK de SQL Server (con pieza: las de PostgreSQL llegan enteras) sin tabla referenciada
+        if int(row[1]) in (_FK, _LAST) and row[5] is not None and row[6] is None:
+            hidden[f"{row[0]}.{row[2]}"] = None
+            continue
         tables[str(row[0])].append(row)
+    if hidden:
+        logger.warning(
+            "%d claves foráneas apuntan a tablas que el usuario no puede ver y no salen en el CREATE TABLE: %s",
+            len(hidden),
+            ", ".join([*hidden][:10]) + ("…" if len(hidden) > 10 else ""),
+        )
     return [
         TableDdlMeta(name, _table_text(group), "rebuilt")
         for name, group in sorted(tables.items())

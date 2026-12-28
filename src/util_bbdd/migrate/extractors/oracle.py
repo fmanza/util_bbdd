@@ -22,9 +22,9 @@ import re
 
 from typing import ClassVar
 
-from ...metadata.model import ColumnMeta, RoutineMeta
-from ..ir.models import CanonicalColumn, CanonicalRoutine, MigrationWarning
-from ._snapshot import SnapshotSchemaExtractor
+from ...metadata.model import ColumnMeta, Kind, RoutineMeta, UniqueMeta
+from ..ir.models import CanonicalColumn, CanonicalIndex, CanonicalRoutine, MigrationWarning
+from ._snapshot import TABLE_KINDS, SnapshotSchemaExtractor
 
 #: DATA_TYPE sin modificadores en ALL_TAB_COLS (en el resto, como TIMESTAMP(6), DATA_TYPE ya los lleva).
 _PLAIN_DATA_TYPES = frozenset({"VARCHAR2", "NVARCHAR2", "CHAR", "NCHAR", "NUMBER", "FLOAT", "RAW", "UROWID"})
@@ -55,6 +55,7 @@ class OracleSchemaExtractor(SnapshotSchemaExtractor):
     """
 
     engine: ClassVar[str] = "oracle"
+    _TABLE_KINDS: ClassVar[frozenset[Kind]] = TABLE_KINDS | {Kind.UNIQUES}
     _INCLUDE_PRIMARY_INDEX: ClassVar[bool] = True
     _ROUTINE_SOURCE: ClassVar[str] = "ALL_SOURCE"
     _FSP_DEFAULTS: ClassVar[dict[str, int]] = {
@@ -87,6 +88,24 @@ class OracleSchemaExtractor(SnapshotSchemaExtractor):
             default=None if identity else col.default,
             auto_increment=identity,
         )
+
+    def _keep_uniques(self, indexes: list[CanonicalIndex], uniques: tuple[UniqueMeta, ...]) -> None:
+        """Marca como único el índice de cada ``UNIQUE`` activa, o lo añade si el que usa tiene más columnas (11.2.0).
+
+        Oracle mantiene con un índice no único las ``DEFERRABLE``, las ``NOVALIDATE`` y las que aprovechan otro índice.
+        """
+        for unique in uniques:
+            if unique.disabled:
+                continue
+            same = [index for index in indexes if set(index.columns) == set(unique.columns)]
+            index = next((i for i in same if i.unique), same[0] if same else None)
+            if index is None:
+                taken = {i.name for i in indexes}
+                name = f"{unique.name}_UQ" if unique.name in taken else unique.name
+                index = CanonicalIndex(name=name, original_name=name, columns=list(unique.columns), unique=True)
+                indexes.append(index)
+            index.unique = True
+            index.validated = unique.validated
 
     def _routine(self, schema: str, routine: RoutineMeta) -> CanonicalRoutine | None:
         """Rutinas sueltas con su código; packages y sus miembros como inventario sin código (no se emiten)."""

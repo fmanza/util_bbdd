@@ -802,8 +802,8 @@ def oracle_connect_by(
 
     Convierte la consulta principal de la vista si es una jerarquía simple (un solo origen, ``START WITH`` opcional,
     ``CONNECT BY PRIOR a = b`` con ``AND LEVEL <= n`` opcional, ``LEVEL``, ``SYS_CONNECT_BY_PATH`` sobre texto variable
-    o enteros con separador literal, ``CONNECT_BY_ROOT``, ``CONNECT_BY_ISLEAF``; ``NOCYCLE`` solo con destino
-    PostgreSQL) o el generador ``FROM dual CONNECT BY LEVEL <= n``. El ``WHERE`` de la consulta va en la consulta
+    o enteros con separador literal, ``CONNECT_BY_ROOT``, ``CONNECT_BY_ISLEAF``, ``NOCYCLE`` y
+    ``CONNECT_BY_ISCYCLE``) o el generador ``FROM dual CONNECT BY LEVEL <= n``. El ``WHERE`` de la consulta va en la consulta
     exterior porque Oracle filtra **después** de recorrer la jerarquía. Cualquier otro caso devuelve el árbol sin
     tocar y el motivo; la salvaguarda deja entonces la vista sin reescribir.
 

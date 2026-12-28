@@ -132,7 +132,7 @@ class QueryResolver:
             if not is_valid:
                 msg: str = (
                     f"Validation failed for query '{query_name}' on db_type '{effective_db_type}'. "
-                    f"Provided params: {list(params.keys())}"
+                    f"Provided params: {list(params.keys())}. {'; '.join(warnings)}"
                 )
                 self.logger.error(f"❌ {msg}")
                 raise QueryValidationError(msg)

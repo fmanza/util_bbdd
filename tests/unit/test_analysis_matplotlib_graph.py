@@ -20,6 +20,7 @@ matplotlib.use("Agg")
 import util_bbdd.analysis.matplotlib_graph as module  # noqa: E402
 
 from util_bbdd.analysis.matplotlib_graph import MatplotlibRelationshipGraph  # noqa: E402
+from util_bbdd.exceptions import DatabaseException  # noqa: E402
 from util_bbdd.metadata.model import ALL_KINDS, ForeignKeyMeta, Kind, SchemaSnapshot, TableMeta  # noqa: E402
 
 PARENT = "customers"
@@ -80,6 +81,30 @@ def test_all_tables_skips_tables_without_relations(graph: MatplotlibRelationship
 
     assert set(results) == {PARENT, *CHILDREN}
     assert all(result["status"] == "success" and result["count"] == 1 for result in results.values())
+
+
+def test_dollar_signs_in_a_name_are_drawn_as_they_are(
+    graph: MatplotlibRelationshipGraph, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setitem(globals(), "CHILDREN", ("dir$x_$",))  # Matplotlib leía «$x_$» como una fórmula
+
+    files = graph.generate_matplotlib_graph_paginated(PARENT, tmp_path, format="svg")
+
+    assert "dir$x_$" in files[0].read_text(encoding="utf-8")
+
+
+def test_table_whose_metadata_cannot_be_read_is_reported(
+    graph: MatplotlibRelationshipGraph, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    def _fail(**_: Any) -> None:
+        raise DatabaseException("sin permiso")
+
+    monkeypatch.setattr(graph, "build_graph_document", _fail)
+
+    results = graph.generate_all_tables_graphs(tmp_path, format="svg")
+
+    assert set(results) == {PARENT, *CHILDREN, "lonely"}
+    assert all(result["status"] == "error" and "sin permiso" in result["error"] for result in results.values())
 
 
 def test_requires_matplotlib_and_networkx(monkeypatch: pytest.MonkeyPatch) -> None:

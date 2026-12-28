@@ -11,6 +11,8 @@ sin permiso ``VIEW DEFINITION``). Sin ese permiso, las demás expresiones salen 
 
 from __future__ import annotations
 
+import logging
+
 from collections.abc import Sequence
 from typing import Any
 
@@ -34,6 +36,8 @@ from ..model import (
     ViewMeta,
 )
 from ._definitions import CHECK_TEXT, COMPUTED_OR_NULL, DEFAULT_OR_NULL, filter_or_null
+
+logger: logging.Logger = logging.getLogger(__name__)
 
 _ROUTINE_TYPES = {"P": "PROCEDURE", "PC": "PROCEDURE", "FN": "FUNCTION", "IF": "FUNCTION", "TF": "FUNCTION",
                   "FS": "FUNCTION", "FT": "FUNCTION"}  # fmt: skip
@@ -94,7 +98,7 @@ _SQL: dict[Kind, tuple[str, str | None]] = {
     Kind.PRIMARY_KEYS: (_key_constraints_sql("PK"), _T_NAME),
     Kind.UNIQUES: (_key_constraints_sql("UQ"), _T_NAME),
     Kind.CHECKS: (
-        f"SELECT t.name, ck.name, {CHECK_TEXT} FROM sys.check_constraints ck "
+        f"SELECT t.name, ck.name, {CHECK_TEXT}, ck.is_disabled, ck.is_not_trusted FROM sys.check_constraints ck "
         "JOIN sys.tables t ON t.object_id = ck.parent_object_id "
         "JOIN sys.schemas s ON s.schema_id = t.schema_id "
         "WHERE s.name = :schema{filter} ORDER BY t.name, ck.name",
@@ -102,15 +106,16 @@ _SQL: dict[Kind, tuple[str, str | None]] = {
     ),
     Kind.FOREIGN_KEYS: (
         "SELECT t.name, fk.name, pc.name, rs.name, rt.name, rc.name, fk.delete_referential_action_desc, "
-        "fk.update_referential_action_desc, fkc.constraint_column_id "
+        "fk.update_referential_action_desc, fkc.constraint_column_id, fk.is_disabled, fk.is_not_trusted "
         "FROM sys.foreign_keys fk "
         "JOIN sys.tables t ON t.object_id = fk.parent_object_id "
         "JOIN sys.schemas s ON s.schema_id = t.schema_id "
         "JOIN sys.foreign_key_columns fkc ON fkc.constraint_object_id = fk.object_id "
         "JOIN sys.columns pc ON pc.object_id = fkc.parent_object_id AND pc.column_id = fkc.parent_column_id "
-        "JOIN sys.tables rt ON rt.object_id = fk.referenced_object_id "
-        "JOIN sys.schemas rs ON rs.schema_id = rt.schema_id "
-        "JOIN sys.columns rc ON rc.object_id = fkc.referenced_object_id AND rc.column_id = fkc.referenced_column_id "
+        # LEFT: sin permiso sobre la tabla referenciada, sys.tables no la da y la FK desaparecía sin aviso (11.1.0)
+        "LEFT JOIN sys.tables rt ON rt.object_id = fk.referenced_object_id "
+        "LEFT JOIN sys.schemas rs ON rs.schema_id = rt.schema_id "
+        "LEFT JOIN sys.columns rc ON rc.object_id = fkc.referenced_object_id AND rc.column_id = fkc.referenced_column_id "
         "WHERE s.name = :schema{filter} ORDER BY t.name, fk.name, fkc.constraint_column_id",
         _T_NAME,
     ),
@@ -288,10 +293,19 @@ class SQLServerCatalog(SchemaObjectsParser):
 
     @staticmethod
     def _parse_checks(rows: Sequence[Sequence[Any]], schema: str) -> list[CheckMeta]:
-        return [CheckMeta(str(r[0]), str(r[1]), str(r[2])) for r in rows]
+        return [CheckMeta(str(r[0]), str(r[1]), str(r[2]), disabled=bool(r[3]), validated=not r[4]) for r in rows]
 
     @staticmethod
     def _parse_foreign_keys(rows: Sequence[Sequence[Any]], schema: str) -> list[ForeignKeyMeta]:
+        groups = _grouped(rows)
+        hidden = [f"{t}.{n}" for (t, n), g in groups.items() if g[0][4] is None]
+        if hidden:
+            logger.warning(
+                "%d claves foráneas de %s apuntan a tablas que el usuario no puede ver y no se leen: %s",
+                len(hidden),
+                schema,
+                ", ".join(hidden[:10]) + ("…" if len(hidden) > 10 else ""),
+            )
         return [
             ForeignKeyMeta(
                 table=t,
@@ -302,8 +316,11 @@ class SQLServerCatalog(SchemaObjectsParser):
                 ref_columns=tuple(str(r[5]) for r in g),
                 on_delete=_rule(g[0][6]),
                 on_update=_rule(g[0][7]),
+                disabled=bool(g[0][9]),
+                validated=not g[0][10],
             )
-            for (t, n), g in _grouped(rows).items()
+            for (t, n), g in groups.items()
+            if g[0][4] is not None
         ]
 
     @staticmethod

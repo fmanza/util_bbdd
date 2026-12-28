@@ -8,6 +8,7 @@ import math
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from enum import StrEnum
+from itertools import groupby
 from logging import Logger
 from pathlib import Path
 from typing import Any
@@ -18,6 +19,7 @@ from .._core.exceptions import DatabaseException
 from .._core.filenames import safe_file_stem, unique_file_stems
 from .._core.i18n import Translator
 from .._core.names import by_any_case
+from .._core.sanitize import sanitize_error_message
 from ..metadata.model import ForeignKeyMeta, Kind, SchemaSnapshot
 from ..metadata.table_filter import TableFilter
 from ..progress import ProgressReporter
@@ -210,7 +212,8 @@ class DatabaseRelationshipGraphBase:
             table_name: Tabla central del grafo. Si no hay ninguna con ese nombre exacto, vale la que solo se diferencia en
                 las mayúsculas (10.8.0); ``root_table`` lleva el nombre real.
             max_depth: Niveles a incluir en cada sentido (mínimo 1); los que quedan fuera se cuentan como ocultos.
-            direction: ``outgoing`` (tablas hijas), ``incoming`` (tablas padre) o ``both``.
+            direction: ``outgoing`` (las tablas a las que referencia: padre), ``incoming`` (las que la referencian: hijas)
+                o ``both``.
 
         Returns:
             El documento con niveles, nodos y relaciones; se cachea por contexto, tabla, profundidad y sentido.
@@ -683,11 +686,13 @@ class DatabaseRelationshipGraphBase:
 
         Args:
             relations: Lista de relaciones a dividir
-            max_subnodes: Máximo de sub-nodos por imagen (default 10)
+            max_subnodes: Máximo de sub-nodos por imagen (default 10); por debajo de 1 cuenta como 1
 
         Returns:
-            Lista de listas de relaciones, una por cada imagen
+            Lista de listas de relaciones, una por cada imagen. Las columnas de una FK compuesta van siempre en la misma,
+            aunque esa imagen pase del máximo; sin nombre de FK (SQLite) no se pueden reconocer y se reparten.
         """
+        max_subnodes = max(1, int(max_subnodes))
         total_relations: int = len(relations)
         self.logger.debug(f"Dividiendo {total_relations} relaciones para visualización (máx {max_subnodes} por página)")
 
@@ -700,13 +705,21 @@ class DatabaseRelationshipGraphBase:
         size_per_image: int = math.ceil(total_relations / num_images)
         self.logger.debug(f"Se crearán {num_images} imágenes con {size_per_image} relaciones por imagen")
 
-        split_relations: list[list[R]] = []
-        for i in range(num_images):
-            start_idx: int = i * size_per_image
-            end_idx: int = min(start_idx + size_per_image, total_relations)
-            split_relations.append(relations[start_idx:end_idx])
+        split_relations: list[list[R]] = [[]]
+        for _, foreign_key in groupby(enumerate(relations), key=lambda item: self._foreign_key_of(*item)):
+            columns: list[R] = [relation for _, relation in foreign_key]
+            if split_relations[-1] and len(split_relations[-1]) + len(columns) > size_per_image:
+                split_relations.append([])
+            split_relations[-1].extend(columns)
 
         return split_relations
+
+    @staticmethod
+    def _foreign_key_of(position: int, relation: object) -> tuple[object, ...]:
+        """Lo que comparten las relaciones de una misma FK; ``position`` si no se puede saber."""
+        if isinstance(relation, TableRelation) and relation.constraint_name:
+            return (relation.source_table, relation.target_table, relation.constraint_name)
+        return (position,)
 
     def _build_subset_document(self, document: GraphDocument, relations: list[TableRelation]) -> GraphDocument:
         """Construye un subdocumento con solo las relaciones indicadas."""
@@ -800,8 +813,10 @@ class DatabaseRelationshipGraphBase:
                 max_depth=effective_depth,
                 direction=effective_direction,
             )
-        except DatabaseException:
-            return False
+        except DatabaseException as error:
+            # Se conserva: la generación repite el error y lo deja en el resultado de la tabla, en vez de omitirla
+            self.logger.warning(f"No se pudieron leer las relaciones de {table_name}: {sanitize_error_message(error)}")
+            return True
 
         if document.relations:
             return True

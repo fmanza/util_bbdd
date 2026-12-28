@@ -13,27 +13,58 @@ Vistas y routines salen del modelo neutro del snapshot. Para las tablas, :func:`
 
 from __future__ import annotations
 
+import logging
 import re
 
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
+
+from sqlalchemy.dialects import mssql, mysql, oracle, postgresql, sqlite
 
 from .contracts import CatalogDialect
 from .mariadb.common import format_mariadb_default, quote_mariadb_identifier, show_create_table_sql
 from .model import ColumnMeta, Kind, PrimaryKeyMeta, RoutineMeta, SchemaSnapshot, TableDdlMeta, ViewMeta
 from .source import AsyncCatalogSource, CatalogSource
 
+_DIALECTS: dict[str, Callable[[], Any]] = {
+    "postgresql": postgresql.dialect,
+    "oracle": oracle.dialect,
+    "hsqldb": oracle.dialect,  # las mismas reglas: guarda en mayúsculas lo que no va entre comillas
+    "sqlserver": mssql.dialect,
+    "sqlite": sqlite.dialect,
+    "mysql": mysql.dialect,
+    "mariadb": mysql.dialect,
+}
 
-def view_ddl(view: ViewMeta | None, name: str = "") -> str:
+
+def quoted_name(name: str, engine: str | None) -> str:
+    """``name``, como está en el catálogo, citado solo si el motor no lo entendería igual sin comillas."""
+    if engine not in _DIALECTS:
+        return name
+    preparer = _DIALECTS[engine]().identifier_preparer
+    upper = engine in ("oracle", "hsqldb")
+    # El preparer cita todo lo que tenga mayúsculas, y sin comillas solo cambian en PostgreSQL
+    plain = name if engine == "postgresql" else name.lower()
+    if preparer.quote(plain) == plain and not (upper and name != name.upper()):
+        return name
+    return str(preparer.quote_identifier(name))
+
+
+def view_ddl(view: ViewMeta | None, name: str = "", engine: str | None = None) -> str:
     """``CREATE VIEW … AS`` + la definición que guarda el motor (o la sentencia completa si ya la guarda así).
 
     PostgreSQL, Oracle y MySQL/MariaDB guardan el ``SELECT``; SQL Server y SQLite, la sentencia ``CREATE VIEW``.
     ``""`` si la vista no existe o su definición no está disponible (permisos, ``WITH ENCRYPTION``).
+
+    Args:
+        view: Vista leída del catálogo.
+        name: Nombre si ``view`` es ``None``.
+        engine: Motor, para citar el nombre cuando haga falta; sin él se escribe tal cual (11.2.0).
     """
     definition = (view.definition or "").strip() if view else ""
     if not definition or definition[:6].upper() == "CREATE":
         return definition
-    return f"CREATE VIEW {view.name if view else name} AS\n{definition}"
+    return f"CREATE VIEW {quoted_name(view.name if view else name, engine)} AS\n{definition}"
 
 
 def routine_ddl(routine: RoutineMeta | None) -> str:
@@ -41,21 +72,28 @@ def routine_ddl(routine: RoutineMeta | None) -> str:
     return (routine.definition or "").strip() if routine else ""
 
 
-def mysql_table_ddl(table: str, columns: Sequence[ColumnMeta], primary_key: PrimaryKeyMeta | None) -> str:
+def mysql_table_ddl(
+    table: str, columns: Sequence[ColumnMeta], primary_key: PrimaryKeyMeta | None, *, engine: str = "mariadb"
+) -> str:
     """``CREATE TABLE`` de MySQL/MariaDB con columnas (tipo, nulabilidad, default, ``AUTO_INCREMENT``,
     ``ON UPDATE``) y clave primaria; ``""`` si la tabla no tiene columnas.
 
     No incluye índices, claves foráneas, ``CHECK``, columnas calculadas ni opciones de tabla: para el DDL completo,
     :func:`table_ddl`, que solo recurre a esta función si no puede ejecutar ``SHOW CREATE TABLE``.
+
+    ``engine`` es el motor del que salen las columnas: MariaDB da los textos por defecto con la barra invertida ya
+    duplicada y MySQL no (11.2.0).
     """
     if not columns:
         return ""
-    definitions = [_mysql_column(column) for column in columns]
+    definitions = [_mysql_column(column, engine) for column in columns]
     if primary_key and primary_key.columns:
         definitions.append(f"  PRIMARY KEY ({', '.join(quote_mariadb_identifier(c) for c in primary_key.columns)})")
     body = ",\n".join(definitions)
     return f"CREATE TABLE {quote_mariadb_identifier(table)} (\n{body}\n)"
 
+
+logger: logging.Logger = logging.getLogger(__name__)
 
 _MYSQL = frozenset({"mysql", "mariadb"})
 _PARTIAL_KINDS = frozenset({Kind.COLUMNS, Kind.PRIMARY_KEYS})
@@ -70,8 +108,15 @@ def _shown(table: str, rows: Sequence[Sequence[Any]]) -> TableDdlMeta:
     return TableDdlMeta(table, _AUTO_INCREMENT.sub(r"\1", str(text)), "engine")
 
 
-def _partial(table: str, snapshot: SchemaSnapshot) -> TableDdlMeta:
-    return TableDdlMeta(table, mysql_table_ddl(table, snapshot.columns(table), snapshot.primary_key(table)), "partial")
+def _warn_partial(table: str, exc: Exception) -> None:
+    logger.warning(
+        "SHOW CREATE TABLE de %s fallido (%s); el DDL solo tendrá columnas y clave primaria.", table, type(exc).__name__
+    )
+
+
+def _partial(table: str, snapshot: SchemaSnapshot, engine: str) -> TableDdlMeta:
+    text = mysql_table_ddl(table, snapshot.columns(table), snapshot.primary_key(table), engine=engine)
+    return TableDdlMeta(table, text, "partial")
 
 
 def _from_snapshot(dialect: CatalogDialect) -> bool:
@@ -99,8 +144,9 @@ def table_ddl(source: CatalogSource, table: str, schema: str | None = None) -> T
     if engine in _MYSQL:
         try:
             return _shown(table, source.executor.fetch_all(show_create_table_sql(schema, table), {}))
-        except Exception:  # sin permiso o tabla inexistente: cada driver lanza la suya
-            return _partial(table, source.snapshot(schema, kinds=_PARTIAL_KINDS))
+        except Exception as exc:  # sin permiso o tabla inexistente: cada driver lanza la suya
+            _warn_partial(table, exc)
+            return _partial(table, source.snapshot(schema, kinds=_PARTIAL_KINDS), engine)
     if _from_snapshot(source.dialect):
         found = source.snapshot(schema, kinds={Kind.TABLE_DDL}, tables=[table]).table_ddl(table)
         return found or TableDdlMeta(table, "", "rebuilt")
@@ -117,8 +163,9 @@ async def atable_ddl(source: AsyncCatalogSource, table: str, schema: str | None 
     if engine in _MYSQL:
         try:
             return _shown(table, await source.executor.fetch_all(show_create_table_sql(schema, table), {}))
-        except Exception:
-            return _partial(table, await source.snapshot(schema, kinds=_PARTIAL_KINDS))
+        except Exception as exc:
+            _warn_partial(table, exc)
+            return _partial(table, await source.snapshot(schema, kinds=_PARTIAL_KINDS), engine)
     if _from_snapshot(source.dialect):
         found = (await source.snapshot(schema, kinds={Kind.TABLE_DDL}, tables=[table])).table_ddl(table)
         return found or TableDdlMeta(table, "", "rebuilt")
@@ -127,10 +174,13 @@ async def atable_ddl(source: AsyncCatalogSource, table: str, schema: str | None 
     return _native(engine, table, await source.executor.fetch_all(sql, params) if sql else ())
 
 
-def _mysql_column(column: ColumnMeta) -> str:
+def _mysql_column(column: ColumnMeta, engine: str) -> str:
     parts = [quote_mariadb_identifier(column.name), column.data_type, "NULL" if column.nullable else "NOT NULL"]
     if column.default is not None:
-        parts.append(f"DEFAULT {format_mariadb_default(column.default)}")
+        default = format_mariadb_default(column.default)
+        if engine == "mysql" and default.startswith("'"):
+            default = default.replace("\\", "\\\\")
+        parts.append(f"DEFAULT {default}")
     if column.identity:
         parts.append("auto_increment")
     if column.on_update:

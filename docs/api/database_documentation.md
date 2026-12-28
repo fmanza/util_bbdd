@@ -112,9 +112,11 @@ formatos; cada formato ignora lo que no le aplica (las plantillas o `tablas_por_
 | `secuencias` | `imprimir_secuencias` | lo que `imprimir_tablas` | Secuencias del esquema (9.9.0). MySQL y SQLite no tienen y no llevan el apartado |
 | `alcance` | `imprimir_alcance` | `True` si se documenta algún objeto | «Qué no incluye este documento»: cuántos objetos hay de los tipos que no se detallan (9.9.0) |
 
-Con el [filtro](#filtro-de-tablas-y-vistas-filtro), triggers y secuencias siguen siendo los de todo el esquema. Lo que
-no se puede leer (por permisos, por ejemplo) aparece como «No se pudo leer» o «No se pudo comprobar», nunca como
-ausente.
+Con el [filtro](#filtro-de-tablas-y-vistas-filtro), los triggers son los de las tablas y vistas documentadas; las
+secuencias siguen siendo las de todo el esquema. Lo que no se puede leer aparece como «No se pudo leer» o «No se pudo
+comprobar», nunca como ausente. Los catálogos de MySQL, MariaDB, SQL Server, Oracle y HSQLDB no dan error sin permiso:
+callan. Por eso (11.2.0) el apartado vacío dice ahí que no hay triggers o secuencias **visibles** para el usuario de la
+conexión. En MySQL y MariaDB, sin el privilegio `TRIGGER` sobre todo el esquema, avisa de que puede haber más.
 
 Las subclaves de `tablas` y `vistas` solo tienen efecto con `imprimir_tablas` / `imprimir_vistas` a `True`, y las de
 `info_database` con `imprimir_info_database` a `True`.
@@ -158,7 +160,7 @@ result.frontier  # ('AUX_PAIS', 'COB_LINEA'): vecinas por FK que quedan fuera
 |---|---|---|---|
 | `plantilla_word` | `None` | Word | Ruta (`str` o `Path`) a un `.docx` cuyos estilos, encabezados y pies se reutilizan. Si no existe, no es un `.docx` válido o le falta alguno de los estilos de párrafo que usa la documentación (`Title`, `Heading 1`-`3`, `No Spacing`; desde 4.1.0), `DocumentationConfigError` al crear la instancia, con los estilos que faltan (solo cuando se pide Word). Word solo guarda los estilos usados: basta con aplicarlos una vez en la plantilla y guardarla |
 | `plantilla_html` | `None` | HTML | Plantilla Jinja2 propia para las páginas de detalle (tablas, vistas, rutinas). El índice y las páginas de colección siguen siendo las de serie |
-| `tablas_por_documento` | `50` | Word | Tablas por fichero `.docx`; con más tablas se generan varios documentos `<nombre>_parte_N.docx`. Las secciones finales (información de la BD, almacenamiento, condiciones del motor) van en el último |
+| `tablas_por_documento` | `50` | Word | Tablas por fichero `.docx`; con más tablas se generan varios documentos `<nombre>_part1.docx`, `<nombre>_part2.docx`…. Las secciones finales (información de la BD, almacenamiento, condiciones del motor) van en el último |
 | `table_style` | `"Table Grid"` | Word, Excel | Estilo de las tablas. En Word, el nombre de un estilo de tabla del documento o de la plantilla; si no existe, se usa `"Table Grid"` o `"Normal Table"`. En Excel, un estilo `TableStyle*` o `PivotStyle*`; `"Table Grid"` y `"Medium Shading 2 Accent 1"` se traducen a `TableStyleMedium2`, y cualquier otro valor se sustituye por ese con un aviso |
 | `table_style_excel` | `None` | Excel | Estilo de las tablas del Excel (`TableStyleLight1`…`TableStyleDark11`, `PivotStyle*`), independiente del de Word. Si no se da, se usa `table_style` como arriba. Desde 4.1.0 |
 | `plantilla_excel` | `None` | Excel | Ruta (`str` o `Path`) a un `.xlsx` o `.xltx`. El libro toma su tema; los colores de la paleta fija pasan a ser colores del tema (`accent1`/`accent5` con su tono) y las fuentes siguen la fuente del tema; cada hoja copia el encabezado, el pie y la configuración de página de la primera hoja de la plantilla (sin imágenes `&G`). Sin portada. Si no existe, no es un libro válido, no tiene hojas o su tema referencia imágenes, `DocumentationConfigError` al crear la instancia (solo cuando se pide Excel). Desde 4.1.0 |
@@ -186,7 +188,7 @@ muestran siempre, porque la sintaxis de Mermaid los exige.
 | `dpi` | `150` | Resolución de las imágenes `png` |
 | `workers` | núcleos, hasta 8 | Procesos `dot` simultáneos. Los diagramas se precargan por lotes (`dot -O`, un proceso por lote): arrancar `dot` cuesta ~0,25 s y renderizar ~0,01 s por grafo |
 | `orthogonal_edges` | `True` | Aristas ortogonales (`splines=ortho`). Con `False`, curvas (`splines=true`): el enrutado ortogonal de Graphviz 2.43 aborta en algunos grafos (`maze.c: chkSgraph`, `newtrap: Trapezoid-table overflow`); desde 4.1.0 ese diagrama queda con un aviso y el documento sigue |
-| `output_dir` | Word: `./_table_diagrams`; HTML: `<HTML>/graphs` | Carpeta de los ficheros de los diagramas |
+| `output_dir` | Word: `./_table_diagrams`; HTML: `<HTML>/graphs` | Carpeta de los ficheros de los diagramas. En HTML puede estar fuera del sitio (11.2.0; antes, el HTML no se generaba): las páginas llevan los diagramas incrustados |
 | `columns.mode` | `"relations"` | Columnas visibles en cada nodo: `"relations"` (solo las que participan en las relaciones dibujadas), `"compact"` (esas primero y después las demás hasta completar) o `"all"` (todas, en su orden) |
 | `columns.max_items` | `8` | Máximo de columnas por nodo; las que no caben se indican como ocultas |
 | `columns.show_data_types` | `False` | Añade el tipo de cada columna |
@@ -376,6 +378,10 @@ generación continúa con el aviso.
 - Los ficheros se escriben en `directorio_salida/<fichero_salida>/<FORMATO>/`. Hasta la 10.3.0, un nombre con punto se
   cortaba: `informe v1.2` escribía en `informe v1/`, y las bases `ventas.2023` y `ventas.2024`, en la misma carpeta.
 - **Word** → fichero `.docx` bajo `WORD/`.
+- **Ficheros de otra generación**: Word y HTML no borran nada. Si antes hubo más partes (`<nombre>_part3.docx`) o una tabla
+  que ya no existe (`tables/vieja.html`, su SVG en `graphs/`), esos ficheros siguen en la carpeta. Desde 11.2.0 salen en
+  `DocumentationResult.stale_files` y en un aviso del log. Revísalos antes de publicar la carpeta y borra los que sobren.
+  Markdown sí borra lo que generó y sigue intacto, porque lo anota en `manifest.json`.
 - **Excel** → fichero `.xlsx` bajo `EXCEL/`. Una celda admite 32 767 caracteres: un DDL más largo se corta, con un aviso al principio
   de la celda y en el log (10.8.0). Está completo en los demás formatos.
 - **HTML** → sitio HTML bajo `HTML/`.

@@ -122,7 +122,7 @@ class SQLiteCatalog(SchemaObjectsParser):
         if sql is None:
             return None
         filterable = "{filter}" in sql
-        fragment = " AND m.name IN (:tables)" if filtered and filterable else ""
+        fragment = " AND m.name COLLATE NOCASE IN (:tables)" if filtered and filterable else ""
         return CatalogQuery(sql.replace("{filter}", fragment), filterable=filterable)
 
     def parse(self, kind: Kind, rows: Sequence[Sequence[Any]], schema: str) -> tuple[Any, ...]:
