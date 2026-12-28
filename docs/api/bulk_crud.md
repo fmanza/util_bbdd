@@ -185,6 +185,10 @@ Si las filas del CSV tienen más campos que la cabecera, se lanza `InvalidArgume
 `ParserError`, ambos `ValueError`. Hasta 11.1.0, si era la primera fila, los valores quedaban bajo otra columna sin avisar.
 También cuenta un separador al final de línea que la cabecera no lleva.
 
+Si la cabecera repite un nombre (`id,nombre,nombre`), el DataFrame también lo repite (11.2.0), y la carga falla con
+`BULK_REPEATED_TARGET` si esa columna va a la tabla. Hasta 11.1.0 la segunda se llamaba `nombre.1`, como en pandas, y se
+ignoraba sin avisar. Para cargar solo una, cambia antes los nombres: `df.columns = ["id", "nombre", "otro"]`.
+
 No validan nada más del fichero (tamaño, codificación, separador): si viene de un tercero, compruébalo antes.
 
 ### Emparejado de columnas

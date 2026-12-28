@@ -13,6 +13,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.pool import StaticPool
 
 from util_bbdd.bulk import BulkCrud, iter_tabular, read_tabular
+from util_bbdd.bulk.options import ParallelOptions
 from util_bbdd.exceptions import InvalidArgumentError
 
 pytestmark = pytest.mark.unit
@@ -135,3 +136,81 @@ def test_fewer_fields_and_header_only_are_read(tmp_path: Path) -> None:
 
     path.write_text("id,importe\n", encoding="utf-8")
     assert list(read_tabular(path).columns) == ["id", "importe"]
+
+
+HEADERS = [
+    (["id", "v", "v"], ["id", "v", "v"]),
+    (["id", "v", "v", "v"], ["id", "v", "v", "v"]),
+    (["id", "v", "v.1"], ["id", "v", "v.1"]),  # así viene en el fichero
+    (["id", "v", "v", "v.1"], ["id", "v", "v", "v.1"]),
+    (["id", "v.1", "v", "v"], ["id", "v.1", "v", "v"]),
+    (["id", "v", "V"], ["id", "v", "V"]),
+    (["id", "a.1", "a.1"], ["id", "a.1", "a.1"]),
+]
+
+
+@pytest.mark.parametrize(("header", "expected"), HEADERS)
+def test_the_names_of_the_file_are_kept(tmp_path: Path, header: list[str], expected: list[str]) -> None:
+    path = tmp_path / "x.csv"
+    row = ",".join(map(str, range(1, len(header) + 1)))
+    path.write_text(f"\n{','.join(header)}\n{row}\n{row}\n", encoding="utf-8-sig")
+    excel = tmp_path / "x.xlsx"
+    pd.DataFrame([header, list(range(1, len(header) + 1))]).to_excel(excel, header=False, index=False)
+
+    assert list(read_tabular(path).columns) == expected
+    assert [list(block.columns) for block in iter_tabular(path, chunk_rows=1)] == [expected] * 2
+    assert list(read_tabular(excel, "excel").columns) == expected
+    with pd.ExcelFile(excel) as book:
+        assert list(read_tabular(book, "excel").columns) == expected
+
+
+def test_repeated_numbers_as_names_in_excel(tmp_path: Path) -> None:
+    path = tmp_path / "x.xlsx"
+    pd.DataFrame([["id", 2024, 2024, None, None], [1, 2, 3, 4, 5]]).to_excel(path, header=False, index=False)
+
+    assert list(read_tabular(path, "excel").columns) == ["id", 2024, 2024, "Unnamed: 3", "Unnamed: 4"]
+
+
+@pytest.mark.parametrize("operation", ["insert", "update", "delete"])
+@pytest.mark.parametrize("source", ["csv", "chunks", "excel", "parallel"])
+@pytest.mark.parametrize("sent", [True, False])
+def test_a_repeated_column_is_rejected_only_if_it_is_sent(
+    tmp_path: Path, operation: str, source: str, sent: bool
+) -> None:
+    """Antes se guardaba la primera y la otra se ignoraba sin avisar."""
+    engine = create_engine(f"sqlite:///{tmp_path / 'a.db'}")
+    with engine.begin() as conn:
+        conn.exec_driver_sql("CREATE TABLE t (id INTEGER PRIMARY KEY, v VARCHAR(10))")
+        if operation != "insert":
+            conn.exec_driver_sql("INSERT INTO t VALUES (1, 'x'), (2, 'x')")
+    repeated = ("id" if operation == "delete" else "v") if sent else "nota"
+    header = {"id": ["id", "id", "v"], "v": ["id", "v", "v"], "nota": ["id", "v", "nota", "nota"]}[repeated]
+    rows = [["1", "1", "a", "b"][: len(header)], ["2", "2", "a", "b"][: len(header)]]
+    path = tmp_path / ("x.xlsx" if source == "excel" else "x.csv")
+    if source == "excel":
+        pd.DataFrame([header, *rows]).to_excel(path, header=False, index=False)
+    else:
+        path.write_text("\n".join(",".join(line) for line in [header, *rows]), encoding="utf-8")
+    options = ParallelOptions(max_workers=2) if source == "parallel" else None
+    crud = BulkCrud(engine, parallel=options)
+
+    def load() -> None:
+        if source == "chunks":
+            getattr(crud, f"bulk_{operation}_from_chunks")(iter_tabular(path, chunk_rows=1), "t")
+        else:
+            getattr(crud, f"bulk_{operation}_from_df")(read_tabular(path, "excel" if source == "excel" else "csv"), "t")
+
+    preview = crud.preview(read_tabular(path, "excel" if source == "excel" else "csv"), "t", operation=operation)  # type: ignore[arg-type]
+    assert preview.ok is not sent
+    with engine.connect() as conn:
+        before = conn.exec_driver_sql("SELECT * FROM t ORDER BY id").all()
+    if sent:
+        with pytest.raises(InvalidArgumentError) as error:
+            load()
+        assert error.value.code == "BULK_REPEATED_TARGET"
+    else:
+        load()
+    with engine.connect() as conn:
+        after = conn.exec_driver_sql("SELECT * FROM t ORDER BY id").all()
+    engine.dispose()
+    assert after == (before if sent else [] if operation == "delete" else [(1, "1"), (2, "2")])

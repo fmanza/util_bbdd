@@ -7,7 +7,9 @@ la columna (``ExecutionOptions.coerce_to_table``).
 
 from __future__ import annotations
 
-from collections.abc import Generator
+import re
+
+from collections.abc import Callable, Generator
 from pathlib import Path
 from typing import Any, Literal
 
@@ -16,6 +18,9 @@ import pandas as pd
 from util_bbdd._core.exceptions import InvalidArgumentError
 
 TabularKind = Literal["csv", "excel"]
+
+#: Nombre que pandas da a una columna repetida (``nombre.1``); también puede ser el del fichero.
+_NUMBERED = re.compile(r"(.+)\.[0-9]+", re.DOTALL)
 
 #: Textos que pandas toma por nulos, para ``ExecutionOptions.null_markers``: son NULL en las columnas numéricas, lógicas
 #: y de fecha, y texto en las de texto.
@@ -39,6 +44,9 @@ def read_tabular(
     """Lee un CSV o una hoja de Excel sin deducir tipos; solo la celda vacía es nula.
 
     CSV: todas las columnas son texto. Excel: cada celda conserva su tipo (texto, número, fecha, lógico).
+
+    Si la cabecera repite un nombre, el ``DataFrame`` también (11.2.0): ``BulkCrud`` rechaza la carga si esa columna va a la
+    tabla (``BULK_REPEATED_TARGET``). ``pandas`` la llamaría ``nombre.1`` y se ignoraría sin avisar.
 
     No valida el fichero: no limita su tamaño ni detecta la codificación o el separador. Si viene de un tercero,
     compruébalo antes.
@@ -66,15 +74,16 @@ def read_tabular(
         >>> crud.bulk_insert_from_df(df, "clientes")  # doctest: +SKIP
     """
     if kind == "excel":
-        return pd.read_excel(
-            path,
-            sheet_name=sheet,
-            engine=excel_engine,
-            nrows=nrows,
-            dtype=object,
-            keep_default_na=False,
-            na_values=[""],
-        )
+        options: dict[str, Any] = {
+            "sheet_name": sheet,
+            "engine": excel_engine,
+            "dtype": object,
+            "keep_default_na": False,
+            "na_values": [""],
+        }
+        cells: pd.DataFrame = pd.read_excel(path, nrows=nrows, **options)
+        cells.columns = _file_names(cells.columns, lambda: pd.read_excel(path, header=None, nrows=1, **options))
+        return cells
     _check_csv(kind)
     if isinstance(path, pd.ExcelFile):
         raise InvalidArgumentError(
@@ -82,8 +91,10 @@ def read_tabular(
             code="OPTION_VALUE_INVALID",
             params={"option": "kind", "value": repr(kind), "supported": ["excel"]},
         )
-    frame: pd.DataFrame = pd.read_csv(path, nrows=nrows, **_csv_options(delimiter, encoding, compression))
-    return _same_fields(frame)
+    csv = _csv_options(delimiter, encoding, compression)
+    frame = _same_fields(pd.read_csv(path, nrows=nrows, **csv))
+    frame.columns = _file_names(frame.columns, lambda: pd.read_csv(path, header=None, nrows=1, **csv))
+    return frame
 
 
 def iter_tabular(
@@ -107,8 +118,30 @@ def iter_tabular(
     _check_csv(kind)
     options = _csv_options(delimiter, encoding, compression)
     with pd.read_csv(path, chunksize=chunk_rows, **options) as reader:
+        names: pd.Index[Any] | None = None
         for frame in reader:
-            yield _same_fields(frame)
+            _same_fields(frame)
+            if names is None:
+                names = _file_names(frame.columns, lambda: pd.read_csv(path, header=None, nrows=1, **options))
+            frame.columns = names
+            yield frame
+
+
+def _file_names(columns: pd.Index[Any], read_header: Callable[[], pd.DataFrame]) -> pd.Index[Any]:
+    """``columns`` con los nombres repetidos del fichero, sin el número que les añade pandas.
+
+    Solo vuelve a leer la cabecera si algún nombre puede ser de esos: ``nombre.1`` también puede venir en el fichero.
+    """
+    known = {str(name) for name in columns}
+    if not any((match := _NUMBERED.fullmatch(str(name))) and match.group(1) in known for name in columns):
+        return columns
+    names = list(columns)
+    for index, original in enumerate(read_header().iloc[0].tolist()[: len(names)]):
+        match = _NUMBERED.fullmatch(str(names[index]))
+        if match and str(names[index]) != str(original) and match.group(1) == str(original):
+            names[index] = original
+    restored: pd.Index[Any] = pd.Index(names)
+    return restored
 
 
 def _same_fields(frame: pd.DataFrame) -> pd.DataFrame:

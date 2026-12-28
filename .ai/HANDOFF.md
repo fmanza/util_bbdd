@@ -43,7 +43,7 @@ hay que restaurar esa copia con la imagen 3.5.0; cambiar `UBW_TAG` no basta.
 | 1 | Etiquetas antiguas: `v0.35.3`, `v1.2.0`, `v2.0.0` y `v2.1.0` solo están en local (sus commits sí están en `develop`) | librería | Decidido el 2026-12-24: se quedan en local, sin publicar. Subirlas de una en una crearía releases. La `v0.18.1` local ya coincide con la de GitHub (`3468c104`) | — |
 | 2 | Publicar la 11.1.0 y la 11.2.0 | librería | Terminadas en la rama local `fix/pendientes-11-2`; falta la confirmación del responsable | `CHANGELOG.md` |
 | 3 | Subir la web a la librería 11.2.0 y añadir los textos de `AUTO_INCREMENT_LOST` y `CONSTRAINT_DISABLED_IN_SOURCE` | web | Cuando se publique | `CHANGELOG.md`, sección 11.2.0 |
-| 4 | Retirar los rodeos propios de G104 y G105 (`_texts` y `_csv_fields`) | web | Con la 11.2.0. La librería guarda `28001.0` donde la web quitaba el `.0`: decidir antes si se conserva | `CHANGELOG.md`, sección 11.2.0 |
+| 4 | Retirar los rodeos propios de G104 y G105 (`_texts` y `_csv_fields`) | web | Con la 11.2.0. La librería guarda `28001.0` donde la web quitaba el `.0`: decidir antes si se conserva. Además, una cabecera repetida ya no llega como `nombre.1`, sino con el nombre repetido: revisar la pantalla de asignación de columnas | `CHANGELOG.md`, sección 11.2.0 |
 
 **Límite conocido, sin trabajo previsto**: en Oracle RAC, si origen y destino entran por nodos distintos, la protección
 del volcado sobre la misma tabla (`dump/_same_server.py`) no actuaría. Deducido del código, sin probar. El responsable

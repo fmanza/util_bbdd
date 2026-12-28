@@ -20,6 +20,8 @@ menores. Sin cambios incompatibles en la API; estos comportamientos cambian:
 - `query`: en Oracle se admiten nombres de hasta 128 caracteres (antes 30). En Oracle 12.1 o anterior, los más largos los rechaza el servidor.
 - `read_tabular` e `iter_tabular`: un CSV cuya primera fila tiene más campos que la cabecera se rechaza con `InvalidArgumentError`
   (`TABULAR_EXTRA_FIELDS`), también si solo sobra un separador al final de la línea. **Antes los valores se cargaban en otra columna.**
+- `read_tabular` e `iter_tabular`: si la cabecera repite un nombre, el DataFrame también lo repite, y `BulkCrud` rechaza la carga con
+  `BULK_REPEATED_TARGET` si esa columna va a la tabla. **Antes la segunda se llamaba `nombre.1` y se ignoraba sin avisar.**
 - `migrate`: los planes llevan avisos nuevos, y el DDL cambia en tablas que el destino rechazaba y en los `ENUM` y `SET` de más de 255 caracteres.
 
 ### Added
