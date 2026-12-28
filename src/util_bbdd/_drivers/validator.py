@@ -4,6 +4,7 @@ Maneja la configuración y validación de tipos de bases de datos desde
 database_types.json, centralizando la lógica de drivers.
 """
 
+import copy
 import json
 
 from pathlib import Path
@@ -115,13 +116,13 @@ class DatabaseTypeValidator:
             db_type: Tipo de base de datos
 
         Returns:
-            Diccionario con información del tipo de BD
+            Copia de la información del tipo de BD: cambiarla no afecta a las siguientes llamadas
 
         Raises:
             InvalidDatabaseType: Si el tipo no está soportado
         """
         self.validate_db_type(db_type)
-        return self._database_types_config().get(db_type.lower(), {})
+        return copy.deepcopy(self._database_types_config().get(db_type.lower(), {}))
 
     def get_db_type_name(self, db_type: str) -> str:
         """Obtiene el nombre descriptivo de un tipo de base de datos.
@@ -192,7 +193,7 @@ class DatabaseTypeValidator:
 
     def get_db_type_examples(self, db_type: str) -> JsonDict:
         """Obtiene ejemplos de configuración para un tipo de base de datos."""
-        return self._examples_config().get(db_type.lower(), {})
+        return copy.deepcopy(self._examples_config().get(db_type.lower(), {}))
 
     def get_error_message(self, error_key: str, **kwargs: Any) -> str:
         """Obtiene un mensaje de error formateado."""
@@ -214,11 +215,11 @@ class DatabaseTypeValidator:
 
     def get_compatibility_info(self) -> JsonDict:
         """Obtiene información de compatibilidad."""
-        return ConfigTypeCoercer.to_json_dict(self._config_data.get("compatibility"))
+        return copy.deepcopy(ConfigTypeCoercer.to_json_dict(self._config_data.get("compatibility")))
 
     def get_metadata(self) -> JsonDict:
         """Obtiene metadatos del archivo de configuración."""
-        return self._metadata_config()
+        return copy.deepcopy(self._metadata_config())
 
     def reload_config(self) -> None:
         """Recarga la configuración desde el archivo actual."""
@@ -337,15 +338,15 @@ def get_db_type_info(db_type: str) -> JsonDict:
         db_type: Tipo de BD del cual obtener información
 
     Returns:
-        JsonDict: Diccionario con información del tipo de BD
-                 (driver, parameters, examples, etc.)
+        JsonDict: Copia de la información del tipo de BD (``name``, ``default_port``, ``drivers``,
+                 ``default_driver``, ``driver_info``, ``supported_features``…)
 
     Examples:
         >>> info = get_db_type_info('postgresql')
-        >>> info['driver']
-        'psycopg'
-        >>> info['supports_async']
-        True
+        >>> info['default_port']
+        5432
+        >>> info['drivers']
+        ['psycopg', 'asyncpg']
 
     See Also:
         get_database_validator: Obtiene la instancia singleton

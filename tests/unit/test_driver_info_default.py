@@ -19,6 +19,22 @@ RAW = json.loads((Path(__file__).parents[2] / "src/util_bbdd/data/database_types
 DRIVER_KEYS = {"name", "pip_package", "import_name", "install_command", "system_requirements"}
 
 
+def test_changing_the_returned_information_does_not_change_the_library() -> None:
+    validator = get_database_validator()
+    for read in (
+        lambda: SyncDatabaseManager.get_db_type_info_static("sqlite"),
+        lambda: validator.get_db_type_examples("sqlite"),
+        validator.get_compatibility_info,
+        validator.get_metadata,
+    ):
+        original = json.dumps(read())
+        for value in read().values():
+            if isinstance(value, (dict, list)):
+                value.clear()
+        read().clear()
+        assert json.dumps(read()) == original
+
+
 @pytest.mark.parametrize("db_type", ENGINES)
 def test_every_engine_has_a_default_driver_with_the_same_shape(db_type: str) -> None:
     info = SyncDatabaseManager.get_db_type_info_static(db_type)

@@ -365,6 +365,11 @@ class TestOracleStaticChecks:
         f = _find(findings, "pool_recycle")
         assert f is not None and f.level == "WARNING"
 
+    def test_max_lifetime_without_limit_is_not_a_warning(self) -> None:
+        f = _find(self._check({"pool_size": 10, "pool_recycle": -1}), "pool_recycle")
+        assert f is not None
+        assert f.level == "OK"
+
     def test_max_lifetime_ok(self) -> None:
         findings = self._check({"pool_size": 10, "pool_recycle": 3600})
         f = _find(findings, "pool_recycle")

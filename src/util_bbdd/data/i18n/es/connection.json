@@ -63,7 +63,7 @@
   "param.odbc_driver.label": "Driver ODBC",
   "param.oracle.connect_timeout.help": "Segundos de espera al conectar con el listener",
   "param.oracle.host.help": "Nombre del host o dirección IP del servidor Oracle",
-  "param.oracle.pool_recycle.help": "Segundos de vida máxima de una sesión del pool",
+  "param.oracle.pool_recycle.help": "Segundos de vida máxima de una sesión del pool; -1: sin límite",
   "param.oracle.pool_size.help": "Número de conexiones en el pool",
   "param.oracle.port.help": "Puerto de conexión del listener Oracle",
   "param.oracle.query_timeout.help": "Segundos máximos de cada viaje de ida y vuelta al servidor; 0 = sin límite",

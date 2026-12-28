@@ -756,7 +756,7 @@ class OraclePoolConfig:
     connection: OracleConnectionConfig
     pool_size: int = 5
     #: Segundos de vida máxima de una sesión del pool (``max_lifetime_session`` de python-oracledb y ``pool_recycle``
-    #: del ``Engine``) (8.0.0; antes ``max_lifetime``).
+    #: del ``Engine``) (8.0.0; antes ``max_lifetime``). -1: sin límite, como en los demás motores (11.2.0).
     pool_recycle: int = 3600
     #: Los usan el pool del ``Engine`` de SQLAlchemy y el nativo: ``max_overflow`` desde 9.0.0 (``max`` del pool) y
     #: ``pool_timeout`` desde el hotfix B2 (``wait_timeout`` de ``POOL_GETMODE_TIMEDWAIT``).
@@ -771,16 +771,21 @@ class OraclePoolConfig:
         return cls(
             connection=OracleConnectionConfig.from_params(params),
             pool_size=_to_int(_or_default(params, "pool_size", 5), "pool_size", db_type, min_value=1),
-            pool_recycle=_to_int(_or_default(params, "pool_recycle", 3600), "pool_recycle", db_type, min_value=1),
+            pool_recycle=_to_int(_or_default(params, "pool_recycle", 3600), "pool_recycle", db_type, min_value=-1),
             max_overflow=_opt_int(params, "max_overflow", db_type, ENGINE_MAX_OVERFLOW),
             pool_timeout=_opt_int(params, "pool_timeout", db_type, ENGINE_POOL_TIMEOUT),
             close_timeout=_close_timeout(params),
         )
 
+    @property
+    def max_lifetime_session(self) -> int:
+        """``pool_recycle`` para python-oracledb, donde 0 es «sin límite» y no se admiten negativos."""
+        return 0 if self.pool_recycle < 0 else max(self.pool_recycle, 1)
+
     def to_driver_kwargs(self) -> dict[str, Any]:
         payload: dict[str, Any] = self.connection.to_driver_kwargs()
         payload.update(
-            {"pool_size": self.pool_size, "max_overflow": self.max_overflow, "max_lifetime": self.pool_recycle}
+            {"pool_size": self.pool_size, "max_overflow": self.max_overflow, "max_lifetime": self.max_lifetime_session}
         )
         return payload
 

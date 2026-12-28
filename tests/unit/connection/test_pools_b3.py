@@ -50,6 +50,14 @@ def test_engine_pool_kwargs_sqlite_is_empty() -> None:
     assert engine_pool_kwargs("sqlite", {"pool_size": 3}) == {}
 
 
+@pytest.mark.parametrize(("recycle", "native"), [(-1, 0), (0, 1), (60, 60)])
+def test_oracle_accepts_minus_one_as_no_limit(recycle: int, native: int) -> None:
+    """El catálogo de parámetros admitía -1 y la conexión lo rechazaba. En python-oracledb «sin límite» es 0."""
+    config = OraclePoolConfig.from_params({**NET, "service_name": "s", "pool_recycle": recycle})
+    assert config.pool_recycle == recycle  # el Engine lo recibe tal cual
+    assert config.to_driver_kwargs()["max_lifetime"] == native
+
+
 class _Captured(Exception):
     pass
 
