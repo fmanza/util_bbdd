@@ -98,6 +98,21 @@ def test_oracle_foreign_key_to_a_table_out_of_sight_is_reported(caplog: pytest.L
     assert "H.FK2" in caplog.text
 
 
+def test_sqlserver_foreign_key_to_a_table_out_of_sight_is_reported(caplog: pytest.LogCaptureFixture) -> None:
+    """META-13 (11.1.0): con ``JOIN`` la FK desaparecía del catálogo sin aviso."""
+    query = SQLServerCatalog().query(Kind.FOREIGN_KEYS)
+    assert query is not None
+    assert query.sql.count("LEFT JOIN") == 3
+    rows = [
+        ("h", "fk1", "p_id", "dbo", "p", "id", "CASCADE", "NO_ACTION", 1),
+        ("h", "fk2", "z_id", None, None, None, "NO_ACTION", "NO_ACTION", 1),
+    ]
+    with caplog.at_level(logging.WARNING):
+        (fk,) = SQLServerCatalog().parse(Kind.FOREIGN_KEYS, rows, "dbo")
+    assert (fk.name, fk.ref_table) == ("fk1", "p")
+    assert "h.fk2" in caplog.text
+
+
 # ── versión del servidor ─────────────────────────────────────────────────────
 
 

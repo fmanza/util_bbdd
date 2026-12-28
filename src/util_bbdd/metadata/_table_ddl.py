@@ -12,12 +12,16 @@ Forma de cada fila: ``(tabla, sección, nombre, orden, cabeza, pieza, medio, pie
 
 from __future__ import annotations
 
+import logging
+
 from collections import defaultdict
 from collections.abc import Sequence
 from typing import Any
 
 from .model import TableDdlMeta
 from .sqlserver._definitions import CHECK_TEXT, COMPUTED_TEXT, DEFAULT_TEXT, HAS_DEFAULT, IS_COMPUTED, filter_or_null
+
+logger: logging.Logger = logging.getLogger(__name__)
 
 # Secciones de una tabla, en el orden de la sentencia
 _BEFORE, _HEADER, _COLUMN, _PK, _UNIQUE, _CHECK, _FK, _SUFFIX, _AFTER = range(9)
@@ -189,8 +193,10 @@ SQLSERVER_SQL = (
     + "JOIN sys.foreign_keys fk ON fk.parent_object_id = t.object_id "
     "JOIN sys.foreign_key_columns fkc ON fkc.constraint_object_id = fk.object_id "
     "JOIN sys.columns pc ON pc.object_id = fkc.parent_object_id AND pc.column_id = fkc.parent_column_id "
-    "JOIN sys.tables rt ON rt.object_id = fk.referenced_object_id JOIN sys.schemas rs ON rs.schema_id = rt.schema_id "
-    "JOIN sys.columns rc ON rc.object_id = fkc.referenced_object_id AND rc.column_id = fkc.referenced_column_id "
+    # LEFT: la tabla referenciada puede no verse; :func:`assemble` quita esa FK y avisa (11.1.0)
+    "LEFT JOIN sys.tables rt ON rt.object_id = fk.referenced_object_id "
+    "LEFT JOIN sys.schemas rs ON rs.schema_id = rt.schema_id "
+    "LEFT JOIN sys.columns rc ON rc.object_id = fkc.referenced_object_id AND rc.column_id = fkc.referenced_column_id "
     + _MS_WHERE
     + "UNION ALL "
     + _ms_row(
@@ -248,8 +254,19 @@ def _table_text(rows: list[Sequence[Any]]) -> str:
 def assemble(rows: Sequence[Sequence[Any]]) -> list[TableDdlMeta]:
     """Filas de ``POSTGRESQL_SQL`` o ``SQLSERVER_SQL`` → un ``CREATE TABLE`` por tabla."""
     tables: dict[str, list[Sequence[Any]]] = defaultdict(list)
+    hidden: dict[str, None] = {}
     for row in rows:
+        # FK de SQL Server (con pieza: las de PostgreSQL llegan enteras) sin tabla referenciada
+        if int(row[1]) == _FK and row[5] is not None and row[6] is None:
+            hidden[f"{row[0]}.{row[2]}"] = None
+            continue
         tables[str(row[0])].append(row)
+    if hidden:
+        logger.warning(
+            "%d claves foráneas apuntan a tablas que el usuario no puede ver y no salen en el CREATE TABLE: %s",
+            len(hidden),
+            ", ".join([*hidden][:10]) + ("…" if len(hidden) > 10 else ""),
+        )
     return [
         TableDdlMeta(name, _table_text(group), "rebuilt")
         for name, group in sorted(tables.items())

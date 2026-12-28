@@ -151,3 +151,20 @@ def test_assemble_joins_key_columns_in_order_and_included_ones() -> None:
 def test_assemble_table_without_columns() -> None:
     (ddl,) = assemble([("t", 1, "", 0, "CREATE TABLE t", None, None, None, None)])
     assert ddl.text == "CREATE TABLE t ();"
+
+
+def test_a_foreign_key_to_a_table_out_of_sight_is_reported(caplog: pytest.LogCaptureFixture) -> None:
+    """11.1.0: SQL Server la devuelve sin tabla referenciada; las de PostgreSQL llegan enteras en la cabeza."""
+    rows = [
+        ("h", 1, "", 0, "CREATE TABLE [h]", None, None, None, None),
+        ("h", 2, "", 1, "[a] INT", None, None, None, None),
+        ("h", 6, "fk_a", 1, "CONSTRAINT [fk_a] FOREIGN KEY", "[a]", " REFERENCES [dbo].[p]", "[id]", ""),
+        ("h", 6, "fk_b", 1, "CONSTRAINT [fk_b] FOREIGN KEY", "[a]", None, None, ""),
+        ("h", 6, "fk_c", 0, "CONSTRAINT fk_c FOREIGN KEY (a) REFERENCES q(id)", None, None, None, None),
+    ]
+
+    with caplog.at_level("WARNING"):
+        [ddl] = assemble(rows)
+
+    assert "[fk_a]" in ddl.text and "fk_c" in ddl.text and "fk_b" not in ddl.text
+    assert "1 claves foráneas" in caplog.text and "h.fk_b" in caplog.text
