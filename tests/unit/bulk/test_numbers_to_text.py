@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import math
 
 from decimal import Decimal
 from pathlib import Path
@@ -17,6 +18,7 @@ from sqlalchemy.pool import StaticPool
 
 from util_bbdd.bulk import BulkCrud
 from util_bbdd.bulk._support.coerce import TableCoercer
+from util_bbdd.bulk._support.key_values import as_stored_text
 from util_bbdd.bulk._support.sql_helpers import generate_insert_sql, generate_update_sql
 from util_bbdd.bulk.options import ExecutionOptions
 
@@ -142,3 +144,44 @@ def test_mixed_cells_become_text_only_with_coerce_to_table() -> None:
     assert ExecutionOptions().coerce_to_table
     assert sent(True) == ["x", "7", None, "1.5"]
     assert sent(False) == cells
+
+
+@pytest.mark.parametrize("driver", ["pymssql", "mssqlpython"])
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [(1e-7, "1e-007"), (-1.5e300, "-1.5e+300"), (1.23e-5, "1.23e-005"), (1e16, "1e+016"), (0.25, "0.25")],
+)
+def test_sql_server_never_gets_a_float_next_to_a_text(driver: str, value: float, expected: str) -> None:
+    """11.2.1: con un ``float`` en el bloque, el servidor guardaba ``01234`` como ``1234``."""
+    assert as_stored_text(value, "mssql", driver) == expected
+
+
+def test_other_floats_stay_as_they_are() -> None:
+    assert as_stored_text(1e-7, "mssql", "pyodbc") == 1e-7  # envía cada valor con su tipo
+    assert as_stored_text(float("inf"), "mssql", "pymssql") == "inf"
+    assert math.isnan(as_stored_text(float("nan"), "mssql", "pymssql"))
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (dt.date(2024, 1, 2), "2024-01-02"),
+        (dt.datetime(2024, 1, 2, 3, 4, 5, 678900), "2024-01-02 03:04:05.6789000"),
+        (dt.datetime(2024, 1, 2, tzinfo=dt.UTC), "2024-01-02 00:00:00.0000000 +00:00"),
+        (pd.Timestamp("2024-01-02"), "2024-01-02 00:00:00.0000000"),
+    ],
+)
+def test_mssqlpython_gets_dates_as_text(value: Any, expected: str) -> None:
+    """11.2.1: con una fecha en la columna, el texto ``20240102`` se guardaba también como fecha."""
+    assert as_stored_text(value, "mssql", "mssqlpython") == expected
+    assert as_stored_text(value, "mssql", "pymssql") is value
+
+
+@pytest.mark.parametrize(("native", "expected"), [(True, ["TRUE", "7", "x", None]), (False, ["1", "7", "x", None])])
+def test_oracle_gets_booleans_as_text(native: bool, expected: list[Any]) -> None:
+    """11.2.1: detrás de un lógico, ``oracledb`` guardaba todo como ``TRUE``; detrás de un texto, fallaba."""
+    cells: list[Any] = [True, 7, "x", None]
+    df = pd.DataFrame({"a": cells}, dtype=object)
+    coercer = TableCoercer(TABLE, coerce=True, dialect_name="oracle", native_boolean=native)
+
+    assert coercer.frame_columns(df, [cells])[0] == expected

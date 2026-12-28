@@ -24,7 +24,12 @@ from util_bbdd._core.validation import validate_chunk_size
 from .._support.rejects import Isolator
 from .._support.retry import commit, transaction
 from .._support.sql_helpers import SqlColumns
-from ._driver_quirks import _driver_decimal_context, _pymssql_plain_decimals, _register_fast_executemany
+from ._driver_quirks import (
+    _driver_decimal_context,
+    _pymssql_plain_decimals,
+    _register_fast_executemany,
+    _register_text_sizes,
+)
 from .delete_strategies import DeleteExecutionStrategyProtocol, DeleteStrategyResolver
 from .insert_strategies import InsertExecutionStrategyProtocol, InsertStrategyResolver
 from .progress import BatchProgress
@@ -114,8 +119,10 @@ class BatchStatementExecutor:
         self._insert_strategy: InsertExecutionStrategyProtocol = (insert_resolver or InsertStrategyResolver()).resolve(
             engine.dialect.name, drivername
         )
-        if enable_fast_executemany and engine.dialect.name == "mssql" and "pyodbc" in drivername:
-            _register_fast_executemany(engine)
+        if engine.dialect.name == "mssql" and "pyodbc" in drivername:
+            _register_text_sizes(engine)
+            if enable_fast_executemany:
+                _register_fast_executemany(engine)
 
     @property
     def rows_committed(self) -> int:

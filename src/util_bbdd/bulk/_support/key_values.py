@@ -8,6 +8,7 @@ habría guardado y, si no puede estar en la columna, a ``None``, que no casa con
 
 from __future__ import annotations
 
+import datetime
 import decimal
 import re
 
@@ -25,6 +26,8 @@ NUMBER = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]{1,3
 
 #: Motores que convierten la clave. SQLite no: guarda y compara el valor como llega.
 _CONVERTING_DIALECTS: frozenset[str] = MYSQL_FAMILY | {"postgresql", "mssql", "oracle"}
+#: Drivers de SQL Server con los que un ``float`` lo convierte a texto el servidor (``pymssql``, si lleva exponente).
+_SERVER_FLOAT_DRIVERS: frozenset[str] = frozenset({"pymssql", "mssqlpython"})
 _NUMBERS = (int, float, decimal.Decimal, np.integer, np.floating)
 
 
@@ -199,12 +202,43 @@ def _as_text(value: Any, dialect: str, driver: str) -> Any:
     return None if "e" in text and dialect != "postgresql" else text
 
 
-def as_stored_text(value: Any, dialect: str, driver: str = "") -> Any:
-    """Un número hacia una columna de texto, como el texto que guardaría el motor; si no se sabe cuál, igual (11.2.0)."""
-    if isinstance(value, str) or not isinstance(value, (*_NUMBERS, np.bool_)):
+def as_stored_text(value: Any, dialect: str, driver: str = "", *, native_boolean: bool = True) -> Any:
+    """Un número o un lógico hacia una columna de texto, como el texto que guardaría el motor; si no se sabe, igual.
+
+    Un valor que no es texto cambia los demás de su columna, sin error (11.2.1): SQL Server convierte el bloque al tipo
+    de un ``float`` o de una fecha (``01234`` se guardaba como ``1234``) y ``oracledb`` toma el tipo del primer valor
+    (detrás de un lógico, todo era ``TRUE``).
+
+    Args:
+        value: Valor.
+        dialect: Motor.
+        driver: Driver.
+        native_boolean: Oracle: si el servidor tiene ``BOOLEAN`` (23 o posterior); antes guarda ``1`` y ``0``.
+    """
+    if isinstance(value, str):
         return value
+    if not isinstance(value, (*_NUMBERS, np.bool_)):
+        # Los demás drivers de SQL Server ya envían las fechas como texto.
+        return _mssqlpython_date(value) if driver == "mssqlpython" and isinstance(value, datetime.date) else value
+    if dialect == "oracle" and isinstance(value, (bool, np.bool_)):
+        return str(bool(value)).upper() if native_boolean else str(int(value))
     text = _as_text(value, dialect, driver)
+    if text is None and driver in _SERVER_FLOAT_DRIVERS and np.isfinite(float(value)):
+        text = _server_float_text(float(value))
     return value if text is None else text
+
+
+def _server_float_text(value: float) -> str:
+    """``CONVERT`` de SQL Server de un ``FLOAT`` a texto: seis cifras y tres de exponente (``1e-007``)."""
+    return re.sub(r"(?<=e[+-])\d\d$", r"0\g<0>", format(value, ".6g"))
+
+
+def _mssqlpython_date(value: datetime.date) -> str:
+    """El texto en que SQL Server convierte un ``DATE``, un ``DATETIME2`` o un ``DATETIMEOFFSET``."""
+    if not isinstance(value, datetime.datetime):
+        return value.isoformat()
+    text = value.isoformat(" ", "microseconds")
+    return f"{text[:26]}0 {text[26:]}".rstrip()
 
 
 def is_not_a_number(value: Any, column_type: Any, dialect: str) -> bool:

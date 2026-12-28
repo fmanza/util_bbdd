@@ -8,8 +8,8 @@ Estado de los dos proyectos al traspasarlos y qué queda pendiente. Detalle de c
 | | util_bbdd (librería) | util_bbdd_web (web) |
 |---|---|---|
 | Ruta local | `c:\Desarrollo\python\libs\util_bbdd` | `c:\Desarrollo\python\libs\util_bbdd_web` |
-| Última versión | **11.2.0** (2026-12-28; incluye la 11.1.0, sin release propia): tag `v11.2.0`; release de GitHub con wheel, `.sha256` y ZIP de documentación | **4.0.2** (2026-12-28): tag `v4.0.2`; fija util_bbdd 11.0.2 |
-| Ramas | `main` y `develop` = 11.2.0 | `main` = 4.0.2; `develop` lleva después la PR 104, solo de pruebas |
+| Última versión | **11.2.1** (2026-12-28): tag `v11.2.1`; release de GitHub con wheel, `.sha256` y ZIP de documentación | **4.0.2** (2026-12-28): tag `v4.0.2`; fija util_bbdd 11.0.2 |
+| Ramas | `main` y `develop` = 11.2.1 | `main` = 4.0.2; `develop` lleva después la PR 104, solo de pruebas |
 | Trabajo a medias | Ninguno | Ninguno |
 
 **Despliegue local de la web** (equipo con el puerto 8080, a 2026-12-25): 3.18.2 con `docker-compose.yml` del propio repositorio (`UBW_TAG=3.18.2` en `.env`,
@@ -41,7 +41,7 @@ hay que restaurar esa copia con la imagen 3.5.0; cambiar `UBW_TAG` no basta.
 | # | Qué | Repositorio | Estado | Dónde |
 |---|---|---|---|---|
 | 1 | Etiquetas antiguas: `v0.35.3`, `v1.2.0`, `v2.0.0` y `v2.1.0` solo están en local (sus commits sí están en `develop`) | librería | Decidido el 2026-12-24: se quedan en local, sin publicar. Subirlas de una en una crearía releases. La `v0.18.1` local ya coincide con la de GitHub (`3468c104`) | — |
-| 2 | Subir la web a la librería 11.2.0 y añadir los textos de `AUTO_INCREMENT_LOST` y `CONSTRAINT_DISABLED_IN_SOURCE` | web | Pendiente | `CHANGELOG.md`, sección 11.2.0 |
+| 2 | Subir la web a la librería 11.2.1 y añadir los textos de `AUTO_INCREMENT_LOST` y `CONSTRAINT_DISABLED_IN_SOURCE` | web | Pendiente | `CHANGELOG.md`, sección 11.2.0 |
 | 3 | Retirar los rodeos propios de G104 y G105 (`_texts` y `_csv_fields`) | web | Con la 11.2.0. La librería guarda `28001.0` donde la web quitaba el `.0`: decidir antes si se conserva. Además, una cabecera repetida ya no llega como `nombre.1`, sino con el nombre repetido: revisar la pantalla de asignación de columnas | `CHANGELOG.md`, sección 11.2.0 |
 
 **Límite conocido, sin trabajo previsto**: en Oracle RAC, si origen y destino entran por nodos distintos, la protección
@@ -54,6 +54,7 @@ DDL, documentación y comparación en Oracle 11 con la imagen `gvenzl/oracle-xe:
 
 **Cerrados desde el traspaso anterior**:
 
+- Huecos G109 (`validate_read_only`), G110 y G111 (valores hacia columnas de texto) y G112 (contraste del informe HTML): librería 11.2.1.
 - Huecos G104 (números hacia columnas de texto) y G105 (CSV con más campos que la cabecera) que pedía la web: librería 11.2.0.
 - Subir la web a la 11.0.2 (web 4.0.2) y revisar G106 a G108: se retiró el rodeo de G108; los otros dos siguen como segunda comprobación.
 - Cancelar en SQL Server async, `INSERT … RETURNING` repetido en MariaDB, claves foráneas tras `dump` y código de `tls_mode`: librería 11.0.1.

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import re
 import urllib.request
 import zipfile
 
@@ -390,6 +391,33 @@ class TestHtmlDiffReporter:
         content = output.read_text(encoding="utf-8")
         assert 'type="search"' in content
         assert 'id="search-input"' in content
+
+    @pytest.mark.parametrize(
+        ("variable", "backgrounds"),
+        [
+            ("added", ["#ffffff", "#f0fdf4", "#dcfce7"]),
+            ("removed", ["#ffffff", "#fef2f2", "#fee2e2"]),
+            ("modified", ["#ffffff", "#fffbeb", "#fef3c7"]),
+            ("muted", ["#ffffff", "#f9fafb", "#f3f4f6"]),
+        ],
+    )
+    def test_text_colors_reach_the_minimum_contrast(
+        self, tmp_path: Path, rich_diff: SchemaDiff, variable: str, backgrounds: list[str]
+    ) -> None:
+        """WCAG 1.4.3: 4,5 a 1 sobre los fondos en los que se usa cada color."""
+
+        def luminance(color: str) -> float:
+            channels = [int(color[i : i + 2], 16) / 255 for i in (1, 3, 5)]
+            linear = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
+            return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+
+        content = HtmlDiffReporter().render(rich_diff, tmp_path / "diff.html").read_text(encoding="utf-8")
+        match = re.search(rf"--color-{variable}:\s*(#[0-9a-f]{{6}});", content)
+        assert match is not None
+        for background in backgrounds:
+            assert background == "#ffffff" or background in content
+            assert (luminance(background) + 0.05) / (luminance(match[1]) + 0.05) >= 4.5
+        assert ".inactive { opacity" not in content and ":not(.active) { opacity" not in content
 
     def test_ddl_is_html_escaped(self, tmp_path: Path) -> None:
         """Verifica que el DDL con caracteres peligrosos se escapa en HTML."""

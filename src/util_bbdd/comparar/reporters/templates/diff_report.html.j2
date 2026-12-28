@@ -6,13 +6,14 @@
   <title>Diff: {{ diff.source_label | e }} vs {{ diff.target_label | e }}</title>
   <style>
     :root {
-      --color-added:    #16a34a;
-      --color-removed:  #dc2626;
-      --color-modified: #d97706;
+      --color-added:    #166534;
+      --color-removed:  #b91c1c;
+      --color-modified: #92400e;
       --color-bg:       #f9fafb;
       --color-header:   #1e3a5f;
       --color-border:   #e5e7eb;
       --color-row-even: #f3f4f6;
+      --color-muted:    #4b5563;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -37,14 +38,13 @@
       border-radius: 8px; padding: 0.65rem 1rem; margin-bottom: 1.25rem;
     }
     .controls-bar .label {
-      font-size: 0.78rem; font-weight: 600; color: #6b7280; margin-right: 0.25rem;
+      font-size: 0.78rem; font-weight: 600; color: var(--color-muted); margin-right: 0.25rem;
     }
     .filter-btn {
       padding: 0.25rem 0.7rem; border-radius: 99px; border: 1.5px solid;
       font-size: 0.75rem; font-weight: 600; cursor: pointer;
-      background: transparent; transition: background 0.15s, opacity 0.15s;
+      background: transparent; transition: background 0.15s;
     }
-    .filter-btn.inactive { opacity: 0.35; }
     .filter-btn[data-filter="tables-added"]    { border-color: var(--color-added);    color: var(--color-added); }
     .filter-btn[data-filter="tables-removed"]  { border-color: var(--color-removed);  color: var(--color-removed); }
     .filter-btn[data-filter="tables-modified"] { border-color: var(--color-modified); color: var(--color-modified); }
@@ -55,12 +55,13 @@
     .filter-btn[data-filter="tables-modified"].active { background: #fffbeb; }
     .filter-btn[data-filter="views"].active    { background: #eff6ff; }
     .filter-btn[data-filter="routines"].active { background: #f5f3ff; }
+    .filter-btn.inactive { border-style: dashed; text-decoration: line-through; }
 
     .search-sep { width: 1px; height: 1.5rem; background: var(--color-border); margin: 0 0.25rem; }
     .search-input {
       flex: 1; min-width: 180px; max-width: 300px;
       padding: 0.25rem 0.65rem; border-radius: 99px;
-      border: 1.5px solid var(--color-border);
+      border: 1.5px solid #6b7280;
       font-size: 0.8rem; outline: none;
       transition: border-color 0.15s;
     }
@@ -72,7 +73,7 @@
       background: #fff; border: 1px solid var(--color-border);
       border-radius: 8px; padding: 1rem 1.5rem; min-width: 150px;
     }
-    .card .label { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; color: #6b7280; }
+    .card .label { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--color-muted); }
     .card .value { font-size: 1.75rem; font-weight: 700; }
     .card.added    .value { color: var(--color-added); }
     .card.removed  .value { color: var(--color-removed); }
@@ -129,7 +130,7 @@
       background: #1e293b; color: #e2e8f0; padding: 0.75rem;
       border-radius: 4px; margin-top: 0.5rem;
     }
-    .no-diff { color: #6b7280; font-style: italic; }
+    .no-diff { color: var(--color-muted); font-style: italic; }
     .search-no-match { display: none !important; }
 
     /* ── Mermaid container ───────────────────────────────────────────────── */
@@ -163,7 +164,7 @@
       font-weight: 600;
       cursor: pointer;
       background: #f9fafb;
-      color: #6b7280;
+      color: var(--color-muted);
       transition: background 0.15s, color 0.15s, border-color 0.15s;
       position: relative;
       bottom: -2px;
@@ -178,7 +179,6 @@
     .diagram-tab[data-tab="added"].active    { color: var(--color-added);    border-top: 3px solid var(--color-added); }
     .diagram-tab[data-tab="modified"].active { color: var(--color-modified); border-top: 3px solid var(--color-modified); }
     .diagram-tab[data-tab="removed"].active  { color: var(--color-removed);  border-top: 3px solid var(--color-removed); }
-    .diagram-tab:not(.active) { opacity: 0.6; }
     .tab-count {
       display: inline-flex;
       align-items: center;
@@ -190,7 +190,7 @@
       font-weight: 700;
       padding: 0 0.35rem;
       background: #f3f4f6;
-      color: #6b7280;
+      color: var(--color-muted);
     }
     .diagram-tab[data-tab="added"].active    .tab-count { background: #dcfce7; color: var(--color-added); }
     .diagram-tab[data-tab="modified"].active .tab-count { background: #fef3c7; color: var(--color-modified); }
@@ -215,7 +215,7 @@
     .diagram-page .mermaid:not(:has(svg))::after {
       content: "{{ t('html.loading_diagram') }}";
       display: block;
-      color: #9ca3af;
+      color: var(--color-muted);
       font-size: 0.82rem;
       padding: 2rem 0;
     }
@@ -232,7 +232,7 @@
     .no-mermaid .diagram-page .mermaid::before {
       content: "{{ t('html.mermaid_unavailable') }}";
       display: block;
-      color: #9ca3af;
+      color: var(--color-muted);
       font-family: inherit;
       padding-bottom: 0.5rem;
     }
@@ -247,7 +247,7 @@
       padding-top: 0.75rem;
       border-top: 1px solid var(--color-border);
       font-size: 0.82rem;
-      color: #6b7280;
+      color: var(--color-muted);
       flex-wrap: wrap;
     }
     .pagination-btn {
@@ -276,15 +276,15 @@
     .page-dot {
       width: 7px; height: 7px;
       border-radius: 50%;
-      background: #d1d5db;
+      background: #6b7280;
       transition: background 0.15s, transform 0.15s;
       cursor: pointer;
       border: none;
       padding: 0;
     }
-    .page-dot:hover { background: #9ca3af; }
+    .page-dot:hover { background: #374151; }
     .page-dot.active {
-      background: #6b7280;
+      background: #111827;
       transform: scale(1.5);
     }
     .diagram-tab[data-tab="added"]    ~ .diagram-tab-content .page-dot.active,
