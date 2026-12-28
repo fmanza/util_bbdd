@@ -1,6 +1,6 @@
 """Un diagrama que hace fallar a ``dot`` no aborta la documentación (util_bbdd_web G39, 4.1.0).
 
-``dot.pipe`` lanza ``graphviz.CalledProcessError`` cuando ``dot`` termina mal (p. ej. SIGABRT de Graphviz 2.43 con
+El render lanza ``graphviz.CalledProcessError`` cuando ``dot`` termina mal (p. ej. SIGABRT de Graphviz 2.43 con
 ``splines=ortho``: ``maze.c: chkSgraph``). No es ``OSError`` ni ``RuntimeError``, las dos excepciones que los renderers
 de Word y HTML capturan por diagrama, así que escapaba como ``DocumentationRenderError`` y se perdían todos los
 formatos. ``_pipe_graph_bytes`` la convierte ahora en ``RuntimeError``, el contrato que ya documentaba.
@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 import sqlite3
+import subprocess
 
 from pathlib import Path
 from typing import Any
@@ -29,7 +30,7 @@ pytestmark = pytest.mark.unit
 STDERR = b"Error: maze.c:313: chkSgraph: Assertion `np->cells[0]' failed.\nmore\n"
 
 
-def _crash(self: Any, *args: Any, **kwargs: Any) -> bytes:
+def _crash(*args: Any, **kwargs: Any) -> bytes:
     raise graphviz.CalledProcessError(-6, ["dot", "-Tsvg"], output=b"", stderr=STDERR)
 
 
@@ -53,10 +54,11 @@ def test_dot_crash_becomes_runtime_error_with_a_useful_message() -> None:
     generator._prefetched = {}
     generator.logger = logging.getLogger(__name__)
 
+    generator._pipe_dot = _crash  # type: ignore[method-assign]
+
     class _Dot:
         engine = "dot"
         source = "digraph {}"
-        pipe = _crash
 
     with pytest.raises(RuntimeError, match=r"señal 6.*orders.*chkSgraph") as raised:
         generator._pipe_graph_bytes(_Dot(), "svg", "orders")
@@ -69,10 +71,29 @@ def test_dot_crash_becomes_runtime_error_with_a_useful_message() -> None:
     assert "chkSgraph" in str(raised.value.params["stderr"])
 
 
+def test_dot_that_never_ends_becomes_a_render_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    def _endless(command: list[str], **kwargs: Any) -> None:
+        assert kwargs["timeout"] is not None  # sin tiempo máximo, un grafo patológico bloqueaba el proceso
+        raise subprocess.TimeoutExpired(command, kwargs["timeout"])
+
+    generator = GraphvizRelationshipGraphExt.__new__(GraphvizRelationshipGraphExt)
+    generator._captured = None
+    generator._prefetched = {}
+    generator.logger = logging.getLogger(__name__)
+    generator.RENDER_TIMEOUT_SECONDS = 7.0
+    monkeypatch.setattr(subprocess, "run", _endless)
+
+    with pytest.raises(GraphvizRenderError, match=r"no terminó en 7\.0 s.*orders") as raised:
+        generator._pipe_graph_bytes(graphviz.Digraph(), "svg", "orders")
+
+    assert raised.value.params["timeout"] == 7.0
+    assert isinstance(raised.value.__cause__, subprocess.TimeoutExpired)
+
+
 def test_documentation_survives_a_crashing_dot(
     monkeypatch: pytest.MonkeyPatch, sqlite_db: Path, tmp_path: Path
 ) -> None:
-    monkeypatch.setattr(graphviz.Digraph, "pipe", _crash)
+    monkeypatch.setattr(GraphvizRelationshipGraphExt, "_pipe_dot", _crash)
     monkeypatch.setattr(GraphvizRelationshipGraphExt, "_render_with_dot", lambda *_: {})  # sin lote: todo por pipe
 
     with SyncDatabaseManager("sqlite", {"database": str(sqlite_db)}, use_pool=False) as manager:
