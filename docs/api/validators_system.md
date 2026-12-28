@@ -67,7 +67,7 @@ classDiagram
 | Función | Firma simplificada | Descripción | Retorna |
 |---|---|---|---|
 | `get_type_validator` | `(db_type)` | Obtiene el validador concreto para el motor (sin distinguir mayúsculas; una instancia cacheada por motor) | `QueryParameterValidator` |
-| `validate_read_only` | `(sql, db_type)` | Comprueba con sqlglot (extra `util_bbdd[migrate]`) que `sql` es una única sentencia de lectura: raíz `SELECT`/`UNION`/`INTERSECT`/`EXCEPT`/subconsulta y ningún nodo que escriba, bloquee, cambie la sesión o ejecute código (desde 7.1.0). Desde 10.2.0 rechaza también los comentarios ejecutables de MySQL y MariaDB (`/*!…*/`, `/*M!…*/`) y, en SQL Server, una segunda sentencia sin `;` (`SELECT 1 DELETE FROM t`). Desde 10.3.0 rechaza también funciones que una transacción de solo lectura no frena (ver [Funciones que rechaza](#funciones-que-rechaza-validate_read_only)). Es una defensa en la aplicación: no sustituye a un usuario sin permisos de escritura ni a `read_only=True` | `None` |
+| `validate_read_only` | `(sql, db_type)` | Comprueba con sqlglot (extra `util_bbdd[migrate]`) que `sql` es una única sentencia de lectura: raíz `SELECT`/`UNION`/`INTERSECT`/`EXCEPT`/subconsulta y ningún nodo que escriba, bloquee, cambie la sesión o ejecute código (desde 7.1.0). Desde 10.2.0 rechaza también los comentarios ejecutables de MySQL y MariaDB (`/*!…*/`, `/*M!…*/`) y, en SQL Server, una segunda sentencia sin `;` (`SELECT 1 DELETE FROM t`). Desde 10.3.0 rechaza también funciones que una transacción de solo lectura no frena (ver [Funciones que rechaza](#funciones-que-rechaza-validate_read_only)). Desde 11.2.1 vale para cualquier `sql_mode` de MySQL y MariaDB y con `standard_conforming_strings` activado o no en PostgreSQL. Es una defensa en la aplicación: no sustituye a un usuario sin permisos de escritura ni a `read_only=True` | `None` |
 | `READ_ONLY_DIALECTS` | `dict[str, str]` (constante) | Dialecto de sqlglot por motor que admite `validate_read_only`: todos salvo HSQLDB | — |
 
 ### Contrato de entrada
@@ -97,11 +97,15 @@ classDiagram
 
 #### Funciones que rechaza `validate_read_only`
 
-Desde 10.3.0, con `SQL_READ_ONLY_FORBIDDEN_NODE` y el nombre en `params["node"]`:
+Con `SQL_READ_ONLY_FORBIDDEN_NODE` y el nombre en `params["node"]` (desde 10.3.0; lo marcado con ¹, desde 11.2.1):
 
 | Motor | Qué | Ejemplos |
 |---|---|---|
-| SQL Server | Orígenes de datos externos | `OPENROWSET`, `OPENQUERY`, `OPENDATASOURCE` |
+| SQL Server | Orígenes de datos externos | `OPENROWSET`, `OPENQUERY`, `OPENDATASOURCE`; una tabla de otro servidor (`servidor.base.esquema.tabla`)¹, con `LinkedServer` |
+| SQL Server | Ficheros del servidor¹ | `sys.dm_os_file_exists`, `sys.dm_os_enumerate_filesystem`, `sys.fn_trace_gettable`, `sys.fn_get_audit_file` |
+| Oracle | Enlaces a otra base (`tabla@enlace`)¹, con `DatabaseLink` | `SELECT * FROM t@enlace` |
+| SQL Server y Oracle | Secuencias, que avanzan aunque se deshaga la transacción¹ | `NEXT VALUE FOR s`, `s.NEXTVAL` |
+| MySQL y MariaDB | Ficheros del servidor¹ | `LOAD_FILE` |
 | PostgreSQL | Otras conexiones | `dblink*`, `postgres_fdw_disconnect*` |
 | PostgreSQL | Ficheros del servidor | `pg_read_file`, `pg_ls_*dir`, `lo_import`, `lo_export` |
 | PostgreSQL | Sesiones, bloqueos, configuración y administración | `pg_terminate_backend`, `pg_advisory_lock`, `set_config`, `pg_switch_wal`, `pg_stat_reset` |
@@ -110,8 +114,13 @@ Desde 10.3.0, con `SQL_READ_ONLY_FORBIDDEN_NODE` y el nombre en `params["node"]`
 
 !!! warning "La lista no es completa"
     No incluye las funciones propias de cada base, las de otras extensiones ni las de los demás motores. Tampoco `nextval`,
-    `setval` y `lo_create`, que ya frena `read_only=True`. Con SQL escrito por otras personas hace falta además un usuario sin
+    `setval` y `lo_create` de PostgreSQL, ni las secuencias de MariaDB, que ya frena `read_only=True`. Con SQL escrito por otras personas hace falta además un usuario sin
     permisos de escritura ni de administración.
+
+En MySQL, MariaDB y PostgreSQL, el final de un texto con una barra invertida ante la comilla depende de la configuración del
+servidor. `validate_read_only` lo lee de todas las formas y rechaza la consulta si en alguna hay otra operación. Por eso puede
+rechazar una consulta correcta con dos textos como `'it\'s'` si entre ellos queda una palabra como `into` o `update`: escribe la comilla
+doble (`'it''s'`) y se admite.
 
 **Contrato crítico:** está prohibido lanzar excepciones dentro de `validate_parameters`. Los errores deben retornarse como `(False, [mensaje])`. Una excepción no controlada en un validador rompe el `QueryResolver`.
 

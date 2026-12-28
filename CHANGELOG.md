@@ -5,6 +5,42 @@ Todos los cambios notables en este proyecto se documentan en este archivo.
 El formato está basado en [Keep a Changelog](https://keepachangelog.com/),
 y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
+## [11.2.1] - 2026-12-28
+
+PATCH. Cargas de `bulk` que guardaban otro valor en columnas de texto, sin error: las que mezclan celdas de varios tipos, como las de un Excel, y
+las de números con `pyodbc`. También refuerza `validate_read_only` y mejora el contraste del informe HTML de `comparar`.
+
+### Security
+
+- `validate_read_only` da el mismo resultado con cualquier `sql_mode` de MySQL y MariaDB, y con `standard_conforming_strings` activado o no en
+  PostgreSQL. Antes daba por hecha la configuración predeterminada: con otra, una consulta podía escribir o leer un fichero del servidor si el
+  usuario tenía permiso.
+- `validate_read_only` rechaza además `LOAD_FILE` en MySQL y MariaDB; en SQL Server, las funciones que leen ficheros del servidor, las tablas de
+  un servidor vinculado y `NEXT VALUE FOR`; en Oracle, `NEXTVAL` y los enlaces a otra base
+  (`tabla@enlace`). Las secuencias avanzaban aunque la transacción se deshiciera.
+
+Si validas SQL de otras personas, actualiza. **Una consulta de solo lectura que use un enlace o un servidor vinculado deja de admitirse:** conéctate
+directamente a la otra base. Un usuario sin permisos de escritura ni sobre ficheros sigue siendo necesario.
+
+### Fixed
+
+- `bulk_insert_from_df` hacia SQL Server con `pymssql` o `mssql-python`: si una columna de texto llevaba textos y un número con exponente
+  (`1e-7`, `1e16`), el servidor convertía a número todo el bloque: **`01234` se guardaba como `1234`, sin error**. Con `mssql-python` pasaba
+  también con otros números de más de seis cifras (`1234567.5`).
+- `bulk_insert_from_df` hacia SQL Server con `mssql-python`: junto a una fecha, un texto como `20240102` se guardaba como
+  `2024-01-02 00:00:00.0000000`, y otros textos daban error.
+- `bulk` hacia Oracle: si una columna de texto empezaba por un lógico, **todos los valores se guardaban como `TRUE` o `FALSE`, sin error**. Si el
+  lógico iba después de un texto o de un número, la carga fallaba con `DPY-3013`.
+- `bulk` y `dump` hacia SQL Server con `pyodbc`: un número hacia una columna de texto se recortaba a unos 15 caracteres si el lote era de una
+  sola fila, o en todas con `fast_executemany=False`: **`1.5e300` se guardaba como `1.5000000000000` y `1234567890123456` como
+  `123456789012345`, sin error**. Un `Decimal` largo también se recortaba, o daba error. Ahora se guarda el mismo texto que con varias filas.
+- `validate_read_only` admite `OPTION (USE HINT ('…'))` en SQL Server; antes daba un error de análisis.
+- `comparar`, informe HTML: los textos llegan al contraste mínimo de WCAG 2.2 AA (4,5 a 1). Un filtro desactivado se muestra tachado y con el
+  borde discontinuo en lugar de transparente.
+
+Los demás números, los lógicos y las fechas se guardan con el mismo texto que antes. **Las filas ya cargadas no se corrigen solas:** si una columna
+de texto mezclaba estos valores, o recibió números con `pyodbc`, compárala con el origen y vuelve a cargarla.
+
 ## [11.2.0] - 2026-12-28
 
 MINOR. Corrige scripts de comparación que no se podían ejecutar enteros, constraints que el volcado dejaba desactivadas y otros errores
