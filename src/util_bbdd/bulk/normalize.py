@@ -273,15 +273,16 @@ def _normalize_column(series: pd.Series, strip_strings: bool = True, target: Col
     """Valores normalizados de una columna, idénticos a los de ``to_dict`` + ``normalize_sql_literal``.
 
     Con ``strip_strings=False`` las cadenas ``str`` se dejan como están en lugar de aplicarles ``strip()``. Con
-    ``target`` (L1.2), solo las columnas object o de extensión se adaptan al destino: las numpy numéricas y de fecha no
-    tienen valores que adaptar.
+    ``target`` (L1.2), se adaptan al destino las columnas object y de extensión, y las ``bool`` hacia un texto de longitud
+    1 (11.1.0): las demás numpy no tienen valores que adaptar.
     """
     dtype = series.dtype
     if isinstance(dtype, np.dtype) and dtype.kind in "iub":
         # int/uint/bool numpy: to_dict ya da int/bool nativos y normalize_sql_literal los devuelve tal cual.
         # Variable anotada: con numpy 2.5 ``tolist()`` está tipado como ``Any`` (no-any-return en mypy).
         native: list[Any] = series.to_numpy().tolist()
-        return native
+        # BK-13 (11.1.0): en un texto de longitud 1, '1'/'0' como con nulos o con la dtype ``boolean``
+        return _adapt_values(native, target) if dtype.kind == "b" and target == "char1" else native
     if isinstance(dtype, np.dtype) and dtype.kind == "f":
         # float numpy: float nativo; NaN → None (pd.isna en normalize_sql_literal).
         return _normalize_float_values(series.to_numpy().tolist())

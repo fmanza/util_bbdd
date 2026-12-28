@@ -13,7 +13,7 @@ pytest.importorskip("sqlalchemy")
 
 from sqlalchemy import create_engine, inspect, text
 
-from util_bbdd.comparar.models import SchemaDiff, TableDiff
+from util_bbdd.comparar.models import IndexDiff, SchemaDiff, TableDiff
 from util_bbdd.comparar.reporters import SqlDiffReporter
 
 if TYPE_CHECKING:
@@ -89,3 +89,43 @@ def test_without_inspector_order_is_unchanged(tmp_path: Path) -> None:
 
     script = out.read_text(encoding="utf-8")
     assert script.index("TABLA NUEVA: b") < script.index("TABLA NUEVA: a")
+
+
+def test_foreign_keys_of_new_tables_go_after_the_changes_to_existing_ones(tmp_path: Path) -> None:
+    """La FK puede apuntar a una columna o a un índice único que crea el mismo script (11.2.0)."""
+    engine = create_engine("sqlite://")
+    with engine.begin() as conn:
+        conn.execute(text("CREATE TABLE p (id INTEGER PRIMARY KEY, cod INTEGER)"))
+        conn.execute(text("CREATE TABLE h (id INTEGER PRIMARY KEY, cod INTEGER REFERENCES p(cod))"))
+    index = IndexDiff("ux_cod", "p", "added", source_columns="cod", source_unique=True)
+    diff = SchemaDiff("a", "b", table_diffs=(TableDiff("h", "added"), TableDiff("p", "modified", index_diffs=(index,))))
+
+    SqlDiffReporter(dialect="postgresql", source_inspector=inspect(engine)).render(diff, tmp_path / "diff.sql")
+
+    script = (tmp_path / "diff.sql").read_text(encoding="utf-8")
+    assert script.index("CREATE TABLE") < script.index("CREATE UNIQUE INDEX") < script.index("FOREIGN KEY")
+    assert script.count("FOREIGN KEY") == 1
+
+
+@pytest.mark.parametrize(
+    ("dialect", "constraint", "expected"),
+    [
+        ("oracle", True, "UNIQUE ("),
+        ("oracle", False, "CREATE UNIQUE INDEX"),
+        ("postgresql", True, "CREATE UNIQUE INDEX"),
+    ],
+)
+def test_a_unique_constraint_is_a_constraint_in_oracle(
+    dialect: str, constraint: bool, expected: str, tmp_path: Path
+) -> None:
+    """Oracle no admite una FK hacia un índice único: ORA-02270 (11.2.0)."""
+    index = IndexDiff(
+        "ux_cod", "p", "added", source_columns="cod", source_unique=True, source_constraint=constraint
+    )  # fmt: skip
+    diff = SchemaDiff("a", "b", table_diffs=(TableDiff("p", "modified", index_diffs=(index,)),))
+
+    SqlDiffReporter(dialect=dialect).render(diff, tmp_path / "diff.sql")
+
+    script = (tmp_path / "diff.sql").read_text(encoding="utf-8")
+    assert expected in script
+    assert ("ADD CONSTRAINT" in script) is (expected == "UNIQUE (")

@@ -147,7 +147,7 @@ try:
     loader.load("pedidos", readers)
 except ParallelLoadError as exc:
     print(exc.result.total_rows, "filas guardadas;", exc.__cause__)
-    # corrige las filas y, si usaste constraints_journal, reactívalas con restore_constraints(engine, ruta)
+    # corrige las filas y, si usaste constraints_journal, reactívalas con restore_constraints(engine, ruta) sobre la misma base
 ```
 
 Con una sola `BulkCrud`, el mismo efecto se obtiene con `bulk_session()` + `maintenance_scope("pedidos")`.

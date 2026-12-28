@@ -47,6 +47,7 @@ from ..metadata.model import ALL_KINDS, Kind, SchemaSnapshot
 from ..metadata.readiness_facts import CatalogReadinessFacts
 from ..metadata.source import AsyncCatalogSource
 from ..query import DatabaseQueries
+from ..query.registry import PARAMETER_PATTERN
 from ..results import CustomQueryResult, ResultNormalizer, RowOrNone
 from ._catalog_executor import AsyncManagerCatalogExecutor
 from ._catalog_facade import AsyncCatalogFacade
@@ -66,7 +67,6 @@ type _Opening = SharedOpening[asyncio.Lock]
 class AsyncDatabaseManager(AsyncCatalogFacade, DatabaseManagerSharedMixin):
     """Manager async-first para conexiones directas o con pool."""
 
-    _PARAMETER_PATTERN = r"\{(\w+)\}"
     _ERROR_EXECUTOR_NOT_INITIALIZED = "AsyncQueryExecutor no inicializado"
 
     #: Bucle de eventos y sus dos aperturas (ver ``_openings``).
@@ -669,7 +669,7 @@ class AsyncDatabaseManager(AsyncCatalogFacade, DatabaseManagerSharedMixin):
                 "queries": {},
             }
             for name, query in queries.items():
-                required_params: list[str] = list(set(re.findall(self._PARAMETER_PATTERN, query)))
+                required_params: list[str] = list(set(re.findall(PARAMETER_PATTERN, query)))
                 info["queries"][name] = {
                     "template": query,
                     "required_parameters": required_params,

@@ -110,7 +110,7 @@ def _literal(value: str) -> str:
 def _default(server: str, row: tuple[Any, ...]) -> str:
     """`` DEFAULT …`` (y ``ON UPDATE``) como lo escribe ``SHOW CREATE TABLE``."""
     column_type, default, extra = str(row[2]), row[4], str(row[5] or "")
-    on_update = re.search(r"on update (\S+)", extra, re.IGNORECASE)
+    on_update = re.search(r"on update ([^\s,]+)", extra, re.IGNORECASE)
     suffix = f" ON UPDATE {on_update.group(1)}" if on_update else ""
     if default is None:
         return suffix

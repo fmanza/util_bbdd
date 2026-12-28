@@ -3,7 +3,8 @@
 Se escribe todo en una carpeta temporal junto a la de salida (mismo volumen) y solo al terminar se publica. Si la
 generación se cancela o falla, la versión anterior queda intacta. Al regenerar en la misma carpeta se borran **solo**
 los ficheros que el ``manifest.json`` anterior lista y la nueva generación ya no produce (p. ej. el ``.md`` de una
-tabla eliminada); los ficheros ajenos (documentación propia del usuario junto a la generada) no se tocan nunca.
+tabla eliminada); los ficheros ajenos (documentación propia del usuario junto a la generada) no se tocan nunca. Si uno
+ajeno, o uno generado que el usuario ha editado, tiene el nombre de uno nuevo, se guarda antes en ``bak/`` (11.1.0).
 """
 
 from __future__ import annotations
@@ -26,6 +27,8 @@ from typing import Any
 from util_bbdd._core.exceptions import InvalidArgumentError
 
 MANIFEST_NAME = "manifest.json"
+#: Copias de los ficheros del usuario que se van a sobrescribir (11.1.0).
+BACKUP_DIR = "bak"
 MANIFEST_FORMAT = "util_bbdd.doc.markdown"
 #: 2 desde 5.4.0: añade ``pages`` (aditivo; un manifiesto 1 se sigue leyendo para limpiar huérfanos)
 MANIFEST_FORMAT_VERSION = 2
@@ -106,7 +109,7 @@ class StagedWriter:
     def write(self, relative: str, text: str) -> None:
         """Escribe ``text`` (UTF-8, saltos ``\\n``) en ``relative`` dentro del staging, sin salir de él."""
         target = self._target(relative)
-        data = text.encode("utf-8")
+        data = text.encode("utf-8", "replace")  # un sustituto UTF-16 suelto no se puede escribir en UTF-8
         target.write_bytes(data)
         self._hashes[Path(relative).as_posix()] = f"sha256:{hashlib.sha256(data).hexdigest()}"
 
@@ -159,7 +162,13 @@ class StagedWriter:
             (json.dumps(manifest, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode("utf-8")
         )
         self.output_dir.mkdir(parents=True, exist_ok=True)
-        self._remove_orphans(set(self._hashes) | set(keep))
+        previous = self._previous_files()
+        # Todas las copias antes de cambiar nada: si una falla, la carpeta queda como estaba
+        for relative in sorted(self._hashes):
+            self._back_up(relative, previous.get(relative))
+        if not self._previous_manifest():
+            self._back_up(MANIFEST_NAME, None)
+        self._remove_orphans(set(self._hashes) | set(keep), previous)
         for relative in sorted(self._hashes):
             self._move(relative)
         # El manifiesto, el último: si algo falla antes, el anterior sigue describiendo la carpeta
@@ -186,23 +195,47 @@ class StagedWriter:
 
     def _previous_files(self) -> dict[str, str]:
         """Ficheros (y su hash) que lista el manifiesto anterior, si existe y es de este formato; si no, ninguno."""
-        path = self.output_dir / MANIFEST_NAME
-        try:
-            previous = json.loads(path.read_text(encoding="utf-8"))
-        except OSError, ValueError:
-            return {}
-        if not isinstance(previous, dict) or previous.get("format") != MANIFEST_FORMAT:
-            return {}
-        files = previous.get("files")
+        files = self._previous_manifest().get("files")
         return {str(name): str(value) for name, value in files.items()} if isinstance(files, dict) else {}
 
-    def _remove_orphans(self, current: set[str]) -> None:
+    def _previous_manifest(self) -> dict[str, Any]:
+        try:
+            previous = json.loads((self.output_dir / MANIFEST_NAME).read_text(encoding="utf-8"))
+        except OSError, ValueError:
+            return {}
+        return previous if isinstance(previous, dict) and previous.get("format") == MANIFEST_FORMAT else {}
+
+    def _back_up(self, relative: str, generated_hash: str | None) -> None:
+        """Copia en ``bak/<ruta>.bak`` (``.bak2``, ``.bak3``…) el fichero que se va a sobrescribir si es del usuario.
+
+        Fuera de ``docs/``: Zensical publica cualquier fichero que haya dentro. Es del usuario si no lo generó la vez anterior o si ha cambiado desde entonces. No cuenta que solo cambien los saltos de
+        línea (los convierte ``git checkout`` en Windows) ni que ya sea igual que el nuevo.
+        """
+        target = self.output_dir / relative
+        if not target.is_file():
+            return
+        known = {generated_hash, self._hashes.get(relative)}
+        if _file_hash(target) in known or _file_hash(target, unix_newlines=True) in known:
+            return
+        number = 1
+        folder = (self.output_dir / BACKUP_DIR / relative).parent
+        while (backup := folder / f"{target.name}.bak{'' if number == 1 else number}").exists():
+            if backup.is_file() and _file_hash(backup) == _file_hash(target):
+                return  # ya guardado
+            number += 1
+        folder.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(target, backup)
+        self._logger.warning(
+            f"⚠️ {relative} no es el que se generó: se guarda en {backup.relative_to(self.output_dir).as_posix()} y se "
+            "sustituye"
+        )
+
+    def _remove_orphans(self, current: set[str], previous: dict[str, str]) -> None:
         """Borra lo que generó la vez anterior y ya no se genera, solo si sigue intacto (mismo hash que entonces).
 
         Un fichero generado que el usuario ha modificado (p. ej. ``zensical.toml``) se conserva aunque deje de generarse.
         """
         root = self.output_dir.resolve()
-        previous = self._previous_files()
         for relative in sorted(set(previous) - current):
             target = (root / relative).resolve()
             if not target.is_relative_to(root) or target == root / MANIFEST_NAME:
@@ -240,7 +273,9 @@ class StagedWriter:
                 time.sleep(_REPLACE_PAUSE_SECONDS)
 
 
-def _file_hash(path: Path) -> str:
+def _file_hash(path: Path, *, unix_newlines: bool = False) -> str:
+    if unix_newlines:
+        return f"sha256:{hashlib.sha256(path.read_bytes().replace(b'\r\n', b'\n')).hexdigest()}"
     digest = hashlib.sha256()
     with path.open("rb") as handle:
         for block in iter(lambda: handle.read(1 << 20), b""):
@@ -257,7 +292,7 @@ class TextStream:
         self._on_close = on_close
 
     def write(self, text: str) -> None:
-        data = text.encode("utf-8")
+        data = text.encode("utf-8", "replace")  # un sustituto UTF-16 suelto no se puede escribir en UTF-8
         self._digest.update(data)
         self._handle.write(data)
 

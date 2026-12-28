@@ -40,6 +40,7 @@ from util_bbdd._core.exceptions import InvalidArgumentError
 
 from .._compat.default_normalizer import is_quoted_literal
 from .._compat.identifier_rules import MAX_ORACLE_IDENTIFIER_LENGTH, truncate_identifier
+from .._compat.source_types import source_base_type
 from ..ir.models import CanonicalColumn, CanonicalFK, CanonicalRoutine, CanonicalTable, CanonicalView, MigrationWarning
 from ._check import check_in
 from ._comment_limits import ORACLE_COMMENT, fit_comment
@@ -83,6 +84,54 @@ _MARIADB_TO_ORA_DEFAULTS: dict[str, str] = {
 _PLSQL_BLOCK_RE: re.Pattern[str] = re.compile(
     r"^\s*CREATE\s+(?:OR\s+REPLACE\s+)?(?:TRIGGER|PROCEDURE|FUNCTION|PACKAGE|TYPE)\b", re.IGNORECASE
 )
+
+
+#: Textos de Oracle: una fecha se guarda en ellos con el formato de la sesión que inserta.
+_ORACLE_TEXT = ("VARCHAR2", "NVARCHAR2", "CHAR", "NCHAR", "CLOB", "NCLOB")
+#: ``NOW(3)`` y ``CURRENT_TIMESTAMP(6)``: decimales de segundo pedidos en el origen.
+_NOW_DIGITS = re.compile(r"\(\s*(\d+)\s*\)$")
+
+
+def _moment_as_text(col: CanonicalColumn, default: str) -> str:
+    """``default`` de una columna de texto: la fecha y hora actuales, en formato ISO y no en el de la sesión (11.2.0)."""
+    if not col.target_type.strip().upper().startswith(_ORACLE_TEXT):
+        return default
+    if default == "TRUNC(SYSDATE)":
+        return "TO_CHAR(SYSDATE, 'YYYY-MM-DD')"
+    if default not in _NOW_ORACLE:
+        return default
+    match = _NOW_DIGITS.search((col.default or "").strip()) if default == "SYSTIMESTAMP" else None
+    digits = min(int(match[1]), 9) if match else 0
+    return f"TO_CHAR({default}, 'YYYY-MM-DD HH24:MI:SS{f'.FF{digits}' if digits else ''}')"
+
+
+#: ``CURTIME()`` de MySQL y MariaDB, con precisión o sin ella.
+_CURTIME = re.compile(r"CUR(?:RENT_)?TIME\s*\(\s*\d*\s*\)", re.IGNORECASE)
+
+
+def _time_of_day(col: CanonicalColumn, default: str) -> str:
+    """``default`` de una columna ``TIME`` del origen: si es la fecha y hora actuales, solo la hora (11.1.0).
+
+    Oracle no tiene tipo de hora. En el texto (``VARCHAR2``), ``DEFAULT SYSDATE`` guardaba la fecha con el formato de la
+    sesión, y en un ``INTERVAL`` no se podía crear la tabla. Con las fracciones del origen, hasta 6: las que caben.
+    """
+    source = source_base_type(col.source_type)
+    if not source.startswith("TIME") or source.startswith("TIMESTAMP"):
+        return default
+    if _CURTIME.fullmatch((col.default or "").strip()):
+        default = "SYSTIMESTAMP"
+    if default not in _NOW_ORACLE:
+        return default
+    now = "SYSTIMESTAMP" if default == "SYSDATE" else default
+    target = col.target_type.strip().upper()
+    if target.startswith("INTERVAL"):
+        return f"CAST({now} AS TIMESTAMP) - TRUNC({now})"
+    if not target.startswith("VARCHAR2"):
+        return default
+    digits = 6 if col.fractional_precision is None else min(col.fractional_precision, 6)
+    fraction = f".FF{digits}" if digits else ""
+    zone = "TZH:TZM" if source == "TIME WITH TIME ZONE" else ""
+    return f"TO_CHAR({now}, 'HH24:MI:SS{fraction}{zone}')"
 
 
 def _is_plsql_block(statement: str) -> bool:
@@ -322,6 +371,7 @@ class OracleDDLEmitter:
             default_val = self._default_sql(col.default, col.target_type)
             if col.source_type.strip().upper() == "DATE" and default_val in _NOW_ORACLE:
                 default_val = f"TRUNC({default_val})"  # el DATE de Oracle guarda también la hora (10.8.0)
+            default_val = _moment_as_text(col, _time_of_day(col, default_val))
             parts.append(f"DEFAULT {default_val}")
             fallback_warning = default_fallback_warning(
                 raw_value=col.default,

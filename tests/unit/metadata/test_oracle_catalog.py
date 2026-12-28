@@ -93,11 +93,14 @@ def test_parse_identity_and_virtual_columns() -> None:
 
 
 def test_constraints_are_grouped_by_name_in_column_order() -> None:
-    pk = ORA.parse(Kind.PRIMARY_KEYS, [("T", "PK_T", "A", 1), ("T", "PK_T", "B", 2)], "S")
+    pk = ORA.parse(Kind.PRIMARY_KEYS, [("T", "PK_T", c, i, "ENABLED", "VALIDATED") for i, c in enumerate("AB")], "S")
     assert [(p.name, p.columns) for p in pk] == [("PK_T", ("A", "B"))]
     fk = ORA.parse(
         Kind.FOREIGN_KEYS,
-        [("C", "FK", "A", "S", "P", "X", "CASCADE", 1), ("C", "FK", "B", "S", "P", "Y", "CASCADE", 2)],
+        [
+            ("C", "FK", "A", "S", "P", "X", "CASCADE", 1, "ENABLED", "VALIDATED"),
+            ("C", "FK", "B", "S", "P", "Y", "CASCADE", 2, "ENABLED", "VALIDATED"),
+        ],
         "S",
     )[0]
     assert (fk.columns, fk.ref_columns, fk.on_delete, fk.on_update) == (("A", "B"), ("X", "Y"), "CASCADE", "NO ACTION")
@@ -105,11 +108,22 @@ def test_constraints_are_grouped_by_name_in_column_order() -> None:
 
 def test_generated_not_null_checks_are_skipped() -> None:
     rows = [
-        ("T", "SYS_C001", '"ID" IS NOT NULL', "GENERATED NAME"),
-        ("T", "CK_POS", "amount > 0", "USER NAME"),
-        ("T", "SYS_C002", "amount < 100", "GENERATED NAME"),
+        ("T", "SYS_C001", '"ID" IS NOT NULL', "GENERATED NAME", "ENABLED", "VALIDATED"),
+        ("T", "CK_POS", "amount > 0", "USER NAME", "DISABLED", "NOT VALIDATED"),
+        ("T", "SYS_C002", "amount < 100", "GENERATED NAME", "ENABLED", "NOT VALIDATED"),
     ]
-    assert [c.name for c in ORA.parse(Kind.CHECKS, rows, "S")] == ["CK_POS", "SYS_C002"]
+    checks = ORA.parse(Kind.CHECKS, rows, "S")
+    assert [(c.name, c.disabled, c.validated) for c in checks] == [("CK_POS", True, False), ("SYS_C002", False, False)]
+
+
+def test_disabled_and_not_validated_keys_are_marked() -> None:
+    states = [("ENABLED", "VALIDATED"), ("DISABLED", "NOT VALIDATED"), ("ENABLED", "NOT VALIDATED")]
+    expected = [(False, True), (True, False), (False, False)]
+    fks = [(f"C{i}", "FK", "A", "S", "P", "X", None, 1, *state) for i, state in enumerate(states)]
+    assert [(k.disabled, k.validated) for k in ORA.parse(Kind.FOREIGN_KEYS, fks, "S")] == expected
+    pks = [(f"C{i}", "PK", "A", 1, *state) for i, state in enumerate(states)]
+    for kind in (Kind.PRIMARY_KEYS, Kind.UNIQUES):
+        assert [(k.disabled, k.validated) for k in ORA.parse(kind, pks, "S")] == expected
 
 
 def test_function_based_index_uses_the_expression() -> None:

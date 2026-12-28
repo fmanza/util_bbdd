@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from sqlalchemy.engine import Inspector
     from sqlalchemy.engine.interfaces import ReflectedForeignKeyConstraint
 
-    from ..metadata.model import CheckMeta, ColumnMeta, IndexMeta, SchemaSnapshot
+    from ..metadata.model import CheckMeta, ColumnMeta, ForeignKeyMeta, IndexMeta, SchemaSnapshot
     from ..metadata.reflection import TableMetadata
 
 #: Lo que se lee del catálogo además de lo que da el ``Inspector``; el nombre es el que muestra el aviso.
@@ -92,8 +92,17 @@ class Side:
         return by_any_case(self.details.indexes(table), lambda i: i.name)
 
     def all_indexes(self, table: str, reflected: Iterable[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
-        """Los índices del ``Inspector`` más los que omite: SQLAlchemy se salta los de expresión de SQLite."""
+        """Los índices del ``Inspector`` más los que omite: SQLAlchemy se salta los de expresión de SQLite.
+
+        En Oracle, además, marca los de una restricción ``UNIQUE``, que su ``Inspector`` no distingue (11.2.0).
+        """
         found = list(reflected)
+        if self.engine == "oracle" and self.details is not None and self.has(Kind.UNIQUES):
+            constraints = {unique.name.lower() for unique in self.details.uniques(table)}
+            found = [
+                {**i, "duplicates_constraint": i["name"]} if str(i.get("name") or "").lower() in constraints else i
+                for i in found
+            ]
         names = {str(i.get("name") or "").lower() for i in found}
         if self.engine == "sqlite" and self.details is not None and self.has(Kind.INDEXES):
             found += [
@@ -108,23 +117,29 @@ class Side:
         return self.details.checks(table) if self.details is not None and self.has(Kind.CHECKS) else ()
 
     def detail_kinds(self, kinds: Iterable[Kind], *, foreign_keys: bool) -> list[Kind]:
-        """``kinds`` y, en PostgreSQL, las claves foráneas (10.7.0).
+        """``kinds`` y lo que no da el ``Inspector`` del motor.
 
-        Su ``Inspector`` no dice de qué schema es la tabla referenciada si está en el ``search_path``.
+        En PostgreSQL, las claves foráneas: no dice de qué schema es la tabla referenciada si está en el ``search_path``
+        (10.7.0). En Oracle, las restricciones ``UNIQUE``: no dice qué índices son suyos (11.2.0).
         """
-        return [*kinds, *([Kind.FOREIGN_KEYS] if foreign_keys and self.engine == "postgresql" else [])]
+        extra = [Kind.FOREIGN_KEYS] if foreign_keys and self.engine == "postgresql" else []
+        return [*kinds, *extra, *([Kind.UNIQUES] if self.engine == "oracle" else [])]
 
     def with_schema(
         self, table: str, fks: Iterable[ReflectedForeignKeyConstraint]
     ) -> list[ReflectedForeignKeyConstraint]:
         """Las FKs de ``table`` con ``referred_schema`` solo si la tabla referenciada es de otro schema (10.7.0)."""
-        catalog: dict[str, str] = {}
+        catalog: dict[str, ForeignKeyMeta] = {}
         if self.details is not None and self.has(Kind.FOREIGN_KEYS):
-            catalog = {fk.name.lower(): fk.ref_schema for fk in self.details.foreign_keys(table)}
+            catalog = {fk.name: fk for fk in self.details.foreign_keys(table)}
         own = {(self.own_schema or "").lower(), self.also_own.lower()}
         result: list[ReflectedForeignKeyConstraint] = []
         for fk in fks:
-            referred = catalog.get((fk.get("name") or "").lower()) or fk.get("referred_schema")
+            meta = catalog.get(fk.get("name") or "")
+            if meta is not None and self.engine == "postgresql":
+                # SQLAlchemy lee las columnas del texto de la restricción y parte las que llevan una coma (11.2.0)
+                fk = {**fk, "constrained_columns": list(meta.columns), "referred_columns": list(meta.ref_columns)}
+            referred = (meta.ref_schema if meta is not None else "") or fk.get("referred_schema")
             result.append({**fk, "referred_schema": referred if referred and referred.lower() not in own else None})
         return result
 

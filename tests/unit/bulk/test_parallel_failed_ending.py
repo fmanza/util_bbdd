@@ -35,6 +35,11 @@ class _Sink:
         self.events.extend(events)
 
 
+@pytest.fixture(autouse=True)
+def _known_server(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(dialect_mod.facts, "server_identity", lambda _conn: ("srv", "ventas"))
+
+
 @pytest.fixture
 def engine(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Engine]:
     monkeypatch.setattr(parallel_planner, "SINGLE_WRITER_DIALECTS", frozenset())

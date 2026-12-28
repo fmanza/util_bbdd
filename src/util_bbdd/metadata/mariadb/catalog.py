@@ -122,8 +122,8 @@ _PARAMETERS_SQL = (
 
 # EXTRA de las columnas con ON UPDATE: "on update current_timestamp()" / "DEFAULT_GENERATED on update CURRENT_TIMESTAMP"
 # H6 FIX: Capturar funciones complejas (NOW(), CURRENT_TIMESTAMP()) sin truncar
-# Patrón: captura "on update <value>" donde value puede tener espacios (NOW() + INTERVAL 1 DAY)
-_ON_UPDATE = re.compile(r"\bon\s+update\s+(\S+(?:\s*\(\s*\d*\s*\))?)", re.IGNORECASE)
+# Patrón: captura "on update <value>" sin la coma con la que MariaDB separa el atributo siguiente (", INVISIBLE")
+_ON_UPDATE = re.compile(r"\bon\s+update\s+([^\s,]+(?:\s*\(\s*\d*\s*\))?)", re.IGNORECASE)
 
 # Atributos de EXTRA sin campo en ColumnMeta: un MODIFY COLUMN que no los repite los pierde (9.8.0)
 _EXTRA = re.compile(r"\bINVISIBLE\b|\bWITHOUT SYSTEM VERSIONING\b", re.IGNORECASE)
@@ -223,10 +223,10 @@ _MYSQL: dict[Kind, tuple[str, str | None, tuple[str, ...]]] = {
     Kind.CHECKS: (
         "SELECT CONSTRAINT_NAME, CONVERT(CHECK_CLAUSE USING utf8mb4) FROM information_schema.CHECK_CONSTRAINTS "
         "WHERE CONSTRAINT_SCHEMA = :schema ORDER BY CONSTRAINT_NAME",
-        None,
+        "TABLE_NAME",
         (
-            "SELECT TABLE_NAME, CONSTRAINT_NAME FROM information_schema.TABLE_CONSTRAINTS "
-            "WHERE CONSTRAINT_SCHEMA = :schema AND CONSTRAINT_TYPE = 'CHECK'",
+            "SELECT TABLE_NAME, CONSTRAINT_NAME, ENFORCED FROM information_schema.TABLE_CONSTRAINTS "
+            "WHERE CONSTRAINT_SCHEMA = :schema AND CONSTRAINT_TYPE = 'CHECK'{filter}",
         ),
     ),
     Kind.INDEXES: (
@@ -317,8 +317,6 @@ def quote_literal_default(default: str | None, data_type: str, extra: str) -> st
     if "DEFAULT_GENERATED" in extra.upper():
         return default
     if data_type.strip().upper() in _NUMERIC_DATA_TYPES:
-        return default
-    if len(default) >= 2 and default.startswith("'") and default.endswith("'"):
         return default
     return "'" + default.replace("'", "''") + "'"
 
@@ -474,7 +472,12 @@ class MariaDBCatalog(SchemaObjectsParser):
 
     @staticmethod
     def _parse_uniques(rows: Sequence[Sequence[Any]], schema: str) -> list[UniqueMeta]:
-        return [UniqueMeta(t, n, tuple(str(r[2]) for r in g)) for (t, n), g in _grouped(rows).items()]
+        # Un índice único con expresiones (MySQL) no es una restricción sobre columnas: sale en ``Kind.INDEXES``
+        return [
+            UniqueMeta(t, n, tuple(str(r[2]) for r in g))
+            for (t, n), g in _grouped(rows).items()
+            if all(r[2] is not None for r in g)
+        ]
 
     @staticmethod
     def _parse_checks(rows: Sequence[Sequence[Any]], schema: str) -> list[CheckMeta]:
@@ -620,8 +623,11 @@ class MySQLCatalog(MariaDBCatalog):
     def _parse_checks(rows: Sequence[Any], schema: str) -> list[CheckMeta]:
         checks, tables = rows
         table_of = {str(r[1]): str(r[0]) for r in tables}
+        disabled = {str(r[1]) for r in tables if str(_text(r[2])).upper() == "NO"}
         return [
-            CheckMeta(table_of[str(r[0])], str(r[0]), unescape_expression(str(_text(r[1]))))
+            CheckMeta(
+                table_of[str(r[0])], str(r[0]), unescape_expression(str(_text(r[1]))), disabled=str(r[0]) in disabled
+            )
             for r in checks
             if str(r[0]) in table_of
         ]

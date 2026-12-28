@@ -4,9 +4,9 @@
    "ddl": [
     "CREATE TABLE `zz_mt_types` (",
     "  `id` INT(11) NOT NULL AUTO_INCREMENT,",
-    "  `big` BIGINT(20) NOT NULL AUTO_INCREMENT,",
-    "  `ident` BIGINT(20) NOT NULL AUTO_INCREMENT,",
-    "  `idd` INT(11) NOT NULL AUTO_INCREMENT,",
+    "  `big` BIGINT NOT NULL,",
+    "  `ident` BIGINT NOT NULL,",
+    "  `idd` INT NOT NULL,",
     "  `sm` SMALLINT DEFAULT 0,",
     "  `i` INT NOT NULL DEFAULT 42,",
     "  `n` DECIMAL(38,10),",
@@ -111,6 +111,7 @@
     "-- AS $function$SELECT 1$function$;"
    ],
    "warnings": [
+    "AUTO_INCREMENT_LOST:zz_mt_types:None",
     "FK_DEFERRED:zz_mt_types:None",
     "INDEX_EXPRESSION_SKIPPED:zz_mt_types:None",
     "INDEX_PREDICATE_LOST:zz_mt_types:None",
@@ -149,9 +150,9 @@
    "ddl": [
     "CREATE TABLE `zz_mt_types` (",
     "  `id` INT NOT NULL AUTO_INCREMENT,",
-    "  `big` BIGINT NOT NULL AUTO_INCREMENT,",
-    "  `ident` BIGINT NOT NULL AUTO_INCREMENT,",
-    "  `idd` INT NOT NULL AUTO_INCREMENT,",
+    "  `big` BIGINT NOT NULL,",
+    "  `ident` BIGINT NOT NULL,",
+    "  `idd` INT NOT NULL,",
     "  `sm` SMALLINT DEFAULT 0,",
     "  `i` INT NOT NULL DEFAULT 42,",
     "  `n` DECIMAL(38,10),",
@@ -256,6 +257,7 @@
     "-- AS $function$SELECT 1$function$;"
    ],
    "warnings": [
+    "AUTO_INCREMENT_LOST:zz_mt_types:None",
     "FK_DEFERRED:zz_mt_types:None",
     "INDEX_EXPRESSION_SKIPPED:zz_mt_types:None",
     "INDEX_PREDICATE_LOST:zz_mt_types:None",
@@ -469,9 +471,9 @@
    "ddl": [
     "CREATE TABLE [zz_mt_types] (",
     "    [id] INT IDENTITY(1,1) NOT NULL,",
-    "    [big] BIGINT IDENTITY(1,1) NOT NULL,",
-    "    [ident] BIGINT IDENTITY(1,1) NOT NULL,",
-    "    [idd] INT IDENTITY(1,1) NOT NULL,",
+    "    [big] BIGINT NOT NULL,",
+    "    [ident] BIGINT NOT NULL,",
+    "    [idd] INT NOT NULL,",
     "    [sm] SMALLINT NULL DEFAULT 0,",
     "    [i] INT NOT NULL DEFAULT 42,",
     "    [n] NUMERIC(38,10) NULL,",
@@ -583,6 +585,7 @@
     "-- AS $function$SELECT 1$function$;"
    ],
    "warnings": [
+    "AUTO_INCREMENT_LOST:zz_mt_types:None",
     "FK_DEFERRED:zz_mt_types:None",
     "INDEX_EXPRESSION_SKIPPED:zz_mt_types:None",
     "INDEX_PREDICATE_TRANSLATED:zz_mt_types:None",
@@ -776,6 +779,7 @@
       "columns": [
        "tid"
       ],
+      "disabled": false,
       "is_external": false,
       "name": "fk_mt_child",
       "on_delete": "SET NULL",
@@ -786,7 +790,8 @@
        "id"
       ],
       "ref_schema": "zz_util_bbdd_mt",
-      "ref_table": "zz_mt_types"
+      "ref_table": "zz_mt_types",
+      "validated": true
      }
     ],
     "indexes": [],
@@ -796,6 +801,8 @@
      "a",
      "b"
     ],
+    "primary_key_disabled": false,
+    "primary_key_validated": true,
     "schema": "zz_util_bbdd_mt",
     "warnings": []
    },
@@ -897,6 +904,7 @@
        "b",
        "a"
       ],
+      "disabled": false,
       "is_external": false,
       "name": "fk_mt_grand",
       "on_delete": "NO ACTION",
@@ -908,7 +916,8 @@
        "a"
       ],
       "ref_schema": "zz_util_bbdd_mt",
-      "ref_table": "zz_mt_child"
+      "ref_table": "zz_mt_child",
+      "validated": true
      }
     ],
     "indexes": [],
@@ -917,6 +926,8 @@
     "primary_key": [
      "id"
     ],
+    "primary_key_disabled": false,
+    "primary_key_validated": true,
     "schema": "zz_util_bbdd_mt",
     "warnings": []
    },
@@ -2061,6 +2072,7 @@
       "columns": [
        "ext_id"
       ],
+      "disabled": false,
       "is_external": true,
       "name": "fk_mt_ext",
       "on_delete": "NO ACTION",
@@ -2071,7 +2083,8 @@
        "id"
       ],
       "ref_schema": "zz_util_bbdd_mt_ext",
-      "ref_table": "zz_mt_ext"
+      "ref_table": "zz_mt_ext",
+      "validated": true
      }
     ],
     "indexes": [
@@ -2091,7 +2104,8 @@
       "predicate": null,
       "prefix_lengths": [],
       "skipped": false,
-      "unique": false
+      "unique": false,
+      "validated": true
      },
      {
       "columns": [
@@ -2105,7 +2119,8 @@
       "predicate": "b",
       "prefix_lengths": [],
       "skipped": false,
-      "unique": false
+      "unique": false,
+      "validated": true
      },
      {
       "columns": [
@@ -2119,7 +2134,8 @@
       "predicate": null,
       "prefix_lengths": [],
       "skipped": false,
-      "unique": true
+      "unique": true,
+      "validated": true
      }
     ],
     "name": "zz_mt_types",
@@ -2127,6 +2143,8 @@
     "primary_key": [
      "id"
     ],
+    "primary_key_disabled": false,
+    "primary_key_validated": true,
     "schema": "zz_util_bbdd_mt",
     "warnings": [
      {

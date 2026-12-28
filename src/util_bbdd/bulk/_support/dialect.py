@@ -104,8 +104,10 @@ def integrity_restore_sql(
     ]
 
 
-def pending_constraints_sql(conn: Any, dialect: Dialect, table: Table, states: Sequence[tuple[str, str]]) -> list[str]:
-    """SQL Server: una sentencia por cada constraint que sigue desactivada y no lo estaba en ``states`` (10.8.0).
+def pending_constraints(
+    conn: Any, dialect: Dialect, table: Table, states: Sequence[tuple[str, str]]
+) -> list[tuple[str, str]]:
+    """SQL Server: ``(nombre, sentencia que la activa)`` de cada constraint que sigue desactivada y no lo estaba en ``states`` (10.8.0).
 
     Para cuando falla la sentencia de :func:`integrity_restore_sql`, que activa varias: una sola con filas que la
     incumplen las dejaba todas desactivadas.
@@ -114,8 +116,11 @@ def pending_constraints_sql(conn: Any, dialect: Dialect, table: Table, states: S
     prep = dialect.identifier_preparer
     quoted: str = prep.format_table(table)
     return [
-        f"ALTER TABLE {quoted} WITH {'NOCHECK' if before.get(name) == 'N' else 'CHECK'} "
-        f"CHECK CONSTRAINT {prep.quote_identifier(name)}"
+        (
+            name,
+            f"ALTER TABLE {quoted} WITH {'NOCHECK' if before.get(name) == 'N' else 'CHECK'} "
+            f"CHECK CONSTRAINT {prep.quote_identifier(name)}",
+        )
         for name, disabled, _untrusted in facts.constraint_states(conn, quoted)
         if disabled and before.get(name) != "D"
     ]
@@ -158,6 +163,6 @@ __all__: list[str] = [
     "enable_table_integrity_sql",
     "integrity_restore_sql",
     "integrity_states",
-    "pending_constraints_sql",
+    "pending_constraints",
     "without_already_disabled",
 ]

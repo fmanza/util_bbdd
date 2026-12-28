@@ -149,6 +149,9 @@ class PrimaryKeyMeta:
     table: str
     name: str
     columns: tuple[str, ...]
+    #: Desactivada o sin validar en el origen, como en :class:`CheckMeta`. Solo Oracle lo permite (11.2.0).
+    disabled: bool = False
+    validated: bool = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -158,6 +161,9 @@ class UniqueMeta:
     table: str
     name: str
     columns: tuple[str, ...]
+    #: Como en :class:`PrimaryKeyMeta`: solo Oracle (11.2.0).
+    disabled: bool = False
+    validated: bool = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -167,6 +173,11 @@ class CheckMeta:
     table: str
     name: str
     expression: str
+    #: Desactivada en el origen: el motor no la comprueba. SQL Server, Oracle y MySQL (``NOT ENFORCED``) (11.2.0).
+    disabled: bool = False
+    #: ``False``: el motor no ha comprobado las filas que ya había. PostgreSQL (``NOT VALID``), SQL Server
+    #: (``WITH NOCHECK``) y Oracle (``NOVALIDATE``) (11.2.0).
+    validated: bool = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -181,6 +192,9 @@ class ForeignKeyMeta:
     ref_columns: tuple[str, ...]
     on_delete: str = "NO ACTION"
     on_update: str = "NO ACTION"
+    #: Como en :class:`CheckMeta` (11.2.0).
+    disabled: bool = False
+    validated: bool = True
 
 
 @dataclass(frozen=True, slots=True)

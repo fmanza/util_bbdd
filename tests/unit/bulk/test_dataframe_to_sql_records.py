@@ -141,3 +141,13 @@ def test_frame_without_columns_gives_no_records() -> None:
 def test_column_slice_of_larger_frame_matches() -> None:
     df = pd.DataFrame(DTYPE_MATRIX).iloc[1:4]
     _assert_equivalent(df[["int64", "float64", "datetime_tz", "str"]])
+
+
+@pytest.mark.parametrize("values", [pd.Series([True, False]), pd.Series([True, False], dtype="boolean")])
+def test_booleans_to_a_one_character_text(values: pd.Series) -> None:
+    """BK-13 (11.1.0): la dtype ``bool`` llegaba como booleano (``'t'``/``'f'`` en PostgreSQL) y con nulos, ``'1'``/``'0'``."""
+    frame = pd.DataFrame({"v": values})
+
+    assert dataframe_to_sql_records(frame, targets={"v": "char1"}) == [{"v": "1"}, {"v": "0"}]
+    assert dataframe_to_sql_records(frame) == [{"v": True}, {"v": False}]
+    assert dataframe_to_sql_records(pd.DataFrame({"v": [1, 0]}), targets={"v": "char1"}) == [{"v": 1}, {"v": 0}]

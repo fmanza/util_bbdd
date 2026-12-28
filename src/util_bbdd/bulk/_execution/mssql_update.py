@@ -17,9 +17,10 @@ import math
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from sqlalchemy import Boolean, Date, Float, Table, Text, text
+from sqlalchemy import Boolean, Date, Float, Table, Text
 from sqlalchemy.dialects.mssql import DATETIME2
 
+from .._support.sql_quoting import text_with_params
 from .delete_strategies import MSSQLOpenJsonDeleteStrategy, _column_fits, _sql_type, _to_json
 from .mssql_datetime import LEGACY_SOURCE_TYPE, is_legacy_datetime, legacy_datetimes_as_driver, pk_match
 from .row_update import row_update_params, warn_colliding_keys
@@ -63,7 +64,7 @@ class MSSQLOpenJsonUpdateStrategy:
         if payload is None or not MSSQLOpenJsonDeleteStrategy._openjson_available(connection):
             connection.execute(stmt, row_update_params(self._table, self._pk_cols, records, connection.dialect))
             return
-        connection.execute(text(self._statement(connection.dialect)), {"j": payload})
+        connection.execute(text_with_params(self._statement(connection.dialect)), {"j": payload})
 
     def _payload(self, records: Sequence[Mapping[str, Any]]) -> str | None:
         """JSON del lote (un array por fila, columnas PK + a actualizar); ``None`` si alguna conversión no es exacta."""

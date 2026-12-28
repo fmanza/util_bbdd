@@ -37,6 +37,16 @@ class HtmlGenerator:
     """Clase para generar documentación en formato HTML."""
 
     DEFAULT_STORAGE_TITLE: str = "Inventario de almacenamiento"
+    #: Carpetas de las páginas de detalle, relativas a la del sitio
+    _PAGE_FOLDERS: ClassVar[tuple[str, ...]] = (
+        "tables",
+        "views",
+        "routines",
+        "storage",
+        "schema",
+        "condiciones",
+        "info",
+    )
     #: ``entity_kind`` (clave lógica de las plantillas, en español) → clave del texto visible en ``doc_html``.
     _ENTITY_LABEL_KEYS: ClassVar[dict[str, str]] = {
         "tabla": "kind.tabla",
@@ -71,6 +81,9 @@ class HtmlGenerator:
         self.template_file: Path = template_file if template_file is not None else self.default_template_file
         self._collections = CollectionPages(database, self.headers, self._text)
         self._diagrams = DiagramTabs(self._text)
+        self._written: set[Path] = set()
+        #: Páginas y diagramas que ya estaban en la carpeta y esta generación no ha escrito
+        self.stale_files: tuple[Path, ...] = ()
         self._payloads = EntityPayloads(self.headers, self._text, self._diagrams)
         # Nombres de antes de separar estos métodos en ``html/`` (9.9.2)
         self._render_collection_pages = self._collections.render_collection_pages
@@ -153,6 +166,8 @@ class HtmlGenerator:
 
         generated_at: str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
+        self._written.clear()
+        self._diagrams.written.clear()
         self._prepare_output_directories(output_target, resolved)
 
         storage_report: dict[str, Any] = (
@@ -255,6 +270,17 @@ class HtmlGenerator:
             engine_conditions_entries,
             schema_entries,
         )
+        self.stale_files = self._find_stale_files(output_target)
+
+    def _find_stale_files(self, output_dir: Path) -> tuple[Path, ...]:
+        """Ficheros con nombre de página o de diagrama de la librería que no ha escrito esta generación.
+
+        No se borran: el HTML no lleva un registro de lo que se generó, así que pueden ser del usuario.
+        """
+        written = self._written | self._diagrams.written
+        found = [page for folder in self._PAGE_FOLDERS for page in (output_dir / folder).glob("*.html")]
+        found += (output_dir / "graphs").glob("graphviz_ext_*.svg")
+        return tuple(sorted(file for file in found if file not in written))
 
     def _resolve_print_config(
         self, print_config: dict[str, Any] | None, data_provider: DocumentationManagerPort, output_target: Path
@@ -810,7 +836,7 @@ class HtmlGenerator:
         )
 
         index_file: Path = Path(output_dir) / "index.html"
-        index_file.write_text(rendered_index, encoding="utf-8")
+        index_file.write_text(rendered_index, encoding="utf-8", errors="replace")
         self.logger.info(f"✅ Índice HTML generado: {index_file}")
 
     def _build_inventory_summary(
@@ -915,7 +941,8 @@ class HtmlGenerator:
             storage=storage_report or {},
         )
         output_file.parent.mkdir(parents=True, exist_ok=True)
-        output_file.write_text(rendered, encoding="utf-8")
+        output_file.write_text(rendered, encoding="utf-8", errors="replace")
+        self._written.add(output_file)
 
     def _get_storage_report(self, data_provider: DocumentationManagerPort) -> dict[str, Any]:
         """Obtiene reporte de almacenamiento para incluirlo en páginas HTML."""

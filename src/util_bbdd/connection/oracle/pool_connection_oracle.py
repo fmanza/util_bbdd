@@ -88,7 +88,7 @@ class PoolConnection(SyncPoolCloseMixin):
         self.max_overflow: int = pool_config.max_overflow
         #: Segundos de espera de una conexión con el pool agotado (``wait_timeout`` de ``POOL_GETMODE_TIMEDWAIT``).
         self.pool_timeout: int = pool_config.pool_timeout
-        self.max_lifetime: int = pool_config.pool_recycle
+        self.max_lifetime: int = pool_config.max_lifetime_session
         self.conn_params: dict[str, Any] = pool_config.to_driver_kwargs()
         self.__create_pool()
 

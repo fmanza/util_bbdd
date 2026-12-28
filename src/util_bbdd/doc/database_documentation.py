@@ -255,16 +255,18 @@ class DatabaseDocumentation:
             html_generator_cls=HtmlGenerator,
             translator=self._translator,
         )
-        outputs: dict[str, Path] = DocumentationOrchestrator(
+        orchestrator = DocumentationOrchestrator(
             session=session,
             planner=DocumentationOutputPlanner(session, renderer_registry),
             renderer_registry=renderer_registry,
             graph_generator_factory=partial(build_graph_generator_from_options, translator=self._translator),
-        ).generate_documents()
+        )
+        outputs: dict[str, Path] = orchestrator.generate_documents()
         return DocumentationResult(
             outputs=outputs,
             tables=len(state.tablas),
             views=len(state.vistas),
             routines=len(state.rutinas),
             frontier=tuple(state.frontera),
+            stale_files=tuple(orchestrator.stale_files),
         )

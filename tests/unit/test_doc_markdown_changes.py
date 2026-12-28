@@ -103,6 +103,32 @@ def test_changes_between_two_generations(sqlite_db: Path, tmp_path: Path) -> Non
     assert '  { "Cambios" = "changes.md" },' in (second / "zensical.toml").read_text(encoding="utf-8")
 
 
+def test_foreign_key_actions_and_primary_key_order_are_shown(tmp_path: Path) -> None:
+    db = tmp_path / "ventas.db"
+    tables = """
+    CREATE TABLE p (id INTEGER PRIMARY KEY);
+    CREATE TABLE h (id INTEGER PRIMARY KEY, p_id INTEGER, CONSTRAINT fk FOREIGN KEY (p_id) REFERENCES p(id){actions});
+    CREATE TABLE k (a INTEGER, b INTEGER, PRIMARY KEY ({order})) WITHOUT ROWID;
+    """
+    _alter(db, tables.format(actions=" ON DELETE CASCADE", order="a, b"))
+    first = _generate(db, tmp_path / "out", "v1")
+    _alter(db, "DROP TABLE h; DROP TABLE p; DROP TABLE k;" + tables.format(actions=" ON UPDATE SET NULL", order="b, a"))
+    second = _generate(db, tmp_path / "out", "v2", {"previous": str(first)})
+
+    diff = SchemaDiff.from_dict(json.loads((second / "docs/changes.json").read_text(encoding="utf-8")))
+    modified = {t.table_name: t for t in diff.table_diffs}
+    assert set(modified) == {"h", "k"}
+    (fk,) = modified["h"].fk_diffs
+    assert (fk.source_on_delete, fk.target_on_delete) == ("CASCADE", "")
+    assert (fk.source_on_update, fk.target_on_update) == ("", "SET NULL")
+    (key,) = modified["k"].constraint_diffs
+    assert (key.constraint_type, key.source_definition, key.target_definition) == ("PRIMARY KEY", "a, b", "b, a")
+
+    page = (second / "docs/changes.md").read_text(encoding="utf-8")
+    assert "`(p_id) → p(id) ON DELETE CASCADE` | `(p_id) → p(id) ON UPDATE SET NULL`" in page
+    assert "### Orden de la clave primaria" in page and "| `a, b` | `b, a` |" in page
+
+
 @pytest.mark.parametrize("target", ["root", "docs", "file"])
 def test_previous_accepts_folder_docs_or_file(sqlite_db: Path, tmp_path: Path, target: str) -> None:
     first = _generate(sqlite_db, tmp_path / "out", "v1")

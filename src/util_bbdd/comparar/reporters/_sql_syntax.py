@@ -13,6 +13,7 @@ from sqlalchemy.dialects import mssql, mysql, oracle, postgresql, sqlite as sqli
 from sqlalchemy.engine.default import DefaultDialect
 
 from util_bbdd._core.i18n import Translator
+from util_bbdd.comparar._column_list import split_columns
 from util_bbdd.comparar._columns import is_unread
 from util_bbdd.comparar._ddl import MYSQL_ENGINES
 
@@ -253,6 +254,10 @@ class SqlSyntax:
         """El script no crea ``table`` o, con ``column``, no crea o no cambia esa columna."""
         self._unread.setdefault(table.lower(), set()).add(column.lower())
 
+    def is_unread_table(self, table: str) -> bool:
+        """Si el script no crea ``table``."""
+        return "" in self._unread.get(table.lower(), ())
+
     def mentions_unread(self, table: str, text: str) -> bool:
         """Si ``text`` (columnas o expresión) nombra una columna de ``table`` cuyo cambio ha quedado comentado."""
         names = self._unread.get(table.lower(), set()) - {""}
@@ -395,15 +400,8 @@ class SqlSyntax:
         return ".".join(self.quote(name) for name in (schema, table) if name)
 
     def quote_columns(self, joined: str) -> str:
-        """Cita cada columna de una lista de nombres separados por comas.
-
-        ``IndexDiff``/``ForeignKeyDiff`` almacenan sus columnas unidas con ``,`` (el
-        comparador real no añade espacio, pero se admite por robustez); se citan
-        individualmente y se reúnen con ``", "`` para el SQL generado.
-        """
-        if not joined:
-            return joined
-        return ", ".join(self.quote(col.strip()) for col in joined.split(","))
+        """Cita cada columna de la lista de un ``IndexDiff`` o ``ForeignKeyDiff`` y las une con ``", "``."""
+        return ", ".join(self.quote(column) for column in split_columns(joined))
 
     def routine_statement(self, definition: str) -> list[str]:
         """La rutina con el separador que necesita el cliente del motor: su cuerpo contiene ``;`` (C-14)."""

@@ -48,7 +48,7 @@ class TestOracleValidatorSchemaFormat:
             assert is_valid is True, f"Failed for schema: {schema}"
 
     def test_schema_too_long(self):
-        """Falla si schema excede 30 caracteres"""
+        """Falla si schema excede 128 caracteres"""
         validator = OracleValidator()
         query_def = QueryDefinition(
             name="query",
@@ -57,12 +57,12 @@ class TestOracleValidatorSchemaFormat:
             required_params=["schema"],
         )
 
-        long_schema = "A" * 31  # Mayor a 30 caracteres
+        long_schema = "A" * 129
         is_valid, _ = validator.validate_parameters(query_def, {"schema": long_schema})
         assert is_valid is False
 
-    def test_schema_30_chars_exactly(self):
-        """Acepta schema de exactamente 30 caracteres"""
+    def test_schema_128_chars_exactly(self):
+        """Acepta schema de exactamente 128 caracteres"""
         validator = OracleValidator()
         query_def = QueryDefinition(
             name="query",
@@ -71,8 +71,8 @@ class TestOracleValidatorSchemaFormat:
             required_params=["schema"],
         )
 
-        schema_30 = "A" * 30
-        is_valid, _ = validator.validate_parameters(query_def, {"schema": schema_30})
+        schema_128 = "A" * 128
+        is_valid, _ = validator.validate_parameters(query_def, {"schema": schema_128})
         assert is_valid is True
 
     def test_schema_invalid_characters(self):

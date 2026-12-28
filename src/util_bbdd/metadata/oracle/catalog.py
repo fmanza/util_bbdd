@@ -83,7 +83,8 @@ _SQL: dict[Kind, tuple[str, str | None]] = {
         "c.table_name",
     ),
     Kind.PRIMARY_KEYS: (
-        "SELECT con.table_name, con.constraint_name, cc.column_name, cc.position FROM all_constraints con "
+        "SELECT con.table_name, con.constraint_name, cc.column_name, cc.position, con.status, con.validated "
+        "FROM all_constraints con "
         "JOIN all_cons_columns cc ON cc.owner = con.owner AND cc.constraint_name = con.constraint_name "
         "AND cc.table_name = con.table_name "
         "WHERE con.owner = :schema AND con.constraint_type = 'P' AND con.table_name NOT LIKE 'BIN$%'{filter} "
@@ -91,7 +92,8 @@ _SQL: dict[Kind, tuple[str, str | None]] = {
         _CON_TABLE_NAME,
     ),
     Kind.UNIQUES: (
-        "SELECT con.table_name, con.constraint_name, cc.column_name, cc.position FROM all_constraints con "
+        "SELECT con.table_name, con.constraint_name, cc.column_name, cc.position, con.status, con.validated "
+        "FROM all_constraints con "
         "JOIN all_cons_columns cc ON cc.owner = con.owner AND cc.constraint_name = con.constraint_name "
         "AND cc.table_name = con.table_name "
         "WHERE con.owner = :schema AND con.constraint_type = 'U' AND con.table_name NOT LIKE 'BIN$%'{filter} "
@@ -99,14 +101,15 @@ _SQL: dict[Kind, tuple[str, str | None]] = {
         _CON_TABLE_NAME,
     ),
     Kind.CHECKS: (
-        "SELECT con.table_name, con.constraint_name, con.search_condition, con.generated FROM all_constraints con "
+        "SELECT con.table_name, con.constraint_name, con.search_condition, con.generated, con.status, "
+        "con.validated FROM all_constraints con "
         "WHERE con.owner = :schema AND con.constraint_type = 'C' AND con.table_name NOT LIKE 'BIN$%'{filter} "
         "ORDER BY con.table_name, con.constraint_name",
         _CON_TABLE_NAME,
     ),
     Kind.FOREIGN_KEYS: (
         "SELECT con.table_name, con.constraint_name, cc.column_name, rcon.owner, rcon.table_name, rcc.column_name, "
-        "con.delete_rule, cc.position "
+        "con.delete_rule, cc.position, con.status, con.validated "
         "FROM all_constraints con "
         "JOIN all_cons_columns cc ON cc.owner = con.owner AND cc.constraint_name = con.constraint_name "
         # LEFT: una FK hacia una tabla que el usuario no ve también sale, para poder avisar (10.8.0)
@@ -251,6 +254,11 @@ def _next_ordinal(columns: Sequence[ColumnMeta], table: str) -> int:
     return columns[-1].ordinal + 1 if columns and columns[-1].table == table else 1
 
 
+def _state(status: Any, validated: Any) -> tuple[bool, bool]:
+    """``(disabled, validated)`` de una restricción (``STATUS`` y ``VALIDATED`` de ``ALL_CONSTRAINTS``)."""
+    return str(status) == "DISABLED", str(validated) == "VALIDATED"
+
+
 class OracleCatalog(SchemaObjectsParser):
     """:class:`~util_bbdd.metadata.contracts.VersionedCatalogDialect` de Oracle (12c+; 11g con :class:`Oracle11Catalog`)."""
 
@@ -342,17 +350,23 @@ class OracleCatalog(SchemaObjectsParser):
 
     @staticmethod
     def _parse_primary_keys(rows: Sequence[Sequence[Any]], schema: str) -> list[PrimaryKeyMeta]:
-        return [PrimaryKeyMeta(t, n, tuple(str(r[2]) for r in g)) for (t, n), g in _grouped(rows).items()]
+        return [
+            PrimaryKeyMeta(t, n, tuple(str(r[2]) for r in g), *_state(g[0][4], g[0][5]))
+            for (t, n), g in _grouped(rows).items()
+        ]
 
     @staticmethod
     def _parse_uniques(rows: Sequence[Sequence[Any]], schema: str) -> list[UniqueMeta]:
-        return [UniqueMeta(t, n, tuple(str(r[2]) for r in g)) for (t, n), g in _grouped(rows).items()]
+        return [
+            UniqueMeta(t, n, tuple(str(r[2]) for r in g), *_state(g[0][4], g[0][5]))
+            for (t, n), g in _grouped(rows).items()
+        ]
 
     @staticmethod
     def _parse_checks(rows: Sequence[Sequence[Any]], schema: str) -> list[CheckMeta]:
         """Sin los ``NOT NULL`` que Oracle guarda como CHECK con nombre generado (ya están en ``nullable``)."""
         return [
-            CheckMeta(str(r[0]), str(r[1]), str(r[2]).strip())
+            CheckMeta(str(r[0]), str(r[1]), str(r[2]).strip(), *_state(r[4], r[5]))
             for r in rows
             if not (str(r[3]) == "GENERATED NAME" and _NOT_NULL_CHECK.match(str(r[2] or "")))
         ]
@@ -378,6 +392,8 @@ class OracleCatalog(SchemaObjectsParser):
                 ref_columns=tuple(str(r[5]) for r in g),
                 on_delete=str(g[0][6]) if g[0][6] else _NO_ACTION,
                 on_update=_NO_ACTION,  # Oracle no tiene ON UPDATE
+                disabled=_state(g[0][8], g[0][9])[0],
+                validated=_state(g[0][8], g[0][9])[1],
             )
             for (t, n), g in groups.items()
             if g[0][4] is not None

@@ -41,17 +41,20 @@ from .oracle.tables import (
     fetch_identity_generation_sql,
     fetch_identity_sequence_bound_sql,
     fetch_schema_fk_edges_sql as _oracle_fk_edges_sql,
+    fetch_unique_name_sql,
     fetch_unvalidated_constraints_sql,
 )
 from .postgresql.tables import (
     fetch_can_create_temp_tables_sql,
     fetch_can_disable_triggers_sql,
     fetch_constraint_exists_sql,
+    fetch_database_and_control_access_sql,
     fetch_fk_definition_sql,
     fetch_inbound_foreign_keys_sql as _pg_inbound_fks_sql,
     fetch_non_default_triggers_sql,
     fetch_schema_fk_edges_sql as _pg_fk_edges_sql,
     fetch_secondary_nonunique_indexes_sql as _pg_secondary_indexes_sql,
+    fetch_system_identifier_sql,
     fetch_unique_indexes_sql as _pg_unique_indexes_sql,
     fetch_unvalidated_foreign_keys_sql,
 )
@@ -61,7 +64,7 @@ from .sqlite.tables import (
     fetch_foreign_key_orphans_sql,
     fetch_foreign_keys_enabled_sql,
 )
-from .sqlserver.common import fetch_compatibility_level_sql
+from .sqlserver.common import fetch_compatibility_level_sql, fetch_server_and_database_sql
 from .sqlserver.indexes import (
     fetch_clustered_index_count_sql,
     fetch_inbound_foreign_keys_sql as _mssql_inbound_fks_sql,
@@ -248,6 +251,30 @@ def unvalidated_constraints(conn: Any, schema: str | None, table: str, dialect: 
     else:
         return []
     return [str(row[0]) for row in conn.execute(text(sql), params).all()]
+
+
+def server_identity(conn: Any) -> tuple[str | None, str | None]:
+    """``(servidor, base de datos)`` de la conexión, para saber si otra es la misma (11.1.0); ``None`` lo que no se sepa.
+
+    - PostgreSQL: el identificador del clúster (``pg_control_system()``), que conservan sus réplicas y las copias físicas,
+      y la base. ``None`` el servidor si el usuario no puede ejecutar la función (o antes de 9.6).
+    - SQL Server: ``ServerName`` (equipo e instancia) y la base.
+    - Oracle: ``DB_UNIQUE_NAME`` y, desde 12c, el contenedor.
+    - Resto: ``(None, None)``.
+    """
+    dialect: str = conn.dialect.name
+    if dialect == "postgresql":
+        database, readable = conn.execute(text(fetch_database_and_control_access_sql())).one()
+        server = conn.execute(text(fetch_system_identifier_sql())).scalar() if readable else None
+    elif dialect == "mssql":
+        server, database = conn.execute(text(fetch_server_and_database_sql())).one()
+    elif dialect == "oracle":
+        version = conn.dialect.server_version_info
+        # Antes de Oracle 12 no hay contenedores: pedir CON_NAME da ORA-02003
+        server, database = conn.execute(text(fetch_unique_name_sql(container=not version or version >= (12,)))).one()
+    else:
+        return None, None
+    return (None if server is None else str(server)), (None if database is None else str(database))
 
 
 def schema_fk_edges(conn: Any, schema: str | None, dialect: str | None = None) -> list[tuple[str, str, str]]:
@@ -674,6 +701,7 @@ __all__: list[str] = [
     "secondary_nonunique_indexes",
     "sequence_next_value",
     "serial_sequence",
+    "server_identity",
     "snapshot_isolation_enabled",
     "storage_engine",
     "storage_engines",

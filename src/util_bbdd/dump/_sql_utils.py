@@ -8,6 +8,6 @@ Re-exporta el quoting de identificadores de ``bulk`` (fuente única) para ``orch
 from __future__ import annotations
 
 from .._core.sanitize import sanitize_error_message as error_message
-from ..bulk._support.sql_quoting import quote_identifier, quote_table
+from ..bulk._support.sql_quoting import escape_colons, plain_text, quote_identifier, quote_table
 
-__all__: list[str] = ["error_message", "quote_identifier", "quote_table"]
+__all__: list[str] = ["error_message", "escape_colons", "plain_text", "quote_identifier", "quote_table"]

@@ -10,7 +10,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from sqlalchemy import Inspector, text
+from sqlalchemy import Inspector
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.sql import sqltypes
 
@@ -20,6 +20,7 @@ from .._core.exceptions import DumpError
 from ..bulk._support.key_values import base_type
 from ..metadata import facts
 from ..metadata.reflection import TableMetadata
+from ..metadata.visibility import sees_every_table
 from ._catalog import generated_target_columns
 from ._column_match import match_columns
 from ._constraints import _SUPPORTED_DIALECTS as _SUPPORTED_CONSTRAINT_DIALECTS
@@ -28,7 +29,7 @@ from ._fk_graph import FkEdges, outside_children, referred_tables
 from ._models import DumpConfig, DumpPlan, DumpPlanTable, DumpPlanWarning
 from ._read_plans import build_read_plans, source_raw_types
 from ._source_snapshot import snapshot_mode
-from ._sql_utils import quote_identifier, quote_table
+from ._sql_utils import plain_text, quote_identifier, quote_table
 from ._value_policies import is_unsupported, type_warnings
 
 
@@ -235,13 +236,13 @@ class PlanBuilder:
         return {table: plan.skip for table, plan in plans.items()}
 
     def _outside_children_warnings(self, analysis: _Analysis) -> list[DumpPlanWarning]:
-        """Avisos ``TRUNCATE_OUTSIDE_CHILDREN`` del plan (D-4, 9.6.0)."""
+        """Avisos ``TRUNCATE_OUTSIDE_CHILDREN`` (D-4, 9.6.0) y ``TRUNCATE_CHILDREN_UNKNOWN`` del plan."""
         if not self._cfg.truncate_target:
             return []
         source_of = {dst: src for src, dst in analysis.src_to_dst.items()}
         dialect = self._cfg.target_engine.dialect.name
         orphans = dialect in MYSQL_FAMILY or (dialect == "sqlite" and not self._target_enforces_fks())
-        return [
+        warnings = [
             DumpPlanWarning.from_catalog(
                 "TRUNCATE_OUTSIDE_CHILDREN",
                 "truncate_children_orphaned" if orphans else "truncate_children_blocked",
@@ -250,6 +251,15 @@ class PlanBuilder:
             )
             for table, children in outside_children(analysis.effective_dst_order, self._target_fk_edges).items()
         ]
+        # information_schema calla las tablas sin permiso, y con las FK desactivadas el servidor deja vaciar la referenciada.
+        # En los demás motores el vaciado falla (11.1.0)
+        if (
+            dialect in MYSQL_FAMILY
+            and analysis.effective_dst_order
+            and not sees_every_table(self._cfg.target_engine, self._cfg.target_schema)
+        ):
+            warnings.append(DumpPlanWarning.from_catalog("TRUNCATE_CHILDREN_UNKNOWN", "truncate_children_unknown"))
+        return warnings
 
     def _target_enforces_fks(self) -> bool:
         with self._cfg.target_engine.connect() as conn:
@@ -308,7 +318,7 @@ class PlanBuilder:
         sql = f"SELECT MAX({fn}({quoted})) FROM {quote_table(src_table, cfg.source_schema, cfg.source_engine)}"
         try:
             with cfg.source_engine.connect() as conn:
-                longest = conn.execute(text(sql)).scalar()
+                longest = conn.execute(plain_text(sql)).scalar()
         except SQLAlchemyError:
             return False
         return longest is None or int(longest) <= int(length)

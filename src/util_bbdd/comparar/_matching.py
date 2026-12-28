@@ -10,6 +10,8 @@ import re
 
 from typing import TYPE_CHECKING, Any
 
+from ._column_list import join_columns, split_columns
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sequence
 
@@ -79,7 +81,7 @@ def is_generated_index_name(index: IndexInfo, table: str, patterns: tuple[re.Pat
     """Si el nombre del índice lo generó el motor: uno de ``patterns`` o el que forma PostgreSQL."""
     if is_generated_name(index.name, patterns):
         return True
-    columns = [] if "expression" in index.features else index.columns.split(",")
+    columns = [] if "expression" in index.features else split_columns(index.columns)
     return is_table_name_pattern(index.name, table, columns, "key|idx")
 
 
@@ -131,9 +133,9 @@ def fk_key(fk: ReflectedForeignKeyConstraint) -> str:
     name = fk.get("name")
     if name:
         return str(name)
-    cols = ",".join(fk.get("constrained_columns") or [])
+    cols = join_columns(fk.get("constrained_columns"))
     ref_table = fk.get("referred_table") or ""
-    ref_cols = ",".join(fk.get("referred_columns") or [])
+    ref_cols = join_columns(fk.get("referred_columns"))
     return f"__anon__{cols}__{ref_table}__{ref_cols}"
 
 
@@ -188,10 +190,3 @@ def pair_by_name[T](
             if t_name in target:
                 target_map[key] = target[t_name]
     return source_map, target_map, clashes
-
-
-def join_columns(column_names: Sequence[str | None] | None) -> str:
-    """Une nombres de columnas filtrando Nones (columnas de índices por expresión)."""
-    if not column_names:
-        return ""
-    return ",".join(c for c in column_names if c is not None)

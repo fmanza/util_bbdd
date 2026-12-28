@@ -17,13 +17,14 @@ import sys
 
 from pathlib import Path
 from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
 
 from util_bbdd.doc.database_documentation import DatabaseDocumentation
 from util_bbdd.doc.infrastructure.renderers.shared.print_config_manager import PrintConfigManager
 from util_bbdd.doc.infrastructure.runtime.output_runtime import DocumentationOutputRuntime
-from util_bbdd.exceptions import OperationCancelledError
+from util_bbdd.exceptions import DocumentationRenderError, OperationCancelledError
 from util_bbdd.managers import SyncDatabaseManager
 from util_bbdd.progress import CancellationToken, ProgressEvent
 
@@ -227,6 +228,62 @@ def test_modified_orphan_is_kept(sqlite_db: Path, tmp_path: Path) -> None:
     assert (root / "zensical.toml").read_text(encoding="utf-8") == '[project]\nsite_name = "mío"\n'  # editado
     assert not (root / "docs" / "llms.txt").exists()  # intacto: se borra
     assert llms  # se había generado
+
+
+def test_user_files_are_backed_up_before_being_replaced(
+    sqlite_db: Path, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """11.1.0: lo ajeno y lo editado con el nombre de un fichero generado se sobrescribía sin copia ni aviso."""
+    root = tmp_path / "out" / "demo" / "MARKDOWN"
+    root.mkdir(parents=True)
+    (root / "README.md").write_text("# Mi README\n", encoding="utf-8")
+    (root / "manifest.json").write_text('{"de": "otro"}', encoding="utf-8")
+
+    _generate(sqlite_db, tmp_path / "out")
+
+    assert (root / "bak/README.md.bak").read_text(encoding="utf-8") == "# Mi README\n"
+    assert (root / "bak/manifest.json.bak").read_text(encoding="utf-8") == '{"de": "otro"}'
+    assert "README.md no es el que se generó" in caplog.text
+    assert (root / "README.md").read_text(encoding="utf-8") != "# Mi README\n"
+
+    # Editado dos veces: cada versión en su copia, fuera de docs/ (Zensical publica todo lo que hay dentro)
+    for text in ("# Uno\n", "# Dos\n", "# Dos\n"):
+        (root / "docs/index.md").write_text(text, encoding="utf-8")
+        _generate(sqlite_db, tmp_path / "out")
+    assert (root / "bak/docs/index.md.bak").read_text(encoding="utf-8") == "# Uno\n"
+    assert (root / "bak/docs/index.md.bak2").read_text(encoding="utf-8") == "# Dos\n"
+    assert not list((root / "docs").rglob("*.bak*"))
+    assert len(list((root / "bak").rglob("*.bak*"))) == 4
+
+
+def test_untouched_files_are_not_backed_up(sqlite_db: Path, tmp_path: Path) -> None:
+    """Ni al cambiar el esquema ni si solo cambian los saltos de línea (``git checkout`` en Windows)."""
+    root = _generate(sqlite_db, tmp_path / "out")
+    for path in root.rglob("*.md"):
+        path.write_bytes(path.read_bytes().replace(b"\n", b"\r\n"))
+    with sqlite3.connect(sqlite_db) as connection:
+        connection.executescript("CREATE TABLE nueva (id INTEGER PRIMARY KEY);")
+
+    _generate(sqlite_db, tmp_path / "out")
+
+    assert (root / "docs/tables/nueva.md").exists()
+    assert not (root / "bak").exists()
+
+
+def test_a_failed_backup_leaves_everything_as_it_was(
+    sqlite_db: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _generate(sqlite_db, tmp_path / "out")
+    (root / "README.md").write_text("# Mío\n", encoding="utf-8")
+    with sqlite3.connect(sqlite_db) as connection:
+        connection.executescript('DROP TABLE "Tabla <b>*rara*</b>";')
+    before = _tree(root)
+    monkeypatch.setattr("shutil.copy2", MagicMock(side_effect=OSError("disco lleno")))
+
+    with pytest.raises(DocumentationRenderError, match="disco lleno"):
+        _generate(sqlite_db, tmp_path / "out")
+
+    assert _tree(root) == before
 
 
 def test_cancel_keeps_previous_version(sqlite_db: Path, tmp_path: Path) -> None:

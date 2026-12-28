@@ -24,7 +24,7 @@ from sqlalchemy import text
 from sqlalchemy.engine import Connection, Engine
 
 from .._core.exceptions import MetadataError
-from ._paramstyle import ParamStyle, expand_lists, to_driver
+from ._paramstyle import ParamStyle, escape_quoted_names, expand_lists, to_driver
 from .catalog_registry import get_catalog_dialect
 from .contracts import AsyncCatalogExecutor, CatalogDialect, CatalogExecutor
 from .databases import ServerDatabase, build_databases, databases_sql
@@ -58,7 +58,7 @@ class SqlAlchemyCatalogExecutor:
             params: Valores de los marcadores; una lista o tupla se expande en ``IN (...)``.
         """
         expanded, flat = expand_lists(sql, params)
-        statement = text(expanded)
+        statement = text(escape_quoted_names(expanded))
         if isinstance(self.bind, Connection):
             return [tuple(row) for row in self.bind.execute(statement, flat).all()]
         with self.bind.connect() as conn:
@@ -148,8 +148,17 @@ class _SourceBase:
         return (self.source_id, schema, kind, tables)
 
     def _from_full(self, schema: str, kind: Kind, tables: frozenset[str]) -> tuple[Any, ...] | None:
+        """Lo que la caché del schema completo tiene de ``tables``; ``None`` si hay que preguntar al motor.
+
+        Si un nombre pedido solo difiere en mayúsculas de uno del catálogo, si es la misma tabla lo decide el servidor
+        (intercalación, ``lower_case_table_names``): la caché no puede decir que no tiene nada (11.2.0).
+        """
         full = self.cache.get(self._key(schema, kind, None))
         if full is None:
+            return None
+        names = {_table_of(item) for item in full}
+        missing = {name.casefold() for name in tables - names}
+        if missing and any(name.casefold() in missing for name in names):
             return None
         return tuple(item for item in full if _table_of(item) in tables)
 

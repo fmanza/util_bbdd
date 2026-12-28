@@ -331,6 +331,7 @@
    "columns": [
     "parent_id"
    ],
+   "disabled": false,
    "name": "fk_zz_gold_child_parent",
    "on_delete": "CASCADE",
    "on_update": "RESTRICT",
@@ -339,13 +340,15 @@
    ],
    "ref_schema": "zz_util_bbdd_gold",
    "ref_table": "zz_gold_parent",
-   "table": "zz_gold_child"
+   "table": "zz_gold_child",
+   "validated": true
   },
   {
    "columns": [
     "a",
     "b"
    ],
+   "disabled": false,
    "name": "fk_zz_gold_ref_composite",
    "on_delete": "RESTRICT",
    "on_update": "RESTRICT",
@@ -355,7 +358,8 @@
    ],
    "ref_schema": "zz_util_bbdd_gold",
    "ref_table": "zz_gold_composite",
-   "table": "zz_gold_ref_composite"
+   "table": "zz_gold_ref_composite",
+   "validated": true
   }
  ],
  "identity": [
@@ -513,37 +517,47 @@
    "columns": [
     "id"
    ],
+   "disabled": false,
    "name": "PRIMARY",
-   "table": "zz_gold_child"
+   "table": "zz_gold_child",
+   "validated": true
   },
   {
    "columns": [
     "a",
     "b"
    ],
+   "disabled": false,
    "name": "PRIMARY",
-   "table": "zz_gold_composite"
+   "table": "zz_gold_composite",
+   "validated": true
   },
   {
    "columns": [
     "id"
    ],
+   "disabled": false,
    "name": "PRIMARY",
-   "table": "zz_gold_identity"
+   "table": "zz_gold_identity",
+   "validated": true
   },
   {
    "columns": [
     "id"
    ],
+   "disabled": false,
    "name": "PRIMARY",
-   "table": "zz_gold_parent"
+   "table": "zz_gold_parent",
+   "validated": true
   },
   {
    "columns": [
     "id"
    ],
+   "disabled": false,
    "name": "PRIMARY",
-   "table": "zz_gold_ref_composite"
+   "table": "zz_gold_ref_composite",
+   "validated": true
   }
  ],
  "routine_parameters": [
@@ -624,8 +638,10 @@
    "columns": [
     "code"
    ],
+   "disabled": false,
    "name": "uk_zz_gold_parent_code",
-   "table": "zz_gold_parent"
+   "table": "zz_gold_parent",
+   "validated": true
   }
  ],
  "views": [

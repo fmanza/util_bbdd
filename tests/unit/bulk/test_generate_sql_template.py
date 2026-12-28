@@ -366,7 +366,12 @@ def test_direct_literal_processor_only_where_compiler_does_not_override(dialect:
         type(dialect.statement_compiler(dialect, None)).render_literal_value is not SQLCompiler.render_literal_value
     )
     assert overrides == (dialect.name in ("postgresql", "mysql", "mariadb"))
-    assert all((processor is None) == overrides for processor in template._processors)
+    number, string = template._processors
+    assert (number is None) == overrides
+    # Las columnas de texto llevan siempre función propia (11.2.0): escribe el texto como el compilador del dialecto.
+    assert string is not None
+    value = "a\\b'c"
+    assert string(value) == dialect.statement_compiler(dialect, None).render_literal_value(value, table.c.v.type)
 
 
 _HEX_LITERALS: dict[str, str] = {

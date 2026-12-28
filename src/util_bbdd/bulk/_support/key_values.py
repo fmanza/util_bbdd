@@ -199,6 +199,14 @@ def _as_text(value: Any, dialect: str, driver: str) -> Any:
     return None if "e" in text and dialect != "postgresql" else text
 
 
+def as_stored_text(value: Any, dialect: str, driver: str = "") -> Any:
+    """Un número hacia una columna de texto, como el texto que guardaría el motor; si no se sabe cuál, igual (11.2.0)."""
+    if isinstance(value, str) or not isinstance(value, (*_NUMBERS, np.bool_)):
+        return value
+    text = _as_text(value, dialect, driver)
+    return value if text is None else text
+
+
 def is_not_a_number(value: Any, column_type: Any, dialect: str) -> bool:
     """MySQL y MariaDB: texto que no es un número hacia una PK numérica (BK-16).
 
@@ -219,6 +227,7 @@ def reads_text_as_number(column_type: Any, dialect: str) -> bool:
 __all__: list[str] = [
     "base_type",
     "NUMBER",
+    "as_stored_text",
     "is_not_a_number",
     "is_text_key",
     "matching_floats",

@@ -25,7 +25,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from ..._core.sanitize import sanitize_error_message
 from ...metadata import facts
 from .._models import PKSyncResult
-from .sql_quoting import quote_identifier as _qi, quote_table as _qt
+from .sql_quoting import plain_text, quote_identifier as _qi, quote_table as _qt
 from .validation import is_identity_pk
 
 _SUPPORTED_DIALECTS = frozenset({"postgresql", "mssql", "mariadb", "mysql", "oracle"})
@@ -188,7 +188,7 @@ class PKSequenceSyncer:
         max_val = self._max_value(conn, col)
         if max_val is None:
             if self._allow_rewind:  # vuelve a su valor inicial
-                conn.execute(text(f"ALTER SEQUENCE {seq_name} RESTART"))
+                conn.execute(plain_text(f"ALTER SEQUENCE {seq_name} RESTART"))
                 conn.commit()
             return self._result(table, col, "no_rows")
         if self._allow_rewind or facts.sequence_next_value(conn, seq_name) <= max_val:
@@ -222,7 +222,7 @@ class PKSequenceSyncer:
             # DBCC CHECKIDENT requiere el nombre de tabla como literal de texto: se cita cada parte y se escapan las
             # comillas simples embebidas para no romper el literal ni permitir inyección.
             literal = quoted.replace("'", "''")
-            conn.execute(text(f"DBCC CHECKIDENT ('{literal}', RESEED, {reseed})"))
+            conn.execute(plain_text(f"DBCC CHECKIDENT ('{literal}', RESEED, {reseed})"))
             conn.commit()
         return self._result(table, col, "no_rows" if max_val is None else "synced", max_val)
 
@@ -234,7 +234,7 @@ class PKSequenceSyncer:
         next_val = 1 if max_val is None else max_val + 1
         if self._allow_rewind or (max_val is not None and facts.auto_increment_value(conn, quoted_table) < next_val):
             # DDL en InnoDB → commit implícito; el conn.commit() posterior es no-op
-            conn.execute(text(f"ALTER TABLE {quoted_table} AUTO_INCREMENT = {next_val}"))
+            conn.execute(plain_text(f"ALTER TABLE {quoted_table} AUTO_INCREMENT = {next_val}"))
             conn.commit()
         return self._result(table, col, status, max_val)
 
@@ -299,7 +299,7 @@ class PKSequenceSyncer:
         quoted_table = _qt(table.name, schema, self._engine)
         quoted_col = _qi(col.name, self._engine)
         conn.execute(
-            text(
+            plain_text(
                 f"ALTER TABLE {quoted_table} MODIFY ({quoted_col} GENERATED {generated} AS IDENTITY "
                 f"(START WITH {next_val}))"
             )

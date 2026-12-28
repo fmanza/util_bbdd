@@ -9,6 +9,7 @@ import pandas as pd
 import pytest
 
 from sqlalchemy import Column, Integer, MetaData, String, Table, create_engine, insert
+from sqlalchemy.dialects import postgresql
 from sqlalchemy.schema import Identity
 
 from util_bbdd.bulk._support.sql_helpers import (
@@ -137,6 +138,18 @@ def test_build_override_identity_text_stmt_contains_clause(sqlite_engine, always
     assert "OVERRIDING SYSTEM VALUE" in sql
     assert ":id" in sql
     assert ":name" in sql
+
+
+def test_build_override_identity_text_stmt_with_names_that_are_not_a_word() -> None:
+    """Los registros siguen yendo por el nombre de la columna; el SQL no puede llevar ``:mi col`` (11.2.0)."""
+    names = ["id", "mi col", "imp :eur", "p0"]
+    table = Table("t", MetaData(), *(Column(name, Integer) for name in names))
+    stmt = build_override_identity_text_stmt(table, names, postgresql.dialect())
+    compiled = stmt.compile(dialect=postgresql.dialect())
+
+    values = dict(zip(names, range(4), strict=True))
+    assert list(compiled.construct_params(values).values()) == [0, 1, 2, 3]
+    assert 'INSERT INTO t (id, "mi col", "imp :eur", p0) OVERRIDING SYSTEM VALUE VALUES (' in str(compiled)
 
 
 # ---------------------------------------------------------------------------

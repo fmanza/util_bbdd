@@ -510,6 +510,7 @@ DumpWarningCode = Literal[
     "TYPE_UNSUPPORTED_SOURCE",
     "ORACLE_EMPTY_STRING",
     "TRUNCATE_OUTSIDE_CHILDREN",
+    "TRUNCATE_CHILDREN_UNKNOWN",
     "CONSISTENT_READ_SERIALIZED",
     "CONSISTENT_READ_NON_TRANSACTIONAL",
 ]
@@ -535,6 +536,8 @@ DumpWarningCode = Literal[
 - ``TRUNCATE_OUTSIDE_CHILDREN`` (9.6.0): con ``truncate_target``, una tabla que se vacía tiene hijas por FK fuera del
   volcado. En MariaDB/MySQL (y SQLite) sus filas quedan huérfanas; en los demás motores el vaciado puede fallar y dejar la
   tabla en ``error``.
+- ``TRUNCATE_CHILDREN_UNKNOWN`` (11.1.0): con ``truncate_target`` en MariaDB/MySQL, el usuario no ve todas las tablas de la
+  base de destino, así que ``TRUNCATE_OUTSIDE_CHILDREN`` puede faltar. Las hijas de otras bases que no ve no se avisan.
 - ``CONSISTENT_READ_SERIALIZED`` (9.10.0): con ``read_consistency="snapshot"``, este motor lee las tablas de una en una:
   ``max_parallel_tables`` y ``parallel_pk_ranges`` no se aplican.
 - ``CONSISTENT_READ_NON_TRANSACTIONAL`` (9.10.0): la tabla no es InnoDB; queda fuera de la lectura consistente.
@@ -687,7 +690,8 @@ class DumpResult:
             Desde 4.4.0, primera línea saneada como ``TableDumpResult.error_msg``.
         constraints_journal: Ruta del diario de constraints si sigue en ``output_dir`` al terminar (4.4.0): alguna
             constraint no se pudo reactivar (SQL Server, PostgreSQL u Oracle). Reintentar con
-            ``restore_constraints(target_engine, ruta)`` tras corregir la causa. ``None`` si todo se reactivó o el
+            ``restore_constraints(target_engine, ruta)`` tras corregir la causa. También si PostgreSQL no dejó leer las FK
+            para validarlas (11.1.0). ``None`` si todo se reactivó o el
             destino no lleva diario.
         consistent_read: Cómo se leyó el origen con ``DumpConfig(read_consistency="snapshot")`` (9.10.0): ``"shared"``
             (varias conexiones con la misma foto) o ``"single"`` (una sola conexión). ``None`` con ``"off"``.

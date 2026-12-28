@@ -39,7 +39,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Literal
 
 import pandas as pd
 
-from sqlalchemy import Engine, Inspector, text
+from sqlalchemy import Engine, Inspector
 from sqlalchemy.exc import SQLAlchemyError
 
 from util_bbdd._core.batching import resolve_write_batch_size
@@ -123,7 +123,7 @@ from ._source_reader import (
     _rebatch,
 )
 from ._source_snapshot import DirectReads, SourceReads, check_available, open_reads
-from ._sql_utils import error_message, quote_identifier, quote_table
+from ._sql_utils import error_message, escape_colons, plain_text, quote_identifier, quote_table
 from .reporters import DumpReporter
 
 if TYPE_CHECKING:
@@ -348,8 +348,14 @@ class DumpOrchestrator:
         try:
             origin = location(cfg.source_engine, cfg.source_schema)
             target = location(cfg.target_engine, cfg.target_schema)
-        except (SQLAlchemyError, KeyError) as exc:  # KeyError: motor sin comprobación (p. ej. HSQLDB)
+        except KeyError as exc:  # motor sin comprobación (p. ej. HSQLDB)
             self.logger.debug("Sin comprobar si origen y destino son la misma tabla: %s", exc)
+            return
+        except SQLAlchemyError as exc:
+            self.logger.warning(
+                "No se pudo comprobar si origen y destino son la misma tabla; si lo son, vaciar el destino borra el origen: %s",
+                error_message(exc),
+            )
             return
         self._source_location = origin
         same = sorted(src for src, dst in src_to_dst.items() if origin.table_key(src) == target.table_key(dst))
@@ -1041,7 +1047,7 @@ class DumpOrchestrator:
         else:
             sample_sql = f"{sql} LIMIT {n}"
         try:
-            rows = conn.execute(text(sample_sql)).fetchall()
+            rows = conn.execute(plain_text(sample_sql)).fetchall()
         except SQLAlchemyError:
             self.logger.debug("%s: sin muestra para max_chunk_bytes; chunk_size=%d", src_table, cfg.chunk_size)
             if self._reads().mode is not None:
@@ -1076,7 +1082,8 @@ class DumpOrchestrator:
             return False
         obstacle = self._server_copy_obstacle(src_table)
         self._server_copy_status[src_table] = obstacle or "rejected_by_engine"  # hasta que la copia termine
-        if obstacle is not None:
+        source = self._source_location
+        if obstacle is not None or source is None:
             return False
         progress = self._reporter()
         progress.check("rows")
@@ -1089,9 +1096,7 @@ class DumpOrchestrator:
         rows = copy_table(
             cfg.target_engine,
             table,
-            self._source_location.qualified(src_table, cfg.source_engine)
-            if self._source_location is not None
-            else quote_table(src_table, cfg.source_schema, cfg.source_engine),
+            source.qualified(src_table, cfg.source_engine),
             [quote_identifier(src, cfg.source_engine) for src, _dst in pairs],
             [dst for _src, dst in pairs],
         )
@@ -1115,7 +1120,10 @@ class DumpOrchestrator:
         read_plan = self._read_plans.get(src_table)
         if read_plan is not None and read_plan.blocks_server_copy:
             return "value_conversion"
-        return None if self._same_server() else "different_server"
+        if not self._same_server():
+            return "different_server"
+        # Sin la ubicación del origen, su tabla se citaría sin base y el destino leería la suya (DP-15, 11.1.0)
+        return None if self._source_location is not None else "different_server"
 
     def _load_whole_table(
         self,
@@ -1214,7 +1222,7 @@ class DumpOrchestrator:
 
         try:
             with self._reads().connect() as conn:
-                row = conn.execute(text(f"SELECT MIN({pk_q}), MAX({pk_q}) FROM {table_quoted}")).one()
+                row = conn.execute(plain_text(f"SELECT MIN({pk_q}), MAX({pk_q}) FROM {table_quoted}")).one()
         except (SQLAlchemyError, ValueError) as exc:
             return [f"Error calculando rango PK: {error_message(exc)}"], 0
 
@@ -1248,7 +1256,8 @@ class DumpOrchestrator:
 
         def _make_reader(low: int, high: int, is_last: bool) -> Callable[[], Iterator[pd.DataFrame]]:
             op = "<=" if is_last else "<"
-            sql = f"SELECT {cols_quoted} FROM {table_quoted} WHERE {pk_q} >= :lo AND {pk_q} {op} :hi"
+            pk = escape_colons(pk_q)
+            sql = escape_colons(f"SELECT {cols_quoted} FROM {table_quoted}") + f" WHERE {pk} >= :lo AND {pk} {op} :hi"
 
             def _reader() -> Iterator[pd.DataFrame]:
                 with self._reads().connect() as conn:
@@ -1320,15 +1329,16 @@ class DumpOrchestrator:
 
         Tablas de un mismo nivel (sin dependencia FK mutua) se cargan concurrentemente
         (hasta ``workers`` a la vez), cada una con su propia ``BulkCrud`` (no thread-safe).
-        Las tablas en ciclos FK se cargan secuencialmente al final. Las columnas comunes y
+        Las tablas en ciclos FK, y las que dependen de ellas, se cargan secuencialmente al final. Las columnas comunes y
         la PK de rango se precomputan en serie (Inspector no thread-safe). Resultados
         ordenados por posición de carga.
         """
         cfg = self._cfg
         position_of: dict[str, int] = {t: i for i, t in enumerate(effective_src_order)}
 
-        noncycle = [t for t in effective_src_order if t not in cycle_set]
-        cycle_tables = [t for t in effective_src_order if t in cycle_set]
+        # Desde el primer ciclo, en serie y en orden: lo que sigue puede depender de él
+        first_cycle = next((i for i, t in enumerate(effective_src_order) if t in cycle_set), len(effective_src_order))
+        noncycle, serial_tables = effective_src_order[:first_cycle], effective_src_order[first_cycle:]
         levels = DumpOrchestrator._topological_levels(noncycle, self._src_insp, cfg.source_schema)
 
         results: list[TableDumpResult] = []
@@ -1349,27 +1359,42 @@ class DumpOrchestrator:
                     ): src_t
                     for src_t in level
                 }
+                interrupted: Exception | None = None
                 for future in as_completed(futures):
-                    result = future.result()
+                    try:
+                        result = future.result()
+                    except Exception as exc:  # las tablas del nivel que sí han terminado se notifican igual (11.2.0)
+                        interrupted = interrupted or exc
+                        continue
                     results.append(result)
                     self._table_finished(result)
                     self.logger.info(
                         "  (par) %s → %s (%d filas)", futures[future], result.status, result.target_rows_after
                     )
+            if interrupted is not None:
+                raise interrupted
 
-        # Ciclos FK: secuencial con una única crud
-        if cycle_tables:
+        # Ciclos FK y lo que depende de ellos: secuencial con una única crud
+        if serial_tables:
             cycle_crud = self._make_worker_crud()
-            for src_t in cycle_tables:
+            for src_t in serial_tables:
                 self._reporter().check("tables")
                 dst_t = src_to_dst[src_t]
                 common_cols, skipped_cols, col_name_map, pk_col = self._precompute_table_meta(src_t, dst_t)
                 result = self._process_table_with_columns(
-                    src_t, dst_t, position_of[src_t], True, cycle_crud, common_cols, skipped_cols, col_name_map, pk_col
+                    src_t,
+                    dst_t,
+                    position_of[src_t],
+                    src_t in cycle_set,
+                    cycle_crud,
+                    common_cols,
+                    skipped_cols,
+                    col_name_map,
+                    pk_col,
                 )
                 results.append(result)
                 self._table_finished(result)
-                self.logger.info("  (ciclo) %s → %s (%d filas)", src_t, result.status, result.target_rows_after)
+                self.logger.info("  (en serie) %s → %s (%d filas)", src_t, result.status, result.target_rows_after)
 
         results.sort(key=lambda r: r.load_order_position)
         return results
@@ -1718,7 +1743,7 @@ class DumpOrchestrator:
 
     @staticmethod
     def _count_on(conn: Any, quoted: str) -> int:
-        result = conn.execute(text(f"SELECT COUNT(*) FROM {quoted}"))
+        result = conn.execute(plain_text(f"SELECT COUNT(*) FROM {quoted}"))
         # SQLAlchemy 2.1: un text() sin columnas tipadas infiere un resultado sin tipo y mypy pide la anotación.
         val: Any = result.scalar_one()
         return int(val) if val is not None else 0
@@ -1730,12 +1755,6 @@ class DumpOrchestrator:
     _topological_levels = staticmethod(_fk_graph.topological_levels)
 
     _topological_sort = staticmethod(_fk_graph.topological_sort)
-
-    _find_cycle_components = staticmethod(_fk_graph.find_cycle_components)
-
-    _build_cycle_adj = staticmethod(_fk_graph.build_cycle_adj)
-
-    _bfs_component = staticmethod(_fk_graph.bfs_component)
 
     _file_size = staticmethod(_audit_summary.file_size)
 

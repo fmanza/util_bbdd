@@ -7,7 +7,7 @@ import logging
 from typing import Any
 
 from ..models import QueryDefinition
-from .base_validator import QueryParameterValidator
+from .base_validator import QueryParameterValidator, without_bind_values
 
 
 class PostgreSQLValidator(QueryParameterValidator):
@@ -46,6 +46,7 @@ class PostgreSQLValidator(QueryParameterValidator):
 
         # Validar contexto de esquema. Algunas plantillas usan "esquema".
         schema_specs = tuple((name, "Schema", None) for name in ("database", "schema", "esquema"))
+        params = without_bind_values(query_def.sql_template, params)
         identifier_check = self._check_optional_identifiers(params, (*schema_specs, *self._COMMON_IDENTIFIER_SPECS))
         if identifier_check is not None:
             return identifier_check

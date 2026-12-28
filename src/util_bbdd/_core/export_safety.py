@@ -5,7 +5,8 @@ Dos defensas, en un único punto para los informes de ``dump``, ``bulk`` (audito
 - **Caracteres de control**: openpyxl lanza ``IllegalCharacterError`` (no es ``ValueError`` ni ``OSError``) al asignar una
   cadena con caracteres de control (``\\x00``-``\\x08``, ``\\x0b``, ``\\x0c``, ``\\x0e``-``\\x1f``). Un mensaje de error del
   driver o un comentario del catálogo con uno de ellos abortaba el informe entero. Se eliminan al escribir. python-docx
-  falla igual (``ValueError: All strings must be XML compatible``): los mismos caracteres, porque XML 1.0 no los admite.
+  falla igual (``ValueError: All strings must be XML compatible``), porque XML 1.0 no los admite. Tampoco admite U+FFFE,
+  U+FFFF ni los sustitutos UTF-16 sueltos, que openpyxl no comprueba: el error salía al guardar el libro (11.2.0).
 - **Fórmulas** (H12, audit-code 2026-09-25): openpyxl toma por fórmula toda cadena que empieza por ``=``, así que un
   nombre o comentario del catálogo como ``=HYPERLINK(...)`` se ejecutaría al abrir el fichero. Los informes de la
   librería nunca contienen fórmulas propias: al guardar, toda celda de fórmula se guarda como texto.
@@ -21,20 +22,24 @@ Uso:
 
 from __future__ import annotations
 
+import re
+
 from collections.abc import Iterable
 from typing import Any, cast
 
 import pandas as pd
 
 from openpyxl import Workbook
-from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 from openpyxl.worksheet.worksheet import Worksheet
+
+#: Lo que XML 1.0 no admite: controles (openpyxl solo comprueba estos), sustitutos UTF-16 sueltos, U+FFFE y U+FFFF
+_NOT_XML: re.Pattern[str] = re.compile("[\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\ud800-\\udfff\\ufffe\\uffff]")
 
 
 def safe_value(value: Any) -> Any:
-    """Devuelve ``value`` sin caracteres de control si es una cadena; cualquier otro valor, sin cambios."""
+    """Devuelve ``value`` sin los caracteres que XML 1.0 no admite si es una cadena; cualquier otro valor, sin cambios."""
     if isinstance(value, str):
-        return ILLEGAL_CHARACTERS_RE.sub("", value)
+        return _NOT_XML.sub("", value)
     return value
 
 
@@ -42,8 +47,7 @@ def safe_text(value: object) -> str:
     """``str(value)`` sin los caracteres que XML 1.0 no admite (para python-docx). ``None`` pasa a ``""``."""
     if value is None:
         return ""
-    cleaned: str = ILLEGAL_CHARACTERS_RE.sub("", value if isinstance(value, str) else str(value))
-    return cleaned
+    return _NOT_XML.sub("", value if isinstance(value, str) else str(value))
 
 
 def safe_frame(dataframe: pd.DataFrame) -> pd.DataFrame:

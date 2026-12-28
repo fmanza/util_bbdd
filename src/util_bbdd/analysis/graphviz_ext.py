@@ -64,6 +64,9 @@ _MAX_GRAPHS_PER_DOT_PROCESS: int = 200
 # Tablas por tanda y proceso dot en generate_all_tables_graphs_ext: acota lo que esperan la cancelación y el progreso
 _TABLES_PER_CHUNK_PER_WORKER: int = 25
 
+# Sin ventana de consola en Windows (en los demás sistemas no existe el indicador)
+_NO_WINDOW: int = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
 # (formato, motor, fuente DOT): identifica un render; dos llamadas con la misma clave producen los mismos bytes
 _PipeKey = tuple[str, str, str]
 
@@ -89,6 +92,8 @@ class GraphvizRelationshipGraphExt(DatabaseRelationshipGraphBase):
     DEFAULT_TYPE_MAX_CHARS: int = 13
     CARDINALITY_LABEL_DISTANCE: str = "2.2"
     CARDINALITY_LABEL_ANGLE: str = "28"
+    #: Segundos que puede tardar cada proceso ``dot`` (``None``: sin límite). Se cambia en la clase o en la instancia.
+    RENDER_TIMEOUT_SECONDS: float | None = 600.0
 
     def __init__(
         self,
@@ -786,7 +791,7 @@ class GraphvizRelationshipGraphExt(DatabaseRelationshipGraphBase):
     def _render_batch(self, items: list[tuple[_PipeKey, Any]]) -> None:
         """Renderiza un lote con un solo ``dot -K<motor> -T<formato> -O`` y resuelve el ``Future`` de cada grafo.
 
-        Los grafos sin salida (error de sintaxis, ``dot`` ausente…) se renderizan uno a uno con ``dot.pipe`` para que su
+        Los grafos sin salida (error de sintaxis, ``dot`` ausente…) se renderizan uno a uno (:meth:`_pipe_dot`) para que su
         ``Future`` guarde el resultado o la excepción exacta de una llamada sin precarga. Ningún ``Future`` del lote queda
         sin resolver, ni con un error inesperado: la llamada real esperaría para siempre en ``prefetched.result()``.
         """
@@ -802,12 +807,42 @@ class GraphvizRelationshipGraphExt(DatabaseRelationshipGraphBase):
                     future.set_result(rendered[key])
                     continue
                 try:
-                    future.set_result(dot.pipe(format=format_))
+                    future.set_result(self._pipe_dot(dot, format_))
                 except Exception as error:  # noqa: BLE001 - se entrega tal cual a la llamada real
                     future.set_exception(error)
         except BaseException as error:
             self._fail_pending(items, error)
             raise
+
+    def _pipe_dot(self, dot: Any, format: str) -> bytes:
+        """Como ``dot.pipe(format=format)``, que no admite un tiempo máximo: sin él, un grafo que ``dot`` no termina de
+        colocar bloqueaba el proceso.
+
+        Raises:
+            graphviz.ExecutableNotFound: ``dot`` no está en el PATH.
+            graphviz.CalledProcessError: ``dot`` termina con error.
+            subprocess.TimeoutExpired: Pasa de ``RENDER_TIMEOUT_SECONDS``; el proceso ya está terminado.
+        """
+        if graphviz is None:
+            raise ImportError(GRAPHVIZ_MISSING_MSG)
+        command: list[str] = [str(graphviz.DOT_BINARY), f"-K{dot.engine}", f"-T{format}"]
+        try:
+            done = subprocess.run(
+                command,
+                input=dot.source.encode(dot.encoding or "utf-8", "replace"),
+                capture_output=True,
+                check=False,
+                timeout=self.RENDER_TIMEOUT_SECONDS,
+                creationflags=_NO_WINDOW,
+            )
+        except FileNotFoundError as error:
+            raise graphviz.ExecutableNotFound(command) from error
+        if done.returncode:
+            raise graphviz.CalledProcessError(done.returncode, command, done.stdout, done.stderr)
+        if done.stderr:
+            self.logger.debug(f"Avisos de dot: {done.stderr.decode('utf-8', 'replace').strip()}")
+        output: bytes = done.stdout
+        return output
 
     def _render_with_dot(self, items: list[tuple[_PipeKey, Any]], dot_binary: Any) -> dict[_PipeKey, bytes]:
         """Salida de cada grafo del lote con un solo proceso ``dot``; los que no la tienen no aparecen."""
@@ -821,9 +856,19 @@ class GraphvizRelationshipGraphExt(DatabaseRelationshipGraphBase):
                     Path(work_dir, name).write_text(dot.source, encoding=dot.encoding or "utf-8")
                     names.append(name)
                 command: list[str] = [str(dot_binary), f"-K{engine}", f"-T{format_}", "-O", *names]
-                subprocess.run(command, cwd=work_dir, capture_output=True, check=False)
-                for (key, _), name in zip(items, names, strict=True):
-                    output = Path(work_dir, f"{name}.{format_}")
+                outputs = [Path(work_dir, f"{name}.{format_}") for name in names]
+                try:
+                    subprocess.run(
+                        command, cwd=work_dir, capture_output=True, check=False, timeout=self.RENDER_TIMEOUT_SECONDS
+                    )
+                except subprocess.TimeoutExpired as error:
+                    self.logger.warning(
+                        f"Un lote de {len(items)} diagramas pasó de {error.timeout} s; se sigue uno a uno"
+                    )
+                    # dot escribe en orden: el último que hay puede estar a medias
+                    written = [output for output in outputs if output.is_file()]
+                    outputs = [output if output in written[:-1] else Path(work_dir, "") for output in outputs]
+                for (key, _), output in zip(items, outputs, strict=True):
                     if output.is_file() and output.stat().st_size > 0:
                         rendered[key] = output.read_bytes()
         except Exception as error:  # noqa: BLE001 - dot ausente o un .gv no representable en su codificación…
@@ -854,7 +899,8 @@ class GraphvizRelationshipGraphExt(DatabaseRelationshipGraphBase):
             OSError: Si el ejecutable dot no está disponible o falla durante el pipe
             RuntimeError: Si Graphviz produce una salida vacía o inválida.
             GraphvizRenderError: Si ``dot`` termina con error o por una señal (código ``DOC_GRAPHVIZ_FAILED``, 7.1.0;
-                es también ``RuntimeError``). El ``graphviz.CalledProcessError`` queda en ``__cause__``.
+                es también ``RuntimeError``) o pasa de ``RENDER_TIMEOUT_SECONDS`` (``params["timeout"]``). El error
+                original queda en ``__cause__``.
 
         Examples:
             >>> png_bytes = self._pipe_graph_bytes(dot, "png", "orders")
@@ -870,13 +916,18 @@ class GraphvizRelationshipGraphExt(DatabaseRelationshipGraphBase):
             if prefetched is not None:
                 return prefetched.result()
             self.logger.debug(f"🎨 Pipe Graphviz para {table_name}: formato={format}")
-            result: bytes = dot.pipe(format=format)
+            result: bytes = self._pipe_dot(dot, format)
         except subprocess.CalledProcessError as error:
             # graphviz.CalledProcessError no es OSError ni RuntimeError: sin esto, un diagrama que hace fallar a dot
             # (p. ej. SIGABRT de Graphviz 2.43 con splines=ortho) abortaba el documento entero (util_bbdd_web G39).
             raise GraphvizRenderError(
                 self._dot_failure_message(table_name, error),
                 params={"table": table_name, "returncode": error.returncode, "stderr": self._first_stderr_line(error)},
+            ) from error
+        except subprocess.TimeoutExpired as error:
+            raise GraphvizRenderError(
+                f"Graphviz (dot) no terminó en {error.timeout} s al dibujar el diagrama de {table_name}",
+                params={"table": table_name, "returncode": None, "stderr": "", "timeout": error.timeout},
             ) from error
         self.logger.debug(f"🎨 Pipe Graphviz completado para {table_name} ({len(result)} bytes)")
         return result

@@ -26,6 +26,7 @@ from ...metadata.model import (
     Kind,
     RoutineMeta,
     SchemaSnapshot,
+    UniqueMeta,
     ViewMeta,
 )
 from ..ir.models import (
@@ -54,6 +55,8 @@ VIEW_KINDS: frozenset[Kind] = frozenset({Kind.VIEWS, Kind.COLUMNS})
 ROUTINE_KINDS: frozenset[Kind] = frozenset({Kind.ROUTINES})
 
 _QUOTED = re.compile(r'^"([^"]+)"$')
+#: Final que PostgreSQL añade a la definición de una ``CHECK`` sin validar o, desde la 18, que no comprueba.
+_NOT_CHECKED = re.compile(r"(?<=\)) NOT (?:VALID|ENFORCED)$")
 #: ``CHECK`` que MariaDB añade sola a las columnas ``JSON``: no es una regla del usuario.
 _JSON_VALID = re.compile(r"\(*\s*json_valid\s*\(\s*`[^`]+`\s*\)\s*\)*", re.IGNORECASE)
 _FSP = re.compile(r"\((\d+)\)")
@@ -102,6 +105,7 @@ class SnapshotSchemaExtractor:
     #: Precisión fraccionaria de los tipos de fecha y hora sin ``(n)`` en el catálogo (por ``base_type`` en
     #: minúsculas; el resto, 0). 6.0.0.
     _FSP_DEFAULTS: ClassVar[dict[str, int]] = {}
+    _TABLE_KINDS: ClassVar[frozenset[Kind]] = TABLE_KINDS
     #: ``base_type`` (minúsculas) que contienen «date»/«time» pero no son de fecha y hora (``timestamp`` de SQL Server).
     _NOT_TEMPORAL: ClassVar[frozenset[str]] = frozenset()
 
@@ -122,7 +126,7 @@ class SnapshotSchemaExtractor:
     # ── tablas ───────────────────────────────────────────────────────────────
     def extract(self, schema: str) -> list[CanonicalTable]:
         """Extrae todas las tablas del schema como IR canónico (columnas, PK, FK e índices)."""
-        snapshot = self._snapshot(schema, TABLE_KINDS)
+        snapshot = self._snapshot(schema, self._TABLE_KINDS)
         tables: list[CanonicalTable] = []
         for table in snapshot.tables():
             pk = snapshot.primary_key(table.name)
@@ -135,6 +139,8 @@ class SnapshotSchemaExtractor:
             self._identity_options(columns, snapshot.identity(table.name))
             warnings: list[MigrationWarning] = []
             indexes = self._indexes(table.name, snapshot.indexes(table.name), columns, warnings)
+            if Kind.UNIQUES in self._TABLE_KINDS:
+                self._keep_uniques(indexes, snapshot.uniques(table.name))
             tables.append(
                 CanonicalTable(
                     name=table.name,
@@ -142,6 +148,8 @@ class SnapshotSchemaExtractor:
                     schema=schema,
                     columns=columns,
                     primary_key=pk_cols,
+                    primary_key_disabled=pk.disabled if pk else False,
+                    primary_key_validated=pk.validated if pk else True,
                     indexes=indexes,
                     foreign_keys=[
                         CanonicalFK(
@@ -154,6 +162,8 @@ class SnapshotSchemaExtractor:
                             on_update=fk.on_update,
                             is_external=(fk.ref_schema or schema).upper() != schema.upper(),
                             ref_schema=fk.ref_schema or schema,
+                            disabled=fk.disabled,
+                            validated=fk.validated,
                         )
                         for fk in snapshot.foreign_keys(table.name)
                     ],
@@ -175,7 +185,11 @@ class SnapshotSchemaExtractor:
 
     @staticmethod
     def _checks(checks: tuple[CheckMeta, ...]) -> list[CanonicalCheck]:
-        return [CanonicalCheck(c.name, c.expression) for c in checks if not _JSON_VALID.fullmatch(c.expression)]
+        return [
+            CanonicalCheck(c.name, _NOT_CHECKED.sub("", c.expression), disabled=c.disabled, validated=c.validated)
+            for c in checks
+            if not _JSON_VALID.fullmatch(c.expression)
+        ]
 
     def _column(self, col: ColumnMeta) -> CanonicalColumn:
         raise NotImplementedError
@@ -259,6 +273,9 @@ class SnapshotSchemaExtractor:
                 )
             )
         return result
+
+    def _keep_uniques(self, indexes: list[CanonicalIndex], uniques: tuple[UniqueMeta, ...]) -> None:
+        """Restricciones ``UNIQUE`` que no mantiene un índice único; solo las hay en Oracle."""
 
     @staticmethod
     def _index_column(column: str) -> str:

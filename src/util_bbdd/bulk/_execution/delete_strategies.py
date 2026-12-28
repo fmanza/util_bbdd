@@ -26,7 +26,6 @@ from sqlalchemy import (
     any_,
     bindparam,
     delete,
-    text,
 )
 from sqlalchemy.dialects.mssql import TINYINT
 from sqlalchemy.dialects.postgresql import ARRAY
@@ -47,6 +46,7 @@ from sqlalchemy.types import (
 from ...metadata import facts
 from .._support.key_values import pg_key_type
 from .._support.sql_helpers import case_repeated_params
+from .._support.sql_quoting import text_with_params
 from ._driver_quirks import _MSSQL_MAX_DELETE_PARAMS, _MYSQL_MAX_STATEMENT_PARAMS
 from .mssql_datetime import (
     LEGACY_SOURCE_TYPE,
@@ -171,7 +171,7 @@ class SqlBasedDeleteStrategy:
             pk_tuple_sql: str = ", ".join(quoted_pk_cols)
             sql = f"DELETE FROM {quoted_table} WHERE ({pk_tuple_sql}) IN ({', '.join(row_placeholders)})"
 
-        connection.execute(text(sql), params)
+        connection.execute(text_with_params(sql), params)
 
 
 class GenericDeleteStrategy:
@@ -234,7 +234,9 @@ class PostgreSQLAnyDeleteStrategy:
             f"DELETE FROM {preparer.format_table(table)} AS _bulk_del_t "
             f"USING unnest({arrays}) AS _bulk_del_k({', '.join(quoted)}) WHERE {condition}"
         )
-        stmt = text(sql).bindparams(*(bindparam(f"pk_{i}", type_=ARRAY(key_type)) for i, key_type in enumerate(types)))
+        stmt = text_with_params(sql).bindparams(
+            *(bindparam(f"pk_{i}", type_=ARRAY(key_type)) for i, key_type in enumerate(types))
+        )
         connection.execute(stmt, {f"pk_{i}": batch_df[column].tolist() for i, column in enumerate(pk_cols)})
 
 
@@ -308,7 +310,7 @@ class MSSQLOpenJsonDeleteStrategy:
                 f"DELETE _bulk_del_t FROM {preparer.format_table(table)} AS _bulk_del_t "
                 f"JOIN OPENJSON(:pk_json) WITH ({with_clause}) AS _bulk_del_k ON {condition}"
             )
-        connection.execute(text(sql), {"pk_json": payload})
+        connection.execute(text_with_params(sql), {"pk_json": payload})
 
     @classmethod
     def _openjson_available(cls, connection: Any) -> bool:

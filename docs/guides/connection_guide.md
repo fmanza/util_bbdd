@@ -430,7 +430,7 @@ Desde v0.36.0 los Engine sync y async siguen la misma política, tomada de `conn
 | `pool_size` | 5 | |
 | `max_overflow` | 10 | |
 | `pool_timeout` | 30 | segundos de espera por una conexión libre |
-| `pool_recycle` | 3600 | segundos de vida máxima de una conexión. Antes: solo MariaDB/MySQL en sync (3600) y 1800 en async. Desde 10.2.0 también lo aplican los pools nativos de SQL Server (en async, desde el último uso) |
+| `pool_recycle` | 3600 | segundos de vida máxima de una conexión; -1, sin límite (en Oracle desde 11.2.0). Antes: solo MariaDB/MySQL en sync (3600) y 1800 en async. Desde 10.2.0 también lo aplican los pools nativos de SQL Server (en async, desde el último uso) |
 
 SQLite no usa estos parámetros (SQLAlchemy le asigna su propio pool). Con `use_pool=False`, el AsyncEngine no usa pool
 (`NullPool`); el Engine sync sigue usando el suyo.

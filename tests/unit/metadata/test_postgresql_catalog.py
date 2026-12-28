@@ -83,7 +83,8 @@ def test_parse_constraints_accept_lists_and_array_literals() -> None:
 
 
 def test_parse_foreign_keys_rules() -> None:
-    fk = PG.parse(Kind.FOREIGN_KEYS, [("c", "fk", ["p_id"], "s", "p", ["id"], "c", "n")], "s")[0]
+    fk = PG.parse(Kind.FOREIGN_KEYS, [("c", "fk", ["p_id"], "s", "p", ["id"], "c", "n", False)], "s")[0]
+    assert not fk.validated
     assert (fk.on_delete, fk.on_update, fk.ref_table, fk.columns) == ("CASCADE", "SET NULL", "p", ("p_id",))
 
 
@@ -107,7 +108,7 @@ def test_char_columns_as_bytes_like_asyncpg() -> None:
     """asyncpg devuelve el tipo ``"char"`` de pg_catalog como bytes: identidad, reglas de FK y prokind deben leerse igual."""
     cols = PG.parse(Kind.COLUMNS, [("t", "id", 1, "integer", "int4", True, 23, -1, None, None, None, b"d", b"")], "s")
     assert cols[0].identity == "by default"
-    fk = PG.parse(Kind.FOREIGN_KEYS, [("c", "fk", ["p_id"], "s", "p", ["id"], b"c", b"a")], "s")[0]
+    fk = PG.parse(Kind.FOREIGN_KEYS, [("c", "fk", ["p_id"], "s", "p", ["id"], b"c", b"a", True)], "s")[0]
     assert (fk.on_delete, fk.on_update) == ("CASCADE", "NO ACTION")
     routine = PG.parse(Kind.ROUTINES, [("p", b"p", "", None, "CREATE …", None, "plpgsql")], "s")[0]
     assert routine.routine_type == "PROCEDURE"

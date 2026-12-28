@@ -23,10 +23,11 @@ import logging
 from collections.abc import Sequence
 from typing import Any
 
-from sqlalchemy import Engine, Table, text
+from sqlalchemy import Engine, Table
 from sqlalchemy.exc import SQLAlchemyError
 
 from ..bulk._support.sql_helpers import should_wrap_identity_insert
+from ._sql_utils import plain_text
 
 #: Motores en los que se intenta la copia en el servidor.
 SERVER_COPY_DIALECTS: frozenset[str] = frozenset({"postgresql", "mysql", "mariadb", "mssql", "oracle"})
@@ -75,11 +76,11 @@ def copy_table(
     wrap_identity = should_wrap_identity_insert(table, list(target_cols), dialect)
     try:
         with target.begin() as conn:
-            conn.execute(text(f"{select_sql} WHERE 1=0")).close()
+            conn.execute(plain_text(f"{select_sql} WHERE 1=0")).close()
             if wrap_identity:
-                conn.execute(text(f"SET IDENTITY_INSERT {target_quoted} ON"))
+                conn.execute(plain_text(f"SET IDENTITY_INSERT {target_quoted} ON"))
             try:
-                result = conn.execute(text(f"INSERT INTO {target_quoted} ({cols_sql}){overriding} {select_sql}"))
+                result = conn.execute(plain_text(f"INSERT INTO {target_quoted} ({cols_sql}){overriding} {select_sql}"))
                 rows = int(result.rowcount) if result.rowcount is not None else -1
             finally:
                 if wrap_identity:
@@ -92,7 +93,7 @@ def copy_table(
 
 def _identity_off(conn: Any, target_quoted: str) -> None:
     try:
-        conn.execute(text(f"SET IDENTITY_INSERT {target_quoted} OFF"))
+        conn.execute(plain_text(f"SET IDENTITY_INSERT {target_quoted} OFF"))
     except SQLAlchemyError:  # la transacción ya está abortada: el rollback lo deja como estaba
         _log.debug("SET IDENTITY_INSERT OFF tras un error", exc_info=True)
 

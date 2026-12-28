@@ -471,3 +471,62 @@ def test_texts_and_schemas_survive_the_script(bench: Bench, external: str, tmp_p
 
     after = bench.compare(routines=True)
     assert not after.has_differences, f"{_summary(after)}\n=== script ===\n{script}"
+
+
+# ─── Orden de las claves foráneas y nombres con comas (11.2.0) ───────────────
+
+_NEW_P = "CREATE TABLE p (id INT PRIMARY KEY, c INT NOT NULL, CONSTRAINT p_c UNIQUE (c))"
+_NEW_H = "CREATE TABLE h (id INT PRIMARY KEY, x INT, CONSTRAINT h_fk FOREIGN KEY (x) REFERENCES p (c))"
+FK_ORDER: dict[str, tuple[list[str], list[str]]] = {
+    "columna añadida después": ([_NEW_P, _NEW_H], ["CREATE TABLE p (id INT PRIMARY KEY)"]),
+    "clave única añadida después": ([_NEW_P, _NEW_H], ["CREATE TABLE p (id INT PRIMARY KEY, c INT NOT NULL)"]),
+    "su propia clave única": (
+        [
+            "CREATE TABLE n (id INT PRIMARY KEY, c INT NOT NULL, x INT, CONSTRAINT n_c UNIQUE (c), "
+            "CONSTRAINT n_fk FOREIGN KEY (x) REFERENCES n (c))"
+        ],
+        [],
+    ),
+    "clave única de otra tabla nueva": ([_NEW_P, _NEW_H], []),
+    "dos tablas nuevas en ciclo": (
+        [
+            "CREATE TABLE a1 (id INT PRIMARY KEY, x INT)",
+            "CREATE TABLE b1 (id INT PRIMARY KEY, x INT, CONSTRAINT b1_fk FOREIGN KEY (x) REFERENCES a1 (id))",
+            "ALTER TABLE a1 ADD CONSTRAINT a1_fk FOREIGN KEY (x) REFERENCES b1 (id)",
+        ],
+        [],
+    ),
+}
+
+
+@pytest.mark.parametrize("case", FK_ORDER)
+def test_foreign_keys_of_new_tables_can_be_created(bench: Bench, case: str, tmp_path: Path) -> None:
+    source, target = FK_ORDER[case]
+    bench.run(A, source)
+    bench.run(B, target)
+    bench.run(B, split_script(bench.engine, bench.script(bench.compare(), tmp_path / "fk.sql")))
+    assert not bench.compare().has_differences
+
+
+def test_a_column_name_with_a_comma_is_one_column(bench: Bench, tmp_path: Path) -> None:
+    """Existen también ``a`` y ``b``: un índice o una clave sobre ``a,b`` no es uno sobre las dos."""
+    name = "`a,b`" if bench.engine in MY else '"a,b"'
+    table = f"CREATE TABLE k (id INT PRIMARY KEY, {name} INT, a INT, b INT)"
+    parent = f"CREATE TABLE q ({name} INT PRIMARY KEY, a INT, b INT)"
+    foreign_key = f"ALTER TABLE k ADD CONSTRAINT k_fk FOREIGN KEY ({name}) REFERENCES q ({name})"
+    bench.run(A, [table, parent, f"CREATE INDEX k_i ON k ({name})", foreign_key])
+    bench.run(B, [table, parent, "CREATE INDEX k_i ON k (a, b)"])
+    bench.run(B, split_script(bench.engine, bench.script(bench.compare(), tmp_path / "comma.sql")))
+    assert not bench.compare().has_differences
+    indexes = {i["name"]: i["column_names"] for i in inspect(bench.sides[B]).get_indexes("k")}
+    assert indexes["k_i"] == ["a,b"]
+
+
+def test_a_unique_constraint_is_not_created_as_an_index(bench: Bench, tmp_path: Path) -> None:
+    if bench.engine != "oracle":
+        pytest.skip("solo Oracle distingue una restricción UNIQUE de un índice único al crear una clave foránea")
+    bench.run(A, [_NEW_P, "CREATE UNIQUE INDEX p_i ON p (id, c)"])
+    bench.run(B, ["CREATE TABLE p (id INT PRIMARY KEY, c INT NOT NULL, z INT, CONSTRAINT p_c UNIQUE (z))"])
+    bench.run(B, split_script(bench.engine, bench.script(bench.compare(), tmp_path / "unique.sql")))
+    assert not bench.compare().has_differences
+    assert [u["name"] for u in inspect(bench.sides[B]).get_unique_constraints("p")] == ["p_c"]

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+import pytest
+
 from util_bbdd._core.exceptions import DatabaseException
 from util_bbdd._core.i18n import Translator
 from util_bbdd.doc.application.use_cases.catalog_rows import CatalogRows
@@ -146,3 +148,10 @@ def test_view_and_routine_definitions_and_parameters() -> None:
     assert rows.routine_parameters("f(a text)", "FUNCTION") == [("IN", "a", "text", "'z'", 1)]
     assert rows.routine_parameters("f(a integer)", "FUNCTION") == [("IN", "a", "integer", "", 1)]
     assert rows.routine_parameters("nope", "FUNCTION") == []
+
+
+@pytest.mark.parametrize(("engine", "name"), [("postgresql", '"Mi vista"'), ("mysql", "`Mi vista`")])
+def test_view_name_is_quoted_when_the_engine_needs_it(engine: str, name: str) -> None:
+    snapshot = SchemaSnapshot(engine, "s", {Kind.VIEWS: (ViewMeta("Mi vista", "SELECT 1"),)})
+
+    assert CatalogRows(lambda _kinds: snapshot).view_ddl("Mi vista") == f"CREATE VIEW {name} AS\nSELECT 1"

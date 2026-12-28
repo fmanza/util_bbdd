@@ -73,6 +73,7 @@ def test_oracle_skips_what_was_disabled(monkeypatch: pytest.MonkeyPatch) -> None
 
 def _loader(monkeypatch: pytest.MonkeyPatch, journal: Path) -> ParallelBulkLoader:
     monkeypatch.setattr(dialect_mod.facts, "constraint_states", lambda *_: [("fk", False, False)])
+    monkeypatch.setattr(dialect_mod.facts, "server_identity", lambda _conn: ("srv", "ventas"))
     engine = MagicMock()
     engine.dialect = mssql.dialect()
     options = ParallelOptions(max_workers=2, disable_constraints=True, constraints_journal=journal)
@@ -90,6 +91,9 @@ def test_journal_lives_while_constraints_are_off_and_dump_reads_it(
     with loader._hoist_constraints_for_workers("s.t"):
         manager = ConstraintManager.from_journal(loader._engine, journal)
         assert (manager._schema, manager._nocheck_tables) == ("s", ["t"])
+        monkeypatch.setattr(dialect_mod.facts, "server_identity", lambda _conn: ("srv", "otra"))
+        with pytest.raises(ValueError, match="otra"):  # DP-12 (11.1.0)
+            ConstraintManager.from_journal(loader._engine, journal)
 
     assert not journal.exists()
 

@@ -53,7 +53,7 @@ flowchart TD
 
 ### Flujos alternativos
 
-**Tablas con ciclos FK:** Cuando dos o más tablas tienen claves foráneas circulares, el algoritmo las detecta, las carga al final sin garantía de orden (con constraints desactivadas) y las registra en el informe con indicador de ciclo FK.
+**Tablas con ciclos FK:** Cuando dos o más tablas tienen claves foráneas circulares, el algoritmo las detecta, las carga al final (y detrás, las tablas que dependen de ellas) sin garantía de orden (con constraints desactivadas) y las registra en el informe con indicador de ciclo FK.
 
 **Volcado en modo append:** Con `truncate_target=False` (valor por defecto desde 5.0.0), los datos se insertan sin limpiar el destino primero. Puede generar duplicados si los registros ya existen.
 

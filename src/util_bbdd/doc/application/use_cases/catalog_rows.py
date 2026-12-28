@@ -28,6 +28,7 @@ from typing import Any
 from ...._core.exceptions import DatabaseException
 from ...._core.i18n import Translator
 from ...._core.names import by_any_case, named
+from ....metadata.ddl import quoted_name
 from ....metadata.model import (
     UNKNOWN_EXPRESSION,
     ColumnMeta,
@@ -224,7 +225,7 @@ class CatalogRows:
         if not definition or definition[:6].upper() == "CREATE":
             return definition
         kind = "MATERIALIZED VIEW" if found and found.materialized else "VIEW"
-        return f"CREATE {kind} {found.name if found else view} AS\n{definition}"
+        return f"CREATE {kind} {quoted_name(found.name if found else view, self._snapshot(Kind.VIEWS).engine)} AS\n{definition}"
 
     # ── routines ─────────────────────────────────────────────────────────────
     def routine_ddl(self, name: str, routine_type: str) -> str:

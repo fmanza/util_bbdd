@@ -33,7 +33,7 @@ from typing import Any, ClassVar, Literal
 
 import pandas as pd
 
-from sqlalchemy import Engine, Table, text
+from sqlalchemy import Engine, Table
 from sqlalchemy.exc import SQLAlchemyError
 
 from util_bbdd._core.exceptions import InvalidArgumentError
@@ -51,7 +51,7 @@ from .._support.dialect import (
     disable_table_integrity_sql,
     integrity_restore_sql,
     integrity_states,
-    pending_constraints_sql,
+    pending_constraints,
     without_already_disabled,
 )
 from .._support.iterables import closing_iterable, skip_rows as skip_leading_rows
@@ -65,6 +65,7 @@ from .._support.secondary_indexes import (
     rebuild_error,
     resolve_index_mode,
 )
+from .._support.sql_quoting import plain_text
 from ..audit import AuditManager
 from ..crud import BulkCrud
 from ..options import (
@@ -1098,12 +1099,13 @@ class ParallelBulkLoader:
         # silencio o el ALTER TABLE "Usuarios" daba error.
         tabla = self._resolve_table(tabla_destino)
         quoted = self._engine.dialect.identifier_preparer.format_table(tabla)
+        identity = self._server_identity()
 
         if dialect == "mssql":
             with self._engine.begin() as conn:
                 states = integrity_states(conn, self._engine.dialect, tabla)
                 restore_sql = integrity_restore_sql(conn, self._engine.dialect, tabla, states)
-                self._disable_with_journal(conn, tabla, states, disable_table_integrity_sql(dialect, quoted))
+                self._disable_with_journal(conn, tabla, states, disable_table_integrity_sql(dialect, quoted), identity)
             try:
                 yield True
             finally:
@@ -1116,7 +1118,9 @@ class ParallelBulkLoader:
                 if can_disable:
                     states = integrity_states(conn, self._engine.dialect, tabla)
                     restore_sql = integrity_restore_sql(conn, self._engine.dialect, tabla, states)
-                    self._disable_with_journal(conn, tabla, states, disable_table_integrity_sql(dialect, quoted))
+                    self._disable_with_journal(
+                        conn, tabla, states, disable_table_integrity_sql(dialect, quoted), identity
+                    )
             if not can_disable:
                 # Fuera del `with` (auditoría de bulk 2026-09-24): antes se cedía el control dentro de él y esa conexión
                 # quedaba fuera del pool, con una transacción abierta, durante toda la carga de los workers.
@@ -1167,11 +1171,18 @@ class ParallelBulkLoader:
         )
         return maintenance, crud.reflect_table(tabla_destino)
 
-    def _disable_with_journal(self, conn: Any, tabla: Table, states: Sequence[tuple[str, str]], sql: str) -> None:
+    def _disable_with_journal(
+        self,
+        conn: Any,
+        tabla: Table,
+        states: Sequence[tuple[str, str]],
+        sql: str,
+        identity: tuple[str | None, str | None],
+    ) -> None:
         """SQL Server y PostgreSQL: escribe el diario y desactiva; si no se desactivó nada, el diario se borra."""
-        self._write_constraints_journal(tabla, states=states)
+        self._write_constraints_journal(tabla, identity, states=states)
         try:
-            conn.execute(text(sql))
+            conn.execute(plain_text(sql))
         except SQLAlchemyError:
             self._remove_constraints_journal()  # si se quedara, impediría la carga siguiente
             raise
@@ -1188,7 +1199,7 @@ class ParallelBulkLoader:
         if errors and self._engine.dialect.name == "mssql":
             try:
                 with self._engine.connect() as conn:
-                    pending = pending_constraints_sql(conn, self._engine.dialect, tabla, states)
+                    pending = [sql for _, sql in pending_constraints(conn, self._engine.dialect, tabla, states)]
             except SQLAlchemyError as exc:
                 self.logger.warning(
                     "No se pudo leer qué constraints de '%s' siguen desactivadas: %s", tabla.fullname, exc
@@ -1205,7 +1216,7 @@ class ParallelBulkLoader:
         for sql in statements:
             try:
                 with self._engine.begin() as conn:
-                    conn.execute(text(sql))
+                    conn.execute(plain_text(sql))
             except SQLAlchemyError as exc:
                 self.logger.error("No se pudo restaurar la integridad de '%s' (%s): %s", tabla.fullname, sql, exc)
                 errors.append(exc)
@@ -1219,10 +1230,32 @@ class ParallelBulkLoader:
         elif failed:
             raise failed[0]
 
+    def _server_identity(self) -> tuple[str | None, str | None]:
+        """``(servidor, base de datos)`` para el diario; ``None`` sin diario o si no se puede leer.
+
+        Se pide antes de abrir la transacción que desactiva: con un pool de una conexión no habría otra libre.
+        """
+        if self._parallel.constraints_journal is None:
+            return None, None
+        try:
+            with self._engine.connect() as conn:
+                return facts.server_identity(conn)
+        except SQLAlchemyError as exc:
+            error = sanitize_error_message(exc)
+            self.logger.warning("No se pudo leer en qué servidor y base están las constraints: %s", error)
+            return None, None
+
     def _write_constraints_journal(
-        self, tabla: Table, constraints: Sequence[str] = (), states: Sequence[tuple[str, str]] = ()
+        self,
+        tabla: Table,
+        identity: tuple[str | None, str | None],
+        constraints: Sequence[str] = (),
+        states: Sequence[tuple[str, str]] = (),
     ) -> None:
-        """``ParallelOptions.constraints_journal``: anota lo que se va a desactivar, antes de hacerlo (B-10, 9.5.0)."""
+        """``ParallelOptions.constraints_journal``: anota lo que se va a desactivar, antes de hacerlo (B-10, 9.5.0).
+
+        ``identity`` es el servidor y la base (:meth:`_server_identity`).
+        """
         path = self._parallel.constraints_journal
         if path is None:
             return
@@ -1233,6 +1266,7 @@ class ParallelBulkLoader:
                 code="BULK_CONSTRAINTS_JOURNAL_PENDING",
                 params={"journal": str(path)},
             )
+        server, database = identity
         write_constraints_journal(
             path,
             dialect=self._engine.dialect.name,
@@ -1240,6 +1274,8 @@ class ParallelBulkLoader:
             tables=() if constraints else (tabla.name,),
             constraints=[(tabla.name, name) for name in constraints],
             previous_states=[(tabla.name, name, state) for name, state in states],
+            server=server,
+            database=database,
         )
 
     def _remove_constraints_journal(self) -> None:
@@ -1330,11 +1366,13 @@ class ParallelBulkLoader:
         with self._engine.connect() as conn:
             names = without_already_disabled(conn, self._engine.dialect, tabla, names)
         if names:
-            self._write_constraints_journal(tabla, [str(self._engine.dialect.normalize_name(name)) for name in names])
+            self._write_constraints_journal(
+                tabla, self._server_identity(), [str(self._engine.dialect.normalize_name(name)) for name in names]
+            )
         for name in names:
             try:
                 with self._engine.begin() as conn:
-                    conn.execute(text(f"ALTER TABLE {quoted} DISABLE CONSTRAINT {prep.quote_identifier(name)}"))
+                    conn.execute(plain_text(f"ALTER TABLE {quoted} DISABLE CONSTRAINT {prep.quote_identifier(name)}"))
                 disabled.append(name)
             except SQLAlchemyError as exc:
                 self.logger.warning("No se pudo deshabilitar la constraint '%s' en '%s': %s", name, tabla_destino, exc)
@@ -1348,7 +1386,7 @@ class ParallelBulkLoader:
                 try:
                     with self._engine.begin() as conn:
                         conn.execute(
-                            text(f"ALTER TABLE {quoted} ENABLE VALIDATE CONSTRAINT {prep.quote_identifier(name)}")
+                            plain_text(f"ALTER TABLE {quoted} ENABLE VALIDATE CONSTRAINT {prep.quote_identifier(name)}")
                         )
                 except SQLAlchemyError as exc:
                     self.logger.error("No se pudo rehabilitar la constraint '%s' en '%s': %s", name, tabla_destino, exc)

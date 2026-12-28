@@ -7,7 +7,7 @@ import logging
 from typing import Any
 
 from ..models import QueryDefinition
-from .base_validator import QueryParameterValidator
+from .base_validator import QueryParameterValidator, without_bind_values
 
 
 class MariaDBValidator(QueryParameterValidator):
@@ -55,6 +55,7 @@ class MariaDBValidator(QueryParameterValidator):
                 warnings.append(warning_msg)
                 self.logger.debug(f"⚠️ {warning_msg}")
 
+        params = without_bind_values(query_def.sql_template, params)
         identifier_check = self._check_optional_identifiers(
             params, (("database", "Database name", None), *self._COMMON_IDENTIFIER_SPECS)
         )

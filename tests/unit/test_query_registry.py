@@ -154,6 +154,19 @@ class TestExtractePlaceholders:
         assert "id" in placeholders
         assert len(placeholders) == 2
 
+    @pytest.mark.parametrize(
+        ("template", "expected"),
+        [
+            ("x ~ '^[0-9]{{4}}$'", set()),
+            ("{{a}}{b}", {"b"}),
+            ("{{{c}}}", {"c"}),
+            ("{{{{d}}}} {e}{{f}}", {"e"}),
+        ],
+    )
+    def test_doubled_braces_are_text(self, template: str, expected: set[str]) -> None:
+        """``{{4}}`` es el texto ``{4}``: se pedía un parámetro llamado ``4``."""
+        assert QueryRegistry._extract_placeholders(template) == expected
+
 
 class TestGetAvailableQueries:
     """Tests para listar queries disponibles"""

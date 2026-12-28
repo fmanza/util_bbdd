@@ -289,6 +289,35 @@ def test_the_answer_of_the_server_has_a_code(engine: str, error: str, code: str)
     assert [(e.status, e.operation, e.target) for e in sink.events()] == [("failed", "CREATE_DATABASE", "b")]
 
 
+class DriverError(Exception):
+    """Error de un driver, con el código donde lo ponga cada uno."""
+
+    def __init__(self, *args: Any, **fields: Any) -> None:
+        super().__init__(*args)
+        self.__dict__.update(fields)
+
+
+@pytest.mark.parametrize(
+    ("engine", "name", "error", "code"),
+    [
+        ("mysql", "ventas-1007", DriverError(1044, "Access denied to database 'ventas-1007'"), "NOT_ALLOWED"),
+        ("mysql", "ventas-1044", DriverError("1007 (HY000): existe 'ventas-1044'", errno=1007), "EXISTS"),
+        ("mariadb", "ventas-1007", DriverError("Access denied to 'ventas-1007'", errno=1044), "NOT_ALLOWED"),
+        ("sqlserver", "ventas-1801", DriverError(262, b"denied in database 'ventas-1801'"), "NOT_ALLOWED"),
+        ("sqlserver", "ventas-1801", DriverError("(262) denied in 'ventas-1801'"), "NOT_ALLOWED"),
+        ("postgresql", "ventas-42P04", DriverError("denied to 'ventas-42P04'", sqlstate="42501"), "NOT_ALLOWED"),
+        ("postgresql", "b", DriverError("existe", pgcode="42P04"), "EXISTS"),
+    ],
+)  # fmt: skip
+def test_the_name_of_the_database_is_not_an_error_code(engine: str, name: str, error: Exception, code: str) -> None:
+    server = Server(engine)
+    connection = server.engine.connect.return_value.execution_options.return_value.__enter__.return_value
+    connection.exec_driver_sql.side_effect = error
+    with pytest.raises(DatabaseOperationError) as raised:
+        create_database(server, name)
+    assert raised.value.code == f"MIGRATE_DATABASE_{code}"
+
+
 def test_without_permission_nothing_is_sent() -> None:
     server = Server("postgresql", pg_roles=[(False,)])
     with pytest.raises(DatabaseOperationError) as raised:

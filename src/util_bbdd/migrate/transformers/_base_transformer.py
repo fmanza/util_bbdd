@@ -19,6 +19,7 @@ from functools import cache
 from typing import ClassVar
 
 from .._compat.identifier_rules import check_identifier
+from .._compat.source_types import source_base_type
 from .._types.engine import TypeWriter, type_writer
 from .._types.writers import WriterOptions
 from ..ir.models import (
@@ -32,7 +33,6 @@ from ..ir.models import (
 )
 from ._oracle_strings import OracleTextMixin
 
-_TYPE_PARAMS = re.compile(r"\([^)]*\)")
 #: Tipo de fecha y hora con la precisión fraccionaria opcional: ``DATETIME2``, ``TIMESTAMP(6) WITH TIME ZONE``.
 _FRACTIONAL_TYPE = re.compile(
     r"(?P<base>[A-Z0-9]+)(?:\s*\(\s*\d+\s*\))?(?P<rest>(?:\s+WITH(?:\s+LOCAL)?\s+TIME\s+ZONE)?)"
@@ -44,16 +44,6 @@ _FRACTIONAL_TARGETS: dict[str, tuple[frozenset[str], int]] = {
     "sqlserver": (frozenset({"DATETIME2", "DATETIMEOFFSET", "TIME"}), 7),
     "mariadb": (frozenset({"DATETIME", "TIMESTAMP", "TIME"}), 6),
 }
-
-
-def source_base_type(source_type: str) -> str:
-    """Tipo origen en mayúsculas, sin ningún grupo ``(...)`` y con un espacio entre palabras (hotfix 9.2.1).
-
-    ``"TIMESTAMP(6) WITH TIME ZONE"`` → ``"TIMESTAMP WITH TIME ZONE"``; ``"INTERVAL DAY(2) TO SECOND(6)"`` →
-    ``"INTERVAL DAY TO SECOND"``; ``"VARCHAR2(10 CHAR)"`` → ``"VARCHAR2"``. Antes se cortaba en el primer ``(`` y lo
-    que iba detrás se perdía, así que esos tipos no encontraban su entrada del mapa.
-    """
-    return " ".join(_TYPE_PARAMS.sub(" ", source_type).upper().split())
 
 
 @cache

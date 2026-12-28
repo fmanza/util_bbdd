@@ -20,6 +20,7 @@ from ..bulk._support.iterables import close_if_closable
 from ..bulk._support.key_values import base_type
 from ..bulk._support.prefetch import PREFETCH_DEPTH, prefetch
 from ._column_match import match_columns
+from ._sql_utils import plain_text
 
 
 def _read_chunks(conn: Any, sql: str, chunk_size: int, params: dict[str, Any] | None = None) -> Iterator[pd.DataFrame]:
@@ -59,13 +60,15 @@ def _execute_read(conn: Any, sql: str, chunk_size: int, params: dict[str, Any] |
     usuario) y solo mientras se crea el cursor; solo sube el valor, nunca baja uno mayor fijado en el engine.
     Medido: 2M filas en 11,7 → 2,5 s.
     """
+    # Con parámetros, quien arma ``sql`` ya ha escapado los dos puntos de los nombres
+    statement = text(sql) if params else plain_text(sql)
     if conn.dialect.name in _CLIENT_CURSOR_DIALECTS:
         # Q2 (performance-audit de dump 2026-09-25): psycopg y PyMySQL descargan el resultado entero antes del primer
         # fetchmany (memoria pico proporcional a la tabla mayor). Cursor de servidor solo en esta sentencia.
-        stmt = text(sql).execution_options(stream_results=True, max_row_buffer=chunk_size)
+        stmt = statement.execution_options(stream_results=True, max_row_buffer=chunk_size)
         return conn.execute(stmt, params or {})
     if conn.dialect.name != "oracle":
-        return conn.execute(text(sql), params or {})
+        return conn.execute(statement, params or {})
 
     def _set_arraysize(_conn: Any, cursor: Any, *_args: Any) -> None:
         if cursor.arraysize < chunk_size:
@@ -75,7 +78,7 @@ def _execute_read(conn: Any, sql: str, chunk_size: int, params: dict[str, Any] |
 
     event.listen(conn, "before_cursor_execute", _set_arraysize)
     try:
-        return conn.execute(text(sql), params or {})
+        return conn.execute(statement, params or {})
     finally:
         event.remove(conn, "before_cursor_execute", _set_arraysize)
 

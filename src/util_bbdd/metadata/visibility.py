@@ -18,6 +18,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
+from sqlalchemy import inspect
 from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -237,4 +238,16 @@ def schema_visibility(inspector: Inspector, schema: str | None, *, foreign_keys:
         return UNKNOWN
 
 
-__all__: list[str] = ["COMPLETE", "UNKNOWN", "SchemaVisibility", "mysql_visibility", "schema_visibility"]
+def sees_every_table(engine: Engine, schema: str | None) -> bool:
+    """Si el usuario de ``engine`` ve todas las tablas de ``schema``; ``False`` también si no se puede comprobar."""
+    return schema_visibility(inspect(engine), schema, foreign_keys=False).tables
+
+
+__all__: list[str] = [
+    "COMPLETE",
+    "UNKNOWN",
+    "SchemaVisibility",
+    "mysql_visibility",
+    "schema_visibility",
+    "sees_every_table",
+]

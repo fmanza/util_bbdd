@@ -272,6 +272,8 @@ def build_chunk_policy(
         if source_dialect in _MYSQL_FAMILY and target_dialect not in _MYSQL_FAMILY:
             if isinstance(_type(src), sqltypes.Time) and isinstance(_type(dst), sqltypes.Time):
                 steps.append(_time_step(table, name, isolate))
+            elif isinstance(_type(src), sqltypes.Time) and isinstance(_type(dst), sqltypes.String):
+                steps.append(_time_text_step)
         zone = effective_timezone_policy(timezone_policy, src, dst)
         if zone != "naive" and _has_timezone(src):
             steps.append(_timezone_step(zone, source_dialect, src, dst))
@@ -434,6 +436,18 @@ def _hours(value: dt.timedelta) -> str:
     """``timedelta`` como la escribe MySQL: ``-01:30:00``, ``36:00:00``."""
     seconds = int(abs(value).total_seconds())
     return f"{'-' if value < dt.timedelta(0) else ''}{seconds // 3600:02d}:{seconds // 60 % 60:02d}:{seconds % 60:02d}"
+
+
+def _time_text_step(values: list[Any]) -> list[Any]:
+    """``TIME`` de MySQL/MariaDB hacia texto, como la escribe el servidor: ``01:30:00.5`` va con seis decimales (11.2.0)."""
+
+    def convert(value: Any) -> Any:
+        if not isinstance(value, dt.timedelta):
+            return value
+        micros = abs(value).microseconds
+        return _hours(value) + (f".{micros:06d}" if micros else "")
+
+    return [convert(v) for v in values]
 
 
 def is_bfile(dialect: str, column: Mapping[str, Any]) -> bool:

@@ -40,6 +40,11 @@ except ImportError:
 MATPLOTLIB_NETWORKX_ERROR = "Matplotlib/NetworkX no disponible. Instale: pip install matplotlib networkx"
 
 
+def _literal_text(text: str) -> str:
+    """``text`` tal cual: Matplotlib leería lo que hay entre dos ``$`` como una fórmula, y un nombre no suele serlo."""
+    return text.replace("$", r"\$")
+
+
 class MatplotlibRelationshipGraph(DatabaseRelationshipGraphBase):
     """Generador de grafos usando Matplotlib con layout radial"""
 
@@ -268,15 +273,16 @@ class MatplotlibRelationshipGraph(DatabaseRelationshipGraphBase):
                 arrowstyle="->",
                 connectionstyle="arc3,rad=0.1",
             )
-            nx.draw_networkx_labels(G, pos, font_size=10, font_family="Arial", font_weight="bold")
+            names = {table: _literal_text(table) for table in G.nodes}
+            nx.draw_networkx_labels(G, pos, names, font_size=10, font_family="Arial", font_weight="bold")
 
-            edge_labels = nx.get_edge_attributes(G, "label")
+            edge_labels = {edge: _literal_text(label) for edge, label in nx.get_edge_attributes(G, "label").items()}
             nx.draw_networkx_edge_labels(G, pos, edge_labels, font_size=8, font_family="Arial", alpha=0.7)
 
             plt.title(
                 self._t(
                     "matplotlib.title",
-                    table=table_name,
+                    table=_literal_text(table_name),
                     depth=document.max_depth,
                     outgoing=document.total_outgoing_levels,
                     incoming=document.total_incoming_levels,

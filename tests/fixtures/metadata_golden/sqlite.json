@@ -65,6 +65,7 @@
       "columns": [
        "parent_id"
       ],
+      "disabled": false,
       "name": "",
       "on_delete": "CASCADE",
       "on_update": "NO ACTION",
@@ -73,7 +74,8 @@
       ],
       "ref_schema": "main",
       "ref_table": "zz_gold_parent",
-      "table": "zz_gold_child"
+      "table": "zz_gold_child",
+      "validated": true
      }
     ],
     "indices": [
@@ -97,8 +99,10 @@
      "columns": [
       "id"
      ],
+     "disabled": false,
      "name": "",
-     "table": "zz_gold_child"
+     "table": "zz_gold_child",
+     "validated": true
     },
     "uk": []
    },
@@ -184,8 +188,10 @@
       "a",
       "b"
      ],
+     "disabled": false,
      "name": "",
-     "table": "zz_gold_composite"
+     "table": "zz_gold_composite",
+     "validated": true
     },
     "uk": []
    },
@@ -235,8 +241,10 @@
      "columns": [
       "id"
      ],
+     "disabled": false,
      "name": "",
-     "table": "zz_gold_identity"
+     "table": "zz_gold_identity",
+     "validated": true
     },
     "uk": []
    },
@@ -356,16 +364,20 @@
      "columns": [
       "id"
      ],
+     "disabled": false,
      "name": "",
-     "table": "zz_gold_parent"
+     "table": "zz_gold_parent",
+     "validated": true
     },
     "uk": [
      {
       "columns": [
        "code"
       ],
+      "disabled": false,
       "name": "sqlite_autoindex_zz_gold_parent_1",
-      "table": "zz_gold_parent"
+      "table": "zz_gold_parent",
+      "validated": true
      }
     ]
    },
@@ -433,6 +445,7 @@
        "a",
        "b"
       ],
+      "disabled": false,
       "name": "",
       "on_delete": "NO ACTION",
       "on_update": "NO ACTION",
@@ -442,7 +455,8 @@
       ],
       "ref_schema": "main",
       "ref_table": "zz_gold_composite",
-      "table": "zz_gold_ref_composite"
+      "table": "zz_gold_ref_composite",
+      "validated": true
      }
     ],
     "indices": [],
@@ -450,8 +464,10 @@
      "columns": [
       "id"
      ],
+     "disabled": false,
      "name": "",
-     "table": "zz_gold_ref_composite"
+     "table": "zz_gold_ref_composite",
+     "validated": true
     },
     "uk": []
    }

@@ -13,7 +13,7 @@ import pytest
 
 from sqlalchemy.exc import SQLAlchemyError
 
-from util_bbdd._core.exceptions import DumpConstraintError
+from util_bbdd._core.exceptions import DumpConstraintError, InvalidArgumentError
 from util_bbdd.dump import (
     ConstraintManager,
     DumpConfig,
@@ -31,6 +31,7 @@ def _nothing_disabled_before(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(constraints_mod, "integrity_states", lambda *_: [])
     monkeypatch.setattr(constraints_mod.facts, "disabled_constraints", lambda *_: set())
     monkeypatch.setattr(constraints_mod.facts, "unvalidated_constraints", lambda *_: [])
+    monkeypatch.setattr(constraints_mod.facts, "server_identity", lambda _conn: (None, None))
 
 
 def _engine(dialect: str, executed: list[str], *, fail: str | None = None) -> MagicMock:
@@ -92,7 +93,7 @@ def test_journal_is_written_before_disabling_and_restore_reenables(tmp_path: Pat
     assert (data["dialect"], data["schema"], data["tables"]) == (dialect, "dbo", ["padre", "hija"])
 
     executed.clear()
-    with patch.object(ConstraintManager, "_snapshot", return_value=None):
+    with patch.object(ConstraintManager, "_snapshot", return_value=SimpleNamespace(foreign_keys=lambda _t: [])):
         results = restore_constraints(_engine(dialect, executed), journal)
 
     keyword = "CHECK CONSTRAINT ALL" if dialect == "mssql" else "ENABLE TRIGGER ALL"
@@ -118,9 +119,10 @@ def test_oracle_journal_lists_each_constraint(tmp_path: Path) -> None:
     executed.clear()
     results = restore_constraints(_engine("oracle", executed), str(journal))
 
+    # Al revés que al desactivar: una UNIQUE tiene que estar activa antes que las FK que la usan (11.2.0)
     assert executed == [
-        "ALTER TABLE padre ENABLE VALIDATE CONSTRAINT fk_padre",
         "ALTER TABLE padre ENABLE VALIDATE CONSTRAINT ck_padre",
+        "ALTER TABLE padre ENABLE VALIDATE CONSTRAINT fk_padre",
     ]
     assert [(r.constraint_name, r.status) for r in results] == [("fk_padre", "enabled"), ("ck_padre", "enabled")]
     assert not journal.exists()
@@ -257,3 +259,89 @@ def test_dump_refuses_to_start_with_a_pending_journal(tmp_path: Path) -> None:
 def test_dump_without_journal_for_other_engines(tmp_path: Path) -> None:
     assert _orchestrator("sqlite", tmp_path)._constraints_journal_path() is None
     assert _orchestrator("mariadb", tmp_path)._constraints_journal_path() is None
+
+
+def _identity(monkeypatch: pytest.MonkeyPatch, server: str | None, database: str | None) -> None:
+    monkeypatch.setattr(constraints_mod.facts, "server_identity", lambda _conn: (server, database))
+
+
+@pytest.mark.parametrize("dialect", ["mssql", "postgresql"])
+@pytest.mark.parametrize("current", [("srv", "otra"), ("otro", "ventas")])
+def test_journal_of_another_database_changes_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, dialect: str, current: tuple[str, str]
+) -> None:
+    """DP-12 (11.1.0): restaurar en otra base borraba el diario y dejaba la primera desactivada."""
+    journal = tmp_path / JOURNAL_FILENAME
+    _identity(monkeypatch, "srv", "ventas")
+    ConstraintManager(_engine(dialect, []), "dbo", journal_path=journal).disable_all(["t"])
+    assert (_journal(journal)["server"], _journal(journal)["database"]) == ("srv", "ventas")
+
+    _identity(monkeypatch, *current)
+    executed: list[str] = []
+    with pytest.raises(InvalidArgumentError, match="check_database=False") as caught:
+        restore_constraints(_engine(dialect, executed), journal)
+    assert caught.value.code == "DUMP_JOURNAL_DATABASE_MISMATCH"
+    assert executed == [] and journal.exists()
+
+    with patch.object(ConstraintManager, "_snapshot", return_value=SimpleNamespace(foreign_keys=lambda _t: [])):
+        restore_constraints(_engine(dialect, executed), journal, check_database=False)
+    assert executed and not journal.exists()
+
+
+@pytest.mark.parametrize(
+    ("written", "current"),
+    [
+        (("srv", "ventas"), ("srv", "ventas")),
+        ((None, "ventas"), ("srv", "ventas")),  # sin permiso para leer el servidor en uno de los dos
+        (("srv", "ventas"), (None, None)),
+        ((None, None), ("srv", "ventas")),
+    ],
+)
+def test_what_is_not_known_is_not_compared(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, written: tuple[Any, Any], current: tuple[Any, Any]
+) -> None:
+    journal = tmp_path / JOURNAL_FILENAME
+    _identity(monkeypatch, *written)
+    ConstraintManager(_engine("mssql", []), "dbo", journal_path=journal).disable_all(["t"])
+    _identity(monkeypatch, *current)
+
+    assert [r.status for r in restore_constraints(_engine("mssql", []), journal)] == ["enabled"]
+
+
+def test_journal_without_database_is_accepted(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Los diarios anteriores a la 11.1.0 no llevan ``server`` ni ``database``."""
+    journal = tmp_path / JOURNAL_FILENAME
+    ConstraintManager(_engine("mssql", []), "dbo", journal_path=journal).disable_all(["t"])
+    data = {key: value for key, value in _journal(journal).items() if key not in ("server", "database")}
+    journal.write_text(json.dumps(data), encoding="utf-8")
+    _identity(monkeypatch, "srv", "ventas")
+
+    assert [r.status for r in restore_constraints(_engine("mssql", []), journal)] == ["enabled"]
+
+
+def test_unreadable_identity_does_not_stop_the_dump(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    journal = tmp_path / JOURNAL_FILENAME
+    monkeypatch.setattr(constraints_mod.facts, "server_identity", MagicMock(side_effect=SQLAlchemyError("permiso")))
+
+    ConstraintManager(_engine("mssql", []), "dbo", journal_path=journal).disable_all(["t"])
+
+    assert (_journal(journal)["server"], _journal(journal)["database"]) == (None, None)
+
+
+def test_unread_foreign_keys_keep_the_journal(tmp_path: Path) -> None:
+    """DP-11 (11.1.0): PostgreSQL borraba el diario sin resultados aunque no hubiera validado ninguna FK."""
+    journal = tmp_path / JOURNAL_FILENAME
+    manager = ConstraintManager(_engine("postgresql", []), "dbo", journal_path=journal)
+    manager.disable_all(["a", "b"])
+
+    with patch.object(ConstraintManager, "_snapshot", return_value=None):
+        results = manager.enable_all()
+
+    assert [(r.table_name, r.constraint_name, r.status) for r in results] == [
+        ("a", "FOREIGN KEYS", "unverified"),
+        ("b", "FOREIGN KEYS", "unverified"),
+    ]
+    assert journal.exists()  # para reintentar la validación
+    with patch.object(ConstraintManager, "_snapshot", return_value=SimpleNamespace(foreign_keys=lambda _t: [])):
+        assert restore_constraints(_engine("postgresql", []), journal) == []
+    assert not journal.exists()

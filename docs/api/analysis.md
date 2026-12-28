@@ -63,6 +63,9 @@ Constructor: además de las opciones de dibujo, `render_workers` (por defecto lo
 grafo): con 120 tablas, la documentación HTML con diagramas pasó de 75,7 s a 6,2 s al renderizar por lotes (medido en
 la sesión `2026-10-09k-doc-architecture-audit`; CHANGELOG 0.41.0).
 
+`RENDER_TIMEOUT_SECONDS` (desde 11.2.0; 600) es lo que puede tardar cada proceso `dot`. Se cambia en la clase, que vale
+también para los diagramas de `DatabaseDocumentation`, o en una instancia; `None` lo deja sin límite.
+
 `schema` (desde 4.1.0) dibuja otro schema con la misma fuente (owner en Oracle, base de datos en MySQL/MariaDB); por
 defecto, el contexto de metadatos del manager.
 
@@ -180,6 +183,10 @@ Lo que `analysis/` exige de `db_manager`; se importa de `util_bbdd.analysis`. `a
     - la tabla central se puede pedir con otras mayúsculas; `root_table` lleva el nombre real.
 - `render_er` → `MermaidErResult`: texto `erDiagram` por bloque, sin escribir en disco; sin relaciones, `blocks=()`.
 - `analyze_table_relations` → `list[TableRelation]` (dataclasses frozen).
+- Al paginar (`max_subnodes`), las columnas de una clave foránea compuesta van en la misma imagen, aunque pase del
+  máximo (11.2.0). Las claves sin nombre (SQLite) no se pueden reconocer y se reparten por columnas.
+- `generate_all_tables_graphs_ext` y `generate_all_tables_graphs`: una tabla cuyas relaciones no se pueden leer sale con
+  `status: "error"` (11.2.0; antes se omitía).
 
 ### Errores y casos especiales
 
@@ -187,7 +194,7 @@ Lo que `analysis/` exige de `db_manager`; se importa de `util_bbdd.analysis`. `a
 |---|---|
 | `ImportError` | Al crear `GraphvizRelationshipGraphExt` sin el paquete `graphviz`, o al usar `MatplotlibRelationshipGraph` sin `matplotlib`/`networkx` |
 | `graphviz.ExecutableNotFound` (`RuntimeError`) | Al renderizar sin el binario `dot` en el PATH |
-| `GraphvizRenderError` (`DocumentationRenderError`, también `RuntimeError`; `util_bbdd.exceptions`) | `dot` termina con error o por una señal al dibujar un diagrama (7.1.0): código `DOC_GRAPHVIZ_FAILED`, `params` con `table`, `returncode` y `stderr`; el error original en `__cause__` |
+| `GraphvizRenderError` (`DocumentationRenderError`, también `RuntimeError`; `util_bbdd.exceptions`) | `dot` termina con error o por una señal al dibujar un diagrama (7.1.0): código `DOC_GRAPHVIZ_FAILED`, `params` con `table`, `returncode` y `stderr`; el error original en `__cause__`. Desde 11.2.0, también si `dot` pasa de `RENDER_TIMEOUT_SECONDS` (`params["timeout"]`) |
 | `InvalidArgumentError` (`ValueError`) | `column_mode` no soportado (`GRAPH_COLUMN_MODE_INVALID`) |
 | `ValueError` | `generate_all_tables_graphs_ext` / `generate_all_tables_graphs` con un `table_filter` con el que no casa ninguna tabla (6.0.0) |
 

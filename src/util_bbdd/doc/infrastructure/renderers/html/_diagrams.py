@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import html
 import logging
+import os
 import re
 import xml.etree.ElementTree as ET
 
@@ -32,6 +33,8 @@ class DiagramTabs:
         # Mismo logger que antes de separar este código de ``html_generator``: los registros no cambian de nombre.
         self.logger: logging.Logger = logging.getLogger("util_bbdd.doc.infrastructure.renderers.html_generator")
         self._text = text
+        #: SVG escritos en la generación en curso
+        self.written: set[Path] = set()
 
     def build_diagram_viewer_payload(
         self,
@@ -66,6 +69,14 @@ class DiagramTabs:
             "tips": viewer_tips,
         }
 
+    @staticmethod
+    def _path_from(output_dir: Path, path: Path) -> str:
+        """Ruta de ``path`` desde ``output_dir``; vacía si está en otra unidad. El SVG va incrustado en la página."""
+        try:
+            return os.path.relpath(path, output_dir).replace("\\", "/")
+        except ValueError:
+            return ""
+
     def build_diagram_tab_payload(
         self,
         table_name: str,
@@ -89,9 +100,11 @@ class DiagramTabs:
                 depth = 1 if direction_key == "isolated" else int(item["depth"])
                 svg_markup: str = self._inject_links_into_svg_markup(item["bytes"], navigation_links)
                 path: Path = graph_output_dir / f"graphviz_ext_{file_stem}_{direction_key}_level{depth}.svg"
-                path.write_text(svg_markup, encoding="utf-8")
-                relative_path = html.escape(str(path.relative_to(output_dir)).replace("\\", "/"))
-                flat_paths.append(relative_path)
+                path.write_text(svg_markup, encoding="utf-8", errors="replace")
+                self.written.add(path)
+                relative_path = html.escape(self._path_from(output_dir, path))
+                if relative_path:
+                    flat_paths.append(relative_path)
                 title = (
                     str(item["title"])
                     if direction_key == "isolated"
