@@ -301,7 +301,7 @@
   "message.overridden": "{source} → {target} por {origin} (por defecto, {previous})",
   "message.choice_available": "{source} admite otro tipo destino con column_overrides ({text_reason})",
   "message.check_skipped": "Restricciones CHECK sin traducción; el destino admitirá valores que el origen rechaza: {items}",
-  "message.constraint_disabled": "Restricciones desactivadas en el origen que se crean activas en el destino; la carga falla con los datos que no las cumplen: {items}",
+  "message.constraint_disabled": "Restricciones desactivadas o sin validar en el origen que se crean activas en el destino; la carga falla con los datos que no las cumplen: {items}",
   "message.generated_flattened": "Columnas calculadas que pasan a columnas normales: el destino no recalcula su valor: {items}",
   "message.collation_lost": "Columnas con intercalación propia, que toman la del destino: pueden cambiar el orden, las comparaciones y los valores únicos: {items}",
   "message.on_update_lost": "Columnas que el origen actualiza sola al modificar la fila; en el destino hace falta un trigger: {items}",

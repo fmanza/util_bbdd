@@ -174,7 +174,8 @@ afectados van en ``proposals``:
 - ``COLLATION_LOST`` (``TABLE``): intercalación propia de una columna; toma la del destino.
 - ``AUTO_INCREMENT_LOST`` (``AUTO_INCREMENT``): autoincremental que pasa a columna normal porque el destino solo admite uno
   por tabla (11.2.0).
-- ``CONSTRAINT_DISABLED_IN_SOURCE`` (``TABLE``): ``CHECK`` y FK desactivadas en el origen que se crean activas (11.2.0).
+- ``CONSTRAINT_DISABLED_IN_SOURCE`` (``TABLE``): claves primarias, ``CHECK`` y FK desactivadas
+  o sin validar en el origen que se crean activas (11.2.0).
 - ``IDENTITY_SEED_LOST`` (``AUTO_INCREMENT``): inicio o incremento que MySQL/MariaDB no admiten.
 - ``ON_UPDATE_LOST`` (``DEFAULT``): ``ON UPDATE CURRENT_TIMESTAMP`` de MySQL/MariaDB.
 - ``PRECISION_REDUCED`` (``TYPE``): columnas con menos fracciones de segundo o menos cifras en el destino (11.1.0).
@@ -310,8 +311,10 @@ class CanonicalCheck:
     target_expression: str | None = None
     #: Nombre en el destino; ``None``: lo pone el motor (el del origen se repite en el plan o es automático).
     target_name: str | None = None
-    #: Desactivada en el origen (SQL Server, Oracle): en el destino se crea activa, con aviso (11.2.0).
+    #: Desactivada o sin validar en el origen (:class:`~util_bbdd.metadata.model.CheckMeta`): en el destino se crea
+    #: activa, con aviso (11.2.0).
     disabled: bool = False
+    validated: bool = True
 
 
 @dataclass(slots=True)
@@ -352,8 +355,10 @@ class CanonicalFK:
     outside_filter: bool = False
     #: Schema de la tabla referenciada en el origen; no va en el SQL. ``None`` en planes anteriores a 10.0.0.
     ref_schema: str | None = None
-    #: Desactivada en el origen (SQL Server, Oracle): en el destino se crea activa, con aviso (11.2.0).
+    #: Desactivada o sin validar en el origen (:class:`~util_bbdd.metadata.model.CheckMeta`): en el destino se crea
+    #: activa, con aviso (11.2.0).
     disabled: bool = False
+    validated: bool = True
 
 
 @dataclass(slots=True)
@@ -371,6 +376,9 @@ class CanonicalTable:
     warnings: list[MigrationWarning]
     #: Restricciones ``CHECK`` del origen (9.7.0).
     checks: list[CanonicalCheck] = field(default_factory=list)
+    #: Como :attr:`CanonicalCheck.disabled` y ``validated``; solo Oracle (11.2.0).
+    primary_key_disabled: bool = False
+    primary_key_validated: bool = True
 
 
 @dataclass(slots=True)

@@ -86,6 +86,25 @@ _PLSQL_BLOCK_RE: re.Pattern[str] = re.compile(
 )
 
 
+#: Textos de Oracle: una fecha se guarda en ellos con el formato de la sesión que inserta.
+_ORACLE_TEXT = ("VARCHAR2", "NVARCHAR2", "CHAR", "NCHAR", "CLOB", "NCLOB")
+#: ``NOW(3)`` y ``CURRENT_TIMESTAMP(6)``: decimales de segundo pedidos en el origen.
+_NOW_DIGITS = re.compile(r"\(\s*(\d+)\s*\)$")
+
+
+def _moment_as_text(col: CanonicalColumn, default: str) -> str:
+    """``default`` de una columna de texto: la fecha y hora actuales, en formato ISO y no en el de la sesión (11.2.0)."""
+    if not col.target_type.strip().upper().startswith(_ORACLE_TEXT):
+        return default
+    if default == "TRUNC(SYSDATE)":
+        return "TO_CHAR(SYSDATE, 'YYYY-MM-DD')"
+    if default not in _NOW_ORACLE:
+        return default
+    match = _NOW_DIGITS.search((col.default or "").strip()) if default == "SYSTIMESTAMP" else None
+    digits = min(int(match[1]), 9) if match else 0
+    return f"TO_CHAR({default}, 'YYYY-MM-DD HH24:MI:SS{f'.FF{digits}' if digits else ''}')"
+
+
 #: ``CURTIME()`` de MySQL y MariaDB, con precisión o sin ella.
 _CURTIME = re.compile(r"CUR(?:RENT_)?TIME\s*\(\s*\d*\s*\)", re.IGNORECASE)
 
@@ -352,7 +371,7 @@ class OracleDDLEmitter:
             default_val = self._default_sql(col.default, col.target_type)
             if col.source_type.strip().upper() == "DATE" and default_val in _NOW_ORACLE:
                 default_val = f"TRUNC({default_val})"  # el DATE de Oracle guarda también la hora (10.8.0)
-            default_val = _time_of_day(col, default_val)
+            default_val = _moment_as_text(col, _time_of_day(col, default_val))
             parts.append(f"DEFAULT {default_val}")
             fallback_warning = default_fallback_warning(
                 raw_value=col.default,

@@ -740,7 +740,8 @@
        "ID"
       ],
       "ref_schema": "BENCH",
-      "ref_table": "ZZ_MT_TYPES"
+      "ref_table": "ZZ_MT_TYPES",
+      "validated": true
      }
     ],
     "indexes": [
@@ -766,6 +767,8 @@
      "A",
      "B"
     ],
+    "primary_key_disabled": false,
+    "primary_key_validated": true,
     "schema": "BENCH",
     "warnings": []
    },
@@ -879,7 +882,8 @@
        "B"
       ],
       "ref_schema": "BENCH",
-      "ref_table": "ZZ_MT_CHILD"
+      "ref_table": "ZZ_MT_CHILD",
+      "validated": true
      }
     ],
     "indexes": [
@@ -903,6 +907,8 @@
     "primary_key": [
      "ID"
     ],
+    "primary_key_disabled": false,
+    "primary_key_validated": true,
     "schema": "BENCH",
     "warnings": []
    },
@@ -1748,6 +1754,8 @@
     "primary_key": [
      "ID"
     ],
+    "primary_key_disabled": false,
+    "primary_key_validated": true,
     "schema": "BENCH",
     "warnings": [
      {

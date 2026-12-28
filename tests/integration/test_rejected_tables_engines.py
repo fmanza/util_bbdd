@@ -179,3 +179,70 @@ def test_dumped_times_fit_in_the_oracle_text(pair: tuple[str, str], tmp_path: Pa
         ("10:20:30", "10:20:30.500000", "10:20:30.123456"),
         ("-838:59:59", None, "00:00:00"),
     ]
+
+
+#: Origen → (sentencias que dejan ``zzvw_ck`` y ``zzvw_fk`` sin validar o desactivadas, lo que avisa el plan).
+_UNCHECKED = {
+    "mysql": (["ALTER TABLE zzvw_h ADD CONSTRAINT zzvw_ck CHECK (p_id > 0) NOT ENFORCED"], ["check zzvw_ck"]),
+    "postgresql": (
+        [
+            "ALTER TABLE zzvw_h ADD CONSTRAINT zzvw_ck CHECK (p_id > 0) NOT VALID",
+            "ALTER TABLE zzvw_h ADD CONSTRAINT zzvw_fk FOREIGN KEY (p_id) REFERENCES zzvw_p (id) NOT VALID",
+        ],
+        ["check zzvw_ck", "fk zzvw_fk"],
+    ),
+    "sqlserver": (
+        [
+            "ALTER TABLE zzvw_h WITH NOCHECK ADD CONSTRAINT zzvw_ck CHECK (p_id > 0)",
+            "ALTER TABLE zzvw_h WITH NOCHECK ADD CONSTRAINT zzvw_fk FOREIGN KEY (p_id) REFERENCES zzvw_p (id)",
+        ],
+        ["check zzvw_ck", "fk zzvw_fk"],
+    ),
+    "oracle": (
+        [
+            "ALTER TABLE zzvw_h ADD CONSTRAINT zzvw_ck CHECK (p_id > 0) ENABLE NOVALIDATE",
+            "ALTER TABLE zzvw_h ADD CONSTRAINT zzvw_fk FOREIGN KEY (p_id) REFERENCES zzvw_p (id) ENABLE NOVALIDATE",
+            "ALTER TABLE zzvw_h ADD CONSTRAINT zzvw_pk PRIMARY KEY (id) DISABLE",
+        ],
+        ["primary key", "check zzvw_ck", "fk zzvw_fk"],
+    ),
+}
+
+
+@pytest.mark.parametrize(
+    "pair",
+    [("mysql", "postgresql"), ("postgresql", "mysql"), ("sqlserver", "oracle"), ("oracle", "sqlserver")],
+    indirect=True,
+)
+def test_constraints_the_source_has_not_checked(pair: tuple[str, str]) -> None:  # noqa: F811
+    source, target = pair
+    statements, expected = _UNCHECKED[source]
+    tables = ["CREATE TABLE zzvw_p (id INT PRIMARY KEY)", "CREATE TABLE zzvw_h (id INT NOT NULL, p_id INT)"]
+    plan = _migrate(source, target, [*tables, *statements])
+    assert [[item.lower() for item in items] for items in _warned(plan, "CONSTRAINT_DISABLED_IN_SOURCE")] == [expected]
+    with pytest.raises(Exception, match="(?i)zzvw_ck"):
+        # En SQL Server, ``id`` es ``IDENTITY``: la clave numérica de Oracle pasa a autoincremental
+        row = "(p_id) VALUES (-1)" if target == "sqlserver" else "(id, p_id) VALUES (1, -1)"
+        _query(target, "SELECT 1 FROM zzvw_p", f"INSERT INTO zzvw_h {row}")
+
+
+@pytest.mark.parametrize("pair", [("mariadb", "oracle"), ("postgresql", "oracle")], indirect=True)
+def test_the_current_moment_in_an_oracle_text(pair: tuple[str, str]) -> None:  # noqa: F811
+    source, target = pair
+    _migrate(
+        source,
+        target,
+        [
+            "CREATE TABLE zzvw_txt (id INT PRIMARY KEY, a VARCHAR(40) DEFAULT CURRENT_TIMESTAMP, "
+            "b VARCHAR(40) DEFAULT CURRENT_DATE, c TEXT DEFAULT CURRENT_TIMESTAMP)"
+        ],
+    )
+    ((a, b, c, now),) = _query(
+        target,
+        "SELECT a, b, TO_CHAR(c), CAST(SYSDATE AS DATE) FROM zzvw_txt",
+        "ALTER SESSION SET NLS_DATE_FORMAT = 'DD-MON-RR'",
+        "INSERT INTO zzvw_txt (id) VALUES (1)",
+    )
+    assert abs(dt.datetime.strptime(a, "%Y-%m-%d %H:%M:%S") - now) < dt.timedelta(minutes=1)
+    assert a[:10] == b
+    assert abs(dt.datetime.strptime(c, "%Y-%m-%d %H:%M:%S") - now) < dt.timedelta(minutes=1)

@@ -301,7 +301,7 @@
   "message.overridden": "{source} → {target} by {origin} (default, {previous})",
   "message.choice_available": "{source} accepts another target type with column_overrides ({text_reason})",
   "message.check_skipped": "CHECK constraints with no translation; the target will accept values that the source rejects: {items}",
-  "message.constraint_disabled": "Constraints disabled in the source that are created enabled in the target; the load fails with data that does not meet them: {items}",
+  "message.constraint_disabled": "Constraints disabled or not validated in the source that are created enabled in the target; the load fails with data that does not meet them: {items}",
   "message.generated_flattened": "Generated columns that become regular columns: the target does not recompute their value: {items}",
   "message.collation_lost": "Columns with their own collation, which take the target one: ordering, comparisons and unique values may change: {items}",
   "message.on_update_lost": "Columns that the source updates by itself when the row changes; the target needs a trigger: {items}",

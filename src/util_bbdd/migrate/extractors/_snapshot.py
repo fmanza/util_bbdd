@@ -54,6 +54,8 @@ VIEW_KINDS: frozenset[Kind] = frozenset({Kind.VIEWS, Kind.COLUMNS})
 ROUTINE_KINDS: frozenset[Kind] = frozenset({Kind.ROUTINES})
 
 _QUOTED = re.compile(r'^"([^"]+)"$')
+#: Final que PostgreSQL añade a la definición de una ``CHECK`` sin validar o, desde la 18, que no comprueba.
+_NOT_CHECKED = re.compile(r"(?<=\)) NOT (?:VALID|ENFORCED)$")
 #: ``CHECK`` que MariaDB añade sola a las columnas ``JSON``: no es una regla del usuario.
 _JSON_VALID = re.compile(r"\(*\s*json_valid\s*\(\s*`[^`]+`\s*\)\s*\)*", re.IGNORECASE)
 _FSP = re.compile(r"\((\d+)\)")
@@ -142,6 +144,8 @@ class SnapshotSchemaExtractor:
                     schema=schema,
                     columns=columns,
                     primary_key=pk_cols,
+                    primary_key_disabled=pk.disabled if pk else False,
+                    primary_key_validated=pk.validated if pk else True,
                     indexes=indexes,
                     foreign_keys=[
                         CanonicalFK(
@@ -155,6 +159,7 @@ class SnapshotSchemaExtractor:
                             is_external=(fk.ref_schema or schema).upper() != schema.upper(),
                             ref_schema=fk.ref_schema or schema,
                             disabled=fk.disabled,
+                            validated=fk.validated,
                         )
                         for fk in snapshot.foreign_keys(table.name)
                     ],
@@ -177,7 +182,7 @@ class SnapshotSchemaExtractor:
     @staticmethod
     def _checks(checks: tuple[CheckMeta, ...]) -> list[CanonicalCheck]:
         return [
-            CanonicalCheck(c.name, c.expression, disabled=c.disabled)
+            CanonicalCheck(c.name, _NOT_CHECKED.sub("", c.expression), disabled=c.disabled, validated=c.validated)
             for c in checks
             if not _JSON_VALID.fullmatch(c.expression)
         ]

@@ -22,7 +22,9 @@ from ._compat.source_types import source_base_type
 from ._compat.type_choices import family
 from ._predicates import is_numeric, translate_expression
 from .ir.models import (
+    CanonicalCheck,
     CanonicalColumn,
+    CanonicalFK,
     CanonicalIndex,
     CanonicalTable,
     MigrationWarning,
@@ -147,6 +149,11 @@ def _translate_expressions(
 # ── columnas ─────────────────────────────────────────────────────────────────
 
 
+def _unchecked(constraint: CanonicalCheck | CanonicalFK) -> bool:
+    """El origen puede tener filas que no cumplen la restricción."""
+    return constraint.disabled or not constraint.validated
+
+
 def _column_losses(raw: CanonicalTable, table: CanonicalTable, source: str, target: str) -> None:
     active = [column for column in table.columns if not column.omit]
     same_family = source == target
@@ -164,11 +171,12 @@ def _column_losses(raw: CanonicalTable, table: CanonicalTable, source: str, targ
         raw,
         "TABLE",
         [
-            *(f"CHECK {c.name}" for c in table.checks if c.disabled and c.target_expression is not None),
-            *(f"FK {fk.original_name}" for fk in table.foreign_keys if fk.disabled),
+            *(["PRIMARY KEY"] if raw.primary_key_disabled or not raw.primary_key_validated else []),
+            *(f"CHECK {c.name}" for c in table.checks if _unchecked(c) and c.target_expression is not None),
+            *(f"FK {fk.original_name}" for fk in table.foreign_keys if _unchecked(fk)),
         ],
         "(activa)",
-        "Restricciones desactivadas en el origen que se crean activas en el destino; la carga falla con los datos que no "
+        "Restricciones desactivadas o sin validar en el origen que se crean activas en el destino; la carga falla con los datos que no "
         "las cumplen",
         code="CONSTRAINT_DISABLED_IN_SOURCE",
     )

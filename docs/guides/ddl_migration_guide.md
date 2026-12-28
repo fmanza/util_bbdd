@@ -356,6 +356,7 @@ pierde en silencio:
 | Índice que empieza por la columna `AUTO_INCREMENT` (10.7.0) | MySQL y MariaDB: dentro del `CREATE TABLE`, que no se crea sin él | Se añade una clave sobre esa columna |
 | Nombre de FK repetido en dos tablas (10.8.0) | PostgreSQL | En los demás, la segunda pasa a llamarse `<tabla>_<nombre>`, con el aviso `FK_RENAMED` |
 | `DEFAULT` con la fecha y hora actuales en una columna `DATE` (10.8.0) | Oracle: `TRUNC(SYSDATE)`, para no guardar la hora. MySQL: `(CURRENT_DATE)` | — |
+| `DEFAULT` con la fecha, o la fecha y hora, actuales en una columna de texto (11.2.0) | Oracle: `TO_CHAR(SYSDATE, 'YYYY-MM-DD HH24:MI:SS')`, para no depender del formato de la sesión | — |
 | `DEFAULT` con la hora actual, o con la fecha y hora actuales en una columna `TIME` o de texto (11.2.0) | MySQL: entre paréntesis, `(CURRENT_TIME(6))` o `(CURRENT_TIMESTAMP)` | — |
 | `ON DELETE` y `ON UPDATE` que llegan más de una vez a la misma tabla (11.2.0) | Todos menos SQL Server | SQL Server: la FK se crea sin la acción que cierra el ciclo o repite la tabla, con aviso |
 | Columnas `INCLUDE` | PostgreSQL y SQL Server | Se quitan |
@@ -671,7 +672,7 @@ Cada aviso (`MigrationWarning`) indica **qué** es con `category` y, cuando trat
 | `VIEW_COMMENT_UNSUPPORTED` | `COMMENT` | Comentario de vista que MySQL/MariaDB no guardan |
 | `TABLE_NO_COLUMNS` | `TABLE` | Tabla sin columnas activas (`ERROR`) |
 | `CHECK_SKIPPED` | `TABLE` | `CHECK` sin traducción, que no se crean |
-| `CONSTRAINT_DISABLED_IN_SOURCE` | `TABLE` | `CHECK` y claves foráneas desactivadas en SQL Server u Oracle: se crean activas y la carga falla con los datos que no las cumplen (11.2.0) |
+| `CONSTRAINT_DISABLED_IN_SOURCE` | `TABLE` | `CHECK`, claves foráneas y, en Oracle, claves primarias que el origen tiene desactivadas o sin validar: `NOT ENFORCED` en MySQL, `NOT VALID` en PostgreSQL, `NOCHECK` en SQL Server, `DISABLE` o `NOVALIDATE` en Oracle. Se crean activas y la carga falla con los datos que no las cumplen. Una `UNIQUE` desactivada en Oracle no se crea (11.2.0) |
 | `GENERATED_COLUMN_FLATTENED` | `TABLE` | Columnas calculadas que pasan a columnas normales |
 | `COLLATION_LOST` | `TABLE` | Columnas con intercalación propia, que toman la del destino |
 | `IDENTITY_SEED_LOST` | `AUTO_INCREMENT` | Inicio menor que 1 o incremento distinto de 1 hacia MySQL/MariaDB |

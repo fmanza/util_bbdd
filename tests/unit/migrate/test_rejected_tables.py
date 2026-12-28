@@ -100,23 +100,60 @@ def test_current_time_as_a_mysql_default(data_type: str, default: str, expected:
 # ── restricciones desactivadas ──────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize("disabled", [True, False])
+@pytest.mark.parametrize("state", [{"disabled": True}, {"validated": False}, {}])
 @pytest.mark.parametrize(("source", "target"), [("sqlserver", "postgresql"), ("oracle", "mysql")])
-def test_disabled_constraints_are_created_with_a_warning(source: str, target: str, disabled: bool) -> None:
+def test_disabled_constraints_are_created_with_a_warning(source: str, target: str, state: dict[str, bool]) -> None:
     number = "int" if source == "sqlserver" else "NUMBER"
     plan = _plan(
         source,
         target,
         *(table("p"), col("p", "id", 1, number, nullable=False), pk("p", "id")),
         *(table("h"), col("h", "p_id", 1, number)),
-        replace(fk("h", "fk_h", ("p_id",), "p", ("id",)), disabled=disabled),
-        CheckMeta("h", "ck_h", "p_id > 0", disabled=disabled),
-        CheckMeta("h", "ck_rara", "f_propia(p_id) > 0", disabled=disabled),  # no se traduce: ya avisa CHECK_SKIPPED
+        replace(fk("h", "fk_h", ("p_id",), "p", ("id",)), **state),
+        CheckMeta("h", "ck_h", "p_id > 0", **state),
+        CheckMeta("h", "ck_rara", "f_propia(p_id) > 0", **state),  # no se traduce: ya avisa CHECK_SKIPPED
     )
     ddl = plan.emit_ddl().lower()
     assert "fk_h" in ddl and "ck_h" in ddl
     warnings = _codes(plan, "CONSTRAINT_DISABLED_IN_SOURCE")
-    assert [(w.table, w.proposals) for w in warnings] == ([("h", ("CHECK ck_h", "FK fk_h"))] if disabled else [])
+    assert [(w.table, w.proposals) for w in warnings] == ([("h", ("CHECK ck_h", "FK fk_h"))] if state else [])
+
+
+@pytest.mark.parametrize("state", [{"disabled": True}, {"validated": False}, {}])
+def test_a_disabled_primary_key_is_created_with_a_warning(state: dict[str, bool]) -> None:
+    key = replace(pk("t", "id"), **state)
+    plan = _plan("oracle", "postgresql", table("t"), col("t", "id", 1, "NUMBER(5)", nullable=False), key)
+    assert "PRIMARY KEY" in plan.emit_ddl()
+    warnings = _codes(plan, "CONSTRAINT_DISABLED_IN_SOURCE")
+    assert [w.proposals for w in warnings] == ([("PRIMARY KEY",)] if state else [])
+
+
+@pytest.mark.parametrize("ending", ["", " NOT VALID", " NOT ENFORCED"])
+def test_a_postgresql_check_that_is_not_validated_is_translated(ending: str) -> None:
+    check = CheckMeta("t", "ck", f"CHECK ((a > 0)){ending}", validated=not ending)
+    plan = _plan("postgresql", "mysql", table("t"), col("t", "a", 1, "integer"), check)
+    assert "CHECK (`a` > 0)" in plan.emit_ddl()
+    assert not _codes(plan, "CHECK_SKIPPED")
+    assert len(_codes(plan, "CONSTRAINT_DISABLED_IN_SOURCE")) == bool(ending)
+
+
+# ── fecha y hora actuales en una columna de texto de Oracle ─────────────────────
+
+
+@pytest.mark.parametrize(
+    ("data_type", "default", "expected"),
+    [
+        ("varchar(40)", "current_timestamp()", "TO_CHAR(SYSDATE, 'YYYY-MM-DD HH24:MI:SS')"),
+        ("varchar(40)", "current_timestamp(3)", "TO_CHAR(SYSTIMESTAMP, 'YYYY-MM-DD HH24:MI:SS.FF3')"),
+        ("varchar(40)", "curdate()", "TO_CHAR(SYSDATE, 'YYYY-MM-DD')"),
+        ("longtext", "current_timestamp()", "TO_CHAR(SYSDATE, 'YYYY-MM-DD HH24:MI:SS')"),
+        ("datetime", "current_timestamp()", "SYSDATE"),
+        ("varchar(40)", "'SYSDATE'", "'SYSDATE'"),
+    ],
+)
+def test_the_current_moment_does_not_depend_on_the_oracle_session(data_type: str, default: str, expected: str) -> None:
+    column = replace(col("t", "a", 1, data_type), default=default)
+    assert f"DEFAULT {expected}" in _plan("mariadb", "oracle", table("t"), column).emit_ddl()
 
 
 # ── nombre de CHECK en Oracle ───────────────────────────────────────────────────

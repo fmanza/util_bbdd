@@ -636,7 +636,8 @@
        "id"
       ],
       "ref_schema": "zz_util_bbdd_mt",
-      "ref_table": "zz_mt_types"
+      "ref_table": "zz_mt_types",
+      "validated": true
      }
     ],
     "indexes": [
@@ -660,6 +661,8 @@
     "primary_key": [
      "id"
     ],
+    "primary_key_disabled": false,
+    "primary_key_validated": true,
     "schema": "zz_util_bbdd_mt",
     "warnings": []
    },
@@ -1669,6 +1672,8 @@
     "primary_key": [
      "id"
     ],
+    "primary_key_disabled": false,
+    "primary_key_validated": true,
     "schema": "zz_util_bbdd_mt",
     "warnings": []
    }
@@ -1819,7 +1824,8 @@
        "id"
       ],
       "ref_schema": "zz_util_bbdd_mt",
-      "ref_table": "zz_mt_types"
+      "ref_table": "zz_mt_types",
+      "validated": true
      }
     ],
     "indexes": [
@@ -1843,6 +1849,8 @@
     "primary_key": [
      "id"
     ],
+    "primary_key_disabled": false,
+    "primary_key_validated": true,
     "schema": "zz_util_bbdd_mt",
     "warnings": []
    },
@@ -2852,6 +2860,8 @@
     "primary_key": [
      "id"
     ],
+    "primary_key_disabled": false,
+    "primary_key_validated": true,
     "schema": "zz_util_bbdd_mt",
     "warnings": []
    }

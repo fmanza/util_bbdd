@@ -730,7 +730,8 @@
        "id"
       ],
       "ref_schema": "zz_mt",
-      "ref_table": "zz_mt_types"
+      "ref_table": "zz_mt_types",
+      "validated": true
      }
     ],
     "indexes": [
@@ -756,6 +757,8 @@
      "a",
      "b"
     ],
+    "primary_key_disabled": false,
+    "primary_key_validated": true,
     "schema": "zz_mt",
     "warnings": []
    },
@@ -869,7 +872,8 @@
        "a"
       ],
       "ref_schema": "zz_mt",
-      "ref_table": "zz_mt_child"
+      "ref_table": "zz_mt_child",
+      "validated": true
      }
     ],
     "indexes": [],
@@ -878,6 +882,8 @@
     "primary_key": [
      "id"
     ],
+    "primary_key_disabled": false,
+    "primary_key_validated": true,
     "schema": "zz_mt",
     "warnings": []
    },
@@ -2062,7 +2068,8 @@
        "id"
       ],
       "ref_schema": "zz_mt_ext",
-      "ref_table": "zz_mt_ext"
+      "ref_table": "zz_mt_ext",
+      "validated": true
      }
     ],
     "indexes": [
@@ -2120,6 +2127,8 @@
     "primary_key": [
      "id"
     ],
+    "primary_key_disabled": false,
+    "primary_key_validated": true,
     "schema": "zz_mt",
     "warnings": []
    }
