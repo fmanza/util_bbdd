@@ -38,6 +38,9 @@ READ_ONLY_DIALECTS: Final[dict[str, str]] = {
     "sqlite": "sqlite",
 }
 
+#: Dialectos en los que solo ``\n`` acaba un comentario ``--``. sqlglot lo acaba también en un ``\r`` suelto; como fuera de
+#: textos y comentarios es un espacio, se cambia por uno antes de analizar.
+_LINE_FEED_COMMENTS: Final[frozenset[str]] = frozenset({"mysql", "oracle", "sqlite"})
 #: Nodos de sqlglot que no pueden aparecer en ningún punto del árbol (los que no existan en la versión instalada se
 #: ignoran). ``Command`` cubre lo que sqlglot no analiza (``ATTACH``, ``EXEC``…) y ``Lock``, ``FOR UPDATE``.
 _FORBIDDEN_NODES: Final[tuple[str, ...]] = (
@@ -247,6 +250,8 @@ def validate_read_only(sql: str, db_type: str) -> None:
     try:
         if dialect == "mysql" and _has_executable_comment(sqlglot, sql):
             raise _forbidden("ExecutableComment")
+        if dialect in _LINE_FEED_COMMENTS:
+            sql = sql.replace("\r", " ")
         if dialect == "tsql" and _has_glued_number(sqlglot, sql):
             raise InvalidArgumentError("El SQL no se puede analizar", code="SQL_READ_ONLY_PARSE_ERROR")
         readable = _without_use_hint(sqlglot, sql) if dialect == "tsql" else sql

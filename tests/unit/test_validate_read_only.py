@@ -402,6 +402,27 @@ def test_oracle_link_after_a_quoted_name_is_rejected(link: str) -> None:
 
 
 @pytest.mark.parametrize(
+    ("engine", "sql"),
+    [
+        ("oracle", "SELECT 1 -- \r , '\n, s.nextval, 2 -- '\n FROM dual"),
+        ("oracle", "SELECT a -- \r , '\n, (SELECT a FROM t@l) -- '\n FROM t"),
+        ("oracle", "SELECT a -- \r , '\n FROM t FOR UPDATE -- '\n"),
+        ("mysql", "SELECT a -- \r , '\n FROM t FOR UPDATE -- '\n"),
+        ("mariadb", "SELECT a # \r , '\n FROM t FOR UPDATE -- '\n"),
+        ("sqlite", "SELECT 1 -- \r , '\n; DROP TABLE t -- '\n"),
+    ],
+)
+def test_a_lone_carriage_return_does_not_end_a_comment(engine: str, sql: str) -> None:
+    """En estos motores solo lo acaba un salto de línea."""
+    _node(sql, engine)
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_carriage_returns_in_valid_queries_are_allowed(engine: str) -> None:
+    validate_read_only("SELECT a, 'x\ry' AS b -- nota\r\nFROM t\r\nWHERE a = 1\r", engine)
+
+
+@pytest.mark.parametrize(
     "sql",
     [
         "SELECT 'a@b', q'[it's @x]', nq'{a@b}' FROM t -- x@y",
