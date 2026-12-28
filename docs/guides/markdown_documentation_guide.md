@@ -131,7 +131,10 @@ zensical build --strict     # o: zensical serve
    mismas opciones; solo cambia la fecha de `manifest.json`.
 3. Ficheros sobrantes: al regenerar se borran solo los ficheros que generó la vez anterior, que ya no se producen y
    que nadie ha modificado (por ejemplo, la página de una tabla eliminada). Tus propios ficheros dentro de la carpeta,
-   y los generados que hayas editado, se conservan.
+   y los generados que hayas editado, se conservan. Si uno de ellos tiene el nombre de un fichero que se vuelve a generar
+   (`README.md`, `zensical.toml`, `docs/index.md`…), se guarda antes en `bak/`, con la misma ruta y terminado en `.bak`
+   (`bak/docs/index.md.bak`; `.bak2`, `.bak3`… si ya hay otra copia), y el log lo avisa con un `WARNING` (desde 11.1.0;
+   antes se sobrescribía). `bak/` queda fuera de `docs/`, así que Zensical no la publica.
 4. Cancelaciones y errores: la generación se escribe en una carpeta temporal y se publica al final. Si se cancela
    (`cancel_token`) o falla, la versión anterior queda intacta.
 
