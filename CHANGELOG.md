@@ -16,9 +16,11 @@ las de números con `pyodbc`. También refuerza `validate_read_only` y mejora el
   PostgreSQL. Antes daba por hecha la configuración predeterminada: con otra, una consulta podía escribir o leer un fichero del servidor si el
   usuario tenía permiso.
 - `validate_read_only` rechaza además `LOAD_FILE` en MySQL y MariaDB; en SQL Server, las funciones que leen ficheros del servidor, las tablas de
-  un servidor vinculado y `NEXT VALUE FOR`; en Oracle, `NEXTVAL`. Las secuencias avanzaban aunque la transacción se deshiciera.
+  un servidor vinculado y `NEXT VALUE FOR`; en Oracle, `NEXTVAL` y los enlaces a otra base
+  (`tabla@enlace`). Las secuencias avanzaban aunque la transacción se deshiciera.
 
-Si validas SQL de otras personas, actualiza. Un usuario sin permisos de escritura ni sobre ficheros sigue siendo necesario.
+Si validas SQL de otras personas, actualiza. **Una consulta de solo lectura que use un enlace o un servidor vinculado deja de admitirse:** conéctate
+directamente a la otra base. Un usuario sin permisos de escritura ni sobre ficheros sigue siendo necesario.
 
 ### Fixed
 

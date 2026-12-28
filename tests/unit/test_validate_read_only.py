@@ -375,6 +375,44 @@ def test_oracle_sequences_do_not_advance(sql: str) -> None:
     validate_read_only("SELECT 's.NEXTVAL', nextval, s.CURRVAL FROM t", "oracle")
 
 
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT * FROM t@l",
+        "SELECT * FROM t @ l",
+        "SELECT * FROM a.t@l.dominio.es x",
+        'SELECT * FROM a."T"@l',
+        'SELECT * FROM t/**/@"L"',
+        "SELECT p.f@l(1) FROM dual",
+        "SELECT s.currval@l FROM dual",
+        "SELECT (SELECT COUNT(*) FROM t@l) AS n FROM dual",
+        "WITH c AS (SELECT * FROM t@l) SELECT * FROM c",
+        "SELECT q'[a']', a /*']'*/ FROM t@l",
+    ],
+)
+def test_oracle_database_links_are_rejected(sql: str) -> None:
+    """Leen de otra base con las credenciales del enlace, como un servidor vinculado de SQL Server."""
+    assert _node(sql, "oracle") == "DatabaseLink"
+
+
+@pytest.mark.parametrize("link", ["l x", "l.dominio.es"])
+def test_oracle_link_after_a_quoted_name_is_rejected(link: str) -> None:
+    """Con un alias o un dominio, sqlglot no lo analiza y se rechaza antes."""
+    _node(f'SELECT * FROM a."T"@{link}', "oracle")
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT 'a@b', q'[it's @x]', nq'{a@b}' FROM t -- x@y",
+        'SELECT "c@d" FROM "t@l" /* t@l */',
+        "SELECT /*+ FULL(t@sel$1) INDEX(@qb t) */ a FROM t",
+    ],
+)
+def test_oracle_at_signs_that_are_not_links_are_allowed(sql: str) -> None:
+    validate_read_only(sql, "oracle")
+
+
 @pytest.mark.parametrize("filler", ["'", '"', "`", "\\", "'\\", "/*", "a ", "1e", "$a$", "$"])
 @pytest.mark.parametrize("dialect", ["mysql", "postgres"])
 def test_reading_the_text_is_linear(dialect: str, filler: str) -> None:

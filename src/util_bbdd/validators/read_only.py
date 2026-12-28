@@ -7,7 +7,7 @@ cambia la sesión o ejecuta código (CTE con DML, ``SELECT … INTO``, ``FOR UPD
 Es una defensa en la aplicación, no un sustituto de los permisos: ejecuta además en una transacción de solo lectura
 cuando el motor la tenga y con un usuario sin permisos de escritura. Rechaza las funciones conocidas de PostgreSQL que
 actúan fuera de esa transacción (``dblink``, ``pg_read_file``, ``pg_terminate_backend``…), los orígenes externos de SQL
-Server (``OPENROWSET``, servidores vinculados…), las funciones que leen ficheros del servidor y las secuencias que avanzan
+Server (``OPENROWSET``, servidores vinculados…), los enlaces de Oracle a otra base, las funciones que leen ficheros del servidor y las secuencias que avanzan
 aunque la transacción sea de solo lectura o se deshaga, pero **la lista no es completa**: faltan las propias de cada base,
 las de otras extensiones y las que ya frena la transacción (en PostgreSQL y MariaDB, ``nextval`` y ``setval``). Esas solo las
 impiden los permisos.
@@ -168,6 +168,19 @@ def _without_use_hint(sqlglot: Any, sql: str) -> str:
     return "".join([*pieces, sql[end:]])
 
 
+def _has_database_link(sqlglot: Any, sql: str) -> bool:
+    """``True`` si hay un enlace de Oracle a otra base (``tabla@enlace``, ``funcion@enlace(…)``).
+
+    En Oracle, ``@`` no tiene otro uso fuera de textos, nombres entre comillas y hints (``/*+ FULL(t@bloque) */``).
+    """
+    return "@" in sql and any(
+        "@" in token.text
+        and token.token_type.name not in ("IDENTIFIER", "HINT")
+        and not token.token_type.name.endswith("STRING")
+        for token in sqlglot.tokenize(sql, read="oracle")
+    )
+
+
 def _check_tsql(root: Any, exp: Any) -> None:
     """Palabras reservadas, ficheros, secuencias y servidores vinculados. SQL Server no tiene transacción de solo lectura."""
     for node in root.find_all(exp.Identifier, exp.Anonymous):
@@ -213,7 +226,7 @@ def validate_read_only(sql: str, db_type: str) -> None:
             ``SQL_READ_ONLY_PARSE_ERROR``, ``SQL_READ_ONLY_SINGLE_STATEMENT`` (``count``),
             ``SQL_READ_ONLY_NOT_A_QUERY`` (``node``) o ``SQL_READ_ONLY_FORBIDDEN_NODE`` (``node``: el nodo de sqlglot,
             ``ExecutableComment`` en MySQL y MariaDB, la palabra reservada en SQL Server (10.2.0), la función (10.3.0) o,
-            desde 11.2.1, ``LinkedServer``, ``NEXT VALUE FOR``, ``NEXTVAL`` y lo que se ejecutaría con otra configuración
+            desde 11.2.1, ``LinkedServer``, ``DatabaseLink``, ``NEXT VALUE FOR``, ``NEXTVAL`` y lo que se ejecutaría con otra configuración
             del servidor: ``INTO``, ``UPDATE``, ``;``…).
         DriverNotFoundError: sqlglot no está instalado (``SQL_READ_ONLY_SQLGLOT_MISSING``).
 
@@ -258,6 +271,8 @@ def validate_read_only(sql: str, db_type: str) -> None:
         if isinstance(node, forbidden):
             raise _forbidden(type(node).__name__)
     _check_names(statements[0], exp, dialect)
+    if dialect == "oracle" and _has_database_link(sqlglot, sql):
+        raise _forbidden("DatabaseLink")
     functions = _MYSQL_FUNCTIONS if dialect == "mysql" else _POSTGRESQL_FUNCTIONS
     if (operation := hidden_operation(sql, dialect, functions)) is not None:
         raise _forbidden(operation)

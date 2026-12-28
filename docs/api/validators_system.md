@@ -103,6 +103,7 @@ Con `SQL_READ_ONLY_FORBIDDEN_NODE` y el nombre en `params["node"]` (desde 10.3.0
 |---|---|---|
 | SQL Server | Orígenes de datos externos | `OPENROWSET`, `OPENQUERY`, `OPENDATASOURCE`; una tabla de otro servidor (`servidor.base.esquema.tabla`)¹, con `LinkedServer` |
 | SQL Server | Ficheros del servidor¹ | `sys.dm_os_file_exists`, `sys.dm_os_enumerate_filesystem`, `sys.fn_trace_gettable`, `sys.fn_get_audit_file` |
+| Oracle | Enlaces a otra base (`tabla@enlace`)¹, con `DatabaseLink` | `SELECT * FROM t@enlace` |
 | SQL Server y Oracle | Secuencias, que avanzan aunque se deshaga la transacción¹ | `NEXT VALUE FOR s`, `s.NEXTVAL` |
 | MySQL y MariaDB | Ficheros del servidor¹ | `LOAD_FILE` |
 | PostgreSQL | Otras conexiones | `dblink*`, `postgres_fdw_disconnect*` |
