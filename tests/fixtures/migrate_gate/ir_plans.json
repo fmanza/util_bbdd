@@ -2355,6 +2355,19 @@
     },
     {
      "category": "TYPE",
+     "code": "PRECISION_REDUCED",
+     "column": null,
+     "message": "Columnas que guardan menos cifras en el destino: los valores que no caben se redondean o se recortan: FL (FLOAT(126) → DOUBLE)",
+     "proposals": [
+      "FL (FLOAT(126) → DOUBLE)"
+     ],
+     "severity": "WARNING",
+     "source_type": null,
+     "table": "ZZ_MT_TYPES",
+     "target_type": "(menos precisión)"
+    },
+    {
+     "category": "TYPE",
      "code": null,
      "column": "N",
      "message": "NUMBER sin precisión → DOUBLE",
@@ -2714,6 +2727,19 @@
     },
     {
      "category": "TYPE",
+     "code": "PRECISION_REDUCED",
+     "column": null,
+     "message": "Columnas que guardan menos cifras en el destino: los valores que no caben se redondean o se recortan: FL (FLOAT(126) → DOUBLE)",
+     "proposals": [
+      "FL (FLOAT(126) → DOUBLE)"
+     ],
+     "severity": "WARNING",
+     "source_type": null,
+     "table": "ZZ_MT_TYPES",
+     "target_type": "(menos precisión)"
+    },
+    {
+     "category": "TYPE",
      "code": null,
      "column": "N",
      "message": "NUMBER sin precisión → DOUBLE",
@@ -3059,6 +3085,19 @@
     },
     {
      "category": "TYPE",
+     "code": "PRECISION_REDUCED",
+     "column": null,
+     "message": "Columnas que guardan menos cifras en el destino: los valores que no caben se redondean o se recortan: FL (FLOAT(126) → DOUBLE PRECISION)",
+     "proposals": [
+      "FL (FLOAT(126) → DOUBLE PRECISION)"
+     ],
+     "severity": "WARNING",
+     "source_type": null,
+     "table": "ZZ_MT_TYPES",
+     "target_type": "(menos precisión)"
+    },
+    {
+     "category": "TYPE",
      "code": null,
      "column": "N",
      "message": "NUMBER sin precisión → DOUBLE PRECISION",
@@ -3379,6 +3418,19 @@
      "source_type": null,
      "table": "ZZ_MT_TYPES",
      "target_type": "(no migrado)"
+    },
+    {
+     "category": "TYPE",
+     "code": "PRECISION_REDUCED",
+     "column": null,
+     "message": "Columnas que guardan menos cifras en el destino: los valores que no caben se redondean o se recortan: FL (FLOAT(126) → FLOAT)",
+     "proposals": [
+      "FL (FLOAT(126) → FLOAT)"
+     ],
+     "severity": "WARNING",
+     "source_type": null,
+     "table": "ZZ_MT_TYPES",
+     "target_type": "(menos precisión)"
     },
     {
      "category": "TYPE",
@@ -6768,6 +6820,19 @@
      "source_type": null,
      "table": "zz_mt_types",
      "target_type": "ALTER TABLE (al final)"
+    },
+    {
+     "category": "TYPE",
+     "code": "PRECISION_REDUCED",
+     "column": null,
+     "message": "Columnas que guardan menos cifras en el destino: los valores que no caben se redondean o se recortan: dto (DATETIMEOFFSET(7) → TIMESTAMPTZ(6))",
+     "proposals": [
+      "dto (DATETIMEOFFSET(7) → TIMESTAMPTZ(6))"
+     ],
+     "severity": "WARNING",
+     "source_type": null,
+     "table": "zz_mt_types",
+     "target_type": "(menos precisión)"
     },
     {
      "category": "INDEX",

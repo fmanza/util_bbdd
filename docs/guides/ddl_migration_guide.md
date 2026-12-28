@@ -629,8 +629,8 @@ Cada aviso (`MigrationWarning`) indica **qué** es con `category` y, cuando trat
 `target_type` es el tipo destino en `TYPE`, el nombre nuevo en `IDENTIFIER` y una etiqueta legible en el resto
 (`"VIEW (reescrita)"`, `"(no body)"`…), cuyo texto puede cambiar. Para filtrar esos avisos en código, usa `code`
 (desde 0.22.0): un subtipo estable dentro de la categoría. Los avisos de tipos e identificadores no llevan código
-(`None`), salvo `TYPE_OVERRIDDEN`, `TYPE_CHOICE_AVAILABLE`, `ORACLE_LENGTH_EXCEEDED`, `TEXT_KEY_UNSUPPORTED` y
-`TIME_RANGE_REDUCED`.
+(`None`), salvo `TYPE_OVERRIDDEN`, `TYPE_CHOICE_AVAILABLE`, `ORACLE_LENGTH_EXCEEDED`, `TEXT_KEY_UNSUPPORTED`,
+`TIME_RANGE_REDUCED` y `PRECISION_REDUCED`.
 
 | `code` | `category` | Qué indica |
 |---|---|---|
@@ -640,12 +640,14 @@ Cada aviso (`MigrationWarning`) indica **qué** es con `category` y, cuando trat
 | `FK_OUTSIDE_FILTER` | `FOREIGN_KEY` | FK hacia una tabla que `table_filter` deja fuera del plan, añadida con `ALTER TABLE` al final; la tabla debe existir en el destino (`target_type` = esa tabla, 5.9.0) |
 | `FK_RENAMED` | `FOREIGN_KEY` | FK con otro nombre, porque en el destino ya lo usa otra restricción (`WARNING`, 10.8.0). `target_type` es el nombre nuevo |
 | `FK_ON_UPDATE_IGNORED` | `FOREIGN_KEY` | `ON UPDATE` sin equivalente en Oracle |
+| `FK_ON_DELETE_IGNORED` | `FOREIGN_KEY` | `ON DELETE SET DEFAULT` no existe en Oracle: la cláusula se omite y no se puede borrar una fila que tenga hijas (`WARNING`, 11.1.0) |
 | `FK_TYPE_ALIGNED` | `FOREIGN_KEY` | La columna FK toma el tipo destino de la columna que referencia (`INFO`, 4.3.0) |
 | `FK_TYPE_UNRESOLVED` | `FOREIGN_KEY` | La columna FK no puede tomar ese tipo: referenciada inexistente u omitida, o dos FK hacia tipos distintos (`ERROR`, 4.3.0) |
 | `FK_TARGET_NOT_UNIQUE` | `FOREIGN_KEY` | La FK de MySQL o MariaDB apunta a columnas que no son clave primaria ni única; solo MariaDB la admite y el destino rechazaría la tabla (`ERROR`, 10.7.0) |
 | `INDEX_EXPRESSION_SKIPPED` | `INDEX` | Índice sobre expresiones que no se migra (crearlo a mano) |
 | `ORACLE_LENGTH_EXCEEDED` | `TYPE` | Longitud de texto o binario que no cabe en el tipo en línea de Oracle (`VARCHAR2`, `NVARCHAR2`, `CHAR`, `NCHAR`, `RAW`): `target_type` es el tipo que cabe (otro en línea o un LOB) y, con `oracle_max_string_size=4000`, `proposals` lleva el que tendría con `32767` si así no fuera LOB (`WARNING`, 9.2.0) |
 | `TYPE_CHOICE_AVAILABLE` | `TYPE` | La columna admite otro tipo destino con `column_overrides`; el tipo por defecto y las alternativas van en `proposals` (`INFO`, 9.1.0). `target_type` es el tipo que emite el plan y `proposals[0]`, el tipo por defecto del catálogo de elecciones, que puede no coincidir (p. ej. `DATETIME(3)` de MariaDB → Oracle emite `TIMESTAMP(3)` y `proposals` es `DATE`, `TIMESTAMP`) |
+| `PRECISION_REDUCED` | `TYPE` | Columnas de la tabla que guardan menos cifras en el destino: menos fracciones de segundo, como `TIMESTAMP(9)` → `DATETIME(6)`, o un `FLOAT` de Oracle de más de 53 bits en un doble: los valores que no caben se redondean o se recortan. No cubre las que pasan a texto, a `INTERVAL`, a `DATE` ni a `DATETIME2`. Un aviso por tabla; `proposals` lleva cada columna con sus dos tipos (`WARNING`, 11.1.0) |
 | `TYPE_OVERRIDDEN` | `TYPE` | Tipo destino elegido con `type_overrides` o `column_overrides` (`INFO`, 6.0.0) |
 | `VIEW_PASSTHROUGH` | `VIEW` | Vista copiada sin reescribir por la estrategia `"passthrough"` (o sin sqlglot) |
 | `VIEW_NOT_REWRITTEN` | `VIEW` | Vista sin traducción fiable, copiada sin reescribir (motivo en `message`) |

@@ -558,6 +558,7 @@
     "None:zz_mt_types:ty",
     "None:zz_mt_types:u",
     "None:zz_mt_types:x",
+    "PRECISION_REDUCED:zz_mt_types:None",
     "ROUTINE_PASSTHROUGH:zz_mt_f:None",
     "ROUTINE_PASSTHROUGH:zz_mt_itvf:None",
     "ROUTINE_PASSTHROUGH:zz_mt_mtvf:None",

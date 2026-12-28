@@ -69,6 +69,7 @@ WarningCode = Literal[
     "FK_OUTSIDE_FILTER",
     "FK_RENAMED",
     "FK_ON_UPDATE_IGNORED",
+    "FK_ON_DELETE_IGNORED",
     "FK_TYPE_ALIGNED",
     "FK_TYPE_UNRESOLVED",
     "FK_TARGET_NOT_UNIQUE",
@@ -108,6 +109,7 @@ WarningCode = Literal[
     "INDEX_INCLUDE_LOST",
     "TEXT_KEY_UNSUPPORTED",
     "TIME_RANGE_REDUCED",
+    "PRECISION_REDUCED",
 ]
 """Subtipo estable de un aviso dentro de su categoría (0.22.0, E1).
 
@@ -123,6 +125,7 @@ salvo los de las categorías ``TYPE``, ``DEFAULT``, ``IDENTIFIER``, ``IDENTIFIER
   ``ALTER TABLE`` al final; la tabla referenciada debe existir ya en el destino (``target_type`` = esa tabla; 5.9.0).
 - ``FK_RENAMED`` (``FOREIGN_KEY``): FK con otro nombre, porque en el destino ya lo usa otra restricción (10.8.0).
 - ``FK_ON_UPDATE_IGNORED`` (``FOREIGN_KEY``): ``ON UPDATE`` sin equivalente en Oracle.
+- ``FK_ON_DELETE_IGNORED`` (``FOREIGN_KEY``): ``ON DELETE SET DEFAULT`` sin equivalente en Oracle (11.1.0).
 - ``FK_TYPE_ALIGNED`` (``FOREIGN_KEY``, ``INFO``): la columna FK toma el tipo destino de la columna que referencia
   (``target_type`` = ese tipo; 4.3.0).
 - ``FK_TYPE_UNRESOLVED`` (``FOREIGN_KEY``, ``ERROR``): la columna FK no puede tomar el tipo de la referenciada
@@ -167,6 +170,7 @@ afectados van en ``proposals``:
 - ``COLLATION_LOST`` (``TABLE``): intercalación propia de una columna; toma la del destino.
 - ``IDENTITY_SEED_LOST`` (``AUTO_INCREMENT``): inicio o incremento que MySQL/MariaDB no admiten.
 - ``ON_UPDATE_LOST`` (``DEFAULT``): ``ON UPDATE CURRENT_TIMESTAMP`` de MySQL/MariaDB.
+- ``PRECISION_REDUCED`` (``TYPE``): columnas con menos fracciones de segundo o menos cifras en el destino (11.1.0).
 - ``DEFAULT_EXPRESSION_SKIPPED`` (``DEFAULT``): valor por defecto sin equivalente, omitido.
 - ``INDEX_PREDICATE_TRANSLATED`` (``INDEX``, ``INFO``): condición de un índice parcial reescrita para el destino.
 - ``INDEX_PREDICATE_LOST`` (``INDEX``): condición sin equivalente. El índice único no se crea (queda comentado) y el no

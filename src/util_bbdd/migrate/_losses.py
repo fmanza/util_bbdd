@@ -14,6 +14,7 @@ from collections.abc import Iterable
 from typing import Protocol
 
 from ._compat.identifier_rules import MAX_POSTGRESQL_IDENTIFIER_LENGTH, check_identifier
+from ._compat.source_types import source_base_type
 from ._compat.type_choices import family
 from ._predicates import is_numeric, translate_expression
 from .ir.models import (
@@ -159,6 +160,15 @@ def _column_losses(raw: CanonicalTable, table: CanonicalTable, source: str, targ
             "la carga falla con los valores que no caben",
             code="TIME_RANGE_REDUCED",
         )
+        _table_warning(
+            table,
+            raw,
+            "TYPE",
+            _reduced_precision(raw, table, source, target),
+            "(menos precisión)",
+            "Columnas que guardan menos cifras en el destino: los valores que no caben se redondean o se recortan",
+            code="PRECISION_REDUCED",
+        )
     if target == "mariadb":
         _table_warning(
             table,
@@ -177,6 +187,43 @@ def _column_losses(raw: CanonicalTable, table: CanonicalTable, source: str, targ
 
 def _is_time(column: CanonicalColumn) -> bool:
     return column.source_type.split("(")[0].strip().upper() == "TIME" and column.target_type.upper().startswith("TIME")
+
+
+#: Tipo de fecha y hora del destino, con su precisión fraccionaria si la lleva escrita.
+_TEMPORAL_TARGET = re.compile(
+    r"(?:DATETIME2?|DATETIMEOFFSET|TIMESTAMP(?:TZ)?|TIME(?:TZ)?)(?:\s*\(\s*(\d+)\s*\))?(?:\s+WITH.*)?", re.IGNORECASE
+)
+#: La que tiene sin escribirla.
+_DEFAULT_FRACTIONS = {"mariadb": 0, "postgresql": 6, "oracle": 6, "sqlserver": 7}
+#: Coma flotante del destino con 53 bits, unas 15 cifras. ``FLOAT`` a secas lo es en SQL Server.
+_DOUBLE_TARGET = re.compile(r"DOUBLE(?:\s+PRECISION)?|FLOAT(?:\s*\(\s*53\s*\))?", re.IGNORECASE)
+_DOUBLE_BITS = 53
+
+
+def _reduced_precision(raw: CanonicalTable, table: CanonicalTable, source: str, target: str) -> Iterable[str]:
+    """``"c (TIMESTAMP(9) → DATETIME(6))"`` de cada columna que pierde cifras (11.1.0).
+
+    Fracciones de segundo por encima de las del destino, y ``FLOAT`` de Oracle (hasta 126 bits, 38 cifras) hacia uno de
+    53. ``DATETIME2`` no: su aviso de tipo ya lo dice. Un destino que no es de fecha y hora (texto, ``DATE``) tampoco.
+    """
+    for old, new in zip(raw.columns, table.columns, strict=True):
+        if new.omit:
+            continue
+        base = source_base_type(old.source_type)
+        kind = new.target_type.strip()
+        if source == "oracle" and base == "FLOAT" and _DOUBLE_TARGET.fullmatch(kind):
+            bits = 126 if old.precision is None else old.precision
+            if bits > _DOUBLE_BITS:
+                yield f"{new.original_name} (FLOAT({bits}) → {kind})"
+        elif old.fractional_precision and "TIME" in base and base != "DATETIME2":
+            match = _TEMPORAL_TARGET.fullmatch(kind)
+            if match is None:
+                continue
+            kept = int(match[1]) if match[1] else _DEFAULT_FRACTIONS[target]
+            if old.fractional_precision > kept:
+                name, *rest = base.split(" ", 1)
+                label = " ".join([f"{name}({old.fractional_precision})", *rest])
+                yield f"{new.original_name} ({label} → {kind})"
 
 
 def _defaults(raw: CanonicalTable, table: CanonicalTable, emitter: DefaultFormatter) -> None:
