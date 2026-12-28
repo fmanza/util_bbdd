@@ -348,8 +348,14 @@ class DumpOrchestrator:
         try:
             origin = location(cfg.source_engine, cfg.source_schema)
             target = location(cfg.target_engine, cfg.target_schema)
-        except (SQLAlchemyError, KeyError) as exc:  # KeyError: motor sin comprobación (p. ej. HSQLDB)
+        except KeyError as exc:  # motor sin comprobación (p. ej. HSQLDB)
             self.logger.debug("Sin comprobar si origen y destino son la misma tabla: %s", exc)
+            return
+        except SQLAlchemyError as exc:
+            self.logger.warning(
+                "No se pudo comprobar si origen y destino son la misma tabla; si lo son, vaciar el destino borra el origen: %s",
+                error_message(exc),
+            )
             return
         self._source_location = origin
         same = sorted(src for src, dst in src_to_dst.items() if origin.table_key(src) == target.table_key(dst))
@@ -1076,7 +1082,8 @@ class DumpOrchestrator:
             return False
         obstacle = self._server_copy_obstacle(src_table)
         self._server_copy_status[src_table] = obstacle or "rejected_by_engine"  # hasta que la copia termine
-        if obstacle is not None:
+        source = self._source_location
+        if obstacle is not None or source is None:
             return False
         progress = self._reporter()
         progress.check("rows")
@@ -1089,9 +1096,7 @@ class DumpOrchestrator:
         rows = copy_table(
             cfg.target_engine,
             table,
-            self._source_location.qualified(src_table, cfg.source_engine)
-            if self._source_location is not None
-            else quote_table(src_table, cfg.source_schema, cfg.source_engine),
+            source.qualified(src_table, cfg.source_engine),
             [quote_identifier(src, cfg.source_engine) for src, _dst in pairs],
             [dst for _src, dst in pairs],
         )
@@ -1115,7 +1120,10 @@ class DumpOrchestrator:
         read_plan = self._read_plans.get(src_table)
         if read_plan is not None and read_plan.blocks_server_copy:
             return "value_conversion"
-        return None if self._same_server() else "different_server"
+        if not self._same_server():
+            return "different_server"
+        # Sin la ubicación del origen, su tabla se citaría sin base y el destino leería la suya (DP-15, 11.1.0)
+        return None if self._source_location is not None else "different_server"
 
     def _load_whole_table(
         self,

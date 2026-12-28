@@ -17,6 +17,7 @@ from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.exc import DatabaseError, OperationalError
 
 from util_bbdd.dump import DumpConfig, DumpOrchestrator, TableDumpResult
+from util_bbdd.dump._planning import PlanBuilder
 from util_bbdd.dump._same_server import Location, same_server
 from util_bbdd.exceptions import DumpError
 
@@ -109,6 +110,24 @@ def test_a_table_is_never_dumped_onto_itself(tmp_path: Path, truncate: bool, ste
         assert conn.execute(text("SELECT COUNT(*) FROM padre")).scalar() == 2
 
 
+def test_an_unreadable_location_is_a_warning(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """11.1.0: sin ella no se sabe si el volcado vacía su propio origen, y solo quedaba en DEBUG."""
+
+    def fail(*_: object) -> Location:
+        raise OperationalError("SELECT", {}, Exception("sin permiso"))
+
+    monkeypatch.setattr("util_bbdd.dump.orchestrator.location", fail)
+    source = _db(tmp_path / "a.db", "CREATE TABLE t (id INTEGER PRIMARY KEY)")
+    target = _db(tmp_path / "b.db", "CREATE TABLE t (id INTEGER PRIMARY KEY)")
+
+    with caplog.at_level("WARNING"):
+        DumpOrchestrator(_config(tmp_path, source, target)).plan()
+
+    assert "vaciar el destino borra el origen" in caplog.text
+
+
 def test_location_names_and_compares_tables() -> None:
     engine = create_engine("sqlite://")
     assert Location("b", "s").qualified("t", engine) == "b.s.t"
@@ -143,6 +162,23 @@ def test_a_table_that_cannot_be_emptied_is_not_loaded(tmp_path: Path) -> None:
     assert "No se pudo vaciar" in next(r.error_msg for r in result.table_results if r.table_name == "padre")
     with target.connect() as conn:
         assert conn.execute(text("SELECT id FROM padre")).scalars().all() == [9]
+
+
+@pytest.mark.parametrize(
+    ("dialect", "sees", "warned"), [("mysql", False, 1), ("mariadb", True, 0), ("mssql", False, 0)]
+)
+def test_the_plan_says_when_children_may_be_out_of_sight(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, dialect: str, sees: bool, warned: int
+) -> None:
+    """11.1.0: solo donde vaciar la referenciada no falla y el catálogo puede callar tablas."""
+    planner = object.__new__(PlanBuilder)
+    planner._cfg = MagicMock(truncate_target=True)
+    planner._cfg.target_engine.dialect.name = dialect
+    planner._target_fk_edges = lambda: []
+    monkeypatch.setattr("util_bbdd.dump._planning.sees_every_table", lambda *_: sees)
+    analysis = MagicMock(src_to_dst={"p": "p"}, effective_dst_order=["p"])
+
+    assert [w.code for w in planner._outside_children_warnings(analysis)] == ["TRUNCATE_CHILDREN_UNKNOWN"] * warned
 
 
 def test_the_plan_names_the_children_left_out(tmp_path: Path) -> None:

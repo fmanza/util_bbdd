@@ -121,6 +121,7 @@ faltar en uno de ellos: compruébala con `exc.params.get(...)`).
 | `DUMP_EMPTY_STRING_POLICY_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.dump._models` |
 | `DUMP_EMPTY_STRING_TO_ORACLE` | `DumpError` | `column`, `table` | `util_bbdd.dump._value_policies` |
 | `DUMP_INFINITY_VALUE` | `DumpError` | `column`, `table` | `util_bbdd.dump._value_policies` |
+| `DUMP_JOURNAL_DATABASE_MISMATCH` | `InvalidArgumentError` | `engine_database`, `engine_server`, `journal`, `journal_database`, `journal_server` | `util_bbdd.dump._constraints` |
 | `DUMP_JOURNAL_ENGINE_MISMATCH` | `InvalidArgumentError` | `engine_dialect`, `journal`, `journal_dialect` | `util_bbdd.dump._constraints` |
 | `DUMP_JOURNAL_INVALID` | `InvalidArgumentError` | `error`, `journal` | `util_bbdd.dump._constraints` |
 | `DUMP_MANAGE_INDEXES_ALL_NEEDS_TRUNCATE` | `InvalidArgumentError` | — | `util_bbdd.dump._models` |
