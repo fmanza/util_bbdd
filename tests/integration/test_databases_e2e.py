@@ -161,14 +161,36 @@ def test_a_limited_user(engine_name: str) -> None:
         admin.dispose()
 
 
-@pytest.mark.parametrize("engine_name", ["mysql", "mariadb"])
-def test_the_bench_user_can_only_create_some_names(engine_name: str) -> None:
-    """El usuario del banco solo tiene ``CREATE`` en ``bench`` y ``zz_util_bbdd_%``."""
-    engine = create_engine(_url(engine_name))
+@pytest.fixture(params=["mysql", "mariadb"])
+def some_names_user(request: pytest.FixtureRequest) -> Iterator[Engine]:
+    """Usuario con ``CREATE`` solo en ``bench`` y ``zz_util_bbdd_%``.
+
+    En el banco local ya lo es el de la URL, que no puede crear usuarios. En el CI la URL es de ``root``: se crea uno.
+    """
+    given = create_engine(_url(str(request.param)))
+    if database_creation_options(given).can_create is not True:
+        yield given
+        given.dispose()
+        return
+    password = "Zz9_" + secrets.token_hex(12)
+    limited = create_engine(make_url(_url(str(request.param))).set(username=LIMITED, password=password))
+    _run(given, f"DROP USER IF EXISTS '{LIMITED}'@'%%'")
     try:
-        assert database_creation_options(engine).can_create is None
-        with pytest.raises(DatabaseOperationError) as raised:
-            create_database(engine, "migd_sin_permiso")
-        assert raised.value.code == "MIGRATE_DATABASE_NOT_ALLOWED"
+        _run(
+            given,
+            f"CREATE USER '{LIMITED}'@'%%' IDENTIFIED BY '{password}'",
+            f"GRANT ALL PRIVILEGES ON `{given.url.database}`.* TO '{LIMITED}'@'%%'",
+            f"GRANT ALL PRIVILEGES ON `zz\\_util\\_bbdd\\_%%`.* TO '{LIMITED}'@'%%'",
+        )
+        yield limited
     finally:
-        engine.dispose()
+        limited.dispose()
+        _run(given, f"DROP USER IF EXISTS '{LIMITED}'@'%%'")
+        given.dispose()
+
+
+def test_a_user_that_can_only_create_some_names(some_names_user: Engine) -> None:
+    assert database_creation_options(some_names_user).can_create is None
+    with pytest.raises(DatabaseOperationError) as raised:
+        create_database(some_names_user, "migd_sin_permiso")
+    assert raised.value.code == "MIGRATE_DATABASE_NOT_ALLOWED"
