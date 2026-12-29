@@ -4,6 +4,7 @@
 * ``pymssql`` y ``mssql-python``: un ``float`` hacia una columna de texto se quedaba en seis cifras.
 * SQLite: ``dump`` no cargaba un ``Decimal`` en una columna de texto (este, con error).
 * SQLite: tampoco en una entera, ``JSON``, ``BLOB`` o sin tipo (11.2.6; también con error).
+* Modo seco: el script quitaba los decimales de los números hacia una columna entera (11.2.6).
 """
 
 from __future__ import annotations
@@ -165,3 +166,48 @@ def test_dump_of_decimals_to_other_sqlite_columns(target_type: str, expected: li
         _dump(source, target, name, tmp_path)
 
         assert _rows(target, name) == expected
+
+
+@pytest.mark.parametrize("operation", ["insert", "update"])
+@pytest.mark.parametrize("kind", [float, Decimal])
+@pytest.mark.parametrize(
+    ("variable", "driver"),
+    [
+        ("POSTGRESQL", "postgresql+psycopg2"),
+        ("MYSQL", "mysql+pymysql"),
+        ("MARIADB", "mariadb+pymysql"),
+        ("MSSQL", "mssql+pymssql"),
+        ("ORACLE", "oracle+oracledb"),
+    ],
+)
+def test_the_dry_run_script_rounds_like_the_load(
+    variable: str, driver: str, kind: Any, operation: str, tmp_path: Path
+) -> None:
+    pytest.importorskip(driver.partition("+")[2])
+    engine = _engine(f"UTIL_BBDD_TEST_{variable}_URL", drivername=driver)
+    columns = "id INT PRIMARY KEY, v INTEGER"
+    df = pd.DataFrame({"id": range(5), "v": pd.Series([kind(v) for v in ("0.5", "2.5", "-1.5", "1.49", "3")])})
+    with _table((engine, columns)) as loaded:
+        script = f"{loaded}_s"
+        with engine.begin() as conn:
+            conn.exec_driver_sql(f"CREATE TABLE {script} ({columns})")
+        try:
+            for name, dry_run in ((loaded, False), (script, True)):
+                if operation == "update":
+                    _fill(engine, name, ["9"] * 5)
+                getattr(BulkCrud(engine), f"bulk_{operation}_from_df")(df, name, dry_run=dry_run, path_sql=tmp_path)
+            lines = [
+                line.rstrip(";")
+                for file in tmp_path.rglob(f"*{script}*.sql")
+                for line in file.read_text(encoding="utf-8").splitlines()
+                if line.startswith(("INSERT", "UPDATE"))
+            ]
+            with engine.begin() as conn:
+                for line in lines:
+                    conn.exec_driver_sql(line)
+
+            assert len(lines) == 5
+            assert _rows(engine, script) == _rows(engine, loaded)
+        finally:
+            with engine.begin() as conn:
+                conn.exec_driver_sql(f"DROP TABLE {script}")

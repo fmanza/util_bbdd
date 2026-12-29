@@ -13,6 +13,11 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
   supported`). Ahora se guarda el número exacto. En un `BLOB` van los bytes de su texto (`1.50`), también los de enteros y `float`, que
   tampoco se cargaban. Si el número no cabe exacto, una columna sin tipo lo guarda como texto; una entera o `JSON` sigue dando el error, porque
   SQLite perdería cifras.
+- `BulkCrud` con `dry_run=True`: el script SQL quitaba los decimales de un número hacia una columna **entera** (`1` por `1.5`). Al ejecutarlo se
+  guardaba otro número que con la carga, que en PostgreSQL, MySQL, MariaDB y Oracle redondea y en SQLite los conserva. Ahora el script lleva el
+  número completo y guarda lo mismo. En SQL Server el resultado no cambia.
+
+Si ejecutaste un script así, revisa las columnas enteras que recibieron números con decimales.
 
 ## [11.2.5] - 2026-12-29
 
