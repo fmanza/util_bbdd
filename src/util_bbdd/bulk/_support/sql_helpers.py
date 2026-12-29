@@ -334,7 +334,10 @@ def _text_literal_value(value: Any, dialect: Any) -> Any:
     if isinstance(text, str):
         return text
     if isinstance(value, bool):
-        return ("f", "t")[value] if dialect.name == "postgresql" else str(int(value))
+        if dialect.name != "postgresql":
+            return str(int(value))
+        # psycopg 3 envía ``t``; psycopg2, el literal ``true``, que el servidor convierte a ese texto.
+        return ("false", "true")[value] if dialect.driver == "psycopg2" else ("f", "t")[value]
     if isinstance(value, (int, float, Decimal)):
         return literal(value)
     if isinstance(value, (date, datetime, time)):

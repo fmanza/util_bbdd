@@ -205,6 +205,16 @@ def _as_text(value: Any, dialect: str, driver: str) -> Any:
     return None if "e" in text and dialect != "postgresql" else text
 
 
+def beyond_oracle_number(value: Any) -> bool:
+    """Si un número no cabe en un ``NUMBER`` de Oracle: ``oracledb`` no lo envía (``DPY-4003``)."""
+    if isinstance(value, decimal.Decimal):
+        return value.is_finite() and value != 0 and not -130 <= value.adjusted() < 126
+    if not isinstance(value, (float, np.floating)):
+        return False
+    size = abs(float(value))
+    return 1e126 <= size < float("inf") or 0 < size < 1e-130
+
+
 def as_stored_text(value: Any, dialect: str, driver: str = "", *, native_boolean: bool = True) -> Any:
     """Un número o un lógico hacia una columna de texto, como el texto que guardaría el motor; si no se sabe, igual.
 

@@ -40,6 +40,7 @@ from .key_values import (
     SERVER_FLOAT_DRIVERS,
     as_stored_text,
     base_type,
+    beyond_oracle_number,
     is_not_a_number,
     is_text_key,
     matching_floats,
@@ -259,7 +260,11 @@ class TableCoercer:
 
         Y con algún ``float`` (11.2.5), si lo convierte el servidor: con ``pymssql``, uno con exponente dejaba en seis
         cifras los demás del ``INSERT``, sin error (``1234567.891`` se guardaba como ``1.23457e+006``).
+
+        En Oracle, solo si alguno no cabe en un ``NUMBER`` (11.2.7): ``1.5e300`` daba ``DPY-4003``.
         """
+        if self._dialect == "oracle" and any(map(beyond_oracle_number, values)):
+            return [as_stored_text(v, "oracle", native_boolean=self._native_boolean) for v in values]
         if self._dialect not in ("mssql", "sqlite"):
             return values
         kinds = set(map(type, values))
@@ -307,7 +312,7 @@ class TableCoercer:
             self._written(str(name), column)
             if _may_hold_text_or_zone(df.iloc[:, index])
             or str(name) in self._binaries
-            or self._is_float_to_text(str(name), df.dtypes.iloc[index])
+            or self._is_float_to_text(str(name), df.dtypes.iloc[index], column)
             or (str(name) in self._copied_integers and df.dtypes.iloc[index].kind == "f")
             else column
             for index, (name, column) in enumerate(zip(df.columns, columns, strict=True))
@@ -325,8 +330,10 @@ class TableCoercer:
             return values
         return [convert(value) if type(value) is decimal.Decimal and value.is_finite() else value for value in values]
 
-    def _is_float_to_text(self, name: str, dtype: Any) -> bool:
-        return self._server_converts_floats and name in self._texts and dtype.kind == "f"
+    def _is_float_to_text(self, name: str, dtype: Any, values: list[Any]) -> bool:
+        if name not in self._texts or dtype.kind != "f":
+            return False
+        return self._server_converts_floats or (self._dialect == "oracle" and any(map(beyond_oracle_number, values)))
 
     def keys(self, df: pd.DataFrame, columns: Sequence[str], *, names: Sequence[str] | None = None) -> pd.DataFrame:
         """``df`` con ``columns`` recortadas y convertidas como las del INSERT y el UPDATE (B-4).
