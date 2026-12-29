@@ -205,18 +205,18 @@ class TableCoercer:
         return self._drop_zone(values) if kind == "datetime" else values
 
     def _decimals_as_text(self, values: list[Any]) -> list[Any]:
-        """SQL Server: los ``Decimal`` hacia una columna de texto, como texto; el resto, igual (11.2.3).
+        """SQL Server: una columna con algún ``Decimal`` hacia una de texto, con todos sus números como texto (11.2.3).
 
         ``pyodbc`` con ``fast_executemany`` los rechazaba (``Converting decimal loses precision``). Con ``pymssql`` el
         servidor llevaba todos los del ``INSERT`` a una precisión común: ``1.5`` se guardaba como ``1.50`` y, por encima
         de 38 cifras, se perdían decimales sin error.
+
+        También los enteros (11.2.4): un ``NUMBER`` de Oracle los entrega mezclados con ``Decimal`` y, junto a un texto,
+        SQL Server lo convertía todo a ``int`` y rechazaba el lote.
         """
         if self._dialect != "mssql" or decimal.Decimal not in set(map(type, values)):
             return values
-        return [
-            as_stored_text(value, self._dialect, self._driver) if isinstance(value, decimal.Decimal) else value
-            for value in values
-        ]
+        return [as_stored_text(value, self._dialect, self._driver) for value in values]
 
     def _convert_text(self, kind: _Kind, values: list[Any]) -> list[Any]:
         convert = _CONVERTERS[kind]

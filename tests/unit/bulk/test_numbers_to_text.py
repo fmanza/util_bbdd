@@ -149,10 +149,16 @@ def test_mixed_cells_become_text_only_with_coerce_to_table() -> None:
 @pytest.mark.parametrize("driver", ["pyodbc", "pymssql", "mssqlpython"])
 def test_decimals_go_as_text_to_sql_server_without_coerce_to_table(driver: str) -> None:
     exact = "0.123456789012345678901234567891"
-    cells: list[Any] = [Decimal("1.5"), None, Decimal("3"), Decimal("0E-10"), Decimal(exact), "x", 7]
+    cells: list[Any] = [Decimal("1.5"), None, Decimal("3"), Decimal("0E-10"), Decimal(exact), "x", 7, 10**20]
     coercer = TableCoercer(TABLE, coerce=False, dialect_name="mssql", driver_name=driver)
 
-    assert coercer.values("a", cells) == ["1.5", None, "3", "0.0000000000", exact, "x", 7]
+    assert coercer.values("a", cells) == ["1.5", None, "3", "0.0000000000", exact, "x", "7", str(10**20)]
+
+
+def test_without_decimals_the_values_do_not_change_without_coerce_to_table() -> None:
+    cells: list[Any] = ["x", 7, None]
+
+    assert TableCoercer(TABLE, coerce=False, dialect_name="mssql").values("a", cells) is cells
 
 
 @pytest.mark.parametrize("dialect", ["postgresql", "mysql", "oracle", "sqlite"])
