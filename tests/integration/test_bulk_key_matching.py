@@ -28,8 +28,8 @@ from util_bbdd.bulk.preview import count_matches
 pytestmark = [pytest.mark.integration, pytest.mark.cross_db]
 
 ENGINES = ("postgresql", "mysql", "mariadb", "mssql", "oracle")
-#: Cómo guarda cada motor un ``float`` entero en una columna de texto.
-PLAIN_FLOAT = frozenset({"mysql", "mariadb", "oracle"})
+#: Motores y drivers que guardan un ``float`` entero sin ``.0`` en una columna de texto.
+PLAIN_FLOAT = frozenset({"mysql", "mariadb", "oracle", "mssqlpython"})
 
 MakeTable = Callable[..., Table]
 
@@ -103,7 +103,7 @@ def _check(engine: Engine, table: Table, key: Any, expected: list[str], composit
 def test_number_against_a_text_key(engine: Engine, make_table: Any, key: Any, composite: bool) -> None:
     """BK-04: ``1234`` cambiaba también ``01234`` y ``1234.0``."""
     table = make_table(String(10), ["1234", "01234", "1234.0", "7"], composite)
-    plain = isinstance(key, int) or engine.dialect.name in PLAIN_FLOAT
+    plain = isinstance(key, int) or bool(PLAIN_FLOAT & {engine.dialect.name, engine.dialect.driver})
     _check(engine, table, key, ["1234" if plain else "1234.0"], composite)
 
 
