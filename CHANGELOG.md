@@ -5,9 +5,9 @@ Todos los cambios notables en este proyecto se documentan en este archivo.
 El formato está basado en [Keep a Changelog](https://keepachangelog.com/),
 y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [11.2.5] - 2026-12-29
 
-Números que `bulk` y `dump` guardaban con otro valor, sin error, según el driver del destino.
+PATCH. Números que `bulk` y `dump` guardaban con otro valor, sin error, según el driver del destino.
 
 ### Fixed
 
