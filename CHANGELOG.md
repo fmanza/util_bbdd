@@ -5,6 +5,28 @@ Todos los cambios notables en este proyecto se documentan en este archivo.
 El formato está basado en [Keep a Changelog](https://keepachangelog.com/),
 y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
+## [11.2.5] - 2026-12-29
+
+PATCH. Números que `bulk` y `dump` guardaban con otro valor, sin error, según el driver del destino.
+
+### Fixed
+
+- MariaDB con `mariadbconnector`, el driver por defecto: un entero que no cabe en 64 bits se podía guardar como **otro número** sin error
+  (`100000000000000000000` como `18446744073709551615`, y en negativo como `-1`). Pasaba en `dump`, por ejemplo desde un `NUMBER` de Oracle, y
+  en `BulkCrud` hacia columnas numéricas. Si era la clave, **un DELETE podía borrar la fila de ese otro número**. En otros casos daba
+  `int too big to convert`. Ahora se guarda y se busca el número completo.
+- SQL Server, `FLOAT` hacia una columna de **texto**: se podía quedar en seis cifras sin error (`1234567.891` como `1.23457e+006`). Con
+  `pymssql`, si el valor u otro de su lote era muy grande o muy pequeño; con `mssql_python`, siempre. Ahora conserva todas sus cifras.
+- `dump` a SQLite: una columna decimal hacia una de **texto** no se cargaba (`type 'decimal.Decimal' is not supported`). Pasaba también en
+  `BulkCrud` con `coerce_to_table=False`.
+
+### Changed
+
+- `dump` a SQL Server con `pymssql`, `FLOAT` hacia texto: ya no se añaden ceros hasta igualar los decimales del lote (`2.5` en vez de `2.500`).
+
+Lo ya guardado no se corrige solo: revisa las columnas con enteros de más de 64 bits de MariaDB y las de texto de SQL Server cargadas desde `FLOAT`.
+Si usas un `FLOAT` como clave de texto en SQL Server, las filas guardadas con seis cifras ya no casan con el valor completo.
+
 ## [11.2.4] - 2026-12-29
 
 PATCH. Corrige un fallo que introdujo la 11.2.3.
