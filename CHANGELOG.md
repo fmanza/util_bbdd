@@ -5,7 +5,9 @@ Todos los cambios notables en este proyecto se documentan en este archivo.
 El formato está basado en [Keep a Changelog](https://keepachangelog.com/),
 y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [11.2.3] - 2026-12-29
+
+PATCH. Volcados de decimales a columnas de texto de SQL Server.
 
 ### Fixed
 
