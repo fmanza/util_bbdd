@@ -18,14 +18,17 @@ from __future__ import annotations
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, NoReturn
 
 from sqlalchemy.exc import DBAPIError
 
 from util_bbdd._core.exceptions import DatabaseOperationError
 
+from .._support.dialect import MYSQL_FAMILY
+from .._support.rejects import native_error_numbers
+
 _LOST_NOTE = (
-    "bulk: con este error SQL Server ha deshecho la transacción entera, también lo que la sesión había cargado antes: "
+    "bulk: con este error el servidor ha deshecho la transacción entera, también lo que la sesión había cargado antes: "
     "bulk_session() no puede seguir"
 )
 
@@ -145,7 +148,7 @@ class SessionScope:
     after_end: list[Callable[[], None]] = field(default_factory=list)
     #: SQL Server: identidad de la transacción de la sesión; ``None`` si no se ha leído o no se puede saber.
     _transaction: Any | None = field(default=None, init=False, repr=False)
-    #: Error con el que SQL Server deshizo la transacción de la sesión con filas ya cargadas.
+    #: Error con el que el servidor deshizo la transacción de la sesión con filas ya cargadas.
     _lost: BaseException | None = field(default=None, init=False, repr=False)
 
     def run_after_end(self) -> list[Exception]:
@@ -177,10 +180,13 @@ class SessionScope:
 
     @contextmanager
     def guard(self) -> Generator[Any]:
-        """Conexión de la sesión para una operación; anota si un error de SQL Server deshizo la transacción (11.2.6).
+        """Conexión de la sesión para una operación; anota si un error deshizo la transacción entera (11.2.6).
 
-        Con algunos errores (241, 245, 8114, 8023, interbloqueos) SQL Server deshace la transacción entera. Si quien
-        llama capturaba el error y seguía, la sesión confirmaba solo lo posterior: lo anterior se perdía sin aviso.
+        Si quien llama capturaba el error y seguía, la sesión terminaba sin error y lo anterior se perdía sin aviso:
+
+        - SQL Server: 241, 245, 8114, 8023, interbloqueos. Se confirmaba solo lo posterior.
+        - MySQL y MariaDB: interbloqueos y los demás de :func:`_mysql_rolled_back`. También solo lo posterior.
+        - PostgreSQL: cualquiera. Anula la transacción, y su ``COMMIT`` la deshace sin dar error.
 
         Raises:
             DatabaseOperationError: Si ya se perdió; ver :meth:`require_transaction`.
@@ -190,7 +196,7 @@ class SessionScope:
             self.transaction_started()
         try:
             yield self.connection
-        except DBAPIError as error:
+        except Exception as error:
             self._note_if_lost(error)
             raise
 
@@ -204,29 +210,91 @@ class SessionScope:
         self._transaction = identity if identity is not None and identity[0] else None
 
     def require_transaction(self) -> None:
-        """Falla si SQL Server ya deshizo la transacción de la sesión: lo que siguiera se confirmaría sin lo anterior.
+        """Falla si el servidor ya deshizo la transacción de la sesión: lo que siguiera se confirmaría sin lo anterior.
 
         Raises:
             DatabaseOperationError: ``BULK_SESSION_TRANSACTION_LOST``, con el error que la deshizo como causa.
         """
         if self._lost is not None:
-            raise DatabaseOperationError(
-                "SQL Server deshizo la transacción de bulk_session() con un error anterior y se perdió lo cargado antes "
-                "en la sesión: no se carga nada más ni se confirma. Repite la sesión entera sin los datos que fallan",
-                code="BULK_SESSION_TRANSACTION_LOST",
-            ) from self._lost
+            _raise_transaction_lost(self._lost)
 
-    def _note_if_lost(self, error: DBAPIError) -> None:
-        if self._transaction is None or error.connection_invalidated:  # invalidada: SQLAlchemy ya no deja seguir
+    def require_committable(self) -> None:
+        """:meth:`require_transaction` antes del commit final.
+
+        En PostgreSQL mira también la transacción: la puede haber anulado un error de fuera de :meth:`guard`.
+        """
+        self.require_transaction()
+        connection: Any = self.connection
+        if self.rows.pending and connection.dialect.name == "postgresql" and _pg_aborted(connection):
+            _raise_transaction_lost(None)
+
+    def _note_if_lost(self, error: Exception) -> None:
+        if getattr(error, "connection_invalidated", False):  # SQLAlchemy ya no deja seguir
             return
-        identity = _mssql_transaction(self.connection)
-        if identity is None or identity == self._transaction:
+        dialect = self.connection.dialect.name if self.connection is not None else ""
+        if dialect == "mssql":
+            lost = self._mssql_lost()
+        elif not self.rows.pending:  # no había nada cargado
             return
-        if self.rows.pending or not identity[0]:  # sin transacción, lo siguiente se confirmaría sentencia a sentencia
+        elif dialect in MYSQL_FAMILY:
+            lost = _mysql_rolled_back(self.connection, error)
+        else:
+            lost = dialect == "postgresql" and _pg_aborted(self.connection)
+        if lost:
             self._lost = error
             error.add_note(_LOST_NOTE)
-        else:
-            self._transaction = identity  # no había nada cargado: se puede seguir en la transacción nueva
+
+    def _mssql_lost(self) -> bool:
+        if self._transaction is None:
+            return False
+        identity = _mssql_transaction(self.connection)
+        if identity is None or identity == self._transaction:
+            return False
+        if self.rows.pending or not identity[0]:  # sin transacción, lo siguiente se confirmaría sentencia a sentencia
+            return True
+        self._transaction = identity  # no había nada cargado: se puede seguir en la transacción nueva
+        return False
+
+
+def _raise_transaction_lost(cause: BaseException | None) -> NoReturn:
+    raise DatabaseOperationError(
+        "El servidor deshizo la transacción de bulk_session() con un error anterior y se perdió lo cargado antes en la "
+        "sesión: no se carga nada más ni se confirma. Repite la sesión entera sin los datos que fallan",
+        code="BULK_SESSION_TRANSACTION_LOST",
+    ) from cause
+
+
+#: Errores con los que InnoDB deshace la transacción entera (medidos en MySQL 8.4 y MariaDB 11.4): 1213, interbloqueo, y
+#: 1020, fila cambiada desde que se leyó (MariaDB con ``innodb_snapshot_isolation``).
+_MYSQL_ROLLBACK_ERRORS: frozenset[int] = frozenset({1213, 1020})
+_MYSQL_LOCK_WAIT_TIMEOUT = 1205
+
+
+def _mysql_rolled_back(connection: Any, error: Exception) -> bool:
+    """Si MySQL o MariaDB deshicieron la transacción con ``error``.
+
+    La espera de un bloqueo agotada (1205) solo deshace la sentencia, salvo con ``innodb_rollback_on_timeout``. En
+    ``AUTOCOMMIT`` lo anterior ya estaba confirmado.
+    """
+    if not isinstance(error, DBAPIError):
+        return False
+    numbers = native_error_numbers(error.orig)
+    if _MYSQL_ROLLBACK_ERRORS.isdisjoint(numbers) and _MYSQL_LOCK_WAIT_TIMEOUT not in numbers:
+        return False
+    try:
+        autocommit, on_timeout = connection.exec_driver_sql("SELECT @@autocommit, @@innodb_rollback_on_timeout").one()
+    except DBAPIError:
+        autocommit, on_timeout = 0, 1  # sin poder saberlo, no se confirma
+    return not autocommit and (bool(on_timeout) or not _MYSQL_ROLLBACK_ERRORS.isdisjoint(numbers))
+
+
+def _pg_aborted(connection: Any) -> bool:
+    """Si PostgreSQL ha anulado la transacción: rechaza cualquier sentencia (``25P02``)."""
+    try:
+        connection.exec_driver_sql("SELECT 1")
+    except DBAPIError:
+        return True
+    return False
 
 
 def _mssql_transaction(connection: Any) -> tuple[Any, ...] | None:

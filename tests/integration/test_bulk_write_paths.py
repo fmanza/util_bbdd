@@ -9,9 +9,11 @@ import contextlib
 import datetime as dt
 import decimal
 import os
+import time
 import uuid
 
 from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -384,6 +386,70 @@ def test_sqlserver_session_goes_on_if_everything_was_confirmed(
     kept = [(1,), (2,)] if stops else [(1,), (2,), (5,)]
     assert _rows(aborting, f"SELECT id FROM {name} ORDER BY id") == kept
     assert crud.rows_committed == len(kept)
+
+
+@pytest.mark.parametrize("driver", ["psycopg2", "psycopg"])
+@pytest.mark.parametrize("goes_on", [True, False])
+def test_postgresql_session_does_not_end_well_without_what_it_lost(
+    table: Callable[[Engine, str], str], driver: str, goes_on: bool
+) -> None:
+    """PostgreSQL anula la transacción con cualquier error y su ``COMMIT`` la deshace sin avisar."""
+    base = _engine("POSTGRESQL")
+    engine = create_engine(base.url.set(drivername=f"postgresql+{driver}"))
+    name = table(base, "id INTEGER PRIMARY KEY")
+    crud = _crud(engine)
+    try:
+        with pytest.raises(DatabaseOperationError, match="deshizo la transacción") as info, crud.bulk_session():
+            _load_ids(crud, name, [1, 2])
+            with pytest.raises(DBAPIError):
+                _load_ids(crud, name, [1])
+            if goes_on:
+                _load_ids(crud, name, [5])
+
+        assert info.value.code == "BULK_SESSION_TRANSACTION_LOST"
+        assert _rows(base, f"SELECT id FROM {name}") == []
+        assert crud.rows_committed == 0
+    finally:
+        engine.dispose()
+        base.dispose()
+
+
+@pytest.mark.parametrize("engine_name", ["MYSQL", "MARIADB"])
+@pytest.mark.parametrize("goes_on", [True, False])
+def test_mysql_session_does_not_confirm_after_a_deadlock(
+    table: Callable[[Engine, str], str], engine_name: str, goes_on: bool
+) -> None:
+    engine = _engine(engine_name)
+    name = table(engine, "id INTEGER PRIMARY KEY")
+    locks = table(engine, "id INTEGER PRIMARY KEY, v INTEGER")
+    many = table(engine, "id INTEGER PRIMARY KEY")
+    _run(engine, f"INSERT INTO {locks} VALUES (1, 0), (2, 0)")
+    crud = _crud(engine, execution=ExecutionOptions(update_via_staging=False))
+
+    def lock(key: int) -> None:
+        crud.bulk_update_from_df(pd.DataFrame({"id": [key], "v": [9]}), locks, dry_run=False)
+
+    try:
+        with engine.connect() as other, ThreadPoolExecutor(1) as pool:
+            # InnoDB deshace la transacción que menos ha escrito: la otra escribe más.
+            other.exec_driver_sql(f"INSERT INTO {many} VALUES " + ", ".join(f"({i})" for i in range(2000)))
+            other.exec_driver_sql(f"UPDATE {locks} SET v = 5 WHERE id = 2")
+            with pytest.raises(DatabaseOperationError, match="deshizo la transacción"), crud.bulk_session():
+                _load_ids(crud, name, [1, 2])
+                lock(1)
+                waiting = pool.submit(other.exec_driver_sql, f"UPDATE {locks} SET v = 6 WHERE id = 1")
+                time.sleep(1)  # hasta que la otra espera por la fila 1
+                with pytest.raises(DBAPIError, match="Deadlock"):
+                    lock(2)
+                waiting.result(timeout=30)
+                other.rollback()
+                if goes_on:
+                    _load_ids(crud, name, [5])
+
+        assert _rows(engine, f"SELECT id FROM {name}") == []
+        assert crud.rows_committed == 0
+    finally:
+        engine.dispose()
 
 
 # --- lo desactivado antes sigue desactivado (B-10) -----------------------------------------------------------------

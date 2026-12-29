@@ -26,11 +26,15 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 - SQL Server con `pyodbc` y `on_error="isolate"`: un número que no cabe en una columna `DECIMAL`, `NUMERIC` o `MONEY` hacía fallar la carga
   entera (error 8023) en vez de apartar su fila, como hacen los otros drivers. Ahora se detecta antes de enviarlo. Sin `isolate`, el error es un
   `DataError` que dice la columna. En un UPDATE, una clave que no cabe no casa con ninguna fila; antes también fallaba.
-- SQL Server, `bulk_session()`: con algunos errores el servidor deshace la transacción entera. Si tu código capturaba el error y seguía, la
-  sesión **confirmaba solo lo posterior y lo anterior se perdía sin aviso**. Ahora falla con `DatabaseOperationError`
-  (`BULK_SESSION_TRANSACTION_LOST`) y no confirma nada más. Con `pyodbc` y `mssql-python` necesita SQL Server 2016 o posterior.
+- `bulk_session()`: con algunos errores el servidor deshace la transacción entera. Si tu código capturaba el error dentro de la sesión, esta
+  terminaba bien y **lo cargado antes se perdía sin aviso**, aunque `rows_committed` lo contaba. Ahora falla con `DatabaseOperationError`
+  (`BULK_SESSION_TRANSACTION_LOST`) y no confirma nada más. Pasaba en:
+  - PostgreSQL, con **cualquier error de la base de datos**, como una clave repetida, si después no se cargaba nada más.
+  - MySQL y MariaDB, con un interbloqueo; con `innodb_rollback_on_timeout`, también con la espera de un bloqueo agotada.
+  - SQL Server, con un interbloqueo o un texto que no es una fecha o un número, entre otros. Con `pyodbc` y `mssql-python` necesita SQL Server
+    2016 o posterior.
 
-Si capturas errores dentro de `bulk_session()` en SQL Server, revisa las cargas en las que hubo alguno.
+Si capturas errores dentro de `bulk_session()` en estos motores, revisa las cargas en las que hubo alguno.
 
 Si ejecutaste un script así, revisa las columnas enteras que recibieron números con decimales.
 
