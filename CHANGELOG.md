@@ -5,7 +5,9 @@ Todos los cambios notables en este proyecto se documentan en este archivo.
 El formato está basado en [Keep a Changelog](https://keepachangelog.com/),
 y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [11.2.6] - 2026-12-29
+
+PATCH. Filas que se perdían sin aviso al capturar un error dentro de `bulk_session()`, y decimales que `bulk` y `dump` no cargaban.
 
 ### Fixed
 
@@ -36,7 +38,7 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
 Si capturas errores dentro de `bulk_session()` en estos motores, revisa las cargas en las que hubo alguno.
 
-Si ejecutaste un script así, revisa las columnas enteras que recibieron números con decimales.
+Si ejecutaste un script SQL generado con `dry_run=True`, revisa las columnas enteras que recibieron números con decimales.
 
 ## [11.2.5] - 2026-12-29
 
