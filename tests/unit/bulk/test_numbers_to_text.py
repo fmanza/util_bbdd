@@ -12,7 +12,7 @@ from typing import Any
 import pandas as pd
 import pytest
 
-from sqlalchemy import Column, Engine, Integer, MetaData, Numeric, String, Table, create_engine, insert
+from sqlalchemy import Column, Engine, Float, Integer, MetaData, Numeric, String, Table, create_engine, insert
 from sqlalchemy.dialects import mssql, mysql, oracle, postgresql, sqlite
 from sqlalchemy.pool import StaticPool
 
@@ -161,7 +161,7 @@ def test_without_decimals_the_values_do_not_change_without_coerce_to_table() -> 
     assert TableCoercer(TABLE, coerce=False, dialect_name="mssql").values("a", cells) is cells
 
 
-@pytest.mark.parametrize("dialect", ["postgresql", "mysql", "oracle", "sqlite"])
+@pytest.mark.parametrize("dialect", ["postgresql", "mysql", "oracle"])
 def test_other_engines_receive_the_decimal_without_coerce_to_table(dialect: str) -> None:
     cells: list[Any] = [Decimal("1.5"), None]
 
@@ -178,7 +178,16 @@ def test_decimals_to_a_numeric_column_are_not_text() -> None:
 @pytest.mark.parametrize("driver", ["pymssql", "mssqlpython"])
 @pytest.mark.parametrize(
     ("value", "expected"),
-    [(1e-7, "1e-007"), (-1.5e300, "-1.5e+300"), (1.23e-5, "1.23e-005"), (1e16, "1e+016"), (0.25, "0.25")],
+    [
+        (1e-7, "1e-007"),
+        (-1.5e300, "-1.5e+300"),
+        (1.23e-5, "1.23e-005"),
+        (1e16, "1e+016"),
+        (0.25, "0.25"),
+        (1.2345678e-12, "1.2345678e-012"),
+        (1.2345678901234568e16, "1.2345678901234568e+016"),
+        (1234567.891, "1234567.891"),
+    ],
 )
 def test_sql_server_never_gets_a_float_next_to_a_text(driver: str, value: float, expected: str) -> None:
     """11.2.1: con un ``float`` en el bloque, el servidor guardaba ``01234`` como ``1234``."""
@@ -214,3 +223,82 @@ def test_oracle_gets_booleans_as_text(native: bool, expected: list[Any]) -> None
     coercer = TableCoercer(TABLE, coerce=True, dialect_name="oracle", native_boolean=native)
 
     assert coercer.frame_columns(df, [cells])[0] == expected
+
+
+@pytest.mark.parametrize(("driver", "whole"), [("pymssql", "3.0"), ("mssqlpython", "3")])
+@pytest.mark.parametrize("dtype", ["float64", object])
+def test_floats_keep_their_digits_in_a_sql_server_text(driver: str, whole: str, dtype: Any) -> None:
+    """11.2.5: ``1e-10`` dejaba en seis cifras los demás valores del lote, sin error."""
+    cells: list[Any] = [1234567.891, 1e-10, 3.0]
+    df = pd.DataFrame({"a": pd.Series(cells, dtype=dtype)})
+
+    for coerce in (True, False):
+        coercer = TableCoercer(TABLE, coerce=coerce, dialect_name="mssql", driver_name=driver)
+        sent = coercer.frame_columns(df, [cells])[0]
+
+        assert sent == ["1234567.891", "1e-010", whole]
+        assert [float(text) for text in sent] == cells
+
+
+def test_pyodbc_still_receives_the_floats() -> None:
+    cells: list[Any] = [1234567.891, 1e-10]
+    df = pd.DataFrame({"a": cells})
+
+    assert (
+        TableCoercer(TABLE, coerce=False, dialect_name="mssql", driver_name="pyodbc").frame_columns(df, [cells])[0]
+        is cells
+    )
+
+
+def test_floats_to_a_float_column_are_not_text() -> None:
+    table = Table("f", MetaData(), Column("a", Float(53)))
+    cells: list[Any] = [1234567.891, 1e-10]
+    coercer = TableCoercer(table, coerce=False, dialect_name="mssql", driver_name="pymssql")
+
+    assert coercer.frame_columns(pd.DataFrame({"a": cells}), [cells])[0] is cells
+
+
+def test_sqlite_loads_decimals_into_a_text_column_without_coerce_to_table(engine: Engine) -> None:
+    """11.2.5: es como carga ``dump``; ``sqlite3`` no admite ``Decimal``."""
+    values = [Decimal("1.50"), 7, None, Decimal("1E-7"), Decimal("12345678901234567890.123456789")]
+    df = pd.DataFrame({"id": range(5), "a": pd.Series(values, dtype=object)})
+
+    BulkCrud(engine, execution=ExecutionOptions(coerce_to_table=False)).bulk_insert_from_df(df, "t")
+
+    assert _rows(engine) == ["1.50", "7", None, "0.0000001", "12345678901234567890.123456789"]
+
+
+WIDE = Table("w", MetaData(), Column("id", Numeric(38, 0), primary_key=True), Column("a", Numeric(38, 2)))
+
+
+@pytest.mark.parametrize("coerce", [True, False])
+@pytest.mark.parametrize("wide", [10**20, 2**64, -(10**20), -(2**63) - 1])
+def test_the_mariadb_connector_gets_wide_integers_as_decimal(coerce: bool, wide: int) -> None:
+    """11.2.5: guardaba ``10**20`` como ``18446744073709551615`` y ``-10**20`` como ``-1``, sin error."""
+    coercer = TableCoercer(WIDE, coerce=coerce, dialect_name="mariadb", driver_name="mariadbconnector")
+
+    sent = coercer.values("a", [wide, 5, None, Decimal("0.5")])
+
+    assert sent == [wide, 5, None, Decimal("0.5")]
+    assert [type(value) for value in sent] == [Decimal, Decimal, type(None), Decimal]
+
+
+@pytest.mark.parametrize("coerce", [True, False])
+def test_a_wide_integer_key_goes_as_decimal(coerce: bool) -> None:
+    """11.2.5: el DELETE de ``10**20`` borraba la fila ``18446744073709551615``."""
+    df = pd.DataFrame({"id": pd.Series([10**20, 5], dtype=object)})
+    coercer = TableCoercer(WIDE, coerce=coerce, dialect_name="mariadb", driver_name="mariadbconnector")
+
+    keys = list(coercer.keys(df, ["id"])["id"])
+
+    assert keys == [10**20, 5]
+    assert {type(key) for key in keys} == {Decimal}
+
+
+@pytest.mark.parametrize(
+    ("driver", "values"), [("mariadbconnector", [2**64 - 1, -(2**63), True]), ("pymysql", [10**20, 5])]
+)
+def test_other_integers_do_not_change(driver: str, values: list[Any]) -> None:
+    coercer = TableCoercer(WIDE, coerce=False, dialect_name="mariadb", driver_name=driver)
+
+    assert coercer.values("a", values) is values
