@@ -3,6 +3,7 @@
 * Conector ``mariadb``: un entero que no cabe en 64 bits se guardaba como otro y, como clave, borraba otra fila.
 * ``pymssql`` y ``mssql-python``: un ``float`` hacia una columna de texto se quedaba en seis cifras.
 * SQLite: ``dump`` no cargaba un ``Decimal`` en una columna de texto (este, con error).
+* SQLite: tampoco en una entera, ``JSON``, ``BLOB`` o sin tipo (11.2.6; también con error).
 """
 
 from __future__ import annotations
@@ -142,3 +143,25 @@ def test_dump_of_decimals_to_a_sqlite_text(target_type: str, tmp_path: Path) -> 
         _dump(source, target, name, tmp_path)
 
         assert _rows(target, name) == values
+
+
+@pytest.mark.parametrize(
+    ("target_type", "expected"),
+    [
+        ("INTEGER", [1.5, 3, None, 1e20]),
+        ("BIGINT", [1.5, 3, None, 1e20]),
+        ("JSON", [1.5, 3, None, 1e20]),
+        ("", [1.5, 3, None, 1e20]),
+        ("BLOB", [b"1.50", b"3.00", None, b"100000000000000000000.00"]),
+    ],
+)
+def test_dump_of_decimals_to_other_sqlite_columns(target_type: str, expected: list[Any], tmp_path: Path) -> None:
+    source, target = _engine("UTIL_BBDD_TEST_POSTGRESQL_URL"), create_engine(f"sqlite:///{tmp_path / 'target.db'}")
+    with _table(
+        (source, "id INT PRIMARY KEY, v NUMERIC(30,2)"), (target, f"id INT PRIMARY KEY, v {target_type}")
+    ) as name:
+        _fill(source, name, ["1.5", "3", "NULL", str(WIDE)])
+
+        _dump(source, target, name, tmp_path)
+
+        assert _rows(target, name) == expected

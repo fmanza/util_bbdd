@@ -5,6 +5,15 @@ Todos los cambios notables en este proyecto se documentan en este archivo.
 El formato está basado en [Keep a Changelog](https://keepachangelog.com/),
 y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- `dump` y `BulkCrud` a SQLite: una columna decimal no se cargaba en una entera, `JSON`, `BLOB` o sin tipo (`type 'decimal.Decimal' is not
+  supported`). Ahora se guarda el número exacto. En un `BLOB` van los bytes de su texto (`1.50`), también los de enteros y `float`, que
+  tampoco se cargaban. Si el número no cabe exacto, una columna sin tipo lo guarda como texto; una entera o `JSON` sigue dando el error, porque
+  SQLite perdería cifras.
+
 ## [11.2.5] - 2026-12-29
 
 PATCH. Números que `bulk` y `dump` guardaban con otro valor, sin error, según el driver del destino.

@@ -171,7 +171,10 @@ columna `object` del DataFrame (las celdas de un Excel) se envían como texto si
 fechas. Antes, Oracle y SQL Server rechazaban una columna con valores de varios tipos o cambiaban unos por el tipo de otros. En Oracle, un
 lógico se guarda como `TRUE` o `FALSE` (`1` o `0` antes de la 23), y una columna de texto no admite fechas junto con textos o números:
 conviértelas antes en texto. Con `coerce_to_table=False`, los valores se envían como hasta 9.4.0,
-salvo los números de una columna con algún `Decimal` hacia una de texto de SQL Server, que van como texto (11.2.3).
+salvo los números de una columna con algún `Decimal` hacia una de texto de SQL Server o SQLite, que van como texto (11.2.3 y 11.2.5).
+
+SQLite no admite `Decimal`. Hacia una columna entera, `JSON` o sin tipo se envía como `int` o `float` si guarda el número exacto; si no, como
+texto en la columna sin tipo y con error en las demás. Hacia un `BLOB`, cualquier número va como los bytes de su texto (11.2.6).
 
 `read_tabular` e `iter_tabular` leen un CSV (o una hoja de Excel, solo `read_tabular`) sin deducir tipos: `pandas.read_csv`
 convierte `01234` en `1234` y `NA` en nulo antes de que la tabla pueda decidir. Solo la celda vacía es nula.
