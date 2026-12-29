@@ -11,7 +11,7 @@ una columna de texto va como texto también sin ``coerce_to_table`` (11.2.3 y 11
 Server, también un ``float`` si lo convertiría el servidor. Con el conector de MariaDB, los enteros que no caben en 64
 bits van como ``Decimal`` (11.2.5). En SQLite, que no admite ``Decimal``, los que van a una columna entera, ``JSON``,
 ``BLOB`` o sin tipo se envían como un valor que sí admite, sin redondearlos (11.2.6). Con ``psycopg``, un número sin decimales hacia una columna entera va como
-``int`` (11.2.6).
+``int`` y, con ``pyodbc``, un ``Decimal`` va sin sus decimales, que SQL Server quita igual (11.2.6).
 """
 
 from __future__ import annotations
@@ -205,6 +205,12 @@ class TableCoercer:
             for column in table.columns
             if driver_name == "psycopg" and isinstance(base_type(column.type), Integer)
         )
+        #: ``pyodbc``: columnas enteras de SQL Server (:func:`_decimals_as_int`).
+        self._truncated: frozenset[str] = frozenset(
+            column.name
+            for column in table.columns
+            if dialect_name == "mssql" and driver_name == "pyodbc" and isinstance(column.type, Integer)
+        )
         self._coerce = coerce
         self._null_markers: frozenset[str] = frozenset(null_markers)
         self._utc = timezone_policy == "utc"
@@ -296,7 +302,7 @@ class TableCoercer:
         ``BLOB`` de SQLite y las de ``float`` hacia una columna entera con ``psycopg``.
         """
         return [
-            self.values(str(name), column)
+            self._written(str(name), column)
             if _may_hold_text_or_zone(df.iloc[:, index])
             or str(name) in self._binaries
             or self._is_float_to_text(str(name), df.dtypes.iloc[index])
@@ -304,6 +310,14 @@ class TableCoercer:
             else column
             for index, (name, column) in enumerate(zip(df.columns, columns, strict=True))
         ]
+
+    def _written(self, name: str, values: list[Any]) -> list[Any]:
+        """:meth:`values` de una columna que se va a escribir.
+
+        Sin los decimales que quita SQL Server. En una clave (:meth:`keys`) no: ``1.5`` borraría la fila ``1``.
+        """
+        values = self.values(name, values)
+        return _decimals_as_int(values) if name in self._truncated else values
 
     def _is_float_to_text(self, name: str, dtype: Any) -> bool:
         return self._server_converts_floats and name in self._texts and dtype.kind == "f"
@@ -445,6 +459,23 @@ def _whole_numbers_as_int(values: list[Any]) -> list[Any]:
     return [
         int(value)
         if isinstance(value, (float, decimal.Decimal)) and math.isfinite(value) and value == math.trunc(value)
+        else value
+        for value in values
+    ]
+
+
+def _decimals_as_int(values: list[Any]) -> list[Any]:
+    """Los ``Decimal`` hacia una columna entera de SQL Server, sin decimales (11.2.6).
+
+    Es lo que guarda SQL Server con los demás drivers, con un ``float`` o con una sola fila. Con varias,
+    ``fast_executemany`` de ``pyodbc`` los rechazaba (``Converting decimal loses precision``). Lo que no cabe en un
+    ``BIGINT`` se queda igual, y falla.
+    """
+    if decimal.Decimal not in set(map(type, values)):
+        return values
+    return [
+        int(value)
+        if type(value) is decimal.Decimal and value.is_finite() and -(2**63) <= math.trunc(value) < 2**63
         else value
         for value in values
     ]

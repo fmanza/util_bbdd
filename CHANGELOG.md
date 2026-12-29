@@ -19,6 +19,9 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 - PostgreSQL con `psycopg` (3), el driver por defecto: una columna `float` no se cargaba en una **entera** aunque sus valores no tuvieran
   decimales (`invalid input syntax for type integer: "1.0"`). Le pasaba a cualquier columna de enteros con nulos, que pandas convierte en
   `float`, y también a los `Decimal`. Un valor con decimales (`1.5`) sigue dando el error: no se redondea.
+- SQL Server con `pyodbc`: varias filas con decimales de un `Decimal` hacia una columna **entera** daban `Converting decimal loses precision`,
+  también en `dump`. Ahora se guarda lo mismo que con una sola fila, con un `float` o con los otros drivers: SQL Server quita los decimales (`1`
+  por `1.5`).
 
 Si ejecutaste un script así, revisa las columnas enteras que recibieron números con decimales.
 

@@ -179,6 +179,9 @@ texto en la columna sin tipo y con error en las demás. Hacia un `BLOB`, cualqui
 En PostgreSQL con `psycopg` (3), un `float` o `Decimal` sin decimales hacia una columna entera va como `int` (11.2.6): pandas convierte en `float`
 una columna de enteros con nulos. Con decimales (`1.5`), PostgreSQL rechaza el lote.
 
+En SQL Server, un número con decimales hacia una columna entera se guarda sin ellos (`1` por `1.5`), con cualquier driver: lo hace el servidor.
+Con `pyodbc`, varios `Decimal` así daban un error hasta la 11.2.5.
+
 `read_tabular` e `iter_tabular` leen un CSV (o una hoja de Excel, solo `read_tabular`) sin deducir tipos: `pandas.read_csv`
 convierte `01234` en `1234` y `NA` en nulo antes de que la tabla pueda decidir. Solo la celda vacía es nula.
 
