@@ -349,6 +349,7 @@ crud.bulk_insert_from_df(df, "ventas", generar_sql=False, on_progress=print, can
 | `ParallelLoadError` | Con `parallel`: falló alguna partición de una carga paralela; las demás quedan confirmadas. `exc.result` es el `ParallelLoadResult` |
 | `OperationCancelledError` | Desde 4.5.0: se canceló `cancel_token` antes de empezar o entre lotes (`phase="rows"`). Qué queda en la BD: [Progreso y cancelación](#progreso-y-cancelacion-v450). En una carga paralela tiene prioridad sobre `ParallelLoadError` y el resultado sigue en `last_parallel_result` |
 | `RuntimeError` | `bulk_insert_from_chunks`, `bulk_update_from_chunks` o `bulk_delete_from_chunks` dentro de un `bulk_session` abierto: gestionan su propia transacción (dentro de la sesión, usar `*_from_df` por chunk). Desde 10.6.0, también una `bulk_session()` dentro de otra: antes, lo que venía después de la interior se guardaba aunque la exterior fallara |
+| `DatabaseOperationError` (`BULK_SESSION_TRANSACTION_LOST`) | SQL Server (11.2.6): un error anterior deshizo la transacción de `bulk_session()`, tu código lo capturó y la sesión sigue o termina. Lo cargado antes se perdió, así que no se confirma nada más: repite la sesión entera. Pasa con textos que no son una fecha o un número (241, 245, 8114), interbloqueos y `XACT_ABORT ON`. Con `pyodbc` y `mssql-python` se detecta en SQL Server 2016 o posterior |
 
 **Claves del DELETE (10.6.0).** Se convierten como las del INSERT: un `UUID`, o su texto, encuentra la fila guardada en
 `BINARY(16)`, `RAW(16)` o texto. Antes, MySQL y MariaDB borraban 0 filas sin error.
@@ -366,6 +367,7 @@ crud.bulk_insert_from_df(df, "ventas", generar_sql=False, on_progress=print, can
 - En SQLite (pysqlite), si la transacción aún no ha empezado se emite `BEGIN` antes del primer SAVEPOINT; si no, el `RELEASE` del SAVEPOINT confirmaba el lote fuera de la sesión.
 - SQLite con `sqlite3` en `autocommit=True` (`connect_args={"autocommit": True}`): `ValueError` antes de enviar nada, porque no hay transacción que proteja los SAVEPOINT (las filas no se confirmaban y la BD quedaba bloqueada). El modo `isolation_level="AUTOCOMMIT"` de SQLAlchemy funciona.
 - SQL Server, texto que no se puede convertir a fecha o número (241, 245 y 8114): el servidor deshace la transacción entera y no se puede aislar la fila; la operación falla. `BulkCrud.preview` los cuenta antes en `unconvertible`.
+- SQL Server con `pyodbc`: un número que no cabe en una columna `DECIMAL`, `NUMERIC` o `MONEY` se aparta desde 11.2.6. Se detecta antes de enviarlo, porque el error del servidor (8023) deshace la transacción entera.
 - SQL Server con `XACT_ABORT ON`: el primer error de datos deshace la transacción entera y no se puede aislar; llega ese error (`IntegrityError`/`DataError`) con una nota que lo explica, y no se aplica nada. Sin filas malas la carga funciona.
 - El CSV de rechazos se escribe con el mismo lock por ruta que la auditoría (entre hilos de un proceso, no entre procesos). Si ya existe con otra cabecera, se aparta como `<nombre>.invalid-<fecha>.csv` con un WARNING y se empieza uno nuevo.
 

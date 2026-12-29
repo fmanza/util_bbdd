@@ -33,6 +33,7 @@ from ._driver_quirks import (
 from .delete_strategies import DeleteExecutionStrategyProtocol, DeleteStrategyResolver
 from .insert_strategies import InsertExecutionStrategyProtocol, InsertStrategyResolver
 from .progress import BatchProgress
+from .pyodbc_ranges import check_ranges
 from .session import CommitCadence, SessionScope
 
 # Nota que deja ``_commit_periodico`` cuando falla el COMMIT; ``batch_failure_note`` la reconoce (A4, audit-code 2026-10-01).
@@ -187,6 +188,7 @@ class BatchStatementExecutor:
             if self.cadence.on_batch(len(block)):
                 _commit_periodico(connection, self.session.commit_hook)
                 self.cadence.confirm()
+                self.session.transaction_started()
             if self.progress is not None:
                 self.progress.batch_done(len(block))
 
@@ -200,7 +202,8 @@ class BatchStatementExecutor:
     def _run(self, work: Callable[[Any], None]) -> None:
         """Ejecuta ``work(connection)`` en la conexión de la sesión o en una transacción propia (con o sin cadencia)."""
         if self.session.connection is not None:
-            work(self.session.connection)
+            with self.session.guard() as connection:
+                work(connection)
         elif self.cadence.every is not None:
             self.cadence.restart()
             with self._engine.connect() as connection:
@@ -252,6 +255,7 @@ class BatchStatementExecutor:
             if self.cadence.on_batch(len(batch)):
                 _commit_periodico(connection, self.session.commit_hook)
                 self.cadence.confirm()
+                self.session.transaction_started()
             if self.progress is not None:
                 self.progress.batch_done(len(batch))
 
@@ -263,6 +267,9 @@ class BatchStatementExecutor:
         strategy: InsertExecutionStrategyProtocol,
     ) -> None:
         """Envía un lote de registros con ``strategy``."""
+        batch = check_ranges(self._engine, stmt, batch)
+        if not batch:
+            return
         with _driver_decimal_context(self._engine):
             strategy.execute(connection=connection, stmt=stmt, records=_pymssql_plain_decimals(self._engine, batch))
 
@@ -313,7 +320,8 @@ class DeleteBatchExecutor:
         # Posición en la entrada (nota de error, B-15a) y continuidad de la cadencia entre chunks de un stream (B-08).
         position: dict[str, Any] = {"row_offset": row_offset, "chunk": chunk, "continue_cadence": continue_cadence}
         if self.session.connection is not None:
-            self._execute_on_connection(self.session.connection, table=table, df=df, pk_cols=pk_cols, **position)
+            with self.session.guard() as connection:
+                self._execute_on_connection(connection, table=table, df=df, pk_cols=pk_cols, **position)
             return
         if self._commit_every_n_chunks is not None:
             with self._engine.connect() as connection:
@@ -372,6 +380,7 @@ class DeleteBatchExecutor:
             if cadence.on_batch(len(batch_df)):
                 _commit_periodico(connection, self.session.commit_hook)
                 cadence.confirm()
+                self.session.transaction_started()
             if self.progress is not None:
                 self.progress.batch_done(len(batch_df))
 

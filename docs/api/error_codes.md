@@ -58,6 +58,7 @@ faltar en uno de ellos: compruébala con `exc.params.get(...)`).
 | `BULK_REQUIRE_ATOMIC_NOT_SUPPORTED` | `InvalidArgumentError` | — | `util_bbdd.bulk._execution.parallel_loader` |
 | `BULK_REQUIRE_ATOMIC_WITH_PERIODIC_COMMIT` | `InvalidArgumentError` | — | `util_bbdd.bulk.options` |
 | `BULK_RETRY_BACKOFF_INVALID` | `InvalidArgumentError` | `value` | `util_bbdd.bulk.options` |
+| `BULK_SESSION_TRANSACTION_LOST` | `DatabaseOperationError` | — | `util_bbdd.bulk._execution.session` |
 | `CATALOG_PARAMSTYLE_INVALID` | `InvalidArgumentError` | `style` | `util_bbdd.managers._catalog_executor` |
 | `CONNECTION_ASYNC_BUILDER_MISSING` | `InvalidArgumentError` | `db_type` | `util_bbdd.connection.factory` |
 | `CONNECTION_CLOSE_MODE_INVALID` | `InvalidArgumentError` | `mode`, `supported` | `util_bbdd.connection.close` |

@@ -187,7 +187,9 @@ def test_the_dry_run_script_rounds_like_the_load(
     variable: str, driver: str, kind: Any, operation: str, tmp_path: Path
 ) -> None:
     pytest.importorskip(driver.partition("+")[2])
-    engine = _engine(f"UTIL_BBDD_TEST_{variable}_URL", drivername=driver)
+    # Las opciones de la URL de SQL Server son de su driver; la de Oracle lleva el servicio.
+    other_driver: dict[str, Any] = {"query": {}} if variable == "MSSQL" else {}
+    engine = _engine(f"UTIL_BBDD_TEST_{variable}_URL", drivername=driver, **other_driver)
     columns = "id INT PRIMARY KEY, v INTEGER"
     df = pd.DataFrame({"id": range(5), "v": pd.Series([kind(v) for v in ("0.5", "2.5", "-1.5", "1.49", "3")])})
     with _table((engine, columns)) as loaded:

@@ -23,6 +23,14 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
   hacia una columna **entera**, con más decimales que los de una `DECIMAL`, `NUMERIC` o `MONEY`, y con lotes corrientes (`1.5` y `7`) hacia
   una `FLOAT`. Ahora se guarda lo mismo que con una sola fila o con los otros drivers, que es lo que hace SQL Server: quita los decimales en una
   entera (`1` por `1.5`) y redondea en las demás (`1.56` por `1.555` en una `DECIMAL(10,2)`).
+- SQL Server con `pyodbc` y `on_error="isolate"`: un número que no cabe en una columna `DECIMAL`, `NUMERIC` o `MONEY` hacía fallar la carga
+  entera (error 8023) en vez de apartar su fila, como hacen los otros drivers. Ahora se detecta antes de enviarlo. Sin `isolate`, el error es un
+  `DataError` que dice la columna. En un UPDATE, una clave que no cabe no casa con ninguna fila; antes también fallaba.
+- SQL Server, `bulk_session()`: con algunos errores el servidor deshace la transacción entera. Si tu código capturaba el error y seguía, la
+  sesión **confirmaba solo lo posterior y lo anterior se perdía sin aviso**. Ahora falla con `DatabaseOperationError`
+  (`BULK_SESSION_TRANSACTION_LOST`) y no confirma nada más. Con `pyodbc` y `mssql-python` necesita SQL Server 2016 o posterior.
+
+Si capturas errores dentro de `bulk_session()` en SQL Server, revisa las cargas en las que hubo alguno.
 
 Si ejecutaste un script así, revisa las columnas enteras que recibieron números con decimales.
 
