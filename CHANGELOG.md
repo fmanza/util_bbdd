@@ -5,6 +5,16 @@ Todos los cambios notables en este proyecto se documentan en este archivo.
 El formato está basado en [Keep a Changelog](https://keepachangelog.com/),
 y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
+## [11.2.2] - 2026-12-29
+
+PATCH. Completa el refuerzo de `validate_read_only` de la 11.2.1.
+
+### Security
+
+- `validate_read_only`: en Oracle, MySQL, MariaDB y SQLite, un retorno de carro suelto ya no acaba un comentario `--`, igual que en el
+  servidor. En Oracle, una consulta escrita a propósito podía usar un enlace a otra base o avanzar una secuencia. Los finales de línea de
+  Windows se siguen admitiendo.
+
 ## [11.2.1] - 2026-12-28
 
 PATCH. Cargas de `bulk` que guardaban otro valor en columnas de texto, sin error: las que mezclan celdas de varios tipos, como las de un Excel, y
