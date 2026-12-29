@@ -10,7 +10,8 @@ rechazaban el lote si los llevaba junto con textos, o cambiaban los textos. En S
 una columna de texto va como texto también sin ``coerce_to_table`` (11.2.3 y 11.2.5), que es como carga ``dump``; en SQL
 Server, también un ``float`` si lo convertiría el servidor. Con el conector de MariaDB, los enteros que no caben en 64
 bits van como ``Decimal`` (11.2.5). En SQLite, que no admite ``Decimal``, los que van a una columna entera, ``JSON``,
-``BLOB`` o sin tipo se envían como un valor que sí admite, sin redondearlos (11.2.6).
+``BLOB`` o sin tipo se envían como un valor que sí admite, sin redondearlos (11.2.6). Con ``psycopg``, un número sin decimales hacia una columna entera va como
+``int`` (11.2.6).
 """
 
 from __future__ import annotations
@@ -36,6 +37,7 @@ from .key_values import (
     NUMBER as _NUMBER,
     SERVER_FLOAT_DRIVERS,
     as_stored_text,
+    base_type,
     is_not_a_number,
     is_text_key,
     matching_floats,
@@ -197,6 +199,12 @@ class TableCoercer:
                 if isinstance(column.type, (Integer, JSON, NullType))
             }
             self._binaries = frozenset(c.name for c in table.columns if isinstance(c.type, LargeBinary))
+        #: ``psycopg`` carga con COPY, que rechaza ``1.0`` en estas columnas.
+        self._copied_integers: frozenset[str] = frozenset(
+            column.name
+            for column in table.columns
+            if driver_name == "psycopg" and isinstance(base_type(column.type), Integer)
+        )
         self._coerce = coerce
         self._null_markers: frozenset[str] = frozenset(null_markers)
         self._utc = timezone_policy == "utc"
@@ -210,6 +218,8 @@ class TableCoercer:
             return _sqlite_numbers(values, untyped=self._plain[name])
         if name in self._binaries:
             return [_number_as_bytes(value) for value in values]
+        if name in self._copied_integers:
+            return _whole_numbers_as_int(values)
         return _wide_integers_as_decimal(values) if self._driver == "mariadbconnector" else values
 
     def _converted(self, name: str, values: list[Any]) -> list[Any]:
@@ -282,14 +292,15 @@ class TableCoercer:
     def frame_columns(self, df: pd.DataFrame, columns: list[list[Any]]) -> list[list[Any]]:
         """:meth:`values` sobre las columnas normalizadas de ``df`` (mismo orden), sin recorrer las numéricas.
 
-        Salvo las de ``float`` hacia texto si las convertiría el servidor (:meth:`_numbers_as_text`) y las que van a
-        un ``BLOB`` de SQLite.
+        Salvo las de ``float`` hacia texto si las convertiría el servidor (:meth:`_numbers_as_text`), las que van a un
+        ``BLOB`` de SQLite y las de ``float`` hacia una columna entera con ``psycopg``.
         """
         return [
             self.values(str(name), column)
             if _may_hold_text_or_zone(df.iloc[:, index])
             or str(name) in self._binaries
             or self._is_float_to_text(str(name), df.dtypes.iloc[index])
+            or (str(name) in self._copied_integers and df.dtypes.iloc[index].kind == "f")
             else column
             for index, (name, column) in enumerate(zip(df.columns, columns, strict=True))
         ]
@@ -419,6 +430,22 @@ def _wide_integers_as_decimal(values: list[Any]) -> list[Any]:
         return values
     return [
         decimal.Decimal(int(value)) if isinstance(value, (int, np.integer)) and not isinstance(value, bool) else value
+        for value in values
+    ]
+
+
+def _whole_numbers_as_int(values: list[Any]) -> list[Any]:
+    """Los ``float`` y ``Decimal`` sin decimales, como ``int`` (11.2.6).
+
+    pandas pasa a ``float`` una columna de enteros con nulos, y COPY no admite ``1.0`` en una columna entera. Uno con
+    decimales se queda igual y PostgreSQL lo rechaza: redondearlo cambiaría el dato sin avisar.
+    """
+    if not any(issubclass(kind, (float, decimal.Decimal)) for kind in set(map(type, values))):
+        return values
+    return [
+        int(value)
+        if isinstance(value, (float, decimal.Decimal)) and math.isfinite(value) and value == math.trunc(value)
+        else value
         for value in values
     ]
 

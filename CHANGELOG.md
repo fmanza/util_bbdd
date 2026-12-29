@@ -16,6 +16,9 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 - `BulkCrud` con `dry_run=True`: el script SQL quitaba los decimales de un número hacia una columna **entera** (`1` por `1.5`). Al ejecutarlo se
   guardaba otro número que con la carga, que en PostgreSQL, MySQL, MariaDB y Oracle redondea y en SQLite los conserva. Ahora el script lleva el
   número completo y guarda lo mismo. En SQL Server el resultado no cambia.
+- PostgreSQL con `psycopg` (3), el driver por defecto: una columna `float` no se cargaba en una **entera** aunque sus valores no tuvieran
+  decimales (`invalid input syntax for type integer: "1.0"`). Le pasaba a cualquier columna de enteros con nulos, que pandas convierte en
+  `float`, y también a los `Decimal`. Un valor con decimales (`1.5`) sigue dando el error: no se redondea.
 
 Si ejecutaste un script así, revisa las columnas enteras que recibieron números con decimales.
 

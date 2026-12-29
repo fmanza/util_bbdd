@@ -5,6 +5,7 @@
 * SQLite: ``dump`` no cargaba un ``Decimal`` en una columna de texto (este, con error).
 * SQLite: tampoco en una entera, ``JSON``, ``BLOB`` o sin tipo (11.2.6; también con error).
 * Modo seco: el script quitaba los decimales de los números hacia una columna entera (11.2.6).
+* ``psycopg``: COPY rechazaba ``1.0`` en una columna entera (11.2.6; con error).
 """
 
 from __future__ import annotations
@@ -25,6 +26,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.engine import Engine, make_url
 
 from util_bbdd.bulk import BulkCrud
+from util_bbdd.bulk.options import ExecutionOptions
 from util_bbdd.dump import DumpConfig, DumpOrchestrator
 
 pytestmark = [pytest.mark.integration, pytest.mark.cross_db]
@@ -211,3 +213,42 @@ def test_the_dry_run_script_rounds_like_the_load(
         finally:
             with engine.begin() as conn:
                 conn.exec_driver_sql(f"DROP TABLE {script}")
+
+
+@pytest.mark.parametrize("copy_format", ["auto", "text"])
+@pytest.mark.parametrize("operation", ["insert", "update", "dump"])
+@pytest.mark.parametrize("target_type", ["SMALLINT", "INTEGER", "BIGINT"])
+def test_whole_floats_to_a_postgresql_integer(
+    target_type: str, operation: str, copy_format: Any, tmp_path: Path
+) -> None:
+    pytest.importorskip("psycopg")
+    target = _engine("UTIL_BBDD_TEST_POSTGRESQL_URL", drivername="postgresql+psycopg")
+    df = pd.DataFrame({"id": [0, 1, 2], "v": [1, None, -3]})
+    assert df["v"].dtype == float
+    with _table((target, f"id INT PRIMARY KEY, v {target_type}")) as name:
+        if operation == "dump":
+            sqlite = create_engine(f"sqlite:///{tmp_path / 's.db'}")
+            with sqlite.begin() as conn:
+                conn.exec_driver_sql(f"CREATE TABLE {name} (id INTEGER PRIMARY KEY, v REAL)")
+            _fill(sqlite, name, ["1", "NULL", "-3"])
+            _dump(sqlite, target, name, tmp_path)
+            sqlite.dispose()
+        else:
+            crud = BulkCrud(target, execution=ExecutionOptions(pg_copy_format=copy_format))
+            if operation == "update":
+                _fill(target, name, ["9"] * 3)
+                crud.bulk_update_from_df(df, name)
+            else:
+                crud.bulk_insert_from_df(df, name)
+
+        assert _rows(target, name) == [1, None, -3]
+
+
+def test_a_fraction_to_a_postgresql_integer_is_still_rejected() -> None:
+    pytest.importorskip("psycopg")
+    engine = _engine("UTIL_BBDD_TEST_POSTGRESQL_URL", drivername="postgresql+psycopg")
+    with _table((engine, "id INT PRIMARY KEY, v INTEGER")) as name:
+        with pytest.raises(Exception, match="invalid input syntax"):
+            BulkCrud(engine).bulk_insert_from_df(pd.DataFrame({"id": [0, 1], "v": [1.0, 1.5]}), name)
+
+        assert _rows(engine, name) == []
