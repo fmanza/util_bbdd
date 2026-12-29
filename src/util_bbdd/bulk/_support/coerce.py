@@ -6,7 +6,8 @@ Solo cambia el **texto** que va a una columna numérica, lógica o de fecha y qu
 envía como está y decide el motor. Los valores que ya llegan con su tipo no se tocan, salvo tres casos: las fechas con
 zona hacia una columna que no la guarda, los enteros mezclados con ``float`` en una columna ``FLOAT`` y, desde 11.2.0,
 los números y lógicos de una columna de objetos (las celdas de un Excel) hacia una de texto: Oracle y SQL Server
-rechazaban el lote si los llevaba junto con textos, o cambiaban los textos.
+rechazaban el lote si los llevaba junto con textos, o cambiaban los textos. En SQL Server, un ``Decimal`` hacia una
+columna de texto va como texto también sin ``coerce_to_table`` (11.2.3): es como carga ``dump``.
 """
 
 from __future__ import annotations
@@ -181,9 +182,7 @@ class TableCoercer:
             kind = _column_kind(column.type)
             if kind is not None:
                 self._kinds[column.name] = kind
-        self._texts: frozenset[str] = frozenset(
-            column.name for column in table.columns if coerce and is_text_key(column.type)
-        )
+        self._texts: frozenset[str] = frozenset(column.name for column in table.columns if is_text_key(column.type))
         self._coerce = coerce
         self._null_markers: frozenset[str] = frozenset(null_markers)
         self._utc = timezone_policy == "utc"
@@ -192,6 +191,8 @@ class TableCoercer:
     def values(self, name: str, values: list[Any]) -> list[Any]:
         """Valores ya normalizados de la columna ``name``, convertidos."""
         if name in self._texts:
+            if not self._coerce:
+                return self._decimals_as_text(values)
             return [
                 as_stored_text(value, self._dialect, self._driver, native_boolean=self._native_boolean)
                 for value in values
@@ -202,6 +203,20 @@ class TableCoercer:
         if self._coerce:
             values = self._convert_text(kind, values)
         return self._drop_zone(values) if kind == "datetime" else values
+
+    def _decimals_as_text(self, values: list[Any]) -> list[Any]:
+        """SQL Server: los ``Decimal`` hacia una columna de texto, como texto; el resto, igual (11.2.3).
+
+        ``pyodbc`` con ``fast_executemany`` los rechazaba (``Converting decimal loses precision``). Con ``pymssql`` el
+        servidor llevaba todos los del ``INSERT`` a una precisión común: ``1.5`` se guardaba como ``1.50`` y, por encima
+        de 38 cifras, se perdían decimales sin error.
+        """
+        if self._dialect != "mssql" or decimal.Decimal not in set(map(type, values)):
+            return values
+        return [
+            as_stored_text(value, self._dialect, self._driver) if isinstance(value, decimal.Decimal) else value
+            for value in values
+        ]
 
     def _convert_text(self, kind: _Kind, values: list[Any]) -> list[Any]:
         convert = _CONVERTERS[kind]
