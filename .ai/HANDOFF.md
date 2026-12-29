@@ -43,8 +43,7 @@ ocupa unos 0,6 GB.
 |---|---|---|---|---|
 | 1 | Etiquetas antiguas: `v0.35.3`, `v1.2.0`, `v2.0.0` y `v2.1.0` solo están en local (sus commits sí están en `develop`) | librería | Decidido el 2026-12-24: se quedan en local, sin publicar. Subirlas de una en una crearía releases. La `v0.18.1` local ya coincide con la de GitHub (`3468c104`) | — |
 | 2 | Actualizar a la 4.1.0 el equipo con el puerto 8080, si sigue en uso | web | Sin comprobar desde el 2026-12-25. Lee antes el CHANGELOG desde la 3.18.2: la 4.0.0 es MAJOR | `docs/guides/publicar_version.md`, § 8 (web) |
-| 3 | Repetir la integración de la web con los cinco motores y la 11.2.2 | web | Pasó con la 11.2.1; el único cambio de código de la 11.2.2 está en `validate_read_only` | `docs/guides/onboarding_dev.md` (web) |
-| 4 | Probar la web con un lector de pantalla real, Firefox, Safari y Oracle 11g | web | Sin probar en la 4.1.0. axe (`e2e/a11y.spec.ts`) solo cubre lo que se puede automatizar, y en Chromium | — |
+| 3 | Probar la web con un lector de pantalla real, Firefox, Safari y Oracle 11g | web | Sin probar en la 4.1.0. axe (`e2e/a11y.spec.ts`) solo cubre lo que se puede automatizar, y en Chromium | — |
 
 **Límite conocido, sin trabajo previsto**: en Oracle RAC, si origen y destino entran por nodos distintos, la protección
 del volcado sobre la misma tabla (`dump/_same_server.py`) no actuaría. Deducido del código, sin probar. El responsable
@@ -60,6 +59,7 @@ DDL, documentación y comparación en Oracle 11 con la imagen `gvenzl/oracle-xe:
   WCAG 2.2 AA: web 4.1.0 (PR 105 de `util_bbdd_web`).
 - Rodeos de G104 y G105 en la web: retirado `_csv_fields`; `_texts` se conserva solo para los decimales, para que `28001.0` se guarde como `28001`
   en todos los motores. Las cabeceras repetidas las numera la web (`nombre.1`) y avisa: web 4.1.0.
+- Integración de la web 4.1.0 con los cinco motores y la 11.2.2 (2026-12-29): 181 superadas y 10 omitidas, que no se aplican a ese motor.
 - `validate_read_only`, comentarios con un retorno de carro suelto: librería 11.2.2.
 - Huecos G109 (`validate_read_only`), G110 y G111 (valores hacia columnas de texto) y G112 (contraste del informe HTML): librería 11.2.1.
 - Huecos G104 (números hacia columnas de texto) y G105 (CSV con más campos que la cabecera) que pedía la web: librería 11.2.0.
