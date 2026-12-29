@@ -183,7 +183,7 @@ class ExecutionOptions:
             completas. El resto del texto se envía como está. No cambia los valores que ya tienen su tipo ni los
             textos que van a columnas de texto; los números y lógicos de una columna de objetos van a ellas como texto (11.2.1).
             Igual en INSERT, UPDATE, DELETE, vista previa y carga paralela. ``dump`` lo desactiva.
-            En SQL Server, un ``Decimal`` va como texto a una columna de texto también si está desactivado (11.2.3).
+            En SQL Server, una columna con algún ``Decimal`` va como texto a una de texto también si está desactivado (11.2.3).
             Default ``True``.
         null_markers: Textos que son NULL en una columna numérica, lógica o de fecha (9.5.0), con ``coerce_to_table``;
             en las de texto se guardan tal cual. Para un fichero, ``DEFAULT_NULL_MARKERS``. Default ``()``.
