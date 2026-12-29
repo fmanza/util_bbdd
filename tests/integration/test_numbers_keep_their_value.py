@@ -6,7 +6,7 @@
 * SQLite: tampoco en una entera, ``JSON``, ``BLOB`` o sin tipo (11.2.6; también con error).
 * Modo seco: el script quitaba los decimales de los números hacia una columna entera (11.2.6).
 * ``psycopg``: COPY rechazaba ``1.0`` en una columna entera (11.2.6; con error).
-* ``pyodbc``: varios ``Decimal`` con decimales hacia una columna entera (11.2.6; con error).
+* ``pyodbc``: varios ``Decimal`` hacia una columna entera, ``FLOAT``, ``DECIMAL`` o ``MONEY`` (11.2.6; con error).
 """
 
 from __future__ import annotations
@@ -257,15 +257,27 @@ def test_a_fraction_to_a_postgresql_integer_is_still_rejected() -> None:
 
 @pytest.mark.parametrize("driver", ["pyodbc", "pymssql", "mssqlpython"])
 @pytest.mark.parametrize("operation", ["insert", "update", "dump"])
-@pytest.mark.parametrize("target_type", ["INT", "BIGINT"])
-def test_decimals_to_a_sql_server_integer(target_type: str, operation: str, driver: str, tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("target_type", "expected"),
+    [
+        ("INT", ["1", "-2", None, "3", "0"]),
+        ("BIGINT", ["1", "-2", None, "3", "0"]),
+        ("DECIMAL(10,2)", ["1.56", "-2.50", None, "3.00", "0.00"]),
+        ("DECIMAL(5,0)", ["2", "-3", None, "3", "0"]),
+        ("MONEY", ["1.5550", "-2.5000", None, "3.0000", "0.0050"]),
+        ("FLOAT", ["1.555", "-2.5", None, "3.0", "0.00499999"]),
+    ],
+)
+def test_decimals_to_a_sql_server_number(
+    target_type: str, expected: list[Any], operation: str, driver: str, tmp_path: Path
+) -> None:
     pytest.importorskip("mssql_python" if driver == "mssqlpython" else driver)
     query = {
         "pyodbc": {"driver": "ODBC Driver 18 for SQL Server", "TrustServerCertificate": "yes"},
         "mssqlpython": {"TrustServerCertificate": "yes"},
     }.get(driver, {})
     target = _engine("UTIL_BBDD_TEST_MSSQL_URL", drivername=f"mssql+{driver}", query=query)
-    values = ["1.5", "-2.50", "NULL", "3.00", "0.49"]
+    values = ["1.555", "-2.50", "NULL", "3.00", "0.00499999"]
     with _table((target, f"id INT PRIMARY KEY, v {target_type}")) as name:
         if operation == "dump":
             source = _engine("UTIL_BBDD_TEST_POSTGRESQL_URL")
@@ -287,16 +299,19 @@ def test_decimals_to_a_sql_server_integer(target_type: str, operation: str, driv
             else:
                 BulkCrud(target).bulk_insert_from_df(df, name)
 
-        assert _rows(target, name) == [1, -2, None, 3, 0]
+        assert [None if value is None else str(value) for value in _rows(target, name)] == expected
 
 
 @pytest.mark.parametrize("operation", ["update", "delete"])
-def test_a_fractional_key_does_not_touch_another_row_with_pyodbc(operation: str) -> None:
+@pytest.mark.parametrize(
+    ("key_type", "fraction"), [("INT", "1.5"), ("DECIMAL(10,2)", "1.001"), ("MONEY", "1.00001"), ("FLOAT", "1.001")]
+)
+def test_a_fractional_key_does_not_touch_another_row_with_pyodbc(key_type: str, fraction: str, operation: str) -> None:
     pytest.importorskip("pyodbc")
     query = {"driver": "ODBC Driver 18 for SQL Server", "TrustServerCertificate": "yes"}
     engine = _engine("UTIL_BBDD_TEST_MSSQL_URL", drivername="mssql+pyodbc", query=query)
-    keys = pd.Series([Decimal("1.5"), Decimal("2.00")], dtype=object)
-    with _table((engine, "id INT PRIMARY KEY, v INT")) as name:
+    keys = pd.Series([Decimal(fraction), Decimal("2.00")], dtype=object)
+    with _table((engine, f"id {key_type} PRIMARY KEY, v INT")) as name:
         _fill(engine, name, ["0", "10", "20"])
         if operation == "update":
             BulkCrud(engine).bulk_update_from_df(pd.DataFrame({"id": keys, "v": [7, 8]}), name)

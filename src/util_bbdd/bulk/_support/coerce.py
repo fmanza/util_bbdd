@@ -11,13 +11,14 @@ una columna de texto va como texto también sin ``coerce_to_table`` (11.2.3 y 11
 Server, también un ``float`` si lo convertiría el servidor. Con el conector de MariaDB, los enteros que no caben en 64
 bits van como ``Decimal`` (11.2.5). En SQLite, que no admite ``Decimal``, los que van a una columna entera, ``JSON``,
 ``BLOB`` o sin tipo se envían como un valor que sí admite, sin redondearlos (11.2.6). Con ``psycopg``, un número sin decimales hacia una columna entera va como
-``int`` y, con ``pyodbc``, un ``Decimal`` va sin sus decimales, que SQL Server quita igual (11.2.6).
+``int`` y, con ``pyodbc``, un ``Decimal`` hacia una columna numérica va como lo guarda SQL Server (11.2.6).
 """
 
 from __future__ import annotations
 
 import datetime
 import decimal
+import functools
 import math
 import re
 
@@ -28,6 +29,7 @@ import numpy as np
 import pandas as pd
 
 from sqlalchemy import Table
+from sqlalchemy.dialects.mssql import MONEY, SMALLMONEY
 from sqlalchemy.dialects.mysql import TINYINT
 from sqlalchemy.types import JSON, Boolean, Date, DateTime, Float, Integer, LargeBinary, NullType, Numeric
 
@@ -205,12 +207,12 @@ class TableCoercer:
             for column in table.columns
             if driver_name == "psycopg" and isinstance(base_type(column.type), Integer)
         )
-        #: ``pyodbc``: columnas enteras de SQL Server (:func:`_decimals_as_int`).
-        self._truncated: frozenset[str] = frozenset(
-            column.name
-            for column in table.columns
-            if dialect_name == "mssql" and driver_name == "pyodbc" and isinstance(column.type, Integer)
-        )
+        #: ``pyodbc``: cómo guarda SQL Server un ``Decimal`` en cada columna numérica.
+        self._pyodbc: dict[str, Callable[[decimal.Decimal], Any]] = {}
+        if dialect_name == "mssql" and driver_name == "pyodbc":
+            for column in table.columns:
+                if (converter := _pyodbc_converter(column.type)) is not None:
+                    self._pyodbc[column.name] = converter
         self._coerce = coerce
         self._null_markers: frozenset[str] = frozenset(null_markers)
         self._utc = timezone_policy == "utc"
@@ -314,10 +316,14 @@ class TableCoercer:
     def _written(self, name: str, values: list[Any]) -> list[Any]:
         """:meth:`values` de una columna que se va a escribir.
 
-        Sin los decimales que quita SQL Server. En una clave (:meth:`keys`) no: ``1.5`` borraría la fila ``1``.
+        Con ``pyodbc``, los ``Decimal`` van como los guarda SQL Server. En una clave (:meth:`keys`) no: ``1.5``
+        borraría la fila ``1``.
         """
         values = self.values(name, values)
-        return _decimals_as_int(values) if name in self._truncated else values
+        convert = self._pyodbc.get(name)
+        if convert is None or decimal.Decimal not in set(map(type, values)):
+            return values
+        return [convert(value) if type(value) is decimal.Decimal and value.is_finite() else value for value in values]
 
     def _is_float_to_text(self, name: str, dtype: Any) -> bool:
         return self._server_converts_floats and name in self._texts and dtype.kind == "f"
@@ -464,21 +470,41 @@ def _whole_numbers_as_int(values: list[Any]) -> list[Any]:
     ]
 
 
-def _decimals_as_int(values: list[Any]) -> list[Any]:
-    """Los ``Decimal`` hacia una columna entera de SQL Server, sin decimales (11.2.6).
+def _pyodbc_converter(column_type: Any) -> Callable[[decimal.Decimal], Any] | None:
+    """Cómo guarda SQL Server un ``Decimal`` en una columna numérica (11.2.6); ``None`` si no es de esas.
 
-    Es lo que guarda SQL Server con los demás drivers, con un ``float`` o con una sola fila. Con varias,
-    ``fast_executemany`` de ``pyodbc`` los rechazaba (``Converting decimal loses precision``). Lo que no cabe en un
-    ``BIGINT`` se queda igual, y falla.
+    Es lo que hace con los demás drivers o con una sola fila. Con varias, ``fast_executemany`` de ``pyodbc`` toma la
+    escala del primer valor o de la columna y rechazaba los que tenían más decimales (``Converting decimal loses
+    precision``).
     """
-    if decimal.Decimal not in set(map(type, values)):
-        return values
-    return [
-        int(value)
-        if type(value) is decimal.Decimal and value.is_finite() and -(2**63) <= math.trunc(value) < 2**63
-        else value
-        for value in values
-    ]
+    if isinstance(column_type, Float):  # antes que Numeric: según la versión de SQLAlchemy, es una de ellas
+        return _decimal_as_float
+    if isinstance(column_type, Integer):
+        return _decimal_as_int
+    scale = 4 if isinstance(column_type, (MONEY, SMALLMONEY)) else getattr(column_type, "scale", None)
+    if scale is None or not isinstance(column_type, (Numeric, MONEY, SMALLMONEY)):
+        return None
+    return functools.partial(_decimal_rounded, scale=scale)
+
+
+def _decimal_as_float(value: decimal.Decimal) -> Any:
+    as_float = float(value)
+    return as_float if math.isfinite(as_float) else value
+
+
+def _decimal_as_int(value: decimal.Decimal) -> Any:
+    """Sin los decimales. Lo que no cabe en un ``BIGINT`` se queda igual, y falla."""
+    whole = math.trunc(value)
+    return whole if -(2**63) <= whole < 2**63 else value
+
+
+def _decimal_rounded(value: decimal.Decimal, scale: int) -> decimal.Decimal:
+    """Con los decimales de la columna: la mitad se aleja del cero (``0.005`` es ``0.01``)."""
+    exponent = value.as_tuple().exponent
+    if not isinstance(exponent, int) or exponent >= -scale:
+        return value
+    with decimal.localcontext(prec=400):
+        return value.quantize(decimal.Decimal(1).scaleb(-scale), rounding=decimal.ROUND_HALF_UP)
 
 
 def _sqlite_numbers(values: list[Any], *, untyped: bool) -> list[Any]:
