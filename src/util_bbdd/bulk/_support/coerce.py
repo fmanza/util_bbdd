@@ -9,13 +9,16 @@ los números y lógicos de una columna de objetos (las celdas de un Excel) hacia
 rechazaban el lote si los llevaba junto con textos, o cambiaban los textos. En SQL Server y SQLite, un ``Decimal`` hacia
 una columna de texto va como texto también sin ``coerce_to_table`` (11.2.3 y 11.2.5), que es como carga ``dump``; en SQL
 Server, también un ``float`` si lo convertiría el servidor. Con el conector de MariaDB, los enteros que no caben en 64
-bits van como ``Decimal`` (11.2.5).
+bits van como ``Decimal`` (11.2.5). En SQLite, que no admite ``Decimal``, los que van a una columna entera, ``JSON``,
+``BLOB`` o sin tipo se envían como un valor que sí admite, sin redondearlos (11.2.6). Con ``psycopg``, un número sin decimales hacia una columna entera va como
+``int`` y, con ``pyodbc``, un ``Decimal`` hacia una columna numérica va como lo guarda SQL Server (11.2.6).
 """
 
 from __future__ import annotations
 
 import datetime
 import decimal
+import functools
 import math
 import re
 
@@ -26,8 +29,9 @@ import numpy as np
 import pandas as pd
 
 from sqlalchemy import Table
+from sqlalchemy.dialects.mssql import MONEY, SMALLMONEY
 from sqlalchemy.dialects.mysql import TINYINT
-from sqlalchemy.types import Boolean, Date, DateTime, Float, Integer, Numeric
+from sqlalchemy.types import JSON, Boolean, Date, DateTime, Float, Integer, LargeBinary, NullType, Numeric
 
 from ..._core.exceptions import InvalidArgumentError
 from ..normalize import key_column_as_inserted
@@ -35,6 +39,7 @@ from .key_values import (
     NUMBER as _NUMBER,
     SERVER_FLOAT_DRIVERS,
     as_stored_text,
+    base_type,
     is_not_a_number,
     is_text_key,
     matching_floats,
@@ -186,6 +191,28 @@ class TableCoercer:
             if kind is not None:
                 self._kinds[column.name] = kind
         self._texts: frozenset[str] = frozenset(column.name for column in table.columns if is_text_key(column.type))
+        #: SQLite: columnas a las que SQLAlchemy pasa el número tal cual (enteras, JSON y sin tipo) y las binarias.
+        self._plain: dict[str, bool] = {}
+        self._binaries: frozenset[str] = frozenset()
+        if dialect_name == "sqlite":
+            self._plain = {
+                column.name: isinstance(column.type, NullType)
+                for column in table.columns
+                if isinstance(column.type, (Integer, JSON, NullType))
+            }
+            self._binaries = frozenset(c.name for c in table.columns if isinstance(c.type, LargeBinary))
+        #: ``psycopg`` carga con COPY, que rechaza ``1.0`` en estas columnas.
+        self._copied_integers: frozenset[str] = frozenset(
+            column.name
+            for column in table.columns
+            if driver_name == "psycopg" and isinstance(base_type(column.type), Integer)
+        )
+        #: ``pyodbc``: cómo guarda SQL Server un ``Decimal`` en cada columna numérica.
+        self._pyodbc: dict[str, Callable[[decimal.Decimal], Any]] = {}
+        if dialect_name == "mssql" and driver_name == "pyodbc":
+            for column in table.columns:
+                if (converter := _pyodbc_converter(column.type)) is not None:
+                    self._pyodbc[column.name] = converter
         self._coerce = coerce
         self._null_markers: frozenset[str] = frozenset(null_markers)
         self._utc = timezone_policy == "utc"
@@ -195,6 +222,12 @@ class TableCoercer:
     def values(self, name: str, values: list[Any]) -> list[Any]:
         """Valores ya normalizados de la columna ``name``, convertidos."""
         values = self._converted(name, values)
+        if name in self._plain:
+            return _sqlite_numbers(values, untyped=self._plain[name])
+        if name in self._binaries:
+            return [_number_as_bytes(value) for value in values]
+        if name in self._copied_integers:
+            return _whole_numbers_as_int(values)
         return _wide_integers_as_decimal(values) if self._driver == "mariadbconnector" else values
 
     def _converted(self, name: str, values: list[Any]) -> list[Any]:
@@ -267,14 +300,30 @@ class TableCoercer:
     def frame_columns(self, df: pd.DataFrame, columns: list[list[Any]]) -> list[list[Any]]:
         """:meth:`values` sobre las columnas normalizadas de ``df`` (mismo orden), sin recorrer las numéricas.
 
-        Salvo las de ``float`` hacia texto si las convertiría el servidor (:meth:`_numbers_as_text`).
+        Salvo las de ``float`` hacia texto si las convertiría el servidor (:meth:`_numbers_as_text`), las que van a un
+        ``BLOB`` de SQLite y las de ``float`` hacia una columna entera con ``psycopg``.
         """
         return [
-            self.values(str(name), column)
-            if _may_hold_text_or_zone(df.iloc[:, index]) or self._is_float_to_text(str(name), df.dtypes.iloc[index])
+            self._written(str(name), column)
+            if _may_hold_text_or_zone(df.iloc[:, index])
+            or str(name) in self._binaries
+            or self._is_float_to_text(str(name), df.dtypes.iloc[index])
+            or (str(name) in self._copied_integers and df.dtypes.iloc[index].kind == "f")
             else column
             for index, (name, column) in enumerate(zip(df.columns, columns, strict=True))
         ]
+
+    def _written(self, name: str, values: list[Any]) -> list[Any]:
+        """:meth:`values` de una columna que se va a escribir.
+
+        Con ``pyodbc``, los ``Decimal`` van como los guarda SQL Server. En una clave (:meth:`keys`) no: ``1.5``
+        borraría la fila ``1``.
+        """
+        values = self.values(name, values)
+        convert = self._pyodbc.get(name)
+        if convert is None or decimal.Decimal not in set(map(type, values)):
+            return values
+        return [convert(value) if type(value) is decimal.Decimal and value.is_finite() else value for value in values]
 
     def _is_float_to_text(self, name: str, dtype: Any) -> bool:
         return self._server_converts_floats and name in self._texts and dtype.kind == "f"
@@ -403,6 +452,96 @@ def _wide_integers_as_decimal(values: list[Any]) -> list[Any]:
         decimal.Decimal(int(value)) if isinstance(value, (int, np.integer)) and not isinstance(value, bool) else value
         for value in values
     ]
+
+
+def _whole_numbers_as_int(values: list[Any]) -> list[Any]:
+    """Los ``float`` y ``Decimal`` sin decimales, como ``int`` (11.2.6).
+
+    pandas pasa a ``float`` una columna de enteros con nulos, y COPY no admite ``1.0`` en una columna entera. Uno con
+    decimales se queda igual y PostgreSQL lo rechaza: redondearlo cambiaría el dato sin avisar.
+    """
+    if not any(issubclass(kind, (float, decimal.Decimal)) for kind in set(map(type, values))):
+        return values
+    return [
+        int(value)
+        if isinstance(value, (float, decimal.Decimal)) and math.isfinite(value) and value == math.trunc(value)
+        else value
+        for value in values
+    ]
+
+
+def _pyodbc_converter(column_type: Any) -> Callable[[decimal.Decimal], Any] | None:
+    """Cómo guarda SQL Server un ``Decimal`` en una columna numérica (11.2.6); ``None`` si no es de esas.
+
+    Es lo que hace con los demás drivers o con una sola fila. Con varias, ``fast_executemany`` de ``pyodbc`` toma la
+    escala del primer valor o de la columna y rechazaba los que tenían más decimales (``Converting decimal loses
+    precision``).
+    """
+    if isinstance(column_type, Float):  # antes que Numeric: según la versión de SQLAlchemy, es una de ellas
+        return _decimal_as_float
+    if isinstance(column_type, Integer):
+        return _decimal_as_int
+    scale = 4 if isinstance(column_type, (MONEY, SMALLMONEY)) else getattr(column_type, "scale", None)
+    if scale is None or not isinstance(column_type, (Numeric, MONEY, SMALLMONEY)):
+        return None
+    return functools.partial(_decimal_rounded, scale=scale)
+
+
+def _decimal_as_float(value: decimal.Decimal) -> Any:
+    as_float = float(value)
+    return as_float if math.isfinite(as_float) else value
+
+
+def _decimal_as_int(value: decimal.Decimal) -> Any:
+    """Sin los decimales. Lo que no cabe en un ``BIGINT`` se queda igual, y falla."""
+    whole = math.trunc(value)
+    return whole if -(2**63) <= whole < 2**63 else value
+
+
+def _decimal_rounded(value: decimal.Decimal, scale: int) -> decimal.Decimal:
+    """Con los decimales de la columna: la mitad se aleja del cero (``0.005`` es ``0.01``)."""
+    exponent = value.as_tuple().exponent
+    if not isinstance(exponent, int) or exponent >= -scale:
+        return value
+    with decimal.localcontext(prec=400):
+        return value.quantize(decimal.Decimal(1).scaleb(-scale), rounding=decimal.ROUND_HALF_UP)
+
+
+def _sqlite_numbers(values: list[Any], *, untyped: bool) -> list[Any]:
+    """Los ``Decimal`` de una columna, como un valor que admite ``sqlite3`` (11.2.6)."""
+    if decimal.Decimal not in set(map(type, values)):
+        return values
+    return [_sqlite_number(value, untyped=untyped) for value in values]
+
+
+def _sqlite_number(value: Any, *, untyped: bool) -> Any:
+    """``int`` o ``float`` si guardan el número exacto.
+
+    Si no, en una columna sin tipo va como texto, que SQLite guarda como llega. En una entera se queda igual y la carga
+    falla: SQLite pasaría ese texto a ``REAL`` y perdería cifras sin error.
+    """
+    if type(value) not in (int, decimal.Decimal):
+        return value
+    number = decimal.Decimal(value)
+    if number.is_nan():
+        return None  # como en una columna NUMERIC
+    if number.is_finite() and number.adjusted() < 19 and number == int(number) and -(2**63) <= number < 2**63:
+        return int(number)
+    as_float = float(number)
+    # Un desbordamiento da infinito, que no es igual al número.
+    if decimal.Decimal(repr(as_float)) == number:
+        return as_float
+    return format(number, "f") if untyped else value
+
+
+def _number_as_bytes(value: Any) -> Any:
+    """Un número hacia un ``BLOB`` de SQLite, como los bytes de su texto: SQLAlchemy solo admite bytes (11.2.6)."""
+    if isinstance(value, (bool, np.bool_)):
+        return value
+    if isinstance(value, decimal.Decimal) and value.is_nan():
+        return None
+    text = as_stored_text(value, "sqlite") if isinstance(value, (int, float, decimal.Decimal, np.number)) else value
+    return text.encode() if isinstance(text, str) and not isinstance(value, str) else value
 
 
 __all__: list[str] = ["TableCoercer", "TimezonePolicy", "has_timezone"]

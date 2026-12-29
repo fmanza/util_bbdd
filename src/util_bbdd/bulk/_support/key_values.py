@@ -17,6 +17,7 @@ from typing import Any
 
 import numpy as np
 
+from sqlalchemy.dialects.mssql import MONEY, SMALLMONEY
 from sqlalchemy.dialects.postgresql import DOMAIN
 from sqlalchemy.types import CHAR, Enum, Float, Integer, Numeric, String, UserDefinedType
 
@@ -111,6 +112,8 @@ def _scale(column_type: Any) -> int | None:
         return None
     if isinstance(column_type, Numeric):  # antes que Integer: el NUMBER de Oracle es las dos cosas
         return column_type.scale
+    if isinstance(column_type, (MONEY, SMALLMONEY)):
+        return 4
     return 0 if isinstance(column_type, Integer) else None
 
 

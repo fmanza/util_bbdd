@@ -38,7 +38,7 @@ from sqlalchemy import (
     text,
 )
 from sqlalchemy.dialects import postgresql
-from sqlalchemy.exc import DatabaseError, DataError, IntegrityError
+from sqlalchemy.exc import DatabaseError, IntegrityError
 
 from util_bbdd.bulk import BulkCrud, ParallelBulkLoader
 from util_bbdd.bulk.options import BatchOptions, ExecutionOptions, ParallelOptions, RejectOptions, RetryOptions
@@ -572,10 +572,10 @@ def test_isolate_update_rejects_values_too_long(engine: Engine, staging: bool, t
 
 @pytest.mark.parametrize("engine", _engine_params(only=frozenset({"mssql"})), indirect=True)
 def test_isolate_value_too_long(engine: Engine, tmp_path: Any) -> None:  # noqa: F811
-    """R-1: el valor demasiado largo no llega como ``DataError``. Desde 9.5.0 (B-8) se aísla por su número, 2628.
+    """R-1: el valor demasiado largo no llega como ``DataError``, pero se aísla: por su número, 2628, desde 9.5.0 (B-8).
 
-    pyodbc con ``fast_executemany`` lo rechaza en el cliente, sin número (``String data, right truncation``): la
-    operación falla entera, como sin aislamiento. Oracle lo aísla con batcherrors desde la sesión 2026-10-01s.
+    pyodbc con ``fast_executemany`` puede rechazarlo en el cliente, sin número (``String data, right truncation``): se
+    reconoce por el mensaje. Oracle lo aísla con batcherrors desde la sesión 2026-10-01s.
     """
     n = lambda logical: _name(logical, engine)  # noqa: E731
     table = _isolate_table(engine)
@@ -586,15 +586,9 @@ def test_isolate_value_too_long(engine: Engine, tmp_path: Any) -> None:  # noqa:
             rejects=RejectOptions(on_error="isolate", csv_path=tmp_path / "r.csv"),
         )
         df = pd.DataFrame({n("id"): [1, 2], n("v"): ["u", "demasiado"]})
-        if engine.dialect.driver == "pymssql":
-            crud.bulk_update_from_df(df, table.name, False)
-            assert [row[1] for row in _state(engine, table)][:2] == ["u", "v"]
-            assert _rejected_rows(tmp_path / "r.csv") == [("UPDATE", 1)]
-            return
-        with pytest.raises(DatabaseError) as info:
-            crud.bulk_update_from_df(df, table.name, False)
-        assert not isinstance(info.value, IntegrityError | DataError)
-        assert [row[1] for row in _state(engine, table)][:2] == ["v", "v"]
+        crud.bulk_update_from_df(df, table.name, False)
+        assert [row[1] for row in _state(engine, table)][:2] == ["u", "v"]
+        assert _rejected_rows(tmp_path / "r.csv") == [("UPDATE", 1)]
     finally:
         table.drop(engine, checkfirst=True)
 

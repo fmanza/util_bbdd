@@ -5,23 +5,28 @@ Necesita ``UTIL_BBDD_TEST_<MOTOR>_URL``; sin la URL de un motor, sus pruebas se 
 
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
 import decimal
 import os
+import time
 import uuid
 
 from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
 import pandas as pd
 import pytest
 
-from sqlalchemy import Engine, create_engine, text
+from sqlalchemy import Engine, create_engine, event, text
+from sqlalchemy.exc import DBAPIError
 
 from util_bbdd.bulk import DEFAULT_NULL_MARKERS, BulkCrud, ParallelBulkLoader
-from util_bbdd.bulk.options import AuditOptions, ExecutionOptions, ParallelOptions, RejectOptions
+from util_bbdd.bulk.options import AuditOptions, BatchOptions, ExecutionOptions, ParallelOptions, RejectOptions
 from util_bbdd.dump import restore_constraints
+from util_bbdd.exceptions import DatabaseOperationError
 
 pytestmark = pytest.mark.integration
 
@@ -268,6 +273,183 @@ def test_sqlserver_too_long_text_is_isolated(
     finally:
         engine.dispose()
         base.dispose()
+
+
+MSSQL_DRIVERS = ["pymssql", "pyodbc", "mssqlpython"]
+
+
+@pytest.mark.parametrize("driver", MSSQL_DRIVERS)
+@pytest.mark.parametrize("bad", [decimal.Decimal("99999.5"), 99999, "99999.5", 99999.5], ids=lambda v: type(v).__name__)
+@pytest.mark.parametrize("column", ["NUMERIC(4, 1)", "MONEY"])
+def test_sqlserver_number_that_does_not_fit_is_isolated(
+    table: Callable[[Engine, str], str], tmp_path: Path, driver: str, column: str, bad: Any
+) -> None:
+    """Con pyodbc daba el error 8023, que deshace la transacción: fallaba la carga entera."""
+    if column == "MONEY":
+        bad = type(bad)("1000000000000000")
+    base = _engine("MSSQL")
+    engine = _mssql_engine(base, driver)
+    name = table(base, f"id INTEGER PRIMARY KEY, v {column}")
+    good = type(bad)("1")
+    crud = _crud(engine, rejects=RejectOptions(on_error="isolate", csv_path=tmp_path / "r.csv"))
+    try:
+        values = pd.Series([good, bad, None, good], dtype=object)
+        crud.bulk_insert_from_df(pd.DataFrame({"id": [1, 2, 3, 4], "v": values}), name, dry_run=False)
+        assert _rows(base, f"SELECT id, v FROM {name} ORDER BY id") == [(1, 1), (3, None), (4, 1)]
+        assert crud.rows_rejected == 1
+        crud.bulk_update_from_df(
+            pd.DataFrame({"id": [1, 3, 4], "v": pd.Series([None, good, bad], dtype=object)}), name, dry_run=False
+        )
+        assert _rows(base, f"SELECT id, v FROM {name} ORDER BY id") == [(1, None), (3, 1), (4, 1)]
+        assert crud.rows_rejected == 2
+    finally:
+        engine.dispose()
+        base.dispose()
+
+
+@pytest.mark.parametrize("driver", MSSQL_DRIVERS)
+@pytest.mark.parametrize("use_set_based", [True, False])
+def test_sqlserver_key_that_does_not_fit_matches_nothing(
+    table: Callable[[Engine, str], str], driver: str, use_set_based: bool
+) -> None:
+    base = _engine("MSSQL")
+    engine = _mssql_engine(base, driver)
+    name = table(base, "id NUMERIC(4, 1) PRIMARY KEY, v INTEGER")
+    _run(base, f"INSERT INTO {name} VALUES (1.5, 1), (2.5, 1)")
+    keys = pd.Series([decimal.Decimal("1.5"), decimal.Decimal("99999.5")], dtype=object)
+    try:
+        _crud(engine, execution=ExecutionOptions(update_via_staging=use_set_based)).bulk_update_from_df(
+            pd.DataFrame({"id": keys, "v": [7, 8]}), name, dry_run=False
+        )
+        assert [row[0] for row in _rows(base, f"SELECT v FROM {name} ORDER BY id")] == [7, 1]
+    finally:
+        engine.dispose()
+        base.dispose()
+
+
+def _load_ids(crud: BulkCrud, name: str, ids: list[int]) -> None:
+    crud.bulk_insert_from_df(pd.DataFrame({"id": ids}), name, dry_run=False)
+
+
+@pytest.fixture(params=MSSQL_DRIVERS)
+def aborting(request: pytest.FixtureRequest) -> Iterator[Engine]:
+    """SQL Server con ``XACT_ABORT ON``: cualquier error deshace la transacción entera, con los tres drivers."""
+    base = _engine("MSSQL")
+    engine = _mssql_engine(base, request.param)
+
+    @event.listens_for(engine, "begin")
+    def _abort(connection: Any) -> None:
+        connection.exec_driver_sql("SET XACT_ABORT ON")
+
+    yield engine
+    engine.dispose()
+    base.dispose()
+
+
+@pytest.mark.parametrize("goes_on", [True, False])
+def test_sqlserver_session_does_not_confirm_without_what_it_lost(
+    aborting: Engine, table: Callable[[Engine, str], str], goes_on: bool
+) -> None:
+    """Si quien llama capturaba el error y seguía, la sesión confirmaba solo lo posterior, sin aviso."""
+    name = table(aborting, "id INTEGER PRIMARY KEY")
+    crud = _crud(aborting)
+
+    with pytest.raises(DatabaseOperationError, match="deshizo la transacción") as info, crud.bulk_session():
+        _load_ids(crud, name, [1, 2])
+        with pytest.raises(DBAPIError, match="PRIMARY KEY"):
+            _load_ids(crud, name, [3, 3])
+        if goes_on:
+            _load_ids(crud, name, [5])
+
+    assert info.value.code == "BULK_SESSION_TRANSACTION_LOST"
+    assert _rows(aborting, f"SELECT id FROM {name}") == []
+    assert crud.rows_committed == 0
+    with crud.bulk_session():
+        _load_ids(crud, name, [1, 2])  # la sesión siguiente funciona
+    assert _rows(aborting, f"SELECT id FROM {name} ORDER BY id") == [(1,), (2,)]
+
+
+def test_sqlserver_session_goes_on_if_everything_was_confirmed(
+    aborting: Engine, table: Callable[[Engine, str], str]
+) -> None:
+    name = table(aborting, "id INTEGER PRIMARY KEY")
+    crud = _crud(aborting, batch=BatchOptions(chunk_size=10, commit_every_n_chunks=1))
+    # pymssql se queda sin transacción: lo que siguiera se confirmaría sentencia a sentencia.
+    stops = aborting.dialect.driver == "pymssql"
+
+    with pytest.raises(DatabaseOperationError) if stops else contextlib.nullcontext(), crud.bulk_session():
+        _load_ids(crud, name, [1, 2])
+        with pytest.raises(DBAPIError, match="PRIMARY KEY"):
+            _load_ids(crud, name, [3, 3])
+        _load_ids(crud, name, [5])
+
+    kept = [(1,), (2,)] if stops else [(1,), (2,), (5,)]
+    assert _rows(aborting, f"SELECT id FROM {name} ORDER BY id") == kept
+    assert crud.rows_committed == len(kept)
+
+
+@pytest.mark.parametrize("driver", ["psycopg2", "psycopg"])
+@pytest.mark.parametrize("goes_on", [True, False])
+def test_postgresql_session_does_not_end_well_without_what_it_lost(
+    table: Callable[[Engine, str], str], driver: str, goes_on: bool
+) -> None:
+    """PostgreSQL anula la transacción con cualquier error y su ``COMMIT`` la deshace sin avisar."""
+    base = _engine("POSTGRESQL")
+    engine = create_engine(base.url.set(drivername=f"postgresql+{driver}"))
+    name = table(base, "id INTEGER PRIMARY KEY")
+    crud = _crud(engine)
+    try:
+        with pytest.raises(DatabaseOperationError, match="deshizo la transacción") as info, crud.bulk_session():
+            _load_ids(crud, name, [1, 2])
+            with pytest.raises(DBAPIError):
+                _load_ids(crud, name, [1])
+            if goes_on:
+                _load_ids(crud, name, [5])
+
+        assert info.value.code == "BULK_SESSION_TRANSACTION_LOST"
+        assert _rows(base, f"SELECT id FROM {name}") == []
+        assert crud.rows_committed == 0
+    finally:
+        engine.dispose()
+        base.dispose()
+
+
+@pytest.mark.parametrize("engine_name", ["MYSQL", "MARIADB"])
+@pytest.mark.parametrize("goes_on", [True, False])
+def test_mysql_session_does_not_confirm_after_a_deadlock(
+    table: Callable[[Engine, str], str], engine_name: str, goes_on: bool
+) -> None:
+    engine = _engine(engine_name)
+    name = table(engine, "id INTEGER PRIMARY KEY")
+    locks = table(engine, "id INTEGER PRIMARY KEY, v INTEGER")
+    many = table(engine, "id INTEGER PRIMARY KEY")
+    _run(engine, f"INSERT INTO {locks} VALUES (1, 0), (2, 0)")
+    crud = _crud(engine, execution=ExecutionOptions(update_via_staging=False))
+
+    def lock(key: int) -> None:
+        crud.bulk_update_from_df(pd.DataFrame({"id": [key], "v": [9]}), locks, dry_run=False)
+
+    try:
+        with engine.connect() as other, ThreadPoolExecutor(1) as pool:
+            # InnoDB deshace la transacción que menos ha escrito: la otra escribe más.
+            other.exec_driver_sql(f"INSERT INTO {many} VALUES " + ", ".join(f"({i})" for i in range(2000)))
+            other.exec_driver_sql(f"UPDATE {locks} SET v = 5 WHERE id = 2")
+            with pytest.raises(DatabaseOperationError, match="deshizo la transacción"), crud.bulk_session():
+                _load_ids(crud, name, [1, 2])
+                lock(1)
+                waiting = pool.submit(other.exec_driver_sql, f"UPDATE {locks} SET v = 6 WHERE id = 1")
+                time.sleep(1)  # hasta que la otra espera por la fila 1
+                with pytest.raises(DBAPIError, match="Deadlock"):
+                    lock(2)
+                waiting.result(timeout=30)
+                other.rollback()
+                if goes_on:
+                    _load_ids(crud, name, [5])
+
+        assert _rows(engine, f"SELECT id FROM {name}") == []
+        assert crud.rows_committed == 0
+    finally:
+        engine.dispose()
 
 
 # --- lo desactivado antes sigue desactivado (B-10) -----------------------------------------------------------------

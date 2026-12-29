@@ -5,6 +5,41 @@ Todos los cambios notables en este proyecto se documentan en este archivo.
 El formato está basado en [Keep a Changelog](https://keepachangelog.com/),
 y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
+## [11.2.6] - 2026-12-29
+
+PATCH. Filas que se perdían sin aviso al capturar un error dentro de `bulk_session()`, y decimales que `bulk` y `dump` no cargaban.
+
+### Fixed
+
+- `dump` y `BulkCrud` a SQLite: una columna decimal no se cargaba en una entera, `JSON`, `BLOB` o sin tipo (`type 'decimal.Decimal' is not
+  supported`). Ahora se guarda el número exacto. En un `BLOB` van los bytes de su texto (`1.50`), también los de enteros y `float`, que
+  tampoco se cargaban. Si el número no cabe exacto, una columna sin tipo lo guarda como texto; una entera o `JSON` sigue dando el error, porque
+  SQLite perdería cifras.
+- `BulkCrud` con `dry_run=True`: el script SQL quitaba los decimales de un número hacia una columna **entera** (`1` por `1.5`). Al ejecutarlo se
+  guardaba otro número que con la carga, que en PostgreSQL, MySQL, MariaDB y Oracle redondea y en SQLite los conserva. Ahora el script lleva el
+  número completo y guarda lo mismo. En SQL Server el resultado no cambia.
+- PostgreSQL con `psycopg` (3), el driver por defecto: una columna `float` no se cargaba en una **entera** aunque sus valores no tuvieran
+  decimales (`invalid input syntax for type integer: "1.0"`). Le pasaba a cualquier columna de enteros con nulos, que pandas convierte en
+  `float`, y también a los `Decimal`. Un valor con decimales (`1.5`) sigue dando el error: no se redondea.
+- SQL Server con `pyodbc`: varias filas de `Decimal` podían dar `Converting decimal loses precision`, también en `dump`. Pasaba con decimales
+  hacia una columna **entera**, con más decimales que los de una `DECIMAL`, `NUMERIC` o `MONEY`, y con lotes corrientes (`1.5` y `7`) hacia
+  una `FLOAT`. Ahora se guarda lo mismo que con una sola fila o con los otros drivers, que es lo que hace SQL Server: quita los decimales en una
+  entera (`1` por `1.5`) y redondea en las demás (`1.56` por `1.555` en una `DECIMAL(10,2)`).
+- SQL Server con `pyodbc` y `on_error="isolate"`: un número que no cabe en una columna `DECIMAL`, `NUMERIC` o `MONEY` hacía fallar la carga
+  entera (error 8023) en vez de apartar su fila, como hacen los otros drivers. Ahora se detecta antes de enviarlo. Sin `isolate`, el error es un
+  `DataError` que dice la columna. En un UPDATE, una clave que no cabe no casa con ninguna fila; antes también fallaba.
+- `bulk_session()`: con algunos errores el servidor deshace la transacción entera. Si tu código capturaba el error dentro de la sesión, esta
+  terminaba bien y **lo cargado antes se perdía sin aviso**, aunque `rows_committed` lo contaba. Ahora falla con `DatabaseOperationError`
+  (`BULK_SESSION_TRANSACTION_LOST`) y no confirma nada más. Pasaba en:
+  - PostgreSQL, con **cualquier error de la base de datos**, como una clave repetida, si después no se cargaba nada más.
+  - MySQL y MariaDB, con un interbloqueo; con `innodb_rollback_on_timeout`, también con la espera de un bloqueo agotada.
+  - SQL Server, con un interbloqueo o un texto que no es una fecha o un número, entre otros. Con `pyodbc` y `mssql-python` necesita SQL Server
+    2016 o posterior.
+
+Si capturas errores dentro de `bulk_session()` en estos motores, revisa las cargas en las que hubo alguno.
+
+Si ejecutaste un script SQL generado con `dry_run=True`, revisa las columnas enteras que recibieron números con decimales.
+
 ## [11.2.5] - 2026-12-29
 
 PATCH. Números que `bulk` y `dump` guardaban con otro valor, sin error, según el driver del destino.

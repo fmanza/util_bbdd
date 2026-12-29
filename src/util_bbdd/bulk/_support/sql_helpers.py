@@ -41,6 +41,7 @@ from sqlalchemy.types import TypeDecorator, TypeEngine
 from util_bbdd._core.exceptions import InvalidArgumentError
 
 from ..normalize import ColumnTarget
+from .dialect import MYSQL_FAMILY
 from .key_values import as_stored_text, is_text_key
 from .sql_quoting import escape_colons
 
@@ -349,10 +350,30 @@ def _binary_or_value(column_type: TypeEngine[Any], value: Any, dialect: Any) -> 
     return literal_column(literal_format.format(value.hex().upper()))
 
 
+def _fraction_literal(value: Any, dialect: Any) -> str | None:
+    """Literal de un número con decimales hacia una columna entera; ``None`` si no los tiene (11.2.6).
+
+    El literal de ``Integer`` los quitaba (``int(value)``), mientras que en la carga decide el motor: redondea o, en
+    SQLite, los guarda. MySQL y MariaDB redondean ``2.5`` a ``3`` si es un decimal y a ``2`` si es un ``float``, que
+    para ellos es el literal con exponente.
+    """
+    if not isinstance(value, (float, Decimal)):
+        return None
+    number = Decimal(repr(float(value))) if isinstance(value, float) else value
+    if not number.is_finite() or number == number.to_integral_value():
+        return None
+    if isinstance(value, float) and dialect.name in MYSQL_FAMILY:
+        text = repr(float(value))
+        return text if "e" in text else f"{text}e0"
+    return format(number, "f")
+
+
 def _row_value(column_type: TypeEngine[Any], value: Any, dialect: Any) -> Any:
     """Valor de VALUES o SET en el camino por fila, si su columna no tiene literal para él."""
     if is_text_key(column_type):
         return _text_literal_value(value, dialect)
+    if isinstance(column_type, sqltypes.Integer) and (fraction := _fraction_literal(value, dialect)) is not None:
+        return literal_column(fraction)
     return _binary_or_value(column_type, value, dialect)
 
 
@@ -434,6 +455,8 @@ class _LiteralTemplate:
             return self._text_processor(type_, dialect, direct=direct)
         if type_ is not None and isinstance(slot.type, _TEMPORAL_TYPES):
             return self._temporal_processor(type_, dialect, direct=direct)
+        if type_ is not None and isinstance(slot.type, sqltypes.Integer):
+            return self._integer_processor(type_, dialect, direct=direct)
         if type_ is None:
             render: Callable[[Any, TypeEngine[Any]], str] = self._compiler.render_literal_value
             column_type: TypeEngine[Any] = slot.type
@@ -491,6 +514,20 @@ class _LiteralTemplate:
             return processor(value) if processor is not None else render(value, type_)
 
         return temporal_literal
+
+    def _integer_processor(self, type_: TypeEngine[Any], dialect: Any, *, direct: bool) -> Callable[[Any], str]:
+        """Literal de un hueco entero en VALUES/SET: con sus decimales si los tiene (:func:`_fraction_literal`)."""
+        render: Callable[[Any, TypeEngine[Any]], str] = self._compiler.render_literal_value
+        processor: Callable[[Any], str] | None = (
+            type_.dialect_impl(dialect).literal_processor(dialect) if direct else None
+        )
+
+        def integer_literal(value: Any) -> str:
+            if type(value) is not int and (fraction := _fraction_literal(value, dialect)) is not None:
+                return fraction
+            return processor(value) if processor is not None else render(value, type_)
+
+        return integer_literal
 
     def _undo_percents(self, sql: str) -> str:
         return sql.replace("%%", "%") if self._undouble else sql  # P-23
