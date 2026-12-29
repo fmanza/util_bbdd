@@ -12,7 +12,7 @@ from typing import Any
 import pandas as pd
 import pytest
 
-from sqlalchemy import Column, Engine, Integer, MetaData, String, Table, create_engine, insert
+from sqlalchemy import Column, Engine, Integer, MetaData, Numeric, String, Table, create_engine, insert
 from sqlalchemy.dialects import mssql, mysql, oracle, postgresql, sqlite
 from sqlalchemy.pool import StaticPool
 
@@ -144,6 +144,29 @@ def test_mixed_cells_become_text_only_with_coerce_to_table() -> None:
     assert ExecutionOptions().coerce_to_table
     assert sent(True) == ["x", "7", None, "1.5"]
     assert sent(False) == cells
+
+
+@pytest.mark.parametrize("driver", ["pyodbc", "pymssql", "mssqlpython"])
+def test_decimals_go_as_text_to_sql_server_without_coerce_to_table(driver: str) -> None:
+    exact = "0.123456789012345678901234567891"
+    cells: list[Any] = [Decimal("1.5"), None, Decimal("3"), Decimal("0E-10"), Decimal(exact), "x", 7]
+    coercer = TableCoercer(TABLE, coerce=False, dialect_name="mssql", driver_name=driver)
+
+    assert coercer.values("a", cells) == ["1.5", None, "3", "0.0000000000", exact, "x", 7]
+
+
+@pytest.mark.parametrize("dialect", ["postgresql", "mysql", "oracle", "sqlite"])
+def test_other_engines_receive_the_decimal_without_coerce_to_table(dialect: str) -> None:
+    cells: list[Any] = [Decimal("1.5"), None]
+
+    assert TableCoercer(TABLE, coerce=False, dialect_name=dialect).values("a", cells) is cells
+
+
+def test_decimals_to_a_numeric_column_are_not_text() -> None:
+    table = Table("n", MetaData(), Column("a", Numeric(12, 2)))
+    cells: list[Any] = [Decimal("1.50")]
+
+    assert TableCoercer(table, coerce=False, dialect_name="mssql").values("a", cells) is cells
 
 
 @pytest.mark.parametrize("driver", ["pymssql", "mssqlpython"])

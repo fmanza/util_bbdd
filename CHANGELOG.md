@@ -5,6 +5,19 @@ Todos los cambios notables en este proyecto se documentan en este archivo.
 El formato está basado en [Keep a Changelog](https://keepachangelog.com/),
 y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
+## [11.2.3] - 2026-12-29
+
+PATCH. Volcados de decimales a columnas de texto de SQL Server.
+
+### Fixed
+
+- `dump` hacia SQL Server, de una columna decimal a una de **texto**: con `pyodbc`, la tabla no se cargaba si el lote tenía más de una fila
+  (`Converting decimal loses precision`). Con `pymssql`, el texto podía cambiar **sin error**: `1.5` se guardaba como `1.50` si otra fila del
+  lote tenía más decimales y, si entre la parte entera y la decimal sumaban más de 38 cifras, se perdían decimales. Ahora se guarda el
+  mismo texto que en el origen. Pasaba también en `BulkCrud` con `coerce_to_table=False`; con sus opciones por defecto, no.
+
+Si volcaste decimales a columnas de texto de SQL Server con `pymssql`, revisa esas columnas.
+
 ## [11.2.2] - 2026-12-29
 
 PATCH. Completa el refuerzo de `validate_read_only` de la 11.2.1.
