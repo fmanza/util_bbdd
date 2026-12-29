@@ -357,17 +357,22 @@ def test_direct_literal_processor_only_where_compiler_does_not_override(dialect:
 
     from util_bbdd.bulk._support.sql_helpers import _LiteralTemplate, _markers, _Slot
 
-    table = Table("t", MetaData(), Column("id", Integer, primary_key=True), Column("v", String(10)))
-    slots = [_Slot("id", table.c.id.type), _Slot("v", table.c.v.type)]
-    stmt = insert(table).inline().values(dict(zip(["id", "v"], _markers(2), strict=True)))
+    table = Table(
+        "t", MetaData(), Column("id", Integer, primary_key=True), Column("v", String(10)), Column("n", Numeric(9, 2))
+    )
+    slots = [_Slot("id", table.c.id.type), _Slot("v", table.c.v.type), _Slot("n", table.c.n.type)]
+    stmt = insert(table).inline().values(dict(zip(["id", "v", "n"], _markers(3), strict=True)))
     template = _LiteralTemplate(stmt, slots, dialect, exact_keys=True)
 
     overrides = (
         type(dialect.statement_compiler(dialect, None)).render_literal_value is not SQLCompiler.render_literal_value
     )
     assert overrides == (dialect.name in ("postgresql", "mysql", "mariadb"))
-    number, string = template._processors
+    integer, string, number = template._processors
     assert (number is None) == overrides
+    # Las columnas enteras llevan siempre función propia (11.2.6): no quita los decimales.
+    assert integer is not None
+    assert (integer(7), integer(Decimal("1.5"))) == ("7", "1.5")
     # Las columnas de texto llevan siempre función propia (11.2.0): escribe el texto como el compilador del dialecto.
     assert string is not None
     value = "a\\b'c"

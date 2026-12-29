@@ -1,4 +1,4 @@
-# Traspaso — util_bbdd y util_bbdd_web (2026-12-28)
+# Traspaso — util_bbdd y util_bbdd_web (2026-12-29)
 
 Estado de los dos proyectos al traspasarlos y qué queda pendiente. Detalle de cada trabajo: su sesión en
 `.ai/sessions/` (índice en `.ai/sessions/INDEX.md`). Este documento no contiene credenciales.
@@ -8,11 +8,11 @@ Estado de los dos proyectos al traspasarlos y qué queda pendiente. Detalle de c
 | | util_bbdd (librería) | util_bbdd_web (web) |
 |---|---|---|
 | Ruta local | `c:\Desarrollo\python\libs\util_bbdd` | `c:\Desarrollo\python\libs\util_bbdd_web` |
-| Última versión | **11.2.2** (2026-12-29): tag `v11.2.2`; release de GitHub con wheel, `.sha256` y ZIP de documentación | **4.0.2** (2026-12-28): tag `v4.0.2`; fija util_bbdd 11.0.2 |
-| Ramas | `main` y `develop` = 11.2.2 | `main` = 4.0.2; `develop` lleva después la PR 104, solo de pruebas |
+| Última versión | **11.2.5** (2026-12-29): tag `v11.2.5`; release de GitHub con wheel, `.sha256` y ZIP de documentación | **4.1.2** (2026-12-29): tag `v4.1.2` y release con las notas; fija util_bbdd 11.2.5 |
+| Ramas | `main` y `develop` = 11.2.5 | `main` y `develop` = 4.1.2 |
 | Trabajo a medias | Ninguno | Ninguno |
 
-**Despliegue local de la web** (equipo con el puerto 8080, a 2026-12-25): 3.18.2 con `docker-compose.yml` del propio repositorio (`UBW_TAG=3.18.2` en `.env`,
+**Equipo con el puerto 8080** (dato del 2026-12-25, sin comprobar después): 3.18.2 con `docker-compose.yml` del propio repositorio (`UBW_TAG=3.18.2` en `.env`,
 contenedores `util_bbdd_web-web-1` y `util_bbdd_web-worker-1`), en `http://127.0.0.1:8080`, con Oracle thick y la BD en
 la revisión `0023`. Topes de memoria: `web` 2 GB y `worker` 4 GB.
 
@@ -23,9 +23,10 @@ Vuelta atrás: de la 3.13.1 a la 3.18.2 no hay migraciones, así que basta `UBW_
 
 `/data/backups` guarda 3 copias (de la 3.17.0, la 3.18.0 y la 3.18.1) y ocupa 13G (2026-12-24): no se borran solas; revísalas antes de borrar.
 
-**Equipo con el puerto 8081**: desplegada la 4.0.2 (2026-12-28; el 2026-12-25 era la 3.18.5, revisión `0023`, Oracle thick). Copia previa, de la 3.5.0 (revisión
-`0019`): `/data/backups/ubw-backup-20261225T142308Z`, verificada. Entre esas versiones sí hay migraciones: para volver atrás
-hay que restaurar esa copia con la imagen 3.5.0; cambiar `UBW_TAG` no basta.
+**Equipo con el puerto 8081**: desplegada la 4.1.2 (2026-12-29), revisión `0023`, Oracle thick, en `http://127.0.0.1:8081`. Copia previa, de la
+4.1.1: `/data/backups/ubw-backup-20261229T152909Z`, verificada. Vuelta atrás: entre la 4.0.0 y la 4.1.2 no hay migraciones, así que basta
+`UBW_TAG=4.1.1` en `.env` y `docker compose up -d --no-build`; se conservan las imágenes 4.0.0 a 4.1.1. `/data/backups` guarda 7 copias y
+ocupa unos 0,9 GB.
 
 ## 2. Por dónde empezar
 
@@ -41,8 +42,9 @@ hay que restaurar esa copia con la imagen 3.5.0; cambiar `UBW_TAG` no basta.
 | # | Qué | Repositorio | Estado | Dónde |
 |---|---|---|---|---|
 | 1 | Etiquetas antiguas: `v0.35.3`, `v1.2.0`, `v2.0.0` y `v2.1.0` solo están en local (sus commits sí están en `develop`) | librería | Decidido el 2026-12-24: se quedan en local, sin publicar. Subirlas de una en una crearía releases. La `v0.18.1` local ya coincide con la de GitHub (`3468c104`) | — |
-| 2 | Subir la web a la librería 11.2.2 y añadir los textos de `AUTO_INCREMENT_LOST` y `CONSTRAINT_DISABLED_IN_SOURCE` | web | Pendiente | `CHANGELOG.md`, sección 11.2.0 |
-| 3 | Retirar los rodeos propios de G104 y G105 (`_texts` y `_csv_fields`) | web | Con la 11.2.0. La librería guarda `28001.0` donde la web quitaba el `.0`: decidir antes si se conserva. Además, una cabecera repetida ya no llega como `nombre.1`, sino con el nombre repetido: revisar la pantalla de asignación de columnas | `CHANGELOG.md`, sección 11.2.0 |
+| 2 | Actualizar a la 4.1.2 el equipo con el puerto 8080, si sigue en uso | web | Sin comprobar desde el 2026-12-25. Lee antes el CHANGELOG desde la 3.18.2: la 4.0.0 es MAJOR | `docs/guides/publicar_version.md`, § 8 (web) |
+| 3 | Probar la web con un lector de pantalla real, Firefox, Safari y Oracle 11g | web | Sin probar en la 4.1.2. axe (`e2e/a11y.spec.ts`) solo cubre lo que se puede automatizar, y en Chromium | — |
+| 4 | Revisar lo cargado antes de la 11.2.5 (web 4.1.2), o repetir la carga: columnas de texto de SQL Server desde decimales o `FLOAT`, y columnas de MariaDB con enteros de más de 64 bits | datos | A cargo del responsable: los arreglos no corrigen lo ya guardado | `CHANGELOG.md`, secciones 11.2.3 y 11.2.5 |
 
 **Límite conocido, sin trabajo previsto**: en Oracle RAC, si origen y destino entran por nodos distintos, la protección
 del volcado sobre la misma tabla (`dump/_same_server.py`) no actuaría. Deducido del código, sin probar. El responsable
@@ -54,6 +56,19 @@ DDL, documentación y comparación en Oracle 11 con la imagen `gvenzl/oracle-xe:
 
 **Cerrados desde el traspaso anterior**:
 
+- Números que se guardaban con otro valor, sin error: enteros de más de 64 bits con el conector de MariaDB (como clave, un DELETE podía borrar otra
+  fila) y `FLOAT` hacia texto en SQL Server. También decimales hacia texto en SQLite, que daba error. Librería 11.2.5 y web 4.1.2 (PR 107 de
+  `util_bbdd_web`).
+- Decimales hacia columnas de texto de SQL Server: librería 11.2.3 y 11.2.4, y web 4.1.1 (PR 106 de `util_bbdd_web`). **No uses la 11.2.3**: con
+  `pymssql` no cargaba un `NUMBER` de Oracle con enteros y decimales en una columna de texto.
+- Integración de la web 4.1.1 con los cinco motores y la 11.2.4 (2026-12-29), sin fallos. Hazla con el banco recién creado: la migración copia el
+  esquema entero, y las tablas que dejan otras pruebas la hacen fallar.
+- CI nocturno «Integration» de la librería: en verde el 2026-12-29, primera ejecución programada con la corrección.
+- Subir la web a la 11.2.2, con los textos de `AUTO_INCREMENT_LOST` y `CONSTRAINT_DISABLED_IN_SOURCE`, el SQL libre más estricto y la accesibilidad
+  WCAG 2.2 AA: web 4.1.0 (PR 105 de `util_bbdd_web`).
+- Rodeos de G104 y G105 en la web: retirado `_csv_fields`; `_texts` se conserva solo para los decimales, para que `28001.0` se guarde como `28001`
+  en todos los motores. Las cabeceras repetidas las numera la web (`nombre.1`) y avisa: web 4.1.0.
+- Integración de la web 4.1.0 con los cinco motores y la 11.2.2 (2026-12-29): 181 superadas y 10 omitidas, que no se aplican a ese motor.
 - `validate_read_only`, comentarios con un retorno de carro suelto: librería 11.2.2.
 - Huecos G109 (`validate_read_only`), G110 y G111 (valores hacia columnas de texto) y G112 (contraste del informe HTML): librería 11.2.1.
 - Huecos G104 (números hacia columnas de texto) y G105 (CSV con más campos que la cabecera) que pedía la web: librería 11.2.0.
@@ -127,6 +142,8 @@ DDL, documentación y comparación en Oracle 11 con la imagen `gvenzl/oracle-xe:
 
 - **Python**: 3.15. Librería con `venv/Scripts/python`; backend de la web con `backend/.venv/Scripts/python`.
   `uv sync --frozen` quita los extras instalados a mano: usa `uv sync --frozen --extra odbc`.
+- **Integración de cargas y volcados**: con MySQL y MariaDB usa `root`, como el CI, y da `DBA` al usuario de Oracle; con el usuario `bench` fallan por
+  permisos.
 - **Banco de motores**: `docker-compose.bench.yml` (PostgreSQL, MariaDB, MySQL, Oracle 23, SQL Server, Oracle 11;
   `oracle_ext` con `MAX_STRING_SIZE=EXTENDED`, parado). Las pruebas de integración leen `UTIL_BBDD_TEST_POSTGRESQL_URL`,
   `_MYSQL_`, `_MARIADB_`, `_MSSQL_`, `_ORACLE_` y `_ORACLE_EXTENDED_URL`, y se saltan sin ellas. Lanza la integración

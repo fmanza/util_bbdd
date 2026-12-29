@@ -7,12 +7,12 @@ El detalle exhaustivo de cada cambio vive en el
 [Keep a Changelog](https://keepachangelog.com/) + [SemVer](https://semver.org/)); esta página
 es la vista panorámica.
 
-> **Versión vigente: v11.2.5.** API pública estable bajo SemVer: la raíz `util_bbdd` (13 puntos de entrada) y sus
+> **Versión vigente: v11.2.6.** API pública estable bajo SemVer: la raíz `util_bbdd` (13 puntos de entrada) y sus
 > submódulos públicos solo cambian de forma incompatible en una versión MAJOR. Las series `0.x` eran pre-estables.
 
 ## En curso (`develop`)
 
-Tras v11.2.5, sin trabajo en curso. Lo que se añada a `develop` antes del próximo tag aparecerá en el
+Tras v11.2.6, sin trabajo en curso. Lo que se añada a `develop` antes del próximo tag aparecerá en el
 [CHANGELOG](https://github.com/fmanza/util_bbdd/blob/main/CHANGELOG.md).
 
 ### Limitaciones conocidas de los drivers
@@ -27,10 +27,11 @@ en el driver. Decisiones en [ADR-005](adr/ADR-005-conexiones-multimotor.md).
 
 ## Entregado
 
-### Serie 2.0 – 11.2.5 — Huecos de util_bbdd_web, documentación Markdown y conexiones normalizadas
+### Serie 2.0 – 11.2.6 — Huecos de util_bbdd_web, documentación Markdown y conexiones normalizadas
 
 | Versiones | Fechas | Hito |
 |---|---|---|
+| `v11.2.6` | 2026-12-29 | **PATCH 11.2.6**: `bulk_session()` avisa si el servidor deshizo lo cargado, y `bulk` y `dump` cargan los decimales que daban error en SQL Server, PostgreSQL y SQLite |
 | `v11.2.5` | 2026-12-29 | **PATCH 11.2.5**: `bulk` y `dump` ya no guardan otro valor con enteros muy grandes en MariaDB ni con `FLOAT` hacia texto en SQL Server |
 | `v11.2.4` | 2026-12-29 | **PATCH 11.2.4**: `dump` de Oracle a SQL Server vuelve a cargar los números que van a columnas de texto |
 | `v11.2.3` | 2026-12-29 | **PATCH 11.2.3**: `dump` guarda igual que en el origen los decimales que van a columnas de texto de SQL Server |

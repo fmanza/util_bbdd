@@ -2022,6 +2022,7 @@ class BulkCrud:
                         # Lo que sigue al yield es el commit del camino feliz, no limpieza: no debe ir en un finally
                         # (confirmaría tras un error). La limpieza está en el finally exterior.
                         yield  # NOSONAR
+                        self._session.require_committable()
                         persistence.commit(conn)
                         cadence.confirm()
                     except BaseException:
@@ -2037,6 +2038,7 @@ class BulkCrud:
                 with transaction(self.engine) as conn, self._session.bind(conn):
                     persistence.start_session_audit(conn)
                     yield  # NOSONAR - igual que arriba: el flush solo procede si el bloque termina bien
+                    self._session.require_committable()
                     persistence.flush_audit_before_commit()
             except BaseException:
                 self._session.rows.discard()  # G37: el rollback deshace las filas anotadas

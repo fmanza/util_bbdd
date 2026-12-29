@@ -64,7 +64,7 @@ def is_row_error(error: BaseException, dialect_name: str) -> bool:
     numbers = _ROW_ERROR_NUMBERS.get(dialect_name)
     if numbers is None or not isinstance(error, DBAPIError) or error.connection_invalidated:
         return False
-    if not numbers.isdisjoint(_native_numbers(error.orig)):
+    if not numbers.isdisjoint(native_error_numbers(error.orig)):
         return True
     return dialect_name == "mssql" and _is_pyodbc_truncation(error.orig)
 
@@ -74,7 +74,7 @@ def _is_pyodbc_truncation(orig: Any) -> bool:
     return len(args) == 2 and args[1] == "HY000" and _PYODBC_TRUNCATION.fullmatch(str(args[0])) is not None
 
 
-def _native_numbers(orig: Any) -> set[int]:
+def native_error_numbers(orig: Any) -> set[int]:
     """Números de error del servidor que trae la excepción del driver (ver ``_support/retry.py``)."""
     errno = getattr(orig, "errno", None)  # conector mariadb
     if isinstance(errno, int) and not isinstance(errno, bool):
