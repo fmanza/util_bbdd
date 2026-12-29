@@ -27,7 +27,7 @@ NUMBER = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]{1,3
 #: Motores que convierten la clave. SQLite no: guarda y compara el valor como llega.
 _CONVERTING_DIALECTS: frozenset[str] = MYSQL_FAMILY | {"postgresql", "mssql", "oracle"}
 #: Drivers de SQL Server con los que un ``float`` lo convierte a texto el servidor (``pymssql``, si lleva exponente).
-_SERVER_FLOAT_DRIVERS: frozenset[str] = frozenset({"pymssql", "mssqlpython"})
+SERVER_FLOAT_DRIVERS: frozenset[str] = frozenset({"pymssql", "mssqlpython"})
 _NUMBERS = (int, float, decimal.Decimal, np.integer, np.floating)
 
 
@@ -223,14 +223,20 @@ def as_stored_text(value: Any, dialect: str, driver: str = "", *, native_boolean
     if dialect == "oracle" and isinstance(value, (bool, np.bool_)):
         return str(bool(value)).upper() if native_boolean else str(int(value))
     text = _as_text(value, dialect, driver)
-    if text is None and driver in _SERVER_FLOAT_DRIVERS and np.isfinite(float(value)):
+    if text is None and driver in SERVER_FLOAT_DRIVERS and np.isfinite(float(value)):
         text = _server_float_text(float(value))
     return value if text is None else text
 
 
 def _server_float_text(value: float) -> str:
-    """``CONVERT`` de SQL Server de un ``FLOAT`` a texto: seis cifras y tres de exponente (``1e-007``)."""
-    return re.sub(r"(?<=e[+-])\d\d$", r"0\g<0>", format(value, ".6g"))
+    """``CONVERT`` de SQL Server de un ``FLOAT`` a texto (seis cifras y tres de exponente: ``1e-007``), sin perder cifras.
+
+    Con más de seis, las que hagan falta (11.2.5): antes ``1.2345678e-12`` se guardaba como ``1.23457e-012``.
+    """
+    text = format(value, ".6g")
+    if float(text) != value:
+        text = repr(value).removesuffix(".0")
+    return re.sub(r"(?<=e[+-])\d\d$", r"0\g<0>", text)
 
 
 def _mssqlpython_date(value: datetime.date) -> str:

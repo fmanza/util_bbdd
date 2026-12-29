@@ -6,8 +6,10 @@ Solo cambia el **texto** que va a una columna numérica, lógica o de fecha y qu
 envía como está y decide el motor. Los valores que ya llegan con su tipo no se tocan, salvo tres casos: las fechas con
 zona hacia una columna que no la guarda, los enteros mezclados con ``float`` en una columna ``FLOAT`` y, desde 11.2.0,
 los números y lógicos de una columna de objetos (las celdas de un Excel) hacia una de texto: Oracle y SQL Server
-rechazaban el lote si los llevaba junto con textos, o cambiaban los textos. En SQL Server, un ``Decimal`` hacia una
-columna de texto va como texto también sin ``coerce_to_table`` (11.2.3): es como carga ``dump``.
+rechazaban el lote si los llevaba junto con textos, o cambiaban los textos. En SQL Server y SQLite, un ``Decimal`` hacia
+una columna de texto va como texto también sin ``coerce_to_table`` (11.2.3 y 11.2.5), que es como carga ``dump``; en SQL
+Server, también un ``float`` si lo convertiría el servidor. Con el conector de MariaDB, los enteros que no caben en 64
+bits van como ``Decimal`` (11.2.5).
 """
 
 from __future__ import annotations
@@ -31,6 +33,7 @@ from ..._core.exceptions import InvalidArgumentError
 from ..normalize import key_column_as_inserted
 from .key_values import (
     NUMBER as _NUMBER,
+    SERVER_FLOAT_DRIVERS,
     as_stored_text,
     is_not_a_number,
     is_text_key,
@@ -187,12 +190,17 @@ class TableCoercer:
         self._null_markers: frozenset[str] = frozenset(null_markers)
         self._utc = timezone_policy == "utc"
         self._strip = strip_strings
+        self._server_converts_floats = dialect_name == "mssql" and driver_name in SERVER_FLOAT_DRIVERS
 
     def values(self, name: str, values: list[Any]) -> list[Any]:
         """Valores ya normalizados de la columna ``name``, convertidos."""
+        values = self._converted(name, values)
+        return _wide_integers_as_decimal(values) if self._driver == "mariadbconnector" else values
+
+    def _converted(self, name: str, values: list[Any]) -> list[Any]:
         if name in self._texts:
             if not self._coerce:
-                return self._decimals_as_text(values)
+                return self._numbers_as_text(values)
             return [
                 as_stored_text(value, self._dialect, self._driver, native_boolean=self._native_boolean)
                 for value in values
@@ -204,17 +212,27 @@ class TableCoercer:
             values = self._convert_text(kind, values)
         return self._drop_zone(values) if kind == "datetime" else values
 
-    def _decimals_as_text(self, values: list[Any]) -> list[Any]:
-        """SQL Server: una columna con algún ``Decimal`` hacia una de texto, con todos sus números como texto (11.2.3).
+    def _numbers_as_text(self, values: list[Any]) -> list[Any]:
+        """SQL Server y SQLite: los números hacia una columna de texto, como texto, si el driver no los guarda bien.
 
-        ``pyodbc`` con ``fast_executemany`` los rechazaba (``Converting decimal loses precision``). Con ``pymssql`` el
-        servidor llevaba todos los del ``INSERT`` a una precisión común: ``1.5`` se guardaba como ``1.50`` y, por encima
-        de 38 cifras, se perdían decimales sin error.
+        SQLite no admite ``Decimal`` como parámetro (11.2.5).
+
+        En SQL Server, con algún ``Decimal`` (11.2.3): ``pyodbc`` con ``fast_executemany`` los rechazaba (``Converting
+        decimal loses precision``). Con ``pymssql`` el servidor llevaba todos los del ``INSERT`` a una precisión común:
+        ``1.5`` se guardaba como ``1.50`` y, por encima de 38 cifras, se perdían decimales sin error.
 
         También los enteros (11.2.4): un ``NUMBER`` de Oracle los entrega mezclados con ``Decimal`` y, junto a un texto,
         SQL Server lo convertía todo a ``int`` y rechazaba el lote.
+
+        Y con algún ``float`` (11.2.5), si lo convierte el servidor: con ``pymssql``, uno con exponente dejaba en seis
+        cifras los demás del ``INSERT``, sin error (``1234567.891`` se guardaba como ``1.23457e+006``).
         """
-        if self._dialect != "mssql" or decimal.Decimal not in set(map(type, values)):
+        if self._dialect not in ("mssql", "sqlite"):
+            return values
+        kinds = set(map(type, values))
+        if decimal.Decimal not in kinds and not (
+            self._server_converts_floats and any(issubclass(kind, (float, np.floating)) for kind in kinds)
+        ):
             return values
         return [as_stored_text(value, self._dialect, self._driver) for value in values]
 
@@ -247,11 +265,19 @@ class TableCoercer:
         return result
 
     def frame_columns(self, df: pd.DataFrame, columns: list[list[Any]]) -> list[list[Any]]:
-        """:meth:`values` sobre las columnas normalizadas de ``df`` (mismo orden), sin recorrer las numéricas."""
+        """:meth:`values` sobre las columnas normalizadas de ``df`` (mismo orden), sin recorrer las numéricas.
+
+        Salvo las de ``float`` hacia texto si las convertiría el servidor (:meth:`_numbers_as_text`).
+        """
         return [
-            self.values(str(name), column) if _may_hold_text_or_zone(df.iloc[:, index]) else column
+            self.values(str(name), column)
+            if _may_hold_text_or_zone(df.iloc[:, index]) or self._is_float_to_text(str(name), df.dtypes.iloc[index])
+            else column
             for index, (name, column) in enumerate(zip(df.columns, columns, strict=True))
         ]
+
+    def _is_float_to_text(self, name: str, dtype: Any) -> bool:
+        return self._server_converts_floats and name in self._texts and dtype.kind == "f"
 
     def keys(self, df: pd.DataFrame, columns: Sequence[str], *, names: Sequence[str] | None = None) -> pd.DataFrame:
         """``df`` con ``columns`` recortadas y convertidas como las del INSERT y el UPDATE (B-4).
@@ -362,6 +388,21 @@ def _uniform_floats(values: list[Any]) -> list[Any]:
     if kinds != {int, float}:
         return values
     return [float(value) if type(value) is int and abs(value) <= 2**53 else value for value in values]
+
+
+def _wide_integers_as_decimal(values: list[Any]) -> list[Any]:
+    """Los enteros de una columna con alguno que no cabe en 64 bits, como ``Decimal`` (11.2.5).
+
+    El conector ``mariadb`` guardaba otro número sin error (``10**20`` como ``18446744073709551615`` y ``-10**20`` como
+    ``-1``) y, como clave, borraba o cambiaba la fila de ese otro número. Un ``Decimal`` lo envía completo. Van todos
+    los de la columna para que siga teniendo un solo tipo.
+    """
+    if not any(type(value) is int and not _MIN_INTEGER <= value <= _MAX_INTEGER for value in values):
+        return values
+    return [
+        decimal.Decimal(int(value)) if isinstance(value, (int, np.integer)) and not isinstance(value, bool) else value
+        for value in values
+    ]
 
 
 __all__: list[str] = ["TableCoercer", "TimezonePolicy", "has_timezone"]
