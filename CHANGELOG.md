@@ -5,6 +5,16 @@ Todos los cambios notables en este proyecto se documentan en este archivo.
 El formato está basado en [Keep a Changelog](https://keepachangelog.com/),
 y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
+## [11.2.4] - 2026-12-29
+
+PATCH. Corrige un fallo que introdujo la 11.2.3.
+
+### Fixed
+
+- `dump` de Oracle a SQL Server con `pymssql`: desde la 11.2.3, una columna `NUMBER` con enteros y decimales no se cargaba en una de **texto**
+  (`Conversion failed when converting the nvarchar value`). La 11.2.2 la cargaba, pero cambiaba el texto (`1.50` por `1.5`). Ahora se carga y
+  cada número se guarda sin ceros añadidos. Pasaba también en `BulkCrud` con `coerce_to_table=False`.
+
 ## [11.2.3] - 2026-12-29
 
 PATCH. Volcados de decimales a columnas de texto de SQL Server.

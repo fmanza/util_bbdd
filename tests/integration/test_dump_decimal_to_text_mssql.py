@@ -1,7 +1,8 @@
 """Volcado de decimales hacia una columna de texto de SQL Server: mismo texto que en el origen, con cada driver (11.2.3).
 
 ``pyodbc`` rechazaba el lote (``Converting decimal loses precision``) y ``pymssql`` guardaba otro texto sin error: hace falta
-más de una fila, y por eso no lo veía ``test_dump_type_fidelity.py``.
+más de una fila, y por eso no lo veía ``test_dump_type_fidelity.py``. Oracle entrega un ``NUMBER`` como enteros y ``Decimal``
+mezclados: con ``pymssql``, la 11.2.3 rechazaba el lote (11.2.4).
 """
 
 from __future__ import annotations
@@ -21,10 +22,14 @@ from util_bbdd.dump import DumpConfig, DumpOrchestrator
 
 pytestmark = [pytest.mark.integration, pytest.mark.cross_db]
 
-SOURCE_URL = os.environ.get("UTIL_BBDD_TEST_POSTGRESQL_URL")
+#: Origen → (variable con su URL, tipo sin escala fija, tipo de la clave).
+SOURCES = {
+    "postgresql": ("UTIL_BBDD_TEST_POSTGRESQL_URL", "NUMERIC", "INT"),
+    "oracle": ("UTIL_BBDD_TEST_ORACLE_URL", "NUMBER", "NUMBER(10)"),
+}
 TARGET_URL = os.environ.get("UTIL_BBDD_TEST_MSSQL_URL")
-if not (SOURCE_URL and TARGET_URL):
-    pytest.skip("UTIL_BBDD_TEST_POSTGRESQL_URL o UTIL_BBDD_TEST_MSSQL_URL no definida", allow_module_level=True)
+if not TARGET_URL:
+    pytest.skip("UTIL_BBDD_TEST_MSSQL_URL no definida", allow_module_level=True)
 
 
 @pytest.fixture(params=["pyodbc", "pymssql"])
@@ -44,25 +49,29 @@ def target(request: pytest.FixtureRequest) -> Iterator[Engine]:
     engine.dispose()
 
 
+@pytest.mark.parametrize("source_key", list(SOURCES))
 @pytest.mark.parametrize("target_type", ["NVARCHAR(100)", "VARCHAR(100)", "NVARCHAR(MAX)"])
 @pytest.mark.parametrize(
     "values",
     [
-        ["1.50", "12345.25", "-3.75"],
+        ["1.5", "12345.25", "-3.75"],
         ["1.5", "2.25", "3"],
-        [None, "1.50"],
+        [None, "1.5"],
+        ["3", "4", "0.5"],
         ["1.5", "0.123456789012345678901234567891", "3"],
         ["12345678901234567890.5", "0.12345678901234567891"],
     ],
 )
 def test_the_target_stores_the_text_of_the_source(
-    target: Engine, target_type: str, values: list[str | None], tmp_path: Path
+    target: Engine, source_key: str, target_type: str, values: list[str | None], tmp_path: Path
 ) -> None:
-    assert SOURCE_URL is not None
-    source, name = create_engine(SOURCE_URL), f"zzdectxt_{uuid.uuid4().hex[:8]}"
+    variable, number, key = SOURCES[source_key]
+    if not os.environ.get(variable):
+        pytest.skip(f"{variable} no definida")
+    source, name = create_engine(os.environ[variable]), f"zzdectxt_{uuid.uuid4().hex[:8]}"
     try:
         with source.begin() as conn:
-            conn.exec_driver_sql(f"CREATE TABLE {name} (id INT PRIMARY KEY, v NUMERIC)")
+            conn.exec_driver_sql(f"CREATE TABLE {name} (id {key} PRIMARY KEY, v {number})")
             for i, value in enumerate(values):
                 conn.exec_driver_sql(f"INSERT INTO {name} VALUES ({i}, {value or 'NULL'})")
         with target.begin() as conn:
