@@ -18,7 +18,7 @@ from sqlalchemy.pool import StaticPool
 
 from util_bbdd.bulk import BulkCrud
 from util_bbdd.bulk._support.coerce import TableCoercer
-from util_bbdd.bulk._support.key_values import as_stored_text
+from util_bbdd.bulk._support.key_values import as_stored_text, beyond_oracle_number
 from util_bbdd.bulk._support.sql_helpers import generate_insert_sql, generate_update_sql
 from util_bbdd.bulk.options import ExecutionOptions
 
@@ -79,7 +79,10 @@ def test_other_values_use_the_literal_of_their_type(dialect: str, value: Any) ->
     lines = generate_insert_sql(insert(TABLE), [{"id": 1, "a": value}, {"a": value}], DIALECTS[dialect])
 
     assert len(lines) == 2
-    assert all(("2024-01-02" in line) or ("1e+16" in line) or ("10000000000000000" in line) for line in lines)
+    assert all(
+        ("2024-01-02" in line) or ("1e+16" in line.lower().replace("1.0e", "1e")) or ("10000000000000000" in line)
+        for line in lines
+    )
 
 
 def test_oracle_before_23_stores_booleans_as_numbers() -> None:
@@ -89,6 +92,39 @@ def test_oracle_before_23_stores_booleans_as_numbers() -> None:
     lines = generate_insert_sql(insert(TABLE), [{"id": 1, "a": True}, {"id": 2, "a": False}], dialect)
 
     assert ["(1, '1')" in lines[0], "(2, '0')" in lines[1]] == [True, True]
+
+
+def test_psycopg2_stores_booleans_with_their_whole_name() -> None:
+    """11.2.7: el script llevaba ``t``, que es lo que guarda psycopg 3."""
+    lines = generate_insert_sql(
+        insert(TABLE), [{"id": 1, "a": True}, {"id": 2, "a": False}], postgresql.psycopg2.dialect()
+    )
+
+    assert ["(1, 'true')" in lines[0], "(2, 'false')" in lines[1]] == [True, True]
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (1.23456789012e30, "1.2345678901200001E+30"),
+        (1.23456789012e-9, "1.23456789012E-9"),
+        (-1e-7, "-9.9999999999999995E-8"),
+        (1e16, "1.0E+16"),
+        (5e-324, "4.9406564584124654E-324"),
+    ],
+)
+def test_pyodbc_keeps_the_digits_of_a_float_with_exponent(value: float, expected: str) -> None:
+    """11.2.7: con el literal del número, SQL Server guardaba ``1.23457e+030``."""
+    dialect = mssql.pyodbc.dialect()
+    lines = generate_insert_sql(insert(TABLE), [{"id": 1, "a": value}, {"a": value}], dialect)
+    lines += generate_update_sql(
+        table=TABLE, records=[{"id": 1, "a": value}], update_cols=["a"], pk_param_map={"id": "id"}, pk_cols=["id"],
+        dialect=dialect,
+    )  # fmt: skip
+
+    assert len(lines) == 3
+    assert all(f"'{expected}'" in line for line in lines)
+    assert float(expected) == value
 
 
 def test_update_literal() -> None:
@@ -302,3 +338,53 @@ def test_other_integers_do_not_change(driver: str, values: list[Any]) -> None:
     coercer = TableCoercer(WIDE, coerce=False, dialect_name="mariadb", driver_name=driver)
 
     assert coercer.values("a", values) is values
+
+
+@pytest.mark.parametrize("coerce", [True, False])
+@pytest.mark.parametrize("dtype", ["float64", object])
+def test_oracle_gets_as_text_the_floats_that_are_not_a_number_for_it(dtype: Any, coerce: bool) -> None:
+    """11.2.7: ``oracledb`` rechazaba ``1.5e300`` (``DPY-4003``) aunque la columna fuera de texto."""
+    cells: list[Any] = [1.5e300, -1e126, 1e-131, 1234.0, None]
+    df = pd.DataFrame({"a": pd.Series(cells, dtype=dtype)})
+
+    sent = TableCoercer(TABLE, coerce=coerce, dialect_name="oracle").frame_columns(df, [cells])[0]
+
+    assert all(isinstance(text, str) for text in sent[:4])
+    assert [float(text) for text in sent[:4]] == cells[:4]
+    assert sent[3:] == ["1234", None]
+
+
+@pytest.mark.parametrize("coerce", [True, False])
+def test_oracle_still_receives_the_floats_that_fit(coerce: bool) -> None:
+    cells: list[Any] = [9.99e125, -1e-130, 0.0, None]
+
+    coercer = TableCoercer(TABLE, coerce=coerce, dialect_name="oracle")
+
+    assert coercer.frame_columns(pd.DataFrame({"a": cells}), [cells])[0] is cells
+
+
+def test_a_float_beyond_the_range_of_a_numeric_column_is_not_text() -> None:
+    table = Table("n", MetaData(), Column("a", Numeric(12, 2)))
+    cells: list[Any] = [1.5e300]
+
+    coercer = TableCoercer(table, coerce=True, dialect_name="oracle")
+
+    assert coercer.frame_columns(pd.DataFrame({"a": cells}), [cells])[0] is cells
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (Decimal("1E+126"), True),
+        (Decimal("9.99E+125"), False),
+        (Decimal("1E-131"), True),
+        (Decimal("NaN"), False),
+        (Decimal("0E-200"), False),
+        (float("inf"), False),
+        (float("nan"), False),
+        (7, False),
+        ("x", False),
+    ],
+)
+def test_range_of_an_oracle_number(value: Any, expected: bool) -> None:
+    assert beyond_oracle_number(value) is expected

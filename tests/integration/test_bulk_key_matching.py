@@ -28,8 +28,8 @@ from util_bbdd.bulk.preview import count_matches
 pytestmark = [pytest.mark.integration, pytest.mark.cross_db]
 
 ENGINES = ("postgresql", "mysql", "mariadb", "mssql", "oracle")
-#: Cómo guarda cada motor un ``float`` entero en una columna de texto.
-PLAIN_FLOAT = frozenset({"mysql", "mariadb", "oracle"})
+#: Motores y drivers que guardan un ``float`` entero sin ``.0`` en una columna de texto.
+PLAIN_FLOAT = frozenset({"mysql", "mariadb", "oracle", "mssqlpython"})
 
 MakeTable = Callable[..., Table]
 
@@ -103,7 +103,7 @@ def _check(engine: Engine, table: Table, key: Any, expected: list[str], composit
 def test_number_against_a_text_key(engine: Engine, make_table: Any, key: Any, composite: bool) -> None:
     """BK-04: ``1234`` cambiaba también ``01234`` y ``1234.0``."""
     table = make_table(String(10), ["1234", "01234", "1234.0", "7"], composite)
-    plain = isinstance(key, int) or engine.dialect.name in PLAIN_FLOAT
+    plain = isinstance(key, int) or bool(PLAIN_FLOAT & {engine.dialect.name, engine.dialect.driver})
     _check(engine, table, key, ["1234" if plain else "1234.0"], composite)
 
 
@@ -194,6 +194,33 @@ def test_booleans_to_text_match_the_dry_run_script(engine: Engine, make_table: A
     """Oracle anterior a 23 guarda ``1`` y ``0``; desde 23, ``TRUE`` y ``FALSE``."""
     keys = pd.DataFrame({"k": ["a", "b"], "b": 1, "v": [True, False]})
     _check_script_and_load(engine, make_table(String(10), []), keys, tmp_path)
+
+
+def test_floats_with_exponent_to_text_match_the_dry_run_script(engine: Engine, make_table: Any, tmp_path: Path) -> None:
+    """11.2.7: con pyodbc, el script dejaba en seis cifras el número que la carga guarda entero."""
+    values = [1.23456789012e30, -1.23456789012e-9, 1e16, 1e-7]
+    table = make_table(String(10), [], text_length=60)
+    rows = pd.DataFrame({"k": list("abcd"), "b": 1, "v": values})
+    query = select(table.c.v).order_by(table.c.k)
+    crud = BulkCrud(engine)
+
+    crud.bulk_insert_from_df(rows, table.name)
+    with engine.connect() as conn:
+        loaded = list(conn.execute(query).scalars())
+    crud.bulk_delete_from_df(rows[["k"]], table.name)
+    crud.bulk_insert_from_df(rows, table.name, dry_run=True, path_sql=tmp_path)
+    script = next(tmp_path.rglob("*.sql")).read_text(encoding="utf-8")
+    with engine.begin() as conn:
+        for line in script.splitlines():
+            if line.startswith("INSERT"):
+                conn.exec_driver_sql(line.removesuffix(";"))
+    with engine.connect() as conn:
+        written = list(conn.execute(query).scalars())
+
+    assert [float(text) for text in loaded] == values
+    assert [float(text) for text in written] == values
+    if engine.dialect.driver == "pyodbc":
+        assert written == loaded
 
 
 @pytest.mark.parametrize(

@@ -205,6 +205,16 @@ def _as_text(value: Any, dialect: str, driver: str) -> Any:
     return None if "e" in text and dialect != "postgresql" else text
 
 
+def beyond_oracle_number(value: Any) -> bool:
+    """Si un número no cabe en un ``NUMBER`` de Oracle: ``oracledb`` no lo envía (``DPY-4003``)."""
+    if isinstance(value, decimal.Decimal):
+        return value.is_finite() and value != 0 and not -130 <= value.adjusted() < 126
+    if not isinstance(value, (float, np.floating)):
+        return False
+    size = abs(float(value))
+    return 1e126 <= size < float("inf") or 0 < size < 1e-130
+
+
 def as_stored_text(value: Any, dialect: str, driver: str = "", *, native_boolean: bool = True) -> Any:
     """Un número o un lógico hacia una columna de texto, como el texto que guardaría el motor; si no se sabe, igual.
 
@@ -242,6 +252,13 @@ def _server_float_text(value: float) -> str:
     return re.sub(r"(?<=e[+-])\d\d$", r"0\g<0>", text)
 
 
+def pyodbc_float_text(value: float) -> str:
+    """El texto en que el controlador ODBC de SQL Server convierte un ``float`` con exponente: ``1.0E+16`` (medido)."""
+    mantissa, _, exponent = format(value, ".16e").partition("e")
+    mantissa = mantissa.rstrip("0")
+    return f"{mantissa}{'0' if mantissa.endswith('.') else ''}E{int(exponent):+d}"
+
+
 def _mssqlpython_date(value: datetime.date) -> str:
     """El texto en que SQL Server convierte un ``DATE``, un ``DATETIME2`` o un ``DATETIMEOFFSET``."""
     if not isinstance(value, datetime.datetime):
@@ -271,12 +288,14 @@ __all__: list[str] = [
     "base_type",
     "NUMBER",
     "as_stored_text",
+    "beyond_oracle_number",
     "is_not_a_number",
     "is_text_key",
     "matching_floats",
     "matching_values",
     "needs_check",
     "pg_key_type",
+    "pyodbc_float_text",
     "reads_text_as_number",
     "shortest_floats",
 ]
