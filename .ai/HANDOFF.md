@@ -1,4 +1,4 @@
-# Traspaso — util_bbdd y util_bbdd_web (2026-12-29)
+# Traspaso — util_bbdd y util_bbdd_web (2026-12-30)
 
 Estado de los dos proyectos al traspasarlos y qué queda pendiente. Detalle de cada trabajo: su sesión en
 `.ai/sessions/` (índice en `.ai/sessions/INDEX.md`). Este documento no contiene credenciales.
@@ -8,8 +8,8 @@ Estado de los dos proyectos al traspasarlos y qué queda pendiente. Detalle de c
 | | util_bbdd (librería) | util_bbdd_web (web) |
 |---|---|---|
 | Ruta local | `c:\Desarrollo\python\libs\util_bbdd` | `c:\Desarrollo\python\libs\util_bbdd_web` |
-| Última versión | **11.2.6** (2026-12-29): tag `v11.2.6`; release de GitHub con wheel, `.sha256` y ZIP de documentación | **4.1.3** (2026-12-29): tag `v4.1.3` y release con las notas; fija util_bbdd 11.2.6 |
-| Ramas | `main` y `develop` = 11.2.6 | `main` y `develop` = 4.1.3 |
+| Última versión | **11.2.7** (2026-12-30): tag `v11.2.7`; release de GitHub con wheel, `.sha256` y ZIP de documentación | **4.1.4** (2026-12-30): tag `v4.1.4` y release con las notas; fija util_bbdd 11.2.7 |
+| Ramas | `main` y `develop` = 11.2.7 | `main` y `develop` = 4.1.4 |
 | Trabajo a medias | Ninguno | Ninguno |
 
 **Equipo con el puerto 8080** (dato del 2026-12-25, sin comprobar después): 3.18.2 con `docker-compose.yml` del propio repositorio (`UBW_TAG=3.18.2` en `.env`,
@@ -23,10 +23,10 @@ Vuelta atrás: de la 3.13.1 a la 3.18.2 no hay migraciones, así que basta `UBW_
 
 `/data/backups` guarda 3 copias (de la 3.17.0, la 3.18.0 y la 3.18.1) y ocupa 13G (2026-12-24): no se borran solas; revísalas antes de borrar.
 
-**Equipo con el puerto 8081**: desplegada la 4.1.3 (2026-12-29), revisión `0023`, Oracle thick, en `http://127.0.0.1:8081`. Copia previa, de la
-4.1.2: `/data/backups/ubw-backup-20261229T224733Z`, verificada. Vuelta atrás: entre la 4.0.0 y la 4.1.3 no hay migraciones, así que basta
-`UBW_TAG=4.1.2` en `.env` y `docker compose up -d --no-build`; se conservan las imágenes 4.0.0 a 4.1.2. `/data/backups` guarda 8 copias y
-ocupa 1 GB.
+**Equipo con el puerto 8081**: desplegada la 4.1.4 (2026-12-30), revisión `0023`, Oracle thick, en `http://127.0.0.1:8081`. Copia previa, de la
+4.1.3: `/data/backups/ubw-backup-20261230T012658Z`, verificada. Vuelta atrás: entre la 4.0.0 y la 4.1.4 no hay migraciones, así que basta
+`UBW_TAG=4.1.3` en `.env` y `docker compose up -d --no-build`; se conservan las imágenes 4.0.0 a 4.1.3. `/data/backups` guarda 9 copias y
+ocupa 1,2 GB.
 
 ## 2. Por dónde empezar
 
@@ -42,11 +42,12 @@ ocupa 1 GB.
 | # | Qué | Repositorio | Estado | Dónde |
 |---|---|---|---|---|
 | 1 | Etiquetas antiguas: `v0.35.3`, `v1.2.0`, `v2.0.0` y `v2.1.0` solo están en local (sus commits sí están en `develop`) | librería | Decidido el 2026-12-24: se quedan en local, sin publicar. Subirlas de una en una crearía releases. La `v0.18.1` local ya coincide con la de GitHub (`3468c104`) | — |
-| 2 | Actualizar a la 4.1.3 el equipo con el puerto 8080, si sigue en uso | web | Sin comprobar desde el 2026-12-25. Lee antes el CHANGELOG desde la 3.18.2: la 4.0.0 es MAJOR | `docs/guides/publicar_version.md`, § 8 (web) |
-| 3 | Probar la web con un lector de pantalla real, Firefox, Safari y Oracle 11g | web | Sin probar en la 4.1.3. axe (`e2e/a11y.spec.ts`) solo cubre lo que se puede automatizar, y en Chromium | — |
+| 2 | Actualizar a la 4.1.4 el equipo con el puerto 8080, si sigue en uso | web | Sin comprobar desde el 2026-12-25. Lee antes el CHANGELOG desde la 3.18.2: la 4.0.0 es MAJOR | `docs/guides/publicar_version.md`, § 8 (web) |
+| 3 | Probar la web con un lector de pantalla real, Firefox, Safari y Oracle 11g | web | Sin probar en la 4.1.4. axe (`e2e/a11y.spec.ts`) solo cubre lo que se puede automatizar, y en Chromium | — |
 | 4 | Revisar lo cargado antes de la 11.2.5 (web 4.1.2), o repetir la carga: columnas de texto de SQL Server desde decimales o `FLOAT`, y columnas de MariaDB con enteros de más de 64 bits | datos | A cargo del responsable: los arreglos no corrigen lo ya guardado | `CHANGELOG.md`, secciones 11.2.3 y 11.2.5 |
 | 5 | Revisar las cargas hechas con código propio que capturó un error dentro de `bulk_session()` antes de la 11.2.6: lo cargado antes del error pudo perderse sin aviso | datos | A cargo del responsable. La web no abre sesiones propias y no está afectada | `CHANGELOG.md`, sección 11.2.6 |
 | 6 | Revisar las columnas enteras cargadas ejecutando un script de `dry_run=True` anterior a la 11.2.6, si los números tenían decimales | datos | A cargo del responsable. Los scripts de la web no estaban afectados | `CHANGELOG.md`, sección 11.2.6 |
+| 7 | Revisar las columnas de texto de SQL Server cargadas ejecutando un script de `dry_run=True` generado con `pyodbc` antes de la 11.2.7, si recibieron números muy grandes o muy pequeños: pudieron quedar en seis cifras | datos | A cargo del responsable. La carga normal y la web no estaban afectadas | `CHANGELOG.md`, sección 11.2.7 |
 
 **Límite conocido, sin trabajo previsto**: en Oracle RAC, si origen y destino entran por nodos distintos, la protección
 del volcado sobre la misma tabla (`dump/_same_server.py`) no actuaría. Deducido del código, sin probar. El responsable
@@ -58,6 +59,8 @@ DDL, documentación y comparación en Oracle 11 con la imagen `gvenzl/oracle-xe:
 
 **Cerrados desde el traspaso anterior**:
 
+- Números y lógicos hacia columnas de texto: los que no caben en un `NUMBER` de Oracle, y el script de `dry_run=True` con `pyodbc` y `psycopg2`:
+  librería 11.2.7 (PR 111 de `util_bbdd`) y web 4.1.4 (PR 109 de `util_bbdd_web`). La integración de `bulk` pasa con los nueve drivers.
 - Sesiones de carga que perdían filas sin aviso al capturar un error (`BULK_SESSION_TRANSACTION_LOST`), decimales que `bulk` y `dump` no cargaban en
   SQLite, PostgreSQL y SQL Server, y decimales que quitaba el script de `dry_run=True`: librería 11.2.6 (PR 108 de `util_bbdd`) y web 4.1.3 (PR 108
   de `util_bbdd_web`).
