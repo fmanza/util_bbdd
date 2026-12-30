@@ -8,6 +8,7 @@ from collections.abc import Callable, Collection, Iterable, Iterator, KeysView, 
 from dataclasses import dataclass
 from datetime import date, datetime, time
 from decimal import Decimal, InvalidOperation
+from math import isfinite
 from pathlib import Path
 from typing import Any, overload
 
@@ -42,7 +43,7 @@ from util_bbdd._core.exceptions import InvalidArgumentError
 
 from ..normalize import ColumnTarget
 from .dialect import MYSQL_FAMILY
-from .key_values import as_stored_text, is_text_key
+from .key_values import as_stored_text, is_text_key, pyodbc_float_text
 from .sql_quoting import escape_colons
 
 SqlRecord = dict[str, Any]
@@ -334,7 +335,13 @@ def _text_literal_value(value: Any, dialect: Any) -> Any:
     if isinstance(text, str):
         return text
     if isinstance(value, bool):
-        return ("f", "t")[value] if dialect.name == "postgresql" else str(int(value))
+        if dialect.name != "postgresql":
+            return str(int(value))
+        # psycopg 3 envía ``t``; psycopg2, el literal ``true``, que el servidor convierte a ese texto.
+        return ("false", "true")[value] if dialect.driver == "psycopg2" else ("f", "t")[value]
+    if isinstance(value, float) and dialect.driver == "pyodbc" and isfinite(value):
+        # Con el literal del número lo convertiría el servidor, que deja seis cifras (11.2.7).
+        return pyodbc_float_text(value)
     if isinstance(value, (int, float, Decimal)):
         return literal(value)
     if isinstance(value, (date, datetime, time)):

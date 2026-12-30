@@ -5,6 +5,21 @@ Todos los cambios notables en este proyecto se documentan en este archivo.
 El formato está basado en [Keep a Changelog](https://keepachangelog.com/),
 y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
+## [11.2.7] - 2026-12-30
+
+PATCH. Números y lógicos hacia columnas de texto: uno que no se cargaba en Oracle y dos en los que el script de `dry_run=True` guardaba otra cosa que la carga.
+
+### Fixed
+
+- Oracle: una columna `float64` con algún número que no cabe en un `NUMBER` (desde `1e126`, o menor que `1e-130`) no se cargaba en una columna de
+  **texto** (`DPY-4003`), aunque sí en una columna de objetos. Ahora se guarda como texto.
+- `BulkCrud` con `dry_run=True` y `psycopg2`: un lógico hacia una columna de texto se escribía en el script como `t` o `f`, y la carga guarda
+  `true` o `false`. Con `psycopg` (3) no cambia: guarda `t` y `f`.
+- `BulkCrud` con `dry_run=True`, SQL Server y `pyodbc`: un `float` con exponente hacia una columna de texto perdía cifras, sin error, al ejecutar
+  el script (`1.23456789012e30` se guardaba como `1.23457e+030`). Ahora guarda lo mismo que la carga (`1.2345678901200001E+30`).
+
+Si ejecutaste uno de esos scripts en SQL Server, revisa las columnas de texto que recibieron números muy grandes o muy pequeños.
+
 ## [11.2.6] - 2026-12-29
 
 PATCH. Filas que se perdían sin aviso al capturar un error dentro de `bulk_session()`, y decimales que `bulk` y `dump` no cargaban.

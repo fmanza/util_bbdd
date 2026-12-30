@@ -82,7 +82,9 @@ def engines(request: pytest.FixtureRequest) -> Iterator[tuple[Engine, Engine, _P
     proxy = _Proxy(url.host or "127.0.0.1", url.port or default_port)
     direct = create_engine(url)
     # Sin TLS: el proxy tiene que ver el COMMIT
-    no_tls = {"sslmode": "disable"} if request.param == "POSTGRESQL" else {"ssl_disabled": True}
+    no_tls: dict[str, object] = {"sslmode": "disable"} if request.param == "POSTGRESQL" else {"ssl_disabled": True}
+    if url.get_driver_name() == "mariadbconnector":
+        no_tls = {"ssl": False}
     proxied = create_engine(url.set(host="127.0.0.1", port=proxy.port), connect_args=no_tls)
     with direct.begin() as conn:
         conn.execute(text(f"DROP TABLE IF EXISTS {_TABLE}"))
