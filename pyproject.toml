@@ -176,6 +176,7 @@ select = [
     "B",
     "C4",
     "UP",
+    "RUF100",  # noqa sin efecto
 ]
 ignore = ["E501"]
 

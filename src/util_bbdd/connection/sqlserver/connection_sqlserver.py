@@ -120,7 +120,9 @@ class SQLServerConnection:
             return conn
         except ImportError as e:
             SQLServerConnection.logger.error("❌ Error: módulo pymssql no disponible")
-            raise ConnectionError("Módulo pymssql no disponible", db_type="sqlserver", details=str(e)) from e
+            raise ConnectionError(
+                "Módulo pymssql no disponible", db_type="sqlserver", details=str(e), category="driver"
+            ) from e
         except ConnectionError:
             raise
         except Exception as e:
@@ -218,7 +220,9 @@ class SQLServerConnection:
             return conn
         except ImportError as e:
             SQLServerConnection.logger.error("❌ Error: módulo pyodbc no disponible")
-            raise ConnectionError("Módulo pyodbc no disponible", db_type="sqlserver", details=str(e)) from e
+            raise ConnectionError(
+                "Módulo pyodbc no disponible", db_type="sqlserver", details=str(e), category="driver"
+            ) from e
         except Exception as e:
             SQLServerConnection.logger.exception(f"❌ Error conectando a SQL Server (pyodbc): {e}")
             raise ConnectionError(
@@ -291,7 +295,9 @@ class SQLServerConnection:
             return conn
         except ImportError as e:
             SQLServerConnection.logger.error("❌ Error: módulo mssql_python no disponible")
-            raise ConnectionError("Módulo mssql_python no disponible", db_type="sqlserver", details=str(e)) from e
+            raise ConnectionError(
+                "Módulo mssql_python no disponible", db_type="sqlserver", details=str(e), category="driver"
+            ) from e
         except Exception as e:
             SQLServerConnection.logger.exception(f"❌ Error conectando a SQL Server (mssql-python): {e}")
             raise ConnectionError(

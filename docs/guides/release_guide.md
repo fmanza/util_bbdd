@@ -32,6 +32,15 @@ merge, `develop` avanza por fast-forward hasta `main`, así que `main`, `develop
 
 - `develop` local al día y sin cambios pendientes.
 - El CI de `develop` en verde (pestaña *Actions*, workflow `CI`).
+- La **integración** en verde sobre el mismo commit que se publica. La nocturna corre sobre `main`, así que hay que
+  lanzarla en `develop` y esperar a que termine. Si falla, no se publica hasta corregirlo:
+
+```bash
+gh workflow run integration.yml --ref develop
+gh run list --workflow integration.yml --branch develop --limit 1 --json headSha,status,conclusion
+git rev-parse origin/develop                                          # tiene que coincidir con headSha
+```
+
 - GitHub CLI con sesión iniciada. Si Git Bash no encuentra `gh`:
 
 ```bash

@@ -60,6 +60,9 @@ jobs:
     - name: Lint with ruff
       run: python -m ruff check src/ tests/
 
+    - name: Check formatting with ruff
+      run: python -m ruff format --check src/ tests/
+
     # Además de src/ se comprueba el fichero de conformidad: verifica con mypy (tipos, aridad y miembros) que las
     # implementaciones reales cumplen los Protocols que las capas altas usan en lugar de importarlas (Regla #6).
     # `mypy src` por sí solo no lo ve, porque los objetos se pasan desde los tests.
@@ -67,7 +70,7 @@ jobs:
       run: python -m mypy src tests/unit/test_protocol_conformance.py
 
     - name: Run tests
-      run: python -m pytest tests/ -v --cov=src/util_bbdd --cov-report=xml
+      run: python -m pytest tests/ -v --cov=src/util_bbdd --cov-report=xml --cov-fail-under=93
 
     - name: Upload coverage
       if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.15'

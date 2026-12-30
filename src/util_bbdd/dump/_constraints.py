@@ -142,7 +142,7 @@ class ConstraintManager:
     def __exit__(self, exc_type: object, exc_val: object, exc_tb: object) -> None:
         try:
             self.constraint_results = self.enable_all()
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             # Primera línea saneada, como los error_msg por constraint y tabla (G34, 4.4.0; hasta 4.3.0 el mensaje
             # completo, decisión A-07 de 2026-10-16): sin la sentencia ni sus parámetros. La traza completa va al log.
             self.reactivation_error = error_message(exc)

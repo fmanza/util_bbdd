@@ -50,7 +50,9 @@ class AsyncSQLiteConnection:
             return conn
         except ImportError as err:
             AsyncSQLiteConnection.logger.error("❌ Error: módulo aiosqlite no disponible")
-            raise ConnectionError("Módulo aiosqlite no disponible", db_type="sqlite", details=str(err)) from err
+            raise ConnectionError(
+                "Módulo aiosqlite no disponible", db_type="sqlite", details=str(err), category="driver"
+            ) from err
         except Exception as err:
             AsyncSQLiteConnection.logger.exception(f"❌ Error conectando a SQLite async: {err}")
             raise ConnectionError(

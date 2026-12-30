@@ -692,7 +692,7 @@ def test_batch_errors_support_and_install(tmp_path: Path) -> None:
     sqlite_engine = create_engine(f"sqlite:///{tmp_path / 'x.db'}")
 
     class _Oracle:
-        class dialect:  # noqa: N801
+        class dialect:
             name = "oracle"
             driver = "oracledb"
 

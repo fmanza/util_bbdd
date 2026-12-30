@@ -45,7 +45,7 @@ from .reporters import (
     WordDiffReporter,
 )
 
-__all__: list[str] = [  # noqa: RUF022 — agrupación intencional por categoría
+__all__: list[str] = [  # agrupación intencional por categoría
     # Excepciones
     "ComparerError",
     "MetadataIntrospectionError",

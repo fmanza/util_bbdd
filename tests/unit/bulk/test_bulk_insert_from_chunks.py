@@ -168,7 +168,7 @@ class TestDisableIndexesInChunks:
             assert isinstance(crud.last_maintenance_result, MaintenanceScopeResult)
 
             events.clear()
-            with pytest.raises(Exception):  # noqa: B017, PT011 - PK duplicada en el segundo bloque
+            with pytest.raises(Exception):  # noqa: B017 - PK duplicada en el segundo bloque
                 crud.bulk_insert_from_chunks(chunks(True), "items", disable_indexes=True)
         assert events[0] == "disable" and events[-1].startswith("restore-after-")
         assert _count(engine) == 3  # el segundo intento se deshace entero

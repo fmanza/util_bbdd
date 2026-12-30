@@ -79,7 +79,7 @@ class IndexManager:
     def __exit__(self, exc_type: object, exc_val: object, exc_tb: object) -> None:
         try:
             self.index_results = self.rebuild_all()
-        except Exception:  # noqa: BLE001
+        except Exception:
             self.logger.exception("Error al reconstruir índices — la excepción original no se enmascara")
 
     # ------------------------------------------------------------------

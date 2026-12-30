@@ -365,7 +365,7 @@ def test_no_type_written_by_a_plan_looks_changed(target: str, manager: SyncDatab
                 cursor.execute(sql)
                 connection.commit()
                 created[name] = table
-            except Exception as error:  # noqa: BLE001 - tipos que este servidor no admite (extensiones, tamaños)
+            except Exception as error:  # tipos que este servidor no admite (extensiones, tamaños)
                 connection.rollback()
                 rejected[target_type] = str(error)[:80]
             finally:

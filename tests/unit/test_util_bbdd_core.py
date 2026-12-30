@@ -76,7 +76,7 @@ class TestBuildConnParams:
             host="localhost",
             port=3306,
             user="root",
-            password="pass",  # noqa: S105
+            password="pass",
             database="test",
             charset="utf8mb4",
         )
@@ -93,7 +93,7 @@ class TestBuildConnParams:
             params = build_conn_params(
                 db_type=db_type,
                 user="sys",
-                password="pass",  # noqa: S105
+                password="pass",
                 host="localhost",
                 port=1521,
                 service_name="XE",
@@ -104,7 +104,7 @@ class TestBuildConnParams:
                 host="localhost",
                 port=3306,
                 user="user",
-                password="pass",  # noqa: S105
+                password="pass",
                 database="test",
             )
 
@@ -122,7 +122,7 @@ class TestConnectionParamsManager:
             host="localhost",
             port=3306,
             user="root",
-            password="pass",  # noqa: S105
+            password="pass",
             database="test",
         )
 
@@ -310,7 +310,7 @@ class TestConfigurationBuilding:
             host="db.example.com",
             port=3306,
             user="admin",
-            password="secret",  # noqa: S105
+            password="secret",
             database="myapp",
         )
 
@@ -325,7 +325,7 @@ class TestConfigurationBuilding:
             host="db.example.com",
             port=5432,
             user="postgres",
-            password="secret",  # noqa: S105
+            password="secret",
             database="myapp",
         )
 
@@ -339,7 +339,7 @@ class TestConfigurationBuilding:
             host="oracle.example.com",
             port=1521,
             user="system",
-            password="secret",  # noqa: S105
+            password="secret",
             service_name="ORCL",
         )
 

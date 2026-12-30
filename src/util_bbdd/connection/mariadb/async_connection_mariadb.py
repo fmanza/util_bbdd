@@ -75,7 +75,9 @@ class AsyncMariaDBConnection:
             return conn
         except ImportError as err:
             AsyncMariaDBConnection.logger.error("❌ Error: módulo aiomysql no disponible")
-            raise ConnectionError("Módulo aiomysql no disponible", db_type="mariadb", details=str(err)) from err
+            raise ConnectionError(
+                "Módulo aiomysql no disponible", db_type="mariadb", details=str(err), category="driver"
+            ) from err
         except Exception as err:
             AsyncMariaDBConnection.logger.exception(f"❌ Error conectando a MariaDB async: {err}")
             raise ConnectionError(

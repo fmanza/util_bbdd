@@ -58,7 +58,7 @@ def _search_path(connection: Any) -> str | None:
             return str(cursor.fetchone()[0])
         finally:
             cursor.close()
-    except Exception:  # noqa: BLE001 - sin el valor anterior, la conexión se descarta al terminar
+    except Exception:  # sin el valor anterior, la conexión se descarta al terminar
         with suppress(Exception):
             connection.rollback()
         return None
@@ -83,7 +83,7 @@ def _restore_search_path(connection: Any, previous: str | None) -> None:
         finally:
             cursor.close()
         connection.commit()
-    except Exception:  # noqa: BLE001 - no debe tapar el resultado de la ejecución
+    except Exception:  # no debe tapar el resultado de la ejecución
         with suppress(Exception):
             connection.invalidate()
 
@@ -266,7 +266,7 @@ class StatementRunner:
                 messages = [" ".join(str(row[2]).split()) for row in cursor.fetchall()]
             finally:
                 cursor.close()
-        except Exception:  # noqa: BLE001 - conexión perdida: queda el error de la sentencia
+        except Exception:  # conexión perdida: queda el error de la sentencia
             return None
         known = " ".join(str(error).replace("\\'", "'").split())
         fresh = [message for message in dict.fromkeys(messages) if message not in known]

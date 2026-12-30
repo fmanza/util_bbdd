@@ -137,7 +137,7 @@ def _run(eng: Engine, statements: tuple[str, ...], *, ignore: bool) -> None:
         for stmt in statements:
             try:
                 conn.execute(text(stmt))
-            except Exception:  # noqa: BLE001 - limpieza de objetos inexistentes
+            except Exception:  # limpieza de objetos inexistentes
                 if not ignore:
                     raise
 

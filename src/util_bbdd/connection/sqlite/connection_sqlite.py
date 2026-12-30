@@ -82,7 +82,9 @@ class SQLiteConnection:
             return conn
         except ImportError as e:
             SQLiteConnection.logger.error("❌ Error: módulo sqlite3 no disponible")
-            raise ConnectionError("Módulo sqlite3 no disponible", db_type="sqlite", details=str(e)) from e
+            raise ConnectionError(
+                "Módulo sqlite3 no disponible", db_type="sqlite", details=str(e), category="driver"
+            ) from e
         except Exception as e:
             SQLiteConnection.logger.exception(f"❌ Error conectando a SQLite: {e}")
             raise ConnectionError(f"Error conectando a SQLite: {str(e)}", db_type="sqlite", details=str(e)) from e

@@ -68,7 +68,9 @@ class HSQLDBConnection:
             raise
         except ImportError as e:
             HSQLDBConnection.logger.error("❌ Error: módulo jaydebeapi no disponible")
-            raise ConnectionError("Módulo jaydebeapi no disponible", db_type="hsqldb", details=str(e)) from e
+            raise ConnectionError(
+                "Módulo jaydebeapi no disponible", db_type="hsqldb", details=str(e), category="driver"
+            ) from e
         except Exception as e:
             # El error de Java copia la jdbc_url
             safe, leaks = mask_connection_error(e, conn_params.get("jdbc_url"))

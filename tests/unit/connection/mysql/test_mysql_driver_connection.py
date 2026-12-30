@@ -106,7 +106,7 @@ class TestDriverKwargs:
         assert "ssl" not in build_pymysql_connect_kwargs(dict(BASE))
 
     def test_aiomysql_renames_database_and_drops_unsupported(self) -> None:
-        def fake_connect(host=None, user=None, password="", db=None, port=3306, connect_timeout=None):  # noqa: ANN001, ANN202
+        def fake_connect(host=None, user=None, password="", db=None, port=3306, connect_timeout=None):
             return None
 
         kwargs = build_aiomysql_connect_kwargs(

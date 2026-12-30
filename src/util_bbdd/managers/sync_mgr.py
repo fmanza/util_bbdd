@@ -26,6 +26,7 @@ from .._core.exceptions import (
     DatabaseConfigurationError,
     DatabaseOperationError,
     DriverError,
+    ErrorCategory,
     PoolOpeningError,
     QueryError,
     ValidationError,
@@ -194,7 +195,7 @@ class SyncDatabaseManager(SyncCatalogFacade, DatabaseManagerSharedMixin):
             # En SQL Server, el pool ya envuelve el error del driver
             if self.use_pool and type(e) is ConnectionError and e.__cause__ and _is_connection_failure(e.__cause__):
                 raise PoolOpeningError(
-                    e.message, db_type=self.db_type, details=e.details, **carried(e)
+                    e.message, db_type=self.db_type, details=e.details, category=e.category, **carried(e)
                 ) from e.__cause__
             raise
         except ValueError as e:
@@ -209,7 +210,8 @@ class SyncDatabaseManager(SyncCatalogFacade, DatabaseManagerSharedMixin):
                     message, db_type=self.db_type, code=DatabaseConfigurationError.default_code
                 ) from e
             # db_type por nombre: el segundo argumento posicional es operation (el error quedaba en db_type)
-            raise DatabaseConfigurationError(message, db_type=self.db_type) from e
+            category: ErrorCategory | None = "driver" if isinstance(e, ImportError) else None  # pool sin su driver
+            raise DatabaseConfigurationError(message, db_type=self.db_type, category=category) from e
 
     @property
     def db_validator(self) -> DatabaseTypeValidator:

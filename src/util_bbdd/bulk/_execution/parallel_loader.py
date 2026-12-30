@@ -571,7 +571,7 @@ class ParallelBulkLoader:
             """Los lectores hasta que falle el origen: lo ya enviado termina y se recoge antes de lanzar su error."""
             try:
                 yield from partition_readers
-            except Exception as exc:  # noqa: BLE001 — se vuelve a lanzar el mismo al terminar
+            except Exception as exc:  # se vuelve a lanzar el mismo al terminar
                 source_errors.append(exc)
 
         with constraint_ctx as skip_maintenance, index_ctx, ThreadPoolExecutor(max_workers=workers) as pool:
@@ -746,7 +746,7 @@ class ParallelBulkLoader:
         t_start = time.perf_counter()
         try:
             crud = BulkCrud(self._engine, **self._options.for_worker(run_id=audit_run_id).as_kwargs())
-            crud._progress = self._progress  # noqa: SLF001 — mismo paquete: progreso común de la carga (G1)
+            crud._progress = self._progress  # mismo paquete: progreso común de la carga (G1)
         except Exception as exc:
             self.logger.warning(
                 "No se pudo preparar la partición %d de '%s': %s", index, tabla_destino, exc, exc_info=True
@@ -1164,9 +1164,9 @@ class ParallelBulkLoader:
         )
         maintenance = TableMaintenance(
             engine=self._engine,
-            session=crud._session,  # noqa: SLF001 — mismo paquete (bulk); solo se usa su lector de metadatos
-            cadence=crud._batch_statement_executor.cadence,  # noqa: SLF001
-            table_snapshot=crud._table_snapshot,  # noqa: SLF001
+            session=crud._session,  # mismo paquete (bulk); solo se usa su lector de metadatos
+            cadence=crud._batch_statement_executor.cadence,
+            table_snapshot=crud._table_snapshot,
             logger=self.logger,
         )
         return maintenance, crud.reflect_table(tabla_destino)
@@ -1359,7 +1359,7 @@ class ParallelBulkLoader:
         reactivar, se intentan las demás y los fallos quedan en ``errors`` (sin él, se lanza el primero).
         """
         maintenance, tabla = self._maintenance(tabla_destino)
-        names = maintenance._oracle_fetch_constraint_names(tabla)  # noqa: SLF001 — mismo paquete (bulk)
+        names = maintenance._oracle_fetch_constraint_names(tabla)  # mismo paquete (bulk)
         prep = self._engine.dialect.identifier_preparer
         quoted = prep.format_table(tabla)
         disabled: list[str] = []

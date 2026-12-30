@@ -145,7 +145,7 @@ def datetime_json(values: list[Any], column_type: Any) -> list[Any] | None:
         return None
     result: list[Any] = []
     for value in values:
-        if value is None or value != value:  # noqa: PLR0124 - NaT de pandas: distinto de sí mismo
+        if value is None or value != value:  # NaT de pandas: distinto de sí mismo
             result.append(None)
             continue
         if not isinstance(value, datetime.datetime) or value.tzinfo is not None:

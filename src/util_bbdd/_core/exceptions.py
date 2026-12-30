@@ -52,8 +52,9 @@ class DatabaseException(Exception):
     default_code: ClassVar[str] = "DATABASE_EXCEPTION"
     #: Familia del error (7.1.0, util_bbdd_web G63), estable entre versiones menores: ``driver`` (falta o falla el
     #: driver), ``timeout``, ``config`` (argumentos o configuración no válidos), ``connection`` (no se pudo conectar)
-    #: u ``other``. Las subclases la heredan; permite tratar los errores por familia sin enumerar clases.
-    category: ClassVar[ErrorCategory] = "other"
+    #: u ``other``. Las subclases la heredan; permite tratar los errores por familia sin enumerar clases. Un error puede
+    #: llevar otra que la de su clase: un ``ConnectionError`` porque falta el driver es ``driver`` (11.3.0).
+    category: ErrorCategory = "other"
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
@@ -69,6 +70,7 @@ class DatabaseException(Exception):
         *,
         code: str | None = None,
         params: Mapping[str, object] | None = None,
+        category: ErrorCategory | None = None,
     ) -> None:
         """Inicializa excepción con contexto de operación.
 
@@ -79,7 +81,10 @@ class DatabaseException(Exception):
             details: Detalles adicionales del error
             code: Código estable (6.0.0); ``None`` = :attr:`default_code` de la clase.
             params: Datos del error (6.0.0).
+            category: Familia de este error (11.3.0); ``None`` = la de su clase (:attr:`category`).
         """
+        if category is not None:
+            self.category = category
         self.code: str = code or type(self).default_code
         self.params: dict[str, object] = dict(params or {})  # copia: se puede serializar con pickle
         self.message: str = message
@@ -129,7 +134,7 @@ def carried_argument(error: BaseException) -> dict[str, Any]:
 class ConnectionError(DatabaseException):
     """Error en conexión a base de datos."""
 
-    category: ClassVar[ErrorCategory] = "connection"
+    category: ErrorCategory = "connection"
 
 
 class PoolConnectionError(ConnectionError):
@@ -141,7 +146,7 @@ class PoolConnectionError(ConnectionError):
 class PoolTimeoutError(ConnectionError):
     """Timeout esperando conexión disponible del pool."""
 
-    category: ClassVar[ErrorCategory] = "timeout"
+    category: ErrorCategory = "timeout"
 
     def __init__(
         self,
@@ -172,7 +177,7 @@ class QueryError(DatabaseException):
 class QueryTimeoutError(QueryError):
     """Query excedió timeout permitido."""
 
-    category: ClassVar[ErrorCategory] = "timeout"
+    category: ErrorCategory = "timeout"
 
 
 class QueryExecutionError(QueryError):
@@ -236,7 +241,7 @@ class DDLBuildError(MetadataError):
 class ValidationError(DatabaseException):
     """Error de validación."""
 
-    category: ClassVar[ErrorCategory] = "config"
+    category: ErrorCategory = "config"
 
 
 class InvalidDatabaseType(ValidationError):
@@ -292,7 +297,7 @@ class MigrationPlanValidationError(ValidationError, ValueError):
 class DriverError(DatabaseException):
     """Error relacionado con drivers."""
 
-    category: ClassVar[ErrorCategory] = "driver"
+    category: ErrorCategory = "driver"
 
     def __init__(
         self,
@@ -345,7 +350,7 @@ class DatabaseOperationError(DatabaseException):
 class DatabaseConfigurationError(DatabaseException):
     """Error en configuración de SyncDatabaseManager."""
 
-    category: ClassVar[ErrorCategory] = "connection"
+    category: ErrorCategory = "connection"
 
 
 class PoolOpeningError(ConnectionError):
@@ -357,7 +362,7 @@ class PoolOpeningError(ConnectionError):
     El error del driver queda en ``__cause__``.
     """
 
-    category: ClassVar[ErrorCategory] = "connection"
+    category: ErrorCategory = "connection"
 
 
 # ============================================================================
@@ -431,7 +436,7 @@ class DocumentationConfigError(DocumentationError, ValueError):
     ``ValueError`` por estos casos y quien lo capturaba así sigue funcionando.
     """
 
-    category: ClassVar[ErrorCategory] = "config"
+    category: ErrorCategory = "config"
 
 
 class DocumentationRenderError(DocumentationError):
@@ -564,7 +569,7 @@ class AuditConfigError(AuditError, ValueError):
     ``ValueError`` y quien lo capturaba así sigue funcionando.
     """
 
-    category: ClassVar[ErrorCategory] = "config"
+    category: ErrorCategory = "config"
 
 
 class AuditFileError(AuditError):

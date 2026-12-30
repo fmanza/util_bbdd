@@ -224,7 +224,7 @@ def column_type(type_name: str, dialect: str, *, integer: bool = False) -> exp.D
     """
     try:
         data_type = exp.DataType.build(type_name, dialect=dialect)
-    except Exception:  # noqa: BLE001 - tipo propio del motor que sqlglot no reconoce
+    except Exception:  # tipo propio del motor que sqlglot no reconoce
         return exp.DataType.build("UNKNOWN")
     if dialect == "oracle":
         if integer and data_type.this == _Type.DECIMAL:

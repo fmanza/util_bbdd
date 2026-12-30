@@ -286,6 +286,6 @@ def drop(target: GoldenTarget) -> None:
         for stmt in target.drop:
             try:
                 conn.execute(text(stmt))
-            except Exception:  # noqa: BLE001 - objeto inexistente en la limpieza previa
+            except Exception:  # objeto inexistente en la limpieza previa
                 pass
     eng.dispose()

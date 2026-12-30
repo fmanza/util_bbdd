@@ -17,6 +17,7 @@ from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.exc import DatabaseError, OperationalError
 
 from util_bbdd.dump import DumpConfig, DumpOrchestrator, TableDumpResult
+from util_bbdd.dump._cleanup import not_truncatable_together
 from util_bbdd.dump._planning import PlanBuilder
 from util_bbdd.dump._same_server import Location, same_server
 from util_bbdd.exceptions import DumpError
@@ -195,11 +196,8 @@ def test_the_plan_names_the_children_left_out(tmp_path: Path) -> None:
 
 def test_postgresql_leaves_out_of_the_joint_truncate_only_the_blocked_chain() -> None:
     """Hija de fuera → b; b → a. ``a`` y ``b`` no pueden ir en el TRUNCATE conjunto, ``c`` y ``d`` sí."""
-    orchestrator = DumpOrchestrator.__new__(DumpOrchestrator)
     edges = [("fuera", "b", True), ("b", "a", True), ("d", "c", True)]
-    with pytest.MonkeyPatch.context() as mp:
-        mp.setattr(DumpOrchestrator, "_target_fk_edges", lambda _self: edges)
-        assert orchestrator._not_truncatable_together(["a", "b", "c", "d"]) == {"a", "b"}
+    assert not_truncatable_together(["a", "b", "c", "d"], lambda: edges) == {"a", "b"}
 
 
 # ── D-2: diferencia de filas ────────────────────────────────────────────────────────────────────────────────────

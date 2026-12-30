@@ -55,6 +55,9 @@ bench_results/
 *.tar.gz
 dist_verify/
 
+# Bases de datos SQLite creadas en la raíz al probar
+/*.db
+
 # Temporary files
 *.tmp
 *.bak

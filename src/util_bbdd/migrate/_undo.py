@@ -303,7 +303,7 @@ class PlanUndoer:
             try:
                 if self._has_rows(connection, present[name]):
                     self._staying[name] = ("has_rows", "tiene filas")
-            except Exception as error:  # noqa: BLE001 - sin permiso para leerla, no se sabe si está vacía
+            except Exception as error:  # sin permiso para leerla, no se sabe si está vacía
                 self._staying[name] = ("error", self._message(error))
             finally:
                 with suppress(Exception):
@@ -402,7 +402,7 @@ class PlanUndoer:
                 else:
                     self._execute(connection, statement)
                     connection.commit()
-        except Exception as error:  # noqa: BLE001 - lo que rechaza el motor se queda y se dice
+        except Exception as error:  # lo que rechaza el motor se queda y se dice
             with suppress(Exception):
                 connection.rollback()
             return self._record("table", name, error, statement, self._restore_keys(connection, name))
@@ -437,7 +437,7 @@ class PlanUndoer:
                 self._execute(connection, f"SET LOCAL search_path = {quote_name(search_path, self._engine)}")
             self._execute(connection, statement)
             connection.commit()
-        except Exception as error:  # noqa: BLE001 - lo decide quien llama
+        except Exception as error:  # lo decide quien llama
             with suppress(Exception):
                 connection.rollback()
             return error

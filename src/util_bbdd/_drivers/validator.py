@@ -5,7 +5,6 @@ database_types.json, centralizando la lógica de drivers.
 """
 
 import copy
-import json
 
 from pathlib import Path
 from typing import Any
@@ -55,10 +54,6 @@ class DatabaseTypeValidator:
     def _examples_config(self) -> JsonObjectMap:
         """Devuelve la sección examples tipada del archivo de configuración."""
         return ConfigTypeCoercer.to_json_object_map(self._config_data.get("examples"))
-
-    def _error_messages_config(self) -> dict[str, str]:
-        """Devuelve la sección error_messages tipada del archivo de configuración."""
-        return ConfigTypeCoercer.to_error_messages_config(self._config_data.get("error_messages"))
 
     def _load_config(self) -> None:
         """Carga la configuracion desde el archivo JSON.
@@ -194,44 +189,6 @@ class DatabaseTypeValidator:
     def get_db_type_examples(self, db_type: str) -> JsonDict:
         """Obtiene ejemplos de configuración para un tipo de base de datos."""
         return copy.deepcopy(self._examples_config().get(db_type.lower(), {}))
-
-    def get_error_message(self, error_key: str, **kwargs: Any) -> str:
-        """Obtiene un mensaje de error formateado."""
-        template = self._error_messages_config().get(error_key, "Error desconocido")
-        return template.format(**kwargs)
-
-    def get_all_db_types_summary(self) -> JsonObjectMap:
-        """Obtiene un resumen de todos los tipos de bases de datos."""
-        summary: JsonObjectMap = {}
-        for db_type in self.get_supported_db_types():
-            info = self.get_db_type_info(db_type)
-            summary[db_type] = {
-                "name": info.get("name", ""),
-                "description": info.get("description", ""),
-                "default_port": info.get("default_port", 0),
-                "features_count": len(self.get_db_type_features(db_type)),
-            }
-        return summary
-
-    def get_compatibility_info(self) -> JsonDict:
-        """Obtiene información de compatibilidad."""
-        return copy.deepcopy(ConfigTypeCoercer.to_json_dict(self._config_data.get("compatibility")))
-
-    def get_metadata(self) -> JsonDict:
-        """Obtiene metadatos del archivo de configuración."""
-        return copy.deepcopy(self._metadata_config())
-
-    def reload_config(self) -> None:
-        """Recarga la configuración desde el archivo actual."""
-        self._load_config()
-
-    def export_config(self, output_file: Path) -> None:
-        """Exporta la configuración actual a un archivo JSON."""
-        try:
-            with output_file.open("w", encoding="utf-8") as file_handle:
-                json.dump(self._config_data, file_handle, indent=2, ensure_ascii=False)
-        except OSError as e:
-            raise OSError(f"Error al exportar configuración: {e}") from e
 
 
 _db_validator: DatabaseTypeValidator | None = None

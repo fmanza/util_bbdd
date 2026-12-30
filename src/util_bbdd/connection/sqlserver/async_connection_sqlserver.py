@@ -95,7 +95,9 @@ class AsyncSQLServerConnection:
             return conn
         except ImportError as err:
             AsyncSQLServerConnection.logger.error("❌ Error: módulo aioodbc no disponible")
-            raise ConnectionError("Módulo aioodbc no disponible", db_type="sqlserver", details=str(err)) from err
+            raise ConnectionError(
+                "Módulo aioodbc no disponible", db_type="sqlserver", details=str(err), category="driver"
+            ) from err
         except Exception as err:
             AsyncSQLServerConnection.logger.exception(f"❌ Error conectando a SQL Server async: {err}")
             raise ConnectionError(

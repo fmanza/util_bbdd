@@ -34,10 +34,10 @@ DIALECT = {"sqlserver": "mssql"}
 
 def _has_sqlalchemy_dialect(db_type: str) -> bool:
     try:
-        SQLAlchemyEngineFactory._build_connection_string(db_type, {"database": "x"}, "x", "pymssql")  # noqa: SLF001
+        SQLAlchemyEngineFactory._build_connection_string(db_type, {"database": "x"}, "x", "pymssql")
     except UtilConnectionError:
         return False
-    except Exception:  # noqa: BLE001 - faltan parámetros, pero hay dialecto
+    except Exception:  # faltan parámetros, pero hay dialecto
         return True
     return True
 
@@ -65,7 +65,7 @@ def test_matrix_matches_each_source(db_type: str) -> None:
     assert caps.readiness is EngineReadinessAdvisor().assess(db_type, {}).supported
     assert caps.documentation is caps.graphs is (db_type in supported_catalog_engines())
     assert caps.compare is caps.dump is caps.bulk is sqlalchemy
-    assert caps.dump_constraints is (DIALECT.get(db_type, db_type) in _constraints._SUPPORTED_DIALECTS)  # noqa: SLF001
+    assert caps.dump_constraints is (DIALECT.get(db_type, db_type) in _constraints._SUPPORTED_DIALECTS)
 
 
 class TestDriverStatus:
