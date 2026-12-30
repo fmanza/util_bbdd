@@ -79,7 +79,10 @@ def test_other_values_use_the_literal_of_their_type(dialect: str, value: Any) ->
     lines = generate_insert_sql(insert(TABLE), [{"id": 1, "a": value}, {"a": value}], DIALECTS[dialect])
 
     assert len(lines) == 2
-    assert all(("2024-01-02" in line) or ("1e+16" in line) or ("10000000000000000" in line) for line in lines)
+    assert all(
+        ("2024-01-02" in line) or ("1e+16" in line.lower().replace("1.0e", "1e")) or ("10000000000000000" in line)
+        for line in lines
+    )
 
 
 def test_oracle_before_23_stores_booleans_as_numbers() -> None:
@@ -98,6 +101,30 @@ def test_psycopg2_stores_booleans_with_their_whole_name() -> None:
     )
 
     assert ["(1, 'true')" in lines[0], "(2, 'false')" in lines[1]] == [True, True]
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (1.23456789012e30, "1.2345678901200001E+30"),
+        (1.23456789012e-9, "1.23456789012E-9"),
+        (-1e-7, "-9.9999999999999995E-8"),
+        (1e16, "1.0E+16"),
+        (5e-324, "4.9406564584124654E-324"),
+    ],
+)
+def test_pyodbc_keeps_the_digits_of_a_float_with_exponent(value: float, expected: str) -> None:
+    """11.2.7: con el literal del número, SQL Server guardaba ``1.23457e+030``."""
+    dialect = mssql.pyodbc.dialect()
+    lines = generate_insert_sql(insert(TABLE), [{"id": 1, "a": value}, {"a": value}], dialect)
+    lines += generate_update_sql(
+        table=TABLE, records=[{"id": 1, "a": value}], update_cols=["a"], pk_param_map={"id": "id"}, pk_cols=["id"],
+        dialect=dialect,
+    )  # fmt: skip
+
+    assert len(lines) == 3
+    assert all(f"'{expected}'" in line for line in lines)
+    assert float(expected) == value
 
 
 def test_update_literal() -> None:

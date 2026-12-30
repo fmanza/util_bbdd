@@ -13,6 +13,10 @@ y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
   **texto** (`DPY-4003`), aunque sí en una columna de objetos. Ahora se guarda como texto.
 - `BulkCrud` con `dry_run=True` y `psycopg2`: un lógico hacia una columna de texto se escribía en el script como `t` o `f`, y la carga guarda
   `true` o `false`. Con `psycopg` (3) no cambia: guarda `t` y `f`.
+- `BulkCrud` con `dry_run=True`, SQL Server y `pyodbc`: un `float` con exponente hacia una columna de texto perdía cifras, sin error, al ejecutar
+  el script (`1.23456789012e30` se guardaba como `1.23457e+030`). Ahora guarda lo mismo que la carga (`1.2345678901200001E+30`).
+
+Si ejecutaste uno de esos scripts en SQL Server, revisa las columnas de texto que recibieron números muy grandes o muy pequeños.
 
 ## [11.2.6] - 2026-12-29
 

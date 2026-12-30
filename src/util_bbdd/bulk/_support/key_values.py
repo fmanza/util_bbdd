@@ -252,6 +252,13 @@ def _server_float_text(value: float) -> str:
     return re.sub(r"(?<=e[+-])\d\d$", r"0\g<0>", text)
 
 
+def pyodbc_float_text(value: float) -> str:
+    """El texto en que el controlador ODBC de SQL Server convierte un ``float`` con exponente: ``1.0E+16`` (medido)."""
+    mantissa, _, exponent = format(value, ".16e").partition("e")
+    mantissa = mantissa.rstrip("0")
+    return f"{mantissa}{'0' if mantissa.endswith('.') else ''}E{int(exponent):+d}"
+
+
 def _mssqlpython_date(value: datetime.date) -> str:
     """El texto en que SQL Server convierte un ``DATE``, un ``DATETIME2`` o un ``DATETIMEOFFSET``."""
     if not isinstance(value, datetime.datetime):
@@ -281,12 +288,14 @@ __all__: list[str] = [
     "base_type",
     "NUMBER",
     "as_stored_text",
+    "beyond_oracle_number",
     "is_not_a_number",
     "is_text_key",
     "matching_floats",
     "matching_values",
     "needs_check",
     "pg_key_type",
+    "pyodbc_float_text",
     "reads_text_as_number",
     "shortest_floats",
 ]
