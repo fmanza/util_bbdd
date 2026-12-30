@@ -5,7 +5,9 @@ Todos los cambios notables en este proyecto se documentan en este archivo.
 El formato está basado en [Keep a Changelog](https://keepachangelog.com/),
 y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [11.3.0] - 2026-12-30
+
+MINOR. Los fallos de driver y del Oracle Instant Client se distinguen de los de conexión, y limpieza de código interno sin uso.
 
 ### Added
 
