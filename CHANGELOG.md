@@ -5,7 +5,9 @@ Todos los cambios notables en este proyecto se documentan en este archivo.
 El formato está basado en [Keep a Changelog](https://keepachangelog.com/),
 y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [11.2.7] - 2026-12-30
+
+PATCH. Números y lógicos hacia columnas de texto: uno que no se cargaba en Oracle y dos en los que el script de `dry_run=True` guardaba otra cosa que la carga.
 
 ### Fixed
 
