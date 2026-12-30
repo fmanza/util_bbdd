@@ -48,7 +48,9 @@ class AsyncMySQLConnection:
             return conn
         except ImportError as err:
             AsyncMySQLConnection.logger.error("❌ Error: módulo aiomysql no disponible")
-            raise ConnectionError("Módulo aiomysql no disponible", db_type="mysql", details=str(err)) from err
+            raise ConnectionError(
+                "Módulo aiomysql no disponible", db_type="mysql", details=str(err), category="driver"
+            ) from err
         except Exception as err:
             AsyncMySQLConnection.logger.exception(f"❌ Error conectando a MySQL async: {err}")
             raise ConnectionError(

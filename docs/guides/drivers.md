@@ -168,7 +168,7 @@ for t in threads:
 | Error | Causa | Solución |
 |---|---|---|
 | `DPI-1047: Cannot locate a 32-bit Oracle Client` | Arquitectura incorrecta | Descarga Instant Client que coincida con tu intérprete Python (64-bit para x86_64, etc.) |
-| `ConnectionError: Error inicializando Oracle thick mode desde <ruta>: DPI-1047: …` | Instant Client no encontrado en `oracle_client_path` (util_bbdd envuelve el error de `init_oracle_client`) | Verifica que `oracle_client_path` apunte al directorio de Instant Client extraído |
+| `ConnectionError` (`ORACLE_CLIENT_INIT_FAILED`): `Error inicializando Oracle thick mode desde <ruta>: DPI-1047: …` | Instant Client no encontrado en `oracle_client_path` (util_bbdd envuelve el error de `init_oracle_client`) | Verifica que `oracle_client_path` apunte al directorio de Instant Client extraído y, en Linux, que esté instalado `libaio` |
 | `ConnectionError: El modo asincrónico de Oracle no es compatible con thick mode en el mismo proceso` | Conexión async en un proceso que ya inicializó thick mode | Usar el manager sync, o thin mode en todo el proceso |
 | `ORA-12154: TNS:could not resolve the connect identifier` | Nombre de servicio inválido | Verifica el nombre del servicio de base de datos y la configuración de red |
 

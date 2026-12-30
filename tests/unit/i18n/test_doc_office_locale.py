@@ -21,7 +21,6 @@ from util_bbdd.doc import DatabaseDocumentation
 from util_bbdd.doc.infrastructure.renderers.shared.diagram_legend import (
     build_diagram_legend_payload,
     build_diagram_legend_rows,
-    build_diagram_reading_aids,
     build_hidden_levels_help,
 )
 from util_bbdd.doc.infrastructure.renderers.shared.diagram_summary import (
@@ -130,11 +129,6 @@ def test_diagram_legend_and_summary_follow_the_translator() -> None:
     assert build_diagram_legend_rows(translator=en)[0][:2] == ["Direction", "Outgoing"]
     assert build_hidden_levels_help("incoming", 2, translator=en).startswith("Hidden incoming: 2 level(s) of")
     assert build_hidden_levels_help("incoming", 2).startswith("Entrada oculta: 2 nivel(es) de tablas padre")
-    aids = build_diagram_reading_aids(
-        visible_outgoing_levels=1, visible_incoming_levels=2, hidden_outgoing_levels=1, hidden_incoming_levels=0,
-        translator=en,
-    )  # fmt: skip
-    assert aids[0].startswith("Outgoing: Outgoing relationships")
     summary = build_diagram_summary_payload(
         max_depth=2, total_outgoing_levels=3, total_incoming_levels=1, visible_outgoing_levels=2,
         visible_incoming_levels=1, hidden_outgoing_levels=1, hidden_incoming_levels=0, translator=en,

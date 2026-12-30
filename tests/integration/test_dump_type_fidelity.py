@@ -268,7 +268,7 @@ def _drop(engine: Engine, name: str) -> None:
         try:
             conn.exec_driver_sql(f"DROP TABLE {name}")
             conn.commit()
-        except Exception:  # noqa: BLE001 — no existe
+        except Exception:  # no existe
             conn.rollback()
 
 

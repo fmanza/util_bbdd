@@ -51,7 +51,9 @@ class AsyncMySQLPool(AsyncMariaDBPool):
             )
         except ImportError as err:
             cls.logger.error("❌ Error: módulo aiomysql no disponible")
-            raise ConnectionError("Módulo aiomysql no disponible", db_type="mysql", details=str(err)) from err
+            raise ConnectionError(
+                "Módulo aiomysql no disponible", db_type="mysql", details=str(err), category="driver"
+            ) from err
         except Exception as err:
             cls.logger.error(f"❌ Error creando pool MySQL async: {err}")
             raise ConnectionError(

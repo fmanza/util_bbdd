@@ -141,6 +141,7 @@ class SQLAlchemyEngineFactory:
                 "SQLAlchemy no instalado. Instala con: pip install sqlalchemy",
                 db_type=db_type,
                 details=str(e),
+                category="driver",
             ) from e
         except ConnectionError:
             raise

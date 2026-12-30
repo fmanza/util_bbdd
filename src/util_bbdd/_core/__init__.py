@@ -29,10 +29,6 @@ from .constants import (
 from .contracts import (
     ConnectionProviderProtocol,
     ConnectionReleaserProtocol,
-    DatabaseValidator,
-    MetadataFetcher,
-    PoolConnection,
-    QueryExecutor,
 )
 
 # Importaciones desde excepciones
@@ -113,10 +109,6 @@ __all__ = [
     # Protocols
     "ConnectionProviderProtocol",
     "ConnectionReleaserProtocol",
-    "QueryExecutor",
-    "PoolConnection",
-    "DatabaseValidator",
-    "MetadataFetcher",
     # Constantes y enums
     "OperationType",
     "RouterineType",

@@ -92,7 +92,9 @@ class AsyncPostgreSQLPool:
             )
         except ImportError as err:
             cls.logger.error("❌ Error: módulo asyncpg no disponible")
-            raise ConnectionError("Módulo asyncpg no disponible", db_type="postgresql", details=str(err)) from err
+            raise ConnectionError(
+                "Módulo asyncpg no disponible", db_type="postgresql", details=str(err), category="driver"
+            ) from err
         except Exception as err:
             cls.logger.error(f"❌ Error creando pool PostgreSQL async: {err}")
             raise ConnectionError(

@@ -48,7 +48,7 @@ class PostgreSQLConnection:
         except ImportError as e:
             PostgreSQLConnection.logger.error("❌ Error: módulo psycopg (psycopg3) no disponible")
             raise ConnectionError(
-                "Módulo psycopg (psycopg3) no disponible", db_type="postgresql", details=str(e)
+                "Módulo psycopg (psycopg3) no disponible", db_type="postgresql", details=str(e), category="driver"
             ) from e
         except Exception as e:
             PostgreSQLConnection.logger.exception(f"❌ Error conectando a PostgreSQL: {e}")

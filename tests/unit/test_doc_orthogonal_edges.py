@@ -9,10 +9,10 @@ import pytest
 
 pytest.importorskip("graphviz")
 
-from util_bbdd.doc.infrastructure.renderers.shared.generator_shared import (  # noqa: E402
+from util_bbdd.doc.infrastructure.renderers.shared.generator_shared import (
     build_graph_generator_from_options,
 )
-from util_bbdd.doc.infrastructure.renderers.shared.print_config_manager import PrintConfigManager  # noqa: E402
+from util_bbdd.doc.infrastructure.renderers.shared.print_config_manager import PrintConfigManager
 
 pytestmark = pytest.mark.unit
 

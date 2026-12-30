@@ -303,7 +303,7 @@ def type_family(t: Any, engine: str) -> tuple[str, Any, Any] | None:
     for cls, family in simple:
         if isinstance(t, cls):
             return family, None, None
-    if isinstance(t, sqltypes._Binary):  # noqa: SLF001 - base común de BINARY, VARBINARY y LargeBinary
+    if isinstance(t, sqltypes._Binary):  # base común de BINARY, VARBINARY y LargeBinary
         return "binary", getattr(t, "length", None), None
     return None
 

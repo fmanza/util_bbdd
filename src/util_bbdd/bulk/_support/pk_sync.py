@@ -109,7 +109,7 @@ class PKSequenceSyncer:
                     message = sanitize_error_message(exc)
                     try:
                         conn.rollback()
-                    except Exception:  # noqa: BLE001
+                    except Exception:
                         pass
                     results.append(
                         PKSyncResult(

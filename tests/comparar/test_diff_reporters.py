@@ -301,7 +301,7 @@ class TestHtmlDiffReporter:
     def test_mermaid_sri_matches_the_cdn_file(self) -> None:
         """El SRI coincide con el fichero que sirve jsDelivr (con red; sin ella, se salta)."""
         try:
-            with urllib.request.urlopen(MERMAID_CDN_URL, timeout=30) as response:  # noqa: S310 (URL https fija)
+            with urllib.request.urlopen(MERMAID_CDN_URL, timeout=30) as response:  # (URL https fija)
                 content = response.read()
         except OSError as error:
             pytest.skip(f"sin acceso a {MERMAID_CDN_URL}: {error}")

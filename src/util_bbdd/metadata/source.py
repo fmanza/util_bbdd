@@ -118,9 +118,37 @@ class _SourceBase:
         self.source_id = source_id
         self.cache = cache if cache is not None else SnapshotCache()
         self._default_schema = default_schema
+        self._version_resolved = False
         # Último SchemaSnapshot armado por (schema, kinds, tablas): se reutiliza mientras la caché devuelva los mismos
         # datos, para no reconstruir su índice por tabla en cada llamada (``get_columns(t)`` en bucle sería O(n²))
         self._assembled: dict[tuple[str, frozenset[Kind], frozenset[str] | None], SchemaSnapshot] = {}
+
+    def _pending_version_sql(self) -> str | None:
+        """SQL de la versión del servidor si aún hay que elegir la variante del dialecto (p. ej. Oracle 11g o 12c+).
+
+        ``None`` si ya se eligió o si el dialecto no implementa ``VersionedCatalogDialect`` (protocolo opcional).
+        """
+        if self._version_resolved:
+            return None
+        if not hasattr(self.dialect, "server_version_sql") or not hasattr(self.dialect, "for_server_version"):
+            self._version_resolved = True
+            return None
+        return str(self.dialect.server_version_sql())
+
+    def _apply_server_version(self, rows: list[tuple[Any, ...]]) -> None:
+        """Cambia ``dialect`` por su variante para la versión leída; sin versión legible, sigue la de por defecto.
+
+        Se da por resuelto después de leerla (10.8.0): si la consulta falla, la siguiente lectura lo intenta otra vez.
+        Dos a la vez la leen las dos, con el mismo resultado.
+        """
+        self._version_resolved = True
+        if not rows or not rows[0] or not rows[0][0]:
+            return
+        try:
+            version = tuple(int(part) for part in str(rows[0][0]).strip().split("."))  # "11.2.0.4.0" → (11, 2, 0, 4, 0)
+        except ValueError:
+            return
+        self.dialect = self.dialect.for_server_version(version)  # type: ignore[attr-defined]
 
     def _assemble(
         self, schema: str, data: dict[Kind, tuple[Any, ...]], selected: frozenset[str] | None
@@ -249,7 +277,6 @@ class CatalogSource(_SourceBase):
     ) -> None:
         super().__init__(dialect, source_id=source_id, cache=cache, default_schema=default_schema)
         self.executor = executor
-        self._version_resolved = False
 
     @classmethod
     def from_engine(
@@ -275,37 +302,10 @@ class CatalogSource(_SourceBase):
         )
 
     def _resolve_dialect(self) -> None:
-        """Resuelve la variante del dialecto según la versión del servidor (p.ej. Oracle 11g vs 12c+).
-
-        Ejecutado una sola vez al acceder al dialecto por primera vez. Si el dialecto implementa
-        ``VersionedCatalogDialect``, consulta la versión del servidor y usa ``for_server_version()``
-        para obtener la variante correcta. Si no implementa el protocolo, se usa tal cual.
-        """
-        if self._version_resolved:
-            return
-        # Verificar si el dialecto implementa VersionedCatalogDialect (protocolo opcional)
-        if not hasattr(self.dialect, "server_version_sql") or not hasattr(self.dialect, "for_server_version"):
-            self._version_resolved = True
-            return  # Dialecto no versioned; usar tal cual
-
-        version_sql = self.dialect.server_version_sql()
-        rows = self.executor.fetch_all(version_sql, {})
-        # Después de leerla (10.8.0): si la consulta falla, la siguiente lectura lo intenta otra vez. Dos a la vez la
-        # leen las dos, con el mismo resultado
-        self._version_resolved = True
-        if not rows or not rows[0] or not rows[0][0]:
-            return  # No se pudo leer versión; usar variante por defecto (12c+)
-
-        # Parsear versión: "11.2.0.4.0" → (11, 2, 0, 4, 0)
-        version_str = str(rows[0][0]).strip()
-        try:
-            version_tuple = tuple(int(x) for x in version_str.split("."))
-        except ValueError, AttributeError:
-            return  # Formato inesperado; usar variante por defecto
-
-        # Obtener la variante correcta según la versión
-        resolved_dialect = self.dialect.for_server_version(version_tuple)
-        self.dialect = resolved_dialect
+        """Elige la variante del dialecto para la versión del servidor, una sola vez (:meth:`_pending_version_sql`)."""
+        sql = self._pending_version_sql()
+        if sql is not None:
+            self._apply_server_version(self.executor.fetch_all(sql, {}))
 
     def current_schema(self) -> str:
         """Schema por defecto: ``default_schema`` o, si no se dio, el de la conexión (se pregunta una vez)."""
@@ -433,7 +433,6 @@ class AsyncCatalogSource(_SourceBase):
     ) -> None:
         super().__init__(dialect, source_id=source_id, cache=cache, default_schema=default_schema)
         self.executor = executor
-        self._version_resolved = False
 
     async def current_schema(self) -> str:
         """Schema por defecto: ``default_schema`` o, si no se dio, el de la conexión (se pregunta una vez)."""
@@ -469,37 +468,10 @@ class AsyncCatalogSource(_SourceBase):
         return build_databases(name, [await self.executor.fetch_all(sql, {}) for sql in databases_sql(name)])
 
     async def _resolve_dialect(self) -> None:
-        """Resuelve la variante del dialecto según la versión del servidor (p.ej. Oracle 11g vs 12c+).
-
-        Ejecutado una sola vez al acceder al dialecto por primera vez. Si el dialecto implementa
-        ``VersionedCatalogDialect``, consulta la versión del servidor y usa ``for_server_version()``
-        para obtener la variante correcta. Si no implementa el protocolo, se usa tal cual.
-        """
-        if self._version_resolved:
-            return
-        # Verificar si el dialecto implementa VersionedCatalogDialect (protocolo opcional)
-        if not hasattr(self.dialect, "server_version_sql") or not hasattr(self.dialect, "for_server_version"):
-            self._version_resolved = True
-            return  # Dialecto no versioned; usar tal cual
-
-        version_sql = self.dialect.server_version_sql()
-        rows = await self.executor.fetch_all(version_sql, {})
-        # Después de leerla (10.8.0): si la consulta falla, la siguiente lectura lo intenta otra vez. Dos a la vez la
-        # leen las dos, con el mismo resultado
-        self._version_resolved = True
-        if not rows or not rows[0] or not rows[0][0]:
-            return  # No se pudo leer versión; usar variante por defecto (12c+)
-
-        # Parsear versión: "11.2.0.4.0" → (11, 2, 0, 4, 0)
-        version_str = str(rows[0][0]).strip()
-        try:
-            version_tuple = tuple(int(x) for x in version_str.split("."))
-        except ValueError, AttributeError:
-            return  # Formato inesperado; usar variante por defecto
-
-        # Obtener la variante correcta según la versión
-        resolved_dialect = self.dialect.for_server_version(version_tuple)
-        self.dialect = resolved_dialect
+        """Elige la variante del dialecto para la versión del servidor, una sola vez (:meth:`_pending_version_sql`)."""
+        sql = self._pending_version_sql()
+        if sql is not None:
+            self._apply_server_version(await self.executor.fetch_all(sql, {}))
 
     async def _load(self, kind: Kind, schema: str, tables: frozenset[str] | None) -> tuple[Any, ...]:
         await self._resolve_dialect()

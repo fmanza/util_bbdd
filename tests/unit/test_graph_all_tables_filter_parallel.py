@@ -12,13 +12,13 @@ import pytest
 
 pytest.importorskip("graphviz")
 
-import util_bbdd.analysis.graphviz_ext as module  # noqa: E402
+import util_bbdd.analysis.graphviz_ext as module
 
-from util_bbdd import SyncDatabaseManager  # noqa: E402
-from util_bbdd.analysis.graphviz_ext import GraphvizRelationshipGraphExt  # noqa: E402
-from util_bbdd.exceptions import OperationCancelledError  # noqa: E402
-from util_bbdd.metadata import TableFilter  # noqa: E402
-from util_bbdd.progress import CancellationToken, ProgressEvent  # noqa: E402
+from util_bbdd import SyncDatabaseManager
+from util_bbdd.analysis.graphviz_ext import GraphvizRelationshipGraphExt
+from util_bbdd.exceptions import OperationCancelledError
+from util_bbdd.metadata import TableFilter
+from util_bbdd.progress import CancellationToken, ProgressEvent
 
 pytestmark = pytest.mark.unit
 

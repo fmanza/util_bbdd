@@ -71,7 +71,7 @@ def _call(fn: Callable[[], Any]) -> Any:
     """Resultado o, si falla, el tipo de excepción (caracteriza también los fallos)."""
     try:
         return _plain(fn())
-    except Exception as exc:  # noqa: BLE001 - el fallo forma parte del comportamiento caracterizado
+    except Exception as exc:  # el fallo forma parte del comportamiento caracterizado
         return {"error": type(exc).__name__}
 
 

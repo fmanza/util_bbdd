@@ -120,7 +120,7 @@ def test_async_oracle_connection(monkeypatch):
         conn = await AsyncOracleConnection.connect(
             {
                 "user": "scott",
-                "password": "tiger",  # noqa: S105
+                "password": "tiger",
                 "host": "localhost",
                 "port": 1521,
                 "service_name": "XE",
@@ -140,7 +140,7 @@ def test_async_oracle_pool(monkeypatch):
         pool = await AsyncOraclePool.create(
             {
                 "user": "scott",
-                "password": "tiger",  # noqa: S105
+                "password": "tiger",
                 "host": "localhost",
                 "port": 1521,
                 "service_name": "XE",
@@ -166,7 +166,7 @@ def test_async_database_manager_oracle_pool(monkeypatch):
             db_type="oracle",
             conn_params={
                 "user": "scott",
-                "password": "tiger",  # noqa: S105
+                "password": "tiger",
                 "host": "localhost",
                 "port": 1521,
                 "service_name": "XE",
@@ -191,7 +191,7 @@ def test_async_oracle_pool_forced_close_on_timeout(monkeypatch):
         pool = await AsyncOraclePool.create(
             {
                 "user": "scott",
-                "password": "tiger",  # noqa: S105
+                "password": "tiger",
                 "host": "localhost",
                 "port": 1521,
                 "service_name": "XE",
@@ -222,7 +222,7 @@ def test_async_oracle_pool_with_sync_create_pool_async(monkeypatch):
 
     async def _run() -> None:
         pool = await AsyncOraclePool.create(
-            {"user": "scott", "password": "tiger", "host": "localhost", "port": 1521, "service_name": "XE"}  # noqa: S105
+            {"user": "scott", "password": "tiger", "host": "localhost", "port": 1521, "service_name": "XE"}
         )
         conn = await pool.acquire()
         await pool.release(conn)

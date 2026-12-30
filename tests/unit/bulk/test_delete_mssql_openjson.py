@@ -181,7 +181,7 @@ def test_cast_drops_the_collation_of_reflected_text_columns() -> None:
 # sin error: con claves que no caben, se borraban otras filas. Esas claves deben ir por la vía anterior (IN), que compara
 # el valor tal cual.
 
-from sqlalchemy import NCHAR, NVARCHAR, SmallInteger, Uuid  # noqa: E402, F811
+from sqlalchemy import NCHAR, NVARCHAR, SmallInteger, Uuid  # noqa: E402
 from sqlalchemy.dialects.mssql import TINYINT  # noqa: E402
 
 

@@ -61,15 +61,10 @@ def test_load_database_type_config_raises_clear_errors(tmp_path: Path) -> None:
         load_database_type_config(invalid_file)
 
 
-def test_database_type_validator_reload_uses_separate_loader(tmp_path: Path) -> None:
+def test_database_type_validator_reads_the_given_config_file(tmp_path: Path) -> None:
     config_file = tmp_path / "database_types.json"
     _write_config(config_file, db_name="MariaDB")
-    validator = DatabaseTypeValidator(config_file=config_file)
-
-    assert validator.get_db_type_name("mariadb") == "MariaDB"
+    assert DatabaseTypeValidator(config_file=config_file).get_db_type_name("mariadb") == "MariaDB"
 
     _write_config(config_file, db_name="MariaDB Enterprise")
-    validator.reload_config()
-
-    assert validator.get_db_type_name("mariadb") == "MariaDB Enterprise"
-    assert validator.get_error_message("unknown", code=7) == "Error 7"
+    assert DatabaseTypeValidator(config_file=config_file).get_db_type_name("mariadb") == "MariaDB Enterprise"

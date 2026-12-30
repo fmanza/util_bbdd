@@ -231,7 +231,7 @@ def _count_mssql(connection: Connection, table: Table, columns: list[Column[Any]
     """OPENJSON con las claves en un parámetro; ``None`` si no caben exactamente o el nivel es < 130."""
     payload = _openjson_payload([[key[i] for key in keys] for i in range(len(columns))], [c.type for c in columns])
     # Mismo criterio y la misma caché por engine que el DELETE de B-02.
-    if payload is None or not MSSQLOpenJsonDeleteStrategy._openjson_available(connection):  # noqa: SLF001
+    if payload is None or not MSSQLOpenJsonDeleteStrategy._openjson_available(connection):
         return None
     dialect = connection.dialect
     preparer = dialect.identifier_preparer

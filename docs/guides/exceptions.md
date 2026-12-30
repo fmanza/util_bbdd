@@ -104,7 +104,9 @@ Catálogo completo de códigos y de sus `params`: [Códigos de error](../api/err
 
 `exc.category` agrupa las clases en familias estables: `driver` (falta o falla el driver), `timeout`, `config`
 (argumentos o configuración no válidos), `connection` (no se pudo conectar) y `other`. Una subclase hereda la de su
-base, así que no hace falta enumerar clases:
+base, así que no hace falta enumerar clases. Desde 11.3.0 un error puede llevar una familia distinta de la de su clase:
+si falta el módulo del driver o no carga el Oracle Instant Client, llega un `ConnectionError` con `category == "driver"`,
+no `connection`. Usa `exc.category` (la del error), no `type(exc).category`:
 
 ```python
 from util_bbdd.exceptions import DatabaseException, sanitize_error_message

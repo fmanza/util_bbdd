@@ -12,7 +12,6 @@ from util_bbdd._core.exceptions import InvalidArgumentError
 JsonDict = dict[str, Any]
 JsonObjectMap = dict[str, JsonDict]
 OptionalParamsConfig = list[JsonDict]
-ErrorMessagesConfig = dict[str, str]
 
 
 class ConfigTypeCoercer:
@@ -70,18 +69,6 @@ class ConfigTypeCoercer:
         """
         return cast(OptionalParamsConfig, value) if isinstance(value, list) else []
 
-    @staticmethod
-    def to_error_messages_config(value: Any) -> ErrorMessagesConfig:
-        """Coerciona la seccion de mensajes de error.
-
-        Args:
-            value: Valor a coercionar
-
-        Returns:
-            ErrorMessagesConfig: Configuración de mensajes o {} si casting falla
-        """
-        return cast(ErrorMessagesConfig, value) if isinstance(value, dict) else {}
-
 
 def default_driver(driver_info: Any) -> JsonDict:
     """Driver predeterminado de un motor con la misma forma en todos (G14 de util_bbdd_web, v4.6.0).
@@ -128,7 +115,6 @@ def load_database_type_config(config_file: Path) -> JsonDict:
 
 __all__: list[str] = [
     "ConfigTypeCoercer",
-    "ErrorMessagesConfig",
     "JsonDict",
     "JsonObjectMap",
     "OptionalParamsConfig",

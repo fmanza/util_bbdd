@@ -76,7 +76,9 @@ class AsyncOracleConnection:
             return conn
         except ImportError as err:
             AsyncOracleConnection.logger.error("❌ Error: módulo oracledb no disponible")
-            raise ConnectionError("Módulo oracledb no disponible", db_type="oracle", details=str(err)) from err
+            raise ConnectionError(
+                "Módulo oracledb no disponible", db_type="oracle", details=str(err), category="driver"
+            ) from err
         except ValidationError:
             raise  # un parámetro que no vale llega con su código, no como fallo de conexión
         except Exception as err:

@@ -397,7 +397,7 @@ def _transpile_view(view: CanonicalView, ctx: ViewTranspileContext, tree: Any, s
 
     try:
         query = render_target_sql(tree, target_dialect).sql(dialect=target_dialect, unsupported_level=ErrorLevel.RAISE)
-    except Exception as err:  # noqa: BLE001 - UnsupportedError u otro fallo de generación
+    except Exception as err:  # UnsupportedError u otro fallo de generación
         return _passthrough(view, f"sqlglot no lo traduce: {str(err).splitlines()[0][:120]}")
     if ctx.source_engine != ctx.target_engine:
         try:
@@ -418,7 +418,7 @@ def _oracle_source_rewrites(tree: Any, ctx: ViewTranspileContext) -> tuple[Any, 
     """Outer join ``(+)``, ``ROWNUM`` y ``CONNECT BY`` de Oracle: (árbol, resultado de CONNECT BY, ORDER SIBLINGS BY)."""
     try:
         tree = _rewrites.oracle_join_marks(tree)
-    except Exception:  # noqa: BLE001 - la salvaguarda de después detecta el (+) que quede
+    except Exception:  # la salvaguarda de después detecta el (+) que quede
         pass
     tree = _rewrites.oracle_rownum_limit(tree)
     order = tree.args.get("order") if isinstance(tree, exp.Select) else None
@@ -459,7 +459,7 @@ def _resolve_types(tree: Any, source_dialect: str, schema: MappingSchema) -> Any
                 quote_identifiers=False,
                 identify=False,
             )
-    except Exception:  # noqa: BLE001 - p. ej. referencias externas no resolubles
+    except Exception:  # p. ej. referencias externas no resolubles
         pass
     return _annotated(tree, source_dialect, schema)
 
@@ -467,7 +467,7 @@ def _resolve_types(tree: Any, source_dialect: str, schema: MappingSchema) -> Any
 def _annotated(tree: Any, source_dialect: str, schema: MappingSchema) -> Any:
     try:
         return annotate(tree, schema, source_dialect)
-    except Exception:  # noqa: BLE001
+    except Exception:
         return tree
 
 
@@ -605,7 +605,7 @@ def transpile_views(views: list[CanonicalView], ctx: ViewTranspileContext) -> li
             continue
         try:
             trees[index] = _parse(view.query, dialect)
-        except Exception as err:  # noqa: BLE001 - cualquier fallo de análisis → pass-through
+        except Exception as err:  # cualquier fallo de análisis → pass-through
             done[index] = _passthrough(view, f"sqlglot no pudo analizarlo: {str(err).splitlines()[0][:120]}")
     for index in _dependency_order(views, trees):
         done[index] = _transpile_view(views[index], ctx, trees.pop(index), schema)

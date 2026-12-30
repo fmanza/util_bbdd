@@ -560,5 +560,5 @@ def error_or(call: Callable[[], Any]) -> Any:
     """El resultado de ``call`` o ``{"error": código}`` si lanza (el código estable de la excepción)."""
     try:
         return call()
-    except Exception as exc:  # noqa: BLE001 - la puerta fija también el tipo de error
+    except Exception as exc:  # la puerta fija también el tipo de error
         return {"error": f"{type(exc).__name__}:{getattr(exc, 'code', None)}"}

@@ -158,7 +158,7 @@ class SessionScope:
         for action in actions:
             try:
                 action()
-            except Exception as exc:  # noqa: BLE001 - se informan al llamador; no deben ocultar el error de la sesión
+            except Exception as exc:  # se informan al llamador; no deben ocultar el error de la sesión
                 errors.append(exc)
         return errors
 

@@ -625,7 +625,7 @@ def _mysql_states(
         logger.debug("Lectura por schema de MySQL/MariaDB fallida (%s); se refleja tabla a tabla.", exc)
         return None
     quote = dialect.identifier_preparer.quote_identifier
-    parser = dialect._tabledef_parser  # noqa: SLF001 - el mismo parser que usa la reflexión tabla a tabla
+    parser = dialect._tabledef_parser  # el mismo parser que usa la reflexión tabla a tabla
     charset = getattr(dialect, "_connection_charset", None)
     states: dict[str, Any] = {}
     cache: dict[Any, Any] = {}

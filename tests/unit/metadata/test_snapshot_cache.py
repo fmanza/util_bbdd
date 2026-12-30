@@ -144,7 +144,7 @@ def test_key_locks_are_released_after_loading() -> None:
     with pytest.raises(RuntimeError):
         cache.get_or_load(_key("s"), _fail)
     asyncio.run(cache.aget_or_load(_key("a"), _async_empty))
-    assert cache._key_locks == {} and cache._async_key_locks == {}  # noqa: SLF001
+    assert cache._key_locks == {} and cache._async_key_locks == {}
 
 
 def _fail() -> tuple:

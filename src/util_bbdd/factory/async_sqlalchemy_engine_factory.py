@@ -164,6 +164,7 @@ class AsyncSQLAlchemyEngineFactory:
                 'SQLAlchemy async no disponible. Instala con: pip install "sqlalchemy[asyncio]"',  # trae greenlet
                 db_type=normalized_type,
                 details=str(err),
+                category="driver",
             ) from err
         except ConnectionError:
             raise

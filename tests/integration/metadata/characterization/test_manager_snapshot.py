@@ -93,7 +93,7 @@ def test_async_manager_matches_sync(target: GoldenTarget) -> None:
 
     try:
         serialized = asyncio.run(read())
-    except Exception as exc:  # noqa: BLE001 - p. ej. sin driver ODBC para aioodbc
+    except Exception as exc:  # p. ej. sin driver ODBC para aioodbc
         if "driver" in str(exc).lower() or "odbc" in str(exc).lower():
             pytest.skip(f"conexión async no disponible: {str(exc).splitlines()[0][:120]}")
         raise

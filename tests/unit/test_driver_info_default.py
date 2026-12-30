@@ -24,8 +24,6 @@ def test_changing_the_returned_information_does_not_change_the_library() -> None
     for read in (
         lambda: SyncDatabaseManager.get_db_type_info_static("sqlite"),
         lambda: validator.get_db_type_examples("sqlite"),
-        validator.get_compatibility_info,
-        validator.get_metadata,
     ):
         original = json.dumps(read())
         for value in read().values():

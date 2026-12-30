@@ -52,7 +52,8 @@ def init_oracle_thick_mode(client_path: str) -> None:
         client_path: Ruta del Oracle Instant Client (p.ej. ``C:\\oracle\\instantclient_19_32``).
 
     Raises:
-        ConnectionError: Si ya se llamó a esta función, o si falla la inicialización.
+        ConnectionError: Si falla la inicialización (``ORACLE_CLIENT_INIT_FAILED``, familia ``driver``; 11.3.0), p. ej.
+            porque faltan el Instant Client o ``libaio`` (``DPI-1047``). Una segunda llamada solo deja un aviso.
 
     Examples:
         >>> from util_bbdd.connection.oracle._thick_mode import init_oracle_thick_mode
@@ -78,11 +79,16 @@ def init_oracle_thick_mode(client_path: str) -> None:
 
         except ImportError as e:
             logger.error("❌ Error: módulo oracledb no disponible")
-            raise ConnectionError("Módulo oracledb no disponible", db_type="oracle", details=str(e)) from e
+            raise ConnectionError(
+                "Módulo oracledb no disponible", db_type="oracle", details=str(e), category="driver"
+            ) from e
         except Exception as e:
             logger.error(f"❌ Error inicializando Oracle thick mode: {e}")
             raise ConnectionError(
                 f"Error inicializando Oracle thick mode desde {client_path}: {str(e)}",
                 db_type="oracle",
                 details=str(e),
+                code="ORACLE_CLIENT_INIT_FAILED",
+                params={"client_path": client_path},
+                category="driver",
             ) from e

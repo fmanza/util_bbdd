@@ -88,7 +88,9 @@ class MariaDBConnection:
                         raise RuntimeError("No se pudo conectar a MariaDB; parámetros opcionales agotados") from err
         except ImportError as e:
             MariaDBConnection.logger.error("❌ Error: módulo mariadb no disponible")
-            raise ConnectionError("Módulo mariadb no disponible", db_type="mariadb", details=str(e)) from e
+            raise ConnectionError(
+                "Módulo mariadb no disponible", db_type="mariadb", details=str(e), category="driver"
+            ) from e
         except Exception as e:
             MariaDBConnection.logger.exception(f"❌ Error conectando a MariaDB: {e}")
             raise ConnectionError(

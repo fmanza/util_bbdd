@@ -13,15 +13,15 @@ import pytest
 pytest.importorskip("matplotlib")
 pytest.importorskip("networkx")
 
-import matplotlib  # noqa: E402
+import matplotlib
 
 matplotlib.use("Agg")
 
-import util_bbdd.analysis.matplotlib_graph as module  # noqa: E402
+import util_bbdd.analysis.matplotlib_graph as module
 
-from util_bbdd.analysis.matplotlib_graph import MatplotlibRelationshipGraph  # noqa: E402
-from util_bbdd.exceptions import DatabaseException  # noqa: E402
-from util_bbdd.metadata.model import ALL_KINDS, ForeignKeyMeta, Kind, SchemaSnapshot, TableMeta  # noqa: E402
+from util_bbdd.analysis.matplotlib_graph import MatplotlibRelationshipGraph
+from util_bbdd.exceptions import DatabaseException
+from util_bbdd.metadata.model import ALL_KINDS, ForeignKeyMeta, Kind, SchemaSnapshot, TableMeta
 
 PARENT = "customers"
 CHILDREN = ("orders", "../../evil/Ta ble")

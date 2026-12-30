@@ -73,7 +73,11 @@ class OracleConnection:
             return conn
         except ImportError as e:
             OracleConnection.logger.error("❌ Error: módulo oracledb no disponible")
-            raise ConnectionError("Módulo oracledb no disponible", db_type="oracle", details=str(e)) from e
+            raise ConnectionError(
+                "Módulo oracledb no disponible", db_type="oracle", details=str(e), category="driver"
+            ) from e
+        except ConnectionError:
+            raise  # el Instant Client no carga: llega con su código y su familia (11.3.0)
         except ValidationError:
             raise  # un parámetro que no vale llega con su código, no como fallo de conexión
         except Exception as e:

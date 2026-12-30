@@ -313,7 +313,7 @@ class TestOracleAsyncThickModeGuard:
                 AsyncOracleConnection.connect(
                     {
                         "user": "scott",
-                        "password": "tiger",  # noqa: S106
+                        "password": "tiger",
                         "service_name": "XE",
                     }
                 )

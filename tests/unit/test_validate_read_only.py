@@ -8,8 +8,8 @@ import pytest
 
 pytest.importorskip("sqlglot")
 
-from util_bbdd.exceptions import InvalidArgumentError  # noqa: E402
-from util_bbdd.validators import validate_read_only  # noqa: E402
+from util_bbdd.exceptions import InvalidArgumentError
+from util_bbdd.validators import validate_read_only
 
 ENGINES = ["postgresql", "mysql", "mariadb", "oracle", "sqlserver", "sqlite"]
 
