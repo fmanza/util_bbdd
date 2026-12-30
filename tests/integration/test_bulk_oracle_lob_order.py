@@ -56,7 +56,7 @@ def table(engine: Engine) -> Iterator[str]:
 
 def _rows(engine: Engine, name: str) -> list[tuple[object, ...]]:
     with engine.connect() as conn:
-        result = conn.execute(text(f"SELECT id, txt, nc, b, nv, d FROM {name} ORDER BY id"))  # noqa: S608
+        result = conn.execute(text(f"SELECT id, txt, nc, b, nv, d FROM {name} ORDER BY id"))
         return [(r[0], r[1], r[2], bytes(r[3]) if r[3] is not None else None, r[4], r[5]) for r in result]
 
 

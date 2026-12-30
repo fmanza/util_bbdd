@@ -57,7 +57,7 @@ class MSSQLOpenJsonInsertStrategy:
         if not records:
             return
         payload = self._payload(stmt, records)
-        if payload is None or not MSSQLOpenJsonDeleteStrategy._openjson_available(connection):  # noqa: SLF001
+        if payload is None or not MSSQLOpenJsonDeleteStrategy._openjson_available(connection):
             # D-3 (9.3.0): DATETIME como lo envían pymssql y pyodbc, también con mssql-python.
             table = stmt.table if isinstance(stmt, Insert) else None
             if isinstance(table, Table):

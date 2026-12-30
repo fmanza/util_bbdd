@@ -10,8 +10,8 @@ import pytest
 
 pytest.importorskip("sqlglot")
 
-from util_bbdd.migrate.ir.models import CanonicalView  # noqa: E402
-from util_bbdd.migrate.views.transpiler import ViewTranspileContext, transpile_view  # noqa: E402
+from util_bbdd.migrate.ir.models import CanonicalView
+from util_bbdd.migrate.views.transpiler import ViewTranspileContext, transpile_view
 
 TYPES: dict[str, dict[str, str]] = {
     "zzv_clientes": {"id": "INT", "nombre": "VARCHAR(50)", "ciudad": "VARCHAR(50)", "alta": "DATE"},

@@ -99,8 +99,6 @@
   "diagram.tip.separate_directions": "Revisa salida y entrada por separado para evitar mezclar dependencias hijas con tablas referenciadoras.",
   "diagram.tip.hidden_levels": "Hay niveles no visibles por límite de profundidad: usa el resumen para decidir si necesitas ampliar el alcance del diagrama.",
   "diagram.tip.incremental": "Cuando existan varios niveles visibles, empieza por Nivel 1 y avanza de forma incremental para conservar contexto.",
-  "diagram.aid.outgoing": "Salida: {help}",
-  "diagram.aid.incoming": "Entrada: {help}",
   "diagram.summary.title": "Resumen de niveles",
   "diagram.summary.line": "Niveles por sentido: {depth} | Salientes (tablas a las que apunta): {visible_outgoing} de {total_outgoing} | Entrantes (tablas que la apuntan): {visible_incoming} de {total_incoming}",
   "storage.inventory_title": "Inventario de almacenamiento",

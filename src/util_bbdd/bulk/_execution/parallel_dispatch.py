@@ -149,9 +149,9 @@ class ParallelDispatch:
             parallel=replace(options.parallel, mode="manual", max_workers=workers),
         )
         # El privilegio TEMP ya comprobado por parallel_plan: el loader no abre otra conexión para consultarlo.
-        loader._temp_tables_allowed = temp_tables_allowed  # noqa: SLF001 — mismo paquete (bulk)
-        loader._progress = progress  # noqa: SLF001 — ídem: progreso común de las particiones (G1)
-        loader._on_failed_run = self._add_result  # noqa: SLF001 — ídem
+        loader._temp_tables_allowed = temp_tables_allowed  # mismo paquete (bulk)
+        loader._progress = progress  # ídem: progreso común de las particiones (G1)
+        loader._on_failed_run = self._add_result  # ídem
         readers = [lambda partition=partition: iter((partition,)) for partition in partitions]
         if operation == "insert":
             result = loader.load(
@@ -195,8 +195,8 @@ class ParallelDispatch:
             execution=options.execution,
             parallel=parallel,
         )
-        loader._temp_tables_allowed = temp_tables_allowed  # noqa: SLF001 — mismo paquete (bulk)
-        plan = loader._plan(operation, tabla_destino, loader._max_workers)  # noqa: SLF001 — mismo paquete (bulk)
+        loader._temp_tables_allowed = temp_tables_allowed  # mismo paquete (bulk)
+        plan = loader._plan(operation, tabla_destino, loader._max_workers)  # mismo paquete (bulk)
         if not plan.parallel:
             self.logger.debug(f"bulk {operation.upper()} por bloques en serie: {'; '.join(plan.reasons)}")
             return None
@@ -205,8 +205,8 @@ class ParallelDispatch:
             closing_iterable(chunks) as items,
             progress_scope as progress,
         ):
-            loader._progress = progress  # noqa: SLF001 — progreso común de los bloques (G1)
-            loader._on_failed_run = self._add_result  # noqa: SLF001 — si falla el origen, cuenta lo ya confirmado
+            loader._progress = progress  # progreso común de los bloques (G1)
+            loader._on_failed_run = self._add_result  # si falla el origen, cuenta lo ya confirmado
             self.logger.info(f"▶️  bulk {operation.upper()} por bloques en paralelo → {tabla_destino} ({self.db_info}).")
             result = loader.load_chunks(
                 operation,

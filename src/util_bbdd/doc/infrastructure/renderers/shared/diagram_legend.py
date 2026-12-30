@@ -51,39 +51,6 @@ def build_diagram_navigation_tips(
     return tips
 
 
-def build_diagram_reading_aids(
-    *,
-    visible_outgoing_levels: int,
-    visible_incoming_levels: int,
-    hidden_outgoing_levels: int,
-    hidden_incoming_levels: int,
-    translator: Translator | None = None,
-) -> list[str]:
-    """Combina ayudas de dirección y navegación para reutilizarlas en distintos renderers."""
-    tr = translator or Translator()
-    reading_aids: list[str] = []
-
-    if visible_outgoing_levels > 0:
-        reading_aids.append(
-            tr.t("doc.diagram.aid.outgoing", help=build_diagram_direction_help("outgoing", translator=tr))
-        )
-    if visible_incoming_levels > 0:
-        reading_aids.append(
-            tr.t("doc.diagram.aid.incoming", help=build_diagram_direction_help("incoming", translator=tr))
-        )
-
-    reading_aids.extend(
-        build_diagram_navigation_tips(
-            visible_outgoing_levels=visible_outgoing_levels,
-            visible_incoming_levels=visible_incoming_levels,
-            hidden_outgoing_levels=hidden_outgoing_levels,
-            hidden_incoming_levels=hidden_incoming_levels,
-            translator=tr,
-        )
-    )
-    return reading_aids
-
-
 def build_diagram_legend_payload(translator: Translator | None = None) -> dict[str, Any]:
     """Devuelve la leyenda visual compartida por HTML y Word en el idioma de ``translator`` (español por defecto)."""
     return _legend_payload((translator or Translator()).locale)

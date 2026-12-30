@@ -254,7 +254,7 @@ def _run(target: TypesTarget, statements: tuple[str, ...], *, ignore_errors: boo
             for stmt in statements:
                 try:
                     conn.execute(text(stmt))
-                except Exception:  # noqa: BLE001 - objeto inexistente en la limpieza
+                except Exception:  # objeto inexistente en la limpieza
                     if not ignore_errors:
                         raise
     finally:

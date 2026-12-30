@@ -99,8 +99,6 @@
   "diagram.tip.separate_directions": "Review outgoing and incoming separately to avoid mixing child dependencies with referencing tables.",
   "diagram.tip.hidden_levels": "Some levels are not visible because of the depth limit: use the summary to decide whether you need to widen the scope of the diagram.",
   "diagram.tip.incremental": "When several levels are visible, start with Level 1 and move forward incrementally to keep context.",
-  "diagram.aid.outgoing": "Outgoing: {help}",
-  "diagram.aid.incoming": "Incoming: {help}",
   "diagram.summary.title": "Level summary",
   "diagram.summary.line": "Levels per direction: {depth} | Outgoing (tables it points to): {visible_outgoing} of {total_outgoing} | Incoming (tables pointing to it): {visible_incoming} of {total_incoming}",
   "storage.inventory_title": "Storage inventory",

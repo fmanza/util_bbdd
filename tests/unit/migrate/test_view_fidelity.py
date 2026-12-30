@@ -10,10 +10,10 @@ import pytest
 
 pytest.importorskip("sqlglot")
 
-from util_bbdd.migrate._warning_texts import translate  # noqa: E402
-from util_bbdd.migrate.ir.models import CanonicalView  # noqa: E402
-from util_bbdd.migrate.views import transpiler  # noqa: E402
-from util_bbdd.migrate.views.transpiler import ViewTranspileContext, transpile_view, transpile_views  # noqa: E402
+from util_bbdd.migrate._warning_texts import translate
+from util_bbdd.migrate.ir.models import CanonicalView
+from util_bbdd.migrate.views import transpiler
+from util_bbdd.migrate.views.transpiler import ViewTranspileContext, transpile_view, transpile_views
 
 pytestmark = pytest.mark.unit
 

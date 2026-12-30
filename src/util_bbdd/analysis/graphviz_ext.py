@@ -808,7 +808,7 @@ class GraphvizRelationshipGraphExt(DatabaseRelationshipGraphBase):
                     continue
                 try:
                     future.set_result(self._pipe_dot(dot, format_))
-                except Exception as error:  # noqa: BLE001 - se entrega tal cual a la llamada real
+                except Exception as error:  # se entrega tal cual a la llamada real
                     future.set_exception(error)
         except BaseException as error:
             self._fail_pending(items, error)
@@ -871,7 +871,7 @@ class GraphvizRelationshipGraphExt(DatabaseRelationshipGraphBase):
                 for (key, _), output in zip(items, outputs, strict=True):
                     if output.is_file() and output.stat().st_size > 0:
                         rendered[key] = output.read_bytes()
-        except Exception as error:  # noqa: BLE001 - dot ausente o un .gv no representable en su codificación…
+        except Exception as error:  # dot ausente o un .gv no representable en su codificación…
             self.logger.debug(f"Lote dot no disponible ({error}); se renderiza grafo a grafo")
         return rendered
 

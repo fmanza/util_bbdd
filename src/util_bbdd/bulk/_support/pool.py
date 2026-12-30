@@ -18,7 +18,7 @@ def pool_capacity(engine: Any) -> int | None:
         return None
     try:
         size = size_fn()
-    except Exception:  # noqa: BLE001 — un pool que no sabe su tamaño: sin recorte
+    except Exception:  # un pool que no sabe su tamaño: sin recorte
         return None
     if not isinstance(size, int) or isinstance(size, bool):
         return None

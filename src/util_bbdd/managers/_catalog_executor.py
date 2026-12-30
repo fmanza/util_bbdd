@@ -331,7 +331,7 @@ class ManagerCatalogExecutor:
                 # Todos los intentos agotados: error explícito con diagnóstico (sin fallback)
                 logger.error(f"SystemError persistente tras {total_attempts} intentos (sin fallback): {exc}")
                 raise MetadataError(_build_system_error_msg(total_attempts, exc, is_unicode_error)) from exc
-            except Exception as exc:  # noqa: BLE001 - error del driver
+            except Exception as exc:  # error del driver
                 if not _keeps_user_transaction(connection, idle_before):
                     _rollback(connection)
                 raise MetadataError(f"Error leyendo el catálogo: {exc}") from exc
@@ -435,7 +435,7 @@ class AsyncManagerCatalogExecutor:
                 # Todos los intentos agotados: error explícito con diagnóstico (sin fallback)
                 logger.error(f"SystemError persistente (async) tras {total_attempts} intentos (sin fallback): {exc}")
                 raise MetadataError(_build_system_error_msg(total_attempts, exc, is_unicode_error)) from exc
-            except Exception as exc:  # noqa: BLE001 - ver ManagerCatalogExecutor.fetch_all
+            except Exception as exc:  # ver ManagerCatalogExecutor.fetch_all
                 if not _keeps_user_transaction(connection, idle_before):
                     await _arollback(connection)
                 raise MetadataError(f"Error leyendo el catálogo: {exc}") from exc

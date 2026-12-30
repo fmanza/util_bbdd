@@ -60,7 +60,7 @@ def test_pk_bind_casts_only_legacy_datetime_in_sqlserver() -> None:
 def test_pk_bind_truncates_the_parameter() -> None:
     stmt = update(_TABLE).where(_TABLE.c.at == pk_bind(_TABLE.c.at, "pk_at", "mssql")).values(v=1)
     compiled = stmt.compile(dialect=mssql.dialect())
-    processors = compiled._bind_processors  # noqa: SLF001 - el TypeDecorator se aplica aquí
+    processors = compiled._bind_processors  # el TypeDecorator se aplica aquí
     assert processors["pk_at"](_AT) == _AT.replace(microsecond=998000)
 
 

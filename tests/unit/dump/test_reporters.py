@@ -113,7 +113,7 @@ class TestDumpReporterDumpReportError:
     def test_wb_save_failure_wrapped_in_dump_report_error(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         import openpyxl as openpyxl_module
 
-        def _boom(self, path, *args, **kwargs):  # noqa: ANN001, ARG001
+        def _boom(self, path, *args, **kwargs):
             raise OSError("disk full")
 
         monkeypatch.setattr(openpyxl_module.Workbook, "save", _boom)
@@ -125,7 +125,7 @@ class TestDumpReporterDumpReportError:
     def test_any_failure_is_wrapped_with_the_intended_path(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         # No solo OSError: cualquier excepción del informe llega como DumpReportError para que run() conserve el
         # resultado de la carga, con la ruta prevista del fichero.
-        def _boom(*args, **kwargs):  # noqa: ANN002, ANN003, ARG001
+        def _boom(*args, **kwargs):
             raise TypeError("valor no admitido")
 
         monkeypatch.setattr(DumpReporter, "_sheet_audit", _boom)

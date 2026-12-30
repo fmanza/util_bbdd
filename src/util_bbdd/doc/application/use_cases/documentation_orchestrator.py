@@ -368,7 +368,7 @@ class DocumentationSession:
             return None
         try:
             return self._catalog().table_ddl(tabla)
-        except Exception as error:  # noqa: BLE001 - optimización: cualquier fallo deja el camino por tabla
+        except Exception as error:  # optimización: cualquier fallo deja el camino por tabla
             self._ddl_by_schema = False
             self.logger.warning(f"DDL del schema no disponible, se lee tabla a tabla: {type(error).__name__}")
             return None
@@ -639,7 +639,7 @@ class DocumentationOrchestrator:
             self._note_stale_files(plan.output_format, tuple(getattr(renderer, "stale_files", ())))
         except DatabaseException:
             raise  # errores de la base de datos (o ya documentales): con su propia clase
-        except Exception as error:  # noqa: BLE001 - frontera del renderer: se traduce a la jerarquía de la librería
+        except Exception as error:  # frontera del renderer: se traduce a la jerarquía de la librería
             self._session.logger.error(f"❌ Error generando la documentación {plan.output_format}", exc_info=True)
             raise DocumentationRenderError(
                 f"Error generando la documentación {plan.output_format} en {plan.output_path}: {error}",

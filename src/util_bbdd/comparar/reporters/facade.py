@@ -140,7 +140,7 @@ class SchemaDiffReporter:
         self,
         diff: SchemaDiff,
         output_dir: Path,
-        format: str,  # noqa: A002 — API pública establecida; renombrar requiere MINOR change
+        format: str,  # API pública establecida; renombrar requiere MINOR change
         filename: str | None = None,
     ) -> Path:
         """Genera un reporte en el formato indicado.

@@ -88,7 +88,7 @@ from ._catalog import (
     source_tables,
     sqlite_temporal_columns,
 )
-from ._cleanup import TargetCleaner, not_truncatable_together
+from ._cleanup import TargetCleaner
 from ._concurrency import LoadLimits, compute_range_bounds
 from ._constraints import (
     _JOURNALED_DIALECTS,
@@ -835,10 +835,6 @@ class DumpOrchestrator:
         cleaner = TargetCleaner(self._cfg, self._dst_insp, self._target_fk_edges)
         self._cleanup_errors = cleaner.errors
         cleaner.clean(reversed_order, skip)
-
-    def _not_truncatable_together(self, tables: list[str]) -> set[str]:
-        """Tablas que harían fallar el ``TRUNCATE`` conjunto de PostgreSQL (:func:`not_truncatable_together`)."""
-        return not_truncatable_together(tables, self._target_fk_edges)
 
     # ------------------------------------------------------------------
     # Fase 4: Carga de tabla individual

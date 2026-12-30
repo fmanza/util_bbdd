@@ -171,7 +171,7 @@ class WordDiffReporter:
     @staticmethod
     def _set_cell_shading(cell: _Cell, hex_color: str) -> None:
         """Aplica color de fondo a una celda de tabla Word (OOXML)."""
-        tc = cell._tc  # noqa: SLF001 — API interna de python-docx necesaria para OOXML shading
+        tc = cell._tc  # API interna de python-docx necesaria para OOXML shading
         tc_pr = tc.get_or_add_tcPr()
         shd = OxmlElement("w:shd")
         shd.set(qn("w:val"), "clear")

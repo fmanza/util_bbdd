@@ -28,7 +28,7 @@ from util_bbdd import SyncDatabaseManager
 
 pytest.importorskip("sqlglot")
 
-from util_bbdd.migrate import MigrationPlanner  # noqa: E402
+from util_bbdd.migrate import MigrationPlanner
 
 ENGINES = ["mysql", "mariadb", "postgresql", "sqlserver", "oracle"]
 URL_ENV = {

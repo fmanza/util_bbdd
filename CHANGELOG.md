@@ -5,6 +5,36 @@ Todos los cambios notables en este proyecto se documentan en este archivo.
 El formato está basado en [Keep a Changelog](https://keepachangelog.com/),
 y este proyecto adhiere a [Semantic Versioning](https://semver.org/).
 
+## [11.3.0] - 2026-12-30
+
+MINOR. Los fallos de driver y del Oracle Instant Client se distinguen de los de conexión, y limpieza de código interno sin uso.
+
+### Added
+
+- `category=` en el constructor de `DatabaseException`: un error puede llevar una familia distinta de la de su clase.
+- Código `ORACLE_CLIENT_INIT_FAILED` (con `client_path` en `params`) cuando no carga el Oracle Instant Client en modo thick, p. ej. porque falta
+  `libaio`. Llega igual con pool, sin pool y desde el engine de SQLAlchemy.
+
+### Fixed
+
+- Un driver que no está instalado o un Instant Client que no carga se clasificaban como `connection`, igual que un servidor inaccesible. Ahora
+  `exc.category` es `driver`. La clase no cambia (`ConnectionError`, `PoolOpeningError` o `DatabaseConfigurationError`): los `except` siguen valiendo.
+  Si decides por `category`, revisa que trates `driver`.
+- Oracle sin pool: el error del Instant Client ya no lleva delante «Error conectando a Oracle:».
+
+### Changed
+
+- CI: `tests.yml` comprueba también el formato (`ruff format --check`) y exige una cobertura del 93 %. ruff avisa de los `noqa` sin efecto
+  (`RUF100`); se han quitado los 126 que había, conservando su explicación.
+- La guía de publicación exige la integración en verde sobre el commit que se publica.
+- Interno: `CatalogSource` y `AsyncCatalogSource` comparten la elección de la variante del dialecto según la versión del servidor.
+
+### Removed
+
+- Código interno sin uso: `_core.errors`, los protocolos `QueryExecutor`, `PoolConnection`, `DatabaseValidator` y `MetadataFetcher` de `_core`,
+  seis métodos de `_drivers.validator.DatabaseTypeValidator` y un auxiliar en `dump` y otro en `doc`. La API pública no cambia.
+- Tres guías de GitHub Actions obsoletas en `.github/`, el script `verify_github_actions.py` que solo ellas citaban y el fichero vacío `mydb.db`.
+
 ## [11.2.7] - 2026-12-30
 
 PATCH. Números y lógicos hacia columnas de texto: uno que no se cargaba en Oracle y dos en los que el script de `dry_run=True` guardaba otra cosa que la carga.

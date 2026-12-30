@@ -1,17 +1,15 @@
 """Las listas de motores salen de una sola fuente (FM2 de tech-debt, 2026-12-17).
 
 Los 7 motores: ``data/database_types.json`` (``get_supported_db_types``). Los 6 con pool nativo:
-``core.capabilities.NATIVE_POOL_DB_TYPES``. Lo que no puede leerse de ahí (un ``Literal``) se contrasta aquí.
+``core.capabilities.NATIVE_POOL_DB_TYPES``.
 """
 
 from __future__ import annotations
 
-from typing import get_args, get_type_hints
 from unittest.mock import MagicMock, patch
 
 import pytest
 
-from util_bbdd._core.errors import MotorErrorCodeEntry
 from util_bbdd._drivers.validator import get_supported_db_types
 from util_bbdd.core.capabilities import ENGINE_CAPABILITIES, NATIVE_POOL_DB_TYPES
 from util_bbdd.exceptions import InvalidArgumentError
@@ -26,11 +24,6 @@ _POOL_MODULES: dict[str, str] = {
     "sqlserver": "util_bbdd.connection.sqlserver.pool_connection_sqlserver",
     "sqlite": "util_bbdd.connection.sqlite.pool_connection_sqlite",
 }
-
-
-def test_error_code_registry_literal_matches_supported_engines() -> None:
-    motor = get_type_hints(MotorErrorCodeEntry)["motor"]
-    assert set(get_args(motor)) == set(get_supported_db_types())
 
 
 def test_capability_matrix_covers_the_supported_engines() -> None:

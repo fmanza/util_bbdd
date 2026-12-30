@@ -155,11 +155,11 @@ def _run_step(connection: Any, step: _Step) -> str | None:
             _execute_raw(connection, statement)
         savepoint.commit()
         return None
-    except Exception as err:  # noqa: BLE001 - error del motor al crear el objeto
+    except Exception as err:  # error del motor al crear el objeto
         message = _first_line(err)
         try:
             savepoint.rollback()
-        except Exception as lost:  # noqa: BLE001 - ya no hay savepoint al que volver
+        except Exception as lost:  # ya no hay savepoint al que volver
             raise _TransactionLostError(message) from lost
         return message
 
@@ -279,7 +279,7 @@ def _validate_syntax(plan: MigrationPlan) -> list[ViewValidationResult]:
         try:
             sqlglot.parse_one(view.query, read=dialect)
             results.append(ViewValidationResult(view=view.name, valid=True, method="syntax"))
-        except Exception as err:  # noqa: BLE001 - error de análisis de sqlglot
+        except Exception as err:  # error de análisis de sqlglot
             results.append(ViewValidationResult(view=view.name, valid=False, method="syntax", error=_first_line(err)))
     return results
 

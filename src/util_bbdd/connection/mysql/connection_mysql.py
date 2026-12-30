@@ -120,7 +120,9 @@ class MySQLConnection:
             return conn
         except ImportError as e:
             MySQLConnection.logger.error("❌ Error: módulo pymysql no disponible")
-            raise ConnectionError("Módulo pymysql no disponible", db_type="mysql", details=str(e)) from e
+            raise ConnectionError(
+                "Módulo pymysql no disponible", db_type="mysql", details=str(e), category="driver"
+            ) from e
         except Exception as e:
             MySQLConnection.logger.exception(f"❌ Error conectando a MySQL: {e}")
             raise ConnectionError(

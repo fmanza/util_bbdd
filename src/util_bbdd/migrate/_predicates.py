@@ -367,7 +367,7 @@ def translate_expression(
         _reject_unknown_args(tree)
         renderer = _Renderer(source_engine, target_engine, columns, use)
         return renderer.number(tree) if use == "generated" else renderer.condition(tree)
-    except Exception:  # noqa: BLE001 - fuera de la lista o no analizable: no se traduce
+    except Exception:  # fuera de la lista o no analizable: no se traduce
         return None
 
 

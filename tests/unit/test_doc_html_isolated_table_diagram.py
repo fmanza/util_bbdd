@@ -14,8 +14,8 @@ import pytest
 
 pytest.importorskip("graphviz")
 
-from util_bbdd import SyncDatabaseManager  # noqa: E402
-from util_bbdd.doc import DatabaseDocumentation  # noqa: E402
+from util_bbdd import SyncDatabaseManager
+from util_bbdd.doc import DatabaseDocumentation
 
 pytestmark = pytest.mark.unit
 

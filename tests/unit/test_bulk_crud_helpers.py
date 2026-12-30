@@ -33,7 +33,7 @@ class _FakeCompiled:
 
 
 class _BinaryFallbackStmt:
-    def compile(self, dialect=None, compile_kwargs=None):  # noqa: ANN001, ANN201
+    def compile(self, dialect=None, compile_kwargs=None):
         if compile_kwargs and compile_kwargs.get("literal_binds"):
             raise RuntimeError("BLOB literal rendering is not supported")
         return _FakeCompiled()
@@ -49,7 +49,7 @@ class _QmarkCompiled:
 
 
 class _QmarkBinaryFallbackStmt:
-    def compile(self, dialect=None, compile_kwargs=None):  # noqa: ANN001, ANN201
+    def compile(self, dialect=None, compile_kwargs=None):
         if compile_kwargs and compile_kwargs.get("literal_binds"):
             raise RuntimeError("binary literal rendering is not supported")
         return _QmarkCompiled()
@@ -64,21 +64,21 @@ class _NamedCompiled:
 
 
 class _NamedBinaryFallbackStmt:
-    def compile(self, dialect=None, compile_kwargs=None):  # noqa: ANN001, ANN201
+    def compile(self, dialect=None, compile_kwargs=None):
         if compile_kwargs and compile_kwargs.get("literal_binds"):
             raise RuntimeError("binary literal rendering is not supported")
         return _NamedCompiled()
 
 
 class _LiteralStmt:
-    def compile(self, dialect=None, compile_kwargs=None):  # noqa: ANN001, ANN201
+    def compile(self, dialect=None, compile_kwargs=None):
         if compile_kwargs == {"literal_binds": True}:
             return "SELECT 1"
         raise AssertionError("Unexpected compilation mode")
 
 
 class _NonBinaryFailingStmt:
-    def compile(self, dialect=None, compile_kwargs=None):  # noqa: ANN001, ANN201
+    def compile(self, dialect=None, compile_kwargs=None):
         raise RuntimeError("boom")
 
 
@@ -92,7 +92,7 @@ class _PercentSValueContainsPlaceholderCompiled:
 
 
 class _PercentSValueContainsPlaceholderStmt:
-    def compile(self, dialect=None, compile_kwargs=None):  # noqa: ANN001, ANN201
+    def compile(self, dialect=None, compile_kwargs=None):
         if compile_kwargs and compile_kwargs.get("literal_binds"):
             raise RuntimeError("binary literal rendering is not supported")
         return _PercentSValueContainsPlaceholderCompiled()
@@ -109,7 +109,7 @@ class _QmarkValueContainsPlaceholderCompiled:
 
 
 class _QmarkValueContainsPlaceholderStmt:
-    def compile(self, dialect=None, compile_kwargs=None):  # noqa: ANN001, ANN201
+    def compile(self, dialect=None, compile_kwargs=None):
         if compile_kwargs and compile_kwargs.get("literal_binds"):
             raise RuntimeError("binary literal rendering is not supported")
         return _QmarkValueContainsPlaceholderCompiled()
@@ -126,7 +126,7 @@ class _NamedValueContainsPlaceholderCompiled:
 
 
 class _NamedValueContainsPlaceholderStmt:
-    def compile(self, dialect=None, compile_kwargs=None):  # noqa: ANN001, ANN201
+    def compile(self, dialect=None, compile_kwargs=None):
         if compile_kwargs and compile_kwargs.get("literal_binds"):
             raise RuntimeError("binary literal rendering is not supported")
         return _NamedValueContainsPlaceholderCompiled()
